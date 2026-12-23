@@ -139,7 +139,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             queued.incrementAndGet()
             background.execute {
                 try {
-                    block()
+                    // As above: what [block] looks up first must not be read in the middle of an import.
+                    statusLock.withLock(block)
                 } finally {
                     queued.decrementAndGet()
                 }
@@ -574,6 +575,23 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
+    /**
+     * Durable "attempt started" mark for a provider send (see SendAttemptLog). Throws when it
+     * cannot be stored, also when the row is not there (yet): then the text must not leave.
+     */
+    fun markSendAttemptStarted(clientRef: String) {
+        val marked = statusLock.withLock { writableDao("send_attempt")?.setSendAttemptStarted(clientRef, 1) }
+        check(marked == 1) { "send attempt could not be recorded" }
+    }
+
+    /** Throws while the store is closed: an unknown mark must not count as "never sent". */
+    fun isSendAttemptStarted(clientRef: String): Boolean =
+        checkNotNull(dao) { "send attempts cannot be read" }.sendAttemptStarted(clientRef) == 1
+
+    fun clearSendAttemptStarted(clientRef: String) {
+        statusLock.withLock { writableDao("send_attempt")?.setSendAttemptStarted(clientRef, 0) }
+    }
+
     override fun markThreadRead(threadKey: String) = withoutFreezing {
         // The lock keeps this out of a running import check, here and in the deletes.
         statusLock.withLock { writableDao("mark_thread_read")?.markThreadRead(threadKey) }
@@ -596,6 +614,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** Oldest first. */
     fun getMessagesByStatus(accountId: String, status: VoipMessageStatus): List<VoipMessage> =
         dao?.byStatus(accountId, status.name, 200)
+            ?.mapNotNull(VoipMessageRowMapper::fromRow)
+            ?.asReversed()
+            ?: emptyList()
+
+    /** The same over every line, also those whose source is gone. */
+    fun getMessagesByStatus(status: VoipMessageStatus): List<VoipMessage> =
+        dao?.byStatusOnEveryLine(status.name, 200)
             ?.mapNotNull(VoipMessageRowMapper::fromRow)
             ?.asReversed()
             ?: emptyList()

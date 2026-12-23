@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Repackage the pinned Linphone SDK AAR with the EvenSteven #831 volume-hack no-op.
+
+The pinned artifact org.linphone:linphone-sdk-android:5.4.129 is a prebuilt AAR.
+Its Java class org.linphone.mediastream.MediastreamerAndroidContext runs an
+adjustSuggestedStreamVolume + adjustStreamVolume pair from native soundcard
+open (see MediastreamerAndroidContext.java next to this script). On a route
+switch the pair can land on different devices and step the call volume.
+
+This script takes the upstream AAR, compiles the patched Java source against it,
+replaces exactly that one class in its classes.jar and repacks the AAR. Every
+other entry keeps its upstream data; the output is written deterministically
+(fixed entry order and timestamps) so the same inputs and toolchain give the
+same bytes.
+
+Usage:
+  build-linphone-aar.py --upstream AAR --android-jar ANDROID_JAR --output AAR
+
+--android-jar is the android.jar of the project compile SDK (Android classes
+the Java source references outside the SDK itself).
+"""
+
+import argparse
+import hashlib
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+CLASS_ENTRY = "org/linphone/mediastream/MediastreamerAndroidContext.class"
+# The one pinned upstream artifact this patch is written against. A different
+# AAR must be reviewed, not silently compiled from this source snapshot.
+UPSTREAM_SHA256 = "7d47ce21839ba1438406a06d612f97e699ce6d1e5320134da2a7b203267dd57c"
+FIXED_DATE = (1980, 1, 1, 0, 0, 0)
+# The pinned SDK classes are Java 17 (class file major 61).
+JAVA_RELEASE = "17"
+# Literal names that must not survive in the patched class: the two adjust
+# methods used by the upstream body and setStreamVolume, which could replace
+# the hack with an equally volume-changing call.
+FORBIDDEN_NAMES = (b"adjustStreamVolume", b"adjustSuggestedStreamVolume", b"setStreamVolume")
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def read_entries(path):
+    """[(ZipInfo, bytes)] in archive order; duplicate names are refused."""
+    with zipfile.ZipFile(path) as z:
+        entries = [(info, z.read(info)) for info in z.infolist()]
+    names = [info.filename for info, _ in entries]
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        sys.exit(f"{path}: duplicate zip entries {duplicates} (reader-dependent, refused)")
+    for info, _ in entries:
+        mode = info.external_attr >> 16
+        if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            sys.exit(f"{path}: entry {info.filename} is not a plain file or directory (mode {oct(mode)})")
+    return entries
+
+
+def write_entries(path, entries):
+    """Deterministic zip: original order and entry data, fixed timestamps.
+
+    Entry permissions are kept; the 'extra' field is dropped on purpose: it can
+    carry zipalign padding or zip64 offsets that no longer apply after the data
+    is re-compressed.
+    """
+    tmp = path.with_name(path.name + ".tmp")
+    with zipfile.ZipFile(tmp, "w") as z:
+        for info, data in entries:
+            out = zipfile.ZipInfo(info.filename, date_time=FIXED_DATE)
+            out.compress_type = info.compress_type
+            out.create_system = info.create_system
+            out.external_attr = info.external_attr
+            out.internal_attr = info.internal_attr
+            z.writestr(out, data, compresslevel=6)
+    os.replace(tmp, path)
+
+
+def replace_entry(entries, name, data):
+    if sum(1 for info, _ in entries if info.filename == name) != 1:
+        sys.exit(f"expected exactly one {name}")
+    return [(info, data if info.filename == name else old) for info, old in entries]
+
+
+def javap_members(class_file):
+    """Member signature set (declaration + descriptor), ignoring method bodies."""
+    out = subprocess.run(
+        ["javap", "-p", "-s", str(class_file)], capture_output=True, text=True
+    )
+    if out.returncode != 0:
+        sys.exit(f"javap failed on {class_file}:\n{out.stdout}{out.stderr}")
+    members, pending = set(), None
+    for line in out.stdout.splitlines():
+        stripped = line.strip()
+        if line.startswith("  ") and stripped.endswith(";") and not stripped.startswith("descriptor:"):
+            pending = stripped
+        elif stripped.startswith("descriptor:") and pending:
+            members.add((pending, stripped))
+            pending = None
+    return members
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--upstream", required=True, type=Path, help="upstream Linphone SDK AAR")
+    ap.add_argument("--android-jar", required=True, type=Path, help="android.jar of the compile SDK")
+    ap.add_argument("--source", type=Path, default=Path(__file__).with_name(
+        "MediastreamerAndroidContext.java"), help="patched Java source")
+    ap.add_argument("--output", required=True, type=Path, help="patched AAR to write")
+    args = ap.parse_args()
+
+    for p in (args.upstream, args.android_jar, args.source):
+        if not p.is_file():
+            sys.exit(f"missing input: {p}")
+    upstream_sha = sha256(args.upstream)
+    if upstream_sha != UPSTREAM_SHA256:
+        sys.exit(
+            "upstream AAR is not the pinned artifact: sha256 "
+            f"{upstream_sha} != {UPSTREAM_SHA256}; review the new SDK and update "
+            "the patch source and this pin together"
+        )
+
+    aar_entries = read_entries(args.upstream)
+    if sum(1 for info, _ in aar_entries if info.filename == "classes.jar") != 1:
+        sys.exit("upstream AAR must contain exactly one classes.jar")
+
+    with tempfile.TemporaryDirectory(prefix="linphone-patch-") as tmp:
+        tmp = Path(tmp)
+        classes_jar = tmp / "classes.jar"
+        classes_jar.write_bytes(dict((info.filename, data) for info, data in aar_entries)["classes.jar"])
+        class_entries = read_entries(classes_jar)
+        if sum(1 for info, _ in class_entries if info.filename == CLASS_ENTRY) != 1:
+            sys.exit(f"upstream classes.jar must contain exactly one {CLASS_ENTRY}")
+        upstream_class = tmp / "upstream.class"
+        upstream_class.write_bytes(dict((info.filename, data) for info, data in class_entries)[CLASS_ENTRY])
+
+        out_dir = tmp / "classes"
+        cmd = [
+            "javac", f"--release={JAVA_RELEASE}", "-nowarn",
+            # Keep the upstream codegen style (StringBuilder, not indy string
+            # concat) so the patched class differs only where the source does.
+            "-XDstringConcat=inline",
+            "-classpath", f"{classes_jar}:{args.android_jar}",
+            "-d", str(out_dir), str(args.source),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            sys.exit("javac failed:\n" + (proc.stdout + proc.stderr))
+        produced = sorted(p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*.class"))
+        if produced != [CLASS_ENTRY]:
+            sys.exit(f"expected exactly [{CLASS_ENTRY}] from javac, got {produced}")
+        patched_class = (out_dir / CLASS_ENTRY).read_bytes()
+        patched_class_file = out_dir / CLASS_ENTRY
+
+        # The patch must keep every member of the upstream class (same JNI
+        # surface); only the body of hackVolumeOnStream may differ.
+        upstream_members = javap_members(upstream_class)
+        patched_members = javap_members(patched_class_file)
+        if upstream_members != patched_members:
+            sys.exit(
+                "member signatures changed: "
+                f"missing={sorted(upstream_members - patched_members)} "
+                f"added={sorted(patched_members - upstream_members)}"
+            )
+
+        # The patched class must not reference a volume-changing method at all.
+        for needle in FORBIDDEN_NAMES:
+            if needle in patched_class:
+                sys.exit(f"patched class still references {needle.decode()}")
+
+        new_classes_jar = tmp / "classes-patched.jar"
+        write_entries(new_classes_jar, replace_entry(class_entries, CLASS_ENTRY, patched_class))
+        write_entries(args.output, replace_entry(aar_entries, "classes.jar", new_classes_jar.read_bytes()))
+
+    # Verify the written output (not the in-memory copies): exactly one entry
+    # changed against upstream and the inner class is the patched one.
+    out_entries = read_entries(args.output)
+    if len(out_entries) != len(aar_entries):
+        sys.exit("output entry count differs from upstream")
+    changed = [a.filename for (a, b), (_, d) in zip(aar_entries, out_entries) if b != d]
+    if changed != ["classes.jar"]:
+        sys.exit(f"unexpected changed entries: {changed}")
+    with zipfile.ZipFile(args.output) as z:
+        inner = z.read("classes.jar")
+    with tempfile.TemporaryDirectory(prefix="linphone-verify-") as tmp:
+        inner_path = Path(tmp) / "classes.jar"
+        inner_path.write_bytes(inner)
+        inner_entries = read_entries(inner_path)
+    if [info.filename for info, _ in inner_entries] != [info.filename for info, _ in class_entries]:
+        sys.exit("output classes.jar entry list differs from upstream")
+    if dict((i.filename, d) for i, d in inner_entries)[CLASS_ENTRY] != patched_class:
+        sys.exit("output AAR does not carry the patched class")
+
+    inputs = [args.upstream, args.source, Path(__file__), args.android_jar]
+    fingerprint = hashlib.sha256("".join(sha256(p) for p in inputs).encode()).hexdigest()
+    print(f"upstream-sha256: {sha256(args.upstream)}")
+    print(f"inputs-fingerprint: {fingerprint}")
+    print(f"patched-aar-sha256: {sha256(args.output)}")
+    print(f"patched-aar: {args.output}")
+
+
+if __name__ == "__main__":
+    main()

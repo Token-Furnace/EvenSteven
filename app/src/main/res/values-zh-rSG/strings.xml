@@ -59,6 +59,7 @@
     <string name="select_line">选择线路</string>
     <string name="choose_line_title">选择拨号线路</string>
     <string name="choose_line_for_number">通过以下线路致电 %1$s：</string>
+    <string name="choose_line">选择线路</string>
     <string name="no_lines_available">没有可用的 SIM 卡或 SIP 账户</string>
     <string name="section_sim_cards">SIM 卡</string>
     <string name="section_sip_accounts">SIP 账户</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">请输入电话号码或 SIP 地址。</string>
     <string name="route_err_no_line">未选择拨号线路。请先选择 SIM 卡或 SIP 账户。</string>
     <string name="route_err_sim_unavailable">所选 SIM“%1$s”不可用或已移除。已取消呼叫，不会切换线路。</string>
+    <string name="messages_sim_unavailable">SIM“%1$s”不可用或已移除。您的文本未发送，且不会回退到另一张 SIM 或 SIP。</string>
     <string name="route_err_sim_permission">缺少 SIM 拨号所需的 CALL_PHONE 权限。</string>
     <string name="route_err_bluetooth_permission">蓝牙音频路线被拒绝：缺少 BLUETOOTH_CONNECT 权限。</string>
     <string name="route_error_title_bluetooth">蓝牙音频未连接</string>
@@ -277,6 +279,14 @@
     <string name="messages_to_hint">SIP URI 或号码（如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">消息</string>
     <string name="messages_send">发送</string>
+    <string name="messages_composer_characters">%1$d 个字符</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="other">%1$d 个字符，将作为 %2$d 条短信发送</item>
+    </plurals>
+    <string name="messages_composer_special_characters">特殊字符：每条短信 70 个字符</string>
+    <string name="messages_composer_bytes">%1$d / %2$d 字节</string>
+    <string name="messages_composer_too_long">对此线路来说太长</string>
+    <string name="messages_composer_picture">作为一条图片消息发送</string>
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
     <string name="msg_err_too_large">内容过长或过大，无法通过此线路发送</string>
@@ -285,6 +295,12 @@
     <string name="msg_store_closed">无法打开您的消息。它们仍在此手机上。新消息不会保存。</string>
     <string name="msg_store_old_pending">旧消息尚未能加载。它们仍在此手机上。</string>
     <string name="msg_store_start_fresh">重新开始并保留旧文件</string>
+    <string name="msg_err_account_missing">消息未发送。SIP 账户已不存在。\n%1$s</string>
+    <string name="msg_err_account_disabled">消息未发送。SIP 账户“%1$s”已停用。\n%2$s</string>
+    <string name="msg_err_account_offline">消息未发送。SIP 账户“%1$s”不在线。\n%2$s</string>
+    <string name="msg_err_engine_unavailable">消息未发送。SIP 引擎未能启动。\n%1$s</string>
+    <string name="msg_err_engine_refused">消息未发送。SIP 引擎拒绝发送，且未说明原因。\n%1$s</string>
+    <string name="msg_account_offline">SIP 账户“%1$s”不在线，无法发送消息。\n%2$s</string>
     <string name="msgserver_title">图片和长短信</string>
     <string name="msgserver_off">关闭：此线路只能接收短消息</string>
     <string name="msgserver_on">已开启，通过 %1$s</string>
@@ -322,6 +338,8 @@
     <string name="messages_copy">复制消息</string>
     <string name="messages_copied">已复制到剪贴板</string>
     <string name="messages_delete_single">删除消息</string>
+    <string name="messages_delete_conversation_title">删除对话？</string>
+    <string name="messages_delete_conversation_message">删除与 %1$s 的对话？其所有消息都将被删除。此操作无法撤销。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">无</string>

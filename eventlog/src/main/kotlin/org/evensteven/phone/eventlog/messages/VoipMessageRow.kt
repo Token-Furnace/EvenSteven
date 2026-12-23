@@ -72,4 +72,8 @@ data class VoipMessageRow(
 
     @ColumnInfo(name = "error_detail")
     val errorDetail: String = "",
+
+    /** 1 while a provider send that cannot be repeated safely has begun and has no outcome (SendAttemptLog). */
+    @ColumnInfo(name = "send_attempt_started", defaultValue = "0")
+    val sendAttemptStarted: Int = 0,
 )

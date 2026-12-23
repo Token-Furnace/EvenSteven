@@ -59,6 +59,7 @@
     <string name="select_line">Elegir línea</string>
     <string name="choose_line_title">Elegir línea para llamar</string>
     <string name="choose_line_for_number">Llamar a %1$s mediante:</string>
+    <string name="choose_line">Elegir línea</string>
     <string name="no_lines_available">No hay tarjetas SIM ni cuentas SIP disponibles</string>
     <string name="section_sim_cards">Tarjetas SIM</string>
     <string name="section_sip_accounts">Cuentas SIP</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Introduce un número o dirección SIP.</string>
     <string name="route_err_no_line">No hay línea seleccionada. Elige una SIM o cuenta SIP primero.</string>
     <string name="route_err_sim_unavailable">La SIM «%1$s» no está disponible. Llamada cancelada sin cambiar de línea.</string>
+    <string name="messages_sim_unavailable">La SIM «%1$s» no está disponible o se ha quitado. Su texto no se envió y NO se cambiará a otra SIM ni SIP.</string>
     <string name="route_err_sim_permission">Falta el permiso CALL_PHONE para llamadas SIM.</string>
     <string name="route_err_bluetooth_permission">Ruta de audio Bluetooth rechazada: falta el permiso BLUETOOTH_CONNECT.</string>
     <string name="route_error_title_bluetooth">Audio Bluetooth no conectado</string>
@@ -281,6 +283,15 @@
     <string name="messages_to_hint">URI SIP o número (ej. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Mensaje</string>
     <string name="messages_send">Enviar</string>
+    <string name="messages_composer_characters">Caracteres: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Caracteres: %1$d, SMS: %2$d</item>
+        <item quantity="other">Caracteres: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Caracteres especiales: 70 por SMS</string>
+    <string name="messages_composer_bytes">%1$d de %2$d bytes</string>
+    <string name="messages_composer_too_long">Demasiado largo para esta línea</string>
+    <string name="messages_composer_picture">se envía como un solo mensaje con imagen</string>
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
     <string name="msg_err_too_large">Demasiado largo o grande para enviarlo por esta línea</string>
@@ -289,6 +300,12 @@
     <string name="msg_store_closed">No se pueden abrir tus mensajes. Siguen en este teléfono. Los mensajes nuevos no se guardan.</string>
     <string name="msg_store_old_pending">Los mensajes antiguos aún no se han podido cargar. Siguen en este teléfono.</string>
     <string name="msg_store_start_fresh">Empezar de nuevo y conservar el archivo antiguo</string>
+    <string name="msg_err_account_missing">Mensaje no enviado. La cuenta SIP ya no existe.\n%1$s</string>
+    <string name="msg_err_account_disabled">Mensaje no enviado. La cuenta SIP «%1$s» está desactivada.\n%2$s</string>
+    <string name="msg_err_account_offline">Mensaje no enviado. La cuenta SIP «%1$s» no está en línea.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Mensaje no enviado. El motor SIP no pudo iniciarse.\n%1$s</string>
+    <string name="msg_err_engine_refused">Mensaje no enviado. El motor SIP lo rechazó sin indicar el motivo.\n%1$s</string>
+    <string name="msg_account_offline">La cuenta SIP «%1$s» no está en línea. No se pueden enviar mensajes.\n%2$s</string>
     <string name="msgserver_title">Imágenes y textos largos</string>
     <string name="msgserver_off">Desactivado: esta línea solo recibe textos cortos</string>
     <string name="msgserver_on">Activado, a través de %1$s</string>
@@ -326,6 +343,8 @@
     <string name="messages_copy">Copiar mensaje</string>
     <string name="messages_copied">Copiado al portapapeles</string>
     <string name="messages_delete_single">Eliminar mensaje</string>
+    <string name="messages_delete_conversation_title">¿Eliminar conversación?</string>
+    <string name="messages_delete_conversation_message">¿Eliminar la conversación con %1$s? Se eliminarán todos sus mensajes. Esto no se puede deshacer.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ninguno</string>

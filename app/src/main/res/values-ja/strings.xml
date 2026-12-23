@@ -59,6 +59,7 @@
     <string name="select_line">回線を選択</string>
     <string name="choose_line_title">発信する回線を選択</string>
     <string name="choose_line_for_number">%1$s への発信回線:</string>
+    <string name="choose_line">回線を選択</string>
     <string name="no_lines_available">利用可能なSIMまたはSIPアカウントがありません</string>
     <string name="section_sim_cards">SIMカード</string>
     <string name="section_sip_accounts">SIPアカウント</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">電話番号またはSIPアドレスを入力してください。</string>
     <string name="route_err_no_line">発信回線が選択されていません。先にSIMまたはSIPを選択してください。</string>
     <string name="route_err_sim_unavailable">選択したSIM「%1$s」は利用できません。別回線への自動切替を行わず中止しました。</string>
+    <string name="messages_sim_unavailable">SIM「%1$s」は利用できないか、取り外されています。テキストは送信されず、別のSIMやSIPにフォールバックすることはありません。</string>
     <string name="route_err_sim_permission">SIM発信には電話権限（CALL_PHONE）が必要です。</string>
     <string name="route_err_bluetooth_permission">Bluetooth音声ルートは拒否されました：BLUETOOTH_CONNECT権限が必要です。</string>
     <string name="route_error_title_bluetooth">Bluetoothオーディオが接続されていません</string>
@@ -277,6 +279,14 @@
     <string name="messages_to_hint">SIP URIまたは番号 (例: sip:100@pbx.local)</string>
     <string name="messages_input_hint">メッセージ</string>
     <string name="messages_send">送信</string>
+    <string name="messages_composer_characters">%1$d文字</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="other">%1$d文字、SMS %2$d通で送信</item>
+    </plurals>
+    <string name="messages_composer_special_characters">特殊文字: SMS 1通あたり70文字</string>
+    <string name="messages_composer_bytes">%1$d / %2$dバイト</string>
+    <string name="messages_composer_too_long">この回線には長すぎます</string>
+    <string name="messages_composer_picture">1通の画像メッセージとして送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
@@ -285,6 +295,12 @@
     <string name="msg_store_closed">メッセージを開けません。データはこの電話に残っています。新しいメッセージは保存されません。</string>
     <string name="msg_store_old_pending">古いメッセージをまだ読み込めていません。データはこの電話に残っています。</string>
     <string name="msg_store_start_fresh">古いファイルを残して新しく始める</string>
+    <string name="msg_err_account_missing">メッセージは送信されませんでした。SIPアカウントが存在しません。\n%1$s</string>
+    <string name="msg_err_account_disabled">メッセージは送信されませんでした。SIPアカウント「%1$s」は無効です。\n%2$s</string>
+    <string name="msg_err_account_offline">メッセージは送信されませんでした。SIPアカウント「%1$s」はオフラインです。\n%2$s</string>
+    <string name="msg_err_engine_unavailable">メッセージは送信されませんでした。SIPエンジンを起動できませんでした。\n%1$s</string>
+    <string name="msg_err_engine_refused">メッセージは送信されませんでした。SIPエンジンが理由を示さずに拒否しました。\n%1$s</string>
+    <string name="msg_account_offline">SIPアカウント「%1$s」はオフラインです。メッセージを送信できません。\n%2$s</string>
     <string name="msgserver_title">画像と長文メッセージ</string>
     <string name="msgserver_off">オフ: この回線は短いメッセージのみ受信します</string>
     <string name="msgserver_on">オン（%1$s 経由）</string>
@@ -322,6 +338,8 @@
     <string name="messages_copy">メッセージをコピー</string>
     <string name="messages_copied">コピーしました</string>
     <string name="messages_delete_single">メッセージを削除</string>
+    <string name="messages_delete_conversation_title">会話を削除しますか？</string>
+    <string name="messages_delete_conversation_message">%1$s との会話を削除しますか？すべてのメッセージが削除されます。元に戻せません。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">なし</string>

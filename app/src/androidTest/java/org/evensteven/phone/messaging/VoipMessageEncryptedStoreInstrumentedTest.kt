@@ -384,6 +384,21 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     }
 
     @Test
+    fun anOldSendAttemptMarkIsCarriedOver() {
+        writeOldStore("marked", "plain")
+        SQLiteDatabase.openDatabase(oldFile.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("ALTER TABLE voip_messages ADD COLUMN send_attempt_started INTEGER NOT NULL DEFAULT 0")
+            it.execSQL("UPDATE voip_messages SET send_attempt_started = 1 WHERE id = 'marked'")
+        }
+        val repo = repository()
+        assertFalse(oldFile.exists())
+        assertTrue("it could go out twice", repo.isSendAttemptStarted("marked"))
+        assertFalse(repo.isSendAttemptStarted("plain"))
+        repo.clearSendAttemptStarted("marked")
+        assertFalse(repo.isSendAttemptStarted("marked"))
+    }
+
+    @Test
     fun aLongHistoryIsCopiedAfterTheAppStart() {
         writeOldStore(*Array(20_000) { "m$it" })
         SQLiteDatabase.openDatabase(oldFile.path, null, SQLiteDatabase.OPEN_READWRITE).use {

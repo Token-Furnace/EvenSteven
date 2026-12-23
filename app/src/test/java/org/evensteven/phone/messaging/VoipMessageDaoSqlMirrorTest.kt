@@ -18,7 +18,7 @@ import org.junit.Test
  * Following the repo pattern (CallLogOrdering609Test,
  * CarrierOrderingSqlMirror609Test): the LIVE SQL is read from
  * `VoipMessageDao`'s source and executed against a JDBC sqlite mirror of the
- * committed Room schema (`eventlog/schemas/...VoipMessagesDatabase/1.json`).
+ * committed Room schema (`eventlog/schemas/...VoipMessagesDatabase/2.json`).
  * A changed ORDER BY, LIMIT placement, MAX(rowid) or predicate in the DAO is
  * what runs here - no stale copy.
  *
@@ -46,7 +46,7 @@ class VoipMessageDaoSqlMirrorTest {
         Class.forName("org.sqlite.JDBC")
         connection = DriverManager.getConnection("jdbc:sqlite::memory:")
         connection!!.createStatement().use { st ->
-            // Mirror of eventlog/schemas/org.evensteven.phone.eventlog.messages.VoipMessagesDatabase/1.json
+            // Mirror of eventlog/schemas/org.evensteven.phone.eventlog.messages.VoipMessagesDatabase/2.json
             st.execute(
                 """
                 CREATE TABLE voip_messages (
@@ -61,7 +61,8 @@ class VoipMessageDaoSqlMirrorTest {
                     transport TEXT NOT NULL,
                     timestamp_ms INTEGER NOT NULL,
                     is_read INTEGER NOT NULL,
-                    error_detail TEXT NOT NULL
+                    error_detail TEXT NOT NULL,
+                    send_attempt_started INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )
@@ -151,7 +152,7 @@ class VoipMessageDaoSqlMirrorTest {
         conn().createStatement().use { st ->
             st.execute(
                 "INSERT INTO voip_messages VALUES ('$id','$thread','$account','100@pbx.example'," +
-                    "'Peer','$body','INCOMING','$status','$transport',$timestampMs,$isRead,'')"
+                    "'Peer','$body','INCOMING','$status','$transport',$timestampMs,$isRead,'',0)"
             )
         }
     }
@@ -227,6 +228,31 @@ class VoipMessageDaoSqlMirrorTest {
         )
         // Newest first, bounded by 2, then the repository reverses.
         assertEquals(listOf("o2", "o3"), ids(execute(sql)).reversed())
+    }
+
+    @Test
+    fun statusReadOverEveryLineIsNotLimitedToOneAccount() {
+        insert("o1", "t", 1, status = "SENDING", account = "gone")
+        insert("o2", "t", 2, status = "SENT", account = "gone")
+        insert("o3", "t", 3, status = "SENDING")
+        val sql = bind(sqlOf("byStatusOnEveryLine"), mapOf("status" to "'SENDING'", "limit" to "200"))
+        assertEquals(listOf("o1", "o3"), ids(execute(sql)).reversed())
+    }
+
+    @Test
+    fun sendAttemptMarkTellsWhetherTheMessageIsStored() {
+        insert("o1", "t", 1, status = "SENDING")
+        insert("o2", "t", 2, status = "SENDING")
+        fun mark(id: String, on: Int) =
+            update(bind(sqlOf("setSendAttemptStarted"), mapOf("id" to "'$id'", "started" to "$on")))
+        fun marked(id: String) =
+            (execute(bind(sqlOf("sendAttemptStarted"), mapOf("id" to "'$id'"))).single()[0] as Number).toInt()
+
+        assertEquals("no row, so the text must not leave", 0, mark("not-stored", 1))
+        assertEquals(1, mark("o1", 1))
+        assertEquals(listOf(1, 0), listOf(marked("o1"), marked("o2")))
+        mark("o1", 0)
+        assertEquals(0, marked("o1"))
     }
 
     @Test

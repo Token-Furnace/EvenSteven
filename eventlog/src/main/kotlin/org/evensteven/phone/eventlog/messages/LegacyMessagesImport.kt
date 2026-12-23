@@ -50,11 +50,11 @@ object LegacyMessagesImport {
                     target.execSQL(
                         "INSERT INTO voip_messages (rowid, id, thread_key, account_id, remote_address, " +
                             "remote_display_name, body, direction, status, transport, timestamp_ms, is_read, " +
-                            "error_detail) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            "error_detail, send_attempt_started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         arrayOf<Any>(
                             rowId + rowShift, row.id, row.threadKey, row.accountId, row.remoteAddress,
                             row.remoteDisplayName, row.body, row.direction, row.status, row.transport,
-                            row.timestampMs, row.isRead, row.errorDetail,
+                            row.timestampMs, row.isRead, row.errorDetail, row.sendAttemptStarted,
                         ),
                     )
                     check(dao.byId(row.id) == row) { "an imported message does not read back" }
@@ -142,6 +142,12 @@ object LegacyMessagesImport {
     private fun SQLiteDatabase.hasTable(name: String): Boolean =
         rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(name)).use { it.moveToFirst() }
 
+    private fun SQLiteDatabase.hasColumn(table: String, column: String): Boolean =
+        rawQuery("PRAGMA table_info($table)", null).use { info ->
+            val name = info.getColumnIndexOrThrow("name")
+            generateSequence { if (info.moveToNext()) info.getString(name) else null }.any { it == column }
+        }
+
     private fun SQLiteDatabase.range(sql: String): LongRange? = rawQuery(sql, null).use {
         if (it.moveToFirst() && !it.isNull(0)) it.getLong(0)..it.getLong(1) else null
     }
@@ -149,9 +155,11 @@ object LegacyMessagesImport {
     private fun SQLiteDatabase.messages(each: (Long, VoipMessageRow) -> Unit) {
         // The old app creates its table with the file; without it there was never a message.
         if (!hasTable("voip_messages")) return
+        // Without this mark a send that broke off could go out twice. Only the last plaintext versions have it.
+        val mark = if (hasColumn("voip_messages", "send_attempt_started")) "send_attempt_started" else "0"
         rawQuery(
             "SELECT rowid, id, thread_key, account_id, remote_address, remote_display_name, body, direction, " +
-                "status, transport, timestamp_ms, is_read, error_detail FROM voip_messages ORDER BY rowid",
+                "status, transport, timestamp_ms, is_read, error_detail, $mark FROM voip_messages ORDER BY rowid",
             null,
         ).use {
             while (it.moveToNext()) {
@@ -170,6 +178,7 @@ object LegacyMessagesImport {
                         timestampMs = it.getLong(10),
                         isRead = it.getInt(11),
                         errorDetail = it.getString(12),
+                        sendAttemptStarted = it.getInt(13),
                     ),
                 )
             }

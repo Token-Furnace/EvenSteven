@@ -76,6 +76,17 @@ interface VoipMessageDao {
     )
     fun byStatus(accountId: String, status: String, limit: Int): List<VoipMessageRow>
 
+    /** The same over every line, also those whose source is gone. */
+    @Query("SELECT * FROM voip_messages WHERE status = :status ORDER BY rowid DESC LIMIT :limit")
+    fun byStatusOnEveryLine(status: String, limit: Int): List<VoipMessageRow>
+
+    /** Returns the number of rows changed: 0 means the message is not stored. */
+    @Query("UPDATE voip_messages SET send_attempt_started = :started WHERE id = :id")
+    fun setSendAttemptStarted(id: String, started: Int): Int
+
+    @Query("SELECT send_attempt_started FROM voip_messages WHERE id = :id")
+    fun sendAttemptStarted(id: String): Int?
+
     @Query("UPDATE voip_messages SET is_read = 1 WHERE thread_key = :threadKey AND is_read = 0")
     fun markThreadRead(threadKey: String)
 

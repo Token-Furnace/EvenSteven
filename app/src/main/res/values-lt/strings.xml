@@ -59,6 +59,7 @@
     <string name="select_line">Pasirinkite liniją</string>
     <string name="choose_line_title">Pasirinkite skambučio liniją</string>
     <string name="choose_line_for_number">Skambinti %1$s per:</string>
+    <string name="choose_line">Pasirinkite liniją</string>
     <string name="no_lines_available">Nėra pasiekiamų SIM kortelių ar SIP paskyrų</string>
     <string name="section_sim_cards">SIM kortelės</string>
     <string name="section_sip_accounts">SIP paskyros</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Įveskite telefono numerį arba SIP adresą.</string>
     <string name="route_err_no_line">Nepasirinkta jokia linija. Pirmiausia pasirinkite SIM arba SIP.</string>
     <string name="route_err_sim_unavailable">Pasirinkta SIM „%1$s“ nepasiekiama. Skambutis atšauktas be linijos keitimo.</string>
+    <string name="messages_sim_unavailable">SIM „%1$s“ nepasiekiama arba pašalinta. Jūsų tekstas nebuvo išsiųstas ir NEbus peradresuotas į kitą SIM arba SIP.</string>
     <string name="route_err_sim_permission">Trūksta CALL_PHONE leidimo SIM skambučiams.</string>
     <string name="route_err_bluetooth_permission">Bluetooth garso maršrutas atmestas: trūksta BLUETOOTH_CONNECT leidimo.</string>
     <string name="route_error_title_bluetooth">„Bluetooth“ garsas neprijungtas</string>
@@ -289,6 +291,17 @@
     <string name="messages_to_hint">SIP URI arba numeris (pvz. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Žinutė</string>
     <string name="messages_send">Siųsti</string>
+    <string name="messages_composer_characters">Simbolių: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Simbolių: %1$d, SMS: %2$d</item>
+        <item quantity="few">Simbolių: %1$d, SMS: %2$d</item>
+        <item quantity="many">Simbolių: %1$d, SMS: %2$d</item>
+        <item quantity="other">Simbolių: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Specialieji simboliai: 70 viename SMS</string>
+    <string name="messages_composer_bytes">Baitų: %1$d iš %2$d</string>
+    <string name="messages_composer_too_long">Per ilgas šiai linijai</string>
+    <string name="messages_composer_picture">siunčiama viena vaizdo žinute</string>
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
     <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
@@ -297,6 +310,12 @@
     <string name="msg_store_closed">Jūsų žinučių nepavyksta atidaryti. Jos vis dar yra šiame telefone. Naujos žinutės neišsaugomos.</string>
     <string name="msg_store_old_pending">Senesnių žinučių dar nepavyko įkelti. Jos vis dar yra šiame telefone.</string>
     <string name="msg_store_start_fresh">Pradėti iš naujo, palikti seną failą</string>
+    <string name="msg_err_account_missing">Žinutė neišsiųsta. SIP paskyra nebeegzistuoja.\n%1$s</string>
+    <string name="msg_err_account_disabled">Žinutė neišsiųsta. SIP paskyra „%1$s“ išjungta.\n%2$s</string>
+    <string name="msg_err_account_offline">Žinutė neišsiųsta. SIP paskyra „%1$s“ neprisijungusi.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Žinutė neišsiųsta. Nepavyko paleisti SIP variklio.\n%1$s</string>
+    <string name="msg_err_engine_refused">Žinutė neišsiųsta. SIP variklis ją atmetė nenurodęs priežasties.\n%1$s</string>
+    <string name="msg_account_offline">SIP paskyra „%1$s“ neprisijungusi. Žinučių siųsti negalima.\n%2$s</string>
     <string name="msgserver_title">Paveikslėliai ir ilgos žinutės</string>
     <string name="msgserver_off">Išjungta: ši linija gauna tik trumpas žinutes</string>
     <string name="msgserver_on">Įjungta, per %1$s</string>
@@ -334,6 +353,8 @@
     <string name="messages_copy">Kopijuoti žinutę</string>
     <string name="messages_copied">Nukopijuota</string>
     <string name="messages_delete_single">Ištrinti žinutę</string>
+    <string name="messages_delete_conversation_title">Ištrinti pokalbį?</string>
+    <string name="messages_delete_conversation_message">Ištrinti pokalbį su %1$s? Visos jo žinutės bus ištrintos. To negalima atšaukti.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nėra</string>

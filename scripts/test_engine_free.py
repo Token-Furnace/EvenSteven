@@ -17,6 +17,7 @@ ROOT = HERE.parent
 CHK = HERE / "check_engine_free.py"
 sys.path.insert(0, str(HERE))
 import check_engine_free as eng  # noqa: E402
+import _wiring_mutations as wiring  # noqa: E402
 
 APP_MAIN_APP = "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt"
 
@@ -60,6 +61,15 @@ class EngineFreeBoundary(unittest.TestCase):
     def append(self, rel, text):
         p = self.root / rel
         p.write_text(p.read_text() + text)
+
+    APP_BUILD = "app/build.gradle.kts"
+
+    def move_statement_out_of_guard(self, pattern, needle):
+        """Structural mutation (#831): exact-text anchors go stale when the
+        guard body changes; _wiring_mutations locates the statement instead."""
+        p = self.root / self.APP_BUILD
+        p.write_text(wiring.move_statement_out_of_guard(p.read_text(), pattern))
+        self.assert_problem(needle)
 
     def test_real_tree_is_green(self):
         self.assertEqual(eng.problems(ROOT), [])
@@ -507,37 +517,17 @@ class EngineFreeBoundary(unittest.TestCase):
 
     # K2) deps just after the guard closing brace are not contained
     def test_k2_baresip_dep_after_guard_closing_brace_fails(self):
-        p = self.root / "app/build.gradle.kts"
-        p.write_text(
-            p.read_text().replace(
-                "    if (!engineFree) {\n"
-                '        implementation(project(":engine-baresip"))\n'
-                '        implementation(project(":engine-linphone"))\n'
-                "    }",
-                "    if (!engineFree) {\n"
-                '        implementation(project(":engine-linphone"))\n'
-                "    }\n"
-                '        implementation(project(":engine-baresip"))',
-            )
+        self.move_statement_out_of_guard(
+            r'implementation\(\s*project\(\s*(?:path\s*=\s*)?["\']:engine-baresip["\']',
+            ":engine-baresip dependency is not guarded",
         )
-        self.assert_problem(":engine-baresip dependency is not guarded")
         self.assert_cli_violation(":engine-baresip dependency is not guarded")
 
     def test_k2_linphone_dep_after_guard_closing_brace_fails(self):
-        p = self.root / "app/build.gradle.kts"
-        p.write_text(
-            p.read_text().replace(
-                "    if (!engineFree) {\n"
-                '        implementation(project(":engine-baresip"))\n'
-                '        implementation(project(":engine-linphone"))\n'
-                "    }",
-                "    if (!engineFree) {\n"
-                '        implementation(project(":engine-baresip"))\n'
-                "    }\n"
-                '        implementation(project(":engine-linphone"))',
-            )
+        self.move_statement_out_of_guard(
+            r'implementation\(\s*project\(\s*(?:path\s*=\s*)?["\']:engine-linphone["\']',
+            ":engine-linphone dependency is not guarded",
         )
-        self.assert_problem(":engine-linphone dependency is not guarded")
         self.assert_cli_violation(":engine-linphone dependency is not guarded")
 
     def test_k2_second_unguarded_dep_fails(self):

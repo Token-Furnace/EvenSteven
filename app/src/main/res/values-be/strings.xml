@@ -59,6 +59,7 @@
     <string name="select_line">Выберыце лінію</string>
     <string name="choose_line_title">Выберыце лінію для выкліку</string>
     <string name="choose_line_for_number">Патэлефанаваць %1$s праз:</string>
+    <string name="choose_line">Выбраць лінію</string>
     <string name="no_lines_available">Няма даступных SIM-карт і SIP-акаўнтаў</string>
     <string name="section_sim_cards">SIM-карты</string>
     <string name="section_sip_accounts">SIP-акаўнты</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Увядзіце нумар тэлефона або SIP-адрас.</string>
     <string name="route_err_no_line">Лінія выкліку не выбрана. Спачатку выберыце SIM або SIP.</string>
     <string name="route_err_sim_unavailable">Выбраная SIM «%1$s» недаступная ці вынята. Выклік адменены без аўтапераключэння.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» недаступная ці выдалена. Ваш тэкст не быў паспешаны і НЕ будзе пераключаны на іншую SIM або SIP.</string>
     <string name="route_err_sim_permission">Няма дазволу CALL_PHONE для званкоў праз SIM.</string>
     <string name="route_err_bluetooth_permission">Аўдыёмаршрут Bluetooth адхілены: няма дазволу BLUETOOTH_CONNECT.</string>
     <string name="route_error_title_bluetooth">Bluetooth-аўдыё не падключана</string>
@@ -289,6 +291,17 @@
     <string name="messages_to_hint">SIP URI або нумар (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Паведамленне</string>
     <string name="messages_send">Адправіць</string>
+    <string name="messages_composer_characters">Сімвалаў: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Сімвалаў: %1$d, SMS: %2$d</item>
+        <item quantity="few">Сімвалаў: %1$d, SMS: %2$d</item>
+        <item quantity="many">Сімвалаў: %1$d, SMS: %2$d</item>
+        <item quantity="other">Сімвалаў: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Спецыяльныя сімвалы: 70 на SMS</string>
+    <string name="messages_composer_bytes">Байтаў: %1$d з %2$d</string>
+    <string name="messages_composer_too_long">Занадта доўга для гэтай лініі</string>
+    <string name="messages_composer_picture">адпраўляецца адным паведамленнем з выявай</string>
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
     <string name="msg_err_too_large">Занадта доўгае або вялікае для адпраўкі па гэтай лініі</string>
@@ -297,6 +310,12 @@
     <string name="msg_store_closed">Не ўдаецца адкрыць вашы паведамленні. Яны ўсё яшчэ на гэтым тэлефоне. Новыя паведамленні не захоўваюцца.</string>
     <string name="msg_store_old_pending">Старыя паведамленні пакуль не ўдалося загрузіць. Яны ўсё яшчэ на гэтым тэлефоне.</string>
     <string name="msg_store_start_fresh">Пачаць нанова, захаваць стары файл</string>
+    <string name="msg_err_account_missing">Паведамленне не адпраўлена. SIP-акаўнт больш не існуе.\n%1$s</string>
+    <string name="msg_err_account_disabled">Паведамленне не адпраўлена. SIP-акаўнт «%1$s» адключаны.\n%2$s</string>
+    <string name="msg_err_account_offline">Паведамленне не адпраўлена. SIP-акаўнт «%1$s» не ў сетцы.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Паведамленне не адпраўлена. Не ўдалося запусціць SIP-рухавік.\n%1$s</string>
+    <string name="msg_err_engine_refused">Паведамленне не адпраўлена. SIP-рухавік адхіліў яго без тлумачэння прычыны.\n%1$s</string>
+    <string name="msg_account_offline">SIP-акаўнт «%1$s» не ў сетцы. Паведамленні нельга адправіць.\n%2$s</string>
     <string name="msgserver_title">Выявы і доўгія паведамленні</string>
     <string name="msgserver_off">Выкл.: гэта лінія атрымлівае толькі кароткія паведамленні</string>
     <string name="msgserver_on">Укл., праз %1$s</string>
@@ -334,6 +353,8 @@
     <string name="messages_copy">Капіраваць паведамленне</string>
     <string name="messages_copied">Скапіравана</string>
     <string name="messages_delete_single">Выдаліць паведамленне</string>
+    <string name="messages_delete_conversation_title">Выдаліць размову?</string>
+    <string name="messages_delete_conversation_message">Выдаліць размову з %1$s? Усе яе паведамленні будуць выдалены. Гэта нельга адмяніць.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Няма</string>

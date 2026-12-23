@@ -72,6 +72,7 @@
     <string name="select_line">Select line</string>
     <string name="choose_line_title">Choose line to call</string>
     <string name="choose_line_for_number">Call %1$s via:</string>
+    <string name="choose_line">Choose line</string>
     <string name="no_lines_available">No SIM cards or SIP accounts available</string>
     <string name="section_sim_cards">SIM Cards</string>
     <string name="section_sip_accounts">SIP Accounts</string>
@@ -86,6 +87,7 @@
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
+    <string name="messages_sim_unavailable">SIM “%1$s” is unavailable or removed. Your text was not sent and will NOT fall back to another SIM or SIP.</string>
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
     <string name="route_error_title_bluetooth">Bluetooth audio not connected</string>
@@ -303,6 +305,15 @@
     <string name="messages_to_hint">SIP URI or number (e.g. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Message</string>
     <string name="messages_send">Send</string>
+    <string name="messages_composer_characters">%1$d characters</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">%1$d character, sends as %2$d text</item>
+        <item quantity="other">%1$d characters, sends as %2$d texts</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Special characters: 70 per text</string>
+    <string name="messages_composer_bytes">%1$d of %2$d bytes</string>
+    <string name="messages_composer_too_long">Too long for this line</string>
+    <string name="messages_composer_picture">sent as one picture message</string>
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
@@ -311,6 +322,12 @@
     <string name="msg_store_closed">Your texts cannot be opened. They are still on this phone. New texts are not saved.</string>
     <string name="msg_store_old_pending">Older texts could not be loaded yet. They are still on this phone.</string>
     <string name="msg_store_start_fresh">Start fresh, keep the old file</string>
+    <string name="msg_err_account_missing">Text not sent. The SIP account no longer exists.\n%1$s</string>
+    <string name="msg_err_account_disabled">Text not sent. SIP account “%1$s” is disabled.\n%2$s</string>
+    <string name="msg_err_account_offline">Text not sent. SIP account “%1$s” is not online.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Text not sent. The SIP engine could not start.\n%1$s</string>
+    <string name="msg_err_engine_refused">Text not sent. The SIP engine refused it and gave no reason.\n%1$s</string>
+    <string name="msg_account_offline">SIP account “%1$s” is not online. Texts cannot be sent.\n%2$s</string>
     <string name="msgserver_title">Pictures and long texts</string>
     <string name="msgserver_off">Off: this line only gets short texts</string>
     <string name="msgserver_on">On, through %1$s</string>
@@ -348,6 +365,8 @@
     <string name="messages_copy">Copy message</string>
     <string name="messages_copied">Copied to clipboard</string>
     <string name="messages_delete_single">Delete message</string>
+    <string name="messages_delete_conversation_title">Delete conversation?</string>
+    <string name="messages_delete_conversation_message">Delete the conversation with %1$s? All its messages will be deleted. This cannot be undone.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">None</string>
