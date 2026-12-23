@@ -2,6 +2,8 @@ package org.evensteven.phone.ui.dialpad
 
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.DialpadCallButtonMode
+import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SimServiceState
@@ -244,8 +246,7 @@ class DialpadLineAvailabilityTest {
                 rawNumber = "600",
                 lines = lines,
                 isSipLikeInput = false,
-                isEmergencyNumber = false,
-                forceEmergencyViaSim = false
+                isEmergencyNumber = false
             )
         )
     }
@@ -262,8 +263,7 @@ class DialpadLineAvailabilityTest {
                 rawNumber = "112",
                 lines = lines,
                 isSipLikeInput = false,
-                isEmergencyNumber = true,
-                forceEmergencyViaSim = true
+                isEmergencyNumber = true
             )
         )
     }
@@ -280,9 +280,181 @@ class DialpadLineAvailabilityTest {
                 rawNumber = "600",
                 lines = lines,
                 isSipLikeInput = false,
-                isEmergencyNumber = false,
-                forceEmergencyViaSim = false
+                isEmergencyNumber = false
             )
         )
+    }
+
+    // ------------------------------------------- emergency is never greyed
+
+    /** Every line state, refusal, setting, mode and selection. Nothing is dialled. */
+    @Test
+    fun emergencyNumber_isNeverGreyedOrExplained_inEitherMode() {
+        val selections = listOf(null, simId, sim2Id, simGoneId, sipId, CallLineId.Sip("gone"))
+        val refusals = listOf(false to null, true to null, true to simId, true to sipId)
+        for (simState in SimServiceState.entries) {
+            for (sipState in RegistrationState.entries) {
+                val lines = AvailableLinesSnapshot(
+                    sims = listOf(sim.copy(serviceState = simState), sim2.copy(serviceState = simState)),
+                    sips = listOf(sip(sipState))
+                )
+                for (selected in selections) for ((refused, refusedLine) in refusals) {
+                    val resolved = resolveDialpadLines(lines, selected)
+                    val case = "sim=$simState sip=$sipState selected=$selected refused=$refused/$refusedLine"
+                    assertEquals(
+                        case,
+                        DualCallButtonState(canCallSim = true, canCallSip = true),
+                        dialpadDualCallButtonState(
+                            rawNumber = "112",
+                            lines = lines,
+                            isSipLikeInput = false,
+                            isEmergencyNumber = true,
+                            selectedSim = resolved.selectedSim,
+                            selectedSip = resolved.selectedSip,
+                            refused = refused,
+                            refusedLineId = refusedLine
+                        )
+                    )
+                    for (mode in DialpadCallButtonMode.entries) {
+                        for (force in listOf(true, false)) for (tap in ListTapBehavior.entries) {
+                            for (picked in listOf(true, false)) {
+                                val button = dialpadSingleButtonState(
+                                    rawNumber = "112",
+                                    resolved = resolved,
+                                    callButtonMode = mode,
+                                    isSipLikeInput = false,
+                                    isEmergencyNumber = true,
+                                    forceEmergencyViaSim = force,
+                                    listTapBehavior = tap,
+                                    sessionPickedLine = picked
+                                )
+                                assertTrue(
+                                    "$case mode=$mode force=$force tap=$tap picked=$picked",
+                                    dialpadSingleCallEnabled(
+                                        rawNumber = "112",
+                                        actionKind = button.actionKind,
+                                        selected = selectedLineAvailability(selected, lines),
+                                        selectedLineId = selected,
+                                        refused = refused,
+                                        refusedLineId = refusedLine,
+                                        isEmergencyNumber = true
+                                    )
+                                )
+                            }
+                        }
+                        assertNull(
+                            case,
+                            dialpadReasonFor(
+                                callButtonMode = mode,
+                                selectedLineId = selected,
+                                selectedAvailability = selectedLineAvailability(selected, lines),
+                                dualAvailability = dialpadDualAvailability(lines),
+                                isSipLikeInput = false,
+                                isEmergencyNumber = true
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun emergencyNumber_withoutAnySimLine_keepsTheSimButton() {
+        val state = dialpadDualCallButtonState(
+            rawNumber = "112",
+            lines = AvailableLinesSnapshot(sims = emptyList(), sips = emptyList()),
+            isSipLikeInput = false,
+            isEmergencyNumber = true,
+            refused = true
+        )
+        assertTrue(state.canCallSim)
+        assertFalse("no SIP account: nothing to tap", state.canCallSip)
+    }
+
+    // ------------------------------------------------- refusals and selection
+
+    private fun dual(
+        lines: AvailableLinesSnapshot,
+        selected: CallLineId? = null,
+        refusedLine: CallLineId? = null,
+        refused: Boolean = false
+    ): DualCallButtonState {
+        val resolved = resolveDialpadLines(lines, selected)
+        return dialpadDualCallButtonState(
+            rawNumber = "600",
+            lines = lines,
+            isSipLikeInput = false,
+            isEmergencyNumber = false,
+            selectedSim = resolved.selectedSim,
+            selectedSip = resolved.selectedSip,
+            refused = refused,
+            refusedLineId = refusedLine
+        )
+    }
+
+    @Test
+    fun dualButtons_refusalGreysOnlyTheRefusedTransport() {
+        val lines = AvailableLinesSnapshot(sims = listOf(sim), sips = listOf(sip()))
+        assertEquals(DualCallButtonState(true, false), dual(lines, refused = true, refusedLine = sipId))
+        assertEquals(DualCallButtonState(false, true), dual(lines, refused = true, refusedLine = simId))
+        assertEquals(DualCallButtonState(false, false), dual(lines, refused = true))
+    }
+
+    @Test
+    fun dualButtons_judgeTheSelectedLine() {
+        val other = SipLineDescriptor(
+            accountId = "other",
+            displayName = "Other",
+            username = "1",
+            domain = "pbx.local",
+            enabled = true,
+            registrationState = RegistrationState.REGISTERED
+        )
+        val lines = AvailableLinesSnapshot(
+            sims = listOf(
+                sim.copy(serviceState = SimServiceState.OUT_OF_SERVICE),
+                sim2.copy(serviceState = SimServiceState.IN_SERVICE)
+            ),
+            sips = listOf(sip(RegistrationState.ERROR), other)
+        )
+        assertFalse(dual(lines, selected = simId).canCallSim)
+        assertTrue(dual(lines, selected = sim2Id).canCallSim)
+        assertFalse(dual(lines, selected = sipId).canCallSip)
+        // Nothing selected on a transport: the tap opens the picker.
+        assertEquals(DualCallButtonState(true, true), dual(lines))
+    }
+
+    private fun single(
+        actionKind: DialpadSingleButtonActionKind,
+        selected: LineAvailability?,
+        refusedLine: CallLineId? = null
+    ) = dialpadSingleCallEnabled(
+        rawNumber = "600",
+        actionKind = actionKind,
+        selected = selected,
+        selectedLineId = simId,
+        refused = refusedLine != null,
+        refusedLineId = refusedLine,
+        isEmergencyNumber = false
+    )
+
+    @Test
+    fun singleButton_thatOpensTheLineMenuOrPickerStaysEnabled() {
+        val gone = selectedLineAvailability(simGoneId, AvailableLinesSnapshot(listOf(sim), emptyList()))
+        for (kind in DialpadSingleButtonActionKind.entries) {
+            assertEquals(
+                "kind=$kind",
+                kind != DialpadSingleButtonActionKind.PLACE_CALL,
+                single(kind, gone)
+            )
+        }
+    }
+
+    @Test
+    fun singleButton_refusalGreysOnlyWhileTheRefusedLineIsSelected() {
+        val up = simLineAvailability(sim)
+        assertFalse(single(DialpadSingleButtonActionKind.PLACE_CALL, up, refusedLine = simId))
+        assertTrue(single(DialpadSingleButtonActionKind.PLACE_CALL, up, refusedLine = sipId))
     }
 }

@@ -397,6 +397,7 @@ private fun EvenStevenMainScreen(
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     // #750: refused dial -> inline reason under the dialpad (no modal).
     var dialpadCallFailure by remember { mutableStateOf<String?>(null) }
+    var dialpadRefusedLine by remember { mutableStateOf<CallLineId?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {
         mutableStateOf(
@@ -569,16 +570,18 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().closeDialpad())
                     }
                     is CallPlacementResult.Blocked -> {
-                        // #750 race: no modal, no call screen. Keep the dialpad
-                        // open, grey its buttons and show the inline reason
-                        // with the real cause. The shared notice flow
-                        // is only for in-call surfaces, so consume it here.
-                        app.callCoordinator.consumeCallError()
-                        dialpadCallFailure = if (result.lineOffline) {
-                            val label = availableLines.labelFor(lineId) ?: context.getString(R.string.sip_badge)
-                            context.getString(R.string.dialpad_call_failed_offline, isolateLtr(label))
-                        } else {
-                            result.message
+                        // #750 race: no modal, no call screen. With the dialpad
+                        // open, show the reason inline; otherwise CallNotices
+                        // shows it once.
+                        if (showDialpad) {
+                            app.callCoordinator.consumeCallError()
+                            dialpadRefusedLine = lineId
+                            dialpadCallFailure = if (result.lineOffline) {
+                                val label = availableLines.labelFor(lineId) ?: context.getString(R.string.sip_badge)
+                                context.getString(R.string.dialpad_call_failed_offline, isolateLtr(label))
+                            } else {
+                                result.message
+                            }
                         }
                     }
                 }
@@ -1378,6 +1381,7 @@ private fun EvenStevenMainScreen(
             contacts = deviceContacts,
             onSelectLine = { app.settingsRepository.setSelectedLine(it, markAsUserChosen = true) },
             dialpadCallFailure = dialpadCallFailure,
+            refusedLineId = dialpadRefusedLine,
             onClearCallFailure = { dialpadCallFailure = null },
             onCall = { number, lineId, displayName, withVideo ->
                 dialpadCallFailure = null
@@ -1721,7 +1725,11 @@ private fun EvenStevenMainScreen(
                     pick.withVideo
                 )
             },
-            onDismiss = { pendingLinePick = null }
+            onDismiss = {
+                pendingLinePick = null
+                // A cancelled external request keeps its number in the dialpad.
+                if (pick.fromIntent) applyNav(snapshotNav().openDialpad(pick.number))
+            }
         )
     }
 

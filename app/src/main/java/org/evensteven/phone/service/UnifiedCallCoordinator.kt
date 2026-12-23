@@ -468,8 +468,7 @@ class UnifiedCallCoordinator(
      * (except on the permission path) has an established cause.
      */
     data class StrictErrorState(
-        val titleRes: Int? = null,
-        val message: String,
+        val message: String
     )
 
     private val _lastCallError = MutableStateFlow<StrictErrorState?>(null)
@@ -3187,7 +3186,6 @@ class UnifiedCallCoordinator(
             ) to "engine_failed"
         }
         _lastCallError.value = StrictErrorState(
-            titleRes = R.string.route_error_title_bluetooth,
             message = message,
         )
         onSipLog(

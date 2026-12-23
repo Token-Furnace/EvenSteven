@@ -73,7 +73,6 @@
     <string name="route_err_sim_unavailable">選択したSIM「%1$s」は利用できません。別回線への自動切替を行わず中止しました。</string>
     <string name="route_err_sim_permission">SIM発信には電話権限（CALL_PHONE）が必要です。</string>
     <string name="route_err_bluetooth_permission">Bluetooth音声ルートは拒否されました：BLUETOOTH_CONNECT権限が必要です。</string>
-    <string name="route_error_title_bluetooth">Bluetoothオーディオが接続されていません</string>
     <string name="route_err_bluetooth_not_connected">Bluetoothオーディオルートが適用されませんでした (%1$s)。通話はBluetoothなしで続行します。</string>
     <string name="route_err_sip_missing">選択したSIPアカウントが見つかりません。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_disabled">SIPアカウント「%1$s」は無効です。SIMへフォールバックせず中止しました。</string>

@@ -73,7 +73,6 @@
     <string name="route_err_sim_unavailable">Valittu SIM ”%1$s” ei ole käytettävissä. Puhelu peruttiin vaihtamatta linjaa.</string>
     <string name="route_err_sim_permission">SIM-puheluilta puuttuu CALL_PHONE-oikeus.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-äänireitti evätty: BLUETOOTH_CONNECT-oikeus puuttuu.</string>
-    <string name="route_error_title_bluetooth">Bluetooth-ääni ei ole yhdistetty</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth-äärireittiä ei käytetty (%1$s). Puhelu jatkuu ilman Bluetoothia.</string>
     <string name="route_err_sip_missing">Valittua SIP-tiliä ei enää ole. SIM-varareittiä ei käytetä.</string>
     <string name="route_err_sip_disabled">SIP-tili ”%1$s” on poistettu käytöstä. SIM-varareittiä ei käytetä.</string>

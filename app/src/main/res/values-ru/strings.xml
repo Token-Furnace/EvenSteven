@@ -79,7 +79,6 @@
     <string name="route_err_sim_unavailable">Выбранная SIM «%1$s» недоступна или извлечена. Вызов отменён — автопереключения на другую линию нет.</string>
     <string name="route_err_sim_permission">Нет разрешения на совершение звонков через SIM (CALL_PHONE).</string>
     <string name="route_err_bluetooth_permission">Маршрут Bluetooth-аудио отклонён: нет разрешения BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">Аудио Bluetooth не подключено</string>
     <string name="route_err_bluetooth_not_connected">Маршрут аудио Bluetooth не был применён (%1$s). Вызов продолжается без Bluetooth.</string>
     <string name="route_err_sip_missing">Выбранный SIP-аккаунт удалён. Вызов отменён и НЕ переключится на SIM.</string>
     <string name="route_err_sip_disabled">SIP-аккаунт «%1$s» отключён. Вызов отменён и НЕ переключится на SIM.</string>

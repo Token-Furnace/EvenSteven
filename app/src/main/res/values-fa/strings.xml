@@ -73,7 +73,6 @@
     <string name="route_err_sim_unavailable">سیم‌کارت «%1$s» در دسترس نیست. تماس بدون تغییر خط لغو شد.</string>
     <string name="route_err_sim_permission">مجوز CALL_PHONE برای تماس سیم‌کارت وجود ندارد.</string>
     <string name="route_err_bluetooth_permission">مسیر صوتی Bluetooth رد شد: مجوز BLUETOOTH_CONNECT وجود ندارد.</string>
-    <string name="route_error_title_bluetooth">صدای بلوتوث وصل نیست</string>
     <string name="route_err_bluetooth_not_connected">مسیر صوتی بلوتوث اعمال نشد (%1$s). تماس بدون بلوتوث ادامه می‌یابد.</string>
     <string name="route_err_sip_missing">حساب SIP انتخاب‌شده دیگر وجود ندارد. به سیم‌کارت تغییر نمی‌یابد.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» غیرفعال است. به سیم‌کارت تغییر نمی‌یابد.</string>

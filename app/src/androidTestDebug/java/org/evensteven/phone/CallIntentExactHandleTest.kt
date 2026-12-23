@@ -6,6 +6,7 @@ import android.telecom.TelecomManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.evensteven.phone.service.CallNotices
 import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.testing.CellularPlacementSeam
 import org.evensteven.phone.testing.ExplicitHandleHarnessActivity
@@ -60,6 +61,7 @@ class CallIntentExactHandleTest {
         shell("pm grant ${context.packageName} android.permission.CALL_PHONE")
         shell("appops set ${context.packageName} CALL_PHONE allow")
         app.callCoordinator.consumeCallError()
+        CallNotices.lastShown.value = null
         seam = CellularPlacementSeam.install()
     }
 
@@ -99,7 +101,7 @@ class CallIntentExactHandleTest {
         )
         assertNull(
             "exact placement must not surface a call error",
-            app.callCoordinator.lastCallError.value
+            app.callCoordinator.lastCallError.value?.message ?: CallNotices.lastShown.value
         )
     }
 
@@ -205,14 +207,13 @@ class CallIntentExactHandleTest {
         throw AssertionError("no cellular placement captured within ${timeoutMs}ms")
     }
 
+    // CallNotices shows and consumes a refusal at once.
     private fun awaitCallError(expected: String, timeoutMs: Long = 5_000) {
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
-        var error = app.callCoordinator.lastCallError.value
-        while (error == null && System.nanoTime() < deadline) {
+        while (CallNotices.lastShown.value != expected && System.nanoTime() < deadline) {
             Thread.sleep(100)
-            error = app.callCoordinator.lastCallError.value
         }
-        assertEquals(expected, error?.message)
+        assertEquals(expected, CallNotices.lastShown.value)
     }
 
     private companion object {

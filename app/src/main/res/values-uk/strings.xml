@@ -73,7 +73,6 @@
     <string name="route_err_sim_unavailable">Вибрана SIM «%1$s» недоступна або витягнута. Дзвінок скасовано без автоперемикання.</string>
     <string name="route_err_sim_permission">Немає дозволу CALL_PHONE для дзвінків через SIM.</string>
     <string name="route_err_bluetooth_permission">Маршрут Bluetooth-аудіо відхилено: немає дозволу BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">Аудіо Bluetooth не підключено</string>
     <string name="route_err_bluetooth_not_connected">Маршрут аудіо Bluetooth не застосовано (%1$s). Виклик триває без Bluetooth.</string>
     <string name="route_err_sip_missing">Вибраний SIP-акаунт видалено. Дзвінок скасовано і НЕ переключиться на SIM.</string>
     <string name="route_err_sip_disabled">SIP-акаунт «%1$s» вимкнено. Дзвінок скасовано і НЕ переключиться на SIM.</string>
