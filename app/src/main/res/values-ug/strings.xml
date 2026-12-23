@@ -820,6 +820,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">ئىلگىرىكى چاقىرىش تارىخى يۆتكەلمىدى</string>
+    <string name="legacy_history_message">ئىلگىرىكى چاقىرىش تارىخى، يىغقۇچ ۋە چاقىرغۇچى بەلگىلىرىنى يېڭى شىفىرلانغان ساقلىغۇچقا يۆتكىيەلمىدى. ھېچنېمە ئۆچۈرۈلمىدى: كونا نۇسخىسى يەنىلا بۇ تېلېفوندا. EvenSteven ھەر قېتىم قوزغالغاندا قايتا سىنايدۇ.</string>
     <string name="spam_list_license_callshield">كود MIT؛ ئەسلى مەلۇمات قائىدىلىرى مەنبەگە قاراپ پەرقلىنىدۇ — نەشر قىلغۇچىنىڭ README نى كۆرۈڭ</string>
     <string name="spam_list_license_opencallshield">تۈر MIT؛ ھەمبەھىرلىگەندە ئۇقتۇرۇشنى ساقلاڭ</string>
     <string name="spam_list_license_spamchile">تىزىملىك ئۈچۈن GPL-2.0؛ ئۇقتۇرۇشلارنى ساقلاپ، ئۆزگەرتىشلەرنى GPL ئاستىدا ھەمبەھىرلەڭ</string>

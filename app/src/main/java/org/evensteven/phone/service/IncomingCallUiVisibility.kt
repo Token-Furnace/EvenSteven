@@ -1,10 +1,14 @@
 package org.evensteven.phone.service
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.evensteven.phone.sip.CauseChain
 
 /** #967: whether the call screen (InCallActivity) is on screen right now. */
 object IncomingCallUiVisibility {
     val visible = MutableStateFlow(false)
+
+    /** #833: the failed call its banner shows right now, null when it shows none. */
+    val failureBanner = MutableStateFlow<CauseChain?>(null)
 }
 
 /**

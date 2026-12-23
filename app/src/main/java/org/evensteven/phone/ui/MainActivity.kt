@@ -303,15 +303,16 @@ private fun EvenStevenMainScreen(
     val callState by app.callCoordinator.callState.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
+    val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
+    var legacyNoticeClosed by rememberSaveable { mutableStateOf(false) }
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val callFailure by app.callCoordinator.lastCallFailure.collectAsState()
-    // #833 slice b: failure-class-only trigger (not any-chain). Mirrors slice c
-    // classifyEnded's failed computation over the CauseChain fields; the chain
-    // has no direction/isIncoming field, so the gate is direction-agnostic and
-    // incoming failure-class chains can qualify (svc-e capture-publish open
-    // item; see CauseChainFailureGate KDoc).
-    val failurePresent = isFailureClass(callFailure)
+    // #833 slice b: failure-class-only trigger (not any-chain). The gate is
+    // direction-agnostic, so incoming failure-class chains can qualify (see
+    // CauseChainFailureGate KDoc). A ringing or running call comes first: the
+    // message waits in its slot and opens here once no call is left.
+    val failurePresent = isFailureClass(callFailure) && !callState.hasActiveCall
     // #489 W4: REMOTE CONTROL banner state (visible only during a session).
     val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
@@ -1997,6 +1998,23 @@ private fun EvenStevenMainScreen(
             }
         )
     }
+
+    if (legacyHistoryStranded && !legacyNoticeClosed) {
+        AlertDialog(
+            onDismissRequest = { legacyNoticeClosed = true },
+            title = { Text(stringResource(R.string.legacy_history_title)) },
+            text = { Text(stringResource(R.string.legacy_history_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { legacyNoticeClosed = true },
+                    modifier = Modifier.testTag("main_legacy_history_notice_close")
+                ) {
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
+    }
+
     if (shellPlan.showCallFailure) callFailure?.let { chain ->
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the

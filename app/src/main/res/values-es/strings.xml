@@ -823,6 +823,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">No se movió el historial de llamadas anterior</string>
+    <string name="legacy_history_message">No se pudieron mover el historial de llamadas anterior, los favoritos y las etiquetas de llamantes al nuevo almacenamiento cifrado. No se eliminó nada: la copia anterior sigue en este teléfono. EvenSteven lo intenta de nuevo cada vez que se inicia.</string>
     <string name="spam_list_license_callshield">Código MIT; las reglas de los datos de origen varían según la fuente — consulta el README del editor</string>
     <string name="spam_list_license_opencallshield">Proyecto MIT; conserva el aviso al compartir</string>
     <string name="spam_list_license_spamchile">GPL-2.0 para la lista; conserva los avisos y comparte los cambios bajo la GPL</string>
