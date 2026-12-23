@@ -9,8 +9,6 @@ import android.view.HapticFeedbackConstants
 import android.view.TextureView
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -642,14 +640,19 @@ internal fun PixelInCallScreen(
             // bounds pin).
             if (org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)) {
                 if (compactIncoming) {
-                    val warningDesc = scamCheckWarningContentDescription(call)
+                    // Compact landscape incoming (#678): the full-screen
+                    // Answer/Decline controls stay on-screen, so the readable
+                    // warning overlays the top edge instead of displacing them;
+                    // nonempty bounds, text readable, controls reachable.
                     Box(
                         modifier = Modifier
-                            .size(0.dp)
-                            .semantics(mergeDescendants = false) {
-                                contentDescription = warningDesc
-                            },
-                    )
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .zIndex(10f)
+                    ) {
+                        ScamCallCheckChip(call = call)
+                    }
                 } else {
                     Spacer(Modifier.height(10.dp))
                     ScamCallCheckChip(call = call)

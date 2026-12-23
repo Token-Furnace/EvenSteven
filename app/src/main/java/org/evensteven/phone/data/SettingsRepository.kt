@@ -832,11 +832,14 @@ class SettingsRepository(context: Context) {
      * while SIP lines are stable identities and stay.
      */
     private fun exportPrefsBase(includeSimHandles: Boolean): Map<String, Any?> {
-        if (includeSimHandles) return prefs.all
-        val raw = prefs.all[KEY_SELECTED_LINE]
+        val snapshot = prefs.all
+        if (includeSimHandles) return snapshot
+        val raw = snapshot[KEY_SELECTED_LINE]
         val line = (raw as? String)?.let { CallLineId.fromStorageKey(it) }
-        if (line == null || line is CallLineId.Sip) return prefs.all
-        return prefs.all.filterKeys { it != KEY_SELECTED_LINE }
+        // Retain only a valid SIP choice in a readable file; a SIM handle
+        // (including a malformed/truncated sim2:/sim: raw handle) is stripped.
+        if (line is CallLineId.Sip) return snapshot
+        return snapshot.filterKeys { it != KEY_SELECTED_LINE }
     }
 
     /**

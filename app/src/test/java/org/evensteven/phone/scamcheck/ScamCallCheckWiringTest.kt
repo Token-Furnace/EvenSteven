@@ -40,22 +40,11 @@ class ScamCallCheckWiringTest {
         assertTrue(screen.contains("ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)"))
         assertTrue(screen.contains("ScamCallCheckChip(call = call)"))
         // Answer/end leave INCOMING: the phase inside chipVisible clears at once.
-        // Compact landscape skips the visual chip but keeps the accessible
-        // warning contentDescription, zero-size, without displacing controls.
+        // Compact landscape incoming keeps the readable warning overlaying the
+        // top edge: actual chip, nonempty bounds, answer/decline not displaced.
         assertTrue(screen.contains("compactIncoming"))
-        assertTrue(screen.contains("scamCheckWarningContentDescription(call)"))
-        assertTrue(screen.contains(".size(0.dp)"))
-        assertTrue(screen.contains("contentDescription = warningDesc"))
-    }
-
-    @Test
-    fun compactLandscapeAccessibleWarningTextEquivalent() {
-        val desc = src("org/evensteven/phone/ui/incall/ScamCallCheckWarningDesc.kt")
-        assertTrue(desc.contains("stringResource(R.string.scam_call_check_headline)"))
-        assertTrue(desc.contains("pluralStringResource(R.plurals.scam_call_check_reports, count, count)"))
-        assertTrue(desc.contains("stringResource(R.string.scam_call_check_attribution)"))
-        assertTrue(desc.contains("joinToString"))
-        assertTrue(desc.contains("count != null && count > 0"))
+        assertTrue(screen.contains("Alignment.TopCenter"))
+        assertTrue(screen.contains("ScamCallCheckChip(call = call)"))
     }
 
     @Test
