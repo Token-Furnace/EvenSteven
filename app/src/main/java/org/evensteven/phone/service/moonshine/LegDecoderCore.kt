@@ -57,7 +57,7 @@ class LegDecoderCore(
     private var lastChunkSamples = 0
     private var pendingAudioSec = 0.0
 
-    private var pauseState = PauseState.RUNNING
+    @Volatile private var pauseState = PauseState.RUNNING
         set(value) {
             // RESUMING decodes again, so only PAUSED means "no captions".
             val was = field == PauseState.PAUSED
@@ -104,6 +104,9 @@ class LegDecoderCore(
     }
 
     private val openLines = LinkedHashMap<Long, LineState>()
+
+    /** Copy of the open lines for [markAbandoned], which runs on another thread. */
+    @Volatile private var openText: List<Pair<CaptionKey, String>> = emptyList()
 
     // ---- counters (metrics + tests; monotonic) ----
     var chunksFed = 0L; private set
@@ -201,7 +204,9 @@ class LegDecoderCore(
         if (!stopping) return true
         // A partial assembly block is left to finishOnDecoderThread: step()
         // cannot consume it, so waiting for it would only use up the bound.
-        return nowMs() < stopDeadlineMs && queue.size() > 0
+        // Without a stream (model still loading) nothing can be decoded any more.
+        return nowMs() < stopDeadlineMs && queue.size() > 0 &&
+            (streamHandle != null || decoder.isReady())
     }
 
     /**
@@ -278,7 +283,7 @@ class LegDecoderCore(
      */
     fun finishOnDecoderThread() {
         val handle = streamHandle
-        val lostSpeech = handle != null && dropUndecodedTail()
+        val lostSpeech = !streamFailed && dropUndecodedTail()
         // Flush the trailing partial assembly block (if any) before closing:
         // it is real audio and would otherwise be dropped without a marker.
         if (handle != null && assemblyCount > 0) {
@@ -313,19 +318,27 @@ class LegDecoderCore(
             dropped = true
             chunksDiscarded++
             if (gate.isOpen(chunk.pcm)) speech = true
+            // Hung up before the first decoded block: the gap needs a call generation.
+            if (currentGeneration == Long.MIN_VALUE) currentGeneration = chunk.generation
         }
         // Never splice the newest block onto audio from before the loss.
-        if (dropped) assemblyCount = 0
+        if (dropped && assemblyCount > 0) {
+            if (gate.isOpen(assembly.copyOf(assemblyCount))) speech = true
+            assemblyCount = 0
+        }
         return speech && pauseState != PauseState.PAUSED
     }
 
     /**
      * The backend gave up waiting for this leg's decoder thread, which is stuck
      * in a native pass. Called from the stopping thread before the store
-     * closes, because the leg's own final flush will come too late.
+     * closes, because the leg's own final flush will come too late: saves the
+     * text of the open lines as it was, then the gap. A paused leg already has
+     * its gap.
      */
     fun markAbandoned() {
-        if (currentGeneration == Long.MIN_VALUE) return
+        if (currentGeneration == Long.MIN_VALUE || pauseState == PauseState.PAUSED) return
+        for ((key, text) in openText) sink.onFinal(key, text)
         sink.onGap(
             CaptionKey(
                 callGeneration = currentGeneration,
@@ -530,6 +543,7 @@ class LegDecoderCore(
         runCatching { decoder.startStream(handle) }
         streamResets++
         openLines.clear()
+        openText = emptyList()
         gate.reset()
         resumeViolatedSinceMs = null
     }
@@ -579,6 +593,8 @@ class LegDecoderCore(
                 resetStream()
             }
         }
+        openText = openLines.values.filter { it.latestText.isNotBlank() }
+            .map { key(it, it.revision) to it.latestText }
     }
 
     private fun maybeEmitPartial(state: LineState, text: String) {
@@ -609,6 +625,7 @@ class LegDecoderCore(
             emitFinal(state, state.latestText)
         }
         openLines.clear()
+        openText = emptyList()
     }
 
     private fun key(state: LineState, revision: Int): CaptionKey = CaptionKey(
