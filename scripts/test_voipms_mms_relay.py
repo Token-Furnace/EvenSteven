@@ -193,6 +193,10 @@ class RelayTest(unittest.TestCase):
     def test_a_refusal_says_why_and_may_be_retried(self):
         self.provider.answer = {"status": "limit_reached"}
         self.assertEqual(self.send()[1], {"status": "refused", "reason": "limit_reached"})
+        words = "Refusé: Limit 5  reached.\n" + "x" * 200
+        self.provider.answer = {"status": words}
+        self.assertEqual(self.send()[1], {"status": "refused", "reason": words})
+        self.assertEqual(relay.carrier_reason("é" * 5000), "é" * relay.MAX_REASON)
         self.provider.answer = {"status": "success", "mms": 902}
         self.assertEqual(self.send()[1], {"status": "accepted"})
 

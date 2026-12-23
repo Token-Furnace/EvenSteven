@@ -26,9 +26,9 @@
         "helper1": "R.string.msg_status_rejected"
       },
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:417",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:417",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:417"
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:385",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:385",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:385"
     },
     {
       "id": "attachwarn_unreliable_results",
@@ -352,6 +352,35 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt:133"
     },
     {
+      "id": "messages_message_copy_provider_words",
+      "parent": "finish-integration",
+      "kind": "control",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.contact_action_copy",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "helper1": "R.string.contact_action_copy"
+      },
+      "states": [
+        "rejected message with words from the provider"
+      ],
+      "actions": [
+        "tap copies the provider's exact words"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480",
+      "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "testTag messages_message_copy_provider_words",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:480"
+    },    {
       "id": "provider_issue_info_rejected",
       "parent": "finish-integration",
       "kind": "control",
@@ -370,16 +399,16 @@
         "tap opens ProviderRefusalInfoSheet with the provider's words copyable"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:446",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:406",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:446",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:406",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag provider_issue_info_rejected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:446"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:406"
     },
     {
       "id": "provider_refusal_attribution_text",
@@ -391,7 +420,8 @@
         "stringResource": "R.string.provider_refusal_attribution",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "helper1": "R.string.provider_refusal_attribution"
+        "helper1": "R.string.provider_refusal_attribution_unknown",
+        "helper2": "R.string.provider_issue_portal_line_unknown"
       },
       "states": [
         "rejected bubble and registration card"
@@ -400,16 +430,16 @@
         "attribution line shown beside provider-specific refusals"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/messaging/attachwarn/AttachWarnDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:600",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:591",
       "dataSource": "finish-integration coverage entry; slice catalog passes owed at PR assembly",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:552",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:543",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "testTag provider_refusal_attribution_text",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:510"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:500"
     }
   ]
 }

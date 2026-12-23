@@ -133,6 +133,12 @@ class RelayMessagePortTest {
         body = """{"error": "ref_reused"}""".toByteArray()
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "ref_reused"), port.send(message))
         code = 400
+        for (auth in listOf(401, 403)) {
+            code = auth
+            body = """{"error": "unauthorized"}""".toByteArray()
+            assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "unauthorized"), port.send(message))
+        }
+        code = 400
         body = """{"error": "bad_request"}""".toByteArray()
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "bad_request"), port.send(message))
         code = 413

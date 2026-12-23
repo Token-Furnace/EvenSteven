@@ -732,6 +732,7 @@
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <string name="provider_issue_limitation">بۇ %1$s نىڭ چەكلىمىسى، EvenSteven ئەمەس</string>
     <string name="provider_issue_portal_line">%1$s خېرىدار سۇپىسىدا قوللاش تىكىتى ئېچىپ بۇنى چاپلىۋېتىڭ.</string>
+    <string name="provider_issue_portal_line_unknown">مۇلازىمەت تەمىنلىگۈچىڭىزنىڭ خېرىدار سۇپىسىدا قوللاش تىكىتى ئېچىپ بۇنى چاپلىۋېتىڭ.</string>
     <string name="provider_issue_test_results">سىناق نەتىجىلىرىمىزنى كۆرۈڭ</string>
     <string name="provider_issue_copy">قوللاش ئۇچۇرىنى كۆچۈرۈڭ</string>
     <string name="provider_issue_copied">قوللاش ئۇچۇرى كۆچۈرۈلدى</string>
@@ -740,6 +741,7 @@
     <string name="provider_issue_unavailable">يوق</string>
     <string name="provider_issue_info">تەمىنلىگۈچى مەسىلىسى ئۇچۇرى</string>
     <string name="provider_refusal_attribution">بۇ %1$s دىن كەلدى، EvenStevendin ئەمەس</string>
+    <string name="provider_refusal_attribution_unknown">بۇ مۇلازىمەت تەمىنلىگۈچىڭىزدىن كەلدى، EvenSteven دىن ئەمەس</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

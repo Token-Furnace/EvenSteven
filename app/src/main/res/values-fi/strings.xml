@@ -732,6 +732,7 @@
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <string name="provider_issue_limitation">Tämä on %1$s:n rajoitus, ei EvenStevenin</string>
     <string name="provider_issue_portal_line">Avaa tukipyyntö %1$s:n asiakasportaalissa ja liitä tämä.</string>
+    <string name="provider_issue_portal_line_unknown">Avaa tukipyyntö palveluntarjoajasi asiakasportaalissa ja liitä tämä.</string>
     <string name="provider_issue_test_results">Katso testituloksemme</string>
     <string name="provider_issue_copy">Kopioi tukiviesti</string>
     <string name="provider_issue_copied">Tukiviesti kopioitu</string>
@@ -740,6 +741,7 @@
     <string name="provider_issue_unavailable">Ei saatavilla</string>
     <string name="provider_issue_info">Palveluntarjoajan ongelman tiedot</string>
     <string name="provider_refusal_attribution">Tämä tuli %1$s:lta, ei EvenSteveniltä</string>
+    <string name="provider_refusal_attribution_unknown">Tämä tuli palveluntarjoajaltasi, ei EvenSteveniltä</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

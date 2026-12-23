@@ -732,6 +732,7 @@
     <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
     <string name="provider_issue_limitation">این محدودیت %1$s است، نه EvenSteven</string>
     <string name="provider_issue_portal_line">در پورتال مشتری %1$s یک تیکت پشتیبانی باز کنید و این را جای‌گذاری کنید.</string>
+    <string name="provider_issue_portal_line_unknown">در پورتال مشتری ارائه‌دهندهٔ خود یک تیکت پشتیبانی باز کنید و این را جای‌گذاری کنید.</string>
     <string name="provider_issue_test_results">نتایج آزمایش ما را ببینید</string>
     <string name="provider_issue_copy">کپی پیام پشتیبانی</string>
     <string name="provider_issue_copied">پیام پشتیبانی کپی شد</string>
@@ -740,6 +741,7 @@
     <string name="provider_issue_unavailable">در دسترس نیست</string>
     <string name="provider_issue_info">اطلاعات مشکل ارائه‌دهنده</string>
     <string name="provider_refusal_attribution">این از %1$s آمده، نه از EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">این از ارائه‌دهندهٔ شما آمده، نه از EvenSteven</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

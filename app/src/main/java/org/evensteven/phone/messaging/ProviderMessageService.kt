@@ -221,7 +221,7 @@ class ProviderMessageService(
         }
         // Read before the hand-over: an unreadable picture means nothing left.
         val request = outgoing(message)
-        ProviderMessageSync(port, Store(message.accountId, port.cursorScope, port = port), sendAttemptLog).deliver(request, handOver)
+        ProviderMessageSync(port, Store(message.accountId, port.cursorScope), sendAttemptLog).deliver(request, handOver)
     }
 
     private fun outgoing(message: VoipMessage) = ProviderOutgoing(
@@ -278,7 +278,7 @@ class ProviderMessageService(
                 _mailboxRevision.update { it + 1 }
             }
         }
-        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope, port.mailbox, port = port), sendAttemptLog).run()
+        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope, port.mailbox), sendAttemptLog).run()
         result.unavailable?.let { log("provider messages unavailable: $it") }
     }
 
@@ -286,7 +286,6 @@ class ProviderMessageService(
         private val accountId: String,
         private val scope: String,
         private val mailbox: MailboxIdentity? = null,
-        private val port: ProviderMessagePort? = null,
     ) : ProviderMessageStore {
         override fun cursor() = repository.providerCursor(accountId, scope)
         override fun saveCursor(cursor: String) = repository.saveProviderCursor(accountId, scope, cursor)
@@ -340,16 +339,7 @@ class ProviderMessageService(
             repository.getMessage(clientRef)?.takeIf { it.accountId == accountId && isOutgoing(it.id) }?.status
 
         override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) =
-            repository.updateStatus(clientRef, status, refusalWording(status, errorDetail))
-
-        /**
-         * INTERIM wording until product-lead lands (token-route-switch-note items 3-5,
-         * limit160-app item 3): the direct port refuses without any reason from voip.ms.
-         */
-        private fun refusalWording(status: VoipMessageStatus, errorDetail: String): String =
-            if (status == VoipMessageStatus.REJECTED && errorDetail.isBlank() && port is VoipMsDirectPort) {
-                WORDING_REFUSED_NO_REASON_INTERIM
-            } else errorDetail
+            repository.updateStatus(clientRef, status, errorDetail)
 
         override fun unanswered() =
             repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING)
@@ -370,9 +360,6 @@ class ProviderMessageService(
     }
 
     companion object {
-        /** INTERIM (limit160-app item 3; token-route-switch-note items 3-5) until product-lead lands. */
-        private const val WORDING_REFUSED_NO_REASON_INTERIM =
-            "voip.ms refused this message and gives no reason. Check the token and that 'SMS/MMS Webhook URL (3CX)' is on for this number."
         private const val IDLE_SECONDS = 60L
         private const val AUTOMATIC_PICTURE_AGE_MS = 24 * 3_600_000L
         private const val OUTGOING = "relay-out:"

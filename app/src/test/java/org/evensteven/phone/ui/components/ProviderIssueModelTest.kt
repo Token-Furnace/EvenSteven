@@ -78,11 +78,32 @@ class ProviderIssueModelTest {
     }
 
     @Test
-    fun templateFillingUnfilledPlaceholdersStayVerbatim() {
+    fun aPartWithoutItsValueIsLeftOut() {
         val video = providerIssueById(issues, "provider.voipms.video-not-carried")!!
-        val filled = fillSupportMessage(video, ProviderIssueFill())
-        assertTrue(filled.contains("{what I did}"))
-        assertTrue(filled.contains("{call id/time UTC}"))
+        assertEquals(
+            "other number: +15550101\nPlease support video on voip.ms, or pass video media between sub-accounts.",
+            fillSupportMessage(video, ProviderIssueFill(otherNumber = "+15550101"))
+        )
+        for (issue in issues) assertFalse(issue.id, fillSupportMessage(issue, ProviderIssueFill()).contains('{'))
+    }
+
+    @Test
+    fun providerWordsWithBracesOrDollarsStayUnchanged() {
+        val token = providerIssueById(issues, "provider.voipms.token-route-switch-off")!!
+        val words = "{\"error\": \"{provider}\"} costs $1 — no. Sorry"
+        assertTrue(fillSupportMessage(token, ProviderIssueFill(exactError = words)).contains("voip.ms answered: $words\n"))
+    }
+
+    @Test
+    fun callRefusalMatchesCodeAndPhraseShownApart() {
+        val refused = providerIssueById(issues, "call_refused")!!.copy(exactWords = listOf("488 Not Acceptable Here"))
+        assertTrue(refusalWordsShown(refused, "SIP 488 Not Acceptable Here")) // dialog: code, then phrase
+        assertTrue(refusalWordsShown(refused, "SIP 488 · Q.850 88 Not Acceptable Here"))
+        assertTrue(refusalWordsShown(refused, "Call failed (SIP 488): Not Acceptable Here")) // banner
+        assertFalse(refusalWordsShown(refused, "Call failed (SIP 486): Busy Here"))
+        assertFalse(refusalWordsShown(refused, "Call failed (SIP 486): Not Acceptable Here"))
+        assertTrue(refusalWordsShown(refused.copy(exactWords = listOf("488")), "SIP 488"))
+        assertFalse(refusalWordsShown(refused.copy(exactWords = emptyList()), "SIP 488"))
     }
 
     @Test

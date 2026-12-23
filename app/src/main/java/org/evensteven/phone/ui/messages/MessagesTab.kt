@@ -390,7 +390,6 @@ fun MessageThreadSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
     val issues = remember(context) { org.evensteven.phone.ui.components.loadProviderIssues(context) }
-    val tokenIssueRow = org.evensteven.phone.ui.components.providerIssueById(issues, "provider.voipms.token-route-switch-off")
 
     // Carrier thread: no SIP registration; role + subscription are checked at send.
     val isCarrier = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
@@ -593,8 +592,9 @@ fun MessageThreadSheet(
                     }
                 },
                 picturesOf = { item -> remember(pictureRevision, item.id) { app.providerMessages.pictures(item.id) } },
-                providerName = account?.preset?.brandName ?: "the provider",
-                providerIssueRow = tokenIssueRow,
+                providerName = refusalProviderName(account),
+                providerIssues = issues,
+                myNumber = remember(conversation.accountId) { app.sipAccountRepository.getVoipMsDid(conversation.accountId) },
                 onCopyProviderWords = { words ->
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", words))

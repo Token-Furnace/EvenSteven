@@ -149,9 +149,9 @@ class VoipMsDualPortTest {
     }
 
     @Test
-    fun `a provider refusal from direct is reported unchanged and not re-routed`() {
+    fun `a wordless refusal from direct gets the interim wording and is not re-routed`() {
         direct.body = refused.toByteArray()
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message()))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON), port.send(message()))
         assertEquals(1, direct.requests.size)
         assertTrue("a refusal must not fall back to the relay and send the text twice", relay.requests.isEmpty())
     }

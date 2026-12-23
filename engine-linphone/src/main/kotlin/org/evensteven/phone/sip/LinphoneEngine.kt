@@ -676,13 +676,10 @@ class LinphoneEngine(
                         val err = message.errorInfo
                         val code = err?.protocolCode ?: 0
                         val phrase = err?.phrase.orEmpty()
-                        val detail = buildString {
-                            if (code > 0) append("SIP $code ")
-                            append(phrase.ifBlank { "Delivery failed" })
-                        }.trim()
+                        val detail = messageFailureDetail(code, phrase)
                         log("SIP MESSAGE failed: SIP $code")
                         // A non-2xx SIP answer is the provider refusing this message: Rejected,
-                        // with its code+phrase verbatim. Without a SIP answer it stays Failed.
+                        // with its own phrase as received. Without a SIP answer it stays Failed.
                         val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
                         listener.onSipMessageStateChanged(trackedId, status, detail)
                         runCatching { message.removeListener(this) }
@@ -4424,3 +4421,13 @@ internal fun secretFingerprint(secret: String): String {
 }
 
 private const val HEX_DIGITS = "0123456789abcdef"
+
+/**
+ * What a failed SIP MESSAGE says: the server's reason phrase exactly as received, and only the code when it
+ * sent no phrase. Without any SIP answer ([code] 0) there are no words of the provider, so our own sentence.
+ */
+internal fun messageFailureDetail(code: Int, phrase: String): String = when {
+    phrase.isNotBlank() -> phrase
+    code > 0 -> "SIP $code"
+    else -> "Delivery failed"
+}

@@ -722,6 +722,7 @@
     <string name="remote_control_paired_keys">已配对的控制器密钥: %1$d</string>
     <string name="provider_issue_limitation">这是 %1$s 的限制，不是 EvenSteven 的</string>
     <string name="provider_issue_portal_line">在 %1$s 客户门户中打开支持工单并粘贴此内容。</string>
+    <string name="provider_issue_portal_line_unknown">在您的服务提供商的客户门户中打开支持工单并粘贴此内容。</string>
     <string name="provider_issue_test_results">查看我们的测试结果</string>
     <string name="provider_issue_copy">复制支持消息</string>
     <string name="provider_issue_copied">支持消息已复制</string>
@@ -730,6 +731,7 @@
     <string name="provider_issue_unavailable">不可用</string>
     <string name="provider_issue_info">提供商问题信息</string>
     <string name="provider_refusal_attribution">这来自 %1$s，不是 EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">这来自您的服务提供商，不是 EvenSteven</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

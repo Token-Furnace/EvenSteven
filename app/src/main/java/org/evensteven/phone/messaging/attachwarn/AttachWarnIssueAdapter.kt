@@ -16,8 +16,9 @@ fun attachWarnIssue(state: AttachWarnDialogState, supportMessage: String): Provi
         id = row.id,
         provider = row.provider,
         whereShows = emptyList(),
-        plainText = row.plainText.orEmpty(),
-        exactWords = row.exactWords,
+        plainText = row.plainText?.takeIf { it.isNotBlank() }
+            ?: "${row.provider} delivered ${row.arrived} of ${row.attempts} ${row.attachmentType} attachments in our tests.",
+        exactWords = row.exactWords.filter { it.isNotBlank() }.ifEmpty { row.statusesSeen },
         supportMessage = supportMessage,
         resultsPageAnchor = row.resultsPageAnchor,
         triggerWhen = row.triggerWhen.orEmpty(),

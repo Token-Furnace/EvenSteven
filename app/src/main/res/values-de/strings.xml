@@ -732,6 +732,7 @@
     <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
     <string name="provider_issue_limitation">Dies ist eine Einschränkung von %1$s, nicht von EvenSteven</string>
     <string name="provider_issue_portal_line">Öffnen Sie ein Support-Ticket in Ihrem %1$s-Kundenportal und fügen Sie dies ein.</string>
+    <string name="provider_issue_portal_line_unknown">Öffnen Sie ein Support-Ticket im Kundenportal Ihres Anbieters und fügen Sie dies ein.</string>
     <string name="provider_issue_test_results">Siehe unsere Testergebnisse</string>
     <string name="provider_issue_copy">Supportnachricht kopieren</string>
     <string name="provider_issue_copied">Supportnachricht kopiert</string>
@@ -740,6 +741,7 @@
     <string name="provider_issue_unavailable">Nicht verfügbar</string>
     <string name="provider_issue_info">Information zum Provider-Problem</string>
     <string name="provider_refusal_attribution">Dies kam von %1$s, nicht von EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">Dies kam von Ihrem Anbieter, nicht von EvenSteven</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

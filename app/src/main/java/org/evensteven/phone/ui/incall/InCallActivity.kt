@@ -665,7 +665,7 @@ private fun InCallNoticeBanner(
     onSheetDismiss: () -> Unit = {}
 ) {
     val refusal = providerRefusal?.takeIf {
-        it.exactWords.isNotEmpty() && it.exactWords.all { word -> message.contains(word) }
+        org.evensteven.phone.ui.components.refusalWordsShown(it, message)
     }
     var showProviderSheet by remember { mutableStateOf(false) }
     Surface(

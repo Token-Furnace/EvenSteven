@@ -489,4 +489,14 @@ class ProviderMessageSyncTest {
         sync.run()
         assertEquals(1, store.otherNumbers)
     }
+
+    @Test
+    fun `a refusal without words keeps the stored words, a resend clears them`() {
+        val rejected = VoipMessageStatus.REJECTED
+        assertEquals("undelivered", detailToStore(rejected, "", "undelivered"))
+        assertEquals("limit_reached", detailToStore(rejected, "limit_reached", "undelivered"))
+        assertEquals("", detailToStore(VoipMessageStatus.SENDING, "", "undelivered"))
+        assertEquals("", detailToStore(VoipMessageStatus.DELIVERED, "", "undelivered"))
+        assertEquals("", detailToStore(rejected, "", ProviderSendAttempts.SEND_ERROR)) // ours, not the provider's
+    }
 }

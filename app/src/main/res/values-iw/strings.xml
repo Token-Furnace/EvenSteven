@@ -751,6 +751,7 @@
     <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
     <string name="provider_issue_limitation">זו מגבלה של %1$s, לא של EvenSteven</string>
     <string name="provider_issue_portal_line">פתח כרטיס תמיכה בפורטל הלקוחות של %1$s והדבק את זה.</string>
+    <string name="provider_issue_portal_line_unknown">פתח כרטיס תמיכה בפורטל הלקוחות של הספק שלך והדבק את זה.</string>
     <string name="provider_issue_test_results">ראה את תוצאות הבדיקות שלנו</string>
     <string name="provider_issue_copy">העתק הודעת תמיכה</string>
     <string name="provider_issue_copied">הודעת התמיכה הועתקה</string>
@@ -759,6 +760,7 @@
     <string name="provider_issue_unavailable">לא זמין</string>
     <string name="provider_issue_info">מידע על בעיית הספק</string>
     <string name="provider_refusal_attribution">זה הגיע מ%1$s, לא מEvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">זה הגיע מהספק שלך, לא מ-EvenSteven</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

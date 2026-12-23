@@ -85,27 +85,27 @@ class VoipMsDirectPort(
      */
     private fun refuseLocally(message: ProviderOutgoing): ProviderSendOutcome.Answered? {
         if (!config.isUsable) return refused(SETUP)
-        if (NanpNumber.digits(message.peer) == null) return refused()
+        if (NanpNumber.digits(message.peer) == null) return refused(NUMBER)
         val limit = if (message.media.isEmpty()) TEXT_WITHOUT_PICTURE else ProviderSendPolicy.MAX_TEXT
-        if (message.text.length > limit) return refused(if (message.media.isEmpty()) LONG else "")
-        if (message.media.size > ProviderSendPolicy.MAX_MEDIA) return refused()
-        if (message.media.any { it.bytes.size > MAX_MEDIA_BYTES_PER_FILE }) return refused()
-        if (message.media.sumOf { it.bytes.size.toLong() } > ProviderSendPolicy.MAX_MEDIA_BYTES) return refused()
-        if (message.media.any { mediaMime(it.contentType) == null }) return refused()
+        if (message.text.length > limit) return refused(if (message.media.isEmpty()) LONG else LONG_WITH_PICTURE)
+        if (message.media.size > ProviderSendPolicy.MAX_MEDIA) return refused(PICTURES)
+        if (message.media.any { it.bytes.size > MAX_MEDIA_BYTES_PER_FILE }) return refused(PICTURES)
+        if (message.media.sumOf { it.bytes.size.toLong() } > ProviderSendPolicy.MAX_MEDIA_BYTES) return refused(PICTURES)
+        if (message.media.any { mediaMime(it.contentType) == null }) return refused(PICTURES)
         return null
     }
 
-    private fun refused(reason: String = "") = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, reason)
+    private fun refused(reason: String) = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, reason)
 
     private fun sendRequest(message: ProviderOutgoing): ProviderSendOutcome {
-        val from = config.sendFrom ?: return refused()
-        val digits = NanpNumber.digits(message.peer) ?: return refused()
+        val from = config.sendFrom ?: return refused(SETUP)
+        val digits = NanpNumber.digits(message.peer) ?: return refused(NUMBER)
         val to = "+1$digits"
         return try {
             val answer = request(json(message, from, to).toByteArray(Charsets.UTF_8))
             when (val status = statusOf(answer)) {
                 ProviderStatus.ACCEPTED -> ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED)
-                ProviderStatus.REFUSED -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+                ProviderStatus.REFUSED -> refused(REFUSED_NO_REASON)
                 else -> ProviderSendOutcome.NoAnswer // malformed, or an answer this port does not understand
             }
         } catch (_: IOException) {
@@ -194,6 +194,20 @@ class VoipMsDirectPort(
         private const val TEXT_WITHOUT_PICTURE = 160
         private const val SETUP = "This line's sending token or DID number is missing or invalid."
         private const val LONG = "Over 160 characters without pictures needs this line's message server, and none is paired on this line."
+        private const val LONG_WITH_PICTURE = "This text is too long to send with a picture. Nothing was sent."
+        private const val NUMBER = "This is not a full US or Canadian phone number. Nothing was sent."
+        private const val PICTURES = "Too many pictures, or one is too large or of a type that cannot be sent. Nothing was sent."
+
+        /**
+         * voip.ms refused and said nothing; this is our sentence, not its words.
+         * INTERIM (limit160-app item 3; token-route-switch-note items 3-5) until product-lead lands.
+         */
+        const val REFUSED_NO_REASON =
+            "voip.ms refused this message and gives no reason. Check the token and that 'SMS/MMS Webhook URL (3CX)' is on for this number."
+
+        /** True for the reasons of [refuseLocally]: this app did not send it, voip.ms never saw it. */
+        fun isLocalRefusal(reason: String) = reason in setOf(SETUP, LONG, LONG_WITH_PICTURE, NUMBER, PICTURES)
+
         private const val MAX_MEDIA_BYTES_PER_FILE = 1_300_000
         private const val MAX_ANSWER = 4_000_000 // the answer echoes the pictures back
 

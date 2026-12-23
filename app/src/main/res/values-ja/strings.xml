@@ -722,6 +722,7 @@
     <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
     <string name="provider_issue_limitation">これは%1$sの制限であり、EvenStevenのものではありません</string>
     <string name="provider_issue_portal_line">%1$sのカスタマーポータルでサポートチケットを開き、これを貼り付けてください。</string>
+    <string name="provider_issue_portal_line_unknown">ご利用のプロバイダーのカスタマーポータルでサポートチケットを開き、これを貼り付けてください。</string>
     <string name="provider_issue_test_results">テスト結果を見る</string>
     <string name="provider_issue_copy">サポートメッセージをコピー</string>
     <string name="provider_issue_copied">サポートメッセージをコピーしました</string>
@@ -730,6 +731,7 @@
     <string name="provider_issue_unavailable">利用不可</string>
     <string name="provider_issue_info">プロバイダーの問題情報</string>
     <string name="provider_refusal_attribution">これは %1$s からのもので、EvenSteven からではありません</string>
+    <string name="provider_refusal_attribution_unknown">これはご利用のプロバイダーからのもので、EvenSteven からではありません</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

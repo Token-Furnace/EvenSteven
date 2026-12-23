@@ -752,6 +752,7 @@
     <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
     <string name="provider_issue_limitation">Це обмеження %1$s, а не EvenSteven</string>
     <string name="provider_issue_portal_line">Відкрийте заявку в підтримку на порталі клієнта %1$s і вставте це.</string>
+    <string name="provider_issue_portal_line_unknown">Відкрийте заявку в підтримку на порталі клієнта вашого провайдера і вставте це.</string>
     <string name="provider_issue_test_results">Перегляньте результати наших тестів</string>
     <string name="provider_issue_copy">Скопіювати повідомлення підтримки</string>
     <string name="provider_issue_copied">Повідомлення підтримки скопійовано</string>
@@ -760,6 +761,7 @@
     <string name="provider_issue_unavailable">Недоступно</string>
     <string name="provider_issue_info">Інформація про проблему постачальника</string>
     <string name="provider_refusal_attribution">Це прийшло від %1$s, не від EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">Це прийшло від вашого провайдера, не від EvenSteven</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

@@ -752,6 +752,7 @@
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <string name="provider_issue_limitation">Tai %1$s apribojimas, ne EvenSteven</string>
     <string name="provider_issue_portal_line">Atidarykite palaikymo bilietą %1$s klientų portale ir įklijuokite tai.</string>
+    <string name="provider_issue_portal_line_unknown">Atidarykite palaikymo bilietą savo paslaugų teikėjo klientų portale ir įklijuokite tai.</string>
     <string name="provider_issue_test_results">Peržiūrėkite mūsų testų rezultatus</string>
     <string name="provider_issue_copy">Kopijuoti palaikymo pranešimą</string>
     <string name="provider_issue_copied">Palaikymo pranešimas nukopijuotas</string>
@@ -760,6 +761,7 @@
     <string name="provider_issue_unavailable">Neprieinama</string>
     <string name="provider_issue_info">Teikėjo problemos informacija</string>
     <string name="provider_refusal_attribution">Tai atkeliavo iš %1$s, ne iš EvenSteven</string>
+    <string name="provider_refusal_attribution_unknown">Tai atkeliavo iš jūsų paslaugų teikėjo, ne iš EvenSteven</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>

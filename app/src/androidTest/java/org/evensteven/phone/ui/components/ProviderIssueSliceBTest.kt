@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -213,5 +214,18 @@ class ProviderIssueSliceBTest {
         }
         composeRule.onNodeWithText("See our test results").assertExists()
         composeRule.onNodeWithText("Open a support ticket in your voip.ms customer portal and paste this.").assertExists()
+    }
+
+    @Test
+    fun videoDialogShowsExactlyWhatItCopies() {
+        val fill = ProviderIssueFill(otherNumber = "+15550101")
+        composeRule.setContent {
+            MaterialTheme { VideoUnsupportedDialog(issue = videoIssue, fill = fill, onDismiss = {}) }
+        }
+        composeRule.onNodeWithTag("video_not_carried_support_message").assert(hasText("other number: +15550101"))
+        composeRule.onNodeWithTag("video_not_carried_copy_support").performClick()
+        val clipboard = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals("other number: +15550101", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
     }
 }

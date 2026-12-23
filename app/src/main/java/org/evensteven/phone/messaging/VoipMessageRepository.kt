@@ -814,7 +814,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     Log.w(TAG, "message status update ignored current=${row.status} incoming=$status")
                     false
                 } else {
-                    writeStatusLocked(messageId, next.first, next.second)
+                    writeStatusLocked(messageId, next.first, detailToStore(next.first, next.second, row.errorDetail))
                     true
                 }
             }

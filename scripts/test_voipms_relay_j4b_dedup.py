@@ -342,7 +342,7 @@ class RelayJ4bTest(unittest.TestCase):
         failed = finalized(900, "delivery_failed", errors=[{"code": "40008", "title": "Undeliverable", "detail": "Number\ncannot receive texts"}])
         self.assertTrue(self.relay.alert(DID, failed))
         self.assertTrue(self.relay.alert(DID, failed))
-        why = {"reason": "Number cannot receive texts"}
+        why = {"reason": "Number\ncannot receive texts"}
         seen = self.fetch()
         self.assertEqual(seen["statuses"], [{"ref": self.REF, "status": "accepted"}, {"ref": self.REF, "status": "unknown", **why}])
         self.assertEqual(self.retry(), {"status": "unknown", **why})

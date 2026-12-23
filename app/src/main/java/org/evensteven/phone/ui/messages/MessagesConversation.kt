@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,11 +38,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,11 +95,13 @@ fun ThreadConversation(
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
     picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() },
-    /** Provider name from the account's provider profile, for provider refusals. */
-    providerName: String = "the provider",
+    /** The line's provider for provider refusals; null: not known. */
+    providerName: String? = null,
     onCopyProviderWords: (String) -> Unit = {},
-    /** The catalogue row for refused provider messages; null keeps the info button silent. */
-    providerIssueRow: org.evensteven.phone.ui.components.ProviderIssue? = null
+    /** The catalogue, for refusals whose cause is known. */
+    providerIssues: List<org.evensteven.phone.ui.components.ProviderIssue> = emptyList(),
+    /** This line's own number, for the support message. */
+    myNumber: String? = null
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -181,7 +179,6 @@ fun ThreadConversation(
     Spacer(Modifier.height(8.dp))
     HorizontalDivider()
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var infoItem by remember { mutableStateOf<MessageItemUi?>(null) }
 
     // Messages List
@@ -208,28 +205,13 @@ fun ThreadConversation(
         }
     }
 
-    providerIssueRow?.let { row ->
-        infoItem?.let { issue ->
-            ModalBottomSheet(
-                onDismissRequest = { infoItem = null },
-                sheetState = sheetState,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 12.dp)
-                ) {
-                    org.evensteven.phone.ui.components.ProviderIssueSheet(
-                        issue = row,
-                        fill = messageRefusalFill(issue),
-                        onDismiss = { infoItem = null }
-                    )
-                }
-            }
+    infoItem?.let { item ->
+        messageRefusal(item, providerName, picturesOf(item).isNotEmpty(), myNumber, providerIssues)?.let { refusal ->
+            org.evensteven.phone.ui.components.ProviderIssueSheet(
+                issue = refusal.issue,
+                fill = refusal.fill,
+                onDismiss = { infoItem = null }
+            )
         }
     }
     if (showDeleteConfirm) {
@@ -284,21 +266,6 @@ fun DeleteConversationConfirmDialog(
     )
 }
 
-/**
- * PROVIDER-REJECT finish-integration: fill the refused-message catalogue row
- * (provider.voipms.token-route-switch-off) from the failed bubble. The refusal
- * classifier is unwritten today (inventory C gap), so the wiring is
- * catalogue-only; unfilled placeholders stay verbatim for the user to edit
- * after pasting.
- */
-private fun messageRefusalFill(item: MessageItemUi): org.evensteven.phone.ui.components.ProviderIssueFill =
-    org.evensteven.phone.ui.components.ProviderIssueFill(
-        whatIdid = item.body.takeIf { it.isNotBlank() },
-        exactError = item.errorDetail.takeIf { it.isNotBlank() },
-        callIdTimeUtc = item.id + ", " + org.evensteven.phone.ui.components.ProviderIssueTime.utcStamp(item.timestampMs),
-        otherNumber = item.remoteAddress.takeIf { it.isNotBlank() }
-    )
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -308,11 +275,12 @@ private fun MessageBubble(
     onRetry: () -> Unit,
     onTap: () -> Unit = {},
     pictures: List<ProviderMediaStore.Item> = emptyList(),
-    providerName: String = "the provider",
+    providerName: String? = null,
     onCopyProviderWords: (String) -> Unit = {},
     onProviderIssueInfo: () -> Unit = {}
 ) {
     val view = LocalView.current
+    val isLocalRefusal = org.evensteven.phone.messaging.VoipMsDirectPort.isLocalRefusal(item.errorDetail)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (item.isOutgoing) Arrangement.End else Arrangement.Start
@@ -418,16 +386,6 @@ private fun MessageBubble(
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.error
                                 )
-                                item.visibleErrorDetail?.let { detail ->
-                                    // The provider's own words: full width, copyable, never ellipsized.
-                                    SelectionContainer {
-                                        Text(
-                                            text = detail,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
                                 IconButton(
                                     onClick = onRetry,
                                     enabled = isOnline,
@@ -440,11 +398,14 @@ private fun MessageBubble(
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
-                                org.evensteven.phone.ui.components.ProviderIssueInfoButton(
-                                    onClick = onProviderIssueInfo,
-                                    contentDescription = stringResource(R.string.msg_provider_refusal_info),
-                                    testTag = "provider_issue_info_rejected"
-                                )
+                                // A check of our own stopped it: no provider to ask.
+                                if (!isLocalRefusal) {
+                                    org.evensteven.phone.ui.components.ProviderIssueInfoButton(
+                                        onClick = onProviderIssueInfo,
+                                        contentDescription = stringResource(R.string.msg_provider_refusal_info),
+                                        testTag = "provider_issue_info_rejected"
+                                    )
+                                }
                             }
                             item.canRetry -> {
                                 Icon(
@@ -502,12 +463,42 @@ private fun MessageBubble(
                         }
                     }
                     if (item.isRejected) {
+                        item.visibleErrorDetail?.let { detail ->
+                            // The provider's own words on a row of their own: they wrap, never ellipsized,
+                            // and leave room for the copy button.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SelectionContainer(Modifier.weight(1f, fill = false)) {
+                                    Text(
+                                        text = detail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                // Only for the provider's words, not for a sentence of our own.
+                                if (!isLocalRefusal && detail != org.evensteven.phone.messaging.VoipMsDirectPort.REFUSED_NO_REASON) {
+                                    IconButton(
+                                        onClick = { onCopyProviderWords(detail) },
+                                        modifier = Modifier.testTag("messages_message_copy_provider_words")
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.ContentCopy,
+                                            contentDescription = stringResource(R.string.contact_action_copy),
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (item.isRejected && !isLocalRefusal) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = stringResource(R.string.provider_refusal_attribution, providerName),
+                                text = providerName?.let { stringResource(R.string.provider_refusal_attribution, it) }
+                                    ?: stringResource(R.string.provider_refusal_attribution_unknown),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error
                             )

@@ -60,7 +60,7 @@ fun CallFailureDialog(
     onSheetDismiss: () -> Unit = {}
 ) {
     val refusal = providerRefusal?.takeIf {
-        it.exactWords.isNotEmpty() && it.exactWords.all { word -> verdict.plainMessage.contains(word) }
+        refusalWordsShown(it, "${verdict.exactCode} ${verdict.plainMessage}")
     }
     var showProviderSheet by remember { mutableStateOf(false) }
     AlertDialog(

@@ -74,17 +74,15 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
                 ProviderSendOutcome.Answered(RelayMessageJson.status(it.getString("status")), RelayMessageJson.reason(it))
             }
             // The relay looked at it and did not take it: nothing was sent. Its error field says why.
-            400, 409, 413, 422 -> ProviderSendOutcome.Answered(
-                ProviderStatus.REFUSED,
-                runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
-            )
-            // Definitively refused before the message was looked at (bad or
-            // expired token, forbidden line): nothing was sent downstream,
-            // so this is a refusal to surface, not an uncertain no-answer.
+            // 401 and 403: a bad or expired token or a forbidden line, refused before the
+            // message was looked at, so not an uncertain no-answer either.
             // 5xx stays NoAnswer: a gateway/relay crash after handing the
             // message on cannot rule out acceptance, and a REFUSED there
             // would invite a duplicate resend.
-            401, 403 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+            400, 401, 403, 409, 413, 422 -> ProviderSendOutcome.Answered(
+                ProviderStatus.REFUSED,
+                runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
+            )
             else -> ProviderSendOutcome.NoAnswer
         }
     } catch (_: IOException) {

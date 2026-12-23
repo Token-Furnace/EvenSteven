@@ -51,4 +51,10 @@ class VoipMessageRepositoryUpdateStatusTest {
             insert.contains("updateStatus(msg.id, held.first, held.second)")
         )
     }
+
+    @Test
+    fun aRefusalWithoutWordsKeepsTheStoredWords() {
+        val window = functionWindow("private fun applyStatus(", "private fun nextStatusUpdate(")
+        assertTrue(window.contains("detailToStore(next.first, next.second, row.errorDetail)"))
+    }
 }

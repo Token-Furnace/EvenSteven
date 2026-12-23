@@ -1,6 +1,7 @@
 package org.evensteven.phone.messaging.attachwarn
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -92,5 +93,18 @@ class AttachWarnWiringTest {
         val page = listOf("../docs/provider-results/voipms.md", "docs/provider-results/voipms.md")
             .first { File(it).exists() }.let(::File).readText()
         assertTrue(page.contains("## Audio"))
+    }
+
+    @Test
+    fun supportSheetHasNoBlankSections() {
+        val row = AttachRow(
+            id = "x", provider = "voip.ms", route = "token", attachmentType = "audio", tier = AttachTier.UNRELIABLE,
+            attempts = 6, arrived = 3, statusesSeen = listOf("undelivered")
+        )
+        val state = AttachWarnDialogState(row, "voip.ms", "VoIP.ms", "audio/mpeg", 40_000, AttachResultsTable())
+        val issue = attachWarnIssue(state, "message")
+        assertEquals("voip.ms delivered 3 of 6 audio attachments in our tests.", issue.plainText)
+        assertEquals(listOf("undelivered"), issue.exactWords)
+        assertEquals("words", attachWarnIssue(state.copy(row = row.copy(plainText = "words")), "message").plainText)
     }
 }

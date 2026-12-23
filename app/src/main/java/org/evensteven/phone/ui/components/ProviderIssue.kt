@@ -53,7 +53,8 @@ import org.json.JSONObject
  * (docs/provider-issues/provider-issues.json shipped byte-identical as
  * app/src/main/assets/provider_issues.json, provider-neutral: adding an issue
  * is a data row, not new UI). [exactWords] are the provider's own words,
- * byte-exact, never translated.
+ * byte-exact, never translated. [provider] is empty when it is not known.
+ * [isLimitation]: the provider cannot do this at all; else it refused this one.
  */
 data class ProviderIssue(
     val id: String,
@@ -64,7 +65,8 @@ data class ProviderIssue(
     val supportMessage: String,
     val resultsPageAnchor: String?,
     val triggerWhen: String,
-    val fallbackNote: String
+    val fallbackNote: String,
+    val isLimitation: Boolean = true
 )
 
 /** Placeholder values that fill [ProviderIssue.supportMessage]. */
@@ -128,19 +130,41 @@ fun loadProviderIssues(context: Context): List<ProviderIssue> =
 fun providerIssueById(issues: List<ProviderIssue>, id: String): ProviderIssue? =
     issues.firstOrNull { it.id == id }
 
+private val PLACEHOLDER = Regex("\\{([^{}]+)\\}")
+private val SENTENCE_END = Regex("(?<=[.?!]) ")
+
 /**
  * Fill the support-message template. {provider} always comes from the row so
- * the template stays provider-neutral; every other {placeholder} present in
- * [fill] is replaced, unfilled placeholders stay verbatim (the user edits them
- * after pasting). Never injects credentials or tokens: only the row's own
- * text plus the caller-supplied fill values.
+ * the template stays provider-neutral ("provider" when it is not known). A
+ * sentence or "label: value" part whose value is missing is left out, so the
+ * text never holds an unfilled {placeholder}. Only the template is searched,
+ * never the values: the provider's words stay as they are. Never injects
+ * credentials or tokens: only the row's own text plus the caller-supplied values.
  */
 fun fillSupportMessage(issue: ProviderIssue, fill: ProviderIssueFill): String {
-    val values = fill.toPlaceholderMap() + ("provider" to issue.provider)
-    var out = issue.supportMessage
-    for ((name, value) in values) out = out.replace("{$name}", value)
-    return out
+    val values = fill.toPlaceholderMap() + ("provider" to issue.provider.ifBlank { "provider" })
+    fun fillPart(part: String): String? {
+        if (PLACEHOLDER.findAll(part).any { it.groupValues[1] !in values }) return null
+        return PLACEHOLDER.replace(part) { values.getValue(it.groupValues[1]) }
+    }
+    return issue.supportMessage.split("\n").mapNotNull { line ->
+        line.split(" — ").mapNotNull { part ->
+            part.split(SENTENCE_END).mapNotNull(::fillPart).takeIf { it.isNotEmpty() }?.joinToString(" ")
+        }.takeIf { it.isNotEmpty() }?.joinToString(" — ")
+    }.joinToString("\n")
 }
+
+/**
+ * True when [shown] carries this refusal's words. The call surfaces show the
+ * code and the phrase apart ("SIP 488", "Not Acceptable Here"), the refusal
+ * has them together ("488 Not Acceptable Here").
+ */
+fun refusalWordsShown(issue: ProviderIssue, shown: String): Boolean =
+    issue.exactWords.isNotEmpty() && issue.exactWords.all { words ->
+        val code = words.substringBefore(' ')
+        words in shown || (code.length == 3 && code.all(Char::isDigit) &&
+            Regex("\\bSIP $code\\b").containsMatchIn(shown) && words.substringAfter(' ', "") in shown)
+    }
 
 /** GitHub slug of the provider's results page file: "voip.ms" -> "voipms". */
 fun providerResultsSlug(provider: String): String = provider.lowercase().replace(".", "")
@@ -217,33 +241,41 @@ fun ProviderIssueSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 28.dp)
         ) {
-            // (1) what happened, one or two plain sentences
-            Text(
-                text = issue.plainText,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(16.dp))
-            // (2) the provider's exact words, byte-exact, never translated
-            issue.exactWords.forEachIndexed { index, line ->
+            // (1) what happened, one or two plain sentences (left out when the cause is not known)
+            if (issue.plainText.isNotBlank()) {
                 Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        textDirection = TextDirection.Ltr
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
+                    text = issue.plainText,
+                    style = MaterialTheme.typography.bodyMedium
                 )
-                if (index < issue.exactWords.lastIndex) Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(16.dp))
             }
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
-            Spacer(Modifier.height(16.dp))
-            // (3) provider limitation, not EvenSteven
+            // (2) the provider's exact words, byte-exact, never translated
+            if (issue.exactWords.isNotEmpty()) {
+                issue.exactWords.forEachIndexed { index, line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            textDirection = TextDirection.Ltr
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (index < issue.exactWords.lastIndex) Spacer(Modifier.height(4.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(16.dp))
+            }
+            // (3) provider limitation or refusal, not EvenSteven
             Text(
-                text = stringResource(R.string.provider_issue_limitation, issue.provider),
+                text = when {
+                    issue.provider.isBlank() -> stringResource(R.string.provider_refusal_attribution_unknown)
+                    issue.isLimitation -> stringResource(R.string.provider_issue_limitation, issue.provider)
+                    else -> stringResource(R.string.provider_refusal_attribution, issue.provider)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -290,7 +322,11 @@ fun ProviderIssueSheet(
             // (5) one text-only line: open a support ticket in the provider's
             // customer portal and paste this. TEXT ONLY, no link, no portal URL.
             Text(
-                text = stringResource(R.string.provider_issue_portal_line, issue.provider),
+                text = if (issue.provider.isBlank()) {
+                    stringResource(R.string.provider_issue_portal_line_unknown)
+                } else {
+                    stringResource(R.string.provider_issue_portal_line, issue.provider)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -347,7 +383,7 @@ fun VideoUnsupportedDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.attachwarn_fails_title, issue.provider)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(text = issue.plainText, style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
                 issue.exactWords.forEachIndexed { index, line ->
@@ -367,6 +403,16 @@ fun VideoUnsupportedDialog(
                     text = stringResource(R.string.provider_issue_limitation, issue.provider),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                // Exactly what the button below copies.
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        textDirection = TextDirection.Ltr
+                    ),
+                    modifier = Modifier.testTag("video_not_carried_support_message")
                 )
                 Spacer(Modifier.height(8.dp))
                 val url = providerResultsUrl(issue)
