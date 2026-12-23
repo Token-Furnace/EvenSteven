@@ -74,6 +74,12 @@ class IncomingRingWiringTest {
     }
 
     @Test
+    fun gapsInAnotherAppsVoiceAreBridgedWhereThePhonesAudioIsRead() {
+        val read = controller.substringAfter("private fun readPhoneAudio()").substringBefore("\n    }")
+        assertTrue("voiceStream = voiceHold.talking(plays || records, SystemClock.elapsedRealtime())" in read)
+    }
+
+    @Test
     fun thePhonesAudioIsWatchedWhileTheEngineKeepsTheModeOfAnEndedCall() {
         val sync = controller.substringAfter("fun sync() {").substringBefore("\n    }")
         assertTrue("if (sound != null || decision.awaitsSipRelease) mainHandler.postDelayed(recheck, RECHECK_MS)" in sync)

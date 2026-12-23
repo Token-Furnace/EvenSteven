@@ -29,8 +29,10 @@ enum class CallAudioMode { NONE, RINGING, COMMUNICATION, CELLULAR }
 /**
  * What the phone's audio tells about calls that are not in our list.
  *
- * [voiceStream]: some app plays or records call audio right now. Our own parked
- * and ringing calls have no such stream, so it is somebody talking.
+ * [voiceStream]: some app plays or records call audio right now. Our own ringing
+ * calls have no such stream, and a parked one only for a few seconds: the SIP
+ * engine's hold beep. Android does not say whose stream it is, so it counts as
+ * somebody talking, but only for as long as it lasts.
  */
 data class PhoneAudio(val mode: CallAudioMode = CallAudioMode.NONE, val voiceStream: Boolean = false)
 
@@ -39,8 +41,8 @@ data class PhoneAudio(val mode: CallAudioMode = CallAudioMode.NONE, val voiceStr
  *
  * [ringing]: the ringing calls, oldest first. [answered], [silenced]: those the
  * user took or wants quiet (Telecom and the SIP engine keep reporting them as
- * ringing for a moment). [userOnCall]: the user was on a call while this ring
- * was going on. [sipMode]: our SIP engine set the audio mode and has not
+ * ringing for a moment). [userOnCall]: the user was on one of our calls while
+ * this ring was going on. [sipMode]: our SIP engine set the audio mode and has not
  * released it since. It does so only when its last call is gone, and a new one
  * that already rings counts: then the mode stays for as long as that one rings.
  * A SIM call's own mode only covers it, so nothing but no mode at all ends it.
@@ -83,7 +85,8 @@ data class RingVerdict(
  *    ear. Nothing rings in full; the ringing call gets the call-waiting tone.
  * 2. That stays so while one of our calls is only parked: the app itself parks
  *    an active SIP call when a SIM call comes in, and the user still listens. A
- *    call that was parked before the ring began does not hold it back.
+ *    call that was parked before the ring began does not hold it back, and
+ *    another app's call does so only until it ends.
  * 3. With no other call left the ringing one rings in full.
  * 4. Of several ringing calls the one with the strongest alert is heard (see
  *    [RingPolicy.alertLevel]), the newest among equals: a call that would be
@@ -105,25 +108,25 @@ fun decideRing(
     val sipCall = calls.any { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE }
     val sipMode = sipCall || (memory.sipMode && audio.mode != CallAudioMode.NONE)
     val userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(
-        others = if (anotherAppTalks(calls, audio, sipMode)) {
-            LineOccupancy.ENGAGED
-        } else {
-            calls.maxOfOrNull { if (it.owner in answered) LineOccupancy.ENGAGED else it.occupancy } ?: LineOccupancy.FREE
-        },
+        others = calls.maxOfOrNull { if (it.owner in answered) LineOccupancy.ENGAGED else it.occupancy }
+            ?: LineOccupancy.FREE,
         wasWaiting = memory.userOnCall,
     )
+    // Not remembered: our own hold beep looks the same, and a parked call would
+    // then keep the whole ring down to the waiting tone.
+    val callWaiting = userOnCall || anotherAppTalks(calls, audio, sipMode)
 
     val unanswered = ringing.mapNotNull(byOwner::get).filter { it.owner !in answered }
     val wanting = unanswered.filter { it.owner !in silenced && !it.screenedSilent }
     // maxByOrNull keeps the first of equals, so newest first.
     val heard = if (wanting.size > 1) {
-        wanting.asReversed().maxByOrNull { alertLevel(it, userOnCall) }
+        wanting.asReversed().maxByOrNull { alertLevel(it, callWaiting) }
     } else {
         wanting.firstOrNull()
     }
     return RingVerdict(
         wanting = wanting,
-        sound = heard?.let { RingSound(it, callWaiting = userOnCall) },
+        sound = heard?.let { RingSound(it, callWaiting) },
         unanswered = unanswered,
         memory = RingMemory(ringing, answered, silenced, userOnCall, sipMode),
         awaitsSipRelease = sipMode && !sipCall,

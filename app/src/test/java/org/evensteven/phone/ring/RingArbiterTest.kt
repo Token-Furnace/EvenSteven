@@ -157,7 +157,38 @@ class RingArbiterTest {
         assertEquals("FULL sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
         audio = otherAppsVoice
         assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
-        // The other app is muted or between words: still the same call.
+        // That call is over (VoiceStreamHold bridges its short gaps): nobody talks any more.
+        audio = otherAppsMode
+        assertEquals("FULL sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+    }
+
+    /** Emulator proof, row E2: the engine's hold beep plays for about 5 s as call audio. */
+    @Test
+    fun ourOwnHoldBeepHoldsTheRingBackOnlyWhileItPlays() {
+        listOf(CallAudioMode.COMMUNICATION, CallAudioMode.RINGING).forEach { mode ->
+            arbiter = RingArbiter()
+            val hold = VoiceStreamHold()
+            fun ring(live: Boolean, atMs: Long): String? {
+                audio = PhoneAudio(mode, voiceStream = hold.talking(live, atMs))
+                return heard("sip1" to S.HELD, "sim1" to S.RINGING)
+            }
+            audio = PhoneAudio(CallAudioMode.COMMUNICATION, voiceStream = hold.talking(live = true, nowMs = 0))
+            assertNull(heard("sip1" to S.TALKING))
+            assertNull(heard("sip1" to S.HELD))
+            assertEquals("$mode", "WAIT sim1", ring(live = true, atMs = 1_000))
+            assertEquals("$mode", "WAIT sim1", ring(live = true, atMs = 5_000))
+            assertEquals("$mode", "WAIT sim1", ring(live = false, atMs = 6_500))
+            assertEquals("$mode", "FULL sim1", ring(live = false, atMs = 7_000))
+            assertEquals("$mode", "FULL sim1", ring(live = false, atMs = 7_500))
+        }
+    }
+
+    /** The same beep when the app parked the SIP call for this ring: the user is still listening. */
+    @Test
+    fun theHoldBeepOfACallTheUserListensToDoesNotEndTheWaiting() {
+        audio = otherAppsVoice
+        assertEquals("WAIT sim1", heard("sip1" to S.TALKING, "sim1" to S.RINGING))
+        assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
         audio = otherAppsMode
         assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
     }
@@ -247,9 +278,6 @@ class RingArbiterTest {
                 audio = otherAppsVoice
                 assertNull(heard("sip1" to S.HELD))
                 audio = PhoneAudio(mode, voiceStream = true)
-                assertEquals("$mode", "WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
-                // A gap in the stream is not the end of that call.
-                audio = PhoneAudio(mode)
                 assertEquals("$mode", "WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
                 // The parked call hangs up, the other app talks on.
                 audio = PhoneAudio(mode, voiceStream = true)
