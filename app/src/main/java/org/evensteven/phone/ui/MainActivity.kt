@@ -1977,7 +1977,7 @@ private fun EvenStevenMainScreen(
                     org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==
                     org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD
                 ) {
-                    simInventory.bindings.mapNotNull { binding ->
+                    val fromBindings = simInventory.bindings.mapNotNull { binding ->
                         val subId = binding.subscriptionId?.takeIf { it >= 0 }
                             ?: return@mapNotNull null
                         org.evensteven.phone.ui.messages.AccountOptionUi(
@@ -1986,6 +1986,18 @@ private fun EvenStevenMainScreen(
                             registrationKind = org.evensteven.phone.ui.messages.RegistrationKind.REGISTERED,
                             isSelected = false,
                         )
+                    }
+                    fromBindings.ifEmpty {
+                        org.evensteven.phone.sms.activeTextSubscriptions(app).orEmpty().map { sub ->
+                            org.evensteven.phone.ui.messages.AccountOptionUi(
+                                id = "carrier:${sub.subscriptionId}",
+                                label = sub.label.ifBlank {
+                                    if (sub.slotIndex >= 0) "SIM ${sub.slotIndex + 1}" else getString(R.string.sim_badge)
+                                },
+                                registrationKind = org.evensteven.phone.ui.messages.RegistrationKind.REGISTERED,
+                                isSelected = false,
+                            )
+                        }
                     }
                 } else {
                     emptyList()
