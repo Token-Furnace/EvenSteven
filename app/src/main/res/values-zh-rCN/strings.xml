@@ -300,6 +300,8 @@
     <string name="msg_store_closed">无法打开您的消息。它们仍在此手机上。新消息不会保存。</string>
     <string name="msg_store_old_pending">旧消息尚未能加载。它们仍在此手机上。</string>
     <string name="msg_store_start_fresh">重新开始并保留旧文件</string>
+    <string name="msg_store_restart_hint">如果重试无效，请重启手机后再试。</string>
+    <string name="msg_store_fresh_warning">应用将从空的消息列表开始。您的旧消息会以单独的文件保留在此手机上，但如果其密钥确实已丢失，则任何人都无法读取。</string>
     <string name="msg_err_account_missing">消息未发送。SIP 账户已不存在。\n%1$s</string>
     <string name="msg_err_account_disabled">消息未发送。SIP 账户“%1$s”已停用。\n%2$s</string>
     <string name="msg_err_account_offline">消息未发送。SIP 账户“%1$s”未在线。\n%2$s</string>
@@ -555,6 +557,49 @@
     <string name="screening_reason_scam">已拦截：“响一声”诈骗区号</string>
     <string name="screening_reason_number">已拦截：在您的黑名单中</string>
     <string name="screening_reason_contacts">已拦截：不在联系人中</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 将美国 FTC/FCC 投诉与社区报告相结合。也包含美国和加拿大共用的免费电话号码。</string>
+    <string name="spam_list_covers_colombia">jhonsu01 的 OpenCallShield 使用社区提交的内容</string>
+    <string name="spam_list_covers_chile">racuna 的 SpamChile（自 2024 年起）主要关注智利的骚扰来电</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó 的 Lista Hũ 收集巴拉圭的社区报告</string>
+    <string name="spam_lists_title">骚扰号码列表</string>
+    <string name="spam_lists_intro">您的手机会从发布者处下载您选择的列表，并在手机上核对来电。联系人和允许的号码始终会响铃。</string>
+    <string name="spam_list_add">添加</string>
+    <string name="spam_list_address">列表地址（https）</string>
+    <string name="spam_list_add_address">添加此地址</string>
+    <string name="spam_list_terms_explained">此列表归其发布者所有，而非 EvenSteven。请在发布者的网站上阅读其条款；接受后将安装并下载该列表。</string>
+    <string name="spam_list_license">许可证：%1$s</string>
+    <string name="spam_list_open_terms">打开发布者的条款</string>
+    <string name="spam_list_terms_attest">点按“接受并安装”，即表示你确认已访问发布者的网站并接受其条款。EvenSteven 将把该列表下载到本手机。</string>
+    <string name="spam_list_accept">接受并安装</string>
+    <string name="spam_list_blocks">列表中的来电者会被拦截</string>
+    <string name="spam_list_warns">列表中的来电者会响铃并显示警告。开启后将拦截</string>
+    <string name="spam_list_needs_contacts">在允许 EvenSteven 读取通讯录之前，不会检查列表中的来电</string>
+    <string name="spam_list_accepted">接受条款时间：%1$s</string>
+    <string name="spam_list_ranges">包含号码段：最多匹配 %1$s 个电话号码</string>
+    <string name="spam_list_not_downloaded">尚未下载，因此不会匹配任何来电者。请点按“立即更新”</string>
+    <string name="spam_list_update">立即更新</string>
+    <string name="spam_list_remove">移除</string>
+    <string name="spam_list_error_download">上次下载失败。如有先前的副本，仍会继续使用。</string>
+    <string name="spam_list_error_large">列表过大。如有先前的副本，仍会继续使用。</string>
+    <string name="spam_list_error_unreadable">下载内容不是可读取的号码列表。如有先前的副本，仍会继续使用。</string>
+    <string name="spam_list_error_shrank">新列表的大小不到原来的一半，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
+    <string name="spam_list_error_grew">新列表比原来大得多，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
+    <string name="spam_list_error_unsupported">新列表中没有受支持国家/地区（US, CA, CL, CO, PY）的号码。如有先前的副本，仍继续使用。</string>
+    <string name="spam_list_error_save">无法在此手机上保存列表。请检查可用存储空间后重试。</string>
+    <string name="screening_reason_spam_list">已拦截：在骚扰号码列表中</string>
+    <string name="spam_warning">疑似骚扰电话：在列表 %1$s 中</string>
+    <string name="spam_list_duplicate">此列表已添加。</string>
+    <string name="spam_list_full">列表数量已达上限（%1$d）。请先移除一个再添加。</string>
+    <string name="channel_spam_warnings">骚扰电话警告</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="other">我们核查时有 %1$d 个加拿大号码</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="other">%1$d 条记录，核查于 %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">已跳过 %1$d 行无法读取的内容</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS筛选</string>
     <string name="sms_screening_enable_title">筛选收到的短信</string>
@@ -685,6 +730,8 @@
     <string name="restore_done_tailscale_signin">Tailscale：设置和登录信息已恢复</string>
     <string name="restore_done_tailscale_settings">Tailscale：设置已恢复。你可能需要重新登录。</string>
     <string name="restore_done_prefs">偏好设置已恢复：%1$d</string>
+    <string name="restore_done_spam_lists">骚扰号码列表：%1$d，其中拦截：%2$d</string>
+    <string name="restore_done_spam_unblocked">本机新增的列表仅发出警告。可在骚扰号码列表中开启拦截。</string>
     <string name="restore_done_no_passwords">此备份没有密码。请在每条线路上重新输入。</string>
     <string name="restore_offer_title">要从备份恢复吗？</string>
     <string name="restore_offer_body">如果你保存了设置的备份，现在可以恢复电话线路和偏好设置。</string>
@@ -692,6 +739,7 @@
     <string name="restore_offer_no">暂不</string>
     <string name="backup_tailscale_note">该文件还会保存此手机的 Tailscale 登录信息。如果你在另一部手机上恢复，请勿同时使用两部手机，否则会发生冲突。</string>
     <string name="backup_plain_no_tailscale">如果没有密码短语，则不包含 Tailscale 登录信息。</string>
+    <string name="backup_plain_no_typed_lists">您手动输入的骚扰号码列表地址不会保存，因为其中可能含有私密密钥。没有地址就无法重新下载列表。</string>
     <string name="restore_clash_title">恢复 Tailscale 登录信息？</string>
     <string name="restore_clash_body">此手机将接管创建此备份的手机的 Tailscale 登录信息和地址。如果那部手机仍在使用，请先在那部手机上关闭内置 Tailscale。同时使用两部手机会发生冲突。</string>
     <string name="restore_replace_body">此手机上的电话线路和设置将被备份中的内容替换。</string>
@@ -769,8 +817,22 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="msg_store_restart_hint">如果重试无效，请重启手机后再试。</string>
-    <string name="msg_store_fresh_warning">应用将从空的消息列表开始。您的旧消息会以单独的文件保留在此手机上，但如果其密钥确实已丢失，则任何人都无法读取。</string>
+    <string name="spam_list_license_callshield">代码采用 MIT；上游数据规则因来源而异 — 请参阅发布者的 README</string>
+    <string name="spam_list_license_opencallshield">项目采用 MIT；分享时请保留声明</string>
+    <string name="spam_list_license_spamchile">列表采用 GPL-2.0；请保留声明，并在 GPL 下分享修改</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0：署名 Marcelo Elizeche Landó，非商业使用，相同方式共享</string>
+    <string name="spam_list_freshness">截至 %1$s 的已验证更新</string>
+    <string name="spam_list_terms_govern">发布者网站上的条款适用于此列表。</string>
+    <string name="spam_list_us_limited_ca">美国列表，加拿大覆盖范围有限</string>
+    <string name="spam_list_choice_title">部分号码被拒绝</string>
+    <string name="spam_list_choice_counts">有效唯一号码：%1$d\n已拒绝：%2$d\n已移除重复项：%3$d</string>
+    <string name="spam_list_install_valid">仅安装有效号码</string>
+    <string name="spam_list_dont_install">不安装</string>
+    <string name="spam_list_zero_valid">此列表中未找到有效号码，因此未安装任何内容。</string>
+    <string name="spam_list_unsupported_countries">此列表中未找到受支持国家/地区的号码，因此未安装任何内容。仅支持 US, CA, CL, CO, PY 的号码。</string>
+    <string name="spam_list_add_failed">无法下载列表，因此未安装任何内容。</string>
+    <string name="spam_list_add_too_large">列表过大，因此未安装任何内容。</string>
+    <string name="spam_list_back">返回</string>
     <!-- Issue #828: Report a problem, opt-in crash prompt. -->
     <string name="report_title">报告问题</string>
     <string name="report_desc_label">发生了什么</string>

@@ -1064,7 +1064,7 @@
         "linphone": "Reason comes from VoipMessageSendResult.Failed or the SIP error detail.",
         "parity": "identical"
       },
-      "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1920 (msg_err_invalid_target) and :1879 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:32 via ThreadUiState.visibleSendError.",
+      "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1922 (msg_err_invalid_target) and :1879 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:32 via ThreadUiState.visibleSendError.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:182"
     },
     {
@@ -1577,7 +1577,7 @@
         "linphone": "Reason from VoipMessageSendResult.Failed (invalid target, empty body, offline).",
         "parity": "identical"
       },
-      "conditions": "Set on SendFailed; cleared by chip/target/body changes. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1920 (msg_err_invalid_target) and :1879 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:125 via NewMessageUiState.visibleErrorText.",
+      "conditions": "Set on SendFailed; cleared by chip/target/body changes. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1922 (msg_err_invalid_target) and :1879 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:125 via NewMessageUiState.visibleErrorText.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:123"
     },
     {
@@ -2216,7 +2216,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:502",
+      "codeRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:508",
       "dataSource": "ProviderIncoming.unreadable",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/NtfyMailboxPort.kt:181",
       "enginePaths": {
@@ -2226,7 +2226,7 @@
         "parityNote": "no engine effect"
       },
       "conditions": "A mailbox entry whose content is gone, too large or not on the mailbox server (#925).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:502"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt:508"
     }
   ]
 }

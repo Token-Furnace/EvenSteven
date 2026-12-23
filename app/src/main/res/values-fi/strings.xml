@@ -305,6 +305,8 @@
     <string name="msg_store_closed">Viestejäsi ei voi avata. Ne ovat yhä tässä puhelimessa. Uusia viestejä ei tallenneta.</string>
     <string name="msg_store_old_pending">Vanhempia viestejä ei voitu vielä ladata. Ne ovat yhä tässä puhelimessa.</string>
     <string name="msg_store_start_fresh">Aloita alusta, säilytä vanha tiedosto</string>
+    <string name="msg_store_restart_hint">Jos uudelleen yrittäminen ei auta, käynnistä puhelin uudelleen ja yritä sitten uudestaan.</string>
+    <string name="msg_store_fresh_warning">Sovellus alkaa tyhjällä viestiluettelolla. Vanhat viestisi säilyvät tässä puhelimessa erillisessä tiedostossa, mutta kukaan ei voi lukea niitä, jos niiden avain on todella kadonnut.</string>
     <string name="msg_err_account_missing">Viestiä ei lähetetty. SIP-tiliä ei enää ole.\n%1$s</string>
     <string name="msg_err_account_disabled">Viestiä ei lähetetty. SIP-tili ”%1$s” on poistettu käytöstä.\n%2$s</string>
     <string name="msg_err_account_offline">Viestiä ei lähetetty. SIP-tili ”%1$s” ei ole verkossa.\n%2$s</string>
@@ -562,6 +564,52 @@
     <string name="screening_reason_scam">Estetty: yhden soiton huijaussuunta</string>
     <string name="screening_reason_number">Estetty: estolistallasi</string>
     <string name="screening_reason_contacts">Estetty: ei yhteystiedoissa</string>
+    <string name="spam_list_covers_callshield">SysAdminDocin CallShield yhdistää Yhdysvaltain FTC/FCC-valitukset ja yhteisön ilmoitukset. Sisältää myös Yhdysvaltojen ja Kanadan yhteiset maksuttomat numerot.</string>
+    <string name="spam_list_covers_colombia">jhonsu01:n OpenCallShield käyttää yhteisön lähettämiä tietoja</string>
+    <string name="spam_list_covers_chile">racunan SpamChile (vuodesta 2024) keskittyy pääosin chileläisiin spam-puheluihin</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landón Lista Hũ kerää yhteisön ilmoituksia Paraguayssa</string>
+    <string name="spam_lists_title">Roskapuhelunumeroiden listat</string>
+    <string name="spam_lists_intro">Puhelimesi lataa valitsemasi listat niiden julkaisijoilta ja tarkistaa soittajat puhelimessa. Yhteystiedot ja sallitut numerot soivat aina.</string>
+    <string name="spam_list_add">Lisää</string>
+    <string name="spam_list_address">Listan osoite (https)</string>
+    <string name="spam_list_add_address">Lisää tämä osoite</string>
+    <string name="spam_list_terms_explained">Tämä lista kuuluu sen julkaisijalle, ei EvenStevenille. Lue julkaisijan ehdot hänen verkkosivustoltaan; hyväksyminen asentaa listan ja lataa sen.</string>
+    <string name="spam_list_license">Lisenssi: %1$s</string>
+    <string name="spam_list_open_terms">Avaa julkaisijan ehdot</string>
+    <string name="spam_list_terms_attest">Napauttamalla ”Hyväksy ja asenna” vahvistat, että olet käynyt julkaisijan verkkosivustolla ja hyväksyt sen ehdot. EvenSteven lataa listan tähän puhelimeen.</string>
+    <string name="spam_list_accept">Hyväksy ja asenna</string>
+    <string name="spam_list_blocks">Listalla olevat soittajat estetään</string>
+    <string name="spam_list_warns">Listalla olevat soittajat soivat varoituksen kanssa. Ota käyttöön estääksesi heidät</string>
+    <string name="spam_list_needs_contacts">Listan soittajia ei tarkisteta ennen kuin EvenSteven saa lukea yhteystietosi</string>
+    <string name="spam_list_accepted">Ehdot hyväksytty: %1$s</string>
+    <string name="spam_list_ranges">Sisältää numeroalueita: vastaa enintään %1$s puhelinnumeroa</string>
+    <string name="spam_list_not_downloaded">Ei vielä ladattu, joten yhtään soittajaa ei tunnisteta. Napauta Päivitä nyt</string>
+    <string name="spam_list_update">Päivitä nyt</string>
+    <string name="spam_list_remove">Poista</string>
+    <string name="spam_list_error_download">Viimeisin lataus epäonnistui. Mahdollista aiempaa kopiota käytetään edelleen.</string>
+    <string name="spam_list_error_large">Lista on liian suuri. Mahdollista aiempaa kopiota käytetään edelleen.</string>
+    <string name="spam_list_error_unreadable">Ladattu tiedosto ei ollut luettava numerolista. Mahdollista aiempaa kopiota käytetään edelleen.</string>
+    <string name="spam_list_error_shrank">Uusi lista on alle puolet aiemman koosta, joten aiempaa kopiota käytetään edelleen. Hyväksy uusi napauttamalla ”Päivitä nyt”.</string>
+    <string name="spam_list_error_grew">Uusi lista on paljon aiempaa suurempi, joten aiempaa kopiota käytetään edelleen. Hyväksy se napauttamalla ”Päivitä nyt”.</string>
+    <string name="spam_list_error_unsupported">Uudessa listassa ei ole tuetun maan (US, CA, CL, CO, PY) numeroita. Aiempaa kopiota käytetään edelleen, jos sellainen on.</string>
+    <string name="spam_list_error_save">Luetteloa ei voitu tallentaa tähän puhelimeen. Tarkista vapaa tallennustila ja yritä uudelleen.</string>
+    <string name="screening_reason_spam_list">Estetty: roskapuhelulistalla</string>
+    <string name="spam_warning">Mahdollinen roskapuhelu: listalla %1$s</string>
+    <string name="spam_list_duplicate">Tämä lista on jo lisätty.</string>
+    <string name="spam_list_full">Listojen enimmäismäärä täynnä (%1$d). Poista yksi lisätäksesi toisen.</string>
+    <string name="channel_spam_warnings">Roskapuheluvaroitukset</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d kanadalainen numero tarkistushetkellämme</item>
+        <item quantity="other">%1$d kanadalaista numeroa tarkistushetkellämme</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d merkintä, tarkistettu %2$s</item>
+        <item quantity="other">%1$d merkintää, tarkistettu %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">Ohitettuja lukukelvottomia rivejä: %1$d</item>
+        <item quantity="other">Ohitettuja lukukelvottomia rivejä: %1$d</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS-seulonta</string>
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>
@@ -692,6 +740,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: asetukset ja kirjautuminen palautettu</string>
     <string name="restore_done_tailscale_settings">Tailscale: asetukset palautettu. Sinun on ehkä kirjauduttava uudelleen.</string>
     <string name="restore_done_prefs">Asetukset palautettu: %1$d</string>
+    <string name="restore_done_spam_lists">Roskapuhelulistat: %1$d, joista estäviä: %2$d</string>
+    <string name="restore_done_spam_unblocked">Tälle puhelimelle uudet listat vain varoittavat. Ota niiden esto käyttöön roskanumerolistoissa.</string>
     <string name="restore_done_no_passwords">Tässä varmuuskopiossa ei ole salasanoja. Syötä ne uudelleen jokaiselle linjalle.</string>
     <string name="restore_offer_title">Palautetaanko varmuuskopiosta?</string>
     <string name="restore_offer_body">Jos tallensit asetuksistasi varmuuskopion, voit palauttaa puhelinlinjasi ja asetuksesi nyt.</string>
@@ -699,6 +749,7 @@
     <string name="restore_offer_no">Ei nyt</string>
     <string name="backup_tailscale_note">Tiedosto sisältää myös tämän puhelimen Tailscale-kirjautumisen. Jos palautat sen toiseen puhelimeen, älä käytä molempia puhelimia yhtä aikaa: ne häiritsisivät toisiaan.</string>
     <string name="backup_plain_no_tailscale">Ilman salalausetta Tailscale-kirjautuminen jätetään pois.</string>
+    <string name="backup_plain_no_typed_lists">Itse kirjoittamasi roskapuhelulistojen osoitteet jätetään pois, koska ne voivat sisältää yksityisen avaimen. Listaa ei voi ladata uudelleen ilman osoitetta.</string>
     <string name="restore_clash_title">Palautetaanko Tailscale-kirjautuminen?</string>
     <string name="restore_clash_body">Tämä puhelin ottaa käyttöönsä varmuuskopion tehneen puhelimen Tailscale-kirjautumisen ja osoitteen. Jos kyseinen puhelin on vielä käytössä, poista siitä ensin sisäinen Tailscale käytöstä. Jos käytät molempia yhtä aikaa, ne häiritsevät toisiaan.</string>
     <string name="restore_replace_body">Tämän puhelimen linjat ja asetukset korvataan varmuuskopion linjoilla ja asetuksilla.</string>
@@ -776,8 +827,22 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
-    <string name="msg_store_restart_hint">Jos uudelleen yrittäminen ei auta, käynnistä puhelin uudelleen ja yritä sitten uudestaan.</string>
-    <string name="msg_store_fresh_warning">Sovellus alkaa tyhjällä viestiluettelolla. Vanhat viestisi säilyvät tässä puhelimessa erillisessä tiedostossa, mutta kukaan ei voi lukea niitä, jos niiden avain on todella kadonnut.</string>
+    <string name="spam_list_license_callshield">Koodi MIT; lähtötietojen säännöt vaihtelevat lähteen mukaan — katso julkaisijan README</string>
+    <string name="spam_list_license_opencallshield">Projekti MIT; säilytä ilmoitus jakaessasi</string>
+    <string name="spam_list_license_spamchile">Lista GPL-2.0; säilytä ilmoitukset ja jaa muutokset GPL:n alaisina</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: mainitse Marcelo Elizeche Landó, ei-kaupallinen käyttö, jaa samoin</string>
+    <string name="spam_list_freshness">Vahvistettu päivitys: %1$s</string>
+    <string name="spam_list_terms_govern">Tätä listaa koskevat julkaisijan verkkosivustollaan esittämät ehdot.</string>
+    <string name="spam_list_us_limited_ca">Yhdysvaltojen lista, jossa on rajoitettu Kanadan kattavuus</string>
+    <string name="spam_list_choice_title">Jotkin numerot hylättiin</string>
+    <string name="spam_list_choice_counts">Kelvolliset yksilölliset numerot: %1$d\nHylätyt: %2$d\nPoistetut kaksoiskappaleet: %3$d</string>
+    <string name="spam_list_install_valid">Asenna vain kelvolliset numerot</string>
+    <string name="spam_list_dont_install">Älä asenna</string>
+    <string name="spam_list_zero_valid">Tästä listasta ei löytynyt kelvollisia numeroita, joten mitään ei asennettu.</string>
+    <string name="spam_list_unsupported_countries">Tästä listasta ei löytynyt tuetun maan numeroita, joten mitään ei asennettu. Vain maiden US, CA, CL, CO, PY numeroita tuetaan.</string>
+    <string name="spam_list_add_failed">Listaa ei voitu ladata, joten mitään ei asennettu.</string>
+    <string name="spam_list_add_too_large">Lista on liian suuri, joten mitään ei asennettu.</string>
+    <string name="spam_list_back">Takaisin</string>
     <!-- Issue #828: Report a problem, opt-in crash prompt. -->
     <string name="report_title">Ilmoita ongelmasta</string>
     <string name="report_desc_label">Mitä tapahtui</string>
