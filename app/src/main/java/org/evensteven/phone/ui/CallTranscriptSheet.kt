@@ -128,8 +128,9 @@ fun CallTranscriptSheet(
 
             val transcript = loaded.transcript
             NearWriteUpStatus(nearWriteUp)
+            if (transcript != null) TranscriptBody(transcript)
             when {
-                transcript != null -> TranscriptBody(transcript)
+                transcript?.segments?.isNotEmpty() == true -> Unit
                 // "No transcript" would contradict "still being written up".
                 loaded.done && nearWriteUp != NearWriteUp.PENDING -> Text(
                     text = stringResource(R.string.transcript_empty),
@@ -255,7 +256,8 @@ private fun engineLine(transcript: ClosedTranscript): String {
     val requested = meta.requested
     return when {
         actual == null -> stringResource(R.string.captions_engine_unavailable)
-        requested != null && requested != actual -> stringResource(
+        // AUTO names no engine, so any engine is what was asked for.
+        requested != null && requested != "AUTO" && requested != actual -> stringResource(
             R.string.transcript_engine_fallback_line,
             actual,
             requested,
