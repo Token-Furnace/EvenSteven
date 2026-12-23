@@ -7120,9 +7120,9 @@
         "onDismissRequest -> onDismiss()"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:117",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:124",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:117",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:124",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7130,7 +7130,7 @@
         "parityNote": "n/a"
       },
       "conditions": "opened from settings_report_problem_row or crash_prompt_review",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:117"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:124"
     },
     {
       "id": "settings_report_intro",
@@ -7146,9 +7146,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:141",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:148",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:141",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:148",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7156,7 +7156,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:141"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:148"
     },
     {
       "id": "settings_report_drafts_title",
@@ -7172,9 +7172,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:146",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:157",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:146",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:157",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7182,7 +7182,7 @@
         "parityNote": "n/a"
       },
       "conditions": "only with saved drafts",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:146"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:157"
     },
     {
       "id": "settings_report_load_draft",
@@ -7200,9 +7200,9 @@
         "click -> fills the fields from the draft"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:150",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:165",
       "dataSource": "ReportDraftStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:150",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:165",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7210,7 +7210,7 @@
         "parityNote": "n/a"
       },
       "conditions": "one per saved draft; label is the first line of its description",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:150"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:165"
     },
     {
       "id": "settings_report_field_description",
@@ -7228,9 +7228,9 @@
         "type -> updates field (at most 1000 characters)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:163",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:173",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:163",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:173",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7238,7 +7238,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:163"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:173"
     },
     {
       "id": "settings_report_field_steps",
@@ -7256,9 +7256,9 @@
         "type -> updates field (at most 1000 characters)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:169",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:179",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:169",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:179",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7266,7 +7266,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:169"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:179"
     },
     {
       "id": "settings_report_field_expected",
@@ -7284,9 +7284,9 @@
         "type -> updates field (at most 1000 characters)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:175",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:185",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:175",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:185",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7294,7 +7294,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:175"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:185"
     },
     {
       "id": "settings_report_include_crash",
@@ -7312,9 +7312,9 @@
         "toggle -> includeCrash"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:182",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:194",
       "dataSource": "LastFailure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:182",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:194",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7322,7 +7322,7 @@
         "parityNote": "n/a"
       },
       "conditions": "only when a crash or freeze is recorded",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:182"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:194"
     },
     {
       "id": "settings_report_crash_opt_in",
@@ -7340,9 +7340,9 @@
         "toggle -> CrashReportingOptIn.setEnabled; off deletes recorded details"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:194",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:206",
       "dataSource": "CrashReportingOptIn",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:194",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:206",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7350,7 +7350,7 @@
         "parityNote": "n/a"
       },
       "conditions": "off by default",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:194"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:206"
     },
     {
       "id": "settings_report_opt_in_body",
@@ -7366,9 +7366,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:196",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:207",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:196",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:207",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7376,7 +7376,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:196"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:207"
     },
     {
       "id": "settings_report_review",
@@ -7394,9 +7394,9 @@
         "click -> review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:201",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:213",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:201",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:213",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7404,7 +7404,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:201"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:213"
     },
     {
       "id": "settings_report_save_draft",
@@ -7422,9 +7422,9 @@
         "click -> ReportDraftStore.save"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:210",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:222",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:210",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:222",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7432,7 +7432,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:210"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:222"
     },
     {
       "id": "settings_report_delete_draft",
@@ -7450,9 +7450,9 @@
         "click -> ReportDraftStore.delete"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:219",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:231",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:219",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:231",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7460,7 +7460,7 @@
         "parityNote": "n/a"
       },
       "conditions": "only for a saved draft",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:219"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:231"
     },
     {
       "id": "settings_report_close",
@@ -7478,9 +7478,9 @@
         "click -> onDismiss()"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:224",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:236",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:224",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:236",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7488,7 +7488,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, write step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:224"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:236"
     },
     {
       "id": "settings_report_text",
@@ -7504,9 +7504,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:273",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:298",
       "dataSource": "ReportText.build",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:273",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:298",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7514,7 +7514,311 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:273"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:298"
+    },
+    {
+      "id": "settings_report_path_github",
+      "parent": "settings_report_dialog",
+      "kind": "toggle",
+      "role": "radio button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_path_github",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected",
+        "not selected"
+      ],
+      "actions": [
+        "click -> path = GITHUB"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:268",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:268",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "report dialog, review step",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:268"
+    },
+    {
+      "id": "settings_report_path_email",
+      "parent": "settings_report_dialog",
+      "kind": "toggle",
+      "role": "radio button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_path_private",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "selected",
+        "not selected"
+      ],
+      "actions": [
+        "click -> path = PRIVATE"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:280",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:280",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "report dialog, review step",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:280"
+    },
+    {
+      "id": "settings_report_github_public_warning",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "body",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_github_public_warning",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:292",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:292",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "GitHub path picked",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:292"
+    },
+    {
+      "id": "settings_report_review_email_line",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "body",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_review_email_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:330",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:330",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "private path, valid e-mail entered",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:330"
+    },
+    {
+      "id": "settings_report_github_copy",
+      "parent": "settings_report_dialog",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_github_copy",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> copies the report and opens a new GitHub issue"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:357",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:357",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "GitHub path, report too long for a link",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:357"
+    },
+    {
+      "id": "settings_report_github_copy_note",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "body",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_github_copy_note",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:365",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:365",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "GitHub path, after copying",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:365"
+    },
+    {
+      "id": "settings_report_github_clipboard_error",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "body",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_github_clipboard_error",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:366",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:366",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "GitHub path, long report not yet copied or no clipboard",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:366"
+    },
+    {
+      "id": "settings_report_github_paste_body",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "body",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_github_paste_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:338",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:338",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "prefilled issue body for a long report",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:338"
+    },
+    {
+      "id": "settings_report_email_field",
+      "parent": "settings_report_dialog",
+      "kind": "field",
+      "role": "text field",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_email_label",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "empty",
+        "valid",
+        "invalid"
+      ],
+      "actions": [
+        "type -> email"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:378",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:378",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "private path, build can send",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:378"
+    },
+    {
+      "id": "settings_report_email_error",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "supporting text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_email_error",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:383",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:383",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "invalid e-mail entered",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:383"
+    },
+    {
+      "id": "settings_report_private_unavailable",
+      "parent": "settings_report_dialog",
+      "kind": "text",
+      "role": "body",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_private_unavailable",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:392",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:392",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "private path, build cannot send",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:392"
     },
     {
       "id": "settings_report_removed_note",
@@ -7530,9 +7834,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:254",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:304",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:254",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:304",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7540,7 +7844,7 @@
         "parityNote": "n/a"
       },
       "conditions": "review step, when private details were removed",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:254"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:304"
     },
     {
       "id": "settings_report_names_note",
@@ -7556,9 +7860,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:260",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:310",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:260",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:310",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7566,7 +7870,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:260"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:310"
     },
     {
       "id": "settings_report_send_note",
@@ -7582,9 +7886,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:341",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:474",
       "dataSource": "ReportIntake.HOST",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:341",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:474",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7592,7 +7896,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:341"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:474"
     },
     {
       "id": "settings_report_send",
@@ -7610,9 +7914,9 @@
         "click -> POST exactly the shown text to the report intake, once"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:352",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:487",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:352",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:487",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7620,7 +7924,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; disabled while a report is under way, absent once accepted",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:352"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:487"
     },
     {
       "id": "settings_report_send_result",
@@ -7636,9 +7940,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:360",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:512",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:360",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:512",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7646,7 +7950,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; after Send",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:360"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:512"
     },
     {
       "id": "settings_report_send_result_sending",
@@ -7662,9 +7966,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:377",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:511",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:377",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:511",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7672,7 +7976,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; after Send",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:377"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:511"
     },
     {
       "id": "settings_report_send_result_failed",
@@ -7688,9 +7992,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:379",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:513",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:379",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:513",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7698,7 +8002,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; after Send",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:379"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:513"
     },
     {
       "id": "settings_report_send_result_unknown",
@@ -7714,9 +8018,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:380",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:514",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:380",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:514",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7724,7 +8028,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; after Send",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:380"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:514"
     },
     {
       "id": "settings_report_send_result_no_connection",
@@ -7740,9 +8044,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:386",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:520",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:386",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:520",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7750,7 +8054,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; after Send",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:386"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:520"
     },
     {
       "id": "settings_report_send_result_refused",
@@ -7766,9 +8070,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:387",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:521",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:387",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:521",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7776,7 +8080,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; after Send",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:387"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:521"
     },
     {
       "id": "settings_report_copy_receipt",
@@ -7794,9 +8098,9 @@
         "click -> copy the receipt number to the clipboard"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:370",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:505",
       "dataSource": "ReportSending.attempt",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:370",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:505",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7804,7 +8108,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; after the report was accepted",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:370"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:505"
     },
     {
       "id": "settings_report_send_too_long",
@@ -7820,9 +8124,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:336",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:467",
       "dataSource": "ReportIntake.fits",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:336",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:467",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7830,7 +8134,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; only in builds with a report client certificate; instead of Send when the text is over 16,000 UTF-8 bytes",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:336"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:467"
     },
     {
       "id": "settings_report_share",
@@ -7848,9 +8152,9 @@
         "click -> ACTION_SEND chooser with the shown text"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:285",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:402",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:285",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:402",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7858,7 +8162,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:285"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:402"
     },
     {
       "id": "settings_report_github",
@@ -7876,9 +8180,9 @@
         "click -> ACTION_VIEW prefilled new issue; the user submits it on GitHub"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:287",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:357",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:287",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:357",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7886,7 +8190,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step; disabled when the report is too long",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:287"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:357"
     },
     {
       "id": "settings_report_github_note",
@@ -7902,9 +8206,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:291",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:364",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:291",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:364",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7912,33 +8216,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:291"
-    },
-    {
-      "id": "settings_report_github_too_long",
-      "parent": "settings_report_dialog",
-      "kind": "text",
-      "role": "supporting text",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.report_github_too_long",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:291",
-      "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:291",
-      "enginePaths": {
-        "baresip": "none (shared UI; no engine call)",
-        "linphone": "none (shared UI; no engine call)",
-        "parity": "engine-neutral",
-        "parityNote": "n/a"
-      },
-      "conditions": "review step, report too long for a GitHub address",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:364"
     },
     {
       "id": "settings_report_result",
@@ -7954,9 +8232,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:301",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:406",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:301",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:406",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7964,7 +8242,7 @@
         "parityNote": "n/a"
       },
       "conditions": "after another app was opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:301"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:406"
     },
     {
       "id": "settings_report_no_app",
@@ -7980,9 +8258,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:298",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:406",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:298",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:406",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7990,7 +8268,7 @@
         "parityNote": "n/a"
       },
       "conditions": "when no app could be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:298"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:406"
     },
     {
       "id": "settings_report_edit",
@@ -8008,9 +8286,9 @@
         "click -> write step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:307",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:416",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:307",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:416",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -8018,7 +8296,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:307"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:416"
     },
     {
       "id": "settings_report_review_close",
@@ -8036,9 +8314,9 @@
         "click -> onDismiss()"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:311",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:420",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:311",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:420",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -8046,7 +8324,7 @@
         "parityNote": "n/a"
       },
       "conditions": "report dialog, review step",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:311"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ReportProblemScreen.kt:420"
     },
     {
       "id": "crash_prompt",
