@@ -334,7 +334,7 @@ class UnifiedCallCoordinator(
     // already logged for the running engine; category-only, no raw stored value.
     private var lastEngineSwitchDecisionKey: Triple<EngineSelection.EngineSwitchDecision, SipEngineKind, Boolean>? = null
 
-    /** Thread key currently open in the foreground UI (suppresses redundant notifications for that thread). */
+    /** Thread key on screen now, null while the activity is stopped (#1155). Its texts are read at once, without a notice. */
     @Volatile
     var activeMessageThreadKey: String? = null
 
