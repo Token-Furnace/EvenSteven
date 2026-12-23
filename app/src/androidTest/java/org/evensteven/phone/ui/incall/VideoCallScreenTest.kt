@@ -39,6 +39,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,8 +70,7 @@ class VideoCallScreenTest {
             availableRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER, AudioRoute.BLUETOOTH),
             localVideoEnabled = true,
             remoteVideoEnabled = true,
-            canSwitchCamera = true,
-            canHold = true
+            canSwitchCamera = true
         )
     )
     private var keypad by mutableStateOf(false)
@@ -247,7 +247,7 @@ class VideoCallScreenTest {
 
     @Test
     fun heldCallShowsNoPictureAndOffersResume() {
-        call = call.copy(phase = CallPhase.ON_HOLD, isOnHold = true, canHold = false, canResume = true)
+        call = call.copy(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.HELD)
         show(aid = false)
         rule.onNodeWithTag("incall_remote_video_off").assertIsDisplayed()
         rule.onNodeWithTag("incall_hold").assertIsDisplayed()
