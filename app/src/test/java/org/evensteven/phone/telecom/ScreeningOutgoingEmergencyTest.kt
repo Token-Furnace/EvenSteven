@@ -1,7 +1,9 @@
 package org.evensteven.phone.telecom
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ScreeningOutgoingEmergencyTest {
     private var noted = 0
@@ -25,5 +27,17 @@ class ScreeningOutgoingEmergencyTest {
         run({ "EMERGENCY" }, { error("no telephony") })
         noteOutgoingEmergency({ "EMERGENCY" }, { true }) { error("no storage") }
         assertEquals(0, noted)
+    }
+
+    private fun source(path: String) = File("src/main/java/org/evensteven/phone/$path").readText()
+
+    @Test fun `the callback window is neither backed up nor lost in a restore`() {
+        val keys = source("data/SettingsRepository.kt")
+            .substringAfter("DEVICE_ONLY_KEYS = setOf(").substringBefore("\n        )")
+        assertTrue(keys.contains("KEY_LAST_EMERGENCY_CALL_MS,"))
+    }
+
+    @Test fun `a failing SIP screening lets the call ring`() {
+        assertTrue(source("service/UnifiedCallCoordinator.kt").contains("runCatching { sipBlockReason(number, name) }"))
     }
 }

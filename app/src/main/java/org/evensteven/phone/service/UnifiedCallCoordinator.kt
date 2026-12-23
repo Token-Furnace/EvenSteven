@@ -3365,7 +3365,10 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
-        val blockReason = sipBlockReason(number, name)
+        // Fail open: a screening error must never cost the user the call.
+        val blockReason = runCatching { sipBlockReason(number, name) }
+            .onFailure { onSipLog("Screening failed, call rings: ${it.javaClass.simpleName}") }
+            .getOrNull()
         if (blockReason != null) {
             onSipLog("Incoming SIP blocked by screening: $blockReason")
             // 486, not 603: this block speaks for this phone only, and the same
