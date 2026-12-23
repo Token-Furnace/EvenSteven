@@ -13,11 +13,11 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
 
 | # | Case | SIM to SIP | SIP to SIM |
 |---|---|---|---|
-| 1 | Short text, plain letters | PASS (R1), received at voip.ms; showing it in the app's SIP thread is OPEN | OPEN |
-| 2 | Short text with accents or emoji (70 per part) | OPEN | OPEN |
+| 1 | Short text, plain letters | PASS (R1), received at voip.ms; showing it in the app's SIP thread is OPEN | PASS into the app (R7), sent by script; from the app OPEN |
+| 2 | Short text with accents or emoji (70 per part) | PASS (R7), received at voip.ms exactly as sent | PASS into the app (R7), sent by script; from the app OPEN |
 | 3 | Long text: complete, in order, once | PASS (R2, 6 parts, plain letters), received at voip.ms; app's SIP thread OPEN | Relay: OPEN. No relay: OPEN, needs #927 |
-| 4 | Long text with accents or emoji; part count shown is the count sent | OPEN | OPEN |
-| 5 | Lengths at the edges: 160/161, 306/307, 70/71, 134/135 | OPEN | OPEN |
+| 4 | Long text with accents or emoji; part count shown is the count sent | OPEN | 135 characters: PASS into the app (R7), sent by script. Part count: OPEN |
+| 5 | Lengths at the edges: 160/161, 306/307, 70/71, 134/135 | 160: PASS (R7). Others OPEN | 70, 135, 160: PASS (R7). 161 and 307 arrived complete, but as MMS (L1), so they do not prove that SMS parts are joined. 71, 134, 306: OPEN |
 | 6 | Long incoming text on a SIP line without a relay | FAIL (R3): separate pieces, cut at 640 characters. #927 joins only numbered pieces, so it does not fix texts from ordinary phones. Use a relay | not applicable |
 | 7 | One picture with text | PASS (R4), received at voip.ms; app's SIP thread OPEN | PASS into the app (R4), sent by script; from the app OPEN |
 | 8 | Picture over the size limit is made smaller, or refused with a reason | OPEN | OPEN |
@@ -51,6 +51,13 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
   `1.1.9-dev+g4b96989e1`, one message each.
 - **R3:** noted as known in the lab text matrix, 2026-12-20; repeat it with a record.
 - **R5, R6:** `MMS-CARRIER-LIMITS.md` section 2, 2026-12-19.
+
+- **R7** (#1015, 2026-12-23, 02:31 to 02:38 UTC): S25, trial build `7731156a5`
+  (#929, #932, #933, #980 and #986 together), one message per case. SIP to SIM:
+  seven texts sent by script from a voip.ms number; each was in the phone's
+  message store once, character for character. Four of them were also seen in
+  the app. SIM to SIP: two texts from the app's compose dialog; each was at
+  voip.ms once and exact, with a successful delivery report.
 
 ## Rules for test sends
 
