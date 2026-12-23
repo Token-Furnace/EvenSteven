@@ -319,6 +319,39 @@ fun decideSelectedSipCall(input: DialpadActionInput, withVideo: Boolean): DialAc
 }
 
 /**
+ * The line a dual-mode SIP button dials without asking: the only enabled SIP,
+ * else the selected one unless the user wants to be asked. Null = ask.
+ */
+fun dualSipDialLine(
+    enabledSips: List<SipLineDescriptor>,
+    selectedSip: SipLineDescriptor?,
+    listTapBehavior: ListTapBehavior,
+    sessionPickedLine: Boolean
+): SipLineDescriptor? = enabledSips.singleOrNull()
+    ?: selectedSip?.takeIf { listTapBehavior != ListTapBehavior.ALWAYS_ASK || sessionPickedLine }
+
+/**
+ * The line the dual-mode video state is judged on: the one really dialled.
+ * When the picker will ask, any line it would let through counts (online with
+ * Video on first), else the first online line.
+ */
+fun dualSipVideoLine(
+    lines: AvailableLinesSnapshot,
+    selectedLineId: CallLineId?,
+    listTapBehavior: ListTapBehavior,
+    sessionPickedLine: Boolean
+): SipLineDescriptor? {
+    val sips = lines.enabledSips
+    fun online(sip: SipLineDescriptor) = sipLineAvailability(sip).enabled
+    return dualSipDialLine(
+        sips, resolveDialpadLines(lines, selectedLineId).selectedSip, listTapBehavior, sessionPickedLine
+    )
+        ?: sips.firstOrNull { online(it) && it.videoEnabled }
+        ?: sips.firstOrNull(::online)
+        ?: sips.firstOrNull()
+}
+
+/**
  * Dual-mode "Call via SIP" decision, precedence preserved exactly: blank → None;
  * a single enabled SIP places the call even under `ALWAYS_ASK`; a selected SIP
  * places the call when the tap behaviour is not `ALWAYS_ASK` or a line was picked
@@ -329,22 +362,16 @@ fun decideDualSipCall(input: DialpadActionInput, withVideo: Boolean): DialAction
     if (trimmed.isEmpty()) return DialAction.None
     val displayName = dialDisplayName(trimmed, input.quickMatches)
     val enabledSips = input.lines.enabledSips
-    val selectedSip = input.resolved.selectedSip
+    val dialled = dualSipDialLine(
+        enabledSips, input.resolved.selectedSip, input.listTapBehavior, input.sessionPickedLine
+    )
     return when {
-        enabledSips.size == 1 -> DialAction.PlaceCall(
+        dialled != null -> DialAction.PlaceCall(
             number = trimmed,
-            lineId = enabledSips.first().id,
+            lineId = dialled.id,
             displayName = displayName,
             withVideo = withVideo
         )
-        selectedSip != null &&
-            (input.listTapBehavior != ListTapBehavior.ALWAYS_ASK || input.sessionPickedLine) ->
-            DialAction.PlaceCall(
-                number = trimmed,
-                lineId = selectedSip.id,
-                displayName = displayName,
-                withVideo = withVideo
-            )
         enabledSips.isNotEmpty() -> DialAction.AskLine(
             number = trimmed,
             displayName = displayName,
@@ -553,8 +580,8 @@ fun dialpadReasonFor(
 /**
  * Issue #750 Part B slice 4: video-button eligibility for the dialpad,
  * sourced from the same [AvailableLinesSnapshot] Part A uses. Dual mode
- * evaluates the SIP line the dual SIP buttons would dial (first
- * registered enabled SIP, else first enabled — the Part A pick);
+ * evaluates the SIP line the dual SIP buttons would dial
+ * ([dualSipVideoLine]);
  * selected-line mode evaluates the selected line (a SIM selection is
  * never video-capable). Emergency forcing is applied by the caller
  * (Part A emergency semantics stay untouched).
@@ -562,12 +589,13 @@ fun dialpadReasonFor(
 fun dialpadVideoButtonEligibility(
     lines: AvailableLinesSnapshot,
     callButtonMode: DialpadCallButtonMode,
-    selectedLineId: CallLineId?
+    selectedLineId: CallLineId?,
+    listTapBehavior: ListTapBehavior = ListTapBehavior.SMART_REMEMBER,
+    sessionPickedLine: Boolean = false
 ): VideoButtonEligibility {
     val hasVideoEnabledAccount = lines.sips.any { it.enabled && it.videoEnabled }
     val (online, capable) = if (callButtonMode == DialpadCallButtonMode.SIM_AND_SIP) {
-        val pick = lines.enabledSips.firstOrNull { sipLineAvailability(it).enabled }
-            ?: lines.enabledSips.firstOrNull()
+        val pick = dualSipVideoLine(lines, selectedLineId, listTapBehavior, sessionPickedLine)
         (pick?.let { sipLineAvailability(it).enabled } ?: false) to (pick?.videoEnabled ?: false)
     } else {
         val selected = selectedLineAvailability(selectedLineId, lines)

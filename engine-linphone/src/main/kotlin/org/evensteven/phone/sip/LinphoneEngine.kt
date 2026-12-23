@@ -745,7 +745,12 @@ class LinphoneEngine(
                     }
                     if (registrationFields[acc.id] == verdict.registrationFields &&
                         accounts.containsKey(acc.id)
-                    ) return@forEach
+                    ) {
+                        // The Video switch is not a registration field: refresh
+                        // the stored account without a new REGISTER.
+                        accountMeta[acc.id] = verdict.effectiveAccount
+                        return@forEach
+                    }
                     removeAccount(acc.id)
                     addAccount(
                         acc = verdict.effectiveAccount,
