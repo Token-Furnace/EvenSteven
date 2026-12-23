@@ -24,9 +24,9 @@ import org.evensteven.phone.data.backup.SettingsBackupCodec
 import org.evensteven.phone.data.backup.SettingsBackupManager
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.ThemeMode
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingAccountKeys
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingTone
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals

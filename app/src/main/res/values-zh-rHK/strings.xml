@@ -92,6 +92,7 @@
     <string name="sip_call_rejected">通話被拒絕：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
+    <string name="call_fail_title_failed">通話失敗</string>
     <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>
     <string name="dialpad_sim_no_service">%1$s 沒有服務</string>
@@ -210,7 +211,7 @@
     <string name="faq_q1">哪些服務處理我的通話？</string>
     <string name="faq_a1">Android 和你的電訊商處理流動通話。網絡通話使用你的 SIP 服務供應商，並可能聯絡其他網絡服務。信號和媒體設有獨立的加密設定。某些設定允許未加密的通話。</string>
     <string name="faq_q2">嚴格路由如何避免打錯線路？</string>
-    <string name="faq_a2">Fail-closed 設計的 CallRouter 絕不會靜靜由 SIP 轉去 SIM 或改用另一張 SIM。</string>
+    <string name="faq_a2">Fail-closed 設計的通話路由 絕不會靜靜由 SIP 轉去 SIM 或改用另一張 SIM。</string>
     <string name="faq_q3">SIP 密碼如何保存？</string>
     <string name="faq_a3">EvenSteven 使用 Android Keystore 加密你裝置上保存的 SIP 帳戶。你的 SIP 服務供應商會驗證你的帳戶身分。移除帳戶不會刪除你的訊息或通話記錄。</string>
     <string name="faq_q4">SIM 與 SIP 如何並存？</string>
@@ -440,9 +441,12 @@
     <string name="history_declined">已拒接</string>
     <string name="history_blocked">已封鎖</string>
     <string name="messages_blocked_folder_no_reply">已封鎖資料夾中無法回覆</string>
+    <string name="messages_delete_failed">未能全部刪除。部分訊息可能仍保留在此手機上。</string>
     <string name="history_elsewhere">已在其他裝置接聽</string>
     <string name="history_voicemail">留言信箱</string>
     <string name="history_unknown">未知</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">來電如何喚醒此手機</string>
     <string name="push_wake_choice_always_on">始終連線</string>
     <string name="push_wake_choice_always_on_req">無需額外應用程式或伺服器。SIP 連線始終保持開啟，因此電池消耗最高。</string>
@@ -468,6 +472,22 @@
     <string name="push_wake_configure">設定</string>
     <string name="history_name_source_contact">聯絡人</string>
     <string name="history_name_source_cached">快取名稱</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">新增標籤</string>
     <string name="caller_label_edit_title">編輯標籤</string>
     <string name="caller_label_hint">個人標籤</string>
@@ -531,6 +551,49 @@
     <string name="screening_reason_scam">已封鎖：「響一聲」詐騙區號</string>
     <string name="screening_reason_number">已封鎖：在您的封鎖清單中</string>
     <string name="screening_reason_contacts">已封鎖：不在聯絡人中</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 結合美國 FTC/FCC 投訴與社群報告。也包含美國和加拿大共用的免費電話號碼。</string>
+    <string name="spam_list_covers_colombia">jhonsu01 的 OpenCallShield 使用社群提交的資料</string>
+    <string name="spam_list_covers_chile">racuna 的 SpamChile（自 2024 年起）主要針對智利的垃圾來電</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó 的 Lista Hũ 收集巴拉圭的社群報告</string>
+    <string name="spam_lists_title">滋擾號碼清單</string>
+    <string name="spam_lists_intro">您的手機會從發布者下載您所選的清單，並在手機上核對來電者。聯絡人及允許的號碼一律響鈴。</string>
+    <string name="spam_list_add">新增</string>
+    <string name="spam_list_address">清單網址（https）</string>
+    <string name="spam_list_add_address">新增此網址</string>
+    <string name="spam_list_terms_explained">此清單屬於其發布者，並非 EvenSteven 所有。請到發布者的網站閱讀其條款；接受後即會安裝並下載清單。</string>
+    <string name="spam_list_license">授權條款：%1$s</string>
+    <string name="spam_list_open_terms">開啟發布者的條款</string>
+    <string name="spam_list_terms_attest">點按「接受並安裝」，即表示你確認已瀏覽發布者的網站並接受其條款。EvenSteven 將把清單下載至本手機。</string>
+    <string name="spam_list_accept">接受並安裝</string>
+    <string name="spam_list_blocks">清單上的來電者會被封鎖</string>
+    <string name="spam_list_warns">清單上的來電者會響鈴並顯示警告。開啟即可封鎖</string>
+    <string name="spam_list_needs_contacts">在允許 EvenSteven 讀取聯絡人之前，不會檢查清單中的來電</string>
+    <string name="spam_list_accepted">接受條款時間：%1$s</string>
+    <string name="spam_list_ranges">包含號碼範圍：最多符合 %1$s 個電話號碼</string>
+    <string name="spam_list_not_downloaded">尚未下載，因此不會比對任何來電者。請輕按「立即更新」</string>
+    <string name="spam_list_update">立即更新</string>
+    <string name="spam_list_remove">移除</string>
+    <string name="spam_list_error_download">上次下載失敗。如有先前的副本，會繼續使用。</string>
+    <string name="spam_list_error_large">清單過大。如有先前的副本，會繼續使用。</string>
+    <string name="spam_list_error_unreadable">下載內容並非可讀取的號碼清單。如有先前的副本，會繼續使用。</string>
+    <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。點按「立即更新」即可接受新清單。</string>
+    <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。點按「立即更新」即可接受新清單。</string>
+    <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>
+    <string name="spam_list_error_save">無法在此手機上儲存清單。請檢查可用儲存空間後再試一次。</string>
+    <string name="screening_reason_spam_list">已封鎖：在滋擾號碼清單中</string>
+    <string name="spam_warning">疑似滋擾來電：在清單 %1$s 中</string>
+    <string name="spam_list_duplicate">此清單已加入。</string>
+    <string name="spam_list_full">清單數目已達上限（%1$d）。請先移除一個再加入。</string>
+    <string name="channel_spam_warnings">滋擾來電警告</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="other">我們查核時有 %1$d 個加拿大號碼</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="other">%1$d 個項目，查核於 %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">已略過 %1$d 行無法讀取的內容</item>
+    </plurals>
 
     <string name="sms_screening_section_title">短訊篩選</string>
     <string name="sms_screening_enable_title">篩選收到的短訊</string>
@@ -661,6 +724,8 @@
     <string name="restore_done_tailscale_signin">Tailscale：設定和登入已恢復</string>
     <string name="restore_done_tailscale_settings">Tailscale：設定已恢復。你可能需要重新登入。</string>
     <string name="restore_done_prefs">偏好設定已恢復：%1$d</string>
+    <string name="restore_done_spam_lists">滋擾號碼清單：%1$d，其中封鎖：%2$d</string>
+    <string name="restore_done_spam_unblocked">本機新增的清單只會發出警告。可在滋擾號碼清單中開啟封鎖。</string>
     <string name="restore_done_no_passwords">此備份沒有密碼。請在每條線路上重新輸入。</string>
     <string name="restore_offer_title">要從備份恢復嗎？</string>
     <string name="restore_offer_body">如果你已儲存設定的備份，現在可以恢復電話線路和偏好設定。</string>
@@ -668,6 +733,7 @@
     <string name="restore_offer_no">暫不</string>
     <string name="backup_tailscale_note">此檔案亦會保存這部手機的 Tailscale 登入資料。如果你在另一部手機上恢復，請勿同時使用兩部手機，否則會發生衝突。</string>
     <string name="backup_plain_no_tailscale">如果沒有密碼短語，則不會包含 Tailscale 登入資料。</string>
+    <string name="backup_plain_no_typed_lists">您自行輸入的滋擾號碼清單網址不會保存，因為網址可能包含私密金鑰。沒有網址便無法重新下載清單。</string>
     <string name="restore_clash_title">恢復 Tailscale 登入資料？</string>
     <string name="restore_clash_body">這部手機將接管建立此備份的手機的 Tailscale 登入資料和地址。如果那部手機仍在使用，請先在該手機上關閉內置 Tailscale。同時使用兩部手機會發生衝突。</string>
     <string name="restore_replace_body">此手機上的電話線路和設定將被備份中的內容取代。</string>
@@ -675,7 +741,7 @@
     <string name="restore_write_failed">無法儲存已恢復的設定。未有任何變更。請釋放一些儲存空間，然後再試一次。</string>
     <string name="ts_restored_signin_invalid">備份中的登入資料已失效。請重新登入。</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">僅供測試: 通話進行時，為通話的每一側分別儲存單獨的音訊檔案。</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">即時字幕</string>
@@ -745,4 +811,48 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">未能轉移之前的通話記錄</string>
+    <string name="legacy_history_message">無法將之前的通話記錄、收藏和來電者標籤轉移到新的加密儲存空間。沒有刪除任何內容：舊副本仍在此手機上。EvenSteven 每次啟動時都會重試。</string>
+    <string name="spam_list_license_callshield">程式碼採用 MIT；上游資料規則因來源而異 — 請參閱發佈者的 README</string>
+    <string name="spam_list_license_opencallshield">專案採用 MIT；分享時請保留聲明</string>
+    <string name="spam_list_license_spamchile">清單採用 GPL-2.0；請保留聲明，並在 GPL 下分享修改</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0：署名 Marcelo Elizeche Landó，非商業使用，相同方式分享</string>
+    <string name="spam_list_freshness">截至 %1$s 的已驗證更新</string>
+    <string name="spam_list_terms_govern">發佈者網站上的條款適用於此清單。</string>
+    <string name="spam_list_us_limited_ca">美國清單，加拿大覆蓋範圍有限</string>
+    <string name="spam_list_choice_title">部分號碼被拒絕</string>
+    <string name="spam_list_choice_counts">有效唯一號碼：%1$d\n已拒絕：%2$d\n已移除重複項：%3$d</string>
+    <string name="spam_list_install_valid">僅安裝有效號碼</string>
+    <string name="spam_list_dont_install">不安裝</string>
+    <string name="spam_list_zero_valid">此清單中找不到有效號碼，因此沒有安裝任何內容。</string>
+    <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此沒有安裝任何內容。只支援 US, CA, CL, CO, PY 的號碼。</string>
+    <string name="spam_list_add_failed">無法下載清單，因此沒有安裝任何內容。</string>
+    <string name="spam_list_add_too_large">清單過大，因此沒有安裝任何內容。</string>
+    <string name="spam_list_back">返回</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">回報問題</string>
+    <string name="report_desc_label">發生了什麼事</string>
+    <string name="report_steps_label">重現步驟</string>
+    <string name="report_expected_label">您預期的結果</string>
+    <string name="report_intro">在您檢查報告並選擇傳送方式之前，不會傳送任何內容。</string>
+    <string name="report_include_crash">附上最近一次當機或停止回應的詳細資料</string>
+    <string name="report_names_warning">請檢查是否有姓名或其他私人資訊，它們無法全部自動移除。</string>
+    <string name="report_opt_in_title">當機或停止回應後提議傳送報告</string>
+    <string name="report_opt_in_body">除非您開啟，否則保持關閉。詳細資料會留在此手機上，直到您傳送。</string>
+    <string name="report_review">檢查報告</string>
+    <string name="report_share">分享</string>
+    <string name="report_github">在 GitHub 上開啟（公開）</string>
+    <string name="report_github_note">瀏覽器會開啟 GitHub 並填好報告。您在那裡提交後，任何人都能閱讀。</string>
+    <string name="report_github_too_long">這份報告對 GitHub 來說太長，請改用「分享」。</string>
+    <string name="report_handed_over">已交給其他應用程式。EvenSteven 無法得知是否已傳送。</string>
+    <string name="report_no_app">此手機上沒有可以開啟它的應用程式。</string>
+    <string name="report_save_draft">儲存草稿</string>
+    <string name="report_delete_draft">刪除草稿</string>
+    <string name="report_drafts_title">已儲存的草稿</string>
+    <string name="report_load_draft">載入草稿</string>
+    <string name="report_preview_title">將分享的正是以下文字</string>
+    <string name="report_sanitized_warning">為保護隱私，已移除您輸入的部分內容。</string>
+    <string name="exit_prompt_title">EvenSteven 意外停止</string>
+    <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
+    <string name="exit_prompt_not_now">稍後再說</string>
 </resources>

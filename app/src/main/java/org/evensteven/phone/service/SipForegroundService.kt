@@ -34,8 +34,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.ring.NoticeAlert
-import org.evensteven.phone.ring.NoticeChannelPolicy
+import org.evensteven.phone.ui.ring.NoticeAlert
+import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
 import org.evensteven.phone.remote.RemoteControlAppServer
@@ -473,6 +473,7 @@ class SipForegroundService : Service() {
         }
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
+            val warning = call.spamListName?.let { context.getString(R.string.spam_warning, it) }
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val canFsi = canUseFullScreenIntentCompat(context)
             val isKeyguardLocked =
@@ -554,7 +555,7 @@ class SipForegroundService : Service() {
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText(
-                        context.getString(
+                        warning ?: context.getString(
                             R.string.incoming_call_sip_line_number,
                             call.lineLabel,
                             call.remoteNumber
@@ -592,7 +593,7 @@ class SipForegroundService : Service() {
             val fallback = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                .setContentText(context.getString(R.string.incoming_call_sip_line, call.lineLabel))
+                .setContentText(warning ?: context.getString(R.string.incoming_call_sip_line, call.lineLabel))
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)

@@ -25,3 +25,7 @@ __pycache__/
 
 # #845 lab harness artifacts (downlink recordings pulled to the repo root)
 downlink.wav
+
+# Generated from docs/remote-api/partials/ by scripts/build_ui_catalog.py
+docs/remote-api/ui-catalog.json
+docs/remote-api/ui-catalog.md
