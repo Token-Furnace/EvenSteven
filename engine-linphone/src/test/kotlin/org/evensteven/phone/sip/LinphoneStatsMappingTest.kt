@@ -75,11 +75,11 @@ class LinphoneStatsMappingTest {
     }
 
     @Test
-    fun videoStatsLineReportsFrozenDecoderAsZero() {
+    fun videoStatsLineShowsNoNewFrameDespiteStaleRate() {
         assertEquals(
-            "Video stats: codec=H264 decoded_fps=0.0 sent_fps=14.9 received=unknown " +
+            "Video stats: codec=VP8 new_frame=no decoder_fps=15.0 capture_fps=14.9 received=unknown " +
                 "sent=640x480 decoder=a encoder=b",
-            LinphoneStatsMapping.videoStatsLine("H264", 0f, 14.94f, null, 640 to 480, "a", "b"),
+            LinphoneStatsMapping.videoStatsLine("VP8", false, 15f, 14.94f, null, 640 to 480, "a", "b"),
         )
     }
 
