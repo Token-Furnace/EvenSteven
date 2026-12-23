@@ -383,7 +383,25 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertEquals("the key works, so nothing was given up", "kept text", repo.conversations.value.single().lastMessagePreview)
     }
 
-    /** Prints how long 20,000 texts take: the first start after the update imports before the first screen. */
+    @Test
+    fun aLongHistoryIsCopiedAfterTheAppStart() {
+        writeOldStore(*Array(20_000) { "m$it" })
+        val started = SystemClock.elapsedRealtime()
+        val repo = repository()
+        val startMs = SystemClock.elapsedRealtime() - started
+        assertTrue("the start must not wait for the copy", repo.legacyImportPending.value)
+        assertTrue("the start took $startMs ms", startMs < 3_000)
+
+        val deadline = started + 120_000
+        while (repo.legacyImportPending.value && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+
+        assertFalse(repo.legacyImportPending.value)
+        assertFalse(oldFile.exists())
+        assertEquals("body m0", repo.getMessage("m0")?.body)
+        assertEquals("body m19999", repo.getMessage("m19999")?.body)
+    }
+
+    /** Prints how long 20,000 texts take. */
     @Test
     fun aLongRetryDoesNotFreezeTheMainThread() {
         prefs.edit().remove(VoipMessagesKeyManager.PREF_LEGACY_SETTLED).commit()

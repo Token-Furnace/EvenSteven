@@ -153,7 +153,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     init {
-        start(withImport = true)
+        // This runs in Application.onCreate. A long history takes many seconds to copy (20,000 texts:
+        // 7 to 15 s on emulators), so it is copied after the start, with the notice shown until then.
+        val old = LegacyMessagesImport.oldFile(appContext)
+        val large = old.length() + File(old.path + "-wal").length() > LARGE_OLD_STORE_BYTES
+        start(withImport = !large)
+        if (large) background.execute(::retry)
     }
 
     private fun start(withImport: Boolean) {
@@ -721,6 +726,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         /** Early engine callbacks held for a row insert; bounded on purpose. */
         private const val MAX_PENDING_STATUS_UPDATES = 64
         private const val AUTOMATIC_RETRY_MS = 5_000L
+        private const val LARGE_OLD_STORE_BYTES = 512 * 1024L
 
         // Threading policy lives in :core-messaging (#18); these wrappers keep
         // existing callers and the stored thread-key format unchanged.
