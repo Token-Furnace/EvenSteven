@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">ビデオは利用できません</string>
     <string name="in_call_camera_failed">カメラを利用できません - 画像が送信されていません</string>
     <string name="in_call_video_display_failed">映像表示の問題 - 相手が見えない場合があります</string>
+    <string name="in_call_video_no_hardware">音声のみ - この端末の映像ハードウェアを利用できません</string>
+    <string name="in_call_video_no_shared_codec">音声のみ - 両方の端末で使える共通の映像形式がありません</string>
     <string name="in_call_connection_lost">接続が失われました</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
@@ -891,4 +893,8 @@
     <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
     <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
     <string name="exit_prompt_not_now">今はしない</string>
+    <string name="channel_incoming_unavailable">着信を受けられません</string>
+    <string name="notif_incoming_off_title">インターネット通話を受けられません</string>
+    <string name="notif_incoming_off_start_blocked">Android により EvenSteven のバックグラウンド実行が許可されませんでした。アプリを開いて再接続してください。</string>
+    <string name="notif_incoming_off_time_limit">Android のバックグラウンド実行時間の上限に達しました。アプリを開いて再接続してください。</string>
 </resources>

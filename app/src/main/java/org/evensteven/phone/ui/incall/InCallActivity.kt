@@ -468,7 +468,11 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        captionPlan = captionPlans[primary.callId]?.takeIf { settings.captionsEnabled },
+                        // #833: the question fills the room a failure banner needs, so it
+                        // waits until the user has closed the failure.
+                        captionPlan = captionPlans[primary.callId]?.takeIf { settings.captionsEnabled }?.let {
+                            if (InCallLogic.showsFailureBanner(callFailure, callState)) it.copy(ask = false) else it
+                        },
                         onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId }

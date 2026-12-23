@@ -3,7 +3,7 @@
 set -euo pipefail
 apk=${1:?APK path required}
 variant=${2:?standard or fdroid required}
-args=(--abi arm64-v8a --require-lib libgojni.so --require-zipalign)
+args=(--abi arm64-v8a --require-lib libgojni.so --require-lib libevensteven_codecs.so --require-zipalign)
 case "$variant" in
   standard) args+=(--require-lib libmsamr.so) ;;
   fdroid) ;;
@@ -41,6 +41,9 @@ if argv[2] == "fdroid" and any(n.split("/")[-1] == "libmsamr.so" for n in names)
 # plus Gradle excludes, not dex scanning.
 if b"Lorg/evensteven/tsbridge/" not in dex:
     raise SystemExit("Missing embedded Tailscale bridge (org.evensteven.tsbridge) classes")
+# Video never runs on the CPU: the emulator allowance is debug source only.
+if b"debug.evensteven.video.allow_sw" in dex:
+    raise SystemExit("Release APK contains the software video override")
 PY
 export ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -1)"
 test -x "$ZIPALIGN"
