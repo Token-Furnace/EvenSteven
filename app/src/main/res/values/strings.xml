@@ -72,6 +72,7 @@
     <string name="select_line">Select line</string>
     <string name="choose_line_title">Choose line to call</string>
     <string name="choose_line_for_number">Call %1$s via:</string>
+    <string name="choose_line">Choose line</string>
     <string name="no_lines_available">No SIM cards or SIP accounts available</string>
     <string name="section_sim_cards">SIM Cards</string>
     <string name="section_sip_accounts">SIP Accounts</string>
@@ -86,6 +87,7 @@
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
+    <string name="messages_sim_unavailable">SIM “%1$s” is unavailable or removed. Your text was not sent and will NOT fall back to another SIM or SIP.</string>
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
     <string name="route_error_title_bluetooth">Bluetooth audio not connected</string>
@@ -331,6 +333,8 @@
     <string name="msgserver_confirm">Get the pictures and long texts of %1$s through %2$s?</string>
     <string name="msgserver_bad">This is not a pairing code</string>
     <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
+    <string name="mailbox_no_number">No texts can arrive here yet: enter this line\'s 10-digit phone number (DID) above.</string>
+    <string name="mailbox_other_number">Texts for another number arrived and were not shown. Check the 10-digit phone number (DID) above.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -593,6 +597,8 @@
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
+    <string name="messages_unreadable_sender">Unknown sender</string>
+    <string name="messages_unreadable_body">A text message arrived but could not be read. Your provider\'s website may still show it.</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
     <string name="messages_mms_picture_description">Picture %1$dx%2$d</string>
     <string name="retry_button">Retry</string>

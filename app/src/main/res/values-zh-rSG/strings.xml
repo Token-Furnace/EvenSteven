@@ -59,6 +59,7 @@
     <string name="select_line">选择线路</string>
     <string name="choose_line_title">选择拨号线路</string>
     <string name="choose_line_for_number">通过以下线路致电 %1$s：</string>
+    <string name="choose_line">选择线路</string>
     <string name="no_lines_available">没有可用的 SIM 卡或 SIP 账户</string>
     <string name="section_sim_cards">SIM 卡</string>
     <string name="section_sip_accounts">SIP 账户</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">请输入电话号码或 SIP 地址。</string>
     <string name="route_err_no_line">未选择拨号线路。请先选择 SIM 卡或 SIP 账户。</string>
     <string name="route_err_sim_unavailable">所选 SIM“%1$s”不可用或已移除。已取消呼叫，不会切换线路。</string>
+    <string name="messages_sim_unavailable">SIM“%1$s”不可用或已移除。您的文本未发送，且不会回退到另一张 SIM 或 SIP。</string>
     <string name="route_err_sim_permission">缺少 SIM 拨号所需的 CALL_PHONE 权限。</string>
     <string name="route_err_bluetooth_permission">蓝牙音频路线被拒绝：缺少 BLUETOOTH_CONNECT 权限。</string>
     <string name="route_error_title_bluetooth">蓝牙音频未连接</string>
@@ -304,6 +306,8 @@
     <string name="msgserver_confirm">通过 %2$s 接收 %1$s 的图片和长短信？</string>
     <string name="msgserver_bad">这不是配对代码</string>
     <string name="msgserver_failed">配对失败。请显示新代码后重试。</string>
+    <string name="mailbox_no_number">目前无法在此接收短信：请在上方输入此线路的 10 位电话号码 (DID)。</string>
+    <string name="mailbox_other_number">收到了发给其他号码的短信，未予显示。请检查上方的 10 位电话号码 (DID)。</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -568,6 +572,8 @@
     <string name="messages_mms_group_reply_sender_only">群组信息，但您自己的号码未知。回复只会发送给发件人。</string>
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
+    <string name="messages_unreadable_sender">未知发件人</string>
+    <string name="messages_unreadable_body">收到一条短信，但无法读取。您或许仍可在服务商网站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">图片消息未下载</string>
     <string name="messages_mms_picture_description">图片 %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">附件</string>

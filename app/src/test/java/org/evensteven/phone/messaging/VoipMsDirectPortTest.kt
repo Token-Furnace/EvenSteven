@@ -85,6 +85,19 @@ class VoipMsDirectPortTest {
     }
 
     @Test
+    fun `outgoing body goes out exactly as typed with no markers or hidden chars`() {
+        body = accepted.toByteArray()
+        val typed = "Exactly typed body §42 — rule"
+        port.send(message(text = typed))
+        val sent = requests.single()
+        val json = JSONObject(sent.substringAfter("\r\n\r\n"))
+        assertEquals(typed, json.getString("text"))
+        assertFalse(json.has("cid"))
+        assertFalse(json.has("marker"))
+        assertFalse(json.has("tracking"))
+    }
+
+    @Test
     fun `the picture rides inside the request as a data address`() {
         val bytes = byteArrayOf(1, 2, 3, 4)
         body = accepted.toByteArray()
@@ -356,7 +369,7 @@ class VoipMsDirectPortTest {
     fun `a long text refusal names the limit and relay while a provider refusal keeps an empty reason`() {
         val long = message(text = "x".repeat(161)).copy(clientRef = clientRefSafe())
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long))
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long.copy(text = "y".repeat(161))))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long.copy(text = "y".repeat(161), clientRef = clientRefSafe())))
         assertTrue(requests.isEmpty())
 
         body = """{"data":{"eventType":"message.sending_failed","payload":{"status":"failed"}}}""".toByteArray()

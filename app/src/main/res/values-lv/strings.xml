@@ -59,6 +59,7 @@
     <string name="select_line">Izvēlieties līniju</string>
     <string name="choose_line_title">Izvēlieties zvana līniju</string>
     <string name="choose_line_for_number">Zvanīt %1$s caur:</string>
+    <string name="choose_line">Izvēlēties līniju</string>
     <string name="no_lines_available">Nav pieejamu SIM karšu vai SIP kontu</string>
     <string name="section_sim_cards">SIM kartes</string>
     <string name="section_sip_accounts">SIP konti</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Ievadiet tālruņa numuru vai SIP adresi.</string>
     <string name="route_err_no_line">Nav izvēlēta zvana līnija. Vispirms izvēlieties SIM vai SIP.</string>
     <string name="route_err_sim_unavailable">Izvēlētā SIM «%1$s» nav pieejama. Zvans atcelts bez līnijas maiņas.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» nav pieejama vai ir noņemta. Jūsu teksts netika nosūtīts un tiks NEsūtīts uz citu SIM vai SIP.</string>
     <string name="route_err_sim_permission">Trūkst CALL_PHONE atļaujas SIM zvaniem.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio maršruts liegts: trūkst BLUETOOTH_CONNECT atļaujas.</string>
     <string name="route_error_title_bluetooth">Bluetooth audio nav savienots</string>
@@ -314,6 +316,8 @@
     <string name="msgserver_confirm">Saņemt numura %1$s attēlus un garos tekstus caur %2$s?</string>
     <string name="msgserver_bad">Tas nav savienošanas kods</string>
     <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
+    <string name="mailbox_no_number">Šeit vēl nevar pienākt īsziņas: ievadiet augstāk šīs līnijas 10 ciparu tālruņa numuru (DID).</string>
+    <string name="mailbox_other_number">Saņemtas īsziņas citam numuram, un tās netika parādītas. Pārbaudiet augstāk 10 ciparu tālruņa numuru (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -582,6 +586,8 @@
     <string name="messages_mms_group_reply_sender_only">Grupas ziņa, bet jūsu numurs nav zināms. Atbildi saņems tikai sūtītājs.</string>
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
+    <string name="messages_unreadable_sender">Nezināms sūtītājs</string>
+    <string name="messages_unreadable_body">Saņemta īsziņa, taču to neizdevās nolasīt. Iespējams, tā vēl ir redzama jūsu pakalpojumu sniedzēja vietnē.</string>
     <string name="messages_mms_picture_not_downloaded">Attēlu ziņojums nav lejupielādēts</string>
     <string name="messages_mms_picture_description">Attēls %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Pielikums</string>

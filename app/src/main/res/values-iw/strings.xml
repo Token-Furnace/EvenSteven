@@ -59,6 +59,7 @@
     <string name="select_line">בחר קו</string>
     <string name="choose_line_title">בחר קו לשיחה</string>
     <string name="choose_line_for_number">להתקשר אל %1$s דרך:</string>
+    <string name="choose_line">בחר קו</string>
     <string name="no_lines_available">אין כרטיסי SIM או חשבונות SIP זמינים</string>
     <string name="section_sim_cards">כרטיסי SIM</string>
     <string name="section_sip_accounts">חשבונות SIP</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">הזן מספר טלפון או כתובת SIP.</string>
     <string name="route_err_no_line">לא נבחר קו חיוג. בחר תחילה SIM או SIP.</string>
     <string name="route_err_sim_unavailable">כרטיס ה-SIM ”%1$s“ אינו זמין. השיחה בוטלה ללא החלפת קו.</string>
+    <string name="messages_sim_unavailable">כרטיס ה-SIM ”%1$s” אינו זמין או הוסר. הטקסט שלך לא נשלח ולא יועבר לכרטיס SIM או SIP אחר.</string>
     <string name="route_err_sim_permission">חסרה הרשאת CALL_PHONE לשיחות SIM.</string>
     <string name="route_err_bluetooth_permission">נתב השמע Bluetooth נדחה: חסרה הרשאת BLUETOOTH_CONNECT.</string>
     <string name="route_error_title_bluetooth">שמע Bluetooth אינו מחובר</string>
@@ -318,6 +320,8 @@
     <string name="msgserver_confirm">לקבל את התמונות וההודעות הארוכות של %1$s דרך %2$s?</string>
     <string name="msgserver_bad">זה לא קוד צימוד</string>
     <string name="msgserver_failed">הצימוד נכשל. יש להציג קוד חדש ולנסות שוב.</string>
+    <string name="mailbox_no_number">עדיין לא יכולות להגיע לכאן הודעות: יש להזין למעלה את מספר הטלפון בן 10 הספרות (DID) של הקו הזה.</string>
+    <string name="mailbox_other_number">הגיעו הודעות למספר אחר והן לא הוצגו. יש לבדוק למעלה את מספר הטלפון בן 10 הספרות (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -588,6 +592,8 @@
     <string name="messages_mms_group_reply_sender_only">הודעה קבוצתית, אבל המספר שלך אינו ידוע. התשובה תגיע רק לשולח.</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>
+    <string name="messages_unreadable_sender">שולח לא ידוע</string>
+    <string name="messages_unreadable_body">התקבלה הודעת טקסט אך לא ניתן היה לקרוא אותה. ייתכן שהיא עדיין מופיעה באתר הספק שלך.</string>
     <string name="messages_mms_picture_not_downloaded">הודעת התמונה לא הורדה</string>
     <string name="messages_mms_picture_description">תמונה %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">קובץ מצורף</string>

@@ -38,6 +38,7 @@ class SendAttemptDurableTest {
     }
 
     private class FakeStore(private var saved: String = "c0") : ProviderMessageStore {
+        override fun announce(message: ProviderIncoming) = Unit
         val statuses = mutableMapOf<String, VoipMessageStatus>()
         val outbox = mutableMapOf<String, ProviderOutgoing>()
         override fun cursor() = saved
@@ -85,6 +86,21 @@ class SendAttemptDurableTest {
         ProviderMessageSync(port2, store, log).run()
         assertEquals(1, port.sent.size + port2.sent.size)
         assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+    }
+
+    @Test
+    fun `our own broken send never undoes an acceptance the carrier already gave`() {
+        val log = DurableLog()
+        val store = FakeStore()
+        val port = object : CountingPort(log) {
+            override fun send(message: ProviderOutgoing): ProviderSendOutcome {
+                store.statuses[message.clientRef] = VoipMessageStatus.SENT
+                throw IllegalStateException("broken")
+            }
+        }
+        store.queue("r1")
+        ProviderMessageSync(port, store, log).run()
+        assertEquals(VoipMessageStatus.SENT, store.status("r1"))
     }
 
     @Test

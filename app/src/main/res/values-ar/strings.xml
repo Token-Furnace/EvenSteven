@@ -59,6 +59,7 @@
     <string name="select_line">اختر الخط</string>
     <string name="choose_line_title">اختر خط الاتصال</string>
     <string name="choose_line_for_number">الاتصال بـ %1$s عبر:</string>
+    <string name="choose_line">اختر خط</string>
     <string name="no_lines_available">لا توجد شرائح SIM أو حسابات SIP متاحة</string>
     <string name="section_sim_cards">شرائح SIM</string>
     <string name="section_sip_accounts">حسابات SIP</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">أدخل رقم هاتف أو عنوان SIP.</string>
     <string name="route_err_no_line">لم يتم اختيار خط اتصال. اختر SIM أو SIP أولاً.</string>
     <string name="route_err_sim_unavailable">شريحة SIM «%1$s» غير متاحة. تم إلغاء المكالمة دون تبديل الخط.</string>
+    <string name="messages_sim_unavailable">شريحة SIM «%1$s» غير متاحة أو تمت إزالتها. لم يتم إرسال نصك ولن يتم التبديل إلى شريحة SIM أو SIP أخرى.</string>
     <string name="route_err_sim_permission">إذن CALL_PHONE غير ممنوح لمكالمات SIM.</string>
     <string name="route_err_bluetooth_permission">تم رفض مسار صوت Bluetooth: إذن BLUETOOTH_CONNECT غير ممنوح.</string>
     <string name="route_error_title_bluetooth">صوت البلوتوث غير متصل</string>
@@ -329,6 +331,8 @@
     <string name="msgserver_confirm">هل تريد استقبال الصور والرسائل الطويلة للرقم %1$s عبر %2$s؟</string>
     <string name="msgserver_bad">هذا ليس رمز اقتران</string>
     <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
+    <string name="mailbox_no_number">لا يمكن أن تصل رسائل إلى هنا بعد: أدخل رقم هاتف هذا الخط المكون من 10 أرقام (DID) أعلاه.</string>
+    <string name="mailbox_other_number">وصلت رسائل موجهة إلى رقم آخر ولم تُعرض. تحقق من رقم الهاتف المكون من 10 أرقام (DID) أعلاه.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -603,6 +607,8 @@
     <string name="messages_mms_group_reply_sender_only">رسالة جماعية، لكن رقمك غير معروف. يصل الرد إلى المرسِل فقط.</string>
     <string name="messages_mms_picture_unavailable">الصورة غير متاحة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>
+    <string name="messages_unreadable_sender">مرسل غير معروف</string>
+    <string name="messages_unreadable_body">وصلت رسالة نصية لكن تعذرت قراءتها. قد تجدها على موقع مزود الخدمة.</string>
     <string name="messages_mms_picture_not_downloaded">لم يتم تنزيل رسالة الصورة</string>
     <string name="messages_mms_picture_description">صورة %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">مرفق</string>
