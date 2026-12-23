@@ -53,16 +53,16 @@
         "tap opens transcript viewer for pinned call"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:446",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:448",
       "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:427)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:427",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:429",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Shown when pinnedRecord != null (ContactCardSheet.kt:428), under the transcript_this_call heading (432); Surface clickable testTag contact_pinned_transcript (446-447), trailing text transcript_view_action (459), no contentDescription",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:446"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:448"
     },
     {
       "id": "contact_history_transcript",
@@ -84,16 +84,16 @@
         "tap opens transcript viewer for call history entry"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:511",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:513",
       "dataSource": "hasTranscript(rec) gate for the history entry (ContactCardSheet.kt:510)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:510",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:512",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Shown per history entry when hasTranscript(rec) (ContactCardSheet.kt:510); TextButton testTag contact_history_transcript (511-513), text transcript_view_action (515), no contentDescription",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:512"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:514"
     },
     {
       "id": "settings_captions_switch",
@@ -299,16 +299,16 @@
         "display captions status"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:591",
       "dataSource": "captionsActive StateFlow from the call coordinator (SipForegroundService.kt:588)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:588",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:589",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when captionsActive (SipForegroundService.kt:589-593) and combined into the title via call_notification_title_with_markers (601); category only, never transcript text",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:591"
     },
     {
       "id": "captions_engine_auto",
@@ -475,16 +475,16 @@
         "display call notification"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:602",
       "dataSource": "markerSuffix (SipForegroundService.kt:594-596) and displayName = remoteName.ifBlank { remoteNumber } (597)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:594",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:595",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title when markerSuffix is non-empty: getString(call_notification_title_with_markers, displayName, markerSuffix) (SipForegroundService.kt:598-602); plain displayName is used when there are no markers",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:602"
     },
     {
       "id": "captions_engine_mlkit_unavailable",
@@ -1079,16 +1079,16 @@
         "tap transcript"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:593",
       "dataSource": "tapActive StateFlow (SipForegroundService.kt:584)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:584",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:585",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when tapActive (SipForegroundService.kt:589-593) and combined via call_notification_title_with_markers (601)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:593"
     },
     {
       "id": "transcript_tap_subtitle",
@@ -1170,16 +1170,16 @@
         "display this call transcript"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:432",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:434",
       "dataSource": "pinnedRecord = detailsRecord?.takeIf(hasTranscript) (ContactCardSheet.kt:427)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:427",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:429",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Heading above the pinned-call transcript entry in the contact card (ContactCardSheet.kt:432-438), shown when pinnedRecord != null (428); the entry action itself is contact_pinned_transcript (446)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:432"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/contacts/ContactCardSheet.kt:434"
     },
     {
       "id": "captions_subtitle",

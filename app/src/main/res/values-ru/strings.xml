@@ -75,14 +75,12 @@
     <string name="emergency_override_hint">Экстренный номер — вызов пойдёт через сотовую сеть</string>
 
     <!-- Строгие ошибки маршрутизации -->
-    <string name="route_error_title">Вызов отменён (строгий режим)</string>
     <string name="route_err_empty_number">Введите номер телефона или SIP-адрес.</string>
     <string name="route_err_no_line">Не выбрана линия вызова. Сначала выберите SIM-карту или SIP-аккаунт.</string>
     <string name="route_err_sim_unavailable">Выбранная SIM «%1$s» недоступна или извлечена. Вызов отменён — автопереключения на другую линию нет.</string>
     <string name="messages_sim_unavailable">SIM «%1$s» недоступна или извлечена. Ваш текст не был отправлен и НЕ будет переключен на другую SIM или SIP.</string>
     <string name="route_err_sim_permission">Нет разрешения на совершение звонков через SIM (CALL_PHONE).</string>
     <string name="route_err_bluetooth_permission">Маршрут Bluetooth-аудио отклонён: нет разрешения BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">Аудио Bluetooth не подключено</string>
     <string name="route_err_bluetooth_not_connected">Маршрут аудио Bluetooth не был применён (%1$s). Вызов продолжается без Bluetooth.</string>
     <string name="route_err_sip_missing">Выбранный SIP-аккаунт удалён. Вызов отменён и НЕ переключится на SIM.</string>
     <string name="route_err_sip_disabled">SIP-аккаунт «%1$s» отключён. Вызов отменён и НЕ переключится на SIM.</string>
@@ -100,7 +98,13 @@
     <string name="sip_call_rejected">Вызов отклонён: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Вызов от %1$s отклонён: эта линия требует шифрования, а вызывающий его не предложил.</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
+    <string name="call_fail_title_failed">Вызов не удался</string>
     <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
+    <string name="dialpad_line_offline">%1$s не в сети</string>
+    <string name="dialpad_sim_no_service">%1$s: нет сети</string>
+    <string name="dialpad_sim_airplane">%1$s: включён режим полёта</string>
+    <string name="dialpad_sim_absent">%1$s недоступен</string>
+    <string name="dialpad_call_failed_offline">Не удалось начать вызов: %1$s отключился</string>
 
     <!-- Экран вызова -->
     <string name="decline">Отклонить</string>
@@ -152,7 +156,7 @@
 
     <!-- Линии и настройки -->
     <string name="settings_title">Линии и настройки</string>
-    <string name="settings_subtitle">SIM-карты, SIP-аккаунты, строгая маршрутизация, тема</string>
+    <string name="settings_subtitle">SIM-карты, SIP-аккаунты, тема</string>
     <string name="sim_rename_title">Переименовать SIM-карту</string>
     <string name="sim_rename_hint">Своё название (напр. Личная / Рабочая)</string>
     <string name="sim_none_detected">Нет активных SIM-линий</string>
@@ -229,13 +233,13 @@
     <string name="faq_q1">Какие службы обрабатывают мои звонки?</string>
     <string name="faq_a1">Android и ваш оператор обрабатывают мобильные звонки. Интернет-звонки используют вашего провайдера SIP и могут обращаться к другим сетевым службам. У сигнализации и медиа — отдельные настройки шифрования. Некоторые настройки допускают незашифрованные звонки.</string>
     <string name="faq_q2">Как строгая маршрутизация защищает от звонка не с той линии?</string>
-    <string name="faq_a2">EvenSteven использует fail-closed маршрутизатор CallRouter: он никогда не делает молчаливого фолбэка с SIP на SIM или с одной SIM на другую. Если выбранный SIP-аккаунт не в сети или SIM извлечена — вызов строго отменяется с объяснением причины.</string>
+    <string name="faq_a2">EvenSteven использует fail-closed маршрутизатор вызовов: он никогда не делает молчаливого фолбэка с SIP на SIM или с одной SIM на другую. Если выбранный SIP-аккаунт не в сети или SIM извлечена — вызов строго отменяется с объяснением причины.</string>
     <string name="faq_q3">Как хранятся пароли от SIP-аккаунтов?</string>
     <string name="faq_a3">EvenSteven шифрует сохранённые SIP-аккаунты на вашем устройстве с помощью Android Keystore. Ваш провайдер SIP аутентифицирует ваш аккаунт. Удаление аккаунта не удаляет ваши сообщения и историю звонков.</string>
     <string name="faq_q4">Как работают вместе SIM и SIP?</string>
     <string name="faq_a4">EvenSteven выступает системным телефоном (InCallService) для GSM/VoLTE/VoWiFi/CDMA и параллельно запускает изолированный Self-Managed ConnectionService + движок Linphone для SIP.</string>
     <string name="faq_q5">Как работают свои гудки, Nothing Glyph и OLED Чёрная тема?</string>
-    <string name="faq_a5">Свои гудки проигрывают выбранный локальный аудиофайл во время дозвона (USAGE_VOICE_COMMUNICATION). Nothing Glyph запускает фирменные паттерны на Nothing Phone без сторонних SDK. Тема OLED Pitch Black использует истинный #000000 с сохранением акцентов Material You.</string>
+    <string name="faq_a5">Свои гудки проигрывают выбранный локальный аудиофайл во время дозвона. Nothing Glyph запускает фирменные паттерны на Nothing Phone без сторонних SDK. Тема OLED Pitch Black использует истинный #000000 с сохранением акцентов Material You.</string>
     <string name="faq_q6">Какие технологии и открытые компоненты используются в EvenSteven?</string>
     <string name="faq_a6">EvenSteven использует Kotlin, Jetpack Compose, Android Telecom и Linphone для интернет-звонков. Его дизайн опирается на Fossify Phone и LibreDial.</string>
     <plurals name="recents_selected_count">
@@ -474,6 +478,8 @@
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
     <string name="history_unknown">Неизвестно</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Как звонки будят этот телефон</string>
     <string name="push_wake_choice_always_on">Всегда подключён</string>
     <string name="push_wake_choice_always_on_req">Никаких дополнительных приложений или серверов. SIP-соединение остаётся открытым всё время, поэтому расход батареи максимальный.</string>
@@ -499,6 +505,22 @@
     <string name="push_wake_configure">Настроить</string>
     <string name="history_name_source_contact">Контакт</string>
     <string name="history_name_source_cached">Кэшированное имя</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Добавить метку</string>
     <string name="caller_label_edit_title">Изменить метку</string>
     <string name="caller_label_hint">Личная метка</string>
@@ -562,6 +584,58 @@
     <string name="screening_reason_scam">Заблокирован: код мошенников «один гудок»</string>
     <string name="screening_reason_number">Заблокирован: в вашем чёрном списке</string>
     <string name="screening_reason_contacts">Заблокирован: нет в контактах</string>
+    <string name="spam_list_covers_callshield">CallShield от SysAdminDoc объединяет жалобы FTC/FCC США с отчётами сообщества. Включает бесплатные номера, общие для США и Канады.</string>
+    <string name="spam_list_covers_colombia">OpenCallShield от jhonsu01 использует материалы сообщества</string>
+    <string name="spam_list_covers_chile">SpamChile от racuna (с 2024 года) сосредоточен в основном на чилийских спам-звонках</string>
+    <string name="spam_list_covers_paraguay">Lista Hũ от Marcelo Elizeche Landó собирает отчёты сообщества в Парагвае</string>
+    <string name="spam_lists_title">Списки спам-номеров</string>
+    <string name="spam_lists_intro">Телефон скачивает выбранные вами списки у их издателей и проверяет звонящих на самом телефоне. Контакты и разрешённые номера проходят всегда.</string>
+    <string name="spam_list_add">Добавить</string>
+    <string name="spam_list_address">Адрес списка (https)</string>
+    <string name="spam_list_add_address">Добавить этот адрес</string>
+    <string name="spam_list_terms_explained">Этот список принадлежит его издателю, а не EvenSteven. Прочитайте условия издателя на его сайте; принятие условий устанавливает список и скачивает его.</string>
+    <string name="spam_list_license">Лицензия: %1$s</string>
+    <string name="spam_list_open_terms">Открыть условия издателя</string>
+    <string name="spam_list_terms_attest">Нажимая «Принять и установить», вы подтверждаете, что посетили сайт издателя и принимаете его условия. EvenSteven скачает список на этот телефон.</string>
+    <string name="spam_list_accept">Принять и установить</string>
+    <string name="spam_list_blocks">Звонящие из списка блокируются</string>
+    <string name="spam_list_warns">Звонки из списка проходят с предупреждением. Включите, чтобы блокировать их</string>
+    <string name="spam_list_needs_contacts">Номера из списка не проверяются, пока у EvenSteven нет доступа к контактам</string>
+    <string name="spam_list_accepted">Условия приняты %1$s</string>
+    <string name="spam_list_ranges">Содержит диапазоны номеров: соответствует телефонным номерам в количестве до %1$s</string>
+    <string name="spam_list_not_downloaded">Ещё не загружен, поэтому ни один абонент не совпадает. Нажмите «Обновить сейчас»</string>
+    <string name="spam_list_update">Обновить сейчас</string>
+    <string name="spam_list_remove">Удалить</string>
+    <string name="spam_list_error_download">Последняя загрузка не удалась. Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_large">Список слишком большой. Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_unreadable">Загруженный файл не является читаемым списком номеров. Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
+    <string name="spam_list_error_grew">Новый список намного больше прежнего, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
+    <string name="spam_list_error_unsupported">В новом списке нет номеров из поддерживаемой страны (US, CA, CL, CO, PY). Прежняя копия, если она есть, по-прежнему используется.</string>
+    <string name="spam_list_error_save">Не удалось сохранить список на этом телефоне. Проверьте свободное место и повторите попытку.</string>
+    <string name="screening_reason_spam_list">Заблокирован: в спам-списке</string>
+    <string name="spam_warning">Возможный спам: в списке %1$s</string>
+    <string name="spam_list_duplicate">Этот список уже добавлен.</string>
+    <string name="spam_list_full">Достигнут лимит списков (%1$d). Удалите один, чтобы добавить другой.</string>
+    <string name="channel_spam_warnings">Предупреждения о спаме</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d канадский номер на момент нашей проверки</item>
+        <item quantity="few">%1$d канадских номера на момент нашей проверки</item>
+        <item quantity="many">%1$d канадских номеров на момент нашей проверки</item>
+        <item quantity="other">%1$d канадского номера на момент нашей проверки</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d запись, проверено %2$s</item>
+        <item quantity="few">%1$d записи, проверено %2$s</item>
+        <item quantity="many">%1$d записей, проверено %2$s</item>
+        <item quantity="other">%1$d записи, проверено %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">Пропущено нечитаемых строк: %1$d</item>
+        <item quantity="few">Пропущено нечитаемых строк: %1$d</item>
+        <item quantity="many">Пропущено нечитаемых строк: %1$d</item>
+        <item quantity="other">Пропущено нечитаемых строк: %1$d</item>
+    </plurals>
 
     <string name="sms_screening_section_title">Фильтрация SMS</string>
     <string name="sms_screening_enable_title">Фильтровать входящие SMS</string>
@@ -692,6 +766,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: настройки и вход восстановлены</string>
     <string name="restore_done_tailscale_settings">Tailscale: настройки восстановлены. Возможно, потребуется войти снова.</string>
     <string name="restore_done_prefs">Настройки восстановлены: %1$d</string>
+    <string name="restore_done_spam_lists">Списки спама: %1$d, с блокировкой: %2$d</string>
+    <string name="restore_done_spam_unblocked">Новые для этого телефона списки только предупреждают. Включите для них блокировку в списках спам-номеров.</string>
     <string name="restore_done_no_passwords">В этой копии нет паролей. Введите их снова для каждой линии.</string>
     <string name="restore_offer_title">Восстановить из резервной копии?</string>
     <string name="restore_offer_body">Если вы сохранили копию своих настроек, вы можете сейчас вернуть телефонные линии и настройки.</string>
@@ -699,6 +775,7 @@
     <string name="restore_offer_no">Не сейчас</string>
     <string name="backup_tailscale_note">В файле также сохраняется вход в Tailscale с этого телефона. Если вы восстановите его на другом телефоне, не используйте оба телефона одновременно: они будут конфликтовать.</string>
     <string name="backup_plain_no_tailscale">Без парольной фразы вход в Tailscale не включается.</string>
+    <string name="backup_plain_no_typed_lists">Введённые вами адреса списков спама не сохраняются, так как в них может быть закрытый ключ. Без адреса список нельзя загрузить снова.</string>
     <string name="restore_clash_title">Восстановить вход в Tailscale?</string>
     <string name="restore_clash_body">Этот телефон получит вход в Tailscale и адрес телефона, на котором создана эта копия. Если тот телефон ещё используется, сначала выключите на нём встроенный Tailscale. При одновременном использовании они будут конфликтовать.</string>
     <string name="restore_replace_body">Телефонные линии и настройки на этом телефоне будут заменены данными из резервной копии.</string>
@@ -706,7 +783,7 @@
     <string name="restore_write_failed">Не удалось сохранить восстановленные настройки. Ничего не изменено. Освободите место в хранилище и попробуйте снова.</string>
     <string name="ts_restored_signin_invalid">Вход из вашей копии больше не действителен. Войдите снова.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Только для тестирования: сохраняет отдельный аудиофайл для каждой стороны вызова, пока вызов активен.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Живые субтитры</string>
@@ -778,4 +855,20 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="legacy_history_title">Прежний журнал вызовов не перенесён</string>
     <string name="legacy_history_message">Не удалось перенести прежний журнал вызовов, избранное и подписи абонентов в новое зашифрованное хранилище. Ничего не удалено: старая копия осталась на этом телефоне. EvenSteven повторяет попытку при каждом запуске.</string>
+    <string name="spam_list_license_callshield">Код MIT; правила исходных данных зависят от источника — см. README издателя</string>
+    <string name="spam_list_license_opencallshield">Проект MIT; сохраняйте уведомление при распространении</string>
+    <string name="spam_list_license_spamchile">GPL-2.0 для списка; сохраняйте уведомления и распространяйте изменения под GPL</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: укажите Marcelo Elizeche Landó, некоммерческое использование, с сохранением условий</string>
+    <string name="spam_list_freshness">Проверенное обновление по состоянию на %1$s</string>
+    <string name="spam_list_terms_govern">Для этого списка действуют условия издателя на его сайте.</string>
+    <string name="spam_list_us_limited_ca">Список США с ограниченным покрытием Канады</string>
+    <string name="spam_list_choice_title">Некоторые номера были отклонены</string>
+    <string name="spam_list_choice_counts">Допустимые уникальные номера: %1$d\nОтклонено: %2$d\nУдалено дубликатов: %3$d</string>
+    <string name="spam_list_install_valid">Установить только допустимые номера</string>
+    <string name="spam_list_dont_install">Не устанавливать</string>
+    <string name="spam_list_zero_valid">В этом списке не найдено допустимых номеров, поэтому ничего не установлено.</string>
+    <string name="spam_list_unsupported_countries">В этом списке не найдено номеров из поддерживаемой страны, поэтому ничего не установлено. Поддерживаются только номера US, CA, CL, CO, PY.</string>
+    <string name="spam_list_add_failed">Не удалось скачать список, поэтому ничего не установлено.</string>
+    <string name="spam_list_add_too_large">Список слишком большой, поэтому ничего не установлено.</string>
+    <string name="spam_list_back">Назад</string>
 </resources>

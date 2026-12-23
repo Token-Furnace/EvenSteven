@@ -69,14 +69,12 @@
     <string name="call_via_line">Caur %1$s</string>
     <string name="emergency_override_hint">Ārkārtas numurs — tiks zvanīts caur mobilo tīklu</string>
 
-    <string name="route_error_title">Zvans bloķēts (Stingrais režīms)</string>
     <string name="route_err_empty_number">Ievadiet tālruņa numuru vai SIP adresi.</string>
     <string name="route_err_no_line">Nav izvēlēta zvana līnija. Vispirms izvēlieties SIM vai SIP.</string>
     <string name="route_err_sim_unavailable">Izvēlētā SIM «%1$s» nav pieejama. Zvans atcelts bez līnijas maiņas.</string>
     <string name="messages_sim_unavailable">SIM «%1$s» nav pieejama vai ir noņemta. Jūsu teksts netika nosūtīts un tiks NEsūtīts uz citu SIM vai SIP.</string>
     <string name="route_err_sim_permission">Trūkst CALL_PHONE atļaujas SIM zvaniem.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio maršruts liegts: trūkst BLUETOOTH_CONNECT atļaujas.</string>
-    <string name="route_error_title_bluetooth">Bluetooth audio nav savienots</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio maršruts netika piemērots (%1$s). Zvans turpinās bez Bluetooth.</string>
     <string name="route_err_sip_missing">Izvēlētais SIP konts vairs neeksistē. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_disabled">SIP konts «%1$s» ir atspējots. Pārslēgšanās uz SIM ir bloķēta.</string>
@@ -94,7 +92,13 @@
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
+    <string name="call_fail_title_failed">Zvans neizdevās</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
+    <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
+    <string name="dialpad_sim_no_service">%1$s nav pakalpojuma</string>
+    <string name="dialpad_sim_airplane">%1$s: ieslēgts lidmašīnas režīms</string>
+    <string name="dialpad_sim_absent">%1$s nav pieejams</string>
+    <string name="dialpad_call_failed_offline">Nevarēja sākt zvanu: %1$s kļuva bezsaistē</string>
 
     <string name="decline">Noraidīt</string>
     <string name="answer">Atbildēt</string>
@@ -140,7 +144,7 @@
     <string name="provider_custom_name">Cits SIP</string>
 
     <string name="settings_title">Līnijas un iestatījumi</string>
-    <string name="settings_subtitle">SIM kartes, SIP konti, stingrā maršrutēšana, tēma</string>
+    <string name="settings_subtitle">SIM kartes, SIP konti, tēma</string>
     <string name="sim_rename_title">Pārdēvēt SIM karti</string>
     <string name="sim_rename_hint">Pielāgots nosaukums (piem. Personīgā / Darba)</string>
     <string name="sim_none_detected">Nav aktīvu SIM līniju</string>
@@ -213,7 +217,7 @@
     <string name="faq_q1">Kādi pakalpojumi apstrādā manus zvanus?</string>
     <string name="faq_a1">Android un jūsu operators apstrādā mobilos zvanus. Interneta zvani izmanto jūsu SIP pakalpojumu sniedzēju un var sazināties ar citiem tīkla pakalpojumiem. Signalizācijai un multividei ir atsevišķi šifrēšanas iestatījumi. Daži iestatījumi ļauj nešifrētus zvanus.</string>
     <string name="faq_q2">Kā stingrā maršrutēšana novērš nepareizas līnijas zvanus?</string>
-    <string name="faq_a2">Fail-closed CallRouter nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
+    <string name="faq_a2">Fail-closed zvanu maršrutēšana nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
     <string name="faq_q3">Kā tiek glabātas SIP paroles?</string>
     <string name="faq_a3">EvenSteven šifrē jūsu ierīcē saglabātos SIP kontus, izmantojot Android Keystore. Jūsu SIP pakalpojumu sniedzējs autentificē jūsu kontu. Konta noņemšana neizdzēš jūsu ziņojumus un zvanu vēsturi.</string>
     <string name="faq_q4">Kā kopā darbojas SIM un SIP?</string>
@@ -454,6 +458,8 @@
     <string name="history_elsewhere">Atbildēts citur</string>
     <string name="history_voicemail">Balss pasts</string>
     <string name="history_unknown">Nezināms</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Kā zvani pamodina šo telefonu</string>
     <string name="push_wake_choice_always_on">Vienmēr pieslēgts</string>
     <string name="push_wake_choice_always_on_req">Bez papildu lietotnes vai servera. SIP savienojums paliek atvērts visu laiku, tāpēc akumulatora patēriņš ir lielākais.</string>
@@ -479,6 +485,22 @@
     <string name="push_wake_configure">Iestatīt</string>
     <string name="history_name_source_contact">Kontakts</string>
     <string name="history_name_source_cached">Kešatmiņas vārds</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Pievienot etiķeti</string>
     <string name="caller_label_edit_title">Rediģēt etiķeti</string>
     <string name="caller_label_hint">Personīgā etiķete</string>
@@ -542,6 +564,55 @@
     <string name="screening_reason_scam">Bloķēts: viena zvana krāpnieku kods</string>
     <string name="screening_reason_number">Bloķēts: jūsu bloķēto sarakstā</string>
     <string name="screening_reason_contacts">Bloķēts: nav kontaktos</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc izstrādātais CallShield apvieno ASV FTC/FCC sūdzības ar kopienas ziņojumiem. Ietver arī ASV un Kanādai kopīgos bezmaksas numurus.</string>
+    <string name="spam_list_covers_colombia">jhonsu01 izstrādātais OpenCallShield izmanto kopienas iesniegtos datus</string>
+    <string name="spam_list_covers_chile">racuna izstrādātais SpamChile (kopš 2024) galvenokārt pievēršas Čīles spama zvaniem</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó izstrādātais Lista Hũ vāc kopienas ziņojumus Paragvajā</string>
+    <string name="spam_lists_title">Surogātzvanu numuru saraksti</string>
+    <string name="spam_lists_intro">Tālrunis lejupielādē jūsu izvēlētos sarakstus no to izdevējiem un pārbauda zvanītājus pašā tālrunī. Kontaktpersonas un atļautie numuri vienmēr zvana.</string>
+    <string name="spam_list_add">Pievienot</string>
+    <string name="spam_list_address">Saraksta adrese (https)</string>
+    <string name="spam_list_add_address">Pievienot šo adresi</string>
+    <string name="spam_list_terms_explained">Šis saraksts pieder tā izdevējam, nevis EvenSteven. Izlasiet izdevēja noteikumus viņa vietnē; piekrītot saraksts tiek instalēts un lejupielādēts.</string>
+    <string name="spam_list_license">Licence: %1$s</string>
+    <string name="spam_list_open_terms">Atvērt izdevēja noteikumus</string>
+    <string name="spam_list_terms_attest">Pieskaroties “Piekrist un instalēt”, jūs apstiprināt, ka esat apmeklējis izdevēja tīmekļa vietni un piekrītat tās noteikumiem. EvenSteven lejupielādēs sarakstu šajā tālrunī.</string>
+    <string name="spam_list_accept">Piekrist un instalēt</string>
+    <string name="spam_list_blocks">Sarakstā iekļautie zvanītāji tiek bloķēti</string>
+    <string name="spam_list_warns">Sarakstā iekļautie zvanītāji zvana ar brīdinājumu. Ieslēdziet, lai tos bloķētu</string>
+    <string name="spam_list_needs_contacts">Saraksta zvanītāji netiek pārbaudīti, kamēr EvenSteven nedrīkst lasīt kontaktus</string>
+    <string name="spam_list_accepted">Noteikumiem piekrists: %1$s</string>
+    <string name="spam_list_ranges">Ietver numuru diapazonus: atbilst līdz %1$s tālruņa numuriem</string>
+    <string name="spam_list_not_downloaded">Vēl nav lejupielādēts, tāpēc neviens zvanītājs netiek atpazīts. Pieskarieties “Atjaunināt tūlīt”</string>
+    <string name="spam_list_update">Atjaunināt tagad</string>
+    <string name="spam_list_remove">Noņemt</string>
+    <string name="spam_list_error_download">Pēdējā lejupielāde neizdevās. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_large">Saraksts ir pārāk liels. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_shrank">Jaunais saraksts ir mazāks par pusi no iepriekšējā, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
+    <string name="spam_list_error_grew">Jaunais saraksts ir daudz lielāks par iepriekšējo, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
+    <string name="spam_list_error_unsupported">Jaunajā sarakstā nav atbalstītas valsts (US, CA, CL, CO, PY) numuru. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_save">Šajā tālrunī sarakstu neizdevās saglabāt. Pārbaudiet brīvo vietu un mēģiniet vēlreiz.</string>
+    <string name="screening_reason_spam_list">Bloķēts: surogātzvanu sarakstā</string>
+    <string name="spam_warning">Iespējams surogātzvans: sarakstā %1$s</string>
+    <string name="spam_list_duplicate">Šis saraksts jau ir pievienots.</string>
+    <string name="spam_list_full">Sasniegts sarakstu ierobežojums (%1$d). Noņemiet kādu, lai pievienotu citu.</string>
+    <string name="channel_spam_warnings">Brīdinājumi par surogātzvaniem</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="zero">%1$d Kanādas numuru mūsu pārbaudes brīdī</item>
+        <item quantity="one">%1$d Kanādas numurs mūsu pārbaudes brīdī</item>
+        <item quantity="other">%1$d Kanādas numuri mūsu pārbaudes brīdī</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="zero">%1$d ierakstu, pārbaudīts %2$s</item>
+        <item quantity="one">%1$d ieraksts, pārbaudīts %2$s</item>
+        <item quantity="other">%1$d ieraksti, pārbaudīts %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="zero">Izlaistas nelasāmas rindas: %1$d</item>
+        <item quantity="one">Izlaistas nelasāmas rindas: %1$d</item>
+        <item quantity="other">Izlaistas nelasāmas rindas: %1$d</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS filtrēšana</string>
     <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>
@@ -672,6 +743,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: iestatījumi un pieteikšanās atjaunota</string>
     <string name="restore_done_tailscale_settings">Tailscale: iestatījumi atjaunoti. Iespējams, būs jāpiesakās vēlreiz.</string>
     <string name="restore_done_prefs">Iestatījumi atjaunoti: %1$d</string>
+    <string name="restore_done_spam_lists">Surogātzvanu saraksti: %1$d, bloķējoši: %2$d</string>
+    <string name="restore_done_spam_unblocked">Šim tālrunim jaunie saraksti tikai brīdina. Ieslēdziet tiem bloķēšanu surogātnumuru sarakstos.</string>
     <string name="restore_done_no_passwords">Šajā dublējumā nav paroļu. Ievadiet tās vēlreiz katrā līnijā.</string>
     <string name="restore_offer_title">Atjaunot no dublējuma?</string>
     <string name="restore_offer_body">Ja esat saglabājuši savu iestatījumu dublējumu, tagad varat atgriezt savas tālruņa līnijas un iestatījumus.</string>
@@ -679,6 +752,7 @@
     <string name="restore_offer_no">Ne tagad</string>
     <string name="backup_tailscale_note">Failā tiek saglabāta arī šī tālruņa Tailscale pieteikšanās. Ja atjaunojat to citā tālrunī, nelietojiet abus tālruņus vienlaikus: tie konfliktētu.</string>
     <string name="backup_plain_no_tailscale">Bez parolfrāzes Tailscale pieteikšanās netiek iekļauta.</string>
+    <string name="backup_plain_no_typed_lists">Jūsu ievadītās surogātzvanu sarakstu adreses netiek iekļautas, jo tajās var būt privāta atslēga. Bez adreses sarakstu nevar lejupielādēt vēlreiz.</string>
     <string name="restore_clash_title">Vai atjaunot Tailscale pieteikšanos?</string>
     <string name="restore_clash_body">Šis tālrunis pārņems tā tālruņa Tailscale pieteikšanos un adresi, kurā izveidots šis dublējums. Ja tas tālrunis joprojām tiek lietots, vispirms izslēdziet tajā iebūvēto Tailscale. Lietojot abus vienlaikus, tie konfliktē.</string>
     <string name="restore_replace_body">Šī tālruņa līnijas un iestatījumi tiks aizstāti ar dublējumā esošajiem.</string>
@@ -686,7 +760,7 @@
     <string name="restore_write_failed">Atjaunotos iestatījumus nevarēja saglabāt. Nekas netika mainīts. Atbrīvojiet vietu krātuvē un mēģiniet vēlreiz.</string>
     <string name="ts_restored_signin_invalid">Pieteikšanās no jūsu dublējuma vairs nav derīga. Lūdzu, piesakieties vēlreiz.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Tikai testēšanai: kamēr zvans ir aktīvs, saglabā atsevišķu audio failu katrai zvana pusei.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Tiešraides subtitri</string>
@@ -758,4 +832,20 @@
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
     <string name="legacy_history_title">Iepriekšējā zvanu vēsture nav pārvietota</string>
     <string name="legacy_history_message">Iepriekšējo zvanu vēsturi, izlasi un zvanītāju iezīmes neizdevās pārvietot uz jauno šifrēto krātuvi. Nekas netika izdzēsts: vecā kopija joprojām ir šajā tālrunī. EvenSteven mēģina vēlreiz katrā palaišanas reizē.</string>
+    <string name="spam_list_license_callshield">Kods MIT; avota datu noteikumi atšķiras atkarībā no avota — skatiet izdevēja README</string>
+    <string name="spam_list_license_opencallshield">Projekts MIT; kopīgojot saglabājiet paziņojumu</string>
+    <string name="spam_list_license_spamchile">Sarakstam GPL-2.0; saglabājiet paziņojumus un kopīgojiet izmaiņas saskaņā ar GPL</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: norādiet Marcelo Elizeche Landó, nekomerciāla lietošana, kopīgojiet ar tādiem pašiem noteikumiem</string>
+    <string name="spam_list_freshness">Pārbaudīts atjauninājums uz %1$s</string>
+    <string name="spam_list_terms_govern">Šim sarakstam piemērojami izdevēja noteikumi viņa vietnē.</string>
+    <string name="spam_list_us_limited_ca">ASV saraksts ar ierobežotu Kanādas pārklājumu</string>
+    <string name="spam_list_choice_title">Daži numuri tika noraidīti</string>
+    <string name="spam_list_choice_counts">Derīgi unikāli numuri: %1$d\nNoraidīti: %2$d\nNoņemti dublikāti: %3$d</string>
+    <string name="spam_list_install_valid">Instalēt tikai derīgus numurus</string>
+    <string name="spam_list_dont_install">Neinstalēt</string>
+    <string name="spam_list_zero_valid">Šajā sarakstā netika atrasti derīgi numuri, tāpēc nekas netika instalēts.</string>
+    <string name="spam_list_unsupported_countries">Šajā sarakstā netika atrasti atbalstītas valsts numuri, tāpēc nekas netika instalēts. Tiek atbalstīti tikai US, CA, CL, CO, PY numuri.</string>
+    <string name="spam_list_add_failed">Sarakstu neizdevās lejupielādēt, tāpēc nekas netika instalēts.</string>
+    <string name="spam_list_add_too_large">Saraksts ir pārāk liels, tāpēc nekas netika instalēts.</string>
+    <string name="spam_list_back">Atpakaļ</string>
 </resources>
