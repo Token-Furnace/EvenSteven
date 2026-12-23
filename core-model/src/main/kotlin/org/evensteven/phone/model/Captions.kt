@@ -52,6 +52,9 @@ data class CaptionPartial(
 enum class CaptionsState {
     LIVE,
     PAUSED_CANT_KEEP_UP,
+
+    /** No caption engine could be started (or the bound one proved unavailable). */
+    UNAVAILABLE,
 }
 
 /**

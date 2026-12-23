@@ -287,14 +287,17 @@ class CaptionStore(
 
     fun setState(state: CaptionsState) = mutate {
         lastState = state
-        if (state == CaptionsState.PAUSED_CANT_KEEP_UP) {
+        if (state != CaptionsState.LIVE) {
             partials.clear()
-            // Decoder pause is an engine-health fact on the same stream.
+            // Decoder pause / no engine are engine-health facts on the same stream.
             emitCaptionLocked(
                 captionEvent(
                     kind = EvenStevenEvent.Caption.KIND_ENGINE_STALLED,
                     direction = null,
-                    reason = REASON_KEEP_UP,
+                    reason = when (state) {
+                        CaptionsState.UNAVAILABLE -> REASON_ENGINE_UNAVAILABLE
+                        else -> REASON_KEEP_UP
+                    },
                 ),
             )
         }
@@ -508,5 +511,8 @@ class CaptionStore(
 
         /** Decoder error category (Moonshine Error -> emitGap("engine_error")). */
         const val REASON_ENGINE_ERROR = "engine_error"
+
+        /** No captions engine could be started (AUTO exhausted / manual unavailable). */
+        const val REASON_ENGINE_UNAVAILABLE = "engine_unavailable"
     }
 }
