@@ -428,8 +428,7 @@ private fun SubscribedList(
             val checked = DateUtils.getRelativeTimeSpanString(list.updatedMs).toString()
             Note(pluralStringResource(R.plurals.spam_list_status, list.count, list.count, checked))
         }
-        // With no copy, "the earlier copy is still used" would be untrue for a size guard.
-        list.error?.takeUnless { !list.hasCopy && (it == SpamListError.SHRANK || it == SpamListError.GREW) }?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
+        shownError(list)?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
         if (list.skipped > 0) Note(pluralStringResource(R.plurals.spam_list_skipped, list.skipped, list.skipped))
         val accepted = DateUtils.getRelativeTimeSpanString(list.termsAcceptedMs).toString()
         Note(stringResource(R.string.spam_list_accepted, accepted))
@@ -439,6 +438,10 @@ private fun SubscribedList(
         }
     }
 }
+
+/** Every other error text says an earlier copy is still used, which is untrue with no copy. */
+internal fun shownError(list: SubscribedSpamList): SpamListError? =
+    list.error?.takeIf { list.hasCopy || it == SpamListError.SAVE_FAILED }
 
 /** Nothing is installed after a failed add, so there is no earlier copy to mention. */
 @Composable
