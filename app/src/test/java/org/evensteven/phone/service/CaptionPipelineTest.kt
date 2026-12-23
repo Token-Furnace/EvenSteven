@@ -8,6 +8,7 @@ import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmChunkSink
 import org.evensteven.phone.sip.PcmTapDirection
+import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
 import org.junit.Assert.assertEquals
@@ -373,5 +374,28 @@ class CaptionPipelineTest {
             override fun pushPcm(chunk: PcmChunk) {}
         }
         assertEquals("MLKIT_BASIC", captionEngineLogName(real))
+    }
+
+    // With no usable speech backend the listener called itself instead of the
+    // pipeline's callback: endless recursion on the main thread, the app froze
+    // in the call and Android ended it (ANR).
+    @Test(timeout = 20_000)
+    fun noBackendReportsUnavailableOnceInsteadOfRecursing() {
+        val reasons = CopyOnWriteArrayList<UnavailableReason>()
+        val pipeline = CaptionPipeline(
+            callKey = "callA",
+            connectElapsedMs = 0L,
+            initialGeneration = 1L,
+            backendFactory = { emptyList() },
+            onLiveCaptions = {},
+            nowMs = { System.nanoTime() / 1_000_000 },
+            onUnavailable = { reasons.add(it) },
+        )
+        pipeline.start()
+        try {
+            assertEquals(listOf<UnavailableReason>(UnavailableReason.AllBackends), reasons.toList())
+        } finally {
+            pipeline.stop()
+        }
     }
 }
