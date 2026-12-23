@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
@@ -70,16 +71,17 @@ internal fun InCallCaptions(
      * pass true/false while the host reducer test covers the real logic.
      */
     lockedOverride: Boolean? = null,
+    listMaxHeight: Dp = 120.dp,
 ) {
     if (captions == null) return
     val observedLocked = rememberKeyguardLocked()
     val locked = lockedOverride ?: observedLocked
     val ui = InCallCaptionsLogic.reduce(captions, locked)
-    CaptionRegion(ui = ui, modifier = modifier)
+    CaptionRegion(ui = ui, modifier = modifier, listMaxHeight = listMaxHeight)
 }
 
 @Composable
-private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier = Modifier) {
+private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier, listMaxHeight: Dp) {
     if (!ui.visible) return
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -143,13 +145,13 @@ private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier = Modifier) {
                         .testTag("incall_captions_unavailable"),
                 )
             }
-            CaptionList(ui)
+            CaptionList(ui, listMaxHeight)
         }
     }
 }
 
 @Composable
-private fun CaptionList(ui: CaptionsUiState) {
+private fun CaptionList(ui: CaptionsUiState, maxHeight: Dp) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var pinned by remember { mutableStateOf(true) }
@@ -175,7 +177,7 @@ private fun CaptionList(ui: CaptionsUiState) {
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 120.dp)
+                .heightIn(max = maxHeight)
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .testTag("incall_captions_list"),
         ) {
