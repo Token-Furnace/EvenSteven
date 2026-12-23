@@ -9,6 +9,14 @@
       "entries": 40
     },
     {
+      "area": "closed-store",
+      "entries": 4
+    },
+    {
+      "area": "closed-store",
+      "entries": 4
+    },
+    {
       "area": "contacts",
       "entries": 29
     },
@@ -45,7 +53,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 750,
+  "entryCount": 758,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -1741,6 +1749,238 @@
       "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:644; the same query also filters favorites, recents and conversations",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:905",
       "area": "contacts"
+    },
+    {
+      "id": "closed_store_cancel_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "testTag(\"closed_store_cancel_button\")",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_confirm_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "start(startFresh.run)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_closed",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_closed",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_closed",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_fresh_warning",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_fresh_warning",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_fresh_warning",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_restart_hint",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_restart_hint",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_restart_hint",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_start_fresh",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_start_fresh",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_start_fresh",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_retry_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.retry_button",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "start(onRetry)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_start_fresh_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "confirming = true }",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "area": "closed-store"
     },
     {
       "id": "toast_privacy_unavailable",

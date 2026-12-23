@@ -430,6 +430,10 @@
     <string name="privacy_policy">מדיניות הפרטיות</string>
     <string name="privacy_unavailable">אף דפדפן לא הצליח לפתוח את מדיניות הפרטיות.</string>
     <string name="sip_account_store_unreadable">לא ניתן היה לקרוא את הקווים השמורים, ולכן השינויים לא נשמרו והקווים הקיימים נותרו ללא שינוי.</string>
+    <string name="lines_store_closed">לא ניתן לפתוח את קווי ה-SIP שלך. הם עדיין בטלפון הזה. שינויים אינם נשמרים.</string>
+    <string name="lines_store_restart_hint">אם הניסיון החוזר לא עוזר, יש להפעיל מחדש את הטלפון ולנסות שוב.</string>
+    <string name="lines_store_start_fresh">התחלה מחדש ושמירת הנתונים הישנים</string>
+    <string name="lines_store_fresh_warning">האפליקציה תתחיל בלי קווים בכלל, גם בלי אלה שהיו לפני עדכון. הנתונים שלהם יישמרו בטלפון הזה, אבל איש לא יוכל לקרוא אותם אם המפתח שלהם באמת אבד. אפשר להזין את הקווים שוב, או לשחזר אותם אם יש לך גיבוי.</string>
     <string name="history_outgoing">שיחה יוצאת</string>
     <string name="history_missed">שיחה שלא נענתה</string>
     <string name="history_declined">נדחתה</string>

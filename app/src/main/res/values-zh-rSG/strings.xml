@@ -412,6 +412,10 @@
     <string name="privacy_policy">隐私政策</string>
     <string name="privacy_unavailable">没有浏览器可以打开隐私政策。</string>
     <string name="sip_account_store_unreadable">无法读取已保存的线路，因此更改未保存，现有线路保持不变。</string>
+    <string name="lines_store_closed">无法打开您的 SIP 线路。它们仍在此手机上。更改不会保存。</string>
+    <string name="lines_store_restart_hint">如果重试无效，请重启手机后再试。</string>
+    <string name="lines_store_start_fresh">重新开始并保留旧数据</string>
+    <string name="lines_store_fresh_warning">应用将从没有任何线路的状态开始，更新前的线路也不会恢复。这些线路的数据会保留在此手机上，但如果其密钥确实已丢失，则任何人都无法读取。您可以重新输入线路；如果有备份，也可以恢复。</string>
     <string name="history_outgoing">呼出电话</string>
     <string name="history_missed">未接来电</string>
     <string name="history_declined">已拒接</string>
