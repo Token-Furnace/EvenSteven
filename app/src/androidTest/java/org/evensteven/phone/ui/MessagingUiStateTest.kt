@@ -9,7 +9,15 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import android.content.ComponentName
+import android.os.Process
+import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.R
+import org.evensteven.phone.data.BoundSimLine
+import org.evensteven.phone.data.SimInventory
+import org.evensteven.phone.data.SimStatus
+import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
@@ -26,6 +34,26 @@ import org.junit.Test
 class MessagingUiStateTest {
     @get:Rule
     val compose = createComposeRule()
+
+    // #41: screens now take the live SIM inventory; one carrier binding (sub 1)
+    // keeps the carrier chip + fields visible exactly as before the wiring.
+    private val simInventory = SimInventory(
+        status = SimStatus.READY,
+        bindings = listOf(
+            BoundSimLine(
+                descriptor = SimLineDescriptor(
+                    id = CallLineId.Sim("com.example.test", "TestService", "1", 0),
+                    slotIndex = 0,
+                    systemLabel = "SIM",
+                ),
+                handle = PhoneAccountHandle(
+                    ComponentName("com.example.test", "TestService"),
+                    Process.myUserHandle(),
+                ),
+                subscriptionId = 1,
+            )
+        ),
+    )
 
     private val conversation = VoipConversation(
         threadKey = "acct|600",
@@ -44,6 +72,7 @@ class MessagingUiStateTest {
         messages = messages,
         account = null,
         accountStatus = null,
+        simInventory = simInventory,
         onSend = { _, _, _, _ -> VoipMessageSendResult.Failed("unused") },
         onCallPeer = { _, _, _ -> },
         onDeleteMessage = {},
@@ -66,6 +95,7 @@ class MessagingUiStateTest {
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             NewSipMessageDialog(
+                simInventory = simInventory,
                 sipAccounts = emptyList(),
                 sipStatuses = emptyMap(),
                 // With no line at all the dialog shows only a hint, no fields.
