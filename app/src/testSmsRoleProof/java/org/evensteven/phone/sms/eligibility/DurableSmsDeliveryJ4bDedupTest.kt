@@ -131,7 +131,7 @@ class DurableSmsDeliveryJ4bDedupTest {
         gateway,
         SmsRoleGate { true },
         alertMode = InboundAlertMode.ALL,
-        postSavedAlert = { identity -> alerts += identity; true },
+        postSavedAlert = { identity -> alerts += identity; AlertOutcome.Posted },
     )
 
     // Persist-before-ack + repeat after commit: the second delivery

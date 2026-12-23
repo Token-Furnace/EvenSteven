@@ -1,14 +1,17 @@
 package org.evensteven.phone.telecom
 
 import android.Manifest
-import android.content.pm.PackageManager
+import android.content.Context
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.routing.AndroidEmergencyDetector
+import org.evensteven.phone.screening.blockReason
 import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.CallerPresentation
 import org.evensteven.phone.screening.IncomingCall
 import org.evensteven.phone.screening.ScreeningCallResponse
@@ -21,8 +24,9 @@ import org.evensteven.phone.screening.ScreeningCallResponse
  * applies the pure policy, the shared mapping turns the outcome into
  * CallResponse flags and [respondToCall] is invoked at most once (never for
  * a non-incoming call, which returns early below). The respond-once core is
- * [screenAndRespondOnce], unit-tested on the JVM. No disk/network IO runs
- * here and no app lock is held across the response.
+ * [screenAndRespondOnce], unit-tested on the JVM. It reads contacts
+ * and call history when screening is on, never the network, and holds no app
+ * lock across the response.
  */
 class ScreeningCallScreeningService : CallScreeningService() {
 
@@ -45,6 +49,15 @@ class ScreeningCallScreeningService : CallScreeningService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
         ) {
+            // With another app as dialer, this is the only place an emergency
+            // call could be seen, so that the callback window opens. Not proven:
+            // nothing shows that Android calls a screening service for
+            // emergency numbers at all, so nothing may rely on it.
+            noteOutgoingEmergency(
+                number = { callDetails.handle?.schemeSpecificPart },
+                isEmergency = { AndroidEmergencyDetector(this).isEmergencyNumber(it) },
+                note = { EvenStevenApp.instance.settingsRepository.noteEmergencyCall() },
+            )
             return
         }
         // Map the platform direction instead of assuming INCOMING: only a
@@ -59,13 +72,25 @@ class ScreeningCallScreeningService : CallScreeningService() {
             direction = direction,
             callerAvailability = { callDetails.callerAvailability() },
             incomingCall = {
+                val lookups = LookupBudget()
                 callDetails.toIncomingCall(
-                    contactsPermissionGranted =
-                        ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) ==
-                            PackageManager.PERMISSION_GRANTED
+                    context = this,
+                    lookups = lookups,
+                    afterEmergencyCall = EvenStevenApp.instance.settingsRepository.isAfterEmergencyCall(),
+                    recentlyDialled = {
+                        EvenStevenApp.instance.settingsRepository.current.screeningEnabled &&
+                            lookups.within(true) { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it) }
+                    },
                 )
             },
-            coordinator = { EvenStevenApp.instance.screeningCoordinator.onIncomingCall(it) },
+            coordinator = { call ->
+                EvenStevenApp.instance.screeningCoordinator.onIncomingCall(call).also { outcome ->
+                    outcome.blockReason?.let { reason ->
+                        EvenStevenApp.instance.callLogRepository
+                            .recordScreenedSimCall(callDetails.creationTimeMillis, reason)
+                    }
+                }
+            },
             toResponse = { it.toPlatformCallResponse() },
             respond = { response ->
                 if (duplicateGuard.tryClaim(callDetails.screeningCallKey())) {
@@ -73,6 +98,18 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 }
             },
         )
+    }
+}
+
+/** Opens the after-emergency window for an outgoing emergency call. Never throws. */
+internal fun noteOutgoingEmergency(
+    number: () -> String?,
+    isEmergency: (String) -> Boolean,
+    note: () -> Unit,
+) {
+    runCatching {
+        val dialled = number()
+        if (!dialled.isNullOrBlank() && isEmergency(dialled)) note()
     }
 }
 
@@ -107,20 +144,29 @@ internal fun callerIdentity(
  * ContentResolver would be blocking IO inside onScreenCall and is therefore
  * not done here; identity attribution follows [callerIdentity].
  */
-internal fun Call.Details.toIncomingCall(contactsPermissionGranted: Boolean): IncomingCall {
-    val displayName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        contactDisplayName
-    } else {
-        null
-    }
+internal fun Call.Details.toIncomingCall(
+    context: Context,
+    afterEmergencyCall: Boolean,
+    lookups: LookupBudget = LookupBudget(),
+    recentlyDialled: (String) -> Boolean = { false },
+): IncomingCall {
+    val number = handle?.schemeSpecificPart
+    val telecomName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) contactDisplayName else null
     return IncomingCall(
-        number = handle?.schemeSpecificPart,
+        number = number,
         presentation = handlePresentation.toScreeningPresentation(),
-        identity = callerIdentity(
-            displayName = displayName,
-            sdkInt = Build.VERSION.SDK_INT,
-            contactsPermissionGranted = contactsPermissionGranted,
-        ),
+        // Telecom does not promise a contact name here, and has none below API
+        // 30, so a missing name is checked in Contacts before it counts.
+        identity = when {
+            !telecomName.isNullOrBlank() -> CallerIdentity.Saved(telecomName)
+            number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
+            // The block list alone needs no contacts, so no lookup delays the call.
+            !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable
+            else -> lookups.within(CallerIdentity.LookupError) { screeningIdentity(context, number) }
+        },
+        homeCountry = homeCountry(context),
+        afterEmergencyCall = afterEmergencyCall,
+        recentlyDialled = !number.isNullOrBlank() && recentlyDialled(number),
     )
 }
 

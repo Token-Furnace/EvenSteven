@@ -6,7 +6,7 @@ import org.junit.Test
 /**
  * Entry-name/order pins for the enums moved to :core-model in the #11 slice-2
  * de-resource move. `ProviderPreset` and `SipMediaEncryption` are persisted
- * by `.name` (SipAccountRecords `valueOf`), so a rename/reorder breaks
+ * by `.name` (encrypted accounts store), so a rename/reorder breaks
  * stored accounts; the plain enums pin the order the app-side label
  * extensions and exhaustive `when`s were written against.
  */
@@ -56,7 +56,7 @@ class MovedEnumsTest {
 
     @Test
     fun sipTransportEntriesKeepPersistedOrder() {
-        // Persisted by .name in SipAccountRecords (`valueOf` on read), like
+        // Persisted by .name in the encrypted accounts store, like
         // ProviderPreset above: a rename/reorder breaks stored accounts.
         assertEquals(
             listOf("UDP", "TCP", "TLS"),
