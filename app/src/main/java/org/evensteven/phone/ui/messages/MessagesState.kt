@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.messages
 
 import androidx.compose.runtime.Immutable
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.LineMessaging
 import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SmsLength
@@ -184,7 +185,7 @@ data class ThreadUiState(
     /** The attached picture is being sent; Send is off until the result is known. */
     val sendingPicture: Boolean = false
 ) {
-    /** Original send-button enablement: `isOnline && draft.isNotBlank()`. */
+    /** Send needs words, or a picture waiting to leave with them (#974). */
     val canSend: Boolean
         get() = isOnline && !sendingPicture && (draft.isNotBlank() || attachedPicture != null)
 
@@ -247,17 +248,41 @@ data class NewMessageUiState(
     /** True once the user picked a sender or typed: the sender is then theirs (#820). */
     val draftStarted: Boolean = false,
     /** Waiting for the outcome of the text shown: a second press must not send it twice. */
-    val sending: Boolean = false
+    val sending: Boolean = false,
+    /** Uri of the picture waiting in the dialog (#1106); it leaves only on Send. */
+    val attachedPicture: String? = null
 ) {
+    /** A SIM line is the carrier line: its picture goes as one group MMS (#1106). */
+    val isCarrierLine: Boolean get() = selectedAccountId.startsWith("carrier:")
+
     /**
-     * Exact original rule (untrimmed `isNotBlank` checks):
-     * selected id non-blank && REGISTERED && target non-blank && body non-blank.
+     * Recipients of a SIM picture: 1..10 distinct people, as the group MMS
+     * behind [attachedPicture] carries them. A SIP line has no such count
+     * here: its provider send validates the single target itself.
+     */
+    val simPictureRecipientCount: Int?
+        get() = if (attachedPicture != null && isCarrierLine) {
+            CarrierSmsHistoryMapper.distinctRecipients(target).size
+        } else {
+            null
+        }
+
+    /** True when a SIM picture names more people than one group MMS carries. */
+    val showTooManyPictureRecipientsWarning: Boolean
+        get() = (simPictureRecipientCount ?: 0) > CarrierSmsHistoryMapper.MAX_GROUP_MMS_RECIPIENTS
+
+    /**
+     * Original rule (untrimmed `isNotBlank` checks), plus a picture: selected
+     * id non-blank && REGISTERED && target non-blank && (body non-blank or a
+     * picture attached) && a SIM picture within the 1..10 recipient count.
      */
     val canSend: Boolean
         get() = !sending && selectedAccountId.isNotBlank() &&
             selectedRegistration == RegistrationKind.REGISTERED &&
             target.isNotBlank() &&
-            body.isNotBlank()
+            (body.isNotBlank() || attachedPicture != null) &&
+            (simPictureRecipientCount == null ||
+                simPictureRecipientCount in 1..CarrierSmsHistoryMapper.MAX_GROUP_MMS_RECIPIENTS)
 
     val trimmedTarget: String get() = target.trim()
     val trimmedBody: String get() = body.trim()
@@ -270,14 +295,20 @@ data class NewMessageUiState(
 
     /** Send arguments (trimmed target/body, as original), or null while [!canSend]. */
     fun sendPayloadOrNull(): NewMessageSendPayload? =
-        if (canSend) NewMessageSendPayload(selectedAccountId, trimmedTarget, trimmedBody) else null
+        if (canSend) {
+            NewMessageSendPayload(selectedAccountId, trimmedTarget, trimmedBody, attachedPicture)
+        } else {
+            null
+        }
 }
 
 @Immutable
 data class NewMessageSendPayload(
     val accountId: String,
     val target: String,
-    val body: String
+    val body: String,
+    /** Picture waiting to leave with [body] on Send (#1106); null for a text only. */
+    val pictureUri: String? = null
 )
 
 // ---------------------------------------------------------------------------
@@ -411,6 +442,11 @@ sealed interface NewMessageUiEvent {
 
     data class TargetChanged(val text: String) : NewMessageUiEvent
     data class BodyChanged(val text: String) : NewMessageUiEvent
+
+    /** The user picked a picture; nothing is sent yet (#1106). */
+    data class PictureAttached(val uri: String) : NewMessageUiEvent
+
+    data object PictureRemoved : NewMessageUiEvent
     data object SendStarted : NewMessageUiEvent
     data class SendFailed(val reason: String) : NewMessageUiEvent
 
@@ -432,10 +468,16 @@ fun reduceNewMessageUiState(state: NewMessageUiState, event: NewMessageUiEvent):
             state.copy(target = event.text, errorText = null, draftStarted = true)
         is NewMessageUiEvent.BodyChanged ->
             state.copy(body = event.text, errorText = null, draftStarted = true)
+        is NewMessageUiEvent.PictureAttached ->
+            state.copy(attachedPicture = event.uri, errorText = null, draftStarted = true)
+        NewMessageUiEvent.PictureRemoved ->
+            state.copy(attachedPicture = null, errorText = null)
         NewMessageUiEvent.SendStarted -> state.copy(errorText = null, sending = true)
         is NewMessageUiEvent.SendFailed -> state.copy(errorText = event.reason, sending = false)
         is NewMessageUiEvent.SendOutcomeReceived -> when (val outcome = event.outcome) {
-            is SendOutcome.Dispatched -> state.copy(errorText = null, sending = false)
+            is SendOutcome.Dispatched ->
+                state.copy(errorText = null, sending = false, attachedPicture = null)
+            // Picture and words stay, so Send can be tried again.
             is SendOutcome.Failed -> state.copy(errorText = outcome.reason, sending = false)
         }
     }

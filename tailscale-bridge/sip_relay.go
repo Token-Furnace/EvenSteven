@@ -367,7 +367,12 @@ func listenTailnetUdp(srv *tsnet.Server, getIP func() string) (net.PacketConn, e
 	if err != nil {
 		return nil, err
 	}
-	return srv.ListenPacket("udp4", bindAddr)
+	return tailnetListenPacket(srv, bindAddr)
+}
+
+// tailnetListenPacket is a variable so tests can run without a tailnet.
+var tailnetListenPacket = func(srv *tsnet.Server, addr string) (net.PacketConn, error) {
+	return srv.ListenPacket("udp4", addr)
 }
 
 func newRtpRelay(srv *tsnet.Server, getIP func() string, kind string) (*rtpRelay, error) {
@@ -1734,7 +1739,14 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 				tailAddr = net.JoinHostPort(tailIP, tp)
 			}
 
-			outPacket := s.processOutboundSip(packet, src.String(), localProxyAddr, tailAddr, tailIP)
+			outPacket, refusal, failReason := s.processOutboundSip(packet, src.String(), localProxyAddr, tailAddr, tailIP)
+			if failReason != "" {
+				refuseUnrelayedMedia(refusal, failReason, func(b []byte) error {
+					_, err := s.udpLocal.WriteToUDP(b, src)
+					return err
+				})
+				continue
+			}
 			if token != "" {
 				outPacket = stripRelayToken(outPacket, token)
 			}
@@ -2724,7 +2736,11 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				continue
 			}
 			tailIP := s.resolveTailIP(ctx)
-			rewritten := s.processOutboundSip(frame, remoteAddrString(initialClient), localProxyAddr, sess.tailAddr, tailIP)
+			rewritten, refusal, failReason := s.processOutboundSip(frame, remoteAddrString(initialClient), localProxyAddr, sess.tailAddr, tailIP)
+			if failReason != "" {
+				refuseUnrelayedMedia(refusal, failReason, sess.writeClient)
+				continue
+			}
 			if err := sess.writeRemote(rewritten); err != nil {
 				sess.close()
 				return
@@ -2825,7 +2841,11 @@ func (s *sipRelayInstance) serveAdoptedOutbound(ctx context.Context, adoptedBy a
 			continue
 		}
 		tailIP := s.resolveTailIP(ctx)
-		rewritten := s.processOutboundSip(frame, remoteAddrString(clientConn), localProxyAddr, sess.tailAddr, tailIP)
+		rewritten, refusal, failReason := s.processOutboundSip(frame, remoteAddrString(clientConn), localProxyAddr, sess.tailAddr, tailIP)
+		if failReason != "" {
+			refuseUnrelayedMedia(refusal, failReason, sess.writeClient)
+			continue
+		}
 		if err := sess.writeRemote(rewritten); err != nil {
 			return
 		}
@@ -4374,10 +4394,31 @@ func readSipTcpFrame(r *bufio.Reader) ([]byte, error) {
 	return out, nil
 }
 
-func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, localProxyAddr, tailAddr, tailIP string) []byte {
+// processOutboundSip prepares one message from the engine for the PBX.
+//
+// The engine only knows its loopback socket, so its SDP says "c=IN IP4
+// 127.0.0.1". RFC 8866 section 5.7: "the connection address contains the unicast
+// IP address of the expected data source, data relay, or data sink". A PBX that
+// obeys it sends the call's audio to itself, and the phone hears nothing (#377).
+//
+// Active media is therefore either rewritten to this node's Tailscale address,
+// or the message is not sent at all: failReason is then set, and refusal is the
+// answer for the engine (nil when there is none).
+func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, localProxyAddr, tailAddr, tailIP string) (rewritten, refusal []byte, failReason string) {
 	headers, body, sep := splitSipMessage(raw)
 	if sep == "" {
-		return raw
+		return raw, nil, ""
+	}
+	meta := parseSipMeta(headers)
+	refuse := func(reason string) ([]byte, []byte, string) {
+		// Only a request gets an answer, and never an ACK: RFC 3261 section
+		// 22.1 counts it among "requests that take no response". Our own held
+		// back 2xx is not lost: the engine passes it on "periodically ... until
+		// the ACK arrives" (section 13.3.1.4), and each time tries the relay again.
+		if meta.isResponse || meta.method == "ACK" {
+			return nil, nil, reason
+		}
+		return nil, synthesizeLocalSip503(headers, reason), reason
 	}
 	newHeaders := rewriteSipHeadersForOutbound(headers, localClientAddr, localProxyAddr, tailAddr)
 	// Restore provider target on ACK/BYE addressed to the rewritten
@@ -4385,59 +4426,75 @@ func (s *sipRelayInstance) processOutboundSip(raw []byte, localClientAddr, local
 	newHeaders = rewriteOutboundRequestUriRemote(newHeaders, s.localPort, s.remoteHost, s.remotePort)
 	newBody := body
 
-	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP == "" {
-		// Diagnostics (#377): SDP left unrewritten advertises loopback and
-		// black-holes return media; make the skip visible in device logs.
-		emitLog("SIP relay SDP rewrite skipped: no tailIP")
+	if isSdpMessage(newHeaders) && sdpHasActiveMedia(body) && tailIP == "" {
+		return refuse("tailnet-address-unavailable")
 	}
 	if isSdpMessage(newHeaders) && len(body) > 0 && tailIP != "" {
+		// Fail-fast: active non-audio/video media (m=application, m=text, etc.)
+		// cannot be relayed via plain-tailnet path. Refuse to avoid leaking
+		// 127.0.0.1 addresses (TURN path covers this case differently).
+		if sdpHasActiveNonAudioVideoMedia(body) {
+			return refuse("tailnet-sdp-no-relayed-endpoint")
+		}
+
 		ep := extractSdpEndpoints(body)
 		spec := sdpRewriteSpec{IP: tailIP}
 		changed := false
 
 		if ep.Audio != nil && ep.Audio.Port > 0 {
-			if pair := s.getOrCreateActiveMediaRelay(false); pair != nil {
-				pair.rtp.setLocalTarget(ep.Audio.Port)
-				rtcpPort := ep.Audio.RtcpPort
-				if rtcpPort <= 0 {
-					rtcpPort = ep.Audio.Port + 1
-				}
-				pair.rtcp.setLocalTarget(rtcpPort)
-				spec.Audio = &sdpMediaRewrite{
-					Port:     pair.rtp.tailPort,
-					RtcpPort: pair.rtcp.tailPort,
-				}
-				changed = true
+			pair := s.getOrCreateActiveMediaRelay(meta.callID, false)
+			if pair == nil {
+				return refuse("tailnet-media-relay-unavailable")
 			}
+			pair.rtp.setLocalTarget(ep.Audio.Port)
+			rtcpPort := ep.Audio.RtcpPort
+			if rtcpPort <= 0 {
+				rtcpPort = ep.Audio.Port + 1
+			}
+			pair.rtcp.setLocalTarget(rtcpPort)
+			spec.Audio = &sdpMediaRewrite{
+				Port:     pair.rtp.tailPort,
+				RtcpPort: pair.rtcp.tailPort,
+			}
+			changed = true
 		}
 
 		if ep.Video != nil && ep.Video.Port > 0 {
-			if pair := s.getOrCreateActiveMediaRelay(true); pair != nil {
-				pair.rtp.setLocalTarget(ep.Video.Port)
-				rtcpPort := ep.Video.RtcpPort
-				if rtcpPort <= 0 {
-					rtcpPort = ep.Video.Port + 1
-				}
-				pair.rtcp.setLocalTarget(rtcpPort)
-				spec.Video = &sdpMediaRewrite{
-					Port:     pair.rtp.tailPort,
-					RtcpPort: pair.rtcp.tailPort,
-				}
-				changed = true
+			pair := s.getOrCreateActiveMediaRelay(meta.callID, true)
+			if pair == nil {
+				return refuse("tailnet-media-relay-unavailable")
 			}
+			pair.rtp.setLocalTarget(ep.Video.Port)
+			rtcpPort := ep.Video.RtcpPort
+			if rtcpPort <= 0 {
+				rtcpPort = ep.Video.Port + 1
+			}
+			pair.rtcp.setLocalTarget(rtcpPort)
+			spec.Video = &sdpMediaRewrite{
+				Port:     pair.rtp.tailPort,
+				RtcpPort: pair.rtcp.tailPort,
+			}
+			changed = true
 		}
 
 		if changed {
 			newBody = rewriteSdpEndpoints(body, spec)
 			newHeaders = updateContentLength(newHeaders, len(newBody))
+		} else if sdpHasActiveMedia(body) {
+			// Audio/video SDP present but port could not be parsed into rewritable
+			// endpoint (changed is false). Cannot relay, refuse to avoid leaking
+			// 127.0.0.1 addresses.
+			return refuse("tailnet-sdp-no-relayed-endpoint")
 		}
 	}
+
+	s.trackCallMedia(meta)
 
 	out := make([]byte, 0, len(newHeaders)+len(sep)+len(newBody))
 	out = append(out, newHeaders...)
 	out = append(out, sep...)
 	out = append(out, newBody...)
-	return out
+	return out, nil, ""
 }
 
 func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
@@ -4445,6 +4502,7 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	if sep == "" {
 		return raw
 	}
+	meta := parseSipMeta(headers)
 	newHeaders := headers
 	newBody := body
 
@@ -4461,7 +4519,7 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 		changed := false
 
 		if ep.Audio != nil && ep.Audio.Port > 0 && ep.Audio.IP != "" {
-			if pair := s.getOrCreateActiveMediaRelay(false); pair != nil {
+			if pair := s.getOrCreateActiveMediaRelay(meta.callID, false); pair != nil {
 				pair.rtp.setRemoteTarget(ep.Audio.IP, ep.Audio.Port)
 				rtcpPort := ep.Audio.RtcpPort
 				if rtcpPort <= 0 {
@@ -4477,7 +4535,7 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 		}
 
 		if ep.Video != nil && ep.Video.Port > 0 && ep.Video.IP != "" {
-			if pair := s.getOrCreateActiveMediaRelay(true); pair != nil {
+			if pair := s.getOrCreateActiveMediaRelay(meta.callID, true); pair != nil {
 				pair.rtp.setRemoteTarget(ep.Video.IP, ep.Video.Port)
 				rtcpPort := ep.Video.RtcpPort
 				if rtcpPort <= 0 {
@@ -4503,6 +4561,8 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	// loopback endpoint (transport normalized only on framed legs).
 	newHeaders = rewriteInboundContactLoopback(newHeaders, s.localPort, s.transport != "UDP")
 
+	s.trackCallMedia(meta)
+
 	out := make([]byte, 0, len(newHeaders)+len(sep)+len(newBody))
 	out = append(out, newHeaders...)
 	out = append(out, sep...)
@@ -4510,7 +4570,36 @@ func (s *sipRelayInstance) processInboundSip(raw []byte) []byte {
 	return out
 }
 
-func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelayPair {
+// trackCallMedia follows a call's dialog so its media relay lives exactly as
+// long as the call. RFC 3261 section 13.2.2.4: a 2xx to INVITE confirms the
+// dialog. Section 15: BYE ends it. A re-INVITE that fails leaves the call as it
+// was: "the session parameters MUST remain unchanged" (section 14.1).
+func (s *sipRelayInstance) trackCallMedia(meta sipMeta) {
+	if meta.callID == "" {
+		return
+	}
+	if meta.isResponse && meta.cseqMethod == "INVITE" && meta.statusCode >= 200 && meta.statusCode < 300 {
+		s.markCallEstablished(meta.callID)
+	}
+	s.releaseCallMediaIfDialogEnded(meta)
+}
+
+// refuseUnrelayedMedia tells the engine that its message was held back because
+// the media could not be relayed (see processOutboundSip). The app shows the
+// refused call with the reason in the status line.
+func refuseUnrelayedMedia(refusal []byte, reason string, toEngine func([]byte) error) {
+	emitLog("SIP relay refused SDP that would advertise loopback: " + reason)
+	if len(refusal) > 0 {
+		_ = toEngine(refusal)
+	}
+}
+
+// getOrCreateActiveMediaRelay returns the media relay of one call. RFC 3261
+// section 8.1.1.4: the Call-ID "acts as a unique identifier to group together a
+// series of messages". Two calls must never share a relay: the SDP of a second,
+// still ringing call would point the first call's relay at the wrong RTP port
+// and the first call would stop receiving (#377).
+func (s *sipRelayInstance) getOrCreateActiveMediaRelay(callID string, isVideo bool) *mediaRelayPair {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -4519,11 +4608,11 @@ func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelay
 		list = &s.videoRelays
 	}
 
-	// Reuse latest active media relay if recent (handles INVITE + 200 OK + re-INVITE cleanly)
-	if len(*list) > 0 {
-		last := (*list)[len(*list)-1]
-		if !last.isIdle(90 * time.Second) {
-			return last
+	// The offer, the answer and every re-INVITE of one call use the same relay.
+	for i := len(*list) - 1; i >= 0; i-- {
+		p := (*list)[i]
+		if p.callID == callID && !p.isClosed() && !p.isIdle(90*time.Second) {
+			return p
 		}
 	}
 	pair, err := newMediaRelayPair(s.srv, s.getIP, isVideo)
@@ -4539,6 +4628,7 @@ func (s *sipRelayInstance) getOrCreateActiveMediaRelay(isVideo bool) *mediaRelay
 	}
 	emitLog(fmt.Sprintf("SIP relay media pair ready kind=%s rtpLocal=%d rtpTail=%d rtcpLocal=%d rtcpTail=%d",
 		kind, pair.rtp.localPort, pair.rtp.tailPort, pair.rtcp.localPort, pair.rtcp.tailPort))
+	pair.callID = callID
 	*list = append(*list, pair)
 	return pair
 }
@@ -4616,17 +4706,17 @@ func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
 // relay-wide operations behind s.mu.
 //
 // Established pairs are reaped only when this instance has no live
-// framed sessions (engine gone — see pruneRelays) and only on
-// turnMode instances (the only kind that creates TURN pairs or marks
-// pairs established; plain instances never register in s.sessions,
-// so the mode guard keeps the liveness signal meaningful).
+// framed sessions (engine gone — see pruneRelays). Plain Tailscale
+// instances never register in s.sessions, so there idleness alone
+// decides: a pair that is needed again is created again by the next
+// SDP of its call.
 // Residual accepted tradeoff: an established pair whose BYE was lost
 // while the engine stays connected (another live session on this
 // instance) is not reaped until the last session ends — bounded by
 // session lifetime, documented here and in the commit history.
 func (s *sipRelayInstance) pruneIdlePairs() {
 	s.mu.Lock()
-	reapEstablished := s.turnMode && len(s.sessions) == 0
+	reapEstablished := !s.turnMode || len(s.sessions) == 0
 	expired := pruneRelays(&s.audioRelays, 10*time.Minute, reapEstablished)
 	expired = append(expired, pruneRelays(&s.videoRelays, 10*time.Minute, reapEstablished)...)
 	s.mu.Unlock()

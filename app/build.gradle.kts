@@ -6,6 +6,11 @@ import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import com.android.build.api.variant.FilterConfiguration
 import java.io.FileInputStream
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.cert.CertificateFactory
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.Base64
 import java.util.Properties
 
 val enableAbiSplits = providers.gradleProperty("abiSplits")
@@ -789,5 +794,93 @@ if (moonshineEngine && moonshineModelsDir != null) {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+// ---------------------------------------------------------------------------
+// #828: TLS client certificate for the private report intake. Optional: without
+// it the app has no Send button and never contacts the intake. It ends up in the
+// APK, where anyone can read it, so it is a filter, not proof of a genuine app.
+// Settings and effect on reproducible builds: docs/RELEASING.md, sections 9, 10.
+// ---------------------------------------------------------------------------
+fun reportClientFile(property: String, variable: String): File? =
+    providers.gradleProperty(property).orElse(providers.environmentVariable(variable)).orNull
+        ?.trim()?.takeIf { it.isNotEmpty() }?.let { path ->
+            val file = rootProject.file(path).canonicalFile
+            if (!file.isFile || !file.canRead()) {
+                throw GradleException("$property / $variable: cannot read the file $file")
+            }
+            if (file.startsWith(rootDir.canonicalFile)) {
+                throw GradleException("$property / $variable: keep the file outside the source tree: $file")
+            }
+            file
+        }
+
+val reportClientCert = reportClientFile("reportClientCertFile", "EVENSTEVEN_REPORT_CLIENT_CERT_FILE")
+val reportClientKey = reportClientFile("reportClientKeyFile", "EVENSTEVEN_REPORT_CLIENT_KEY_FILE")
+if ((reportClientCert == null) != (reportClientKey == null)) {
+    throw GradleException(
+        "The report client certificate needs both reportClientCertFile and reportClientKeyFile, or neither " +
+            "(docs/RELEASING.md, section 9)"
+    )
+}
+
+@org.gradle.work.DisableCachingByDefault(because = "The output holds a private key")
+abstract class GenerateReportClientCertificate : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val certificateFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val keyFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    /** The messages name the file, never its content. */
+    @TaskAction
+    fun generate() {
+        val certificatePem = block(certificateFile.get().asFile, "CERTIFICATE")
+        val keyPem = block(keyFile.get().asFile, "PRIVATE KEY")
+        val matches = try {
+            val publicKey = CertificateFactory.getInstance("X.509")
+                .generateCertificate(certificatePem.byteInputStream()).publicKey
+            val base64 = keyPem.lines().filterNot { it.startsWith("-----") }.joinToString("")
+            val privateKey = KeyFactory.getInstance(publicKey.algorithm)
+                .generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64)))
+            val algorithm = if (publicKey.algorithm == "EC") "SHA256withECDSA" else "SHA256withRSA"
+            val sample = "report".toByteArray()
+            val signature = Signature.getInstance(algorithm)
+                .run { initSign(privateKey); update(sample); sign() }
+            Signature.getInstance(algorithm)
+                .run { initVerify(publicKey); update(sample); verify(signature) }
+        } catch (e: Exception) {
+            throw GradleException("The report client certificate or its key is damaged or of an unknown kind (${e.javaClass.simpleName})")
+        }
+        if (!matches) throw GradleException("The report client key does not belong to the report client certificate")
+        outputDir.get().asFile.resolve("report-client.pem").writeText(certificatePem + keyPem)
+    }
+
+    /** Only the wanted block: files often carry comments or other blocks around it. */
+    private fun block(file: File, label: String): String {
+        val begin = "-----BEGIN $label-----"
+        val end = "-----END $label-----"
+        val text = file.readText()
+        if (begin !in text || end !in text.substringAfter(begin)) {
+            throw GradleException("$file has no '$begin' block (docs/RELEASING.md, section 9)")
+        }
+        val base64 = text.substringAfter(begin).substringBefore(end).lines().map { it.trim() }.filter { it.isNotEmpty() }
+        return (listOf(begin) + base64 + end).joinToString("\n", postfix = "\n")
+    }
+}
+
+if (reportClientCert != null && reportClientKey != null) {
+    val generate = tasks.register<GenerateReportClientCertificate>("generateReportClientCertificate") {
+        certificateFile.set(reportClientCert)
+        keyFile.set(reportClientKey)
+    }
+    androidComponents.onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(generate, GenerateReportClientCertificate::outputDir)
     }
 }

@@ -237,11 +237,13 @@ fun NewMessageUiState.encodeNewMessageUiSaveable(): List<String> = listOf(
     errorText ?: "",
     selectedRegistration.name,
     draftStarted.toString(),
+    attachedPicture ?: "",
 )
 
 /** Inverse of [NewMessageUiState.encodeNewMessageUiSaveable]; null on a wrong shape, never throws. */
 fun decodeNewMessageUiSaveable(saved: List<String>?): NewMessageUiState? {
-    if (saved == null || saved.size != 6) return null
+    // Six fields: saved by the text-only dialog. Seven: a picture waits in it (#1106).
+    if (saved == null || saved.size !in 6..7) return null
     val registration = RegistrationKind.entries.firstOrNull { it.name == saved[4] }
         ?: RegistrationKind.UNREGISTERED
     return NewMessageUiState(
@@ -252,6 +254,7 @@ fun decodeNewMessageUiSaveable(saved: List<String>?): NewMessageUiState? {
         selectedRegistration = registration,
         // Unreadable: keep the sender rather than let it move.
         draftStarted = saved[5].toBooleanStrictOrNull() ?: true,
+        attachedPicture = saved.getOrNull(6)?.ifEmpty { null },
     )
 }
 
@@ -898,8 +901,14 @@ fun NewSipMessageDialog(
     carrierOptions: List<AccountOptionUi> = emptyList(),
     lastUsedSenderId: String? = null,
     onSenderUsed: (senderId: String) -> Unit = {},
+    /**
+     * Whether [accountId] can carry a picture (#1106): a SIM always can (the
+     * SIM-loss gate still decides at Send), a SIP line only with its provider
+     * service — the same rule the conversation sheet applies today.
+     */
+    pictureLineReady: (accountId: String) -> Boolean = { it.startsWith("carrier:") },
     /** The outcome may come later; `onResult` answers false when this dialog is no longer shown. */
-    onSend: (accountId: String, target: String, body: String, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
+    onSend: (accountId: String, target: String, body: String, pictureUri: String?, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
     onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit,
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
@@ -1045,6 +1054,13 @@ fun NewSipMessageDialog(
         if (event is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)
     }
 
+    // #1106: picking only attaches the picture, exactly as in a conversation (#974).
+    val pickPicture = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { picked ->
+        if (picked != null) onEvent(NewMessageUiEvent.PictureAttached(picked.toString()))
+    }
+
     NewMessageDialogUi(
         state = dialogState,
         accountOptions = accountOptions,
@@ -1057,11 +1073,19 @@ fun NewSipMessageDialog(
             val sendGate = computeNewMessageGate()
             if (payload != null && sendGate is Blocked) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendFailed(sendGate.plain(dialogContext)))
+            } else if (payload != null && payload.pictureUri != null && !payload.accountId.startsWith("carrier:") &&
+                !pictureLineReady(payload.accountId)
+            ) {
+                // A SIP line without its picture service: say so and keep the picture for a retry (#1106).
+                uiState = reduceNewMessageUiState(
+                    uiState,
+                    NewMessageUiEvent.SendFailed(dialogContext.getString(R.string.messages_mms_picture_not_sent)),
+                )
             } else if (payload != null) {
                 uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
                 val token = NewMessageSends.shared.begin(payload, onSent)
                 sendToken = token
-                onSend(payload.accountId, payload.target, payload.body) { res ->
+                onSend(payload.accountId, payload.target, payload.body, payload.pictureUri) { res ->
                     // Also when the dialog was closed meanwhile: the text left from this line (#820).
                     if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
                     NewMessageSends.shared.settle(token, res)
@@ -1072,6 +1096,15 @@ fun NewSipMessageDialog(
             sendToken?.let(NewMessageSends.shared::forget)
             dismissWithClear()
         },
+        showAddPicture = pictureLineReady(uiState.selectedAccountId),
+        onAddPicture = {
+            pickPicture.launch(
+                androidx.activity.result.PickVisualMediaRequest(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                ),
+            )
+        },
+        onRemovePicture = { onEvent(NewMessageUiEvent.PictureRemoved) },
         // Inside the dialog: beside it the button would lie behind the scrim.
         belowError = {
             // "Choose line" button when carrier+blocked (Refs #41)
