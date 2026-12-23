@@ -11,6 +11,9 @@ object UnifiedCallActionPlanner {
         CELLULAR_SWAP,
         CELLULAR_HOLD_SIP_UNHOLD,
         SIP_HOLD_CELLULAR_TOGGLE,
+
+        /** Both calls ring: only change which one Answer and Decline act on. */
+        SWITCH_RINGING,
         NONE
     }
 
@@ -75,10 +78,19 @@ object UnifiedCallActionPlanner {
         return null
     }
 
+    /**
+     * #1050: a swap never answers. Resuming a call that still rings accepts it,
+     * so hold and resume are planned only when neither call is ringing.
+     */
     fun planSwap(
         primaryTransport: CallTransportType?,
-        secondaryTransport: CallTransportType?
+        secondaryTransport: CallTransportType?,
+        primaryPhase: CallPhase? = null,
+        secondaryPhase: CallPhase? = null
     ): SwapAction = when {
+        primaryPhase == CallPhase.INCOMING && secondaryPhase == CallPhase.INCOMING &&
+            primaryTransport != secondaryTransport -> SwapAction.SWITCH_RINGING
+        primaryPhase == CallPhase.INCOMING || secondaryPhase == CallPhase.INCOMING -> SwapAction.NONE
         primaryTransport == CallTransportType.CELLULAR &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.CELLULAR_SWAP
         primaryTransport == CallTransportType.CELLULAR &&

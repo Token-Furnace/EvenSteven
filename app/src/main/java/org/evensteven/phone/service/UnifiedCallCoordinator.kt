@@ -542,12 +542,16 @@ class UnifiedCallCoordinator(
         initialValue = AvailableLinesSnapshot(emptyList(), emptyList())
     )
 
+    // #1050: of two ringing calls, the one the user swapped to the front.
+    private val ringingFrontCallId = MutableStateFlow<String?>(null)
+
     val callState: StateFlow<UnifiedCallState> = combine(
         cellularCallManager.snapshot,
         _sipActiveCall,
-        _sipSecondaryLeg
-    ) { cellSnap, sipCall, sipSecondary ->
-        val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
+        _sipSecondaryLeg,
+        ringingFrontCallId
+    ) { cellSnap, sipCall, sipSecondary, ringingFront ->
+        val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall, ringingFront)
         // #59 fix-4: surface same-account second SIP leg via existing secondary channel when free.
         val withSecondary =
             if (sipSecondary != null && sipCall != null && composed.secondaryCall == null) {
@@ -1182,7 +1186,12 @@ class UnifiedCallCoordinator(
         val state = callState.value
         val primary = state.primaryCall ?: return
         val secondary = state.secondaryCall ?: return
-        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType)) {
+        when (
+            UnifiedCallActionPlanner.planSwap(
+                primary.transportType, secondary.transportType, primary.phase, secondary.phase
+            )
+        ) {
+            UnifiedCallActionPlanner.SwapAction.SWITCH_RINGING -> ringingFrontCallId.value = secondary.callId
             UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
                 // #449/#462: hold cellular first; resume SIP only once Telecom reports
