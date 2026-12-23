@@ -81,11 +81,178 @@ class LegDecoderCoreFalsePauseTest {
         decoder.ready = true
         begin()
         decoder.costPerFeedMs = 160
-        run(8_000)
+        run(12_000)
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
         decoder.costPerFeedMs = 20
         // Normal turn-taking: 4 s speech, 4 s listening.
         run(60_000) { t -> (t / 4_000) % 2 == 1L }
         assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+    }
+
+    /** S20, both sides speaking: one 2.1 s pass while the leg keeps up on average (#834). */
+    @Test
+    fun oneLongPassDoesNotPauseALegThatKeepsUpOnAverage() {
+        decoder.ready = true
+        begin()
+        decoder.script = { d, _ -> clock.advance(if (d.feeds == 20) 2_100 else 20) }
+        run(20_000)
+        assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+        assertEquals(0, keepUpGaps())
+        assertEquals("nothing was dropped", 0L, core.droppedSampleCount())
+    }
+
+    /** The first pass on a fresh stream is slow; it must not undo a good resume (#834). */
+    @Test
+    fun slowFirstPassAfterResumeDoesNotPauseAgain() {
+        pauseByOverload()
+        var firstPass = true
+        decoder.script = { _, _ ->
+            val resumed = core.pauseState() == LegDecoderCore.PauseState.RESUMING
+            clock.advance(if (resumed && firstPass) 2_100 else 20)
+            if (resumed) firstPass = false
+        }
+        run(40_000)
+        assertEquals("the leg resumed", false, firstPass)
+        assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+        assertEquals("paused once, then back for good", listOf(true, false), sink.pauses.map { it.second })
+        assertEquals(1, keepUpGaps())
+    }
+
+    /** A phone that stays too slow is paused again, and shown captions that stop get a gap. */
+    @Test
+    fun resumeStillFailsWhenThePhoneStaysTooSlow() {
+        pauseByOverload()
+        decoder.script = { d, _ ->
+            val resumed = core.pauseState() == LegDecoderCore.PauseState.RESUMING
+            clock.advance(if (resumed) 75 else 20) // RTF 0.94: too slow to clear, no overflow
+            if (resumed) d.emitChanged(1L, "word ${d.feeds}")
+        }
+        run(25_000)
+        assertEquals(listOf(true, false, true), sink.pauses.map { it.second }.take(3))
+        assertTrue("captions were shown, so their end is marked", keepUpGaps() >= 2)
+    }
+
+    /** A pause in speech or a hold ends the violation; the next slow pass starts a new one. */
+    @Test
+    fun silenceOrHoldWhileResumingRestartsTheViolationTimer() {
+        for (hold in listOf(false, true)) {
+            val t = LegDecoderCoreFalsePauseTest()
+            t.resumeAfterOverload()
+            t.decoder.script = { _, _ -> t.clock.advance(840) }
+            t.run(900) // one slow pass: the violation starts
+            t.decoder.script = { _, _ -> }
+            t.nextPushMs = t.clock.read()
+            if (hold) {
+                t.clock.advance(5_000)
+                t.nextPushMs = t.clock.read()
+                t.chunks.generation++
+            } else {
+                t.run(5_000) { true }
+            }
+            t.decoder.script = { _, _ -> t.clock.advance(840) }
+            t.run(900)
+            assertEquals("hold=$hold", LegDecoderCore.PauseState.RESUMING, t.core.pauseState())
+        }
+    }
+
+    /** Partials can be held back during a resume; the flushed text still needs its gap. */
+    @Test
+    fun failedResumeThatOnlyFlushedTextIsMarked() {
+        resumeAfterOverload()
+        val gapsBefore = keepUpGaps()
+        var line = -1L
+        decoder.script = { d, _ ->
+            clock.advance(75)
+            // Blank at first, so no partial goes out; the text comes with the final.
+            if (line < 0) line = d.emitStarted("") else if (core.partialsEmitted == 0L) d.emitChanged(line, "words")
+        }
+        run(6_000)
+        assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
+        assertEquals(gapsBefore + 1, keepUpGaps())
+    }
+
+    @Test
+    fun hangUpDecodesTheWholeQueueWhenTheLegKeepsUp() {
+        decoder.ready = true
+        begin()
+        decoder.costPerFeedMs = 60
+        core.step()
+        repeat(config.queueCapacityChunks) { core.pushPcm(chunks.chunk()) }
+        stopAndFinish()
+        assertEquals("every queued chunk", config.queueCapacityChunks, decoder.feeds)
+        assertEquals(0, sink.gaps.size)
+    }
+
+    @Test
+    fun hangUpDuringALongPassMarksTheSpeechItLoses() {
+        decoder.ready = true
+        begin()
+        core.step()
+        repeat(config.queueCapacityChunks) { core.pushPcm(chunks.chunk()) }
+        decoder.script = { d, _ ->
+            d.emitStarted("last words")
+            clock.advance(config.stopDrainBoundMs + 1)
+        }
+        stopAndFinish()
+        assertEquals(1, decoder.feeds)
+        assertEquals("text first, then the gap", 1, sink.finals.size)
+        assertEquals(listOf("stop_truncated"), sink.gaps.map { it.category })
+    }
+
+    @Test
+    fun hangUpWithOnlySilenceLeftIsNoLoss() {
+        decoder.ready = true
+        begin()
+        core.step()
+        core.pushPcm(chunks.chunk(silence = true))
+        core.requestStop()
+        clock.advance(config.stopDrainBoundMs + 1)
+        core.finishOnDecoderThread()
+        assertEquals(0, sink.gaps.size)
+    }
+
+    @Test
+    fun hangUpWhileResumingDecodesTheTail() {
+        resumeAfterOverload()
+        while (core.step()) Unit
+        val before = decoder.feeds
+        repeat(10) { core.pushPcm(chunks.chunk()) }
+        stopAndFinish()
+        assertEquals(10, decoder.feeds - before)
+    }
+
+    /** A partial block cannot be stepped, so it must not hold the hang-up open. */
+    @Test
+    fun hangUpDoesNotWaitForAPartialBlock() {
+        decoder.ready = true
+        begin()
+        core.step()
+        core.pushPcm(chunks.chunk(samples = 640))
+        core.requestStop()
+        assertEquals(false, core.shouldContinue())
+        core.finishOnDecoderThread()
+        assertEquals("the block is still decoded", 640L, decoder.fedSamples)
+    }
+
+    private fun stopAndFinish() {
+        core.requestStop()
+        while (core.shouldContinue()) core.step()
+        core.finishOnDecoderThread()
+    }
+
+    private fun resumeAfterOverload() {
+        pauseByOverload()
+        var guard = 0
+        while (core.pauseState() != LegDecoderCore.PauseState.RESUMING && guard++ < 2_000) run(80)
+        assertEquals(LegDecoderCore.PauseState.RESUMING, core.pauseState())
+    }
+
+    private fun pauseByOverload() {
+        decoder.ready = true
+        begin()
+        decoder.costPerFeedMs = 160
+        run(12_000)
+        assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
+        decoder.costPerFeedMs = 0
     }
 }
