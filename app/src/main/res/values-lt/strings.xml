@@ -537,6 +537,7 @@
     <string name="spam_list_accept">Sutikti ir įdiegti</string>
     <string name="spam_list_blocks">Sąraše esantys skambintojai blokuojami</string>
     <string name="spam_list_warns">Sąraše esantys skambintojai skamba su įspėjimu. Įjunkite, kad juos blokuotumėte</string>
+    <string name="spam_list_needs_contacts">Sąrašo skambintojai netikrinami, kol EvenSteven negali skaityti kontaktų</string>
     <string name="spam_list_accepted">Su sąlygomis sutikta: %1$s</string>
     <string name="spam_list_ranges">Yra numerių intervalų: atitinka iki %1$s telefono numerių</string>
     <string name="spam_list_not_downloaded">Dar neatsisiųsta, todėl joks skambintojas neatpažįstamas. Palieskite „Atnaujinti dabar“</string>
@@ -783,5 +784,7 @@
     <string name="spam_list_dont_install">Neįdiegti</string>
     <string name="spam_list_zero_valid">Šiame sąraše nerasta galiojančių numerių, todėl nieko neįdiegta.</string>
     <string name="spam_list_unsupported_countries">Šiame sąraše nerasta palaikomos šalies numerių, todėl nieko neįdiegta. Palaikomi tik US, CA, CL, CO, PY numeriai.</string>
+    <string name="spam_list_add_failed">Sąrašo atsisiųsti nepavyko, todėl nieko neįdiegta.</string>
+    <string name="spam_list_add_too_large">Sąrašas per didelis, todėl nieko neįdiegta.</string>
     <string name="spam_list_back">Atgal</string>
 </resources>

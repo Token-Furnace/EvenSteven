@@ -550,6 +550,7 @@
     <string name="spam_list_accept">Принять и установить</string>
     <string name="spam_list_blocks">Звонящие из списка блокируются</string>
     <string name="spam_list_warns">Звонки из списка проходят с предупреждением. Включите, чтобы блокировать их</string>
+    <string name="spam_list_needs_contacts">Номера из списка не проверяются, пока у EvenSteven нет доступа к контактам</string>
     <string name="spam_list_accepted">Условия приняты %1$s</string>
     <string name="spam_list_ranges">Содержит диапазоны номеров: соответствует телефонным номерам в количестве до %1$s</string>
     <string name="spam_list_not_downloaded">Ещё не загружен, поэтому ни один абонент не совпадает. Нажмите «Обновить сейчас»</string>
@@ -796,5 +797,7 @@
     <string name="spam_list_dont_install">Не устанавливать</string>
     <string name="spam_list_zero_valid">В этом списке не найдено допустимых номеров, поэтому ничего не установлено.</string>
     <string name="spam_list_unsupported_countries">В этом списке не найдено номеров из поддерживаемой страны, поэтому ничего не установлено. Поддерживаются только номера US, CA, CL, CO, PY.</string>
+    <string name="spam_list_add_failed">Не удалось скачать список, поэтому ничего не установлено.</string>
+    <string name="spam_list_add_too_large">Список слишком большой, поэтому ничего не установлено.</string>
     <string name="spam_list_back">Назад</string>
 </resources>

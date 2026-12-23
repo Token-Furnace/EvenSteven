@@ -537,6 +537,7 @@
     <string name="spam_list_accept">אישור והתקנה</string>
     <string name="spam_list_blocks">מתקשרים שברשימה נחסמים</string>
     <string name="spam_list_warns">מתקשרים שברשימה מצלצלים עם אזהרה. יש להפעיל כדי לחסום אותם</string>
+    <string name="spam_list_needs_contacts">מתקשרים מהרשימה לא נבדקים עד שתינתן ל־EvenSteven גישה לאנשי הקשר</string>
     <string name="spam_list_accepted">התנאים אושרו: %1$s</string>
     <string name="spam_list_ranges">כולל טווחי מספרים: תואם לעד %1$s מספרי טלפון</string>
     <string name="spam_list_not_downloaded">עדיין לא הורד, ולכן אף מתקשר לא מזוהה. יש להקיש על \"עדכון עכשיו\"</string>
@@ -783,5 +784,7 @@
     <string name="spam_list_dont_install">ללא התקנה</string>
     <string name="spam_list_zero_valid">לא נמצאו מספרים תקינים ברשימה זו, ולכן לא הותקן דבר.</string>
     <string name="spam_list_unsupported_countries">לא נמצאו ברשימה זו מספרים ממדינה נתמכת, ולכן לא הותקן דבר. רק מספרים מ־US, CA, CL, CO, PY נתמכים.</string>
+    <string name="spam_list_add_failed">לא ניתן היה להוריד את הרשימה, ולכן לא הותקן דבר.</string>
+    <string name="spam_list_add_too_large">הרשימה גדולה מדי, ולכן לא הותקן דבר.</string>
     <string name="spam_list_back">חזרה</string>
 </resources>

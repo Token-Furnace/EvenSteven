@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -73,6 +75,8 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     SpamListsSection(
         lists = lists,
         canAdd = canAdd,
+        // Not a contact must be certain before a list applies (ScreeningRules).
+        canReadContacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
         homeCountryCode = homeCode,
         pendingAdd = pendingAdd,
         addError = addError,
@@ -155,6 +159,7 @@ internal fun SpamListsSection(
     onConfirmAdd: (PendingAdd) -> Unit = {},
     onDismissAdd: () -> Unit = {},
     canAdd: Boolean = true,
+    canReadContacts: Boolean = true,
 ) {
     var address by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<SpamListOffer?>(null) }
@@ -192,7 +197,7 @@ internal fun SpamListsSection(
         SettingsSectionHeader(title = stringResource(R.string.spam_lists_title))
         Note(stringResource(R.string.spam_lists_intro))
         lists.forEach { list ->
-            SubscribedList(list, canAdd, onSetBlock, onUpdateNow, onRemove)
+            SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove)
         }
         if (canAdd) {
             when (val level = resolved) {
@@ -367,6 +372,7 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, busy: Boo
 private fun SubscribedList(
     list: SubscribedSpamList,
     screeningOn: Boolean,
+    canReadContacts: Boolean,
     onSetBlock: (String, Boolean) -> Unit,
     onUpdate: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -378,6 +384,7 @@ private fun SubscribedList(
             subtitle = when {
                 !screeningOn -> "${stringResource(R.string.screening_section_title)}: ${stringResource(R.string.access_state_off)}"
                 !list.hasCopy -> stringResource(R.string.spam_list_not_downloaded)
+                !canReadContacts -> stringResource(R.string.spam_list_needs_contacts)
                 list.block -> stringResource(R.string.spam_list_blocks)
                 else -> stringResource(R.string.spam_list_warns)
             },
@@ -416,7 +423,8 @@ private fun refusalText(refusal: SpamListRefusal) = when (refusal) {
 private fun addErrorText(error: SpamListError) = when (error) {
     SpamListError.NOT_A_LIST -> R.string.spam_list_zero_valid
     SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_unsupported_countries
-    else -> errorText(error)
+    SpamListError.TOO_LARGE -> R.string.spam_list_add_too_large
+    else -> R.string.spam_list_add_failed
 }
 
 private fun errorText(error: SpamListError) = when (error) {

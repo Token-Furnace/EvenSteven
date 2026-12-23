@@ -525,6 +525,7 @@
     <string name="spam_list_accept">پذیرش و نصب</string>
     <string name="spam_list_blocks">تماس‌گیرندگان موجود در فهرست مسدود می‌شوند</string>
     <string name="spam_list_warns">تماس‌گیرندگان موجود در فهرست با هشدار زنگ می‌خورند. برای مسدود کردنشان روشن کنید</string>
+    <string name="spam_list_needs_contacts">تا وقتی EvenSteven اجازهٔ خواندن مخاطبان را نداشته باشد، تماس‌گیرندگان فهرست بررسی نمی‌شوند</string>
     <string name="spam_list_accepted">شرایط پذیرفته شد: %1$s</string>
     <string name="spam_list_ranges">شامل بازه‌های شماره است: با حداکثر %1$s شماره تلفن مطابقت دارد</string>
     <string name="spam_list_not_downloaded">هنوز بارگیری نشده است، بنابراین هیچ تماس‌گیرنده‌ای تطبیق داده نمی‌شود. روی «اکنون به‌روزرسانی شود» بزنید</string>
@@ -767,5 +768,7 @@
     <string name="spam_list_dont_install">نصب نکنید</string>
     <string name="spam_list_zero_valid">در این فهرست هیچ شماره معتبری یافت نشد، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_unsupported_countries">در این فهرست شماره‌ای از کشورهای پشتیبانی‌شده یافت نشد، بنابراین چیزی نصب نشد. فقط شماره‌های US, CA, CL, CO, PY پشتیبانی می‌شوند.</string>
+    <string name="spam_list_add_failed">فهرست بارگیری نشد، بنابراین چیزی نصب نشد.</string>
+    <string name="spam_list_add_too_large">فهرست بیش از حد بزرگ است، بنابراین چیزی نصب نشد.</string>
     <string name="spam_list_back">بازگشت</string>
 </resources>

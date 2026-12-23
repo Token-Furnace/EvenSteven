@@ -525,6 +525,7 @@
     <string name="spam_list_accept">قوشۇلۇپ ئورنىتىش</string>
     <string name="spam_list_blocks">تىزىملىكتىكى چاقىرغۇچىلار توسۇلىدۇ</string>
     <string name="spam_list_warns">تىزىملىكتىكى چاقىرغۇچىلار ئاگاھلاندۇرۇش بىلەن جىرىڭلايدۇ. ئۇلارنى توسۇش ئۈچۈن ئېچىڭ</string>
+    <string name="spam_list_needs_contacts">EvenSteven ئالاقەداشلىرىڭىزنى ئوقۇيالمىغۇچە تىزىملىكتىكى تېلېفونلار تەكشۈرۈلمەيدۇ</string>
     <string name="spam_list_accepted">شەرتلەر قوبۇل قىلىنغان: %1$s</string>
     <string name="spam_list_ranges">نومۇر دائىرىلىرىنى ئۆز ئىچىگە ئالىدۇ: ئەڭ كۆپ %1$s تېلېفون نومۇرىغا ماس كېلىدۇ</string>
     <string name="spam_list_not_downloaded">تېخى چۈشۈرۈلمىدى، شۇڭا ھېچقانداق چاقىرغۇچى ماسلاشتۇرۇلمايدۇ. «ھازىر يېڭىلا» نى چېكىڭ</string>
@@ -767,5 +768,7 @@
     <string name="spam_list_dont_install">قاچىلىمىڭ</string>
     <string name="spam_list_zero_valid">بۇ تىزىملىكتە ئىناۋەتلىك نومۇر تېپىلمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
     <string name="spam_list_unsupported_countries">بۇ تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ نومۇرى تېپىلمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى. پەقەت US, CA, CL, CO, PY نومۇرلىرىلا قوللىنىدۇ.</string>
+    <string name="spam_list_add_failed">تىزىملىكنى چۈشۈرگىلى بولمىدى، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
+    <string name="spam_list_add_too_large">تىزىملىك بەك چوڭ، شۇڭا ھېچنەرسە قاچىلانمىدى.</string>
     <string name="spam_list_back">قايتىش</string>
 </resources>

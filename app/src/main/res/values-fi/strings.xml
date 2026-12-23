@@ -525,6 +525,7 @@
     <string name="spam_list_accept">Hyväksy ja asenna</string>
     <string name="spam_list_blocks">Listalla olevat soittajat estetään</string>
     <string name="spam_list_warns">Listalla olevat soittajat soivat varoituksen kanssa. Ota käyttöön estääksesi heidät</string>
+    <string name="spam_list_needs_contacts">Listan soittajia ei tarkisteta ennen kuin EvenSteven saa lukea yhteystietosi</string>
     <string name="spam_list_accepted">Ehdot hyväksytty: %1$s</string>
     <string name="spam_list_ranges">Sisältää numeroalueita: vastaa enintään %1$s puhelinnumeroa</string>
     <string name="spam_list_not_downloaded">Ei vielä ladattu, joten yhtään soittajaa ei tunnisteta. Napauta Päivitä nyt</string>
@@ -767,5 +768,7 @@
     <string name="spam_list_dont_install">Älä asenna</string>
     <string name="spam_list_zero_valid">Tästä listasta ei löytynyt kelvollisia numeroita, joten mitään ei asennettu.</string>
     <string name="spam_list_unsupported_countries">Tästä listasta ei löytynyt tuetun maan numeroita, joten mitään ei asennettu. Vain maiden US, CA, CL, CO, PY numeroita tuetaan.</string>
+    <string name="spam_list_add_failed">Listaa ei voitu ladata, joten mitään ei asennettu.</string>
+    <string name="spam_list_add_too_large">Lista on liian suuri, joten mitään ei asennettu.</string>
     <string name="spam_list_back">Takaisin</string>
 </resources>

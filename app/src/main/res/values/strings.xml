@@ -551,6 +551,7 @@
     <string name="spam_list_accept">Accept &amp; install</string>
     <string name="spam_list_blocks">Listed callers are blocked</string>
     <string name="spam_list_warns">Listed callers ring with a warning. Turn on to block them</string>
+    <string name="spam_list_needs_contacts">Listed callers are not checked until EvenSteven may read your contacts</string>
     <string name="spam_list_license_callshield">Code MIT; upstream data rules vary by source — see the publisher README</string>
     <string name="spam_list_license_opencallshield">Project MIT; preserve the notice when sharing</string>
     <string name="spam_list_license_spamchile">GPL-2.0 for the list; preserve notices and share changes under the GPL</string>
@@ -564,6 +565,8 @@
     <string name="spam_list_dont_install">Don’t install</string>
     <string name="spam_list_zero_valid">No valid numbers were found in this list, so nothing was installed.</string>
     <string name="spam_list_unsupported_countries">No numbers from a supported country were found in this list, so nothing was installed. Only US, CA, CL, CO, PY numbers are supported.</string>
+    <string name="spam_list_add_failed">The list could not be downloaded, so nothing was installed.</string>
+    <string name="spam_list_add_too_large">The list is too large, so nothing was installed.</string>
     <string name="spam_list_accepted">Terms accepted %1$s</string>
     <string name="spam_list_ranges">Includes number ranges: matches up to %1$s phone numbers</string>
     <string name="spam_list_not_downloaded">Not downloaded yet, so no caller is matched. Tap Update now</string>

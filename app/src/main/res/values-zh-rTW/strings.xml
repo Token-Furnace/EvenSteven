@@ -519,6 +519,7 @@
     <string name="spam_list_accept">接受並安裝</string>
     <string name="spam_list_blocks">清單上的來電者會被封鎖</string>
     <string name="spam_list_warns">清單上的來電者會響鈴並顯示警告。開啟即可封鎖</string>
+    <string name="spam_list_needs_contacts">在允許 EvenSteven 讀取聯絡人之前，不會檢查清單中的來電</string>
     <string name="spam_list_accepted">接受條款時間：%1$s</string>
     <string name="spam_list_ranges">包含號碼範圍：最多符合 %1$s 個電話號碼</string>
     <string name="spam_list_not_downloaded">尚未下載，因此不會比對任何來電者。請輕觸「立即更新」</string>
@@ -759,5 +760,7 @@
     <string name="spam_list_dont_install">不安裝</string>
     <string name="spam_list_zero_valid">此清單中找不到有效號碼，因此未安裝任何內容。</string>
     <string name="spam_list_unsupported_countries">此清單中找不到受支援國家/地區的號碼，因此未安裝任何內容。僅支援 US, CA, CL, CO, PY 的號碼。</string>
+    <string name="spam_list_add_failed">無法下載清單，因此未安裝任何內容。</string>
+    <string name="spam_list_add_too_large">清單過大，因此未安裝任何內容。</string>
     <string name="spam_list_back">返回</string>
 </resources>

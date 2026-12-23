@@ -537,6 +537,7 @@
     <string name="spam_list_accept">Прыняць і ўсталяваць</string>
     <string name="spam_list_blocks">Абаненты са спіса блакуюцца</string>
     <string name="spam_list_warns">Званкі абанентаў са спіса праходзяць з папярэджаннем. Уключыце, каб блакаваць іх</string>
+    <string name="spam_list_needs_contacts">Нумары са спіса не правяраюцца, пакуль EvenSteven не мае доступу да кантактаў</string>
     <string name="spam_list_accepted">Умовы прыняты %1$s</string>
     <string name="spam_list_ranges">Уключае дыяпазоны нумароў: адпавядае тэлефонным нумарам у колькасці да %1$s</string>
     <string name="spam_list_not_downloaded">Яшчэ не спампаваны, таму ніводзін абанент не супадае. Націсніце «Абнавіць цяпер»</string>
@@ -783,5 +784,7 @@
     <string name="spam_list_dont_install">Не ўсталёўваць</string>
     <string name="spam_list_zero_valid">У гэтым спісе не знойдзена сапраўдных нумароў, таму нічога не ўсталявана.</string>
     <string name="spam_list_unsupported_countries">У гэтым спісе не знойдзена нумароў з падтрыманай краіны, таму нічога не ўсталявана. Падтрымліваюцца толькі нумары US, CA, CL, CO, PY.</string>
+    <string name="spam_list_add_failed">Не ўдалося спампаваць спіс, таму нічога не ўсталявана.</string>
+    <string name="spam_list_add_too_large">Спіс занадта вялікі, таму нічога не ўсталявана.</string>
     <string name="spam_list_back">Назад</string>
 </resources>

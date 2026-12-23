@@ -549,6 +549,7 @@
     <string name="spam_list_accept">قبول وتثبيت</string>
     <string name="spam_list_blocks">المتصلون المدرجون في القائمة محظورون</string>
     <string name="spam_list_warns">المتصلون المدرجون في القائمة يرنّون مع تحذير. فعّل الخيار لحظرهم</string>
+    <string name="spam_list_needs_contacts">لا يتم فحص المتصلين المدرجين حتى يُسمح لـ EvenSteven بقراءة جهات اتصالك</string>
     <string name="spam_list_accepted">تم قبول الشروط في %1$s</string>
     <string name="spam_list_ranges">يتضمّن نطاقات أرقام: يطابق ما يصل إلى %1$s من أرقام الهواتف</string>
     <string name="spam_list_not_downloaded">لم تُنزَّل بعد، لذا لا تتم مطابقة أي متصل. اضغط على «تحديث الآن»</string>
@@ -799,5 +800,7 @@
     <string name="spam_list_dont_install">عدم التثبيت</string>
     <string name="spam_list_zero_valid">لم يتم العثور على أرقام صالحة في هذه القائمة، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_unsupported_countries">لم يتم العثور في هذه القائمة على أرقام من بلد مدعوم، لذلك لم يتم تثبيت أي شيء. الأرقام المدعومة هي أرقام US, CA, CL, CO, PY فقط.</string>
+    <string name="spam_list_add_failed">تعذّر تنزيل القائمة، لذلك لم يتم تثبيت أي شيء.</string>
+    <string name="spam_list_add_too_large">القائمة كبيرة جدًا، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_back">رجوع</string>
 </resources>

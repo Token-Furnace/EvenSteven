@@ -525,6 +525,7 @@
     <string name="spam_list_accept">Nõustu ja paigalda</string>
     <string name="spam_list_blocks">Loendis olevad helistajad blokeeritakse</string>
     <string name="spam_list_warns">Loendis olevad helistajad helisevad hoiatusega. Lülita sisse, et neid blokeerida</string>
+    <string name="spam_list_needs_contacts">Loendis olevaid helistajaid ei kontrollita, kuni EvenSteven ei tohi kontakte lugeda</string>
     <string name="spam_list_accepted">Tingimustega nõustutud: %1$s</string>
     <string name="spam_list_ranges">Sisaldab numbrivahemikke: vastab kuni %1$s telefoninumbrile</string>
     <string name="spam_list_not_downloaded">Pole veel alla laaditud, seega ühtegi helistajat ei tuvastata. Puudutage „Värskenda kohe“</string>
@@ -767,5 +768,7 @@
     <string name="spam_list_dont_install">Ära paigalda</string>
     <string name="spam_list_zero_valid">Sellest loendist ei leitud ühtegi kehtivat numbrit, seega ei paigaldatud midagi.</string>
     <string name="spam_list_unsupported_countries">Sellest loendist ei leitud toetatud riigi numbreid, seega ei paigaldatud midagi. Toetatud on ainult US, CA, CL, CO, PY numbrid.</string>
+    <string name="spam_list_add_failed">Loendit ei saanud alla laadida, seega ei paigaldatud midagi.</string>
+    <string name="spam_list_add_too_large">Loend on liiga suur, seega ei paigaldatud midagi.</string>
     <string name="spam_list_back">Tagasi</string>
 </resources>

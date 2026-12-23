@@ -525,6 +525,7 @@
     <string name="spam_list_accept">Aceptar e instalar</string>
     <string name="spam_list_blocks">Las llamadas de números de la lista se bloquean</string>
     <string name="spam_list_warns">Las llamadas de números de la lista suenan con una advertencia. Activa para bloquearlas</string>
+    <string name="spam_list_needs_contacts">No se comprueba a quienes llaman de la lista hasta que EvenSteven pueda leer tus contactos</string>
     <string name="spam_list_accepted">Condiciones aceptadas: %1$s</string>
     <string name="spam_list_ranges">Incluye rangos de números: coincide con hasta %1$s números de teléfono</string>
     <string name="spam_list_not_downloaded">Aún no se ha descargado, así que no se identifica a ningún llamante. Toca «Actualizar ahora»</string>
@@ -769,5 +770,7 @@
     <string name="spam_list_dont_install">No instalar</string>
     <string name="spam_list_zero_valid">No se encontraron números válidos en esta lista, así que no se instaló nada.</string>
     <string name="spam_list_unsupported_countries">No se encontraron en esta lista números de un país admitido, así que no se instaló nada. Solo se admiten números de US, CA, CL, CO, PY.</string>
+    <string name="spam_list_add_failed">No se pudo descargar la lista, así que no se instaló nada.</string>
+    <string name="spam_list_add_too_large">La lista es demasiado grande, así que no se instaló nada.</string>
     <string name="spam_list_back">Atrás</string>
 </resources>
