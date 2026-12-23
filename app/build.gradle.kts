@@ -517,6 +517,11 @@ android {
             } else {
                 listOf("lib/x86/**", "lib/x86_64/**")
             }
+            // #1091: the CMake link stand-in for libmediastreamer2.so is named
+            // libmediastreamer2_linkstub.so so it can never shadow the real
+            // AAR library; AGP still stages it with the other CMake outputs,
+            // so exclude exactly that name from every ABI.
+            excludes += listOf("lib/*/libmediastreamer2_linkstub.so")
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -771,6 +776,50 @@ androidComponents.onVariants { variant ->
         }
     }
     variant.lifecycleTasks.registerPreBuild(verifyTask)
+}
+
+// ---------------------------------------------------------------------------
+// #1091 stand-in stub gate on the packaged native libraries (final APK).
+//
+// The preBuild gate above inspects *resolved inputs* before compilation, so a
+// stand-in .so that AGP picks up while packaging (the empty CMake
+// libmediastreamer2.so stand-in, 1616 bytes, shipped instead of the real
+// 7.8 MiB Linphone AAR library) is only visible afterwards. Every assemble
+// of the app module therefore re-runs scripts/check_base_modules.py over the
+// APKs it just produced; that check already fails the build on unexpected or
+// duplicate base libraries, and now also on a packaged .so that is a tiny
+// stand-in instead of the real library. Opt-in payload builds whose native
+// libraries the base allowlist does not cover yet (Moonshine, tap, baresip,
+// MLKit staging) skip the gate until their payloads are allowlisted.
+// ---------------------------------------------------------------------------
+val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
+    description = "Fail the build when a packaged native library is a stand-in stub (#1091)."
+    group = "verification"
+    val checkerScript = rootProject.file("scripts/check_base_modules.py")
+    inputs.files(checkerScript)
+    doFirst {
+        val skipPayload = moonshineEngine || linphoneTapNative || baresipNative || mlkitEngine
+        val apks = fileTree(buildDir.resolve("outputs/apk")) {
+            include("**/*.apk")
+            exclude("**/*androidTest*")
+            exclude("**/*x86-*", "**/*X86-*")
+        }.files.sorted()
+        if (skipPayload || apks.isEmpty()) {
+            commandLine("true")
+        } else {
+            commandLine(
+                mutableListOf("python3", checkerScript.absolutePath) +
+                    apks.map { it.absolutePath }
+            )
+        }
+    }
+}
+val phoneReleaseAssembles = arrayOf(
+    "assemble", "assembleRelease", "assembleDebug",
+    "assembleSmsRoleProofRelease", "assembleSmsRoleProofDebug",
+)
+tasks.matching { it.name in phoneReleaseAssembles }.configureEach {
+    finalizedBy(baseModulesCheck)
 }
 
 // ---------------------------------------------------------------------------

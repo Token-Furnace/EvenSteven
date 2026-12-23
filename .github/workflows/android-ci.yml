@@ -950,6 +950,9 @@ jobs:
             --require-lib libgojni.so --require-lib libmsamr.so \
             --require-zipalign release-apk/app-release-unsigned.apk
 
+      - name: Reject stand-in stub native libraries in the release APK (#1091)
+        run: python3 scripts/check_base_modules.py release-apk/app-release-unsigned.apk
+
       - name: Set up JDK 17
         uses: actions/setup-java@v6
         with:

@@ -74,7 +74,7 @@ call, see §2–§5).
 | Foreground services | `android.permission.FOREGROUND_SERVICE_PHONE_CALL` | Foreground service during phone calls | No | `app/src/main/AndroidManifest.xml:32`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:65` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_CAMERA` | Foreground service during video calls | No | `app/src/main/AndroidManifest.xml:34`; `app/src/main/AndroidManifest.xml:183`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:571-583` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_SPECIAL_USE` | Keep SIP registered for incoming calls (idle foreground service) | No | `app/src/main/AndroidManifest.xml:35`; `app/src/main/AndroidManifest.xml:183`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:77-79` |
-| Foreground services | `android.permission.FOREGROUND_SERVICE_MICROPHONE` | Not requested: removed from the merged manifest (the Linphone library asks for it) | No | `app/src/main/AndroidManifest.xml:36` |
+| Foreground services | `android.permission.FOREGROUND_SERVICE_MICROPHONE` | Active calls only: keeps the microphone of the call working while the app is off screen or the screen is off | No | `app/src/main/AndroidManifest.xml:36` |
 | Foreground services | `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | Not requested: removed from the merged manifest (the Linphone library asks for it) | No | `app/src/main/AndroidManifest.xml:37` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_INCALL_SERVICE` | Restricts the default-phone `InCallService` to the system | No | `app/src/main/AndroidManifest.xml:147`; `app/src/main/AndroidManifest.xml:143-154` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_TELECOM_CONNECTION_SERVICE` | Restricts the self-managed VoIP `ConnectionService` to the system | No | `app/src/main/AndroidManifest.xml:160`; `app/src/main/AndroidManifest.xml:157-164` |
@@ -100,7 +100,7 @@ requires every manifest component to be mentioned here):
 
 | Kind | Component | Scope | Citation |
 |---|---|---|---|
-| activity | `CallIntentActivity` (`.ui.CallIntentActivity`) | Exported `tel:`/`sip:`/`sips:` CALL-intent entry with strict routing checks; the dialled URI is handled locally and routed per policy, nothing is sent by this activity itself | `app/src/main/AndroidManifest.xml:113` |
+| activity | `CallIntentActivity` (`.ui.CallIntentActivity`) | Exported `tel:`/`sip:`/`sips:` CALL-intent entry with strict routing checks; the caller must hold `CALL_PHONE`; the dialled URI is handled locally and routed per policy, nothing is sent by this activity itself | `app/src/main/AndroidManifest.xml:114` |
 | activity | `InCallActivity` (`.ui.incall.InCallActivity`) | Active-call UI (`showWhenLocked`, `turnScreenOn`); local display only | `app/src/main/AndroidManifest.xml:132` |
 | service | `EvenStevenInCallService` (`.telecom.EvenStevenInCallService`) | Default-phone `InCallService` UI for cellular calls (`BIND_INCALL_SERVICE`); call state/details stay on-device | `app/src/main/AndroidManifest.xml:143` |
 | service | `VoipConnectionService` (`.telecom.VoipConnectionService`) | Self-managed VoIP `ConnectionService` for SIP calls (`BIND_TELECOM_CONNECTION_SERVICE`); signalling/media leave via the §2 SIP rows | `app/src/main/AndroidManifest.xml:157` |

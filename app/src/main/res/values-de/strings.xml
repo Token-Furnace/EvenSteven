@@ -322,7 +322,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -349,6 +349,18 @@
     <string name="messages_delete_single">Nachricht löschen</string>
     <string name="messages_delete_conversation_title">Konversation löschen?</string>
     <string name="messages_delete_conversation_message">Die Konversation mit %1$s löschen? Alle Nachrichten werden gelöscht. Das kann nicht rückgängig gemacht werden.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d Nachricht wird gelöscht, einschließlich eines eventuell enthaltenen Bilds.</item>
+        <item quantity="other">Alle %1$d Nachrichten werden gelöscht, einschließlich ihrer Bilder.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">%1$d Nachricht löschen</item>
+        <item quantity="other">%1$d Nachrichten löschen</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Sie werden endgültig von diesem Telefon entfernt. Ihr Anbieter oder die andere Person kann noch Kopien aufbewahren.</string>
+    <string name="messages_delete_conversation_sim">Sie werden aus dem gemeinsamen Nachrichtenspeicher dieses Telefons entfernt, sodass auch andere Apps sie verlieren. Ihr Mobilfunkanbieter oder die andere Person kann noch Kopien aufbewahren.</string>
+    <string name="messages_delete_not_default_title">Diese Nachrichten können nicht gelöscht werden</string>
+    <string name="messages_delete_not_default_message">EvenSteven kann die Konversation mit %1$s nur löschen, solange es Ihre Standard-SMS-App ist. Es wurde nichts gelöscht. Sie können sie in Ihrer SMS-App löschen.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Keine</string>
@@ -674,6 +686,7 @@
     <string name="messages_mms_group_reply_sender_only">Gruppennachricht, aber deine eigene Nummer ist unbekannt. Eine Antwort geht nur an den Absender.</string>
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Unbekannter Absender</string>
     <string name="messages_unreadable_body">Eine Textnachricht ist eingegangen, konnte aber nicht gelesen werden. Vielleicht ist sie noch auf der Website deines Anbieters zu sehen.</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>

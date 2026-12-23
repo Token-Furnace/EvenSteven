@@ -317,7 +317,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -344,6 +344,16 @@
     <string name="messages_delete_single">刪除訊息</string>
     <string name="messages_delete_conversation_title">刪除對話？</string>
     <string name="messages_delete_conversation_message">刪除與 %1$s 的對話？其所有訊息都將被刪除。此操作無法復原。</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="other">將會刪除 %1$d 則訊息及其中的任何圖片。</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="other">刪除 %1$d 則訊息</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">它們會從此手機中永久移除。您的服務供應商或對方可能仍保留副本。</string>
+    <string name="messages_delete_conversation_sim">它們會從此手機的共用訊息儲存空間中移除，其他應用程式也會因而失去這些訊息。您的電訊商或對方可能仍保留副本。</string>
+    <string name="messages_delete_not_default_title">無法刪除這些短訊</string>
+    <string name="messages_delete_not_default_message">只有當 EvenSteven 是您的預設短訊應用程式時，才能刪除與 %1$s 的對話。未刪除任何內容。您可以在短訊應用程式中刪除該對話。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">無</string>
@@ -664,6 +674,7 @@
     <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件人。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">未知寄件人</string>
     <string name="messages_unreadable_body">收到一則短訊，但無法讀取。您或可在服務供應商網站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">圖片訊息未下載</string>

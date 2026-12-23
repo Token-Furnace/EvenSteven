@@ -322,7 +322,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -349,6 +349,18 @@
     <string name="messages_delete_single">Kustuta sõnum</string>
     <string name="messages_delete_conversation_title">Kustuta vestlus?</string>
     <string name="messages_delete_conversation_message">Kustuta vestlus kasutajaga %1$s? Kõik selle sõnumid kustutatakse. Seda ei saa tagasi võtta.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Kustutatakse %1$d sõnum koos selles oleva pildiga.</item>
+        <item quantity="other">Kustutatakse kõik %1$d sõnumit koos nende piltidega.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Kustuta %1$d sõnum</item>
+        <item quantity="other">Kustuta %1$d sõnumit</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Need eemaldatakse sellest telefonist jäädavalt. Sinu teenusepakkuja või teine isik võib siiski koopiaid säilitada.</string>
+    <string name="messages_delete_conversation_sim">Need eemaldatakse selle telefoni ühisest sõnumihoidlast, mistõttu ka teised rakendused kaotavad need. Sinu operaator või teine isik võib siiski koopiaid säilitada.</string>
+    <string name="messages_delete_not_default_title">Neid sõnumeid ei saa kustutada</string>
+    <string name="messages_delete_not_default_message">EvenSteven saab vestlust %1$s-ga kustutada ainult siis, kui see on sinu vaikimisi sõnumirakendus. Midagi ei kustutatud. Saad selle kustutada oma sõnumirakenduses.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Puudub</string>
@@ -674,6 +686,7 @@
     <string name="messages_mms_group_reply_sender_only">Rühmasõnum, kuid sinu enda number pole teada. Vastus läheb ainult saatjale.</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Tundmatu saatja</string>
     <string name="messages_unreadable_body">Saabus tekstsõnum, kuid seda ei saanud lugeda. See võib olla veel näha teenusepakkuja veebisaidil.</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>

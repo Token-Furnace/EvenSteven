@@ -249,6 +249,11 @@ class MainActivity : ComponentActivity() {
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.USER_INTERACTION)
     }
 
+    override fun onResume() {
+        super.onResume()
+        SipForegroundService.onAppVisible(this)
+    }
+
     // #833: while this screen is up it shows a failed call itself.
     // Issue #828: a number or call to act on comes first; the crash prompt then
     // waits for the next time the app is opened.
@@ -500,6 +505,7 @@ private fun EvenStevenMainScreen(
     val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
+    val messagesPreviousNewestKey = remember { mutableStateOf<String?>(null) }
 
     var hasContactsPermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
@@ -1477,6 +1483,7 @@ private fun EvenStevenMainScreen(
                 MainTab.MESSAGES -> MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
+                    previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->

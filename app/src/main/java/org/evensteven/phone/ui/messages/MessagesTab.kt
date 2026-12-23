@@ -1,5 +1,10 @@
 package org.evensteven.phone.ui.messages
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -24,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -341,6 +347,7 @@ internal fun Blocked.plain(context: Context): String {
 fun MessagesTab(
     conversations: List<VoipConversation>,
     listState: LazyListState,
+    previousNewestKey: MutableState<String?>,
     sipAccounts: List<SipAccount>,
     sipStatuses: Map<String, AccountStatus>,
     onOpenConversation: (VoipConversation) -> Unit,
@@ -356,6 +363,7 @@ fun MessagesTab(
     ThreadList(
         items = items,
         listState = listState,
+        previousNewestKey = previousNewestKey,
         hasEnabledSip = hasEnabledSip,
         onOpen = { index, _ ->
             conversations.getOrNull(index)?.let(onOpenConversation)
@@ -443,7 +451,9 @@ fun MessageThreadSheet(
     // never reads the latch, so re-derivation cannot see half-restored state).
     fun computeSimLossGateFor(overrideLineId: String?): SimLossGate? {
         if (!isCarrier || isBlockedThread) return null
-        val baseSubId = conversation.accountId.removePrefix("carrier:").toIntOrNull() ?: return null
+        // Unparseable bound SIM id: fail closed like a stale selection.
+        val baseSubId = conversation.accountId.removePrefix("carrier:").toIntOrNull()
+            ?: return Blocked(SimLossReasonKind.SelectionStale, selectedSubscriptionId = null, lineLabel = null)
         // A line chosen through the recovery picker overrides the thread's bound SIM
         // for the next send; the pre-send gate still requires it to be eligible.
         val overrideSubId = overrideLineId?.removePrefix("carrier:")?.toIntOrNull()
@@ -536,6 +546,15 @@ fun MessageThreadSheet(
         }
     }
 
+    // #973: the keyboard shrinks the list; keep the newest message in view.
+    val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(imeShown) {
+        if (imeShown && messageItems.isNotEmpty()) {
+            kotlinx.coroutines.delay(300)
+            listState.scrollToItem(messageItems.lastIndex, Int.MAX_VALUE / 2)
+        }
+    }
+
     val regState = accountStatus?.state ?: RegistrationState.UNREGISTERED
     val offlineBanner = stringResource(
         R.string.msg_account_offline,
@@ -578,6 +597,7 @@ fun MessageThreadSheet(
                 },
                 onDeleteThread = onDeleteThread,
                 canDeleteThread = !isBlockedThread,
+                threadKey = conversation.threadKey,
                 onLongPressMessage = { item ->
                     threadState = reduceThreadUiState(
                         threadState,
@@ -683,14 +703,10 @@ fun MessageThreadSheet(
                     // Refs #41: the SIM is checked when Send is tapped, not when the picture was picked.
                     val gate = computeSimLossGate()
                     if (gate !is Sendable) {
-                        threadState = reduceThreadUiState(
-                            threadState,
-                            ThreadUiEvent.PictureSendSettled(
-                                words,
-                                SendOutcome.Failed(context.getString(R.string.messages_mms_picture_not_sent)),
-                            ),
-                        )
-                        if (gate is Blocked) blockSend(gate)
+                        // Unparseable ids fail closed on the Blocked path with a reason.
+                        val block = gate as? Blocked ?: Blocked(SimLossReasonKind.SelectionStale, selectedSubscriptionId = null, lineLabel = null)
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(block.plain(context))))
+                        blockSend(block)
                         return@attached
                     }
                     val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
@@ -715,7 +731,7 @@ fun MessageThreadSheet(
                     }.start()
                 } else {
                     // Closing the sheet after Send must not drop the picture.
-                    scope.launch(kotlinx.coroutines.NonCancellable, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    scope.launch(NonCancellable, start = CoroutineStart.UNDISPATCHED) {
                         val picture = withContext(Dispatchers.IO) { readPictureForSending(context, picked) }
                         val res = app.callCoordinator.sendPictures(
                             conversation.accountId, conversation.remoteAddress, words,
