@@ -86,6 +86,32 @@ interface VoipMessageDao {
     @Query("SELECT send_attempt_started FROM voip_messages WHERE id = :id")
     fun sendAttemptStarted(id: String): Int?
 
+    /** SIP texts that came between the two times and have no second copy yet; newest first. */
+    @Query(
+        "SELECT * FROM voip_messages WHERE account_id = :accountId AND direction = 'INCOMING' " +
+            "AND timestamp_ms BETWEEN :fromMs AND :toMs AND transport = 'SIP_SIMPLE' AND copy_id IS NULL " +
+            "ORDER BY rowid DESC LIMIT 200"
+    )
+    fun unpairedSip(accountId: String, fromMs: Long, toMs: Long): List<VoipMessageRow>
+
+    /** The same for mailbox texts whose SIP copy may still come (VoipMessageRow.COPY_EXPECTED). */
+    @Query(
+        "SELECT * FROM voip_messages WHERE account_id = :accountId AND direction = 'INCOMING' " +
+            "AND timestamp_ms BETWEEN :fromMs AND :toMs AND transport = 'VOIP_SMS_GATEWAY' AND copy_id = '' " +
+            "ORDER BY rowid DESC LIMIT 200"
+    )
+    fun unpairedMailbox(accountId: String, fromMs: Long, toMs: Long): List<VoipMessageRow>
+
+    /** The stored text whose second copy has this id. An empty id is no copy. */
+    @Query(
+        "SELECT * FROM voip_messages WHERE account_id = :accountId AND copy_id = :copyId AND copy_id != '' " +
+            "ORDER BY rowid DESC LIMIT 1"
+    )
+    fun pairedWith(accountId: String, copyId: String): VoipMessageRow?
+
+    @Query("UPDATE voip_messages SET copy_id = :copyId WHERE id = :id")
+    fun setCopyId(id: String, copyId: String)
+
     @Query("UPDATE voip_messages SET is_read = 1 WHERE thread_key = :threadKey AND is_read = 0")
     fun markThreadRead(threadKey: String)
 

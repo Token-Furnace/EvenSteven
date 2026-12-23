@@ -50,11 +50,11 @@ object LegacyMessagesImport {
                     target.execSQL(
                         "INSERT INTO voip_messages (rowid, id, thread_key, account_id, remote_address, " +
                             "remote_display_name, body, direction, status, transport, timestamp_ms, is_read, " +
-                            "error_detail, send_attempt_started) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                        arrayOf<Any>(
+                            "error_detail, send_attempt_started, copy_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        arrayOf<Any?>(
                             rowId + rowShift, row.id, row.threadKey, row.accountId, row.remoteAddress,
                             row.remoteDisplayName, row.body, row.direction, row.status, row.transport,
-                            row.timestampMs, row.isRead, row.errorDetail, row.sendAttemptStarted,
+                            row.timestampMs, row.isRead, row.errorDetail, row.sendAttemptStarted, row.copyId,
                         ),
                     )
                     check(dao.byId(row.id) == row) { "an imported message does not read back" }
@@ -157,9 +157,11 @@ object LegacyMessagesImport {
         if (!hasTable("voip_messages")) return
         // Without this mark a send that broke off could go out twice. Only the last plaintext versions have it.
         val mark = if (hasColumn("voip_messages", "send_attempt_started")) "send_attempt_started" else "0"
+        // Without this the other copy of a short text would be shown as a new one.
+        val copy = if (hasColumn("voip_messages", "copy_id")) "copy_id" else "NULL"
         rawQuery(
             "SELECT rowid, id, thread_key, account_id, remote_address, remote_display_name, body, direction, " +
-                "status, transport, timestamp_ms, is_read, error_detail, $mark FROM voip_messages ORDER BY rowid",
+                "status, transport, timestamp_ms, is_read, error_detail, $mark, $copy FROM voip_messages ORDER BY rowid",
             null,
         ).use {
             while (it.moveToNext()) {
@@ -179,6 +181,7 @@ object LegacyMessagesImport {
                         isRead = it.getInt(11),
                         errorDetail = it.getString(12),
                         sendAttemptStarted = it.getInt(13),
+                        copyId = it.getString(14),
                     ),
                 )
             }

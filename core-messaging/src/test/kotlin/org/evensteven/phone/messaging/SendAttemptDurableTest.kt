@@ -38,6 +38,7 @@ class SendAttemptDurableTest {
     }
 
     private class FakeStore(private var saved: String = "c0") : ProviderMessageStore {
+        override fun announce(message: ProviderIncoming) = Unit
         val statuses = mutableMapOf<String, VoipMessageStatus>()
         val outbox = mutableMapOf<String, ProviderOutgoing>()
         override fun cursor() = saved

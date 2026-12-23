@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The step from version 1 to 2 must give exactly the exported version 2 schema and keep the rows. */
+/** Each step must give exactly the exported schema of its version and keep the rows. */
 class VoipMessagesMigrationTest {
 
     private val schemas = "eventlog/schemas/org.evensteven.phone.eventlog.messages.VoipMessagesDatabase"
@@ -47,23 +47,29 @@ class VoipMessagesMigrationTest {
         rows("SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name")
 
     @Test
-    fun versionOneBecomesVersionTwoAndKeepsTheTexts() {
-        create(1).use { old ->
-            create(2).use { fresh ->
+    fun versionOneBecomesVersionTwoAndKeepsTheTexts() =
+        migrates(1, "'m1','t1','a1','100','Peer','body','OUTGOING','SENT','SIP_MESSAGE',5,1,''",
+            VoipMessagesDatabase.ADD_SEND_ATTEMPT_SQL, "send_attempt_started", "0")
+
+    @Test
+    fun versionTwoBecomesVersionThreeAndKeepsTheTexts() =
+        migrates(2, "'m1','t1','a1','100','Peer','body','OUTGOING','SENT','SIP_MESSAGE',5,1,'',1",
+            VoipMessagesDatabase.ADD_COPY_ID_SQL, "copy_id", null)
+
+    private fun migrates(from: Int, row: String, step: String, newColumn: String, newValue: String?) {
+        create(from).use { old ->
+            create(from + 1).use { fresh ->
                 old.createStatement().use {
-                    it.execute(
-                        "INSERT INTO voip_messages VALUES " +
-                            "('m1','t1','a1','100','Peer','body','OUTGOING','SENT','SIP_MESSAGE',5,1,'')",
-                    )
+                    it.execute("INSERT INTO voip_messages VALUES ($row)")
                     it.execute("INSERT INTO merged_conv_seq (source, source_id) VALUES ('sip', 't1')")
                 }
                 val before = old.rows("SELECT * FROM voip_messages").single()
 
-                old.createStatement().use { it.execute(VoipMessagesDatabase.ADD_SEND_ATTEMPT_SQL) }
+                old.createStatement().use { it.execute(step) }
 
-                assertEquals(before + "0", old.rows("SELECT * FROM voip_messages").single())
+                assertEquals(before + newValue, old.rows("SELECT * FROM voip_messages").single())
                 assertEquals(1, old.rows("SELECT * FROM merged_conv_seq").size)
-                assertTrue(fresh.columns("voip_messages").any { it[0] == "send_attempt_started" })
+                assertTrue(fresh.columns("voip_messages").any { it[0] == newColumn })
                 for (table in listOf("voip_messages", "merged_conv_seq")) {
                     assertEquals(fresh.columns(table), old.columns(table))
                 }

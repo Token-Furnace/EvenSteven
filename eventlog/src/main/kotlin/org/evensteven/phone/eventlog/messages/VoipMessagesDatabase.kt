@@ -35,7 +35,7 @@ import java.io.File
  */
 @Database(
     entities = [VoipMessageRow::class, ConversationSeqRow::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class VoipMessagesDatabase : RoomDatabase() {
@@ -54,6 +54,13 @@ abstract class VoipMessagesDatabase : RoomDatabase() {
         /** Version 1 was only in test builds, but on phones whose old plaintext store is already gone. */
         private val ADD_SEND_ATTEMPT = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(ADD_SEND_ATTEMPT_SQL)
+        }
+
+        /** Version 2 to 3. Public only for the migration test in :app. */
+        const val ADD_COPY_ID_SQL = "ALTER TABLE voip_messages ADD COLUMN copy_id TEXT"
+
+        private val ADD_COPY_ID = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(ADD_COPY_ID_SQL)
         }
 
         @Volatile
@@ -84,7 +91,7 @@ abstract class VoipMessagesDatabase : RoomDatabase() {
                 VoipMessagesDatabase::class.java,
                 file.absolutePath,
             )
-                .addMigrations(ADD_SEND_ATTEMPT)
+                .addMigrations(ADD_SEND_ATTEMPT, ADD_COPY_ID)
                 .openHelperFactory(SupportOpenHelperFactory(passphrase))
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 // The VoipMessageStore facade is synchronous by contract (the

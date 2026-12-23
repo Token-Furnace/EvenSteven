@@ -1,6 +1,5 @@
 package org.evensteven.phone.messaging
 
-import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
 import org.junit.After
@@ -18,7 +17,7 @@ import org.junit.Test
  * Following the repo pattern (CallLogOrdering609Test,
  * CarrierOrderingSqlMirror609Test): the LIVE SQL is read from
  * `VoipMessageDao`'s source and executed against a JDBC sqlite mirror of the
- * committed Room schema (`eventlog/schemas/...VoipMessagesDatabase/2.json`).
+ * committed Room schema (`eventlog/schemas/...VoipMessagesDatabase/3.json`).
  * A changed ORDER BY, LIMIT placement, MAX(rowid) or predicate in the DAO is
  * what runs here - no stale copy.
  *
@@ -34,10 +33,7 @@ import org.junit.Test
  */
 class VoipMessageDaoSqlMirrorTest {
 
-    private val daoSource: String = listOf(
-        File("../eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"),
-        File("eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"),
-    ).first { it.exists() }.readText()
+    private val daoSource = VoipMessageDaoSql.source
 
     private var connection: Connection? = null
 
@@ -46,7 +42,7 @@ class VoipMessageDaoSqlMirrorTest {
         Class.forName("org.sqlite.JDBC")
         connection = DriverManager.getConnection("jdbc:sqlite::memory:")
         connection!!.createStatement().use { st ->
-            // Mirror of eventlog/schemas/org.evensteven.phone.eventlog.messages.VoipMessagesDatabase/2.json
+            // Mirror of eventlog/schemas/org.evensteven.phone.eventlog.messages.VoipMessagesDatabase/3.json
             st.execute(
                 """
                 CREATE TABLE voip_messages (
@@ -62,7 +58,8 @@ class VoipMessageDaoSqlMirrorTest {
                     timestamp_ms INTEGER NOT NULL,
                     is_read INTEGER NOT NULL,
                     error_detail TEXT NOT NULL,
-                    send_attempt_started INTEGER NOT NULL DEFAULT 0
+                    send_attempt_started INTEGER NOT NULL DEFAULT 0,
+                    copy_id TEXT
                 )
                 """.trimIndent()
             )
@@ -87,46 +84,9 @@ class VoipMessageDaoSqlMirrorTest {
 
     private fun conn(): Connection = connection!!
 
-    /** The live SQL of one DAO method, read from the @Query annotation source. */
-    private fun sqlOf(funName: String): String {
-        val funIdx = daoSource.indexOf("fun $funName(")
-        assertTrue("DAO method $funName missing", funIdx >= 0)
-        val start = daoSource.lastIndexOf("@Query(", funIdx)
-        assertTrue("@Query for $funName missing", start >= 0)
-        var i = start + "@Query(".length
-        var depth = 1
-        val out = StringBuilder()
-        while (i < daoSource.length && depth > 0) {
-            when {
-                daoSource.startsWith("\"\"\"", i) -> {
-                    val end = daoSource.indexOf("\"\"\"", i + 3)
-                    out.append(daoSource.substring(i + 3, end))
-                    i = end + 3
-                }
-                daoSource[i] == '"' -> {
-                    var j = i + 1
-                    while (j < daoSource.length && daoSource[j] != '"') {
-                        if (daoSource[j] == '\\') j++ // our queries carry no escapes, but stay honest
-                        out.append(daoSource[j])
-                        j++
-                    }
-                    i = j + 1
-                }
-                daoSource[i] == '(' -> { depth++; i++ }
-                daoSource[i] == ')' -> { depth--; i++ }
-                else -> i++
-            }
-        }
-        val sql = out.toString().trim()
-        assertTrue("$funName SQL must not be empty", sql.isNotEmpty())
-        return sql
-    }
+    private fun sqlOf(funName: String) = VoipMessageDaoSql.of(funName)
 
-    /** Binds the named Room parameters for the mirror (strings quoted, numbers raw). */
-    private fun bind(sql: String, params: Map<String, String>): String =
-        Regex(":([A-Za-z_]+)").replace(sql) { m ->
-            params[m.groupValues[1]] ?: error("no mirror binding for ${m.value}")
-        }
+    private fun bind(sql: String, params: Map<String, String>) = VoipMessageDaoSql.bind(sql, params)
 
     private fun execute(sql: String): List<List<Any?>> =
         conn().createStatement().use { st ->
@@ -152,7 +112,7 @@ class VoipMessageDaoSqlMirrorTest {
         conn().createStatement().use { st ->
             st.execute(
                 "INSERT INTO voip_messages VALUES ('$id','$thread','$account','100@pbx.example'," +
-                    "'Peer','$body','INCOMING','$status','$transport',$timestampMs,$isRead,'',0)"
+                    "'Peer','$body','INCOMING','$status','$transport',$timestampMs,$isRead,'',0,NULL)"
             )
         }
     }

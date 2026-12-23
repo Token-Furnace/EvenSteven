@@ -316,6 +316,8 @@
     <string name="msgserver_confirm">¿Recibir las imágenes y los textos largos de %1$s a través de %2$s?</string>
     <string name="msgserver_bad">Esto no es un código de vinculación</string>
     <string name="msgserver_failed">No se pudo vincular. Muestra un código nuevo e inténtalo otra vez.</string>
+    <string name="mailbox_no_number">Aquí aún no pueden llegar textos: introduce arriba el número de teléfono de 10 dígitos (DID) de esta línea.</string>
+    <string name="mailbox_other_number">Llegaron textos para otro número y no se mostraron. Comprueba arriba el número de teléfono de 10 dígitos (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -582,6 +584,8 @@
     <string name="messages_mms_group_reply_sender_only">Mensaje de grupo, pero no se conoce tu propio número. La respuesta llega solo al remitente.</string>
     <string name="messages_mms_picture_unavailable">Imagen no disponible</string>
     <string name="messages_mms_picture_message">Mensaje con imagen</string>
+    <string name="messages_unreadable_sender">Remitente desconocido</string>
+    <string name="messages_unreadable_body">Llegó un mensaje de texto, pero no se pudo leer. Es posible que aún aparezca en el sitio web de tu proveedor.</string>
     <string name="messages_mms_picture_not_downloaded">Imagen no descargada</string>
     <string name="messages_mms_picture_description">Imagen %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Adjunto</string>

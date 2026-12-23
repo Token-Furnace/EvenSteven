@@ -76,4 +76,15 @@ data class VoipMessageRow(
     /** 1 while a provider send that cannot be repeated safely has begun and has no outcome (SendAttemptLog). */
     @ColumnInfo(name = "send_attempt_started", defaultValue = "0")
     val sendAttemptStarted: Int = 0,
-)
+
+    /**
+     * Pairs the two copies of a short text (`SmsCopies`): null = nothing known, [COPY_EXPECTED] = a
+     * mailbox text whose SIP copy may still come, else the id of the second copy, which has no row.
+     */
+    @ColumnInfo(name = "copy_id")
+    val copyId: String? = null,
+) {
+    companion object {
+        const val COPY_EXPECTED = ""
+    }
+}

@@ -16,6 +16,7 @@ import org.evensteven.phone.eventlog.messages.ConversationSeqRow
 import org.evensteven.phone.eventlog.messages.LegacyMessagesImport
 import org.evensteven.phone.eventlog.messages.ThreadAddressRow
 import org.evensteven.phone.eventlog.messages.VoipMessageDao
+import org.evensteven.phone.eventlog.messages.VoipMessageRow
 import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
 import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
@@ -29,6 +30,7 @@ import org.evensteven.phone.model.VoipMessageTransport
 import java.io.File
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -139,6 +141,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val background by lazy { Executors.newSingleThreadExecutor() }
     private val sipSpool = SipTextSpool(File(appContext.noBackupFilesDir, "sip_spool"))
     private val queued = AtomicInteger()
+
+    /** Held texts, by row id, that look like a second copy: announced only if they turn out to be new. */
+    private val unannounced = ConcurrentHashMap<String, (VoipMessage, SipTextKept) -> Unit>()
 
     /** Opens when the first copy of the old texts has ended, whether it worked or not. */
     private val firstImport = CountDownLatch(1)
@@ -447,6 +452,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             database = null
             dao = null
             pendingStatusUpdates.clear()
+            unannounced.clear()
             unsavedTexts.clear()
             unsavedStatuses.clear()
         }
@@ -478,6 +484,58 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             refreshConversations()
         }
         return msg
+    }
+
+    /**
+     * "Is it the second copy" and the insert are one step: SIP and mailbox run on different threads.
+     * Held SIP texts are stored first, so that [block] finds them. Not on the main thread.
+     */
+    fun <T> oneCopyAtATime(block: () -> T): T = statusLock.withLock {
+        storeTextsFromMemory()
+        storeHeldSipTexts()
+        block()
+    }
+
+    /**
+     * See [SmsCopies]; call inside [oneCopyAtATime] together with the insert. False while the store is
+     * closed. With [record] false it only asks, and then needs no lock.
+     */
+    fun isSecondCopy(
+        accountId: String,
+        way: SmsCopies.Way,
+        id: String,
+        peer: String,
+        text: String,
+        timeMs: Long,
+        record: Boolean = true,
+    ): Boolean {
+        val rows = CopyRows(dao ?: return false)
+        return SmsCopies(rows).isSecondCopy(accountId, way, id, peer, text, timeMs, record)
+    }
+
+    /**
+     * This mailbox text is a short one: its SIP copy may still come. The text is stored already, so a
+     * failure here must not stop its notification; then the SIP copy is shown too.
+     */
+    fun expectSipCopy(messageId: String) {
+        statusLock.withLock { logFailedWrite { writableDao("copy_id")?.setCopyId(messageId, VoipMessageRow.COPY_EXPECTED) } }
+    }
+
+    /** True when this message is stored, also when only its other copy is. */
+    fun isStored(accountId: String, messageId: String): Boolean =
+        getMessage(messageId) != null || dao?.pairedWith(accountId, messageId) != null
+
+    private class CopyRows(private val dao: VoipMessageDao) : SmsCopies.Rows {
+        override fun unpaired(accountId: String, way: SmsCopies.Way, fromMs: Long, toMs: Long) = when (way) {
+            SmsCopies.Way.SIP -> dao.unpairedSip(accountId, fromMs, toMs)
+            SmsCopies.Way.MAILBOX -> dao.unpairedMailbox(accountId, fromMs, toMs)
+        }.asReversed().map(::copyRow)
+
+        override fun pairedWith(accountId: String, copyId: String) = dao.pairedWith(accountId, copyId)?.let(::copyRow)
+
+        override fun pair(rowId: String, copyId: String) = dao.setCopyId(rowId, copyId)
+
+        private fun copyRow(row: VoipMessageRow) = SmsCopies.Row(row.id, row.remoteAddress, row.body, row.timestampMs)
     }
 
     override fun recordOutgoing(
@@ -515,6 +573,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * Before this returns, the text is in the database or in [SipTextSpool] on the disk:
      * the main thread does not wait for a busy store, it holds the text on the disk and
      * stores it after what runs now. A full disk or a closed store holds it too.
+     * A text that the line's mailbox already brought ([SmsCopies]) is neither stored nor announced.
      */
     fun receiveSipText(text: IncomingSipText, announce: (VoipMessage, SipTextKept) -> Unit) {
         val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
@@ -528,12 +587,26 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) } == null
             }.getOrDefault(false)
             if (known) return
+            val remote = NanpNumber.sameContact(text.remoteAddress, remoteAddresses(text.accountId))
+            val maybeCopy = runCatching { isSecondSipCopy(text, rowId, record = false) }.getOrDefault(false)
+            // Set first: another thread may store the text as soon as it is on the disk.
+            if (maybeCopy) unannounced[rowId] = announce
             val held = sipSpool.put(rowId, text)
+            if (maybeCopy && held) {
+                withoutFreezing {
+                    statusLock.withLock {
+                        storeHeldSipTexts()
+                        // Still undecided, the store does not work: one notice too many is better than none.
+                        unannounced.remove(rowId)?.invoke(sipMessage(text, rowId, remote), SipTextKept.HELD)
+                    }
+                }
+                return
+            }
+            unannounced.remove(rowId)
             // Queued first: what [announce] queues (read, when the thread is open) comes after it.
             withoutFreezing {
                 statusLock.withLock { if (held) storeHeldSipTexts() else keepSipTextLocked(text) }
             }
-            val remote = NanpNumber.sameContact(text.remoteAddress, remoteAddresses(text.accountId))
             announce(sipMessage(text, rowId, remote), if (held) SipTextKept.HELD else SipTextKept.MEMORY_ONLY)
             return
         }
@@ -544,6 +617,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
         result?.let { announce(it.first, it.second) }
     }
+
+    private fun isSecondSipCopy(text: IncomingSipText, rowId: String, record: Boolean) =
+        isSecondCopy(text.accountId, SmsCopies.Way.SIP, rowId, text.remoteAddress, text.body, text.receivedAtMs, record)
 
     private fun sipMessage(text: IncomingSipText, rowId: String, remoteAddress: String) = VoipMessageFactory.incoming(
         accountId = text.accountId,
@@ -559,7 +635,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     /**
      * Stores [text], or keeps it on the disk or at last in memory. Null for a repeat of a
-     * text that is already stored. The caller holds [statusLock].
+     * text that is already stored, by SIP or from the mailbox. The caller holds [statusLock].
      */
     private fun keepSipTextLocked(text: IncomingSipText): Pair<VoipMessage, SipTextKept>? {
         val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
@@ -567,7 +643,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         var remote = text.remoteAddress
         // A store that cannot be read must not stop the text from being kept.
         logFailedWrite {
-            repeat = SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) } == null
+            repeat = SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) } == null ||
+                isSecondSipCopy(text, rowId, record = true)
             remote = NanpNumber.sameContact(remote, remoteAddresses(text.accountId))
         }
         if (repeat) {
@@ -591,7 +668,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         if (dao == null) return
         for (text in sipSpool.all()) {
             val result = keepSipTextLocked(text)
-            if (result != null && result.second != SipTextKept.STORED) break
+            val announce = unannounced.remove(SipMessageIntake.rowId(text.accountId, text.messageId))
+            if (result == null) continue
+            announce?.invoke(result.first, result.second)
+            if (result.second != SipTextKept.STORED) break
         }
     }
 
@@ -673,18 +753,26 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** Not on the main thread. */
     internal fun writeUnsaved() = statusLock.withLock {
         unsavedRetryPlanned = false
-        for (msg in unsavedTexts.values.toList()) {
-            // It may have come again and be stored, and even read, by now.
-            val known = runCatching { getMessage(msg.id) != null }.getOrDefault(false)
-            if (!known && !storeNow(msg)) break
-            unsavedTexts.remove(msg.id)
-        }
+        storeTextsFromMemory()
         for ((rowId, outcome) in unsavedStatuses.toMap()) {
             if (dao == null || !logFailedWrite { applyStatus(rowId, outcome.first, outcome.second) }) break
             unsavedStatuses.remove(rowId)
         }
         storeHeldSipTexts()
         if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty() || !sipSpool.isEmpty) planUnsavedRetry()
+    }
+
+    /** The caller holds [statusLock]. */
+    private fun storeTextsFromMemory() {
+        for (msg in unsavedTexts.values.toList()) {
+            // It may have come again, or from the mailbox, and be stored, and even read, by now.
+            val known = runCatching {
+                getMessage(msg.id) != null ||
+                    isSecondCopy(msg.accountId, SmsCopies.Way.SIP, msg.id, msg.remoteAddress, msg.body, msg.timestampMs)
+            }.getOrDefault(false)
+            if (!known && !storeNow(msg)) break
+            unsavedTexts.remove(msg.id)
+        }
     }
 
     override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) =
@@ -849,12 +937,29 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun remoteAddresses(accountId: String): List<String> =
         _conversations.value.filter { it.accountId == accountId }.map { it.remoteAddress }
 
-    /** How far this line has read its provider's message service ("" = never). */
-    fun providerCursor(accountId: String): String = providerPrefs.getString("cursor:$accountId", "").orEmpty()
+    /** How far this line has read its provider's message service ("" = never), per [ProviderMessagePort.cursorScope]. */
+    fun providerCursor(accountId: String, scope: String): String =
+        providerPrefs.getString(cursorKey(accountId, scope), "").orEmpty()
 
-    fun saveProviderCursor(accountId: String, cursor: String) {
-        providerPrefs.edit().putString("cursor:$accountId", cursor).apply()
+    fun saveProviderCursor(accountId: String, scope: String, cursor: String) {
+        providerPrefs.edit().putString(cursorKey(accountId, scope), cursor).apply()
     }
+
+    /** Where this line is in its mailbox; the cursor is the one of [NtfyMailboxPort.CURSOR_SCOPE]. */
+    fun mailboxPlace(accountId: String) = MailboxPlace(
+        key = providerPrefs.getString("mailbox-key:$accountId", "").orEmpty(),
+        cursor = providerCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE),
+        passedOverFor = providerPrefs.getString("mailbox-passed-over:$accountId", null),
+        resumeAt = providerPrefs.getString("mailbox-resume:$accountId", "").orEmpty(),
+    )
+
+    /** One edit: a new key with an old cursor would skip texts. */
+    fun saveMailboxPlace(accountId: String, place: MailboxPlace) = providerPrefs.edit()
+        .putString("mailbox-key:$accountId", place.key)
+        .putString(cursorKey(accountId, NtfyMailboxPort.CURSOR_SCOPE), place.cursor)
+        .putString("mailbox-passed-over:$accountId", place.passedOverFor)
+        .putString("mailbox-resume:$accountId", place.resumeAt)
+        .apply()
 
     fun providerHistoryDone(accountId: String): Boolean = providerPrefs.getBoolean("history:$accountId", false)
 
@@ -983,7 +1088,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // redelivery must keep the row's original rowid. Room @Upsert
             // updates the existing row in place (ON CONFLICT DO UPDATE) and
             // only inserts when the id is absent.
-            writableDao("insert")?.upsert(row)
+            // The marks that are not part of a message stay too.
+            writableDao("insert")?.let { dao ->
+                val old = dao.byId(row.id)
+                dao.upsert(if (old == null) row else row.copy(sendAttemptStarted = old.sendAttemptStarted, copyId = old.copyId))
+            }
             pendingStatusUpdates.remove(msg.id)
         }
         if (held != null) updateStatus(msg.id, held.first, held.second)
@@ -991,6 +1100,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     companion object {
         private const val TAG = "EvenStevenMessages"
+
+        internal fun cursorKey(accountId: String, scope: String): String =
+            if (scope.isEmpty()) "cursor:$accountId" else "cursor:$scope:$accountId"
 
         /** Early engine callbacks held for a row insert; bounded on purpose. */
         private const val MAX_PENDING_STATUS_UPDATES = 64

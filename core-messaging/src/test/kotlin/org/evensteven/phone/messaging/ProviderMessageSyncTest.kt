@@ -37,6 +37,7 @@ class ProviderMessageSyncTest {
         private var history = saved.isNotEmpty()
         override fun historyDone() = history
         override fun markHistoryDone() { history = true }
+        override fun hasIncoming(providerId: String) = providerId in messages
         override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean {
             if (message.providerId in messages) return false
             messages[message.providerId] = message
@@ -48,6 +49,10 @@ class ProviderMessageSyncTest {
             statuses[clientRef] = status
             errors[clientRef] = errorDetail
         }
+        val announced = mutableListOf<String>()
+        override fun announce(message: ProviderIncoming) { announced += message.providerId }
+        var otherNumbers = 0
+        override fun otherNumberSeen() { otherNumbers++ }
         override fun unanswered() = outbox.values.filter { statuses[it.clientRef] == VoipMessageStatus.SENDING }
         override fun missingMedia() = media.filterValues { it == null }.keys.map { ProviderMediaRef(it, "image/jpeg") }
         override fun saveMedia(ref: String, bytes: ByteArray) { media[ref] = bytes }
@@ -72,11 +77,53 @@ class ProviderMessageSyncTest {
         assertEquals("c0", kept.cursor())
     }
 
+    @Test
+    fun `a stored text is announced even when the pass breaks off after it`() {
+        val broken = object : FakePort() {
+            override fun fetch(cursor: String): ProviderFetch = if (cursor == "c1") error("gone") else super.fetch(cursor)
+        }
+        broken.pages += page("c1", incoming("m1"), more = true)
+        runCatching { ProviderMessageSync(broken, store).run() }
+        assertEquals(listOf("m1"), store.announced)
+    }
+
+    @Test
+    fun `a text is announced before its pictures are fetched, and only once`() {
+        val slow = object : FakePort() {
+            override fun media(ref: String): ByteArray? = error("no picture before the notice: ${store.announced}")
+        }
+        slow.pages += page("c1", incoming("m1", "p1"))
+        slow.pages += page("c1", incoming("m1", "p1"))
+        val failure = runCatching { ProviderMessageSync(slow, store).run() }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().endsWith("[m1]"))
+        runCatching { ProviderMessageSync(slow, store).run() }
+        assertEquals(listOf("m1"), store.announced)
+    }
+
+    @Test
+    fun `history from before the line was connected is not announced`() {
+        val fresh = FakeStore(saved = "")
+        port.pages += page("c1", incoming("old"))
+        ProviderMessageSync(port, fresh).run()
+        assertEquals(emptyList<String>(), fresh.announced)
+    }
+
     private fun incoming(id: String, vararg media: String) =
         ProviderIncoming(id, "2265550100", 1L, "text $id", media.map { ProviderMediaRef(it, "image/png") })
 
     private fun page(cursor: String, vararg messages: ProviderIncoming, more: Boolean = false) =
         ProviderFetch.Page(messages.toList(), emptyList(), cursor, more)
+
+    @Test
+    fun `a line that changes between mailbox and relay shows no text twice`() {
+        port.pages += page("n1", incoming("mailbox:7"), incoming("mailbox-unreadable:n1"))
+        port.pages += page("ab12-9", incoming("7"), incoming("8"))
+        port.pages += page("n2", incoming("mailbox:8"), incoming("mailbox:9"))
+        assertEquals(listOf("mailbox:7", "mailbox-unreadable:n1"), sync.run().added.map { it.providerId })
+        assertEquals("now the relay", listOf("8"), sync.run().added.map { it.providerId })
+        assertEquals("the mailbox again", listOf("mailbox:9"), sync.run().added.map { it.providerId })
+        assertEquals(4, store.messages.size)
+    }
 
     @Test
     fun `a message delivered twice is stored and announced once`() {
@@ -362,5 +409,43 @@ class ProviderMessageSyncTest {
         val line = LineMessaging(token = true, relay = false)
         val text = "a".repeat(2049)
         assertEquals(ProviderSendPolicy.Way.SIP, ProviderSendPolicy.chooseFor(phone, text, emptyList(), line, ProviderSendPolicy.LongTextRoute.SIP_SPLIT))
+    }
+
+    @Test
+    fun `a source that only receives leaves the open sends of the line alone`() {
+        val mailbox = object : FakePort() { override val canSend get() = false }
+        mailbox.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+        store.queue("r1")
+        ProviderMessageSync(mailbox, store).run()
+        assertEquals(VoipMessageStatus.SENDING, store.statuses["r1"])
+        assertTrue(mailbox.sent.isEmpty())
+        sync.run()
+        assertEquals(VoipMessageStatus.SENT, store.statuses["r1"])
+    }
+
+    @Test
+    fun `a relay and a mailbox read one after the other store each text once`() {
+        val mailbox = FakePort()
+        val mailboxStore = object : ProviderMessageStore by store {
+            private var own = ""
+            override fun cursor() = own
+            override fun saveCursor(cursor: String) { own = cursor }
+        }
+        port.pages += page("r1", incoming("7"))
+        mailbox.pages += page("n1", incoming("mailbox:7"), incoming("mailbox:8"))
+        assertEquals(listOf("7"), sync.run().added.map { it.providerId })
+        assertEquals(listOf("mailbox:8"), ProviderMessageSync(mailbox, mailboxStore).run().added.map { it.providerId })
+        assertEquals("r1", store.cursor())
+        assertEquals("n1", mailboxStore.cursor())
+    }
+
+    @Test
+    fun `a passed over text for another number reaches the store`() {
+        port.pages += page("c1")
+        sync.run()
+        assertEquals(0, store.otherNumbers)
+        port.pages += ProviderFetch.Page(emptyList(), emptyList(), "c2", otherNumber = true)
+        sync.run()
+        assertEquals(1, store.otherNumbers)
     }
 }

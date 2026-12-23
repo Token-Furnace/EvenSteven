@@ -319,7 +319,7 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     fun aLostKeyStartsFreshOnceAndTheOldStoreCanStillBeOpened() {
         repository().run {
             storeRow(this, "old text")
-            saveProviderCursor("synthetic", "17")
+            saveProviderCursor("synthetic", NtfyMailboxPort.CURSOR_SCOPE, "17")
             markProviderHistoryDone("synthetic")
             close()
         }
@@ -335,7 +335,7 @@ class VoipMessageEncryptedStoreInstrumentedTest {
 
         assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
         assertTrue(repo.conversations.value.isEmpty())
-        assertEquals("the relay must not send the old texts again", "17", repo.providerCursor("synthetic"))
+        assertEquals("the relay must not send the old texts again", "17", repo.providerCursor("synthetic", NtfyMailboxPort.CURSOR_SCOPE))
         assertTrue(repo.providerHistoryDone("synthetic"))
         storeRow(repo, "new text")
         repo.close()
@@ -384,13 +384,13 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertEquals("the key works, so nothing was given up", "kept text", repo.conversations.value.single().lastMessagePreview)
     }
 
-    /** Room compares the migrated file with version 2 while opening and throws on any difference. */
+    /** Room compares the migrated file with the current version while opening and throws on any difference. */
     @Test
     fun anEncryptedVersionOneFileIsMigratedWithItsTexts() {
         val passphrase = ByteArray(32) { (it + 1).toByte() }
         VoipMessagesDatabase.open(context, passphrase.copyOf()).close()
         val file = databaseFile()
-        // Take the file back to version 1: the same tables without the new column.
+        // Take the file back to version 1: the same tables without the new columns.
         net.zetetic.database.sqlcipher.SQLiteDatabase
             .openDatabase(file.path, passphrase.copyOf(), null, SQLiteDatabase.OPEN_READWRITE, null).use { db ->
                 db.execSQL("DROP TABLE voip_messages")
@@ -411,13 +411,14 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         val migrated = VoipMessagesDatabase.open(context, passphrase.copyOf())
         try {
             migrated.openHelper.readableDatabase
-                .query("SELECT body, send_attempt_started FROM voip_messages").use { cursor ->
+                .query("SELECT body, send_attempt_started, copy_id FROM voip_messages").use { cursor ->
                     assertEquals(1, cursor.count)
                     assertTrue(cursor.moveToFirst())
                     assertEquals("kept body", cursor.getString(0))
                     assertEquals(0, cursor.getInt(1))
+                    assertTrue(cursor.isNull(2))
                 }
-            assertEquals(2, migrated.openHelper.readableDatabase.version)
+            assertEquals(3, migrated.openHelper.readableDatabase.version)
         } finally {
             migrated.close()
         }
@@ -436,6 +437,33 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertFalse(repo.isSendAttemptStarted("plain"))
         repo.clearSendAttemptStarted("marked")
         assertFalse(repo.isSendAttemptStarted("marked"))
+    }
+
+    @Test
+    fun anOldPairOfCopiesIsCarriedOver() {
+        writeOldStore("waiting", "paired", "plain")
+        SQLiteDatabase.openDatabase(oldFile.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("ALTER TABLE voip_messages ADD COLUMN copy_id TEXT")
+            it.execSQL("UPDATE voip_messages SET copy_id = '', transport = 'VOIP_SMS_GATEWAY' WHERE id = 'waiting'")
+            it.execSQL("UPDATE voip_messages SET copy_id = 'mailbox-1' WHERE id = 'paired'")
+        }
+        val repo = repository()
+        assertFalse(oldFile.exists())
+        assertTrue(repo.isStored("acc", "mailbox-1"))
+        val sip = IncomingSipText("acc", "1", "100@pbx.example", "Peer", "body waiting", 1_700_000_001_000)
+        assertEquals("the mailbox brought it before the update", null, receive(repo, sip))
+        assertEquals("one without its copy", true, isMailboxCopy(repo, "mailbox-2", "body plain", 1_700_000_000_000))
+        assertEquals(3, idsIn(repo).size)
+    }
+
+    @Test
+    fun anOlderStoreWithoutCopyIdsIsCarriedOver() {
+        writeOldStore("plain")
+        val repo = repository()
+        assertFalse(oldFile.exists())
+        assertFalse(repo.isStored("acc", "mailbox-1"))
+        assertTrue(isMailboxCopy(repo, "mailbox-1", "body plain", 1_700_000_000_000))
+        assertTrue(repo.isStored("acc", "mailbox-1"))
     }
 
     @Test
@@ -683,6 +711,108 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertTrue(heldFiles().isEmpty())
         assertEquals("during the copy", repo.getMessage("sip-in:acc:1")!!.body)
         assertEquals("body m0", repo.getMessage("m0")?.body)
+    }
+
+    private fun isMailboxCopy(repo: VoipMessageRepository, id: String, body: String, timeMs: Long = sip("", "").receivedAtMs) =
+        repo.oneCopyAtATime { repo.isSecondCopy("acc", SmsCopies.Way.MAILBOX, id, "100@pbx.example", body, timeMs) }
+
+    /** A short text as the provider sync stores it. */
+    private fun storeFromMailbox(repo: VoipMessageRepository, id: String, text: IncomingSipText) = repo.oneCopyAtATime {
+        repo.recordIncoming(
+            text.accountId, text.remoteAddress, "", text.body, VoipMessageTransport.VOIP_SMS_GATEWAY, id, text.receivedAtMs, false,
+        )
+        repo.expectSipCopy(id)
+    }
+
+    private fun sameAgain(id: String, text: IncomingSipText) = text.copy(messageId = id)
+
+    private fun mailboxCopyOf(repo: VoipMessageRepository, id: String, text: IncomingSipText) = repo.oneCopyAtATime {
+        repo.isSecondCopy(text.accountId, SmsCopies.Way.MAILBOX, id, text.remoteAddress, text.body, text.receivedAtMs)
+    }
+
+    @Test
+    fun aTextFromTheMailboxAndBySipIsStoredOnceAlsoAfterReopen() {
+        val text = sip("1", "Hello")
+        val first = repository()
+        storeFromMailbox(first, "mailbox-1", text)
+        first.close()
+
+        val second = repository()
+        assertEquals("not announced again", null, receive(second, text))
+        assertEquals("a repeat of it neither", null, receive(second, text))
+        // An equal text sent again has its own SIP copy and is shown.
+        val again = sameAgain("2", text)
+        assertEquals(SipTextKept.STORED, receive(second, again))
+        // Its mailbox copy is recognised, also when the mailbox is read once more.
+        assertFalse(second.isStored("acc", "mailbox-2"))
+        assertTrue(mailboxCopyOf(second, "mailbox-2", again))
+        assertTrue(second.isStored("acc", "mailbox-2"))
+        val thread = second.getMessage("mailbox-1")!!.threadKey
+        assertEquals(listOf("mailbox-1", "sip-in:acc:2"), second.getMessagesForThread(thread).map { it.id })
+    }
+
+    @Test
+    fun storingAMessageAgainKeepsItsPair() {
+        val repo = repository()
+        val text = sip("1", "Hello")
+        receive(repo, text)
+        assertTrue(mailboxCopyOf(repo, "mailbox-1", text))
+        repo.recordIncoming("acc", text.remoteAddress, "Peer", "Hello", externalId = "sip-in:acc:1", timestampMs = text.receivedAtMs)
+        assertTrue(repo.isStored("acc", "mailbox-1"))
+    }
+
+    @Test
+    fun aHeldTextIsStoredBeforeItsMailboxCopyIsLookedFor() {
+        val repo = repository()
+        storeRow(repo, "before")
+        fillDisk(repo)
+        val onDisk = sip("1", longText)
+        assertEquals(SipTextKept.HELD, receive(repo, onDisk))
+        freeDisk(repo)
+        assertTrue(mailboxCopyOf(repo, "mailbox-1", onDisk))
+        assertEquals(longText, repo.getMessage("sip-in:acc:1")!!.body)
+        assertTrue(heldFiles().isEmpty())
+    }
+
+    @Test
+    fun aTextInMemoryIsStoredBeforeItsMailboxCopyIsLookedFor() {
+        val repo = repository()
+        storeRow(repo, "before")
+        spool.writeText("not a folder")
+        fillDisk(repo)
+        val inMemory = sip("1", longText)
+        assertEquals(SipTextKept.MEMORY_ONLY, receive(repo, inMemory))
+        freeDisk(repo)
+        assertTrue(mailboxCopyOf(repo, "mailbox-1", inMemory))
+        assertEquals(longText, repo.getMessage("sip-in:acc:1")!!.body)
+    }
+
+    /** The main thread may not wait, so it cannot tell which of two equal texts is the copy. */
+    @Test
+    fun ofTwoEqualTextsHeldByABusyStoreOnlyTheNewOneIsStoredAndAnnounced() {
+        val repo = repository()
+        val text = sip("1", "Hello")
+        storeFromMailbox(repo, "mailbox-1", text)
+        val announced = java.util.Collections.synchronizedList(mutableListOf<Pair<String, SipTextKept>>())
+        val busy = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        val holder = thread { repo.oneCopyAtATime { busy.countDown(); done.await() } }
+        busy.await()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            repo.receiveSipText(text) { message, kept -> announced += message.id to kept }
+            repo.receiveSipText(sameAgain("2", text)) { message, kept -> announced += message.id to kept }
+        }
+        assertEquals("safe on the disk before the callback returned", 2, heldFiles().size)
+        assertTrue("undecided", announced.isEmpty())
+        done.countDown()
+        holder.join()
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        while (heldFiles().isNotEmpty() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(20)
+        repo.oneCopyAtATime { }
+
+        val sipRows = listOf("sip-in:acc:1", "sip-in:acc:2").filter { repo.getMessage(it) != null }
+        assertEquals(1, sipRows.size)
+        assertEquals(listOf(sipRows.single() to SipTextKept.STORED), announced.toList())
     }
 
     @Test

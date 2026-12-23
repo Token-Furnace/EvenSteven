@@ -1113,16 +1113,13 @@ class UnifiedCallCoordinator(
             appContext.getString(R.string.route_err_sip_disabled, error.accountLabel)
         is RouteError.SipAccountNotOnline -> {
             val stateLabel = appContext.getString(registrationStateLabelRes(error.state.labelKey))
-            // Issue #625: a date-shaped registration failure detail renders the
-            // localized clock-skew hint with the underlying short error instead
-            // of the bare TLS error; verification stays fully on.
-            val detailSuffix = if (error.detail.isNotBlank()) {
-                if (CertDateClockSkew.isClockSkewText(error.detail)) {
-                    " — ${appContext.getString(R.string.cert_date_wrong)} (${error.detail})"
-                } else {
-                    " — ${error.detail}"
-                }
-            } else ""
+            // #625: a date-shaped failure detail renders the localized
+            // clock-skew hint with the underlying short error instead of the
+            // bare TLS error (CertDateClockSkew KDoc carries the rationale).
+            val detailSuffix = CertDateClockSkew.clockSkewDetailSuffix(
+                error.detail,
+                appContext.getString(R.string.cert_date_wrong)
+            )
             appContext.getString(R.string.route_err_sip_offline, error.accountLabel, "$stateLabel$detailSuffix")
         }
         is RouteError.InvalidSipTarget ->
@@ -2058,9 +2055,12 @@ class UnifiedCallCoordinator(
     fun onSocksTurnRelayMediaFailed(relayKey: String, reason: String) {
         // Reason codes are fixed bridge constants (never raw error
         // text); the certificate-date codes are allowlisted so a
-        // skewed device clock is diagnosable from the SIP log (#625).
+        // skewed device clock is diagnosable from the SIP log (#625),
+        // and turn-auth-failed so credential/nonce rejections are too.
         val reasonSuffix = if (
-            reason == "tls-cert-date-expired" || reason == "tls-cert-date-not-yet-valid"
+            reason == "tls-cert-date-expired" ||
+                reason == "tls-cert-date-not-yet-valid" ||
+                reason == "turn-auth-failed"
         ) {
             " reason=$reason"
         } else {
@@ -3496,7 +3496,9 @@ class UnifiedCallCoordinator(
             )
         ) {
             onSipLog("Incoming SIP declined: busy (another call present)")
+            endedSipCallKeys.add(callKey) // A repeated callback must not log it twice.
             engine?.decline(callKey, busy = true)
+            recordBusyDeclinedCall(accountId, number, name, hasDisplayName, accountSnapshot)
             return
         }
         // #49: with an engine-pinned snapshot, identity/policy/enabled all
@@ -3590,6 +3592,52 @@ class UnifiedCallCoordinator(
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
+    }
+
+    /**
+     * #1057: a caller who was told "busy" leaves a trace: a missed call, or a
+     * blocked one if the rules would have refused it anyway.
+     *
+     * It does not wait beside the first call: a second SIP call, or one that
+     * comes while a SIM call rings or is up, is refused as busy by our own
+     * choice (SipCallGuards.isBusyForIncoming, #449).
+     */
+    private fun recordBusyDeclinedCall(
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?
+    ) {
+        val account = if (accountSnapshot == null) sipAccountRepository.getAccount(accountId) else null
+        val usable = accountSnapshot?.enabledAtPin
+            ?: SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)
+        if (!usable) return
+        val lineLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel ?: "SIP"
+        val caller = name.ifBlank { number }
+        val blockReason = runCatching { sipBlockReason(number, name) }
+            .onFailure { onSipLog("Screening failed, busy call kept as missed: ${it.javaClass.simpleName}") }
+            .getOrNull()
+        callLogRepository.addSipCallRecord(
+            remoteNumber = number,
+            remoteName = caller,
+            accountId = accountId,
+            accountLabel = lineLabel,
+            direction = if (blockReason != null) CallDirection.BLOCKED else CallDirection.MISSED,
+            timestampMs = System.currentTimeMillis(),
+            durationSec = 0L,
+            nameSource = if (hasDisplayName && name.isNotBlank()) CallerNameSource.SIP_FROM else CallerNameSource.NUMBER,
+            blockReason = blockReason,
+        )
+        if (blockReason == null) {
+            SipForegroundService.showMissedCallNotification(
+                appContext,
+                lineLabel,
+                caller,
+                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
+                duringCall = true
+            )
+        }
     }
 
     /**
