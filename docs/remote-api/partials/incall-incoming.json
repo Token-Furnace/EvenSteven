@@ -2805,7 +2805,7 @@
       "conditions": "Visible inside the consent dialog.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:517",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:516-535",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:521-527; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1387"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:521-527; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1386"
     },
     {
       "id": "incall_recording_consent_cancel",
@@ -2916,9 +2916,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt#CallIntentActivity.handleCallIntent",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:33",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:32",
       "dataSource": "Intent data (tel:/sip:/sips:), Telecom EXTRA_PHONE_ACCOUNT_HANDLE, SettingsRepository.current, refreshed SIM inventory",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:33",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:32",
       "enginePaths": {
         "baresip": "sip: and sips: target a SIP line only",
         "linphone": "sip: and sips: target a SIP line only",
@@ -2926,7 +2926,7 @@
         "parityNote": "strict fail-closed routing: never silently dials on an unintended line; emergency-forced numbers bypass the exact-SIM gate"
       },
       "conditions": "Headless activity: renders no UI, places the call or opens MainActivity with EXTRA_INITIAL_NUMBER / EXTRA_OPEN_LINE_PICKER, then finishes.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:25",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:24",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:25-129",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:33-117"
     },
@@ -3246,7 +3246,7 @@
         "parityNote": "dismiss consumes the shared notice once; no surface re-shows it"
       },
       "conditions": "Non-modal inline notice replacing the removed strict-route dialog (#750, follow-up to #532).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:634"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:626"
     },
     {
       "id": "in_call_notice_close",
@@ -3264,7 +3264,7 @@
         "tap"
       ],
       "codePath": "InCallNoticeBanner Close TextButton (onDismiss -> callCoordinator.consumeCallError())",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:661",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:653",
       "dataSource": "coordinator lastCallError",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:102",
       "enginePaths": {
@@ -3274,7 +3274,7 @@
         "parityNote": "shared dismiss semantics"
       },
       "conditions": "Always shown inside the notice banner.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:661"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:653"
     },
     {
       "id": "in_call_failure_banner",
@@ -3302,7 +3302,7 @@
         "parityNote": "dismiss consumes the shared notice once; no surface re-shows it"
       },
       "conditions": "A call is on the call screen, none is ringing, and there is room (upright, keypad closed, no other notice) (#833); if not closed here, call_failure_dialog opens on the main screen after the call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:634"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:626"
     },
     {
       "id": "in_call_failure_close",
@@ -3320,7 +3320,7 @@
         "tap"
       ],
       "codePath": "InCallNoticeBanner Close TextButton (onDismiss -> callCoordinator.consumeLastCallFailure())",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:662",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:654",
       "dataSource": "coordinator lastCallFailure",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:103",
       "enginePaths": {
@@ -3330,7 +3330,7 @@
         "parityNote": "shared dismiss semantics"
       },
       "conditions": "Always shown inside the failure banner.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:662"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:654"
     },
     {
       "id": "route_error_sip_offline",
@@ -3349,16 +3349,16 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_offline",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1173",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1172",
       "dataSource": "RouteError account label, registration state label and detail",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1165",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1164",
       "enginePaths": {
         "baresip": "No engine call; reflects registration state.",
         "linphone": "No engine call; reflects registration state.",
         "parity": "engine-neutral"
       },
       "conditions": "Calls only; texts use R.string.msg_err_account_offline and R.string.msg_account_offline.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1173"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1172"
     }
   ]
 }
