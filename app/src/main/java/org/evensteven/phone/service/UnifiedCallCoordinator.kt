@@ -315,6 +315,13 @@ class UnifiedCallCoordinator(
     }
 
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
+    /**
+     * #844: the SIP call the app put on hold for an incoming SIM call; the user
+     * did not, and may still have the phone at the ear. Until it is resumed, or
+     * the user parks it or the SIM call.
+     */
+    private var sipParkedByApp: String? = null
+
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
     // #489 T3/#624 HOLD rework: runtime master switch (pref, OFF by default) is
@@ -576,7 +583,17 @@ class UnifiedCallCoordinator(
         // (IncomingRingController.sync); these collectors only say that a leg
         // changed. The second leg can be the one the user talks on.
         incomingRing.setSource(RingTransport.SIP, ::sipRingCalls)
-        scope.launch { _sipActiveCall.collect { incomingRing.sync() } }
+        scope.launch {
+            _sipActiveCall.collect { call ->
+                // Talking again: a later hold is a new one, with its own reason.
+                if (call?.localHold == LocalHoldState.IDLE && call.callId == sipParkedByApp &&
+                    pendingHolds.pendingFor(call.callId) == null
+                ) {
+                    sipParkedByApp = null
+                }
+                incomingRing.sync()
+            }
+        }
         scope.launch { _sipSecondaryLeg.collect { incomingRing.sync() } }
         // #845/#844: while the lab WAV engine's file mode is active
         // (Core.useFiles is process-global) it is the single ring owner. The
@@ -621,6 +638,8 @@ class UnifiedCallCoordinator(
                 val cell = snap.primary
                 val previousId = lastCellularPrimaryId
                 lastCellularPrimaryId = cell?.callId
+                // #844: the user parked the SIM call too, so nobody is being listened to.
+                if (cell?.phase == CallPhase.ON_HOLD) sipParkedByApp = null
                 // #462: observed cellular ON_HOLD confirms swap continuations
                 // (resume SIP) and clears outgoing-SIP contingencies; a vanished
                 // tracked leg clears without touching SIP (kept held).
@@ -3088,16 +3107,11 @@ class UnifiedCallCoordinator(
             )
         }
 
-    /**
-     * #844: the SIP call the app put on hold for an incoming SIM call; the user
-     * did not, and may still have the phone at the ear. Until the user parks it.
-     */
-    private var sipParkedByApp: String? = null
-
     private fun pauseActiveSipCallIfAny() {
         val sip = _sipActiveCall.value ?: return
         if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sip.phase, sip.isOnHold)) {
-            val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD
+            // A second SIM call can come in before our own hold for the first is confirmed.
+            val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD && sipParkedByApp != sip.callId
             if (setSipHold(sip.callId, true) && !userIsParkingIt) sipParkedByApp = sip.callId
         }
     }
