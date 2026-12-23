@@ -6,6 +6,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.R
 import org.evensteven.phone.model.NearWriteUp
+import org.evensteven.phone.model.WriteUpFailure
+import org.evensteven.phone.model.WriteUpInfo
+import org.evensteven.phone.model.WriteUpWait
+import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -56,13 +61,23 @@ class CallTranscriptSheetTest {
     private fun gap(seq: Long, direction: CaptionDirection, tMs: Long, endMs: Long) =
         CaptionSegment(seq = seq, direction = direction, kind = CaptionKind.GAP, text = "", tMs = tMs, endMs = endMs)
 
-    private fun setSheet(transcript: ClosedTranscript?, nearWriteUp: NearWriteUp = NearWriteUp.NONE) {
+    private val cancelled = mutableListOf<String>()
+
+    private fun setSheet(
+        transcript: ClosedTranscript?,
+        writeUp: NearWriteUp = NearWriteUp.NONE,
+        side: CaptionDirection = CaptionDirection.NEAR,
+        failure: WriteUpFailure? = null,
+        wait: WriteUpWait = WriteUpWait.NONE,
+    ) {
         composeRule.setContent {
             MaterialTheme {
                 CallTranscriptSheet(
                     record = record(),
                     onDismiss = {},
-                    nearWriteUp = nearWriteUp,
+                    writeUp = WriteUpInfo(writeUp, side, failure),
+                    waitReason = { wait },
+                    onCancelWriteUp = { cancelled += "cancel" },
                     loadTranscript = { transcript },
                 )
             }
@@ -123,7 +138,7 @@ class CallTranscriptSheetTest {
     @Test
     fun nearPending_isSaidAboveTheWords_withLabelAndSpokenGap() {
         setSheet(farOnly(), NearWriteUp.PENDING)
-        composeRule.onNodeWithText(string(R.string.transcript_near_pending)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.transcript_pending_mine)).assertIsDisplayed()
         composeRule.onNodeWithText("hello").assertIsDisplayed()
         composeRule.onNodeWithTag("transcript_experimental").assertIsDisplayed()
         composeRule.onNodeWithTag("transcript_gap")
@@ -138,9 +153,24 @@ class CallTranscriptSheetTest {
     }
 
     @Test
-    fun nearFailed_isSaid() {
-        setSheet(farOnly(), NearWriteUp.FAILED)
-        composeRule.onNodeWithText(string(R.string.transcript_near_failed)).assertIsDisplayed()
+    fun failed_saysTheSideTheReasonAndThatTheRecordingIsGone() {
+        setSheet(farOnly(), NearWriteUp.FAILED, CaptionDirection.FAR, WriteUpFailure.TOO_OLD)
+        listOf(R.string.transcript_failed_theirs, R.string.write_up_failed_old, R.string.write_up_deleted)
+            .forEach { composeRule.onNodeWithText(string(it)).assertIsDisplayed() }
+    }
+
+    @Test
+    fun pending_saysWhyItWaits_andCancelNeedsAConfirmation() {
+        setSheet(farOnly(), NearWriteUp.PENDING, CaptionDirection.FAR, wait = WriteUpWait.HOT)
+        composeRule.onNodeWithText(string(R.string.transcript_pending_theirs)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.write_up_wait_hot)).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("transcript_write_up_cancel").performClick()
+        composeRule.onNodeWithTag("transcript_write_up_confirm_keep").performClick()
+        assertEquals(emptyList<String>(), cancelled)
+        composeRule.onNodeWithTag("transcript_write_up_cancel").performClick()
+        composeRule.onNodeWithTag("transcript_write_up_confirm_delete").performClick()
+        assertEquals(listOf("cancel"), cancelled)
     }
 
     @Test

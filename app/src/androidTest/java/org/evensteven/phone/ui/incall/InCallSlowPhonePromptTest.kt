@@ -2,6 +2,7 @@ package org.evensteven.phone.ui.incall
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,52 +26,91 @@ class InCallSlowPhonePromptTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @Test
-    fun card_saysItRecords_andEachButtonReportsItsChoice() {
-        val calls = mutableListOf<String>()
-        composeRule.setContent {
-            MaterialTheme {
-                SlowPhoneCaptionsCard(onChoose = { calls += it.name }, onDismiss = { calls += "dismiss" })
-            }
+    private fun card(calls: MutableList<String>) = composeRule.setContent {
+        MaterialTheme {
+            SlowPhoneCaptionsCard(onChoose = { calls += it.name }, onDismiss = { calls += "dismiss" })
         }
-        composeRule.onNodeWithText(context.getString(R.string.slow_captions_later_body), substring = true)
-            .performScrollTo().assertIsDisplayed()
-        assertEquals("nothing is chosen for the user", emptyList<String>(), calls)
-        listOf("later", "other", "off", "dismiss").forEach {
-            composeRule.onNodeWithTag("incall_slow_captions_$it").performScrollTo().performClick()
-        }
-        assertEquals(
-            listOf(
-                SlowPhoneCaptions.MY_SIDE_LATER.name,
-                SlowPhoneCaptions.OTHER_PERSON_ONLY.name,
-                SlowPhoneCaptions.OFF.name,
-                "dismiss",
-            ),
-            calls,
-        )
     }
 
-    private fun live(near: SideCaptions, state: CaptionsState = CaptionsState.LIVE) = composeRule.setContent {
+    private fun tap(vararg tags: String) = tags.forEach {
+        composeRule.onNodeWithTag("slow_walk_$it").performScrollTo().performClick()
+    }
+
+    private fun shows(id: Int) = composeRule
+        .onNodeWithText(context.getString(id), substring = true)
+        .performScrollTo().assertIsDisplayed()
+
+    @Test
+    fun recordingTheOtherPerson_isExplained_andStoredOnlyByTheLastTap() {
+        val calls = mutableListOf<String>()
+        card(calls)
+
+        shows(R.string.slow_captions_both_body)
+        tap("both")
+        shows(R.string.slow_captions_me_records)
+        shows(R.string.slow_captions_storage)
+        tap("me_live")
+        shows(R.string.slow_captions_record_law)
+        assertEquals("nothing is chosen yet", emptyList<String>(), calls)
+        tap("record_other")
+        assertEquals(listOf(SlowPhoneCaptions.THEIR_SIDE_LATER.name), calls)
+    }
+
+    @Test
+    fun back_andNotNow_storeNothing() {
+        val calls = mutableListOf<String>()
+        card(calls)
+
+        tap("both", "me_live", "back", "back", "one", "back", "dismiss")
+        assertEquals(listOf("dismiss"), calls)
+    }
+
+    @Test
+    fun oneSideOnly_recordsNothing() {
+        val calls = mutableListOf<String>()
+        card(calls)
+
+        tap("one")
+        shows(R.string.slow_captions_me_only)
+        tap("me_live")
+        assertEquals(listOf(SlowPhoneCaptions.MY_SIDE_ONLY.name), calls)
+    }
+
+    private fun live(
+        near: SideCaptions,
+        state: CaptionsState = CaptionsState.LIVE,
+        far: SideCaptions = SideCaptions.LIVE,
+    ) = composeRule.setContent {
         MaterialTheme {
             InCallCaptions(
                 captions = LiveCaptions("call", state, emptyList(), emptyMap()),
                 lockedOverride = false,
                 near = near,
+                far = far,
             )
         }
     }
 
+    private fun status(vararg ids: Int) = composeRule.onNodeWithTag("incall_captions_near_status")
+        .assertTextEquals(ids.joinToString("\n") { context.getString(it) })
+
     @Test
     fun live_onlyOtherSide_isSaid() {
         live(SideCaptions.NONE)
-        composeRule.onNodeWithText(context.getString(R.string.captions_only_other)).assertIsDisplayed()
+        status(R.string.captions_only_other)
         composeRule.onNodeWithTag("incall_captions_experimental").assertIsDisplayed()
     }
 
     @Test
     fun live_ownSideLater_isSaid() {
         live(SideCaptions.SAVE_FOR_LATER)
-        composeRule.onNodeWithText(context.getString(R.string.captions_near_later)).assertIsDisplayed()
+        status(R.string.captions_live_other, R.string.captions_recording_mine)
+    }
+
+    @Test
+    fun live_otherPersonRecorded_isSaid() {
+        live(SideCaptions.LIVE, far = SideCaptions.SAVE_FOR_LATER)
+        status(R.string.captions_live_mine, R.string.captions_recording_theirs)
     }
 
     @Test
