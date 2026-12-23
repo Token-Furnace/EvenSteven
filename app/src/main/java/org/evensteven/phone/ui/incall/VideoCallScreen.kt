@@ -6,6 +6,7 @@ import android.view.TextureView
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPicture
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.SwapCalls
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
@@ -53,6 +55,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -194,6 +197,15 @@ internal fun VideoCallOverlay(
     onVerifyEncryption: () -> Unit,
     onStats: () -> Unit,
     onHangup: () -> Unit,
+    /**
+     * Rotation offer state (the machine in VideoRotateLogic), independent of
+     * [controlsShown]: drawn while its phase is BUTTON or POPUP. Callers that
+     * do not run the offer (previews) get the default NONE state.
+     */
+    rotateOffer: RotateOfferState = RotateOfferState(shown = VideoShownOrientation.PORTRAIT),
+    onRotateButtonTap: () -> Unit = {},
+    onRotateYes: () -> Unit = {},
+    onRotateNo: () -> Unit = {},
     /** #833: height in pixels a failure banner above this screen may take; 0 for none. */
     onSpareHeight: (Int) -> Unit,
     status: @Composable () -> Unit,
@@ -276,7 +288,7 @@ internal fun VideoCallOverlay(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AnimatedVisibility(controlsShown, Modifier.weight(1f, fill = false), fadeIn(), fadeOut()) {
+                AnimatedVisibility(controlsShown, Modifier.weight(1f, fill = false), fadeIn(tween(CONTROLS_FADE_IN_MS)), fadeOut(tween(CONTROLS_FADE_OUT_MS))) {
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -332,7 +344,7 @@ internal fun VideoCallOverlay(
                 }
             }
             Column(Modifier.onSizeChanged { noticesHeight = it.height }) {
-                AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut()) { Column { securityNotice() } }
+                AnimatedVisibility(controlsShown, enter = fadeIn(tween(CONTROLS_FADE_IN_MS)), exit = fadeOut(tween(CONTROLS_FADE_OUT_MS))) { Column { securityNotice() } }
                 notices()
             }
         }
@@ -423,6 +435,9 @@ internal fun VideoCallOverlay(
                 label = stringResource(R.string.mute),
                 active = call.isMuted,
                 state = onOff(call.isMuted),
+                // Fading controls take no clicks: disabled (but still drawn)
+                // for the whole fade-out until AnimatedVisibility removes them.
+                enabled = controlsShown,
                 tag = InCallTags.MUTE,
                 width = if (sideBar) BAR_BUTTON else barButton,
                 height = if (sideBar) sideButton else BAR_BUTTON
@@ -432,6 +447,7 @@ internal fun VideoCallOverlay(
                 label = stringResource(audioRouteLabelRes(routeDisplay.primary.labelKey)),
                 active = routeDisplay.primary != AudioRoute.EARPIECE,
                 state = if (routeDisplay.pending) stringResource(R.string.audio_route_pending) else null,
+                enabled = controlsShown,
                 tag = InCallTags.AUDIO_ROUTE,
                 width = if (sideBar) BAR_BUTTON else barButton,
                 height = if (sideBar) sideButton else BAR_BUTTON
@@ -440,7 +456,8 @@ internal fun VideoCallOverlay(
                 icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
                 label = stringResource(R.string.video),
                 active = !call.localVideoEnabled,
-                enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
+                enabled = controlsShown &&
+                    (call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING),
                 state = onOff(call.localVideoEnabled),
                 tag = InCallTags.VIDEO,
                 width = if (sideBar) BAR_BUTTON else barButton,
@@ -451,6 +468,7 @@ internal fun VideoCallOverlay(
                 label = stringResource(R.string.in_call_more),
                 active = moreOpen,
                 state = onOff(moreOpen),
+                enabled = controlsShown,
                 tag = "incall_video_more",
                 width = if (sideBar) BAR_BUTTON else barButton,
                 height = if (sideBar) sideButton else BAR_BUTTON
@@ -466,7 +484,7 @@ internal fun VideoCallOverlay(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(controlsShown, enter = fadeIn(tween(CONTROLS_FADE_IN_MS)), exit = fadeOut(tween(CONTROLS_FADE_OUT_MS))) {
                     Column(Modifier.clip(CircleShape).background(OVERLAY)) { buttons() }
                 }
                 EndCallButton(call, onInteraction, onHangup)
@@ -479,11 +497,111 @@ internal fun VideoCallOverlay(
             ) {
                 // The space stays when the bar fades, so End call never moves under a finger.
                 Box(Modifier.size(width = barButton * 4, height = BAR_BUTTON)) {
-                    androidx.compose.animation.AnimatedVisibility(controlsShown, enter = fadeIn(), exit = fadeOut()) {
+                    androidx.compose.animation.AnimatedVisibility(controlsShown, enter = fadeIn(tween(CONTROLS_FADE_IN_MS)), exit = fadeOut(tween(CONTROLS_FADE_OUT_MS))) {
                         Row(Modifier.clip(CircleShape).background(OVERLAY)) { buttons() }
                     }
                 }
                 EndCallButton(call, onInteraction, onHangup)
+            }
+        }
+
+        // Rotation offer, independent of the fading bar. The button floats at
+        // the vertical centre of the edge opposite the self preview (the
+        // left edge in side-bar landscape, where the bar owns the right), so
+        // it covers neither End call nor the bar at any window or font size;
+        // the popup sits centre-screen in portrait (well above the bottom
+        // bar) and at the left edge in landscape (well left of the side bar).
+        val offerOnLeft = sideBar || selfViewCorner.right
+        AnimatedVisibility(
+            visible = rotateOffer.buttonVisible,
+            enter = fadeIn(tween(CONTROLS_FADE_IN_MS)),
+            exit = fadeOut(tween(CONTROLS_FADE_OUT_MS)),
+            modifier = Modifier
+                .align(if (offerOnLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
+                .absolutePadding(
+                    left = if (offerOnLeft) 12.dp else 0.dp,
+                    right = if (offerOnLeft) 0.dp else 12.dp,
+                )
+        ) {
+            RotateOfferButton(onRotateButtonTap)
+        }
+        AnimatedVisibility(
+            visible = rotateOffer.popupVisible,
+            enter = fadeIn(tween(CONTROLS_FADE_IN_MS)),
+            exit = fadeOut(tween(CONTROLS_FADE_OUT_MS)),
+            modifier = Modifier
+                .align(if (sideBar) AbsoluteAlignment.CenterLeft else Alignment.Center)
+                .absolutePadding(
+                    left = if (sideBar) 12.dp else 16.dp,
+                    right = if (sideBar) 12.dp else 16.dp,
+                )
+        ) {
+            RotateOfferPopup(onYes = onRotateYes, onNo = onRotateNo)
+        }
+    }
+}
+
+/** The floating rotate button: one clear icon, a full-size touch target. */
+@Composable
+private fun RotateOfferButton(onTap: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(OVERLAY)
+            .clickable {
+                EvenStevenEvents.press(InCallTags.ROTATE_BUTTON)
+                onTap()
+            }
+            .testTag(InCallTags.ROTATE_BUTTON)
+    ) {
+        Icon(
+            Icons.Rounded.ScreenRotation,
+            contentDescription = stringResource(R.string.incall_rotate),
+            tint = Color.White,
+            modifier = Modifier.size(28.dp)
+        )
+    }
+}
+
+/** The brief "Would you like to rotate?" popup, with Yes and No. */
+@Composable
+private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.widthIn(max = 320.dp).testTag(InCallTags.ROTATE_POPUP)
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = stringResource(R.string.incall_rotate_question),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        EvenStevenEvents.press(InCallTags.ROTATE_NO)
+                        onNo()
+                    },
+                    modifier = Modifier.testTag(InCallTags.ROTATE_NO)
+                ) {
+                    Text(stringResource(R.string.incall_rotate_no))
+                }
+                TextButton(
+                    onClick = {
+                        EvenStevenEvents.press(InCallTags.ROTATE_YES)
+                        onYes()
+                    },
+                    modifier = Modifier.testTag(InCallTags.ROTATE_YES)
+                ) {
+                    Text(stringResource(R.string.incall_rotate_yes))
+                }
             }
         }
     }

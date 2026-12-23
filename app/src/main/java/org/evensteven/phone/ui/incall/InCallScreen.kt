@@ -89,6 +89,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -216,6 +219,16 @@ internal fun PixelInCallScreen(
     captions: LiveCaptions? = null,
     /** Test seam: UI tests themselves count as an accessibility service. Null = real state. */
     accessibilityAidOverride: Boolean? = null,
+    /**
+     * Test seam: a fixed rotation-offer state for the video stage. Null = the
+     * sensor-driven offer (VideoRotateOffer.kt); the three callbacks below are
+     * then unused, and with an override they are where the test records and
+     * applies its own machine transitions.
+     */
+    rotateOfferOverride: RotateOfferState? = null,
+    onRotateButtonTap: () -> Unit = {},
+    onRotateYes: () -> Unit = {},
+    onRotateNo: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -330,6 +343,20 @@ internal fun PixelInCallScreen(
         fadingStage, a11yEnabled, controlsVisible,
         keypadVisible = keypadVisible, callOnHold = call.isOnHold
     )
+    // Rotation offer (video stage only): the screen is held at the shown
+    // orientation and the floating offer reacts to the physical one. The
+    // sensor glue is disabled when a test fixes the offer state instead.
+    val rotateOfferHandle = rememberVideoRotateOffer(
+        enabled = showVideoStage && rotateOfferOverride == null,
+        accessibilityAid = a11yEnabled,
+    )
+    val rotateOffer = rotateOfferOverride ?: rotateOfferHandle.state
+    val effectiveOnRotateButtonTap =
+        if (rotateOfferOverride != null) onRotateButtonTap else rotateOfferHandle.onButtonTap
+    val effectiveOnRotateYes =
+        if (rotateOfferOverride != null) onRotateYes else rotateOfferHandle.onYes
+    val effectiveOnRotateNo =
+        if (rotateOfferOverride != null) onRotateNo else rotateOfferHandle.onNo
     // The ZRTP code is a key: a new code to compare brings the controls back.
     LaunchedEffect(
         fadingStage, a11yEnabled, controlsInteraction, keypadVisible, call.isOnHold, videoMoreOpen, call.zrtpSasToken
@@ -380,6 +407,23 @@ internal fun PixelInCallScreen(
         modifier = Modifier
             .fillMaxSize()
             .then(backgroundModifier)
+            // A touch anywhere on the video stage (picture, own preview,
+            // captions, status, empty space) brings the controls back and
+            // restarts their fade timer. Observed on the way down in the
+            // Initial pass and never consumed, so children keep their events;
+            // showing always wins over hiding, so a tap while shown only
+            // restarts the timer and never makes the controls vanish.
+            .pointerInput(showVideoStage) {
+                if (!showVideoStage) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.changedToDown() }) {
+                            noteControlsInteraction()
+                        }
+                    }
+                }
+            }
     ) {
         if (showVideoStage) {
             if (showRemoteVideoSurface) {
@@ -467,6 +511,10 @@ internal fun PixelInCallScreen(
                 onVerifyEncryption = { showZrtpDialog = true },
                 onStats = { showStatsDialog = true },
                 onHangup = onHangup,
+                rotateOffer = rotateOffer,
+                onRotateButtonTap = effectiveOnRotateButtonTap,
+                onRotateYes = effectiveOnRotateYes,
+                onRotateNo = effectiveOnRotateNo,
                 onSpareHeight = onSpareHeight,
                 status = {
                     CallStatusTimerText(

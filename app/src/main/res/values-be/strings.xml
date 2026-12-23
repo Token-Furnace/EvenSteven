@@ -88,6 +88,10 @@
     <string name="in_call_video_display_failed">Праблема з адлюстраваннем відэа - вы можаце не бачыць суразмоўцу</string>
     <string name="in_call_connection_lost">Злучэнне страчана</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Выклік ад %1$s адхілены: гэтая лінія патрабуе шыфравання, а абанент яго не прапанаваў.</string>

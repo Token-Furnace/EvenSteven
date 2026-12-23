@@ -86,6 +86,27 @@ class VideoCallScreenTest {
     private var hangups = 0
     private val views = arrayOfNulls<TextureView>(2)
 
+    // Rotation-offer test seam: a fixed offer state (null = no offer), the
+    // taps it received, and the pure machine transitions the callbacks apply.
+    private var offerState by mutableStateOf<RotateOfferState?>(null)
+    private var rotateButtonTaps = 0
+    private var rotateYesTaps = 0
+    private var rotateNoTaps = 0
+
+    private fun buttonOffer(buttonSinceMs: Long = 0L) = RotateOfferState(
+        shown = VideoShownOrientation.PORTRAIT,
+        phase = RotateOfferPhase.BUTTON,
+        physical = VideoShownOrientation.REVERSE_LANDSCAPE,
+        buttonSinceMs = buttonSinceMs,
+    )
+
+    private fun popupOffer(popupSinceMs: Long = 0L) = RotateOfferState(
+        shown = VideoShownOrientation.PORTRAIT,
+        phase = RotateOfferPhase.POPUP,
+        physical = VideoShownOrientation.REVERSE_LANDSCAPE,
+        popupSinceMs = popupSinceMs,
+    )
+
     private val captions = LiveCaptions(
         callKey = "call-1",
         state = CaptionsState.LIVE,
@@ -104,7 +125,9 @@ class VideoCallScreenTest {
     private fun show(
         aid: Boolean, landscape: Boolean = false, font: Float = 1f, captions: LiveCaptions? = null,
         secondary: SecondaryCallInfo? = null, width: Dp = Dp.Unspecified,
+        offer: RotateOfferState? = null,
     ) {
+        offerState = offer
         if (landscape) {
             rule.runOnUiThread { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             rule.waitUntil(10_000) { rule.activity.resources.configuration.run { screenWidthDp > screenHeightDp } }
@@ -123,6 +146,19 @@ class VideoCallScreenTest {
                         onSelectAudioRoute = {}, dtmfTyped = "", onDtmfDigit = {}, presentationAllowsName = true,
                         captions = captions,
                         accessibilityAidOverride = aid,
+                        rotateOfferOverride = offerState,
+                        onRotateButtonTap = {
+                            rotateButtonTaps++
+                            offerState?.let { offerState = VideoRotateLogic.onButtonTap(it) }
+                        },
+                        onRotateYes = {
+                            rotateYesTaps++
+                            offerState?.let { offerState = VideoRotateLogic.onYes(it) }
+                        },
+                        onRotateNo = {
+                            rotateNoTaps++
+                            offerState?.let { offerState = VideoRotateLogic.onNo(it) }
+                        },
                     ) }
                 }
             }
@@ -172,12 +208,14 @@ class VideoCallScreenTest {
     fun controlsFadeAndComeBackOnTapWhileEndCallStays() {
         show(aid = false)
         shot("portrait-controls")
+        shot("v2-portrait")
         val end = rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot()
         waitGone("incall_mute")
         gone("incall_video_status")
         gone("incall_audio_route")
         assertEquals(end, rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot())
         shot("portrait-faded")
+        shot("v2-faded")
         rule.onNodeWithContentDescription("Video").performClick()
         rule.onNodeWithTag("incall_mute").assertIsDisplayed()
         rule.onNodeWithTag("incall_audio_route").assertIsDisplayed()
@@ -254,6 +292,7 @@ class VideoCallScreenTest {
     fun landscapeKeepsTheBarAtTheEdge() {
         show(aid = false, landscape = true, captions = captions)
         shot("landscape-controls")
+        shot("v2-landscape")
         val end = rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot()
         assertTrue(end.left > rule.onRoot().getBoundsInRoot().right * 0.8f)
         assertTrue(rule.onNodeWithTag("incall_video_subtitles").getBoundsInRoot().right <= end.left)
@@ -319,5 +358,130 @@ class VideoCallScreenTest {
         waitGone("incall_zrtp_banner")
         call = call.copy(zrtpSasToken = "cd34")
         rule.waitUntil(2_000) { rule.onAllNodesWithTag("incall_zrtp_banner").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun tapAnywhereAfterFadeRestoresControls() {
+        show(aid = false)
+        waitGone("incall_mute")
+        // A tap on the own picture counts as a touch anywhere: the controls
+        // come back (and the tap still reaches the picture's own action).
+        rule.onNodeWithTag("incall_camera_pip").performClick()
+        rule.onNodeWithTag("incall_mute").assertIsDisplayed()
+        rule.onNodeWithTag("incall_video_status").assertIsDisplayed()
+        // A tap on empty video while shown only restarts the timer: the
+        // controls must not vanish abruptly.
+        rule.onNodeWithContentDescription("Video").performClick()
+        Thread.sleep(600)
+        rule.onNodeWithTag("incall_mute").assertIsDisplayed()
+        // And after fading again, an empty-video tap restores them.
+        waitGone("incall_mute")
+        rule.onNodeWithContentDescription("Video").performClick()
+        rule.onNodeWithTag("incall_mute").assertIsDisplayed()
+    }
+
+    @Test
+    fun rotateButtonTapEndsTheOfferAndClearsEndCall() {
+        show(aid = true, offer = buttonOffer())
+        shot("v2-rotate-button")
+        val button = rule.onNodeWithTag("incall_rotate_button").assertIsDisplayed().assertHasClickAction()
+            .getBoundsInRoot()
+        val end = rule.onNodeWithTag("incall_hangup_button").getBoundsInRoot()
+        assertTrue("rotate button $button over End call $end", button.right <= end.left || button.bottom <= end.top)
+        val minPx = 47f * rule.activity.resources.displayMetrics.density
+        assertTrue("rotate button not at least 48dp: $button", button.right - button.left >= minPx)
+        rule.onNodeWithTag("incall_rotate_button").performClick()
+        assertEquals(1, rotateButtonTaps)
+        waitGone("incall_rotate_button")
+        gone("incall_rotate_popup")
+    }
+
+    @Test
+    fun rotateButtonSurvivesTheControlsFade() {
+        show(aid = false, offer = buttonOffer())
+        waitGone("incall_mute")
+        // The offer is independent of the bar: it stays while controls fade.
+        rule.onNodeWithTag("incall_rotate_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun rotatePopupYesRotatesAndNoSuppresses() {
+        show(aid = true, offer = popupOffer())
+        shot("v2-rotate-popup")
+        val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
+        val end = rule.onNodeWithTag("incall_hangup_button").getBoundsInRoot()
+        assertTrue("popup $popup covers End call $end", popup.bottom <= end.top || popup.right <= end.left)
+        rule.onNodeWithTag("incall_rotate_yes").assertIsDisplayed().assertHasClickAction()
+        rule.onNodeWithTag("incall_rotate_no").assertIsDisplayed().assertHasClickAction()
+        rule.onNodeWithTag("incall_rotate_yes").performClick()
+        assertEquals(1, rotateYesTaps)
+        waitGone("incall_rotate_popup")
+        assertEquals(RotateOfferPhase.NONE, offerState?.phase)
+    }
+
+    @Test
+    fun rotatePopupNoEndsTheOfferUntilOrientationChanges() {
+        show(aid = true, offer = popupOffer())
+        rule.onNodeWithTag("incall_rotate_no").performClick()
+        assertEquals(1, rotateNoTaps)
+        waitGone("incall_rotate_popup")
+        gone("incall_rotate_button")
+        assertEquals(VideoShownOrientation.REVERSE_LANDSCAPE, offerState?.suppressed)
+    }
+
+    @Test
+    fun rotateOfferTimesOutThroughPopupToSuppressed() {
+        show(aid = false, offer = buttonOffer(buttonSinceMs = 0L))
+        // Five untouched seconds turn the button into the popup...
+        val popup = VideoRotateLogic.tick(buttonOffer(0L), VideoRotateLogic.BUTTON_TIMEOUT_MS, accessibilityAid = false)
+        assertEquals(RotateOfferPhase.POPUP, popup.phase)
+        rule.runOnUiThread { offerState = popup }
+        rule.waitForIdle()
+        rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed()
+        waitGone("incall_rotate_button")
+        // ...and five more seconds dismiss it, suppressed for this orientation.
+        val dismissed = VideoRotateLogic.tick(
+            popup,
+            popup.popupSinceMs + VideoRotateLogic.POPUP_TIMEOUT_MS,
+            accessibilityAid = false,
+        )
+        rule.runOnUiThread { offerState = dismissed }
+        waitGone("incall_rotate_popup")
+        assertEquals(VideoShownOrientation.REVERSE_LANDSCAPE, offerState?.suppressed)
+    }
+
+    @Test
+    fun rotateOfferNeverTimesOutWithAccessibility() {
+        show(aid = true, offer = buttonOffer(buttonSinceMs = 0L))
+        val held = VideoRotateLogic.tick(
+            buttonOffer(0L),
+            120_000L,
+            accessibilityAid = true,
+        )
+        rule.runOnUiThread { offerState = held }
+        rule.waitForIdle()
+        rule.onNodeWithTag("incall_rotate_button").assertIsDisplayed()
+        gone("incall_rotate_popup")
+    }
+
+    @Test
+    fun rotatePopupAt200PercentFontStaysClearOfEndCall() {
+        show(aid = true, font = 2f, offer = popupOffer())
+        val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
+        val end = rule.onNodeWithTag("incall_hangup_button").getBoundsInRoot()
+        assertTrue("popup $popup covers End call $end at 200% font", popup.bottom <= end.top)
+        rule.onNodeWithTag("incall_rotate_yes").assertIsDisplayed()
+        rule.onNodeWithTag("incall_rotate_no").assertIsDisplayed()
+    }
+
+    @Test
+    fun landscapeRotatePopupStaysClearOfTheSideBar() {
+        show(aid = true, landscape = true, offer = popupOffer())
+        shot("v2-landscape-rotate-popup")
+        val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
+        val end = rule.onNodeWithTag("incall_hangup_button").getBoundsInRoot()
+        val mute = rule.onNodeWithTag("incall_mute").getBoundsInRoot()
+        assertTrue("popup $popup overlaps End call $end", popup.right <= end.left)
+        assertTrue("popup $popup overlaps the bar $mute", popup.right <= mute.left)
     }
 }

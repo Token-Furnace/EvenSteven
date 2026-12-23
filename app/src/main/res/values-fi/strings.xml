@@ -88,6 +88,10 @@
     <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
     <string name="in_call_connection_lost">Yhteys katkesi</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Puhelu (%1$s) hylättiin: tämä linja vaatii salauksen, eikä soittaja tarjonnut sitä.</string>

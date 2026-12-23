@@ -88,6 +88,10 @@
     <string name="in_call_video_display_failed">映像表示の問題 - 相手が見えない場合があります</string>
     <string name="in_call_connection_lost">接続が失われました</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">%1$s からの通話を拒否しました: この回線は暗号化が必須ですが、発信者が対応していません。</string>

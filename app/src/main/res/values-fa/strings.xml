@@ -88,6 +88,10 @@
     <string name="in_call_video_display_failed">خطای نمایش ویدیو - ممکن است طرف دیگر را نبینید</string>
     <string name="in_call_connection_lost">اتصال قطع شد</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="sip_call_rejected">تماس رد شد: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">تماس از %1$s رد شد: این خط به رمزنگاری نیاز دارد و تماس‌گیرنده آن را ارائه نکرد.</string>

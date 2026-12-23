@@ -88,6 +88,10 @@
     <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
     <string name="in_call_connection_lost">Ühendus katkes</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Kõne numbrilt %1$s lükati tagasi: see liin nõuab krüpteerimist, kuid helistaja seda ei pakkunud.</string>

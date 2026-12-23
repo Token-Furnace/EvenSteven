@@ -387,6 +387,10 @@
     <string name="in_call_video_display_failed">Video display problem - you may not see the other person</string>
     <string name="in_call_connection_lost">Connection lost</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <string name="zrtp_sas_banner">ZRTP code: %1$s</string>
     <string name="zrtp_verify_action">Verify</string>

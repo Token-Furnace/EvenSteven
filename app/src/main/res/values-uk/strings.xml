@@ -88,6 +88,10 @@
     <string name="in_call_video_display_failed">Проблема з відео — можливо, ви не бачите співрозмовника</string>
     <string name="in_call_connection_lost">З\'єднання втрачено</string>
     <string name="in_call_remote_video_off">Video is off</string>
+    <string name="incall_rotate">Rotate screen</string>
+    <string name="incall_rotate_question">Would you like to rotate?</string>
+    <string name="incall_rotate_yes">Yes</string>
+    <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">Доступ до камери заборонено — відео не розпочалося</string>
     <string name="sip_call_rejected">Виклик відхилено: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Виклик від %1$s відхилено: ця лінія вимагає шифрування, а абонент його не запропонував.</string>
