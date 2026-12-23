@@ -614,7 +614,7 @@
       },
       "conditions": "direction == CallDirection.OUTGOING",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:26",
-      "stringRef": "app/src/main/res/values/strings.xml:377 (history_outgoing)"
+      "stringRef": "app/src/main/res/values/strings.xml:379 (history_outgoing)"
     },
     {
       "id": "recents_row_direction_missed",
@@ -640,7 +640,7 @@
       },
       "conditions": "direction == CallDirection.MISSED",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:30",
-      "stringRef": "app/src/main/res/values/strings.xml:378 (history_missed)"
+      "stringRef": "app/src/main/res/values/strings.xml:380 (history_missed)"
     },
     {
       "id": "recents_row_direction_rejected",
@@ -666,7 +666,7 @@
       },
       "conditions": "direction == CallDirection.REJECTED; CallEnd icon amber (#846)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:35",
-      "stringRef": "app/src/main/res/values/strings.xml:379 (history_declined)"
+      "stringRef": "app/src/main/res/values/strings.xml:381 (history_declined)"
     },
     {
       "id": "recents_row_direction_blocked",
@@ -692,7 +692,7 @@
       },
       "conditions": "direction == CallDirection.BLOCKED",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:36",
-      "stringRef": "app/src/main/res/values/strings.xml:380 (history_blocked)"
+      "stringRef": "app/src/main/res/values/strings.xml:382 (history_blocked)"
     },
     {
       "id": "recents_row_direction_answered_elsewhere",
@@ -718,7 +718,7 @@
       },
       "conditions": "direction == CallDirection.ANSWERED_ELSEWHERE",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:37",
-      "stringRef": "app/src/main/res/values/strings.xml:381 (history_elsewhere)"
+      "stringRef": "app/src/main/res/values/strings.xml:383 (history_elsewhere)"
     },
     {
       "id": "recents_row_direction_voicemail",
@@ -744,7 +744,7 @@
       },
       "conditions": "direction == CallDirection.VOICEMAIL",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:38",
-      "stringRef": "app/src/main/res/values/strings.xml:382 (history_voicemail)"
+      "stringRef": "app/src/main/res/values/strings.xml:384 (history_voicemail)"
     },
     {
       "id": "recents_row_direction_unknown",
@@ -770,7 +770,7 @@
       },
       "conditions": "direction == CallDirection.UNKNOWN",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:39",
-      "stringRef": "app/src/main/res/values/strings.xml:383 (history_unknown)"
+      "stringRef": "app/src/main/res/values/strings.xml:385 (history_unknown)"
     },
     {
       "id": "favorites_speed_dial_title",
@@ -945,7 +945,7 @@
       },
       "conditions": "overlaid top-start, 30dp",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:148",
-      "stringRef": "app/src/main/res/values/strings.xml:344 (edit_favorite_title)"
+      "stringRef": "app/src/main/res/values/strings.xml:346 (edit_favorite_title)"
     },
     {
       "id": "favorites_card_remove_button",
@@ -1373,7 +1373,7 @@
         "dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1933",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1935",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:103",
       "enginePaths": {
@@ -1382,7 +1382,7 @@
         "parity": "identical"
       },
       "conditions": "Shown once per activity while the old plaintext call history is still waiting; the old file is kept and the import runs again at the next start (#1034)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1933"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1935"
     },
     {
       "id": "main_legacy_history_notice_close",
@@ -1401,7 +1401,7 @@
         "tap: close the notice"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1939",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1941",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:103",
       "enginePaths": {
@@ -1410,7 +1410,7 @@
         "parity": "identical"
       },
       "conditions": "Inside the notice dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1939"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1941"
     }
   ]
 }

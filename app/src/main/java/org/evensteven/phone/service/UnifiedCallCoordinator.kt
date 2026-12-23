@@ -4211,14 +4211,14 @@ class UnifiedCallCoordinator(
             fromAddress,
             account?.domain.orEmpty()
         )
-        val saved = repo.recordIncoming(
+        // Null when the voip.ms mailbox already brought this text: then it is stored and announced.
+        val saved = repo.recordSipIncoming(
             accountId = accountId,
             remoteAddress = NanpNumber.sameContact(canonicalRemote, repo.remoteAddresses(accountId)),
             remoteDisplayName = fromName,
             body = body,
-            transport = VoipMessageTransport.SIP_SIMPLE,
-            externalId = rowId
-        )
+            messageId = rowId
+        ) ?: return
         announceIncomingMessage(saved)
     }
 

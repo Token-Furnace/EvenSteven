@@ -29,6 +29,30 @@ interface ProviderMessagePort {
      * reference is safe, the source dedupes by [ProviderOutgoing.clientRef].
      */
     val retriesNoAnswer: Boolean get() = true
+
+    /** False: this source only receives, so the line sends as if it had no provider source. */
+    val canSend: Boolean get() = true
+
+    /**
+     * Sources that number their messages differently must not read each other's
+     * cursor, so each kind has its own saved one. "" is the relay's.
+     */
+    val cursorScope: String get() = ""
+
+    /** Set by a source that reads a mailbox: its cursor belongs to that mailbox only, see [MailboxPlace]. */
+    val mailbox: MailboxIdentity? get() = null
+}
+
+/**
+ * voip.ms gives one message the same id at every source: the relay passes it
+ * on bare, the mailbox with [MAILBOX_PREFIX]. A line that changes its source
+ * reads the last messages again there and must know them by either name.
+ */
+object ProviderMessageIds {
+    const val MAILBOX_PREFIX = "mailbox:"
+
+    fun atOtherSource(providerId: String): String =
+        if (providerId.startsWith(MAILBOX_PREFIX)) providerId.removePrefix(MAILBOX_PREFIX) else MAILBOX_PREFIX + providerId
 }
 
 data class ProviderMediaRef(val ref: String, val contentType: String)
@@ -41,6 +65,10 @@ data class ProviderIncoming(
     val timestampMs: Long,
     val text: String,
     val media: List<ProviderMediaRef>,
+    /** A text arrived but can never be read; [text] is empty and the user must be told. */
+    val unreadable: Boolean = false,
+    /** A short text that may also arrive by SIP MESSAGE, see [SmsCopies]. */
+    val maybeAlsoBySip: Boolean = false,
 )
 
 enum class ProviderStatus { PENDING, ACCEPTED, DELIVERED, REFUSED, UNKNOWN }
@@ -54,6 +82,8 @@ sealed class ProviderFetch {
         val statuses: List<ProviderStatusChange>,
         val cursor: String,
         val more: Boolean = false,
+        /** Something for another phone number was passed over: the line's own number may be set wrong. */
+        val otherNumber: Boolean = false,
     ) : ProviderFetch()
 
     /** [reason] is a fixed category, never message content or an address. */

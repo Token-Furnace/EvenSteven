@@ -85,4 +85,18 @@ class ProviderMessageServiceFailureSurfaceTest {
             afterLookup.contains("log(")
         )
     }
+
+    /** #925: the rules are tested in MailboxPlaceTest and ProviderMessageSyncTest; this is their only wiring. */
+    @Test
+    fun syncOpensTheMailboxPlaceFirstAndAnnouncesStoredTexts() {
+        val sync = windowAfter("private fun sync(accountId", "private inner class Store(")
+        val opened = sync.indexOf(".openedAs(mailbox)")
+        val saved = sync.indexOf("repository.saveMailboxPlace(accountId, place)")
+        assertTrue("sync(): the place must be opened, then saved, before the pass reads its cursor", opened >= 0 && saved > opened)
+        assertTrue("sync(): the pass must come after the saved place", sync.indexOf("ProviderMessageSync(port") > saved)
+        assertTrue(
+            "announce(): a stored text must reach onIncoming",
+            windowAfter("override fun announce(", "override fun otherNumberSeen(").contains("let(onIncoming)")
+        )
+    }
 }
