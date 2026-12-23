@@ -90,6 +90,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">تم رفض المكالمة من %1$s: يتطلب هذا الخط التشفير ولم يعرضه المتصل.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
 
