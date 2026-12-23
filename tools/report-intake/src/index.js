@@ -1,0 +1,262 @@
+// Issue #828: private intake for problem reports the user reviewed and chose to
+// send. Contract, privacy and operation: README.md. Nothing here writes a log,
+// and nothing reads a report back out: the maintainer uses the D1 console.
+import { redact } from './redact.js';
+
+export const LIMITS = {
+  bodyBytes: 24_000, // JSON with escapes; the text itself has its own limit
+  textBytes: 16_000,
+  challengeMs: 5 * 60_000,
+  retentionMs: 30 * 86_400_000,
+  perKeyPerDay: 10,
+  newKeysPerDay: 200,
+  reportsPerDay: 500, // 500 x 16 KB x 30 days stays under D1's 500 MB on the free plan
+};
+
+const encoder = new TextEncoder();
+
+class Refusal extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (error) {
+      if (error instanceof Refusal) return json(error.status, { error: error.message });
+      // Storage failure, daily free quota used up, missing setting: never claim delivery.
+      return json(503, { error: 'unavailable' });
+    }
+  },
+
+  async scheduled(_event, env) {
+    await expire(env.DB, Date.now());
+  },
+};
+
+async function route(request, env) {
+  requireOfficialBuild(request.cf?.tlsClientAuth, env.ALLOWED_CERT_SHA256);
+  const { pathname } = new URL(request.url);
+  if (pathname !== '/v1/challenge' && pathname !== '/v1/reports') throw new Refusal(404, 'not_found');
+  if (request.method !== 'POST') throw new Refusal(405, 'method_not_allowed');
+  // Cloudflare counts this in memory for a minute. The address is not stored by us.
+  const address = request.headers.get('CF-Connecting-IP') ?? 'none';
+  if (!(await env.BURST.limit({ key: address })).success) throw new Refusal(429, 'rate_limited');
+  return pathname === '/v1/challenge' ? issueChallenge(env) : acceptReport(request, env);
+}
+
+/**
+ * First filter only. The certificate ships inside the app, so somebody can copy
+ * it out: it keeps out scanners and does not prove who is calling. The
+ * fingerprint is pinned because Cloudflare accepts any certificate of the account.
+ */
+function requireOfficialBuild(tls, allowed) {
+  const plain = (value) => (value ?? '').replaceAll(':', '').trim().toLowerCase();
+  const pinned = (allowed ?? '').split(',').map(plain).filter(Boolean);
+  const ok = tls?.certVerified === 'SUCCESS' && tls.certRevoked !== '1' &&
+    pinned.includes(plain(tls.certFingerprintSHA256));
+  if (!ok) throw new Refusal(403, 'not_allowed');
+}
+
+async function issueChallenge(env) {
+  await requireOpen(env.DB);
+  const expiresAt = Date.now() + LIMITS.challengeMs;
+  const random = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+  const payload = `${expiresAt}.${random}`;
+  const mac = await crypto.subtle.sign('HMAC', await challengeKey(env), encoder.encode(payload));
+  return json(200, { challenge: `${payload}.${toBase64Url(new Uint8Array(mac))}`, expiresAt });
+}
+
+async function acceptReport(request, env) {
+  if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') {
+    throw new Refusal(400, 'bad_request');
+  }
+  const challenge = request.headers.get('X-ES-Challenge') ?? '';
+  const challengeExpiry = await checkChallenge(challenge, env);
+  const body = await readCapped(request, LIMITS.bodyBytes);
+  const report = parseReport(body);
+  const bodyHash = await sha256Hex(body);
+  const keyId = await checkSignature(request.headers, challenge, bodyHash);
+  return store(env.DB, { ...report, keyId, bodyHash, challenge, challengeExpiry });
+}
+
+async function checkChallenge(challenge, env) {
+  const parts = /^(\d{13})\.([\w-]{22})\.([\w-]{43})$/.exec(challenge);
+  if (!parts) throw new Refusal(401, 'bad_challenge');
+  const genuine = await crypto.subtle.verify(
+    'HMAC', await challengeKey(env), fromBase64(parts[3]), encoder.encode(`${parts[1]}.${parts[2]}`),
+  );
+  const expiry = Number(parts[1]);
+  if (!genuine || expiry <= Date.now()) throw new Refusal(401, 'bad_challenge');
+  return expiry;
+}
+
+/** @returns the key's id: SHA-256 of its public half, the only sender mark we keep. */
+async function checkSignature(headers, challenge, bodyHash) {
+  try {
+    const spki = fromBase64(headers.get('X-ES-Key') ?? '');
+    const key = await crypto.subtle.importKey(
+      'spki', spki, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+    );
+    const signature = derToRaw(fromBase64(headers.get('X-ES-Signature') ?? ''));
+    const message = encoder.encode(`evensteven-report-v1\n${challenge}\n${bodyHash}`);
+    if (await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, message)) {
+      // Hash the point, not the bytes received: one key must have one id.
+      return await sha256Hex(new Uint8Array(await crypto.subtle.exportKey('raw', key)));
+    }
+  } catch {
+    // Malformed key or signature: same answer as a wrong one.
+  }
+  throw new Refusal(401, 'bad_signature');
+}
+
+function parseReport(body) {
+  let value;
+  try {
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+  } catch {
+    throw new Refusal(400, 'bad_request');
+  }
+  const valid = value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).sort().join() === 'submissionId,text' &&
+    typeof value.submissionId === 'string' &&
+    /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.submissionId) &&
+    typeof value.text === 'string' && value.text.trim() !== '';
+  if (!valid) throw new Refusal(400, 'bad_request');
+  if (encoder.encode(value.text).length > LIMITS.textBytes) throw new Refusal(413, 'too_large');
+  return { submissionId: value.submissionId, text: redact(value.text) };
+}
+
+async function store(db, report) {
+  const { keyId, submissionId, bodyHash } = report;
+  const now = Date.now();
+  await requireOpen(db);
+  if (await db.prepare('SELECT 1 FROM blocked_keys WHERE key_id = ?').bind(keyId).first()) {
+    throw new Refusal(403, 'not_allowed');
+  }
+  const used = await db.prepare('INSERT INTO used_challenges VALUES (?, ?) ON CONFLICT DO NOTHING')
+    .bind(await sha256Hex(encoder.encode(report.challenge)), report.challengeExpiry).run();
+  if (used.meta.changes === 0) throw new Refusal(409, 'challenge_used');
+
+  const earlier = await findSubmission(db, keyId, submissionId);
+  if (earlier) return repeated(earlier, bodyHash);
+
+  const known = await db.prepare('SELECT 1 FROM reports WHERE key_id = ? LIMIT 1').bind(keyId).first();
+  await count(db, now, `key:${keyId}`, LIMITS.perKeyPerDay);
+  // A flood from freshly made keys uses up this budget, not that of known senders.
+  if (!known) await count(db, now, 'new', LIMITS.newKeysPerDay);
+  await count(db, now, 'all', LIMITS.reportsPerDay);
+
+  const receipt = newReceipt();
+  const expiresAt = now + LIMITS.retentionMs;
+  const saved = await db.prepare(
+    `INSERT INTO reports (receipt, submission_id, key_id, body_hash, text, created_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (key_id, submission_id) DO NOTHING`,
+  ).bind(receipt, submissionId, keyId, bodyHash, report.text, now, expiresAt).run();
+  // The same report arrived twice at once: answer with the one that was saved.
+  if (saved.meta.changes === 0) return repeated(await findSubmission(db, keyId, submissionId), bodyHash);
+  return json(201, { receipt, status: 'accepted', expiresAt });
+}
+
+const findSubmission = (db, keyId, submissionId) => db.prepare(
+  'SELECT receipt, body_hash, expires_at FROM reports WHERE key_id = ? AND submission_id = ?',
+).bind(keyId, submissionId).first();
+
+function repeated(row, bodyHash) {
+  if (row.body_hash !== bodyHash) throw new Refusal(409, 'submission_changed');
+  return json(200, { receipt: row.receipt, status: 'accepted', expiresAt: row.expires_at });
+}
+
+/** Counts one report, or refuses once [limit] is reached. One statement, so it cannot race. */
+async function count(db, now, scope, limit) {
+  const day = Math.floor(now / 86_400_000);
+  const row = await db.prepare(
+    `INSERT INTO counters VALUES (?, ?, 1)
+     ON CONFLICT (day, scope) DO UPDATE SET n = n + 1 WHERE n < ? RETURNING n`,
+  ).bind(day, scope, limit).first();
+  if (!row) throw new Refusal(429, 'rate_limited');
+}
+
+async function requireOpen(db) {
+  const row = await db.prepare("SELECT value FROM settings WHERE name = 'intake'").first();
+  if (row?.value !== 'on') throw new Refusal(503, 'unavailable');
+}
+
+export async function expire(db, now) {
+  await db.batch([
+    db.prepare('DELETE FROM reports WHERE expires_at <= ?').bind(now),
+    db.prepare('DELETE FROM used_challenges WHERE expires_at <= ?').bind(now),
+    db.prepare('DELETE FROM counters WHERE day < ?').bind(Math.floor(now / 86_400_000)),
+  ]);
+}
+
+/** Stops reading at the limit; a Content-Length header is only a claim. */
+async function readCapped(request, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.length;
+    if (size > limit) throw new Refusal(413, 'too_large');
+    chunks.push(chunk);
+  }
+  const body = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return body;
+}
+
+/**
+ * Android signs in DER, WebCrypto wants r and s side by side.
+ * RFC 3279 section 2.2.3: "Ecdsa-Sig-Value ::= SEQUENCE { r INTEGER, s INTEGER }"
+ */
+function derToRaw(der) {
+  if (der[0] !== 0x30 || der[1] !== der.length - 2) throw new Error('not DER');
+  const raw = new Uint8Array(64);
+  let at = 2;
+  for (const end of [32, 64]) {
+    const length = der[at + 1];
+    if (der[at] !== 0x02 || !(length >= 1 && length <= 33)) throw new Error('not DER');
+    let number = der.subarray(at + 2, at + 2 + length);
+    if (number.length === 33 && number[0] === 0) number = number.subarray(1);
+    raw.set(number, end - number.length);
+    at += 2 + length;
+  }
+  if (at !== der.length) throw new Error('not DER');
+  return raw;
+}
+
+function challengeKey(env) {
+  if ((env.CHALLENGE_SECRET ?? '').length < 32) throw new Error('CHALLENGE_SECRET missing');
+  return crypto.subtle.importKey(
+    'raw', encoder.encode(env.CHALLENGE_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'],
+  );
+}
+
+/** 32 letters and digits without I, L, O, U: easy to read out. */
+function newReceipt() {
+  const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  return 'ES-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => alphabet[b % 32]).join('');
+}
+
+async function sha256Hex(bytes) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const fromBase64 = (text) =>
+  Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+
+const toBase64Url = (bytes) =>
+  btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+
+const json = (status, value) => new Response(JSON.stringify(value), {
+  status,
+  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+});
