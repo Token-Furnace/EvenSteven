@@ -504,11 +504,14 @@
     <string name="screening_countries_pick_one">Zum Speichern mindestens ein Land anhaken.</string>
     <string name="screening_scam_title">Ping-Anruf-Vorwahlen blockieren</string>
     <string name="screening_scam_subtitle">Sie klingeln einmal und hoffen auf einen teuren Rückruf. Das sind Betrugsvorwahlen, keine Länder. Quelle: US-Handelsbehörde FTC.</string>
-    <string name="screening_reason_withheld">Blockiert: Nummer unterdrückt</string>
-    <string name="screening_reason_country">Blockiert: Land nicht erlaubt</string>
-    <string name="screening_reason_scam">Blockiert: Ping-Anruf-Vorwahl</string>
-    <string name="screening_reason_number">Blockiert: auf deiner Sperrliste</string>
-    <string name="screening_reason_contacts">Blockiert: nicht in Kontakten</string>
+    <string name="screening_blocked">Blockiert: %1$s</string>
+    <string name="screening_silenced">Stummgeschaltet: %1$s</string>
+    <string name="screening_warning">Warnung: %1$s</string>
+    <string name="screening_reason_withheld">Nummer unterdrückt</string>
+    <string name="screening_reason_country">Land nicht erlaubt</string>
+    <string name="screening_reason_scam">Ping-Anruf-Vorwahl</string>
+    <string name="screening_reason_number">auf deiner Sperrliste</string>
+    <string name="screening_reason_contacts">nicht in Kontakten</string>
 
     <string name="sms_screening_section_title">SMS-Prüfung</string>
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>

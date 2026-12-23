@@ -926,11 +926,27 @@ class UnifiedCallLogRepository(
             .use { c -> buildList { while (c.moveToNext()) c.getString(0)?.let(::add) } }
     }
 
-    /** Records why Android was told to block a SIM call that started at [startedMs]. */
+    /** Records why a SIM call that started at [startedMs] was blocked or silenced. */
     fun recordScreenedSimCall(startedMs: Long, reason: RejectReason) {
         ioScope.launch {
             historyWriteMutex.withLock {
                 runCatching { insertScreenedCall(writableDatabase, CallTransportType.CELLULAR, startedMs, reason) }
+            }
+            refreshAll()
+        }
+    }
+
+    /** The user declined a silenced SIM call: the row is then their own choice, not a block. */
+    fun forgetScreenedSimCall(startedMs: Long) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                runCatching {
+                    writableDatabase.delete(
+                        "screened_calls",
+                        "transport = ? AND timestamp_ms = ?",
+                        arrayOf(CallTransportType.CELLULAR.name, startedMs.toString())
+                    )
+                }
             }
             refreshAll()
         }

@@ -8,7 +8,9 @@ import android.telecom.CallScreeningService
 import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.ringAccountKey
 import org.evensteven.phone.screening.blockReason
+import org.evensteven.phone.screening.CallMatch
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.CallerPresentation
@@ -74,9 +76,16 @@ class ScreeningCallScreeningService : CallScreeningService() {
                 )
             },
             coordinator = { call ->
-                EvenStevenApp.instance.screeningCoordinator.onIncomingCall(call).also { outcome ->
+                val app = EvenStevenApp.instance
+                var match: CallMatch? = null
+                app.screeningCoordinator.onIncomingCall(
+                    call = call,
+                    simLines = app.simRepository.inventory.value.bindings.map { it.ringAccountKey },
+                    onMatch = { match = it },
+                ).also { outcome ->
+                    match?.let { app.screenedSimCalls.put(callDetails.creationTimeMillis, it, outcome) }
                     outcome.blockReason?.let { reason ->
-                        EvenStevenApp.instance.callLogRepository
+                        app.callLogRepository
                             .recordScreenedSimCall(callDetails.creationTimeMillis, reason)
                     }
                 }

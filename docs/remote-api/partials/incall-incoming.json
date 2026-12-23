@@ -22,7 +22,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:108",
       "dataSource": "CallCoordinator.callState: UnifiedCallState.primaryCall (UnifiedCallInfo) + secondaryCall",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:3",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:9",
       "enginePaths": {
         "baresip": "shared Compose screen for baresip-backed SIP calls",
         "linphone": "shared Compose screen for Linphone-backed SIP calls",
@@ -31,8 +31,8 @@
       },
       "conditions": "Rendered while callState.primaryCall != null; InCallActivity finishes when it becomes null. isOled selects a black vs gradient background.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:15",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:15 (foundation.clickable import); app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:108-143; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:124-133,156-336",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:3 (UnifiedCallInfo); core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:150 (UnifiedCallState)"
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:15 (foundation.clickable import); app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:108-144; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:124-133,156-336",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:9 (UnifiedCallInfo); core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:158 (UnifiedCallState)"
     },
     {
       "id": "incall_line_badge",
@@ -53,9 +53,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.topLineBadge",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:294",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:295",
       "dataSource": "UnifiedCallInfo.transportType + lineLabel",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
       "enginePaths": {
         "baresip": "SIP transport -> SIP prefix",
         "linphone": "SIP transport -> SIP prefix",
@@ -63,9 +63,9 @@
         "parityNote": "CELLULAR -> hardcoded SIM prefix with primaryContainer tint; SIP -> AlternateEmail icon and secondaryContainer tint"
       },
       "conditions": "Always shown at the top of the in-call screen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:290",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:290-334",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5 (transportType), :7 (lineLabel)"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:291",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:291-335",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11 (transportType), :7 (lineLabel)"
     },
     {
       "id": "incall_detail_badge",
@@ -84,9 +84,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.detailBadge",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:341",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:342",
       "dataSource": "UnifiedCallInfo.detailBadge",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:35",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:41",
       "enginePaths": {
         "baresip": "engine/supplied detail text passed through",
         "linphone": "engine/supplied detail text passed through",
@@ -94,8 +94,8 @@
         "parityNote": "cellular supplies its own detail text; no transport gating"
       },
       "conditions": "call.detailBadge.isNotBlank()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:336",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:336-348"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:337",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:337-349"
     },
     {
       "id": "incall_encryption_badge",
@@ -118,9 +118,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.encryptionBadge",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:554",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:555",
       "dataSource": "UnifiedCallInfo.mediaEncryption + encryptionVerified + zrtpSasToken",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:36",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42",
       "enginePaths": {
         "baresip": "menc classification (SRTP/DTLS/ZRTP) from the baresip port",
         "linphone": "SDK encryption state mapped by LinphoneEngine",
@@ -128,9 +128,9 @@
         "parityNote": "SIP-only badge; cellular calls never show it"
       },
       "conditions": "transportType == SIP && mediaEncryption != NONE; tap enabled only for ZRTP with a non-blank SAS token.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:546",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:546-577",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:36-38; core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:3 (SipMediaEncryption)"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:547",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:547-578",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42-44; core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:3 (SipMediaEncryption)"
     },
     {
       "id": "incall_stats_button",
@@ -150,9 +150,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.statsButton",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:588",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:589",
       "dataSource": "UnifiedCallInfo.transportType + phase",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
       "enginePaths": {
         "baresip": "media stats only when port capabilities().callStats; otherwise the loader returns null and the dialog shows 'Waiting for RTP media stream…'",
         "linphone": "Call stats from the Linphone SDK CallStats",
@@ -160,9 +160,9 @@
         "parityNote": "SIP-only info badge; never shown for cellular calls"
       },
       "conditions": "transportType == SIP && phase != INCOMING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:583",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:582-601",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5 (transportType), :13 (phase)"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:584",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:583-602",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11 (transportType), :13 (phase)"
     },
     {
       "id": "incall_zrtp_banner",
@@ -183,9 +183,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpBanner",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:617",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:618",
       "dataSource": "UnifiedCallInfo.mediaEncryption + zrtpSasToken + encryptionVerified + phase",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:36",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42",
       "enginePaths": {
         "baresip": "ZRTP SAS surfaced by the baresip port; verify through BaresipSipEngine.verifyZrtpSas",
         "linphone": "ZRTP SAS from the Linphone SDK; verify through LinphoneEngine.verifyZrtpSas",
@@ -193,9 +193,9 @@
         "parityNote": "SIP-only; shown only while ZRTP is unverified during ACTIVE"
       },
       "conditions": "SIP && mediaEncryption == ZRTP && zrtpSasToken.isNotBlank() && !encryptionVerified && phase == ACTIVE",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:610",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:609-650",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:36-38, :13"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:611",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:610-651",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42-44, :13"
     },
     {
       "id": "incall_zrtp_banner_verify",
@@ -213,9 +213,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpBanner.verify",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:624",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:625",
       "dataSource": "local Compose state showZrtpDialog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:593",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:594",
       "enginePaths": {
         "baresip": "opens the ZRTP dialog; no engine call until the dialog confirms",
         "linphone": "opens the ZRTP dialog; no engine call until the dialog confirms",
@@ -223,8 +223,8 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible with the ZRTP banner.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:624",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:624-627"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:625",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:625-628"
     },
     {
       "id": "incall_video_upgrade_banner",
@@ -242,9 +242,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.videoUpgradeBanner",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:623",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:624",
       "dataSource": "UnifiedCallInfo.transportType + phase + incomingVideoOffer",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:48",
       "enginePaths": {
         "baresip": "remote video upgrade offer reported by the baresip port",
         "linphone": "remote video upgrade offer from Linphone call params",
@@ -252,9 +252,9 @@
         "parityNote": "SIP-only; cellular has no video upgrade path"
       },
       "conditions": "SIP && phase == ACTIVE && incomingVideoOffer (InCallLogic.shouldShowIncomingVideoUpgradeBanner).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:623",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:623-634",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42 (incomingVideoOffer)"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:624",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:624-635",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:48 (incomingVideoOffer)"
     },
     {
       "id": "incall_video_upgrade_decline",
@@ -272,9 +272,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.videoUpgradeBanner.decline",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:628",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:629",
       "dataSource": "UnifiedCallInfo.incomingVideoOffer",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:48",
       "enginePaths": {
         "baresip": "respondToRemoteVideoUpgrade(false) refuses the offer",
         "linphone": "respondToRemoteVideoUpgrade(false) refuses the offer",
@@ -282,8 +282,8 @@
         "parityNote": "SIP-only banner"
       },
       "conditions": "Visible with the video upgrade banner.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:628",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:628-630"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:629",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:629-631"
     },
     {
       "id": "incall_video_upgrade_answer",
@@ -301,9 +301,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.videoUpgradeBanner.answer",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:631",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:632",
       "dataSource": "UnifiedCallInfo.incomingVideoOffer",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:48",
       "enginePaths": {
         "baresip": "respondToRemoteVideoUpgrade(true) after CAMERA permission",
         "linphone": "respondToRemoteVideoUpgrade(true) after CAMERA permission",
@@ -311,8 +311,8 @@
         "parityNote": "SIP-only banner; accepting requests CAMERA permission first (InCallActivity.runWithCameraPermission)"
       },
       "conditions": "Visible with the video upgrade banner; tap requires CAMERA permission.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:631",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:631-633; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:243-251"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:632",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:632-634; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:243-251"
     },
     {
       "id": "incall_secondary_call_banner",
@@ -334,9 +334,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.secondaryBanner",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:716",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:717",
       "dataSource": "CallCoordinator.callState.secondaryCall (SecondaryCallInfo)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:141",
       "enginePaths": {
         "baresip": "swap = hold/resume through the SIP engine",
         "linphone": "swap = pause/resume through the Linphone engine",
@@ -344,9 +344,9 @@
         "parityNote": "mixed cellular/SIP swaps are planned by UnifiedCallActionPlanner (cellular hold + SIP resume/hold); same banner for both"
       },
       "conditions": "InCallLogic.showsSecondaryBanner(secondary) i.e. secondary != null.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:709",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:709-719; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:486-522",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133 (SecondaryCallInfo)"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:710",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:710-720; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:487-523",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:141 (SecondaryCallInfo)"
     },
     {
       "id": "incall_secondary_swap_button",
@@ -364,9 +364,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.secondaryBanner.swap",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:515",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:516",
       "dataSource": "SecondaryCallInfo + primary UnifiedCallInfo",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:141",
       "enginePaths": {
         "baresip": "setHold on the held leg / resume the primary through baresip",
         "linphone": "pause/resume through Linphone",
@@ -374,9 +374,9 @@
         "parityNote": "cellular swap via Telecom; mixed calls combine cellular toggleHold with SIP hold/resume Originally 'cellular-only'; corrected per h-check C4 finding 9: shared control deck for cellular and SIP, handlers differ per transport."
       },
       "conditions": "Visible with the secondary banner.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:515",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:515-519",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:793-870"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:516",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:516-520",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:141; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:800-877"
     },
     {
       "id": "incall_caller_name",
@@ -395,9 +395,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.callerIdentity.name",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:533",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:534",
       "dataSource": "UnifiedCallInfo.remoteName + remoteNumber",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:8",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:14",
       "enginePaths": {
         "baresip": "name from SIP From/contact resolution fed by engine events",
         "linphone": "name from SIP From/contact resolution fed by engine events",
@@ -405,9 +405,9 @@
         "parityNote": "cellular CNAP/presentation policy is carried on callerNameAllowsName; it gates the badge and photo decode, not this already-resolved text"
       },
       "conditions": "Always shown; font shrinks to titleLarge and maxLines 1 while the keypad is visible.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:528",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:528-542",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:8-9"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:529",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:529-543",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:14-15"
     },
     {
       "id": "incall_caller_source_badge",
@@ -426,9 +426,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.callerIdentity.sourceBadge",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:545",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:546",
       "dataSource": "UnifiedCallInfo.nameSource + callerNameAllowsName (via InCallLogic.callerSourceBadge)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:17",
       "enginePaths": {
         "baresip": "nameSource filled by caller-name resolution from SIP From/contact",
         "linphone": "nameSource filled by caller-name resolution from SIP From/contact",
@@ -436,9 +436,9 @@
         "parityNote": "cellular presentation policy sets callerNameAllowsName; RESTRICTED/PAYPHONE name hides the badge"
       },
       "conditions": "InCallLogic.callerSourceBadge(call, presentationAllowsName) != null.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:543",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:543-561; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:181-235",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11 (nameSource), :69 (callerNameAllowsName); app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:212"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:544",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:544-562; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:181-235",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:17 (nameSource), :69 (callerNameAllowsName); app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:212"
     },
     {
       "id": "incall_caller_source_badge_network",
@@ -456,9 +456,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.callerIdentity.sourceBadge.network",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:545",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:546",
       "dataSource": "UnifiedCallInfo.nameSource == CallerNameSource.NETWORK",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:17",
       "enginePaths": {
         "baresip": "CNAP name from SIP From/PAI is caller-supplied and never verified",
         "linphone": "CNAP name from SIP From/PAI is caller-supplied and never verified",
@@ -466,9 +466,9 @@
         "parityNote": "cellular network-provided name uses the same badge; must never look like a saved contact"
       },
       "conditions": "callerSourceBadge == NETWORK (and presentationAllowsName).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:543",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:543-561",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:216"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:544",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:544-562",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:17; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:216"
     },
     {
       "id": "incall_caller_source_badge_number",
@@ -486,9 +486,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.callerIdentity.sourceBadge.number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:545",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:546",
       "dataSource": "UnifiedCallInfo.nameSource == CallerNameSource.NUMBER",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:17",
       "enginePaths": {
         "baresip": "number-only identity",
         "linphone": "number-only identity",
@@ -496,9 +496,9 @@
         "parityNote": "cellular number identity"
       },
       "conditions": "callerSourceBadge == NUMBER; currently unreachable because callerSourceLabelVisible hides NUMBER.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:543",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:543-561; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:181-224",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:217"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:544",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:544-562; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:181-224",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:17; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:217"
     },
     {
       "id": "incall_control_state_description",
@@ -519,7 +519,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt#PixelControlTile.stateDescription",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:67",
       "dataSource": "stateDescription argument of each toggle tile (keypad/mute/video; hold/others pass null)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:864",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:882",
       "enginePaths": {
         "baresip": "no engine path",
         "linphone": "no engine path",
@@ -528,8 +528,8 @@
       },
       "conditions": "Attached only when the tile passes a non-null stateDescription.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:3",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:3 (foundation.clickable import); app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:61-72; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:857-868",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:864-866,873-851,899-901"
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:3 (foundation.clickable import); app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:61-72; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:875-886",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:882-884,891-869,917-919"
     },
     {
       "id": "incall_conference_summary",
@@ -548,9 +548,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.conferenceSummary",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:567",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:568",
       "dataSource": "UnifiedCallInfo.isConference + conferenceLegs (via conferenceParticipantSummary)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:24",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:30",
       "enginePaths": {
         "baresip": "conference legs exist only when the engine reports conference support (canConference is false today)",
         "linphone": "same (canConference() is false today)",
@@ -558,9 +558,9 @@
         "parityNote": "cellular conference count comes from Telecom; the summary composable is shared"
       },
       "conditions": "InCallLogic.conferenceParticipantSummary(call) != null: isConference && conferenceLegs.isNotEmpty().",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:564",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:564-591",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:24-26; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:501"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:565",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:565-592",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:30-32; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:501"
     },
     {
       "id": "incall_conference_participant_row",
@@ -580,9 +580,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.conferenceParticipantControls",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:700",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:701",
       "dataSource": "UnifiedCallInfo.conferenceLegs + secondaryCall (via conferenceParticipantControls)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:26",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:32",
       "enginePaths": {
         "baresip": "legs only when a conference exists",
         "linphone": "legs only when a conference exists",
@@ -590,9 +590,9 @@
         "parityNote": "cellular conference legs are managed through Telecom; rows are shared"
       },
       "conditions": "One row per conferenceParticipantControls(call, secondary) entry, in snapshot order.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:698",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:593-612",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:26; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:549"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:699",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:594-613",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:32; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:549"
     },
     {
       "id": "incall_conference_participant_end",
@@ -612,7 +612,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.conferenceParticipantControls.end",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:772",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:790",
       "dataSource": "ConferenceParticipantControl.canEnd + callId",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:507",
       "enginePaths": {
@@ -622,9 +622,9 @@
         "parityNote": "cellular legs end through the Telecom disconnect path"
       },
       "conditions": "Visible per participant row; enabled only when control.canEnd (!leg.ended).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:771",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:771-778; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:605-610",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:507; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:871-889"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:789",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:789-796; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:606-611",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:507; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:878-896"
     },
     {
       "id": "incall_recording_status",
@@ -643,9 +643,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.status",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:830",
       "dataSource": "sipRecordingActive (CallCoordinator StateFlow) + recordingEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:890",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:897",
       "enginePaths": {
         "baresip": "never shown: baresip canRecordCall() is false (no recording port op)",
         "linphone": "shown while the SDK recording is confirmed active (on-device unverified)",
@@ -653,9 +653,9 @@
         "parityNote": "SIP-only row; cellular calls never show it"
       },
       "conditions": "recordingActive || recordingEnabled; the status text only while recordingActive.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:805-818",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:906-923"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:830",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:823-836",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:913-930"
     },
     {
       "id": "incall_recording_button",
@@ -677,9 +677,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.toggle",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:823",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:841",
       "dataSource": "recordingActive + recordingEnabled (coordinator.recordingTileNow(RECORD_AUDIO granted))",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:908",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:915",
       "enginePaths": {
         "baresip": "always disabled: the engine reports no recording support",
         "linphone": "enabled when the SDK supports recording, RECORD_AUDIO is granted and the persisted opt-in is set",
@@ -687,9 +687,9 @@
         "parityNote": "SIP-only; starting opens the explicit consent dialog in InCallActivity"
       },
       "conditions": "Visible when recordingActive || recordingEnabled; enabled when either is true.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:825",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:797-800; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:295-304,342-367",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:908-922"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:843",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:815-818; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:295-304,342-367",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:915-929"
     },
     {
       "id": "incall_remote_number",
@@ -708,9 +708,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.remoteNumber",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:758",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:776",
       "dataSource": "UnifiedCallInfo.remoteNumber + remoteName",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:8",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:14",
       "enginePaths": {
         "baresip": "number from SIP From/PAI resolution",
         "linphone": "number from SIP From/PAI resolution",
@@ -718,9 +718,9 @@
         "parityNote": "same for cellular; forced LTR text direction"
       },
       "conditions": "!keypadVisible && remoteNumber.isNotBlank() && remoteNumber != remoteName.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:754",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:640-649",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:8-9"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:772",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:641-650",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:14-15"
     },
     {
       "id": "incall_status_timer",
@@ -740,9 +740,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1656",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1674",
       "dataSource": "UnifiedCallInfo.phase + connectedAtMs",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "connectedAtMs published by the coordinator on connect; ticks every 500 ms",
         "linphone": "connectedAtMs published by the coordinator on connect; ticks every 500 ms",
@@ -750,9 +750,9 @@
         "parityNote": "same for cellular; phase labels are shared via callPhaseLabelRes(phase.labelKey)"
       },
       "conditions": "Always shown. Ticks only for ACTIVE/ON_HOLD with connectedAtMs > 0 (InCallLogic.shouldTickCallTimer).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1693",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1693-1705; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:310-345",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13-14"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1711",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1711-1723; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:310-345",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19-20"
     },
     {
       "id": "incall_status_phase_dialing",
@@ -771,9 +771,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:29",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:31",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.DIALING.labelKey) mapped by callPhaseLabelRes",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "phase comes from baresip events through the coordinator",
         "linphone": "phase comes from Linphone events through the coordinator",
@@ -781,7 +781,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.DIALING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:29"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1699-1703; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:31"
     },
     {
       "id": "incall_status_phase_ringing",
@@ -800,9 +800,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:30",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.RINGING.labelKey) mapped by callPhaseLabelRes",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "phase comes from baresip events through the coordinator",
         "linphone": "phase comes from Linphone events through the coordinator",
@@ -810,7 +810,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.RINGING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:30"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1699-1703; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32"
     },
     {
       "id": "incall_status_phase_connecting",
@@ -829,9 +829,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:34",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.CONNECTING.labelKey) mapped by callPhaseLabelRes",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "phase comes from baresip events through the coordinator",
         "linphone": "phase comes from Linphone events through the coordinator",
@@ -839,7 +839,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.CONNECTING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:32"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1699-1703; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:34"
     },
     {
       "id": "incall_status_phase_active",
@@ -858,9 +858,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:33",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.ACTIVE.labelKey) mapped by callPhaseLabelRes",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "phase comes from baresip events through the coordinator",
         "linphone": "phase comes from Linphone events through the coordinator",
@@ -868,7 +868,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == ACTIVE with connectedAtMs == 0 (a positive connect time replaces it with the duration)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:33"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1699-1703; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35"
     },
     {
       "id": "incall_status_phase_disconnecting",
@@ -887,9 +887,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:37",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.DISCONNECTING.labelKey) mapped by callPhaseLabelRes",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "phase comes from baresip events through the coordinator",
         "linphone": "phase comes from Linphone events through the coordinator",
@@ -897,7 +897,7 @@
         "parityNote": "same for cellular; the phase model is shared"
       },
       "conditions": "phase == CallPhase.DISCONNECTING",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:35"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1699-1703; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:37"
     },
     {
       "id": "incall_status_phase_ended",
@@ -918,17 +918,17 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatusTimerText.phaseLabel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:36",
+      "codeRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:38",
       "dataSource": "UnifiedCallInfo.phase (CallPhase.ENDED.labelKey) mapped by callPhaseLabelRes",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "phase comes from baresip events through the coordinator",
         "linphone": "phase comes from Linphone events through the coordinator",
         "parity": "identical",
         "parityNote": "same for cellular; the phase model is shared"
       },
-      "conditions": "phase == ENDED (IDLE also maps to phase_ended, app/src/main/java/org/evensteven/phone/model/LabelRes.kt:28)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1681-1685; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:36"
+      "conditions": "phase == ENDED (IDLE also maps to phase_ended, app/src/main/java/org/evensteven/phone/model/LabelRes.kt:30)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1699-1703; app/src/main/java/org/evensteven/phone/model/LabelRes.kt:38"
     },
     {
       "id": "incall_avatar",
@@ -949,9 +949,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.avatar",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:689",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:690",
       "dataSource": "UnifiedCallInfo.contactPhotoUri + remoteName + presentationAllowsName",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:9",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:15",
       "enginePaths": {
         "baresip": "photo/initial from caller resolution",
         "linphone": "photo/initial from caller resolution",
@@ -959,9 +959,9 @@
         "parityNote": "photo decode is skipped when callerNameAllowsName is false (cellular presentation policy)"
       },
       "conditions": "!keypadVisible && !showVideoStage.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:660",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:660-725",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:9-10, :69"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:661",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:661-726",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:15-16, :69"
     },
     {
       "id": "incall_avatar_pulse_ring",
@@ -980,9 +980,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.avatar.pulse",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:680",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:681",
       "dataSource": "UnifiedCallInfo.phase (via InCallLogic.isPulsingPhase)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "no direct engine path",
         "linphone": "no direct engine path",
@@ -990,9 +990,9 @@
         "parityNote": "same for cellular; pulses for DIALING/RINGING/INCOMING/CONNECTING"
       },
       "conditions": "isPulsingPhase(phase) and no video stage; animates scale 1.0-1.14 over 1000 ms.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:667",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:667-688",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:36-41,110"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:668",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:668-689",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:36-41,110"
     },
     {
       "id": "incall_dtmf_typed_display",
@@ -1011,7 +1011,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.dtmfTyped",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1012",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1030",
       "dataSource": "dtmfText (InCallActivity rememberSaveable keyed by callId) / DtmfBuffer.text",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:66",
       "enginePaths": {
@@ -1021,8 +1021,8 @@
         "parityNote": "cellular uses the same buffer; Telecom Connection.sendDtmf requires STATE_ACTIVE"
       },
       "conditions": "keypadVisible && dtmfTyped.isNotEmpty().",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1012",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1012-1020",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1030",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1030-1038",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:66-108; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:80"
     },
     {
@@ -1044,7 +1044,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1736",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1754",
       "dataSource": "InCallLogic.DTMF_ROWS (rows 1-9, *, 0, #) + call.canSendDtmf",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1054,9 +1054,9 @@
         "parityNote": "cellular sends through the Telecom connection; ACTIVE only"
       },
       "conditions": "keypadVisible = showKeypad && call.canSendDtmf (phase == ACTIVE).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1747",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1731-1776; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:264; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:1041",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:125"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1765",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1749-1794; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:265; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:1041",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133"
     },
     {
       "id": "incall_dtmf_key_1",
@@ -1077,7 +1077,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '1'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1087,8 +1087,8 @@
         "parityNote": "cellular Connection.sendDtmf('1'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1110,7 +1110,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '2'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1120,8 +1120,8 @@
         "parityNote": "cellular Connection.sendDtmf('2'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1143,7 +1143,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '3'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1153,8 +1153,8 @@
         "parityNote": "cellular Connection.sendDtmf('3'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1176,7 +1176,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '4'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1186,8 +1186,8 @@
         "parityNote": "cellular Connection.sendDtmf('4'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1209,7 +1209,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '5'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1219,8 +1219,8 @@
         "parityNote": "cellular Connection.sendDtmf('5'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1242,7 +1242,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '6'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1252,8 +1252,8 @@
         "parityNote": "cellular Connection.sendDtmf('6'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1275,7 +1275,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '7'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1285,8 +1285,8 @@
         "parityNote": "cellular Connection.sendDtmf('7'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1308,7 +1308,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '8'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1318,8 +1318,8 @@
         "parityNote": "cellular Connection.sendDtmf('8'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1341,7 +1341,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '9'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1351,8 +1351,8 @@
         "parityNote": "cellular Connection.sendDtmf('9'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1374,7 +1374,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '*'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1384,8 +1384,8 @@
         "parityNote": "cellular Connection.sendDtmf('*'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1407,7 +1407,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '0'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1417,8 +1417,8 @@
         "parityNote": "cellular Connection.sendDtmf('0'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1440,7 +1440,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad.key",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1757",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1775",
       "dataSource": "InCallLogic.DTMF_ROWS digit '#'",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1450,8 +1450,8 @@
         "parityNote": "cellular Connection.sendDtmf('#'); ACTIVE only"
       },
       "conditions": "Visible only while the keypad is visible (ACTIVE call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1750",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1571-1580",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589-1598",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11-16"
     },
     {
@@ -1470,9 +1470,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.incomingControls",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:750",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:751",
       "dataSource": "UnifiedCallInfo.phase",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "incoming SIP controls; answer/decline through the engine",
         "linphone": "incoming SIP controls; answer/decline through the engine",
@@ -1480,8 +1480,8 @@
         "parityNote": "incoming cellular controls via Telecom; answer-with-video is never shown"
       },
       "conditions": "phase == INCOMING (InCallLogic.isIncomingControlsVisible).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:749",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:749-840; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:352"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:750",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:750-858; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:352"
     },
     {
       "id": "incall_answer_video_button",
@@ -1501,9 +1501,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.incoming.answerVideo",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1037",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1055",
       "dataSource": "UnifiedCallInfo.transportType + phase + incomingVideoOffer",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
       "enginePaths": {
         "baresip": "answer(key, withVideo=true) gated by baresip video capabilities",
         "linphone": "answer with video params through the SDK",
@@ -1511,9 +1511,9 @@
         "parityNote": "SIP-only; cellular incoming calls have no video-answer button"
       },
       "conditions": "phase == INCOMING && transportType == SIP && incomingVideoOffer (InCallLogic.shouldShowAnswerWithVideo).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1051",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1036-1042; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:948-960; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:184-192",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5, :13, :42"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1069",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1054-1060; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:966-978; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:184-192",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11, :13, :42"
     },
     {
       "id": "incall_decline_button",
@@ -1533,9 +1533,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.incoming.decline",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:978",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:996",
       "dataSource": "UnifiedCallInfo.callId + transportType",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:10",
       "enginePaths": {
         "baresip": "decline(key) through the baresip engine",
         "linphone": "decline(key) through the Linphone engine",
@@ -1543,9 +1543,9 @@
         "parityNote": "cellular rejects through Telecom Originally 'cellular-only'; corrected per h-check C4 finding 9: shared control deck for cellular and SIP, handlers differ per transport."
       },
       "conditions": "phase == INCOMING.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:991",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:977-991; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:193-202",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1009",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:995-1009; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:193-202",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:10-11"
     },
     {
       "id": "incall_answer_button",
@@ -1565,9 +1565,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.incoming.answer",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1006",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1024",
       "dataSource": "UnifiedCallInfo.callId + transportType",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:10",
       "enginePaths": {
         "baresip": "answer(key, withVideo=false)",
         "linphone": "answer(key, withVideo=false)",
@@ -1575,9 +1575,9 @@
         "parityNote": "cellular accepts through Telecom Originally 'cellular-only'; corrected per h-check C4 finding 9: shared control deck for cellular and SIP, handlers differ per transport."
       },
       "conditions": "phase == INCOMING.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1019",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1006-1019; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:170-183",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1037",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1024-1037; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:170-183",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:10-11"
     },
     {
       "id": "incall_control_deck",
@@ -1595,9 +1595,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:843",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:861",
       "dataSource": "UnifiedCallInfo (all tiles read their own fields)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:3",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:9",
       "enginePaths": {
         "baresip": "SIP tiles plus shared tiles",
         "linphone": "SIP tiles plus shared tiles",
@@ -1605,8 +1605,8 @@
         "parityNote": "same deck for cellular; SIP-only tiles (video/flip) are gated inside"
       },
       "conditions": "phase != INCOMING.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:841",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:841-966"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:859",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:859-984"
     },
     {
       "id": "incall_keypad",
@@ -1629,9 +1629,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.keypad",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:867",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:885",
       "dataSource": "UnifiedCallInfo.canSendDtmf + showKeypad",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:125",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133",
       "enginePaths": {
         "baresip": "opens the keypad only while DTMF can be sent",
         "linphone": "opens the keypad only while DTMF can be sent",
@@ -1639,9 +1639,9 @@
         "parityNote": "same for cellular; shared tile"
       },
       "conditions": "enabled = call.canSendDtmf (phase == ACTIVE); a keypad left open across a phase exit is forced closed.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:857",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:857-868; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:150-154; app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:38-104",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:125; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:74,150-169"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:875",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:875-886; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:150-154; app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:38-104",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:74,150-169"
     },
     {
       "id": "incall_mute",
@@ -1663,9 +1663,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.mute",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1192",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1210",
       "dataSource": "UnifiedCallInfo.isMuted",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:15",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:21",
       "enginePaths": {
         "baresip": "port.setMute through the baresip port",
         "linphone": "core.setMicEnabled(!muted)",
@@ -1673,8 +1673,8 @@
         "parityNote": "cellular mute goes through Telecom/AudioManager in CellularCallManager Originally 'cellular-only'; corrected per h-check C4 finding 9: shared control deck for cellular and SIP, handlers differ per transport."
       },
       "conditions": "Always enabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1184",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1184-1196"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1202",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1202-1214"
     },
     {
       "id": "incall_audio_route",
@@ -1697,9 +1697,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.audioRoute",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1212",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1230",
       "dataSource": "routeDisplay.primary (InCallLogic.reportedRouteDisplay) + call.availableRoutes",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:27",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:33",
       "enginePaths": {
         "baresip": "global port route; availableRoutes from the port",
         "linphone": "routes playback and capture devices separately with Bluetooth retry",
@@ -1707,9 +1707,9 @@
         "parityNote": "cellular routes come from Telecom/AudioManager; >2 routes opens the dialog instead of cycling"
       },
       "conditions": "Tap cycles SPEAKER <-> EARPIECE when <= 2 routes; otherwise opens the audio route dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1198",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1197-1220",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:27-28,48-59; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1216",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1215-1238",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:33-34,54-65; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
     },
     {
       "id": "incall_merge",
@@ -1729,9 +1729,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.merge",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1231",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1249",
       "dataSource": "UnifiedCallInfo.canMerge",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:29",
       "enginePaths": {
         "baresip": "canConference default false, so the tile is effectively unavailable",
         "linphone": "canConference() false (merge implemented but device-unverified)",
@@ -1739,9 +1739,9 @@
         "parityNote": "cellular conference merge is handled by Telecom"
       },
       "conditions": "call.canMerge.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1226",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1225-1236; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:282-291",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:278-292"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1244",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1243-1254; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:282-291",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:29; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:284-298"
     },
     {
       "id": "incall_hold",
@@ -1763,9 +1763,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.hold",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1243",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1261",
       "dataSource": "UnifiedCallInfo.isOnHold + canToggleHold (canHold || canResume)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:16",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:22",
       "enginePaths": {
         "baresip": "canHold from port capabilities().hold; an accepted hold stays pending until Event.LocalHold",
         "linphone": "canHold true while the engine is open; pause()/resume() acceptance",
@@ -1773,9 +1773,9 @@
         "parityNote": "cellular uses Telecom hold; SIP additionally requires ACTIVE + localHold IDLE + !remoteHold Originally 'cellular-only'; corrected per h-check C4 finding 9: shared control deck for cellular and SIP, handlers differ per transport."
       },
       "conditions": "enabled = call.canToggleHold.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1237",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1237-1248; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:226-235",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:16-17,77-115"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1255",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1255-1266; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:226-235",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:22-23,83-123"
     },
     {
       "id": "incall_video",
@@ -1798,9 +1798,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.video",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285",
       "dataSource": "UnifiedCallInfo.localVideoEnabled + phase",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:46",
       "enginePaths": {
         "baresip": "setVideoEnabled gated by port video capabilities",
         "linphone": "video params through the Linphone SDK",
@@ -1808,9 +1808,9 @@
         "parityNote": "SIP-only tile; cellular has no video control"
       },
       "conditions": "SIP row; enabled for ACTIVE or CONNECTING.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1258",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1258-1271; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:236-242",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40, :13"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1276",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1276-1289; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:236-242",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:46, :13"
     },
     {
       "id": "incall_switch_camera_tile",
@@ -1832,9 +1832,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.switchCamera",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1278",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1296",
       "dataSource": "UnifiedCallInfo.canSwitchCamera + localVideoEnabled",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:46",
       "enginePaths": {
         "baresip": "canSwitchCamera from the port capabilities",
         "linphone": "canSwitchCamera when >= 2 real camera devices",
@@ -1842,9 +1842,9 @@
         "parityNote": "SIP-only tile"
       },
       "conditions": "SIP && localVideoEnabled && canSwitchCamera.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1273",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1273-1276; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:252-254",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40,43"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1291",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1291-1294; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:252-254",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:46,49"
     },
     {
       "id": "incall_hangup_button",
@@ -1864,9 +1864,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.controlDeck.hangup",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1294",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1312",
       "dataSource": "UnifiedCallInfo.callId + transportType",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:10",
       "enginePaths": {
         "baresip": "hangup(key); a conference primary releases every live leg",
         "linphone": "hangup(key); a conference primary releases every live leg",
@@ -1874,9 +1874,9 @@
         "parityNote": "cellular disconnects through Telecom Originally 'cellular-only'; corrected per h-check C4 finding 9: shared control deck for cellular and SIP, handlers differ per transport."
       },
       "conditions": "Always shown in the control deck (phase != INCOMING).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1293",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:203-212; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:753-769",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1311",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1310-1333; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:203-212; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:760-776",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:10-11"
     },
     {
       "id": "incall_local_video_pip",
@@ -1898,9 +1898,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.localVideoPip",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1337",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1355",
       "dataSource": "showVideoStage + UnifiedCallInfo.localVideoEnabled + canSwitchCamera",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:46",
       "enginePaths": {
         "baresip": "local preview TextureView bound via setSipVideoWindows",
         "linphone": "local preview TextureView bound via setSipVideoWindows",
@@ -1908,9 +1908,9 @@
         "parityNote": "SIP-only"
       },
       "conditions": "showVideoStage && call.localVideoEnabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1327",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1325-1341",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40,43; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:98-103"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1345",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1343-1359",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:46,49; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:98-103"
     },
     {
       "id": "incall_remote_video_stage",
@@ -1931,9 +1931,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.remoteVideoStage",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:412",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:413",
       "dataSource": "UnifiedCallInfo.transportType + phase + localVideoEnabled + remoteVideoEnabled",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
       "enginePaths": {
         "baresip": "remote TextureView bound to the baresip port",
         "linphone": "remote TextureView bound to the Linphone SDK",
@@ -1941,9 +1941,9 @@
         "parityNote": "SIP-only; never during INCOMING"
       },
       "conditions": "InCallLogic.showVideoStage: SIP && phase != INCOMING && (localVideo || remoteVideo).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:396",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:396-417",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5,13,40-41; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:76-95"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:397",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:397-418",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11,19,46-47; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:76-95"
     },
     {
       "id": "incall_remote_video_off",
@@ -1962,9 +1962,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:849",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:867",
       "dataSource": "showVideoStage (derived from SIP phase + local/remote video enabled) and call hold state",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1972,7 +1972,7 @@
         "parityNote": "same UI indicator for both SIP engines"
       },
       "conditions": "Rendered under the avatar when showVideoStage is true (remote video off/held during SIP video call).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:846"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:864"
     },
     {
       "id": "incall_zrtp_dialog",
@@ -1991,9 +1991,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpDialog",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1365",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1383",
       "dataSource": "local showZrtpDialog + UnifiedCallInfo.zrtpSasToken + encryptionVerified",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:184",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:185",
       "enginePaths": {
         "baresip": "SAS from the baresip port; confirm calls verifyZrtpSas",
         "linphone": "SAS from the Linphone SDK; confirm calls verify",
@@ -2001,9 +2001,9 @@
         "parityNote": "SIP-only"
       },
       "conditions": "showZrtpDialog && zrtpSasToken.isNotBlank().",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1365",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1365-1429",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:184; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:37-38"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1383",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1383-1447",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:185; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:43-44"
     },
     {
       "id": "incall_zrtp_dialog_body",
@@ -2019,9 +2019,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpDialog.body",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1380",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1398",
       "dataSource": "static resource",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1253",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1271",
       "enginePaths": {
         "baresip": "no engine path",
         "linphone": "no engine path",
@@ -2029,9 +2029,9 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the ZRTP dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1380",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1380-1384",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1253-1257"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1398",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1398-1402",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1271-1275"
     },
     {
       "id": "incall_zrtp_sas_value",
@@ -2049,9 +2049,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpDialog.sas",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1389",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1407",
       "dataSource": "UnifiedCallInfo.zrtpSasToken",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:38",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:44",
       "enginePaths": {
         "baresip": "SAS from the baresip port",
         "linphone": "SAS from the Linphone SDK",
@@ -2059,8 +2059,8 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the ZRTP dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1389",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1385-1397"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1407",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1403-1415"
     },
     {
       "id": "incall_zrtp_verify_confirm",
@@ -2078,9 +2078,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpDialog.confirm",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1402",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1420",
       "dataSource": "UnifiedCallInfo.zrtpSasToken",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:38",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:44",
       "enginePaths": {
         "baresip": "onVerifyZrtp(true) -> coordinator.verifyZrtpSas -> engine",
         "linphone": "onVerifyZrtp(true) -> coordinator.verifyZrtpSas -> engine",
@@ -2088,8 +2088,8 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the ZRTP dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1401",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1401-1412"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1419",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1419-1430"
     },
     {
       "id": "incall_zrtp_verify_reject",
@@ -2107,9 +2107,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.zrtpDialog.reject",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1416",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1434",
       "dataSource": "UnifiedCallInfo.zrtpSasToken",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:38",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:44",
       "enginePaths": {
         "baresip": "onVerifyZrtp(false) -> coordinator.verifyZrtpSas -> engine",
         "linphone": "onVerifyZrtp(false) -> coordinator.verifyZrtpSas -> engine",
@@ -2117,8 +2117,8 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the ZRTP dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1416",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1414-1427"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1434",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1432-1445"
     },
     {
       "id": "incall_call_stats_dialog",
@@ -2137,9 +2137,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.statsDialog",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1445",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1463",
       "dataSource": "onLoadSipCallStats(callId) polled every 1000 ms while open (SipCallStatsSnapshot)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:266",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:267",
       "enginePaths": {
         "baresip": "populated only when port capabilities().callStats",
         "linphone": "stats from the Linphone SDK CallStats",
@@ -2147,9 +2147,9 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "showStatsDialog && transportType == SIP.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1445",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1445-1524",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:266-272; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1463",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1463-1542",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:267-273; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:11"
     },
     {
       "id": "incall_call_stats_unavailable",
@@ -2165,9 +2165,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.statsDialog.unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1451",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1469",
       "dataSource": "liveStats == null",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:235",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:236",
       "enginePaths": {
         "baresip": "shown until the port returns a snapshot (or forever when stats are unsupported)",
         "linphone": "shown until the SDK returns stats",
@@ -2175,9 +2175,9 @@
         "parityNote": "SIP-only"
       },
       "conditions": "liveStats == null.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1451",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1450-1455",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:235,1432"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1469",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1468-1473",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:236,1450"
     },
     {
       "id": "incall_call_stats_row_peer",
@@ -2196,7 +2196,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.peer",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1464",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1482",
       "dataSource": "SipCallStatsSnapshot field for Peer",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2206,8 +2206,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "visible-when: remotePeer.isNotBlank()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1464",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1074; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1482",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1092; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_call_id",
@@ -2226,7 +2226,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.call_id",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1467",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1485",
       "dataSource": "SipCallStatsSnapshot field for Call-ID",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2236,8 +2236,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "visible-when: sipCallId.isNotBlank()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1467",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1077; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1485",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1095; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_audio",
@@ -2255,7 +2255,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.audio",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1482",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1500",
       "dataSource": "SipCallStatsSnapshot field for Audio",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2265,8 +2265,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "Shown whenever the snapshot is present.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1482",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1092; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1500",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1110; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_video",
@@ -2285,7 +2285,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.video",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1484",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1502",
       "dataSource": "SipCallStatsSnapshot field for Video",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2295,8 +2295,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "visible-when: videoCodec.isNotBlank()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1484",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1094; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1502",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1112; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_encryption",
@@ -2314,7 +2314,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.encryption",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1486",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1504",
       "dataSource": "SipCallStatsSnapshot field for Media encryption",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2324,8 +2324,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "Shown whenever the snapshot is present.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1486",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1096; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1504",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1114; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_rx",
@@ -2343,7 +2343,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.rx",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1487",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1505",
       "dataSource": "SipCallStatsSnapshot field for RX",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2353,8 +2353,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "Shown whenever the snapshot is present.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1487",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1097; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1505",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1115; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_tx",
@@ -2372,7 +2372,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.tx",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1496",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1514",
       "dataSource": "SipCallStatsSnapshot field for TX",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2382,8 +2382,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "Shown whenever the snapshot is present.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1496",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1106; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1514",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1124; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_discarded",
@@ -2402,7 +2402,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.discarded",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1506",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1524",
       "dataSource": "SipCallStatsSnapshot field for Discarded packets",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2412,8 +2412,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "visible-when: discardedPackets > 0",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1506",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1116; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1524",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1134; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_jitter",
@@ -2431,7 +2431,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.jitter",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1508",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1526",
       "dataSource": "SipCallStatsSnapshot field for Jitter",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2441,8 +2441,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "Shown whenever the snapshot is present.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1508",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1118; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1526",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1136; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_row_rtt",
@@ -2460,7 +2460,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#CallStatRow.rtt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1509",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1527",
       "dataSource": "SipCallStatsSnapshot field for RTT",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipCallStatsSnapshot.kt:6",
       "enginePaths": {
@@ -2470,8 +2470,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "Shown whenever the snapshot is present.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1509",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1119; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1267-1291"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1527",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1137; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1285-1309"
     },
     {
       "id": "incall_call_stats_close",
@@ -2489,9 +2489,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.statsDialog.close",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1515",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1533",
       "dataSource": "local Compose state showStatsDialog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:218",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:219",
       "enginePaths": {
         "baresip": "no engine path",
         "linphone": "no engine path",
@@ -2499,8 +2499,8 @@
         "parityNote": "SIP-only dialog"
       },
       "conditions": "Visible inside the stats dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1515",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1513-1523"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1533",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1531-1541"
     },
     {
       "id": "incall_audio_route_dialog",
@@ -2518,9 +2518,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1132",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1150",
       "dataSource": "local showAudioDialog + call.availableRoutes + routeDisplay",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:146",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:147",
       "enginePaths": {
         "baresip": "rows offered from the baresip port routes",
         "linphone": "rows from Linphone playback/capture devices",
@@ -2528,9 +2528,9 @@
         "parityNote": "cellular routes come from Telecom/AudioManager; opened only when > 2 routes"
       },
       "conditions": "showAudioDialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1131",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1131-1189",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:146; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:27-28,48-59"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1149",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1149-1207",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:147; core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:33-34,54-65"
     },
     {
       "id": "incall_audio_route_option_earpiece",
@@ -2551,9 +2551,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.option.earpiece",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
       "dataSource": "call.availableRoutes element EARPIECE + routeDisplay.primary",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34",
       "enginePaths": {
         "baresip": "route applied through the baresip port",
         "linphone": "route applied to playback and capture devices",
@@ -2561,9 +2561,9 @@
         "parityNote": "cellular route applied through Telecom/AudioManager"
       },
       "conditions": "One row per call.availableRoutes entry; the EARPIECE row exists only when that route is available.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549-1557; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1532",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567-1575; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1550",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
     },
     {
       "id": "incall_audio_route_option_speaker",
@@ -2584,9 +2584,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.option.speaker",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
       "dataSource": "call.availableRoutes element SPEAKER + routeDisplay.primary",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34",
       "enginePaths": {
         "baresip": "route applied through the baresip port",
         "linphone": "route applied to playback and capture devices",
@@ -2594,9 +2594,9 @@
         "parityNote": "cellular route applied through Telecom/AudioManager"
       },
       "conditions": "One row per call.availableRoutes entry; the SPEAKER row exists only when that route is available.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549-1557; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1532",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567-1575; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1550",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
     },
     {
       "id": "incall_audio_route_option_bluetooth",
@@ -2617,9 +2617,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.option.bluetooth",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
       "dataSource": "call.availableRoutes element BLUETOOTH + routeDisplay.primary",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34",
       "enginePaths": {
         "baresip": "route applied through the baresip port",
         "linphone": "route applied to playback and capture devices",
@@ -2627,9 +2627,9 @@
         "parityNote": "cellular route applied through Telecom/AudioManager"
       },
       "conditions": "One row per call.availableRoutes entry; the BLUETOOTH row exists only when that route is available.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549-1557; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1532",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567-1575; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1550",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
     },
     {
       "id": "incall_audio_route_option_wired_headset",
@@ -2650,9 +2650,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.option.wired_headset",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
       "dataSource": "call.availableRoutes element WIRED_HEADSET + routeDisplay.primary",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34",
       "enginePaths": {
         "baresip": "route applied through the baresip port",
         "linphone": "route applied to playback and capture devices",
@@ -2660,9 +2660,9 @@
         "parityNote": "cellular route applied through Telecom/AudioManager"
       },
       "conditions": "One row per call.availableRoutes entry; the WIRED_HEADSET row exists only when that route is available.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1549-1557; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1532",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:28; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1567-1575; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1550",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:34; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:280-300"
     },
     {
       "id": "incall_audio_route_mic_note",
@@ -2678,9 +2678,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.microphone",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1172",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1190",
       "dataSource": "routeDisplay.capture (confirmedCaptureAudioRoute)",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:59",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:65",
       "enginePaths": {
         "baresip": "no capture route exposed by the port (null)",
         "linphone": "capture device may differ from playback (e.g. headset output + handset mic)",
@@ -2688,9 +2688,9 @@
         "parityNote": "cellular capture route comes from AudioManager; note only shows on a confirmed mismatch"
       },
       "conditions": "routeDisplay.capture != null.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1168",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1168-1179",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:59; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:293-299"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1186",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1186-1197",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:65; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:293-299"
     },
     {
       "id": "incall_audio_route_close",
@@ -2708,9 +2708,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.close",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1590",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1608",
       "dataSource": "local Compose state showAudioDialog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1590",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1608",
       "enginePaths": {
         "baresip": "no engine path",
         "linphone": "no engine path",
@@ -2718,8 +2718,8 @@
         "parityNote": "shared dialog"
       },
       "conditions": "Visible inside the audio route dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1590",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1589"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1608",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1607"
     },
     {
       "id": "incall_recording_consent_dialog",
@@ -2805,7 +2805,7 @@
       "conditions": "Visible inside the consent dialog.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:453",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:348-359",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:924"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:931"
     },
     {
       "id": "incall_recording_consent_cancel",
@@ -2855,7 +2855,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#InCallActivity.proximityLock",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:136",
       "dataSource": "UnifiedCallInfo.phase + audioRoute + isVideoCall + showKeypad",
-      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19",
       "enginePaths": {
         "baresip": "no engine path; uses the unified call model",
         "linphone": "no engine path; uses the unified call model",
@@ -2865,7 +2865,7 @@
       "conditions": "InCallLogic.shouldLockProximity: earpiece && !video && !keypad && phase in DIALING/RINGING/INCOMING/CONNECTING/ACTIVE/ON_HOLD.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:135",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:135-145,409-426",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13,27,39; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:25-66"
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:19,33,45; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:25-66"
     },
     {
       "id": "incall_action_answer_intent",
@@ -3281,7 +3281,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.empty_number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:706",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:713",
       "dataSource": "RouteError.EmptyNumber",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:54",
       "enginePaths": {
@@ -3291,7 +3291,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "The dialed text is empty: routing rejects before any line is chosen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:706; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:713; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_no_line",
@@ -3310,7 +3310,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.no_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:707",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:714",
       "dataSource": "RouteError.NoLineSelected",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:55",
       "enginePaths": {
@@ -3320,7 +3320,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "No SIM or SIP line is selected and no default resolves.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:707; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:714; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_invalid_number_for_sim",
@@ -3339,7 +3339,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_number_for_sim",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:709",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:716",
       "dataSource": "RouteError.InvalidNumberForSim(number)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:56",
       "enginePaths": {
@@ -3349,7 +3349,7 @@
         "parityNote": "cellular target validation; SIP targets use route_err_invalid_sip_target"
       },
       "conditions": "The dialed text is not a valid number for a SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:709; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:716; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_sim_unavailable",
@@ -3368,7 +3368,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:711",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:718",
       "dataSource": "RouteError.SimUnavailable(requestedHandleId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:57",
       "enginePaths": {
@@ -3378,7 +3378,7 @@
         "parityNote": "never falls back to another SIM or to SIP"
       },
       "conditions": "The explicit SIM handle no longer matches the refreshed inventory.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:711; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:718; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_sim_permission",
@@ -3397,9 +3397,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_permission",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:501",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:507",
       "dataSource": "CALL_PHONE permission check",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:498",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:504",
       "enginePaths": {
         "baresip": "n/a",
         "linphone": "n/a",
@@ -3407,7 +3407,7 @@
         "parityNote": "cellular placement gate"
       },
       "conditions": "Cellular placement requested without CALL_PHONE.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:501; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:507; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_cellular_failed",
@@ -3426,9 +3426,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.cellular_failed",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:581",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:587",
       "dataSource": "TelecomManager.placeCall result",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:546",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:552",
       "enginePaths": {
         "baresip": "n/a",
         "linphone": "n/a",
@@ -3436,7 +3436,7 @@
         "parityNote": "cellular placement only"
       },
       "conditions": "TelecomManager.placeCall failed for the SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:581; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:587; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_sip_busy",
@@ -3455,9 +3455,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_busy",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:606",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:613",
       "dataSource": "active SIP call / pending outgoing SIP call / secondary SIP leg",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:605",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:612",
       "enginePaths": {
         "baresip": "baresip already has an active/held/secondary SIP call",
         "linphone": "Linphone same",
@@ -3465,7 +3465,7 @@
         "parityNote": "SIP-only; cellular call-state conflicts are handled by Telecom"
       },
       "conditions": "Another SIP call is already active, pending, or held as a secondary leg (also used when merge hold staging is refused).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:606; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:613; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_sip_engine",
@@ -3484,9 +3484,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:680",
       "dataSource": "SIP engine start/place failure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:672",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:679",
       "enginePaths": {
         "baresip": "baresip engine failed to start/place",
         "linphone": "Linphone engine failed to start/place",
@@ -3494,7 +3494,7 @@
         "parityNote": "SIP-only; never falls back to SIM"
       },
       "conditions": "The SIP engine failed to start or place the call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:673; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:680; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_sip_engine_unavailable",
@@ -3513,9 +3513,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1255",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1262",
       "dataSource": "SipEngineFactoryRegistry CreateResult.Unavailable/Failed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1254",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1261",
       "enginePaths": {
         "baresip": "selected baresip engine unavailable",
         "linphone": "selected Linphone engine unavailable",
@@ -3523,7 +3523,7 @@
         "parityNote": "SIP-only; no fallback to another engine or SIM"
       },
       "conditions": "The selected SIP engine is unavailable in this build or failed to initialise.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1255; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1262; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_sip_missing",
@@ -3542,7 +3542,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_missing",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:713",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:720",
       "dataSource": "RouteError.SipAccountNotFound(accountId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:58",
       "enginePaths": {
@@ -3552,7 +3552,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account no longer exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:713; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:720; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_sip_disabled",
@@ -3571,7 +3571,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_disabled",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:715",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722",
       "dataSource": "RouteError.SipAccountDisabled(accountLabel)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:59",
       "enginePaths": {
@@ -3581,7 +3581,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account is disabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:715; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_invalid_sip_target",
@@ -3600,7 +3600,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_sip_target",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:729",
       "dataSource": "RouteError.InvalidSipTarget(input)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:67",
       "enginePaths": {
@@ -3610,7 +3610,7 @@
         "parityNote": "SIP-only; SIM numbers use route_err_invalid_number_for_sim"
       },
       "conditions": "The dialed text cannot be turned into a valid SIP request URI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:729; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284"
     },
     {
       "id": "route_error_close",

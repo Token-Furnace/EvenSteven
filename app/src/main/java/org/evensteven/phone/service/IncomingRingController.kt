@@ -19,6 +19,7 @@ import android.util.Log
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.ring.InterruptionFilter
 import org.evensteven.phone.ring.ResolvedTone
+import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingDecision
 import org.evensteven.phone.ring.RingEnvironment
 import org.evensteven.phone.ring.RingMode
@@ -80,7 +81,13 @@ class IncomingRingController(
      * two ringtones at once is worse than the platform's one.
      */
     @Synchronized
-    fun start(callOwner: String, transport: RingTransport, ringAccountKey: String, lineLabel: String) {
+    fun start(
+        callOwner: String,
+        transport: RingTransport,
+        ringAccountKey: String,
+        lineLabel: String,
+        screeningTone: Boolean = false,
+    ) {
         if (owner == callOwner && accountKey == ringAccountKey) return
         stopLocked()
 
@@ -103,7 +110,14 @@ class IncomingRingController(
             return
         }
 
-        val settings = repository.get(ringAccountKey)
+        val lineSettings = repository.get(ringAccountKey)
+        val settings = if (screeningTone) {
+            RingPolicy.withScreeningTone(
+                lineSettings, repository.get(RingAccountKeys.SCREENING), readEnvironment().ringerMode
+            )
+        } else {
+            lineSettings
+        }
         val environment = readEnvironment()
         val systemDefaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString()
@@ -201,6 +215,12 @@ class IncomingRingController(
     /** True while the lab WAV ring engine owns incoming ringing (#844). */
     @Synchronized
     fun isLabWavRingEngineActive(): Boolean = labWavRingEngineActive
+
+    /** Call screening silenced a SIM call after Android had been told to ring. Best effort. */
+    @Synchronized
+    fun silencePlatformForScreening() {
+        silencePlatformRinger()
+    }
 
     /** True while this owner is the active ring. Used by tests/diagnostics. */
     @Synchronized

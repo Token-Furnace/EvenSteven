@@ -44,6 +44,8 @@ import org.evensteven.phone.remote.RemoteControlStubHandler
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.screeningNotice
+import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.ui.incall.InCallActivity
 
@@ -478,7 +480,11 @@ class SipForegroundService : Service() {
             val isKeyguardLocked =
                 (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
             Log.w(TAG, "showIncomingCallNotification: canUseFullScreenIntent=$canFsi isKeyguardLocked=$isKeyguardLocked")
-            val presentation = incomingPresentation(canFsi, isKeyguardLocked)
+            // A call that screening silenced waits in the shade: no banner, no full screen.
+            val fullScreen = !call.ringsQuietly &&
+                incomingPresentation(canFsi, isKeyguardLocked) == IncomingPresentation.FULL_SCREEN
+            val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
+            val warning = context.screeningNotice(call)
 
             val fullScreenIntent = PendingIntent.getActivity(
                 context,
@@ -546,24 +552,27 @@ class SipForegroundService : Service() {
                 // Lockscreen defense-in-depth (issue #29 D2): generic public
                 // version with no number/name; answer/decline and
                 // contentIntent stay on the main notification only.
-                val publicVersion = Notification.Builder(context, CHANNEL_INCOMING_CALL)
+                val publicVersion = Notification.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(context.getString(R.string.history_unknown))
                     .build()
-                val notif = Notification.Builder(context, CHANNEL_INCOMING_CALL)
+                val notif = Notification.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText(
-                        context.getString(
-                            R.string.incoming_call_sip_line_number,
-                            call.lineLabel,
-                            call.remoteNumber
+                        withScreeningNotice(
+                            warning,
+                            context.getString(
+                                R.string.incoming_call_sip_line_number,
+                                call.lineLabel,
+                                call.remoteNumber
+                            )
                         )
                     )
                     .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
                     .setContentIntent(fullScreenIntent)
                     .setPublicVersion(publicVersion)
-                    .apply { if (presentation == IncomingPresentation.FULL_SCREEN) setFullScreenIntent(fullScreenIntent, true) }
+                    .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
                     .apply {
@@ -585,19 +594,23 @@ class SipForegroundService : Service() {
             // Lockscreen defense-in-depth (issue #29 D2): generic public
             // version, no identity and no actions; main builder keeps its
             // answer/decline actions and contentIntent.
-            val publicFallbackVersion = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
+            val publicFallbackVersion = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.history_unknown))
                 .build()
-            val fallback = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
+            val fallback = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                .setContentText(context.getString(R.string.incoming_call_sip_line, call.lineLabel))
+                .setContentText(
+                    withScreeningNotice(
+                        warning, context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                    )
+                )
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
                 .setPublicVersion(publicFallbackVersion)
-                .apply { if (presentation == IncomingPresentation.FULL_SCREEN) setFullScreenIntent(fullScreenIntent, true) }
+                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
                 .apply {
@@ -747,7 +760,8 @@ class SipForegroundService : Service() {
             context: Context,
             lineLabel: String,
             caller: String,
-            accountKey: String? = null
+            accountKey: String? = null,
+            quiet: Boolean = false
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val openMain = PendingIntent.getActivity(
@@ -756,7 +770,9 @@ class SipForegroundService : Service() {
                 Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notif = NotificationCompat.Builder(context, missedChannelId(accountKey))
+            val notif = NotificationCompat.Builder(
+                context, if (quiet) CHANNEL_ESSENTIAL_MISSED_SILENT else missedChannelId(accountKey)
+            )
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.notif_missed_call, lineLabel, caller))

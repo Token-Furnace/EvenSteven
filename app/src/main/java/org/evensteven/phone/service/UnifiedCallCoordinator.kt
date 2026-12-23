@@ -229,6 +229,12 @@ class UnifiedCallCoordinator(
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
+        screeningOf = { createdMs, line ->
+            val app = EvenStevenApp.instance
+            app.screenedSimCalls.screeningOf(createdMs, line, app.screeningCoordinator::decideForSim)
+        },
+        onScreened = callLogRepository::recordScreenedSimCall,
+        onScreenedDeclined = callLogRepository::forgetScreenedSimCall,
         onMergeRefused = {
             val transportName = CallTransportType.CELLULAR.name
             onSipLog("mergeConference refused: transport=" + transportName)
@@ -584,7 +590,7 @@ class UnifiedCallCoordinator(
         scope.launch {
             var ringOwner: String? = null
             _sipActiveCall.collect { call ->
-                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
+                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING && !call.ringsQuietly) {
                     val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
                     val owner = SIP_RING_OWNER_PREFIX + call.callId
                     ringOwner = owner
@@ -593,6 +599,7 @@ class UnifiedCallCoordinator(
                         transport = RingTransport.SIP,
                         ringAccountKey = RingAccountKeys.sip(accountId),
                         lineLabel = call.lineLabel,
+                        screeningTone = call.usesScreeningTone,
                     )
                 } else {
                     ringOwner?.let { incomingRing.stop(it) }
@@ -2346,6 +2353,7 @@ class UnifiedCallCoordinator(
         if (!SipCallTransitions.shouldShowIncomingUi(info, callId, incomingSipUiShownForCallId)) return
         incomingSipUiShownForCallId = callId
         SipForegroundService.showIncomingCallNotification(appContext, info!!)
+        if (info.ringsQuietly) return
         val isScreenOff =
             (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false
         val isLocked =
@@ -3365,8 +3373,28 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
-        val blockReason = (screenSipCall(number, name, accountId) as? ScreeningDecision.Reject)?.reason
-        if (blockReason != null) {
+        val step = sipIncomingStep(screenSipCall(number, name, accountId))
+        if (step is SipIncomingStep.LeaveUnanswered) {
+            // The engine has already answered 180 Ringing and ends the call itself when
+            // nobody answers, so the caller hears ringing and voicemail works.
+            // RFC 3261 section 13.3.1.1: "If the UAS is not able to answer the invitation
+            // immediately, it can choose to indicate some kind of progress to the UAC".
+            // Never published: the line stays free, and onCallEnded ignores the unknown key.
+            onSipLog("Incoming SIP silenced by screening: ${step.reason}")
+            callLogRepository.addSipCallRecord(
+                remoteNumber = number,
+                remoteName = name.ifBlank { number },
+                accountId = accountId,
+                accountLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel.orEmpty(),
+                direction = CallDirection.MISSED,
+                timestampMs = System.currentTimeMillis(),
+                durationSec = 0L,
+                blockReason = step.reason,
+            )
+            return
+        }
+        if (step is SipIncomingStep.Refuse) {
+            val blockReason = step.reason
             onSipLog("Incoming SIP blocked by screening: $blockReason")
             // 486, not 603: this block speaks for this phone only, and the same
             // number may ring other people's phones.
@@ -3415,7 +3443,8 @@ class UnifiedCallCoordinator(
             engineCanHold = engine?.canHold() ?: false, // #57: capability pre-gate
             // #49: pin the audio-only verdict from the same INVITE snapshot
             // as the identity/policy; null only on the legacy no-snapshot path.
-            pinnedAudioOnlyProvider = SipCallTransitions.incomingPinnedAudioOnlyProvider(accountSnapshot)
+            pinnedAudioOnlyProvider = SipCallTransitions.incomingPinnedAudioOnlyProvider(accountSnapshot),
+            screening = (step as? SipIncomingStep.Publish)?.note
         )
         _sipActiveCall.value = callInfo
         if (!SipForegroundService.start(appContext)) {
@@ -3427,7 +3456,7 @@ class UnifiedCallCoordinator(
         // still shows (silence, not suppression of the call).
         if (LabAudioPolicy.incomingRingSuppressed(LabAudioRegistry.isArmedFor(accountId))) {
             Log.i(TAG, "lab_audio_ring_suppressed account=$accountId where=glyph")
-        } else {
+        } else if (!callInfo.ringsQuietly) {
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
 
@@ -3753,7 +3782,8 @@ class UnifiedCallCoordinator(
                 appContext,
                 info.lineLabel,
                 info.remoteName.ifBlank { info.remoteNumber },
-                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip)
+                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
+                quiet = info.silencedReason(ended.direction) != null
             )
         }
 
@@ -3777,7 +3807,8 @@ class UnifiedCallCoordinator(
                 timestampMs = nowMs,
                 durationSec = ended.durationSec,
                 nameSource = info.nameSource,
-                transcript = transcript
+                transcript = transcript,
+                blockReason = info.silencedReason(ended.direction)
             )
         }
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {

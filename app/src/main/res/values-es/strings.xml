@@ -504,11 +504,14 @@
     <string name="screening_countries_pick_one">Marca al menos un país para guardar.</string>
     <string name="screening_scam_title">Bloquear códigos de estafa de un solo tono</string>
     <string name="screening_scam_subtitle">Suenan una vez y esperan que devuelvas la llamada a un número caro. Son códigos de estafa, no países. Fuente: Comisión Federal de Comercio de EE. UU.</string>
-    <string name="screening_reason_withheld">Bloqueada: número oculto</string>
-    <string name="screening_reason_country">Bloqueada: país no permitido</string>
-    <string name="screening_reason_scam">Bloqueada: código de estafa de un tono</string>
-    <string name="screening_reason_number">Bloqueada: en tu lista de bloqueo</string>
-    <string name="screening_reason_contacts">Bloqueada: no está en contactos</string>
+    <string name="screening_blocked">Bloqueada: %1$s</string>
+    <string name="screening_silenced">Silenciada: %1$s</string>
+    <string name="screening_warning">Advertencia: %1$s</string>
+    <string name="screening_reason_withheld">número oculto</string>
+    <string name="screening_reason_country">país no permitido</string>
+    <string name="screening_reason_scam">código de estafa de un tono</string>
+    <string name="screening_reason_number">en tu lista de bloqueo</string>
+    <string name="screening_reason_contacts">no está en contactos</string>
 
     <string name="sms_screening_section_title">Filtrado de SMS</string>
     <string name="sms_screening_enable_title">Filtrar SMS entrantes</string>

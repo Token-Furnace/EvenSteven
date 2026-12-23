@@ -529,11 +529,14 @@
     <string name="screening_countries_pick_one">Чтобы сохранить, отметьте хотя бы одну страну.</string>
     <string name="screening_scam_title">Блокировать коды мошенников «один гудок»</string>
     <string name="screening_scam_subtitle">Они звонят один раз и ждут, что вы перезвоните на дорогой номер. Это коды мошенников, а не страны. Источник: Федеральная торговая комиссия США.</string>
-    <string name="screening_reason_withheld">Заблокирован: номер скрыт</string>
-    <string name="screening_reason_country">Заблокирован: страна не разрешена</string>
-    <string name="screening_reason_scam">Заблокирован: код мошенников «один гудок»</string>
-    <string name="screening_reason_number">Заблокирован: в вашем чёрном списке</string>
-    <string name="screening_reason_contacts">Заблокирован: нет в контактах</string>
+    <string name="screening_blocked">Заблокирован: %1$s</string>
+    <string name="screening_silenced">Без звука: %1$s</string>
+    <string name="screening_warning">Внимание: %1$s</string>
+    <string name="screening_reason_withheld">номер скрыт</string>
+    <string name="screening_reason_country">страна не разрешена</string>
+    <string name="screening_reason_scam">код мошенников «один гудок»</string>
+    <string name="screening_reason_number">в вашем чёрном списке</string>
+    <string name="screening_reason_contacts">нет в контактах</string>
 
     <string name="sms_screening_section_title">Фильтрация SMS</string>
     <string name="sms_screening_enable_title">Фильтровать входящие SMS</string>

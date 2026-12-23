@@ -510,11 +510,14 @@
     <string name="screening_countries_pick_one">Lai saglabātu, atzīmējiet vismaz vienu valsti.</string>
     <string name="screening_scam_title">Bloķēt viena zvana krāpnieku kodus</string>
     <string name="screening_scam_subtitle">Tie piezvana vienreiz un cer, ka atzvanīsiet uz dārgu numuru. Tie ir krāpnieku kodi, nevis valstis. Avots: ASV Federālā tirdzniecības komisija.</string>
-    <string name="screening_reason_withheld">Bloķēts: numurs slēpts</string>
-    <string name="screening_reason_country">Bloķēts: valsts nav atļauta</string>
-    <string name="screening_reason_scam">Bloķēts: viena zvana krāpnieku kods</string>
-    <string name="screening_reason_number">Bloķēts: jūsu bloķēto sarakstā</string>
-    <string name="screening_reason_contacts">Bloķēts: nav kontaktos</string>
+    <string name="screening_blocked">Bloķēts: %1$s</string>
+    <string name="screening_silenced">Apklusināts: %1$s</string>
+    <string name="screening_warning">Brīdinājums: %1$s</string>
+    <string name="screening_reason_withheld">numurs slēpts</string>
+    <string name="screening_reason_country">valsts nav atļauta</string>
+    <string name="screening_reason_scam">viena zvana krāpnieku kods</string>
+    <string name="screening_reason_number">jūsu bloķēto sarakstā</string>
+    <string name="screening_reason_contacts">nav kontaktos</string>
 
     <string name="sms_screening_section_title">SMS filtrēšana</string>
     <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>

@@ -299,16 +299,16 @@
         "display captions status"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:599",
       "dataSource": "captionsActive StateFlow from the call coordinator (SipForegroundService.kt:588)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:588",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:597",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when captionsActive (SipForegroundService.kt:589-593) and combined into the title via call_notification_title_with_markers (601); category only, never transcript text",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:599"
     },
     {
       "id": "captions_engine_auto",
@@ -475,16 +475,16 @@
         "display call notification"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:614",
       "dataSource": "markerSuffix (SipForegroundService.kt:594-596) and displayName = remoteName.ifBlank { remoteNumber } (597)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:594",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:603",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title when markerSuffix is non-empty: getString(call_notification_title_with_markers, displayName, markerSuffix) (SipForegroundService.kt:598-602); plain displayName is used when there are no markers",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:614"
     },
     {
       "id": "captions_engine_mlkit_unavailable",
@@ -1079,16 +1079,16 @@
         "tap transcript"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601",
       "dataSource": "tapActive StateFlow (SipForegroundService.kt:584)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:584",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:593",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when tapActive (SipForegroundService.kt:589-593) and combined via call_notification_title_with_markers (601)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601"
     },
     {
       "id": "transcript_tap_subtitle",

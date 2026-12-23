@@ -516,11 +516,14 @@
     <string name="screening_countries_pick_one">יש לסמן לפחות מדינה אחת כדי לשמור.</string>
     <string name="screening_scam_title">חסימת קידומות של הונאת צלצול אחד</string>
     <string name="screening_scam_subtitle">הם מצלצלים פעם אחת ומקווים שתתקשרו חזרה למספר יקר. אלה קידומות הונאה, לא מדינות. מקור: נציבות הסחר הפדרלית של ארה״ב.</string>
-    <string name="screening_reason_withheld">נחסמה: מספר חסוי</string>
-    <string name="screening_reason_country">נחסמה: מדינה לא מורשית</string>
-    <string name="screening_reason_scam">נחסמה: קידומת הונאת צלצול אחד</string>
-    <string name="screening_reason_number">נחסמה: ברשימת החסימה שלך</string>
-    <string name="screening_reason_contacts">נחסמה: לא באנשי הקשר</string>
+    <string name="screening_blocked">נחסמה: %1$s</string>
+    <string name="screening_silenced">הושתקה: %1$s</string>
+    <string name="screening_warning">אזהרה: %1$s</string>
+    <string name="screening_reason_withheld">מספר חסוי</string>
+    <string name="screening_reason_country">מדינה לא מורשית</string>
+    <string name="screening_reason_scam">קידומת הונאת צלצול אחד</string>
+    <string name="screening_reason_number">ברשימת החסימה שלך</string>
+    <string name="screening_reason_contacts">לא באנשי הקשר</string>
 
     <string name="sms_screening_section_title">סינון SMS</string>
     <string name="sms_screening_enable_title">סנן הודעות נכנסות</string>

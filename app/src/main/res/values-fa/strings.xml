@@ -504,11 +504,14 @@
     <string name="screening_countries_pick_one">برای ذخیره دست‌کم یک کشور را علامت بزنید.</string>
     <string name="screening_scam_title">مسدود کردن کدهای کلاهبرداری تک‌زنگ</string>
     <string name="screening_scam_subtitle">یک بار زنگ می‌زنند به این امید که با شماره‌ای گران تماس بگیرید. این‌ها کدهای کلاهبرداری هستند، نه کشور. منبع: کمیسیون تجارت فدرال آمریکا.</string>
-    <string name="screening_reason_withheld">مسدود شد: شماره پنهان</string>
-    <string name="screening_reason_country">مسدود شد: کشور مجاز نیست</string>
-    <string name="screening_reason_scam">مسدود شد: کد کلاهبرداری تک‌زنگ</string>
-    <string name="screening_reason_number">مسدود شد: در فهرست مسدودی شما</string>
-    <string name="screening_reason_contacts">مسدود شد: در مخاطبین نیست</string>
+    <string name="screening_blocked">مسدود شد: %1$s</string>
+    <string name="screening_silenced">بی‌صدا شد: %1$s</string>
+    <string name="screening_warning">هشدار: %1$s</string>
+    <string name="screening_reason_withheld">شماره پنهان</string>
+    <string name="screening_reason_country">کشور مجاز نیست</string>
+    <string name="screening_reason_scam">کد کلاهبرداری تک‌زنگ</string>
+    <string name="screening_reason_number">در فهرست مسدودی شما</string>
+    <string name="screening_reason_contacts">در مخاطبین نیست</string>
 
     <string name="sms_screening_section_title">غربال پیامک‌ها</string>
     <string name="sms_screening_enable_title">غربال پیامک‌های ورودی</string>

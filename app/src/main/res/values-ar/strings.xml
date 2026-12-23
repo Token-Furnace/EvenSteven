@@ -528,11 +528,14 @@
     <string name="screening_countries_pick_one">حدّد دولة واحدة على الأقل للحفظ.</string>
     <string name="screening_scam_title">حظر رموز احتيال الرنّة الواحدة</string>
     <string name="screening_scam_subtitle">يرنّون مرة واحدة على أمل أن تعاود الاتصال برقم مكلف. هذه رموز احتيال وليست دولًا. المصدر: لجنة التجارة الفيدرالية الأمريكية.</string>
-    <string name="screening_reason_withheld">محظورة: الرقم مخفي</string>
-    <string name="screening_reason_country">محظورة: الدولة غير مسموح بها</string>
-    <string name="screening_reason_scam">محظورة: رمز احتيال الرنّة الواحدة</string>
-    <string name="screening_reason_number">محظورة: في قائمة الحظر لديك</string>
-    <string name="screening_reason_contacts">محظورة: ليس في جهات الاتصال</string>
+    <string name="screening_blocked">محظورة: %1$s</string>
+    <string name="screening_silenced">مكتومة: %1$s</string>
+    <string name="screening_warning">تحذير: %1$s</string>
+    <string name="screening_reason_withheld">الرقم مخفي</string>
+    <string name="screening_reason_country">الدولة غير مسموح بها</string>
+    <string name="screening_reason_scam">رمز احتيال الرنّة الواحدة</string>
+    <string name="screening_reason_number">في قائمة الحظر لديك</string>
+    <string name="screening_reason_contacts">ليس في جهات الاتصال</string>
 
     <string name="sms_screening_section_title">فحص الرسائل النصية</string>
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>

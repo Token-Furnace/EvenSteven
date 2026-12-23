@@ -516,11 +516,14 @@
     <string name="screening_countries_pick_one">Каб захаваць, адзначце хаця б адну краіну.</string>
     <string name="screening_scam_title">Блакаваць коды махляроў «адзін гудок»</string>
     <string name="screening_scam_subtitle">Яны звоняць адзін раз і чакаюць, што вы ператэлефануеце на дарагі нумар. Гэта коды махляроў, а не краіны. Крыніца: Федэральная гандлёвая камісія ЗША.</string>
-    <string name="screening_reason_withheld">Заблакіравана: нумар схаваны</string>
-    <string name="screening_reason_country">Заблакіравана: краіна не дазволена</string>
-    <string name="screening_reason_scam">Заблакіравана: код махляроў «адзін гудок»</string>
-    <string name="screening_reason_number">Заблакіравана: у вашым спісе блакіроўкі</string>
-    <string name="screening_reason_contacts">Заблакіравана: няма ў кантактах</string>
+    <string name="screening_blocked">Заблакіравана: %1$s</string>
+    <string name="screening_silenced">Без гуку: %1$s</string>
+    <string name="screening_warning">Увага: %1$s</string>
+    <string name="screening_reason_withheld">нумар схаваны</string>
+    <string name="screening_reason_country">краіна не дазволена</string>
+    <string name="screening_reason_scam">код махляроў «адзін гудок»</string>
+    <string name="screening_reason_number">у вашым спісе блакіроўкі</string>
+    <string name="screening_reason_contacts">няма ў кантактах</string>
 
     <string name="sms_screening_section_title">Фільтрацыя SMS</string>
     <string name="sms_screening_enable_title">Фільтраваць уваходныя SMS</string>

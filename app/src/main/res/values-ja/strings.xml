@@ -498,11 +498,14 @@
     <string name="screening_countries_pick_one">保存するには国を1つ以上選択してください。</string>
     <string name="screening_scam_title">ワン切り詐欺の番号をブロック</string>
     <string name="screening_scam_subtitle">1回だけ鳴らし、高額な番号への折り返しを狙います。これは詐欺の番号であり、国ではありません。出典: 米国連邦取引委員会。</string>
-    <string name="screening_reason_withheld">ブロック: 番号非通知</string>
-    <string name="screening_reason_country">ブロック: 許可されていない国</string>
-    <string name="screening_reason_scam">ブロック: ワン切り詐欺の番号</string>
-    <string name="screening_reason_number">ブロック: ブロックリストの番号</string>
-    <string name="screening_reason_contacts">ブロック: 連絡先にない番号</string>
+    <string name="screening_blocked">ブロック: %1$s</string>
+    <string name="screening_silenced">消音: %1$s</string>
+    <string name="screening_warning">警告: %1$s</string>
+    <string name="screening_reason_withheld">番号非通知</string>
+    <string name="screening_reason_country">許可されていない国</string>
+    <string name="screening_reason_scam">ワン切り詐欺の番号</string>
+    <string name="screening_reason_number">ブロックリストの番号</string>
+    <string name="screening_reason_contacts">連絡先にない番号</string>
 
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>

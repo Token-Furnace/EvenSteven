@@ -139,7 +139,7 @@ Entries: 775
 
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
-| `recents_block_reason` | text/block_reason | R.string.screening_reason_withheld; R.string.screening_reason_country; R.string.screening_reason_scam; R.string.screening_reason_number; R.string.screening_reason_contacts |  | identical |
+| `recents_block_reason` | text/block_reason | R.string.screening_blocked; R.string.screening_silenced; R.string.screening_warning; R.string.screening_reason_withheld; R.string.screening_reason_country; R.string.screening_reason_scam; R.string.screening_reason_number; R.string.screening_reason_contacts |  | identical |
 
 ## ScreeningCallScreeningService
 

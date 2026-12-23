@@ -19,7 +19,19 @@ class ScreenedCallTest {
     @Test fun `reason goes only to the blocked call it belongs to`() {
         assertEquals("WITHHELD", reason(row(10_400)))
         assertEquals(null, reason(row(13_000)))
-        assertEquals(null, reason(row(10_000, CallDirection.MISSED)))
+        assertEquals(null, reason(row(10_000, CallDirection.INCOMING)))
         assertEquals("SIP reason must not reach a SIM row", null, reason(row(50_000)))
+    }
+
+    @Test fun `silenced and refused calls get their reason too`() {
+        assertEquals("WITHHELD", reason(row(10_000, CallDirection.MISSED)))
+        assertEquals("WITHHELD", reason(row(10_000, CallDirection.REJECTED)))
+    }
+
+    @Test fun `another missed call a moment later stays without reason`() {
+        val rows = withBlockReasons(
+            listOf(row(11_000, CallDirection.MISSED), row(10_000, CallDirection.MISSED)), screened
+        )
+        assertEquals(listOf(null, "WITHHELD"), rows.map { it.blockReason })
     }
 }

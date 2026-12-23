@@ -116,6 +116,10 @@ class EvenStevenApp : Application() {
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
+
+    /** Screening results of ringing SIM calls, from the screening service to the in-call service. */
+    internal val screenedSimCalls = org.evensteven.phone.telecom.ScreenedSimCalls()
+
     lateinit var featureManager: FeatureManager
         private set
 
