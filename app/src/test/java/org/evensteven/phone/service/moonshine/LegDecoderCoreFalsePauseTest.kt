@@ -81,11 +81,63 @@ class LegDecoderCoreFalsePauseTest {
         decoder.ready = true
         begin()
         decoder.costPerFeedMs = 160
-        run(8_000)
+        run(12_000)
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
         decoder.costPerFeedMs = 20
         // Normal turn-taking: 4 s speech, 4 s listening.
         run(60_000) { t -> (t / 4_000) % 2 == 1L }
         assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+    }
+
+    /** S20, both sides speaking: one 2.1 s pass while the leg keeps up on average (#834). */
+    @Test
+    fun oneLongPassDoesNotPauseALegThatKeepsUpOnAverage() {
+        decoder.ready = true
+        begin()
+        decoder.script = { d, _ -> clock.advance(if (d.feeds == 20) 2_100 else 20) }
+        run(20_000)
+        assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+        assertEquals(0, keepUpGaps())
+        assertEquals("nothing was dropped", 0L, core.droppedSampleCount())
+    }
+
+    /** The first pass on a fresh stream is slow; it must not undo a good resume (#834). */
+    @Test
+    fun slowFirstPassAfterResumeDoesNotPauseAgain() {
+        pauseByOverload()
+        var firstPass = true
+        decoder.script = { _, _ ->
+            val resumed = core.pauseState() == LegDecoderCore.PauseState.RESUMING
+            clock.advance(if (resumed && firstPass) 840 else 20)
+            if (resumed) firstPass = false
+        }
+        run(40_000)
+        assertEquals("the leg resumed", false, firstPass)
+        assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+        assertEquals("paused once, then back for good", listOf(true, false), sink.pauses.map { it.second })
+        assertEquals(1, keepUpGaps())
+    }
+
+    /** A phone that stays too slow is paused again, and shown captions that stop get a gap. */
+    @Test
+    fun resumeStillFailsWhenThePhoneStaysTooSlow() {
+        pauseByOverload()
+        decoder.script = { d, _ ->
+            val resumed = core.pauseState() == LegDecoderCore.PauseState.RESUMING
+            clock.advance(if (resumed) 75 else 20) // RTF 0.94: too slow to clear, no overflow
+            if (resumed) d.emitChanged(1L, "word ${d.feeds}")
+        }
+        run(25_000)
+        assertEquals(listOf(true, false, true), sink.pauses.map { it.second }.take(3))
+        assertTrue("captions were shown, so their end is marked", keepUpGaps() >= 2)
+    }
+
+    private fun pauseByOverload() {
+        decoder.ready = true
+        begin()
+        decoder.costPerFeedMs = 160
+        run(12_000)
+        assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
+        decoder.costPerFeedMs = 0
     }
 }

@@ -131,7 +131,7 @@ class LegDecoderCoreTest {
     fun overflowResetsOnceAndEmitsNoDuplicateGap() {
         core.start()
         step() // establishes the overflow baseline
-        push(40) // 22 chunks evicted while the decoder did not run
+        push(72) // 22 chunks evicted while the decoder did not run
         step()
         assertTrue("detector must react to the overflow rate", core.gapsEmitted == 1L)
         assertEquals("exactly one backend gap", 1, sink.gaps.size)
@@ -239,7 +239,7 @@ class LegDecoderCoreTest {
         // Second detection inside the 10 s window (overflow burst while
         // RESUMING hard-triggers) locks the leg.
         decoder.costPerFeedMs = 120
-        push(40)
+        push(72)
         step()
         assertEquals(2, sink.gaps.size)
         assertTrue(core.isAntiFlapLocked())

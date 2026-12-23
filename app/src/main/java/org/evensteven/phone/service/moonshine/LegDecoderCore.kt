@@ -67,6 +67,8 @@ class LegDecoderCore(
     private val probeBuffer = ArrayList<ShortArray>()
     private var lastProbeAtMs = 0L
     private var goodProbeStreak = 0
+    private var resumeViolatedSinceMs: Long? = null
+    private var captionsAtResume = 0L
     private var suppressEvents = false
     private var antiFlapLocked = false
 
@@ -339,9 +341,11 @@ class LegDecoderCore(
             if (detector.shouldClear()) {
                 pauseState = PauseState.RUNNING
                 detector.noteResumed()
-            } else if (!detector.clearConditionsMet()) {
-                // Clear violation: drop back to PAUSED without a new gap and
-                // without counting as a detection (the backlog is discarded).
+            } else if (resumeViolated()) {
+                // Clear violation: drop back to PAUSED without counting as a
+                // detection (the backlog is discarded). A new gap only if this
+                // resume showed captions: otherwise the first gap still covers it.
+                if (partialsEmitted + finalsEmitted > captionsAtResume) emitGap("keep_up")
                 flushFinals()
                 resetStream()
                 pauseState = PauseState.PAUSED
@@ -355,6 +359,17 @@ class LegDecoderCore(
     // ------------------------------------------------------------------
     // Pause / probe state machine (DESIGN-B 6.3)
     // ------------------------------------------------------------------
+
+    /** True once the clear conditions stayed violated for [MoonshineConfig.resumeViolationMs]. */
+    private fun resumeViolated(): Boolean {
+        if (detector.clearConditionsMet()) {
+            resumeViolatedSinceMs = null
+            return false
+        }
+        val now = nowMs()
+        val since = resumeViolatedSinceMs ?: now.also { resumeViolatedSinceMs = it }
+        return now - since >= config.resumeViolationMs
+    }
 
     private fun enterPause() {
         emitGap("keep_up")
@@ -420,6 +435,8 @@ class LegDecoderCore(
         if (rtf < config.probeRtfResume) goodProbeStreak++ else goodProbeStreak = 0
         if (goodProbeStreak >= config.probeGoodStreak && detector.overflowQuiet()) {
             pauseState = PauseState.RESUMING
+            resumeViolatedSinceMs = null
+            captionsAtResume = partialsEmitted + finalsEmitted
             detector.noteResumed()
         }
     }

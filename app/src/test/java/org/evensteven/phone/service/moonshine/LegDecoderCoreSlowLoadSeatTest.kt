@@ -96,7 +96,7 @@ class LegDecoderCoreSlowLoadSeatTest {
     @Test
     fun noSilentLossWhenLoadOutlastsSteadyCapacity() {
         core.start()
-        // Arithmetic (defined in the test): steady capacity 18 chunks, pre-roll
+        // Arithmetic (defined in the test): steady capacity 50 chunks, pre-roll
         // preRollCapacityMs = 20 s = 250 chunks on top -> 268 chunks retained.
         val steady = config.queueCapacityChunks
         val preRollChunks = (config.preRollCapacityMs / config.chunkMs).toInt()
