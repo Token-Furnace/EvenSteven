@@ -1,6 +1,8 @@
 package org.evensteven.phone.messaging
 
 import android.content.Context
+import android.database.SQLException
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
@@ -24,9 +26,11 @@ import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import java.io.File
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -96,6 +100,21 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val statusLock = ReentrantLock()
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
 
+    /**
+     * What a full disk refused, written as soon as it can be: SIP texts that arrived, by row id, and
+     * SIP outcomes. Only in memory, so the notification of such a text says that it is not saved.
+     * Both are guarded by [statusLock].
+     */
+    private val unsavedTexts = LinkedHashMap<String, VoipMessage>()
+    private val unsavedStatuses = LinkedHashMap<String, Pair<VoipMessageStatus, String>>()
+    private var unsavedRetryPlanned = false
+
+    /** Row id by the id the SIP engine gave the send. Engine ids mean nothing after this process. */
+    private val rowIdByEngineId: MutableMap<String, String> =
+        Collections.synchronizedMap(object : LinkedHashMap<String, String>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_ENGINE_IDS
+        })
+
     private val _legacyImportPending = MutableStateFlow(false)
 
     /** True while old texts wait in the old database because their import failed. */
@@ -125,13 +144,15 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * Runs [block] now. Only the main thread never waits for another holder of [statusLock]:
      * then [block], and every later one until the queue is empty, runs in call order on a
      * background thread. If the process dies first the change is lost, as if it had waited.
+     * There a failed write (full disk) is logged, because nobody could catch it and the app
+     * would stop; other threads get the exception.
      */
     fun withoutFreezing(block: () -> Unit) {
         if (!onMainThread) {
             block()
         } else if (queued.get() == 0 && statusLock.tryLock()) {
             try {
-                block()
+                logFailedWrite(block)
             } finally {
                 statusLock.unlock()
             }
@@ -140,12 +161,24 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             background.execute {
                 try {
                     // As above: what [block] looks up first must not be read in the middle of an import.
-                    statusLock.withLock(block)
+                    statusLock.withLock { logFailedWrite(block) }
                 } finally {
                     queued.decrementAndGet()
                 }
             }
         }
+    }
+
+    /** True when [write] went through. A full disk or a damaged file is logged; the caller holds [statusLock]. */
+    private inline fun logFailedWrite(write: () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (e: Exception) {
+        val damaged = isDamagedDatabase(e)
+        if (e !is SQLException && !damaged) throw e
+        Log.w(TAG, "message store write failed type=${e.javaClass.simpleName}")
+        if (damaged && dao != null) quarantine("write_failed type=${e.javaClass.simpleName}")
+        false
     }
 
     /** The caller holds [statusLock]. */
@@ -406,6 +439,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             database = null
             dao = null
             pendingStatusUpdates.clear()
+            unsavedTexts.clear()
+            unsavedStatuses.clear()
         }
     }
 
@@ -465,6 +500,132 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             refreshConversations()
         }
         return msg
+    }
+
+    /**
+     * Stores a SIP text that arrived. The server was already told that this phone has it
+     * (RFC 3428 section 4: "If the UAC receives a 200 OK response to a MESSAGE request, it may assume the
+     * message has been delivered to the final destination"), so it does not come again: what cannot
+     * be stored now is kept in memory and written later. False means "not saved yet".
+     */
+    fun keepIncomingSip(
+        accountId: String,
+        remoteAddress: String,
+        remoteDisplayName: String,
+        body: String,
+        rowId: String,
+    ): Pair<VoipMessage, Boolean> {
+        val msg = VoipMessageFactory.incoming(
+            accountId = accountId,
+            remoteAddress = remoteAddress,
+            remoteDisplayName = remoteDisplayName,
+            body = body,
+            transport = VoipMessageTransport.SIP_SIMPLE,
+            externalId = rowId,
+            timestampMs = System.currentTimeMillis(),
+            isRead = false,
+            newId = { rowId },
+        )
+        val stored = statusLock.withLock {
+            storeNow(msg).also { stored ->
+                if (!stored && unsavedTexts.size < MAX_UNSAVED) {
+                    unsavedTexts[msg.id] = msg
+                    planUnsavedRetry()
+                }
+            }
+        }
+        return msg to stored
+    }
+
+    /**
+     * Stores a text before it leaves the phone; null when it could not be stored, then it must not
+     * leave. Unlike [recordOutgoing] this never puts the write off, so the answer is final. Null also
+     * when another thread keeps the store busy (an import), so that the main thread does not freeze.
+     */
+    fun recordBeforeSending(
+        accountId: String,
+        remoteAddress: String,
+        remoteDisplayName: String,
+        body: String,
+        transport: VoipMessageTransport,
+        externalId: String = "",
+    ): VoipMessage? {
+        val msg = VoipMessageFactory.outgoing(
+            accountId = accountId,
+            remoteAddress = remoteAddress,
+            remoteDisplayName = remoteDisplayName,
+            body = body,
+            status = VoipMessageStatus.SENDING,
+            transport = transport,
+            externalId = externalId,
+            errorDetail = "",
+            timestampMs = System.currentTimeMillis(),
+            newId = { UUID.randomUUID().toString() },
+        )
+        if (!statusLock.tryLock(BUSY_WAIT_MS, TimeUnit.MILLISECONDS)) return null
+        try {
+            return msg.takeIf(::storeNow)
+        } finally {
+            statusLock.unlock()
+        }
+    }
+
+    /** True when the row is in the database. The caller holds [statusLock]. */
+    private fun storeNow(msg: VoipMessage): Boolean {
+        var stored = false
+        logFailedWrite {
+            insertOrReplace(msg)
+            stored = dao != null
+            refreshConversations()
+        }
+        return stored
+    }
+
+    /** Ties the engine's id of a send to its row; an outcome that came first is applied now. */
+    fun linkEngineId(engineId: String, rowId: String) = withoutFreezing {
+        statusLock.withLock {
+            rowIdByEngineId[engineId] = rowId
+            pendingStatusUpdates.remove(engineId)?.let { (status, detail) -> settleLocked(rowId, status, detail) }
+        }
+    }
+
+    /** The row of a send, also by the engine's id. */
+    fun rowIdOf(engineOrRowId: String): String = rowIdByEngineId[engineOrRowId] ?: engineOrRowId
+
+    /** Outcome of a SIP send. Never throws: what cannot be stored now is stored later. */
+    fun settleSipSend(engineOrRowId: String, status: VoipMessageStatus, errorDetail: String) = withoutFreezing {
+        statusLock.withLock { settleLocked(rowIdOf(engineOrRowId), status, errorDetail) }
+    }
+
+    private fun settleLocked(rowId: String, status: VoipMessageStatus, errorDetail: String) {
+        if (logFailedWrite { applyStatus(rowId, status, errorDetail) } && dao != null) return
+        val waiting = unsavedStatuses[rowId]?.first
+        // "Not confirmed" gives way to a real answer; a real answer stays.
+        if (waiting == null || waiting == VoipMessageStatus.UNKNOWN) unsavedStatuses[rowId] = status to errorDetail
+        planUnsavedRetry()
+    }
+
+    /** The caller holds [statusLock]. */
+    private fun planUnsavedRetry() {
+        if (unsavedRetryPlanned) return
+        unsavedRetryPlanned = true
+        Handler(Looper.getMainLooper()).postDelayed({ background.execute(::writeUnsaved) }, UNSAVED_RETRY_MS)
+    }
+
+    /** Not on the main thread. */
+    internal fun writeUnsaved() = statusLock.withLock {
+        unsavedRetryPlanned = false
+        for (msg in unsavedTexts.values.toList()) {
+            // It may have come again and be stored, and even read, by now.
+            val known = runCatching { getMessage(msg.id) != null }.getOrDefault(false)
+            if (!known && !storeNow(msg)) break
+            unsavedTexts.remove(msg.id)
+        }
+        for ((rowId, outcome) in unsavedStatuses.toMap()) {
+            if (dao == null || !logFailedWrite { applyStatus(rowId, outcome.first, outcome.second) }) break
+            unsavedStatuses.remove(rowId)
+        }
+        if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty()) planUnsavedRetry()
     }
 
     override fun updateStatus(messageId: String, status: VoipMessageStatus, errorDetail: String) =
@@ -778,6 +939,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         /** Early engine callbacks held for a row insert; bounded on purpose. */
         private const val MAX_PENDING_STATUS_UPDATES = 64
         private const val AUTOMATIC_RETRY_MS = 5_000L
+
+        private const val MAX_UNSAVED = 500
+        private const val MAX_ENGINE_IDS = 1_000
+        private const val UNSAVED_RETRY_MS = 30_000L
+        private const val BUSY_WAIT_MS = 1_000L
         private const val LARGE_OLD_STORE_BYTES = 512 * 1024L
 
         // Threading policy lives in :core-messaging (#18); these wrappers keep

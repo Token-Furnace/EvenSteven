@@ -777,7 +777,8 @@ class SipForegroundService : Service() {
             senderName: String,
             body: String,
             threadKey: String,
-            accountKey: String? = null
+            accountKey: String? = null,
+            tag: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val notifId = MESSAGE_NOTIFICATION_BASE_ID + (threadKey.hashCode() and 0x0FFF)
@@ -800,7 +801,7 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
-            runCatching { nm.notify(notifId, notif) }
+            runCatching { nm.notify(tag, notifId, notif) }
         }
 
         /**

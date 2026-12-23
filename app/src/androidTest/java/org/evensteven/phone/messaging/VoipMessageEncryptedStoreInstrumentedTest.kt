@@ -16,6 +16,7 @@ import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
 import org.evensteven.phone.eventlog.messages.VoipMessagesQuarantine
 import org.evensteven.phone.model.VoipMessageStatus
+import org.evensteven.phone.model.VoipMessageTransport
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -586,6 +587,94 @@ class VoipMessageEncryptedStoreInstrumentedTest {
 
         assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
         assertEquals("kept", repo.conversations.value.single().lastMessagePreview)
+    }
+
+    /**
+     * A real SQLITE_FULL: the file may not grow any more. The limit belongs to the connection that
+     * writes, which a query uses only inside a transaction.
+     */
+    private fun limitPages(repo: VoipMessageRepository, pages: Long) {
+        val field = VoipMessageRepository::class.java.getDeclaredField("database").apply { isAccessible = true }
+        (field.get(repo) as VoipMessagesDatabase).openHelper.writableDatabase.run {
+            beginTransaction()
+            try {
+                query("PRAGMA max_page_count = $pages").use { it.moveToFirst() }
+                setTransactionSuccessful()
+            } finally {
+                endTransaction()
+            }
+        }
+    }
+
+    private fun fillDisk(repo: VoipMessageRepository) = limitPages(repo, 1)
+    private fun freeDisk(repo: VoipMessageRepository) = limitPages(repo, 1_000_000)
+    private val longText = "fixture text ".repeat(4_000)
+
+    @Test
+    fun aFullDiskKeepsAnIncomingTextAndWritesItLater() {
+        val repo = repository()
+        storeRow(repo, "before")
+        fillDisk(repo)
+
+        val (text, stored) = repo.keepIncomingSip("acc", "200@pbx.example", "Peer", longText, "sip-in:acc:1")
+
+        assertFalse("must be reported as not saved", stored)
+        assertEquals(longText, text.body)
+        assertEquals(null, repo.getMessage(text.id))
+        repo.writeUnsaved()
+        assertEquals("still full", null, repo.getMessage(text.id))
+        freeDisk(repo)
+        repo.writeUnsaved()
+        assertEquals(longText, repo.getMessage(text.id)!!.body)
+        repo.markThreadRead(text.threadKey)
+        repo.writeUnsaved()
+        assertTrue("written once only", repo.getMessage(text.id)!!.isRead)
+        repo.close()
+        assertEquals(longText, repository().getMessage(text.id)!!.body)
+    }
+
+    @Test
+    fun aFullDiskRefusesASendInsteadOfLosingItsRow() {
+        val repo = repository()
+        storeRow(repo, "before")
+        fillDisk(repo)
+        fun send(body: String) = repo.recordBeforeSending("acc", "200@pbx.example", "Peer", body, VoipMessageTransport.SIP_SIMPLE)
+
+        assertEquals(null, send(longText))
+        freeDisk(repo)
+        val row = send(longText)!!
+        assertEquals(VoipMessageStatus.SENDING, repo.getMessage(row.id)!!.status)
+    }
+
+    @Test
+    fun aFullDiskOnTheMainThreadDoesNotStopTheApp() {
+        val repo = repository()
+        storeRow(repo, "before")
+        fillDisk(repo)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            repo.recordIncoming("acc", "200@pbx.example", "Peer", longText, externalId = "main")
+        }
+        assertEquals(null, repo.getMessage("main"))
+        assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
+    }
+
+    @Test
+    fun anEngineOutcomeFindsTheRowAlsoWhenItComesFirstOrCannotBeStoredYet() {
+        val repo = repository()
+        fun send() = repo.recordBeforeSending("acc", "200@pbx.example", "Peer", "fixture", VoipMessageTransport.SIP_SIMPLE)!!.id
+        val early = send()
+        repo.settleSipSend("engine-1", VoipMessageStatus.SENT, "")
+        repo.linkEngineId("engine-1", early)
+        assertEquals(VoipMessageStatus.SENT, repo.getMessage(early)!!.status)
+
+        val refused = send()
+        repo.linkEngineId("engine-2", refused)
+        fillDisk(repo)
+        repo.settleSipSend("engine-2", VoipMessageStatus.FAILED, longText)
+        assertEquals(VoipMessageStatus.SENDING, repo.getMessage(refused)!!.status)
+        freeDisk(repo)
+        repo.writeUnsaved()
+        assertEquals(VoipMessageStatus.FAILED, repo.getMessage(refused)!!.status)
     }
 
     @Test

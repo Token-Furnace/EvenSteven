@@ -103,20 +103,29 @@ class ProviderMessageService(
         worker.execute(::syncAll)
     }
 
-    /** Stores the message as SENDING and returns at once; its status follows from the port's answer. */
-    fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage {
+    /**
+     * Stores the message as SENDING and returns at once; its status follows from the port's answer.
+     * Null: it could not be stored (full disk), so it is not sent.
+     */
+    fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage? {
         val id = OUTGOING + UUID.randomUUID()
-        media.addOutgoing(id, accountId, pictures)
         attempts.queued(id)
-        val stored = repository.recordOutgoing(
-            accountId = accountId,
-            remoteAddress = canonicalRemote,
-            remoteDisplayName = displayName,
-            body = text,
-            status = VoipMessageStatus.SENDING,
-            transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
-            externalId = id,
-        )
+        val stored = runCatching {
+            media.addOutgoing(id, accountId, pictures)
+            repository.recordBeforeSending(
+                accountId = accountId,
+                remoteAddress = canonicalRemote,
+                remoteDisplayName = displayName,
+                body = text,
+                transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
+                externalId = id,
+            )
+        }.onFailure { log("provider send refused category=${it.javaClass.simpleName}") }.getOrNull()
+        if (stored == null) {
+            attempts.dropped(id)
+            media.delete(id)
+            return null
+        }
         worker.execute {
             attempts.run(id) { handOver -> deliver(stored, handOver) }
                 .onFailure { log("provider send failed category=${it.javaClass.simpleName}") }

@@ -73,8 +73,8 @@ class SipMessageStatusHonestyTest {
     @Test
     fun dispatchedSipMessageArmsANoVerdictDeadline() {
         assertTrue(
-            "every dispatched engine message id must arm the deadline",
-            coordinator.contains("armSipMessageDeadline(msgId)"),
+            "every stored SIP send must arm the deadline",
+            coordinator.contains("row?.let { armSipMessageDeadline(it.id) }"),
         )
         val window = coordinatorDeadlineWindow()
         assertTrue(
