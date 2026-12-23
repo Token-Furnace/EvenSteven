@@ -2,6 +2,10 @@ package org.evensteven.phone.ui.incall
 
 import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
@@ -107,10 +111,19 @@ class InCallSmallScreenTest {
         secondary: SecondaryCallInfo? = null,
         change: (UnifiedCallInfo) -> UnifiedCallInfo = { it }
     ) {
+        // A window wider or taller than the test screen is clipped, and clipped nodes count as not
+        // displayed; a smaller density keeps the same dp layout and fits it.
+        val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
+        val density = minOf(1.5f, screen.widthPixels / size.width.value, screen.heightPixels / size.height.value)
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1.5f, fontScale = fontScale)) {
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = fontScale)) {
                 MaterialTheme {
-                    Box(Modifier.requiredSize(size.width, size.height).testTag("window")) {
+                    // The device's own bar insets are fixed pixels wherever the window sits;
+                    // give every device the same 24 dp status bar instead.
+                    Box(
+                        Modifier.requiredSize(size.width, size.height).testTag("window")
+                            .consumeWindowInsets(WindowInsets.systemBars).padding(top = 24.dp)
+                    ) {
                         PixelInCallScreen(
                             call = change(UnifiedCallInfo(
                                 callId = "call-1",
