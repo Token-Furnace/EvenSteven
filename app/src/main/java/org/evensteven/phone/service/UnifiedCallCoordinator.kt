@@ -4790,7 +4790,7 @@ class UnifiedCallCoordinator(
                 val isPrimaryCall = _sipActiveCall.value?.callId == callKey
                 // #834 K19: the switch is read at event time, not captured, so
                 // a mid-call change applies to this pipeline immediately.
-                if (isPrimaryCall && settingsRepository.isCaptionsEnabled() && captionPlans.value[callKey]?.far != false) {
+                if (isPrimaryCall && settingsRepository.isCaptionsEnabled() && captionPlans.value[callKey]?.far != org.evensteven.phone.model.SideCaptions.NONE) {
                     _liveCaptions.value = live
                     // A pause notice can still arrive while the call is on hold.
                     _captionsActive.value = live.decoding &&
@@ -4857,7 +4857,7 @@ class UnifiedCallCoordinator(
         val pipeline = captionPipelines[callKey] ?: return
         val plan = slowPhoneCalls.wanted(callKey) ?: return
         pipeline.setPlan(plan)
-        if (!plan.far && _sipActiveCall.value?.callId == callKey) {
+        if (plan.far != org.evensteven.phone.model.SideCaptions.LIVE && _sipActiveCall.value?.callId == callKey) {
             _liveCaptions.value = null
             _captionsActive.value = false
         }

@@ -9,7 +9,7 @@ import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LiveCaptions
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.sip.ActualModeEvidenceProvider
@@ -143,8 +143,8 @@ class CaptionPipeline(
     private val planVersion = AtomicInteger(0)
 
     private fun decodes(direction: PcmTapDirection): Boolean = when (direction) {
-        PcmTapDirection.FAR -> plan.far
-        PcmTapDirection.NEAR -> plan.near == NearCaptions.LIVE
+        PcmTapDirection.FAR -> plan.far == SideCaptions.LIVE
+        PcmTapDirection.NEAR -> plan.near == SideCaptions.LIVE
     }
 
     private val generation = AtomicLong(initialGeneration)
@@ -339,9 +339,9 @@ class CaptionPipeline(
         val atMs = nowMs()
         synchronized(nearOffLock) {
             // Before the plan: the drain thread must not see the new plan with the old time.
-            if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
-            if (value.near == NearCaptions.LIVE) nearOffAtMs = null
-            else if (plan.near == NearCaptions.LIVE) nearOffAtMs = atMs
+            if (value.near == SideCaptions.SAVE_FOR_LATER) saveFromMs = atMs
+            if (value.near == SideCaptions.LIVE) nearOffAtMs = null
+            else if (plan.near == SideCaptions.LIVE) nearOffAtMs = atMs
             plan = value
             planVersion.incrementAndGet()
             for (direction in PcmTapDirection.entries) {
@@ -350,8 +350,8 @@ class CaptionPipeline(
                 if (!on) store.onKeepUpPause(direction, false)
             }
         }
-        if (value.near != NearCaptions.LIVE) store.clearPartial(CaptionDirection.NEAR)
-        if (!value.far) store.clearPartial(CaptionDirection.FAR)
+        if (value.near != SideCaptions.LIVE) store.clearPartial(CaptionDirection.NEAR)
+        if (value.far != SideCaptions.LIVE) store.clearPartial(CaptionDirection.FAR)
     }
 
     /**
@@ -359,7 +359,7 @@ class CaptionPipeline(
      * to have no own side: then its absence is what was asked for.
      */
     private fun markNearLost() {
-        if (plan.near == NearCaptions.NONE && !plan.ask) return
+        if (plan.near == SideCaptions.NONE && !plan.ask) return
         for (span in nearLost.take()) {
             store.onLateGap(
                 CaptionKey(
@@ -397,7 +397,7 @@ class CaptionPipeline(
         fun followPlan() {
             val version = planVersion.get()
             if (version == seenVersion) return
-            val wanted = plan.near == NearCaptions.SAVE_FOR_LATER
+            val wanted = plan.near == SideCaptions.SAVE_FOR_LATER
             // Captions off: nothing is opened, but what was saved before stays.
             if (wanted && !captionsOn.get()) return
             seenVersion = version
@@ -412,7 +412,7 @@ class CaptionPipeline(
 
         /** Whether [chunk] was saved. */
         fun onChunk(chunk: PcmChunk): Boolean {
-            if (!saving || plan.near != NearCaptions.SAVE_FOR_LATER || chunk.capturedAtMs < saveFromMs) return false
+            if (!saving || plan.near != SideCaptions.SAVE_FOR_LATER || chunk.capturedAtMs < saveFromMs) return false
             audio.append(store.callMs(chunk.capturedAtMs), chunk.samples)
             saved.add(chunk)
             return true
@@ -634,7 +634,7 @@ class CaptionPipeline(
             onGap(gap)
             // A side that is neither captioned nor saved loses no words.
             val inTranscript = decodes(direction) ||
-                (saver != null && plan.near == NearCaptions.SAVE_FOR_LATER)
+                (saver != null && plan.near == SideCaptions.SAVE_FOR_LATER)
             if (captionsOn.get() && inTranscript) {
                 store.onGap(
                     CaptionKey(

@@ -36,6 +36,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
+import org.evensteven.phone.model.WriteUpInfo
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -102,8 +103,8 @@ class UnifiedCallLogRepository(
     val transcriptCallIds: StateFlow<Set<Long>> = _transcriptCallIds.asStateFlow()
 
     /** #834: calls whose own side was saved to be written up after the call. */
-    private val _nearWriteUps = MutableStateFlow<Map<Long, NearWriteUp>>(emptyMap())
-    val nearWriteUps: StateFlow<Map<Long, NearWriteUp>> = _nearWriteUps.asStateFlow()
+    private val _nearWriteUps = MutableStateFlow<Map<Long, WriteUpInfo>>(emptyMap())
+    val nearWriteUps: StateFlow<Map<Long, WriteUpInfo>> = _nearWriteUps.asStateFlow()
 
     private val transcripts = CallTranscriptTables(StoreSql())
 
@@ -357,7 +358,7 @@ class UnifiedCallLogRepository(
     }
 
     private fun publishNearWriteUps() {
-        runCatching { transcripts.states() }.onSuccess { _nearWriteUps.value = it }
+        runCatching { transcripts.states() }.onSuccess { _nearWriteUps.value = it.mapValues { e -> WriteUpInfo(e.value) } }
     }
 
     /**

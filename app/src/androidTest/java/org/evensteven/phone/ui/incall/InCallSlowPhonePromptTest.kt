@@ -11,7 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.LiveCaptions
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -50,7 +50,7 @@ class InCallSlowPhonePromptTest {
         )
     }
 
-    private fun live(near: NearCaptions, state: CaptionsState = CaptionsState.LIVE) = composeRule.setContent {
+    private fun live(near: SideCaptions, state: CaptionsState = CaptionsState.LIVE) = composeRule.setContent {
         MaterialTheme {
             InCallCaptions(
                 captions = LiveCaptions("call", state, emptyList(), emptyMap()),
@@ -62,20 +62,20 @@ class InCallSlowPhonePromptTest {
 
     @Test
     fun live_onlyOtherSide_isSaid() {
-        live(NearCaptions.NONE)
+        live(SideCaptions.NONE)
         composeRule.onNodeWithText(context.getString(R.string.captions_only_other)).assertIsDisplayed()
         composeRule.onNodeWithTag("incall_captions_experimental").assertIsDisplayed()
     }
 
     @Test
     fun live_ownSideLater_isSaid() {
-        live(NearCaptions.SAVE_FOR_LATER)
+        live(SideCaptions.SAVE_FOR_LATER)
         composeRule.onNodeWithText(context.getString(R.string.captions_near_later)).assertIsDisplayed()
     }
 
     @Test
     fun paused_saysThatCaptionsRestart() {
-        live(NearCaptions.LIVE, CaptionsState.PAUSED_CANT_KEEP_UP)
+        live(SideCaptions.LIVE, CaptionsState.PAUSED_CANT_KEEP_UP)
         composeRule.onNodeWithText(context.getString(R.string.captions_restart)).assertIsDisplayed()
     }
 }

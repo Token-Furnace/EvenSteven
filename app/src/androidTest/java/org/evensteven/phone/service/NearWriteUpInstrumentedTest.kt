@@ -63,7 +63,7 @@ class NearWriteUpInstrumentedTest {
         )
         waitFor("call row") { log.callLogs.value.any { it.remoteName == name } }
         val id = log.callLogs.value.first { it.remoteName == name }.localDbId!!
-        waitFor("queued") { log.nearWriteUps.value[id] == NearWriteUp.PENDING }
+        waitFor("queued") { log.nearWriteUps.value[id]?.state == NearWriteUp.PENDING }
         return id
     }
 
@@ -87,9 +87,9 @@ class NearWriteUpInstrumentedTest {
         val id = saveCall()
         waitFor("scheduled") {
             app.getSystemService(JobScheduler::class.java).getPendingJob(NearWriteUps.JOB_ID) != null ||
-                log.nearWriteUps.value[id] == NearWriteUp.DONE
+                log.nearWriteUps.value[id]?.state == NearWriteUp.DONE
         }
-        waitFor("written up", seconds = 120) { log.nearWriteUps.value[id] == NearWriteUp.DONE }
+        waitFor("written up", seconds = 120) { log.nearWriteUps.value[id]?.state == NearWriteUp.DONE }
         val saved = log.transcriptForCall(id)!!
         assertEquals(listOf("own 16000", "hello", "own 16000", "own 16000"), saved.segments.map { it.text })
         assertEquals(NearWriteUp.DONE, saved.meta.nearWriteUp)

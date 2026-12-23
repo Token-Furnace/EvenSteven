@@ -5,7 +5,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.service.moonshine.FakeClock
 import org.evensteven.phone.service.moonshine.FakeMoonshineDecoder
@@ -464,6 +464,6 @@ class CaptionPipelineSlowPhoneTest {
         leg.discard()
         assertTrue(opened.single().discarded)
         assertFalse(leg.startSaving())
-        assertEquals(NearCaptions.SAVE_FOR_LATER, slow(SlowPhoneCaptions.MY_SIDE_LATER).near)
+        assertEquals(SideCaptions.SAVE_FOR_LATER, slow(SlowPhoneCaptions.MY_SIDE_LATER).near)
     }
 }

@@ -4,7 +4,7 @@ package org.evensteven.phone.service
  * The user's own side of a call, kept only until it is written up (#834).
  *
  * This is a recording: open one only when the plan says
- * [org.evensteven.phone.model.NearCaptions.SAVE_FOR_LATER]. Audio is encrypted
+ * [org.evensteven.phone.model.SideCaptions.SAVE_FOR_LATER]. Audio is encrypted
  * before it reaches the disk and is deleted once written up, when the write-up
  * gives up, when the call row is deleted, and when it has no call row.
  */

@@ -62,7 +62,7 @@ class NearWriteUps(
 
     val isWritingUp: Boolean get() = runner.isRunning
 
-    /** Open one only for [org.evensteven.phone.model.NearCaptions.SAVE_FOR_LATER]. Not on the main thread. */
+    /** Open one only for [org.evensteven.phone.model.SideCaptions.SAVE_FOR_LATER]. Not on the main thread. */
     val store: NearAudioStore get() = files
 
     /** App start: delete what an app kill left behind and go on with what waits. */
@@ -82,6 +82,10 @@ class NearWriteUps(
             queue.pending().orEmpty().filterNot { files.exists(it.audioId) }.forEach { queue.forget(it.callId) }
         }
     }
+
+    fun waitReason(): org.evensteven.phone.model.WriteUpWait = org.evensteven.phone.model.WriteUpWait.NONE
+
+    fun cancel(@Suppress("UNUSED_PARAMETER") callId: Long) = Unit
 
     private fun schedule() {
         val job = JobInfo.Builder(JOB_ID, ComponentName(appContext, NearWriteUpJobService::class.java))

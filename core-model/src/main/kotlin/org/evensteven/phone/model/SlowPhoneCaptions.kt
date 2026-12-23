@@ -11,15 +11,15 @@ enum class SlowPhoneCaptions {
     /** Not chosen yet: show the popup. Nothing is stored before the user answers. */
     ASK,
 
-    /** Other person live; own side is recorded encrypted and written up after the call. */
     MY_SIDE_LATER,
-
-    /** Other person live; own side is neither captioned nor stored. */
+    THEIR_SIDE_LATER,
     OTHER_PERSON_ONLY,
-
-    /** No captions while the phone is too slow. */
+    MY_SIDE_ONLY,
     OFF,
     ;
+
+    val recordsOtherPerson: Boolean get() = this == THEIR_SIDE_LATER
+    val savesAudio: Boolean get() = this == MY_SIDE_LATER || this == THEIR_SIDE_LATER
 
     companion object {
         /** Unknown or damaged values ask again: never assume consent to store audio. */
@@ -27,19 +27,34 @@ enum class SlowPhoneCaptions {
     }
 }
 
-/** What happens to the user's own side in one call (#834). */
-enum class NearCaptions { LIVE, SAVE_FOR_LATER, NONE }
+enum class SideCaptions { LIVE, SAVE_FOR_LATER, NONE }
 
-/** How one call is captioned, from the speed and the remembered choice (#834). */
-data class CaptionPlan(val far: Boolean, val near: NearCaptions, val ask: Boolean) {
+data class CaptionPlan(val far: SideCaptions, val near: SideCaptions, val ask: Boolean) {
     companion object {
-        /** [CaptionSpeed.UNKNOWN] tries both sides live; falling behind re-judges it as SLOW. */
-        fun of(speed: CaptionSpeed, choice: SlowPhoneCaptions): CaptionPlan = when {
-            speed != CaptionSpeed.SLOW -> CaptionPlan(far = true, near = NearCaptions.LIVE, ask = false)
-            choice == SlowPhoneCaptions.MY_SIDE_LATER ->
-                CaptionPlan(far = true, near = NearCaptions.SAVE_FOR_LATER, ask = false)
-            choice == SlowPhoneCaptions.OFF -> CaptionPlan(far = false, near = NearCaptions.NONE, ask = false)
-            else -> CaptionPlan(far = true, near = NearCaptions.NONE, ask = choice == SlowPhoneCaptions.ASK)
+        fun of(speed: CaptionSpeed, choice: SlowPhoneCaptions): CaptionPlan {
+            fun plan(far: SideCaptions, near: SideCaptions) = CaptionPlan(far, near, ask = false)
+            val live = SideCaptions.LIVE
+            val later = SideCaptions.SAVE_FOR_LATER
+            val none = SideCaptions.NONE
+            if (speed != CaptionSpeed.SLOW) return plan(live, live)
+            return when (choice) {
+                SlowPhoneCaptions.ASK -> CaptionPlan(live, none, ask = true)
+                SlowPhoneCaptions.MY_SIDE_LATER -> plan(live, later)
+                SlowPhoneCaptions.THEIR_SIDE_LATER -> plan(later, live)
+                SlowPhoneCaptions.OTHER_PERSON_ONLY -> plan(live, none)
+                SlowPhoneCaptions.MY_SIDE_ONLY -> plan(none, live)
+                SlowPhoneCaptions.OFF -> plan(none, none)
+            }
         }
     }
 }
+
+enum class WriteUpFailure { NO_MODEL, ENGINE_FAILED, AUDIO_DAMAGED, KEY_LOST, TOO_OLD }
+
+enum class WriteUpWait { NONE, IN_CALL, HOT, BATTERY_LOW }
+
+data class WriteUpInfo(
+    val state: NearWriteUp,
+    val side: CaptionDirection = CaptionDirection.NEAR,
+    val failure: WriteUpFailure? = null,
+)

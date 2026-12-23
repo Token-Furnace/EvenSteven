@@ -10,7 +10,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
-import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SideCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.sip.TranscriptionBackendId
@@ -105,8 +105,8 @@ class SlowPhoneCalls(
 
     private fun plan(call: Call): CaptionPlan {
         val plan = CaptionPlan.of(call.speed, choice())
-        val stopped = call.savingStopped && plan.near == NearCaptions.SAVE_FOR_LATER
-        return if (stopped) plan.copy(near = NearCaptions.NONE) else plan
+        val stopped = call.savingStopped && plan.near == SideCaptions.SAVE_FOR_LATER
+        return if (stopped) plan.copy(near = SideCaptions.NONE) else plan
     }
 
     private fun publish(callKey: String) {
@@ -116,9 +116,9 @@ class SlowPhoneCalls(
             return
         }
         val plan = plan(call)
-        if (plan.near != NearCaptions.SAVE_FOR_LATER) call.savingNear = false
-        val real = if (plan.near == NearCaptions.SAVE_FOR_LATER && !call.savingNear) {
-            plan.copy(near = NearCaptions.NONE)
+        if (plan.near != SideCaptions.SAVE_FOR_LATER) call.savingNear = false
+        val real = if (plan.near == SideCaptions.SAVE_FOR_LATER && !call.savingNear) {
+            plan.copy(near = SideCaptions.NONE)
         } else {
             plan
         }
