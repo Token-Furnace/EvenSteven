@@ -227,4 +227,50 @@ class ScamCallCheckTokenFoldTest {
             }
         }
     }
+
+    @Test
+    fun `opposite privacy case delayed old Unsaved eligible capture ended call reused key line digits new Saved protected caller zero GET no display after full drain`() {
+        val transport = Counting()
+        val capture = Capture()
+        install(transport, { warnAll() }, capture)
+        val gens = ConcurrentHashMap<String, Long>()
+        val ex = Executors.newSingleThreadExecutor { r -> Thread(r, "tok-fold-opp").apply { isDaemon = true } }
+        try {
+            val unblockOld = CountDownLatch(1)
+            val oldResolved = AtomicInteger(0)
+            // call instance A (same number/line/digits, same call key): armed, capture deferred;
+            // A's own contacts resolution says Unsaved ELIGIBLE - its own lookup would run if it ever dispatched
+            armInstance(
+                gens, ex,
+                resolve = { unblockOld.await(5, TimeUnit.SECONDS); oldResolved.incrementAndGet(); CallerIdentity.Unsaved },
+            )
+            // A ends before its capture completes: onCallEnded cleanup (lookups endCall + gens removal)
+            ScamCallCheckLookups.endCall(callId)
+            gens.remove(callId)
+            // NEW same-number call instance B reuses the same key/line/digits while A's capture is still deferred;
+            // B is a Saved protected caller: its own lookup must skip, and A's stale capture must never dispatch or display against B
+            armInstance(
+                gens, ex,
+                resolve = { CallerIdentity.Saved("new") },
+            )
+            // A's delayed capture completes AFTER the new call started
+            unblockOld.countDown()
+            await(3000) { oldResolved.get() > 0 }
+            // full drain latch-awaited: the old capture's continuation and the new call's own capture drain before any outcome assertion (no sleeps-only)
+            val m1 = CountDownLatch(1)
+            val m2 = CountDownLatch(1)
+            ex.submit { m1.countDown() }
+            assertTrue("drain marker 1 must run", m1.await(5, TimeUnit.SECONDS))
+            ex.submit { m2.countDown() }
+            assertTrue("drain marker 2 must run after every capture continuation", m2.await(5, TimeUnit.SECONDS))
+            assertEquals("ended call's delayed eligible Unsaved capture must not dispatch: zero GET from it", 0, transport.gets.get())
+            assertEquals("no cancelled GET queued by the old capture", 0, transport.cancelled.get())
+            assertTrue("ended call's delayed capture must not display against the new Saved protected caller", capture.results.isEmpty())
+            assertTrue("no spurious unavailable from the old capture", capture.unavailable.isEmpty())
+        } finally {
+            uninstall()
+            gens.remove(callId)
+            ex.shutdownNow()
+        }
+    }
 }
