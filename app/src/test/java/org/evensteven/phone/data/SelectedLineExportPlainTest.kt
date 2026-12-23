@@ -110,17 +110,28 @@ class SelectedLineExportPlainTest {
         val (repo, prefs) = repo(mapOf(KEY to sim.storageKey))
         val prot = repo.exportPrefs(true)
         val (fresh, freshPrefs) = repo(emptyMap())
-        assertTrue(fresh.restorePrefs(prot, keepSimHandles = true))
+        assertTrue(fresh.restorePrefs(prot, keepSimHandles = false))
         assertEquals(sim.storageKey, freshPrefs.map[KEY])
     }
 
     @Test
-    fun plainRestoreStripsSimHandleFreshStore() {
+    fun plainRestoreKeepsLocalSelectedLine() {
         val sim = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h1", userId = 0)
         val (repo, prefs) = repo(mapOf(KEY to sim.storageKey))
-        val prot = repo.exportPrefs(true)
-        val (fresh, freshPrefs) = repo(emptyMap())
-        assertTrue(fresh.restorePrefs(prot, keepSimHandles = false))
-        assertNull(freshPrefs.map[KEY])
+        val plain = repo.exportPrefs(false)
+        assertNull(selected(plain))
+        assertTrue(repo.restorePrefs(plain, keepSimHandles = true))
+        assertEquals(sim.storageKey, prefs.map[KEY])
+    }
+
+    @Test
+    fun legacyPlainEmbeddedForeignSimHandleStrippedLocalKept() {
+        val sip = "sip:acct-local"
+        val foreign = CallLineId.Sim(packageName = "f", componentClassName = "c", handleId = "h", userId = 0).storageKey
+        val (repo, prefs) = repo(mapOf(KEY to sip))
+        val legacy = JSONObject()
+            .put("settings", JSONObject().put(KEY, JSONObject().put("t", "s").put("v", foreign)))
+        assertTrue(repo.restorePrefs(legacy, keepSimHandles = true))
+        assertEquals(sip, prefs.map[KEY])
     }
 }

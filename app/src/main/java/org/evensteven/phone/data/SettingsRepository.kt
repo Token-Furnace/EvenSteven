@@ -908,7 +908,12 @@ class SettingsRepository(context: Context) {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
-        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
+        // ES-PEI23 c1 plain-import selected-line handling: a readable file never
+        // carries a SIM handle, but a legacy plain import may embed the key; it is
+        // stripped/ignored without changing the flag semantics, and the local
+        // selected line stays (a foreign SIM handle in the file never overrides).
+        val parsedPlain = if (keepSimHandles) parsed.filterKeys { it != KEY_SELECTED_LINE } else parsed
+        val mainOps = screeningAfterRestore(parsedPlain, current.screeningActions, keepSimHandles)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
         // ES-SMS23 restore-split B conservative: a plain import never activates Texts filtering.
@@ -930,6 +935,9 @@ class SettingsRepository(context: Context) {
         }
         val merged = mainOps.filterKeys { !isTextsKey(it) }.toMutableMap<String, Any?>().apply {
             putAll(if (keepSimHandles) localTexts else textsOps)
+            if (keepSimHandles) {
+                prefs.all[KEY_SELECTED_LINE]?.let { put(KEY_SELECTED_LINE, it) }
+            }
         }
         if (!prefs.edit().clear().putAll(merged + keep).commit()) return false
         if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false

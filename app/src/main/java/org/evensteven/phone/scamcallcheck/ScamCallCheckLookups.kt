@@ -38,6 +38,16 @@ object ScamCallCheckLookups {
         var token: Long = 0L,
         var callerClass: String? = null,
         var consentGen: Long = -1L,
+        var digits: String? = null,
+    )
+
+    private data class GateSnapshot(
+        val identity: String?,
+        val consentLine: String?,
+        val callerClass: String?,
+        val token: Long,
+        val digits: String?,
+        val consentGen: Long,
     )
 
     /**
@@ -104,20 +114,61 @@ object ScamCallCheckLookups {
         // one-shot consumed (unknown-first must not burn it), no unavailable.
         val consent = ScamCallCheckLineConsent.forLine(lineKey, screeningConfig)
         if (consent != LineLookupConsent.ENABLED) {
-            // A late identity refinement that resolves to a line whose lookup
-            // consent is OFF must cancel any lookup already queued for this
-            // callId under the earlier lineKey: the resolved lineKey binds.
+            // Consent revoked or unclear: any lookup already queued for this
+            // callId is cancelled - zero transmission, zero display - whatever
+            // the earlier lineKey was; a late identity refinement that resolves
+            // to a line whose lookup consent is OFF must not keep a queued
+            // verdict either.
             synchronized(lock) {
-                val gate = startedCalls[callId]
-                if (gate != null && gate.identity != null && gate.identity != lineKey) {
-                    startedCalls.remove(callId)
-                }
+                startedCalls.remove(callId)
             }
             engineInit?.endCall(callId)
             return
         }
         val consentLine = lineKey
-        val consentGeneration = consentSeq.incrementAndGet()
+        val callerClass = caller.identity?.let { it.javaClass.simpleName }
+        val skip = ScamCallCheckNumbers.skip(caller, screeningConfig)
+        if (skip != null) {
+            // The caller became protected (e.g. unsaved -> saved recheck): any
+            // lookup already queued for this callId is cancelled - zero
+            // transmission, zero display - while the response Handler is held.
+            synchronized(lock) {
+                startedCalls.remove(callId)
+            }
+            engineInit?.endCall(callId)
+            return
+        }
+        val digits = ScamCallCheckNumbers.lookupDigits(caller.number, caller.homeCountry)
+        if (digits == null) {
+            synchronized(lock) {
+                startedCalls.remove(callId)
+            }
+            engineInit?.endCall(callId)
+            return
+        }
+        val oldSnap = synchronized(lock) {
+            startedCalls[callId]?.let { g ->
+                GateSnapshot(
+                    identity = g.identity,
+                    consentLine = g.consentLine,
+                    callerClass = g.callerClass,
+                    token = g.token,
+                    digits = g.digits,
+                    consentGen = g.consentGen,
+                )
+            }
+        }
+        val identicalDuplicate = oldSnap != null &&
+            oldSnap.identity == lineKey &&
+            oldSnap.consentLine == consentLine &&
+            oldSnap.callerClass == callerClass &&
+            oldSnap.token == token &&
+            oldSnap.digits == digits
+        val consentGeneration = if (identicalDuplicate) {
+            oldSnap?.consentGen ?: consentSeq.incrementAndGet()
+        } else {
+            consentSeq.incrementAndGet()
+        }
         // Exactly-once per callId AFTER consent, atomic check-and-start: the
         // first eligible start sends; concurrent duplicate callbacks, concurrent
         // snapshot refreshes and late identity refinement (handle -> subscription
@@ -133,6 +184,7 @@ object ScamCallCheckLookups {
                 gate.consentLine = lineKey
                 gate.callerClass = caller.identity?.let { it.javaClass.simpleName }
                 gate.consentGen = consentGeneration
+                gate.digits = digits
                 if (gate.started) return
                 gate.started = true
             } else {
@@ -140,16 +192,9 @@ object ScamCallCheckLookups {
                     it.consentLine = lineKey
                     it.callerClass = caller.identity?.let { c -> c.javaClass.simpleName }
                     it.consentGen = consentGeneration
+                    it.digits = digits
                 }
             }
-        }
-        val skip = ScamCallCheckNumbers.skip(caller, screeningConfig)
-        if (skip != null) {
-            return
-        }
-        val digits = ScamCallCheckNumbers.lookupDigits(caller.number, caller.homeCountry)
-        if (digits == null) {
-            return
         }
         // Queue-cancel recheck handed to the transport: consent (live owner
         // store, fail-closed) must still hold, the call must still be ringing
@@ -175,14 +220,16 @@ object ScamCallCheckLookups {
             recheck = { consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging) },
             token = token,
         )
+        val preGate = synchronized(lock) { startedCalls[callId] }
         synchronized(lock) {
             val gate = startedCalls[callId]
-            if (gate != null) {
+            if (gate != null && preGate != null && gate === preGate) {
                 gate.generation = generation
                 gate.ringing = true
                 gate.token = token
                 gate.callerClass = caller.identity?.let { it.javaClass.simpleName }
                 gate.consentGen = consentGeneration
+                gate.digits = digits
             }
         }
     }
