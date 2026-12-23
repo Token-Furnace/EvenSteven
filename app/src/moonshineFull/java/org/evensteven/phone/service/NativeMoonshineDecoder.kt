@@ -25,22 +25,29 @@ internal class NativeMoonshineDecoder(
     /**
      * Non-blocking readiness (#834): the shared model may still be loading;
      * the leg keeps its pre-roll backlog until it is loaded instead of
-     * blocking the decoder thread in [createStream].
+     * blocking the decoder thread in [createStream]. After a failed load it is
+     * "ready" to fail there: the leg then marks the loss instead of waiting
+     * without a word until the call ends.
      */
-    override fun isReady(): Boolean = engine.transcriberOrNull() != null
+    override fun isReady(): Boolean = engine.transcriberOrNull() != null || engine.loadFailed()
 
     override fun createStream(): Int {
         val transcriber = engine.awaitLoaded()
             ?: throw IllegalStateException("moonshine model not loaded")
         val created = transcriber.createStream()
+        // The library returns its negative error codes here instead of throwing.
+        check(created >= 0) { "moonshine stream not created: $created" }
         handle = created
         engine.registerStream(created) { event -> listener?.invoke(event) }
         return created
     }
 
     override fun startStream(handle: Int) {
-        engine.transcriberOrNull()?.startStream(handle)
+        loaded().startStream(handle)
     }
+
+    /** Audio given to a closed engine is lost: that is a failure, not a fast call. */
+    private fun loaded() = checkNotNull(engine.transcriberOrNull()) { "moonshine engine closed" }
 
     override fun stopStream(handle: Int) {
         engine.transcriberOrNull()?.stopStream(handle)
@@ -53,7 +60,7 @@ internal class NativeMoonshineDecoder(
     }
 
     override fun addAudio(handle: Int, pcm16: ShortArray, sampleRateHz: Int) {
-        val transcriber = engine.transcriberOrNull() ?: return
+        val transcriber = loaded()
         // ShortArray -> float[] happens here on the decoder thread, never on
         // the audio path (DESIGN-B 5). The library resamples to 16 kHz itself;
         // 16 kHz is the no-resample fast path, not a requirement.
