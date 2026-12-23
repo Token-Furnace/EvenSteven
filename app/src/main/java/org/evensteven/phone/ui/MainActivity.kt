@@ -1515,7 +1515,9 @@ private fun EvenStevenMainScreen(
                 } else {
                     if (acc.enabled) SipForegroundService.start(context)
                     app.callCoordinator.syncSipAccounts(app.sipAccountRepository.getAccounts())
+                    // At once, not at the next pass: the user name may be the corrected number of the line's mailbox.
                     app.providerMessages.invalidatePort(acc.id)
+                    app.providerMessages.sourceChanged(acc.id)
                 }
             },
             onDeleteSipAccount = { accId ->

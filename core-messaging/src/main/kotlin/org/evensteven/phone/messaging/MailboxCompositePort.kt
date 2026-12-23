@@ -43,4 +43,6 @@ class MailboxCompositePort(
 
     /** [fetch] takes and returns the mailbox's cursor. */
     override val cursorScope: String get() = mailboxPort.cursorScope
+
+    override val mailbox: MailboxIdentity? get() = mailboxPort.mailbox
 }

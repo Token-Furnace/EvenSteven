@@ -389,11 +389,21 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         providerPrefs.edit().putString(cursorKey(accountId, scope), cursor).apply()
     }
 
-    /** The line's mailbox passed over texts for another number. */
-    fun otherNumberSeen(accountId: String): Boolean = providerPrefs.getBoolean("other-number:$accountId", false)
+    /** Where this line is in its mailbox; the cursor is the one of [NtfyMailboxPort.CURSOR_SCOPE]. */
+    fun mailboxPlace(accountId: String) = MailboxPlace(
+        key = providerPrefs.getString("mailbox-key:$accountId", "").orEmpty(),
+        cursor = providerCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE),
+        passedOverFor = providerPrefs.getString("mailbox-passed-over:$accountId", null),
+        resumeAt = providerPrefs.getString("mailbox-resume:$accountId", "").orEmpty(),
+    )
 
-    fun setOtherNumberSeen(accountId: String, seen: Boolean) =
-        providerPrefs.edit().putBoolean("other-number:$accountId", seen).apply()
+    /** One edit: a new key with an old cursor would skip texts. */
+    fun saveMailboxPlace(accountId: String, place: MailboxPlace) = providerPrefs.edit()
+        .putString("mailbox-key:$accountId", place.key)
+        .putString(cursorKey(accountId, NtfyMailboxPort.CURSOR_SCOPE), place.cursor)
+        .putString("mailbox-passed-over:$accountId", place.passedOverFor)
+        .putString("mailbox-resume:$accountId", place.resumeAt)
+        .apply()
 
     fun providerHistoryDone(accountId: String): Boolean = providerPrefs.getBoolean("history:$accountId", false)
 

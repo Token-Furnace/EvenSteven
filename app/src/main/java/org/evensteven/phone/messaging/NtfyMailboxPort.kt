@@ -7,6 +7,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import java.security.MessageDigest
 
 /** What one GET of the mailbox gave. */
 sealed class MailboxAnswer {
@@ -219,6 +220,12 @@ class NtfyMailboxPort(
     override val canSend: Boolean get() = false
 
     override val cursorScope: String get() = CURSOR_SCOPE
+
+    /** The key is a digest: the topic is a secret and the key is stored in plain preferences. */
+    override val mailbox = MailboxIdentity(
+        key = MessageDigest.getInstance("SHA-256").digest(base.toByteArray()).joinToString("") { "%02x".format(it) },
+        number = NanpNumber.digits(lineNumber),
+    )
 
     /** Counts of skipped mailbox items by fixed reason; never message content. */
     fun skipCounts(): Map<String, Int> = synchronized(skipCounts) { skipCounts.toMap() }

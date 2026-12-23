@@ -49,6 +49,8 @@ class ProviderMessageSyncTest {
             statuses[clientRef] = status
             errors[clientRef] = errorDetail
         }
+        val announced = mutableListOf<String>()
+        override fun announce(message: ProviderIncoming) { announced += message.providerId }
         var otherNumbers = 0
         override fun otherNumberSeen() { otherNumbers++ }
         override fun unanswered() = outbox.values.filter { statuses[it.clientRef] == VoipMessageStatus.SENDING }
@@ -63,6 +65,37 @@ class ProviderMessageSyncTest {
     private val port = FakePort()
     private val store = FakeStore()
     private val sync = ProviderMessageSync(port, store)
+
+    @Test
+    fun `a stored text is announced even when the pass breaks off after it`() {
+        val broken = object : FakePort() {
+            override fun fetch(cursor: String): ProviderFetch = if (cursor == "c1") error("gone") else super.fetch(cursor)
+        }
+        broken.pages += page("c1", incoming("m1"), more = true)
+        runCatching { ProviderMessageSync(broken, store).run() }
+        assertEquals(listOf("m1"), store.announced)
+    }
+
+    @Test
+    fun `a text is announced before its pictures are fetched, and only once`() {
+        val slow = object : FakePort() {
+            override fun media(ref: String): ByteArray? = error("no picture before the notice: ${store.announced}")
+        }
+        slow.pages += page("c1", incoming("m1", "p1"))
+        slow.pages += page("c1", incoming("m1", "p1"))
+        val failure = runCatching { ProviderMessageSync(slow, store).run() }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().endsWith("[m1]"))
+        runCatching { ProviderMessageSync(slow, store).run() }
+        assertEquals(listOf("m1"), store.announced)
+    }
+
+    @Test
+    fun `history from before the line was connected is not announced`() {
+        val fresh = FakeStore(saved = "")
+        port.pages += page("c1", incoming("old"))
+        ProviderMessageSync(port, fresh).run()
+        assertEquals(emptyList<String>(), fresh.announced)
+    }
 
     private fun incoming(id: String, vararg media: String) =
         ProviderIncoming(id, "2265550100", 1L, "text $id", media.map { ProviderMediaRef(it, "image/png") })

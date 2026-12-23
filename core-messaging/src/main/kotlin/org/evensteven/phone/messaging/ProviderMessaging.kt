@@ -38,6 +38,9 @@ interface ProviderMessagePort {
      * cursor, so each kind has its own saved one. "" is the relay's.
      */
     val cursorScope: String get() = ""
+
+    /** Set by a source that reads a mailbox: its cursor belongs to that mailbox only, see [MailboxPlace]. */
+    val mailbox: MailboxIdentity? get() = null
 }
 
 /**

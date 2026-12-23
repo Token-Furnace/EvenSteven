@@ -61,6 +61,18 @@ class LinePortsTest {
     }
 
     @Test
+    fun `every port that reads a mailbox names it, without showing its address`() {
+        val topics = mapOf("a" to topic)
+        val alone = ports(topics = topics).portOf("a")!!.mailbox!!
+        assertEquals("2265550100", alone.number)
+        assertFalse(alone.key.contains("topic"))
+        assertEquals(alone, ports(tokens = mapOf("a" to "k"), topics = topics).portOf("a")!!.mailbox)
+        assertEquals(alone, ports(relays = mapOf("a" to relay), topics = topics).mailboxBesideRelay("a")!!.mailbox)
+        assertNotEquals(alone.key, ports(topics = mapOf("a" to topic + "2")).portOf("a")!!.mailbox!!.key)
+        assertNull(ports(relays = mapOf("a" to relay)).portOf("a")!!.mailbox)
+    }
+
+    @Test
     fun `mailbox and relay keep separate cursors`() {
         val mailbox = ports(topics = mapOf("a" to topic)).portOf("a")!!.cursorScope
         val composite = ports(tokens = mapOf("a" to "k"), topics = mapOf("a" to topic)).portOf("a")!!.cursorScope

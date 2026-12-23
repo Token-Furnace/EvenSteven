@@ -17,6 +17,12 @@ interface ProviderMessageStore {
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
 
+    /**
+     * A new message was stored. Called at once, before the rest of the pass: from here on the text's
+     * other copy is dropped, so if the pass ended first nobody would ever hear of it.
+     */
+    fun announce(message: ProviderIncoming) = Unit
+
     /** The source passed over a message for another phone number; the user must be able to see that. */
     fun otherNumberSeen() = Unit
     fun status(clientRef: String): VoipMessageStatus?
@@ -59,7 +65,10 @@ class ProviderMessageSync(
             }
             for (message in page.incoming) {
                 if (store.hasIncoming(ProviderMessageIds.atOtherSource(message.providerId))) continue
-                if (store.addIncoming(message, firstSync) && !firstSync) added += message
+                if (store.addIncoming(message, firstSync) && !firstSync) {
+                    added += message
+                    store.announce(message)
+                }
             }
             page.statuses.forEach { apply(it.clientRef, it.status) }
             if (page.otherNumber) store.otherNumberSeen()

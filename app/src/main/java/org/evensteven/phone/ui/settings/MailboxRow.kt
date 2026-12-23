@@ -29,7 +29,6 @@ import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.MailboxTopic
 import org.evensteven.phone.messaging.NanpNumber
-import org.evensteven.phone.messaging.NtfyMailboxPort
 import org.evensteven.phone.model.SipAccount
 import java.net.URI
 import java.security.SecureRandom
@@ -39,8 +38,8 @@ import java.security.SecureRandom
  * address to paste into the number's "SMS/MMS Webhook URL (3CX)" field.
  * Turning the switch on for a line without a topic generates a fresh
  * topic on the ntfy server configured in app settings, stores the full
- * address encrypted per line and clears the mailbox cursor so the
- * first fetch starts at `since=all`. Turning it off removes the topic.
+ * address encrypted per line; a new address is read from its start
+ * ([org.evensteven.phone.messaging.MailboxPlace]). Turning it off removes the topic.
  * It refuses to turn on when no text could arrive, and says so when that
  * becomes true later ([mailboxProblem]).
  * The topic is a secret: it is shown only here, never logged.
@@ -77,7 +76,6 @@ internal fun MailboxRow(account: SipAccount) {
         val address = MailboxTopic.url(server, MailboxTopic.newTopic(SecureRandom()))
             ?: return say(R.string.push_ntfy_server_hint) // not https
         if (!app.sipAccountRepository.setNtfyTopicUrl(account.id, address)) return
-        app.voipMessageRepository.saveProviderCursor(account.id, NtfyMailboxPort.CURSOR_SCOPE, "")
         topicUrl = address
         app.providerMessages.sourceChanged(account.id)
     }

@@ -64,8 +64,8 @@ class ProviderMessageService(
     /** Changes when a line's source or [mailboxSawOtherNumber] changes. */
     val mailboxRevision: StateFlow<Int> = _mailboxRevision.asStateFlow()
 
-    /** Texts for another number were passed over since the line's source was last set. */
-    fun mailboxSawOtherNumber(accountId: String): Boolean = repository.otherNumberSeen(accountId)
+    /** Texts for another number were passed over since the line has its mailbox and number. */
+    fun mailboxSawOtherNumber(accountId: String): Boolean = repository.mailboxPlace(accountId).passedOverFor != null
 
     fun start() {
         worker.scheduleWithFixedDelay(::syncAll, 2, IDLE_SECONDS, TimeUnit.SECONDS)
@@ -89,11 +89,6 @@ class ProviderMessageService(
         for (accountId in accountIds) {
             toldWake.remove(accountId)
             invalidatePort(accountId)
-            if (repository.otherNumberSeen(accountId)) {
-                // The number may be right now: read again what the mailbox still has. Stored texts are known by id.
-                repository.saveProviderCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE, "")
-                repository.setOtherNumberSeen(accountId, false)
-            }
         }
         _mailboxRevision.update { it + 1 }
         syncAll()
@@ -253,12 +248,24 @@ class ProviderMessageService(
     }
 
     private fun sync(accountId: String, port: ProviderMessagePort) {
-        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope), sendAttemptLog).run()
+        // Here and not where the source is set: a mailbox or number changes in several places, also by a restored backup.
+        port.mailbox?.let { mailbox ->
+            val before = repository.mailboxPlace(accountId)
+            val place = before.openedAs(mailbox)
+            if (place != before) {
+                repository.saveMailboxPlace(accountId, place)
+                _mailboxRevision.update { it + 1 }
+            }
+        }
+        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope, port.mailbox), sendAttemptLog).run()
         result.unavailable?.let { log("provider messages unavailable: $it") }
-        result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
     }
 
-    private inner class Store(private val accountId: String, private val scope: String) : ProviderMessageStore {
+    private inner class Store(
+        private val accountId: String,
+        private val scope: String,
+        private val mailbox: MailboxIdentity? = null,
+    ) : ProviderMessageStore {
         override fun cursor() = repository.providerCursor(accountId, scope)
         override fun saveCursor(cursor: String) = repository.saveProviderCursor(accountId, scope, cursor)
 
@@ -268,10 +275,16 @@ class ProviderMessageService(
 
         override fun hasIncoming(providerId: String) = repository.isStored(accountId, incomingId(accountId, providerId))
 
+        override fun announce(message: ProviderIncoming) {
+            repository.getMessage(incomingId(accountId, message.providerId))?.let(onIncoming)
+        }
+
         override fun otherNumberSeen() {
             log("mailbox message for another number passed over")
-            if (repository.otherNumberSeen(accountId)) return
-            repository.setOtherNumberSeen(accountId, true)
+            val before = repository.mailboxPlace(accountId)
+            val place = before.passedOver(mailbox?.number)
+            if (place == before) return
+            repository.saveMailboxPlace(accountId, place)
             _mailboxRevision.update { it + 1 }
         }
 
