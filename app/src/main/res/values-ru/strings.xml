@@ -359,6 +359,8 @@
     <string name="messages_copy">Копировать сообщение</string>
     <string name="messages_copied">Скопировано в буфер</string>
     <string name="messages_delete_single">Удалить сообщение</string>
+    <string name="messages_delete_conversation_title">Удалить разговор?</string>
+    <string name="messages_delete_conversation_message">Удалить разговор с %1$s? Все его сообщения будут удалены. Это действие нельзя отменить.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Нет</string>
