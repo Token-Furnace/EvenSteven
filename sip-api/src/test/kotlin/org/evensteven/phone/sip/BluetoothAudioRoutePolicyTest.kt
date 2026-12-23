@@ -338,4 +338,13 @@ class BluetoothAudioRoutePolicyTest {
         assertFalse(select(AudioRoute.EARPIECE, false))
         assertFalse(select(AudioRoute.BLUETOOTH, true))
     }
+
+    @Test
+    fun bluetoothLinkWait_onlyForAnAcceptedUnconfirmedRequestInARunningCall() {
+        val wait = BluetoothAudioRoutePolicy::shouldWaitForBluetoothLink
+        assertTrue(wait(true, true, false))
+        assertFalse(wait(true, true, true))
+        assertFalse(wait(false, true, false))
+        assertFalse(wait(true, false, false))
+    }
 }

@@ -237,6 +237,11 @@ class LinphoneEngine(
     // #831: call whose player already left Bluetooth (movePlayerOffBluetooth), until its route is applied.
     private var playerMovedOffBluetoothKey: String? = null
 
+    // #831: a return to Bluetooth whose player waits for the headset link
+    // (see waitForBluetoothLink), and the marker for the apply that ends the wait.
+    private var pendingBluetoothLink: Pair<String, Runnable>? = null
+    private var bluetoothLinkWaitDone = false
+
     // #831: this app's own communication device choices, withdrawn at the latest
     // when the last call ends: a phone device (see selectPhoneCommDevice) or the headset.
     private var phoneCommDeviceSelected = false
@@ -288,7 +293,10 @@ class LinphoneEngine(
             if (closedFlag || shutdownInProgress) {
                 return@OnCommunicationDeviceChangedListener
             }
-            runCatching { core.currentCall?.let { scheduleBluetoothDeadCommReapply(it) } }
+            runCatching {
+                if (bluetoothCommDeviceActive()) finishBluetoothLinkWait()
+                core.currentCall?.let { scheduleBluetoothDeadCommReapply(it) }
+            }
         }
         runCatching {
             am.addOnCommunicationDeviceChangedListener(mainExecutorCompat, listener)
@@ -989,6 +997,7 @@ class LinphoneEngine(
                 keepaliveProbeUptimeMs.clear()
             }
             runCatching { cancelBluetoothRetry() }
+            runCatching { cancelBluetoothLinkWait() }
             runCatching { cancelPlayerRebuild() }
             runCatching { clearSelectedCommDevice() }
             runCatching {
@@ -2582,6 +2591,13 @@ class LinphoneEngine(
             return
         }
         val call = if (key == null) core.currentCall else calls[key] ?: return
+        val linkWaitDone = bluetoothLinkWaitDone
+        bluetoothLinkWaitDone = false
+        if (route != AudioRoute.BLUETOOTH) {
+            cancelBluetoothLinkWait()
+        } else if (key != null && pendingBluetoothLink?.first == key) {
+            return // already requested; the end of the wait applies it
+        }
         // #831: the SDK must accept the new device again before it is applied below.
         // Repeated applies of one route must not lose the check they cancel here.
         // A player that was moved ahead of this apply has not been checked yet.
@@ -2608,13 +2624,24 @@ class LinphoneEngine(
             bluetoothDeadCommReapplyBookkeeping.resetEpisode(key)
         }
         var reassertAccepted = false
-        if (BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(route, cycleBefore) ||
+        if (!linkWaitDone && (BluetoothAudioRoutePolicy.shouldReassertCommunicationDevice(route, cycleBefore) ||
             BluetoothAudioRoutePolicy.shouldReassertCommunicationDeviceWhenCommNotBluetooth(
                 appliedIsBluetooth = route == AudioRoute.BLUETOOTH,
                 commDeviceIsBluetooth = commDeviceIsBluetoothBeforeApply
-            )
+            ))
         ) {
             reassertAccepted = reassertBluetoothCommunicationDevice()
+        }
+        if (linkWaitDone) {
+            reassertAccepted = true
+        } else if (key != null && call != null && BluetoothAudioRoutePolicy.shouldWaitForBluetoothLink(
+                requestAccepted = reassertAccepted,
+                streamsRunning = call.state == Call.State.StreamsRunning,
+                commDeviceIsBluetooth = bluetoothCommDeviceActive()
+            )
+        ) {
+            waitForBluetoothLink(key, call, mayRetry)
+            return
         }
         val currentOutput = if (call != null) call.outputAudioDevice else core.outputAudioDevice
         var selection = selectAudioDevices(route, currentOutput?.id)
@@ -2789,6 +2816,42 @@ class LinphoneEngine(
         )
     }
 
+    /**
+     * #831: opens the headset player only once Android confirms the link.
+     *
+     * setCommunicationDevice() returns before the link is up; the documented
+     * signal is OnCommunicationDeviceChangedListener
+     * (https://developer.android.com/reference/android/media/AudioManager#setCommunicationDevice(android.media.AudioDeviceInfo)).
+     * On the S20 a player opened earlier is disconnected when the link comes up,
+     * and reopening it takes 0.4-1.6 s. Without a confirmation it opens after
+     * [BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS].
+     */
+    private fun waitForBluetoothLink(key: String, call: Call, mayRetry: Boolean) {
+        cancelBluetoothLinkWait()
+        val task = Runnable {
+            pendingBluetoothLink = null
+            if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call ||
+                core.currentCall?.let(::keyOf) != key
+            ) return@Runnable
+            log("bluetooth link wait ended: confirmed=${bluetoothCommDeviceActive()}")
+            bluetoothLinkWaitDone = true
+            applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry)
+        }
+        pendingBluetoothLink = key to task
+        mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS)
+    }
+
+    private fun finishBluetoothLinkWait() {
+        val task = pendingBluetoothLink?.second ?: return
+        mainHandler.removeCallbacks(task)
+        task.run()
+    }
+
+    private fun cancelBluetoothLinkWait() {
+        pendingBluetoothLink?.second?.let(mainHandler::removeCallbacks)
+        pendingBluetoothLink = null
+    }
+
     /** True when Android's communication device is a Bluetooth SCO/BLE headset. */
     private fun bluetoothCommDeviceActive(): Boolean = runCatching {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -2857,7 +2920,7 @@ class LinphoneEngine(
         val key = keyOf(call) ?: return
         if (key in endedKeys || calls[key] !== call) return
         if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return
-        if (pendingBluetoothRetry?.first == key) return
+        if (pendingBluetoothRetry?.first == key || pendingBluetoothLink?.first == key) return
         if (!bluetoothConnectGrantedForReassert()) {
             log("bluetooth comm device auto-reapply skipped: BLUETOOTH_CONNECT not granted")
             return
@@ -3579,6 +3642,7 @@ class LinphoneEngine(
         // following call in the same process starts with normal audio.
         labAudioEnd(key)
         if (playerMovedOffBluetoothKey == key) playerMovedOffBluetoothKey = null
+        if (pendingBluetoothLink?.first == key) cancelBluetoothLinkWait()
         bluetoothCycleByKey.remove(key)
         captureProbeArmedKeys.remove(key)
         captureProbeRanKeys.remove(key)

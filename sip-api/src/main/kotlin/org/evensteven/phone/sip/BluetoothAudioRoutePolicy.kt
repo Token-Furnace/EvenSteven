@@ -240,6 +240,19 @@ object BluetoothAudioRoutePolicy {
      */
     const val PLAYER_MOVE_WAIT_MS = 150L
 
+    /** #831: longest wait for Android to confirm the headset link before the player opens anyway. */
+    const val BLUETOOTH_LINK_TIMEOUT_MS = 1_000L
+
+    /**
+     * #831: whether a switch to Bluetooth must wait for the link: the headset
+     * was requested in a running call and Android has not confirmed it yet.
+     */
+    fun shouldWaitForBluetoothLink(
+        requestAccepted: Boolean,
+        streamsRunning: Boolean,
+        commDeviceIsBluetooth: Boolean
+    ): Boolean = requestAccepted && streamsRunning && !commDeviceIsBluetooth
+
     /**
      * #831: wait before the player rebuild. S20 log: after a restart storm the
      * last blocked audio track was freed 1.25 s after Bluetooth was confirmed;
