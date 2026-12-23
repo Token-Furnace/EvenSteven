@@ -376,6 +376,22 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     return // gate_exception already logged
                 }
             }
+            // 3GPP TS 23.038 section 4: a class 0 (flash) SMS is displayed
+            // immediately and not automatically stored. Show it and stop before any
+            // provider/store write. If classification is unclear, isFlash() is false
+            // and the normal store-and-alert path runs (losing a text is worse).
+            if (FlashSms.isFlash(intent)) {
+                val shown = FlashSms.show(context, intent)
+                FlightSmsRxRecorder.emit(
+                    if (shown) SmsRxCode.ALERT_POSTED else SmsRxCode.ALERT_SUPPRESSED,
+                    f = mapOf("flash" to true, "reason" to if (shown) "flash_displayed" else "flash_display_failed"),
+                    id = rxId,
+                )
+                FlightSmsRxRecorder.emit(SmsRxCode.FINISHED, f = mapOf("flash" to true, "total_ms" to (runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono)), id = rxId)
+                FlightSmsRxRecorder.clearRxId()
+                FlightSmsRxRecorder.clearDeliverMono()
+                return
+            }
         } catch (e: Throwable) {
             // Belt-and-braces around the action match and the role gate: an unexpected throw
             // here must never crash onReceive (mode off included) - refuse fail-closed with the
