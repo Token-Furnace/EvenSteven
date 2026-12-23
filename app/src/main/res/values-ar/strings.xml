@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">الفيديو غير متاح</string>
     <string name="in_call_camera_failed">الكاميرا غير متاحة - صورتك لا تُرسل</string>
     <string name="in_call_video_display_failed">مشكلة في عرض الفيديو - قد لا ترى الطرف الآخر</string>
+    <string name="in_call_video_no_hardware">صوت فقط - مكوّن الفيديو في هذا الهاتف غير متاح</string>
+    <string name="in_call_video_no_shared_codec">صوت فقط - لا توجد صيغة فيديو مشتركة صالحة بين الهاتفين</string>
     <string name="in_call_connection_lost">انقطع الاتصال</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
@@ -370,6 +372,26 @@
     <string name="messages_delete_single">حذف الرسالة</string>
     <string name="messages_delete_conversation_title">حذف المحادثة؟</string>
     <string name="messages_delete_conversation_message">حذف المحادثة مع %1$s؟ سيتم حذف جميع رسائلها. لا يمكن التراجع عن هذا.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="zero">سيتم حذف %1$d من الرسائل، مع أي صورة فيها.</item>
+        <item quantity="one">سيتم حذف رسالة واحدة (%1$d)، مع أي صورة فيها.</item>
+        <item quantity="two">سيتم حذف رسالتين (%1$d)، مع أي صورة فيهما.</item>
+        <item quantity="few">سيتم حذف %1$d رسائل، مع أي صور فيها.</item>
+        <item quantity="many">سيتم حذف %1$d رسالة، مع أي صور فيها.</item>
+        <item quantity="other">سيتم حذف جميع الرسائل البالغ عددها %1$d، مع صورها.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="zero">حذف %1$d رسالة</item>
+        <item quantity="one">حذف رسالة واحدة (%1$d)</item>
+        <item quantity="two">حذف رسالتين (%1$d)</item>
+        <item quantity="few">حذف %1$d رسائل</item>
+        <item quantity="many">حذف %1$d رسالة</item>
+        <item quantity="other">حذف %1$d من الرسائل</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">تتم إزالتها من هذا الهاتف نهائيًا. قد يحتفظ مزوّد الخدمة أو الشخص الآخر بنسخ.</string>
+    <string name="messages_delete_conversation_sim">تتم إزالتها من مخزن الرسائل المشترك على هذا الهاتف، لذا ستفقدها التطبيقات الأخرى أيضًا. قد يحتفظ مشغّل الشبكة أو الشخص الآخر بنسخ.</string>
+    <string name="messages_delete_not_default_title">لا يمكن حذف هذه الرسائل النصية</string>
+    <string name="messages_delete_not_default_message">لا يستطيع EvenSteven حذف المحادثة مع %1$s إلا عندما يكون تطبيق الرسائل النصية الافتراضي لديك. لم يتم حذف أي شيء. يمكنك حذفها من تطبيق الرسائل النصية.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">بلا</string>
@@ -752,7 +774,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -954,4 +976,8 @@
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>
+    <string name="channel_incoming_unavailable">المكالمات الواردة غير متاحة</string>
+    <string name="notif_incoming_off_title">لا يمكنك استقبال مكالمات الإنترنت</string>
+    <string name="notif_incoming_off_start_blocked">لم يسمح Android لتطبيق EvenSteven بالاستمرار في العمل في الخلفية. افتح التطبيق لإعادة الاتصال.</string>
+    <string name="notif_incoming_off_time_limit">تم بلوغ الحد الزمني للعمل في الخلفية في Android. افتح التطبيق لإعادة الاتصال.</string>
 </resources>

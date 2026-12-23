@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">كۆرۈنۈش قولايسىز</string>
     <string name="in_call_camera_failed">كامېرا بار ئەمەس - رەسىمىڭىز ئەۋەتىلمەيۋاتىدۇ</string>
     <string name="in_call_video_display_failed">سىن پېچە ئېكران خاتالىقى - قارشى تەرەپنى كۆرمەسلىكىڭىز مۇمكىن</string>
+    <string name="in_call_video_no_hardware">پەقەت ئاۋاز - بۇ تېلېفوننىڭ سىن قاتتىق دېتالىنى ئىشلەتكىلى بولمايدۇ</string>
+    <string name="in_call_video_no_shared_codec">پەقەت ئاۋاز - ئىككى تېلېفوندا ئورتاق ئىشلەتكىلى بولىدىغان سىن فورماتى يوق</string>
     <string name="in_call_connection_lost">ئۇلىنىش ئۈزۈلدى</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
@@ -350,6 +352,18 @@
     <string name="messages_delete_single">ئۇچۇرنى ئۆچۈرۈش</string>
     <string name="messages_delete_conversation_title">سۆھبەت ئۆچۈرۈلسۇن؟</string>
     <string name="messages_delete_conversation_message">%1$s بىلەن بولغان سۆھبەت ئۆچۈرۈلسۇن؟ ئۇنىڭ بارلىق ئۇچۇرلىرى ئۆچۈرۈلىدۇ. بۇنى قايتۇرغىلى بولمايدۇ.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d ئۇچۇر ئىچىدىكى ھەرقانداق رەسىم بىلەن بىرگە ئۆچۈرۈلىدۇ.</item>
+        <item quantity="other">بارلىق %1$d ئۇچۇر رەسىملىرى بىلەن بىرگە ئۆچۈرۈلىدۇ.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">%1$d ئۇچۇرنى ئۆچۈرۈش</item>
+        <item quantity="other">%1$d ئۇچۇرنى ئۆچۈرۈش</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">ئۇلار بۇ تېلېفوندىن پۈتۈنلەي ئۆچۈرۈلىدۇ. تەمىنلىگۈچىڭىز ياكى قارشى تەرەپ يەنىلا كۆچۈرمە نۇسخىلارنى ساقلاپ قېلىشى مۇمكىن.</string>
+    <string name="messages_delete_conversation_sim">ئۇلار بۇ تېلېفوننىڭ ئورتاق ئۇچۇر ساقلاش ئورنىدىن ئۆچۈرۈلىدۇ، شۇڭا باشقا ئەپلەرمۇ ئۇلارنى يوقىتىدۇ. ئوپېراتورىڭىز ياكى قارشى تەرەپ يەنىلا كۆچۈرمە نۇسخىلارنى ساقلاپ قېلىشى مۇمكىن.</string>
+    <string name="messages_delete_not_default_title">بۇ تېكىستلەرنى ئۆچۈرگىلى بولمايدۇ</string>
+    <string name="messages_delete_not_default_message">EvenSteven پەقەت بۇ تېكىست ئەپىڭىز سۈكۈتتىكى بولغاندىلا %1$s بىلەن بولغان سۆھبەتنى ئۆچۈرەلەيدۇ. ھېچنەرسە ئۆچۈرۈلمىدى. ئۇنى تېكىست ئەپىڭىزدە ئۆچۈرەلەيسىز.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">يوق</string>
@@ -712,7 +726,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -914,4 +928,8 @@
     <string name="exit_prompt_title">EvenSteven ئويلىمىغان يەردىن توختاپ قالدى</string>
     <string name="exit_prompt_body">قىسقا دوكلات ئۇنى تۈزىتىشكە ياردەم بېرىدۇ. ئەۋەتىشتىن بۇرۇن ئۇنى ئوقۇيالايسىز.</string>
     <string name="exit_prompt_not_now">ھازىر ئەمەس</string>
+    <string name="channel_incoming_unavailable">كەلگەن چاقىرىقنى ئىشلەتكىلى بولمايدۇ</string>
+    <string name="notif_incoming_off_title">تور تېلېفونىنى قوبۇل قىلالمايسىز</string>
+    <string name="notif_incoming_off_start_blocked">Android EvenSteven نىڭ ئارقا سۇپىدا ئىجرا بولۇشىغا يول قويمىدى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
+    <string name="notif_incoming_off_time_limit">Android ئارقا سۇپا ۋاقىت چېكىگە يەتتى. قايتا ئۇلىنىش ئۈچۈن ئەپنى ئېچىڭ.</string>
 </resources>

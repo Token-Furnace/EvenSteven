@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Vaizdas nepasiekiamas</string>
     <string name="in_call_camera_failed">Fotoaparatas nepasiekiamas – jūsų vaizdas nesiunčiamas</string>
     <string name="in_call_video_display_failed">Vaizdo rodymo problema – galite nematiti kito pašnekovo</string>
+    <string name="in_call_video_no_hardware">Tik garsas – šio telefono vaizdo aparatinė įranga nepasiekiama</string>
+    <string name="in_call_video_no_shared_codec">Tik garsas – telefonai neturi bendro tinkamo vaizdo formato</string>
     <string name="in_call_connection_lost">Ryšys nutrūko</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
@@ -360,6 +362,22 @@
     <string name="messages_delete_single">Ištrinti žinutę</string>
     <string name="messages_delete_conversation_title">Ištrinti pokalbį?</string>
     <string name="messages_delete_conversation_message">Ištrinti pokalbį su %1$s? Visos jo žinutės bus ištrintos. To negalima atšaukti.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Bus ištrinta %1$d žinutė kartu su joje esančia nuotrauka.</item>
+        <item quantity="few">Bus ištrintos %1$d žinutės kartu su jose esančiomis nuotraukomis.</item>
+        <item quantity="many">Bus ištrinta %1$d žinučių kartu su jose esančiomis nuotraukomis.</item>
+        <item quantity="other">Bus ištrintos visos žinutės (%1$d) kartu su jų nuotraukomis.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Ištrinti %1$d žinutę</item>
+        <item quantity="few">Ištrinti %1$d žinutes</item>
+        <item quantity="many">Ištrinti %1$d žinučių</item>
+        <item quantity="other">Ištrinti žinutes (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Jos visam laikui pašalinamos iš šio telefono. Jūsų paslaugų teikėjas ar kitas asmuo gali vis dar turėti kopijų.</string>
+    <string name="messages_delete_conversation_sim">Jos pašalinamos iš bendros šio telefono žinučių saugyklos, todėl kitos programėlės jas taip pat praras. Jūsų operatorius ar kitas asmuo gali vis dar turėti kopijų.</string>
+    <string name="messages_delete_not_default_title">Negalima ištrinti šių žinučių</string>
+    <string name="messages_delete_not_default_message">EvenSteven gali ištrinti pokalbį su %1$s tik tada, kai jis yra jūsų numatytoji žinučių programėlė. Niekas nebuvo ištrinta. Jį galite ištrinti savo žinučių programėlėje.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nėra</string>
@@ -732,7 +750,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -934,4 +952,8 @@
     <string name="exit_prompt_title">„EvenSteven“ netikėtai sustojo</string>
     <string name="exit_prompt_body">Trumpa ataskaita padės tai ištaisyti. Galėsite ją perskaityti prieš išsiunčiant.</string>
     <string name="exit_prompt_not_now">Ne dabar</string>
+    <string name="channel_incoming_unavailable">Gaunamieji skambučiai nepasiekiami</string>
+    <string name="notif_incoming_off_title">Negalite priimti interneto skambučių</string>
+    <string name="notif_incoming_off_start_blocked">„Android“ neleido „EvenSteven“ veikti fone. Atverkite programą, kad prisijungtumėte iš naujo.</string>
+    <string name="notif_incoming_off_time_limit">Pasiektas „Android“ veikimo fone laiko limitas. Atverkite programą, kad prisijungtumėte iš naujo.</string>
 </resources>

@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video ei ole käytettävissä</string>
     <string name="in_call_camera_failed">Kamera ei ole käytettävissä - kuvaasi ei lähetetä</string>
     <string name="in_call_video_display_failed">Videonnäytön ongelma - et ehkä näe toista osapuolta</string>
+    <string name="in_call_video_no_hardware">Vain ääni - tämän puhelimen videolaitteisto ei ole käytettävissä</string>
+    <string name="in_call_video_no_shared_codec">Vain ääni - puhelimilla ei ole yhteistä käyttökelpoista videomuotoa</string>
     <string name="in_call_connection_lost">Yhteys katkesi</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
@@ -350,6 +352,18 @@
     <string name="messages_delete_single">Poista viesti</string>
     <string name="messages_delete_conversation_title">Poista keskustelu?</string>
     <string name="messages_delete_conversation_message">Poista keskustelu käyttäjän %1$s kanssa? Kaikki sen viestit poistetaan. Tätä ei voi kumota.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d viesti poistetaan, mukaan lukien siinä oleva kuva.</item>
+        <item quantity="other">Kaikki %1$d viestiä poistetaan kuvineen.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Poista %1$d viesti</item>
+        <item quantity="other">Poista %1$d viestiä</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Ne poistetaan tästä puhelimesta pysyvästi. Palveluntarjoajasi tai toinen osapuoli voi säilyttää kopioita.</string>
+    <string name="messages_delete_conversation_sim">Ne poistetaan tämän puhelimen yhteisestä viestitallennuksesta, joten myös muut sovellukset menettävät ne. Operaattorisi tai toinen osapuoli voi säilyttää kopioita.</string>
+    <string name="messages_delete_not_default_title">Näitä viestejä ei voi poistaa</string>
+    <string name="messages_delete_not_default_message">EvenSteven voi poistaa keskustelun käyttäjän %1$s kanssa vain, kun se on oletusviestisovelluksesi. Mitään ei poistettu. Voit poistaa sen viestisovelluksessasi.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ei mitään</string>
@@ -712,7 +726,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -914,4 +928,8 @@
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
+    <string name="channel_incoming_unavailable">Saapuvat puhelut eivät ole käytettävissä</string>
+    <string name="notif_incoming_off_title">Et voi vastaanottaa internetpuheluita</string>
+    <string name="notif_incoming_off_start_blocked">Android ei antanut EvenStevenin toimia taustalla. Avaa sovellus yhdistääksesi uudelleen.</string>
+    <string name="notif_incoming_off_time_limit">Androidin taustatoiminnan aikaraja täyttyi. Avaa sovellus yhdistääksesi uudelleen.</string>
 </resources>

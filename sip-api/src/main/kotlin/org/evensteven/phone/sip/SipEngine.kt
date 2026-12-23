@@ -7,6 +7,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.VoipMessageStatus
 
 // Issue #532/#49, #750 Part B: the single AudioOnlyProviderPolicy classifier
@@ -171,6 +172,12 @@ interface VoipEngineListener {
      * [callKey]. Same default no-op rule as [onSipCameraNotWorking].
      */
     fun onSipVideoDisplayError(callKey: String) = Unit
+
+    /**
+     * #834: [callKey] runs on audio only although video was wanted, or its
+     * video was just switched off; [failure] says why.
+     */
+    fun onSipVideoUnavailable(callKey: String, failure: VideoFailure) = Unit
     fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,
@@ -290,6 +297,9 @@ interface SipEngine {
      */
     fun canHold(): Boolean = false
 
+    /** #834: false = this phone never does video (no hardware codec); grey the video buttons. */
+    fun canUseVideo(): Boolean = false
+
     /**
      * Issue #60 S2 recording staging, default-off and unconsumed by the UI
      * or coordinator in this change: the defaults fail closed. Implementations
@@ -383,4 +393,10 @@ interface SipEngine {
      * Default no-op for engines/fakes without plugin-relayed calls.
      */
     fun terminateRelayCallsOnFailure(relayKey: String, reason: String) = Unit
+
+    /**
+     * Whether the engine may end a call by itself because no audio arrives.
+     * Applies to all its calls. Default no-op for engines without such a timer.
+     */
+    fun setHangUpOnSilence(enabled: Boolean) = Unit
 }
