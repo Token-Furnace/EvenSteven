@@ -3924,17 +3924,17 @@
         "paired_key_count"
       ],
       "actions": [],
-      "codePath": "item(key = \"remote_control\") Column: SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:530",
-      "dataSource": "RemoteControlSessionManager.state.isEnabled; RemoteControlKeyStore.listKeys().size",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:527",
+      "codePath": "item(key = \"lab_control\") LabSettingsBlock() Column (debug builds): SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
+      "codeRef": "app/src/debug/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt:25",
+      "dataSource": "RemoteControlSessionManager.state.isEnabled via LabControlHolder; RemoteControlKeyStore.listKeys().size via LabControlHolder.keyStore",
+      "dataRef": "app/src/debug/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt:28",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the settings sheet (feature block)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:524"
+      "conditions": "Debug/lab builds only, in the settings sheet (feature block); absent in release builds",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:649"
     },
     {
       "id": "remote_control_enabled_switch",
@@ -3956,16 +3956,16 @@
         "toggle -> enable()/stopAll() and enabled marker file"
       ],
       "codePath": "SettingsSwitchRow(testTag = \"remote_control_enabled\") onCheckedChange",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:558",
-      "dataSource": "app.remoteControlSessionManager.state.isEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:527",
+      "codeRef": "app/src/debug/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt:37",
+      "dataSource": "LabControlHolder.manager.state.isEnabled",
+      "dataRef": "app/src/debug/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt:28",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the remote-control settings block",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:532"
+      "conditions": "Debug/lab builds only, in the remote-control settings block",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:649"
     },
     {
       "id": "settings_sip_engine_section",

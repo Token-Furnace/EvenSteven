@@ -93,7 +93,6 @@
     <string name="sip_incoming_unencrypted_refused">Anruf von %1$s abgelehnt: Diese Leitung verlangt Verschlüsselung, der Anrufer hat keine angeboten.</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
     <string name="call_fail_title_failed">Anruf fehlgeschlagen</string>
-    <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>
     <string name="dialpad_sim_no_service">%1$s hat kein Netz</string>
     <string name="dialpad_sim_airplane">%1$s: Flugmodus ist eingeschaltet</string>
@@ -713,13 +712,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>
-    <string name="remote_control_banner_cd">Fernsteuerung ist aktiv. Tippen, um die Sitzung zu beenden.</string>
-    <string name="remote_control_settings_title">Fernsteuerung</string>
-    <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
-    <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Sichern und wiederherstellen</string>
     <string name="backup_action_title">Einstellungen sichern</string>
@@ -778,7 +770,7 @@
     <string name="captions_title">Live-Untertitel</string>
     <string name="captions_subtitle">SIP-Anrufe beim Sprechen in Text umwandeln und den Text beim Anruf speichern</string>
     <string name="captions_consent_title">Live-Untertitel aktivieren?</string>
-    <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet. Wenn du die Fernsteuerung aktivierst, kann ein gekoppeltes Gerät ihn lesen.</string>
+    <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet.</string>
     <string name="captions_consent_confirm">Aktivieren</string>
     <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Untertitel-Engine“ in den Einstellungen.</string>
     <string name="captions_download_size">Einmaliger Download von %1$d MB von moonshine.ai. Nur Englisch.</string>

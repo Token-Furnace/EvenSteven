@@ -58,7 +58,7 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.ui.components.callFailureLine
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
@@ -115,7 +115,7 @@ class InCallActivity : ComponentActivity() {
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
-            RegisterRemoteControlHost(
+            RegisterLabHost(
                 activityName = "org.evensteven.phone.ui.incall.InCallActivity",
                 activeTab = { null },
                 openDialogs = {

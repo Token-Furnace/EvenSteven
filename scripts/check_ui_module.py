@@ -75,15 +75,14 @@ ENGINE_MARKERS = ("linphone", "baresip", "LinphoneEngine", "BaresipEngine")
 # Slice 3 seam boundary (#20): :ui now hosts the seam interfaces plus the pure
 # decls moved out of app-only packages. project() deps outside this literal
 # allowlist resurrect the app coupling (check 5). :telecom-sim lands with the
-# slice3 integration commit (SeamNotificationTarget's cellularActionUri) and
-# :feature-api carries RemoteControlSessionSeam's indicator state.
+# slice3 integration commit (SeamNotificationTarget's cellularActionUri).
+# The former remote-control seams moved to debug-only app code and are
+# gone from :ui (docs/REMOTE-CONTROL.md).
 SEAM_PROJECTS = (":core-model", ":feature-api", ":telecom-sim")
 # Exact fully-qualified symbols :ui seam files may import outside
-# {phone.model, phone.ui} (check 12) — RemoteControlSessionSeam's indicator
-# state lives in :feature-api (fakes import it too) and SeamNotificationTarget
-# imports telecom-sim's cellularActionUri.
+# {phone.model, phone.ui} (check 12) — SeamNotificationTarget imports
+# telecom-sim's cellularActionUri.
 SEAM_ALLOWED_IMPORTS = (
-    "org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
     "org.evensteven.phone.telecom.cellularActionUri",
 )
 SEAM_IFACES = (
@@ -92,8 +91,6 @@ SEAM_IFACES = (
     "MoonshineBundledFlag",
     "CallActionKeys",
     "NotificationTargetSeam",
-    "RemoteControlKillSwitch",
-    "RemoteControlSessionSeam",
 )
 # Pure decls moved into :ui alongside the seams (ring/sms/call placement/
 # notification target); funs (customToneLabel, notificationTarget,

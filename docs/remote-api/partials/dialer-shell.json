@@ -219,9 +219,9 @@
         "tap"
       ],
       "codePath": "TextButton onClick = requestDefaultDialer → DefaultDialerHelper.createRequestDefaultDialerIntent + defaultDialerLauncher",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1250",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1246",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1201"
       ],
       "dataSource": "requestDefaultDialer lambda",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:732",
@@ -231,9 +231,9 @@
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance at line 985 in wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1250",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1246",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1265"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1261"
       ]
     },
     {
@@ -255,10 +255,10 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1227",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1223",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1226",
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1274"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1222",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1270"
       ],
       "dataSource": "dismissDefaultBanner",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:490",
@@ -268,9 +268,9 @@
         "parity": "engine-neutral"
       },
       "conditions": "Inside main_default_dialer_banner (second instance at line 1274 in the wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1227",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1223",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1274"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1270"
       ]
     },
     {
@@ -291,7 +291,7 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick → applyNav(snapshotNav().openDialpad())",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1297",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1293",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:105",
       "enginePaths": {
@@ -300,7 +300,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab != MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1297"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1293"
     },
     {
       "id": "main_fab_compose_message",
@@ -320,7 +320,7 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick { showNewMessageDialog = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1287",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1283",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
       "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:105",
       "enginePaths": {
@@ -329,7 +329,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab == MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1286"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1282"
     },
     {
       "id": "main_tab_favorites",
@@ -2249,17 +2249,17 @@
       "actions": [
         "tap -> onTapToEnd() ends the remote-control session"
       ],
-      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar",
-      "codeRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlIndicator.kt:48",
-      "dataSource": "RemoteControlSessionManager.state (indicatorRequired, activeSessionCount, activeTransports)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt:125",
+      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar (debug builds; via LabBanner seam)",
+      "codeRef": "app/src/debug/java/org/evensteven/phone/remote/RemoteControlIndicator.kt:48",
+      "dataSource": "RemoteControlSessionManager.state via LabControlHolder (indicatorRequired, activeSessionCount, activeTransports)",
+      "dataRef": "app/src/debug/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt:125",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "state.indicatorRequired && state.activeSessionCount > 0",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:964"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:985"
     },
     {
       "id": "dialpad_sip_call_action_button",

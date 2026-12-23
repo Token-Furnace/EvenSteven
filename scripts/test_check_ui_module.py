@@ -403,16 +403,16 @@ class UiModuleBoundary(unittest.TestCase):
 
     def test_seam_allowlisted_import_clean(self):
         self.mutate(
-            f"{UI_HOME}/seam/RemoteControlSessionSeam.kt",
+            f"{UI_HOME}/seam/SeamNotificationTarget.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\n"
-            "import org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
+            "import org.evensteven.phone.telecom.cellularActionUri",
         )
         self.assertEqual(uimod.problems(self.root), [])
 
     def test_seam_allowlist_outside_symbol_fails(self):
         self.mutate(
-            f"{UI_HOME}/seam/RemoteControlSessionSeam.kt",
+            f"{UI_HOME}/seam/SeamNotificationTarget.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\nimport org.evensteven.remotecontrol.OtherSym",
         )

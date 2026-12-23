@@ -627,6 +627,12 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
+    // Lab/debug-only remote-control wire classes (#489), split out of
+    // :feature-api: debugImplementation only, so release variants never
+    // put the jar on their runtime classpath (docs/REMOTE-CONTROL.md).
+    // The src/debug sources are the only consumers; main never references
+    // these classes (neutral LabControl seam instead).
+    debugImplementation(project(":feature-remotecontrol"))
     implementation(project(":screening-core"))
     implementation(project(":sip-api"))
     if (!engineFree) {
@@ -656,7 +662,15 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
-    implementation(files("libs/tailscale-bridge.aar"))
+    // Two builds of one bridge (scripts/build-tailscale-bridge.sh). Release gets
+    // the standard one, without the remote-control listener. Debug gets the lab
+    // one; without that file it falls back, and only the tailnet leg of remote
+    // control is missing (docs/REMOTE-CONTROL.md).
+    releaseImplementation(files("libs/tailscale-bridge.aar"))
+    debugImplementation(files(
+        if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
+        else "libs/tailscale-bridge.aar"
+    ))
     if (moonshineEngine) {
         androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
         // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only

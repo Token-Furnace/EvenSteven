@@ -1,8 +1,8 @@
 package org.evensteven.phone.diagnostics
 
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
-import org.evensteven.remotecontrol.EvenStevenTextDeduper
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenTextDeduper
 
 /**
  * One place for the in-call UI's event decisions (issue #489), so the

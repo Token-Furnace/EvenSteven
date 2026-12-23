@@ -89,6 +89,11 @@ if (mlkitEngine && providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
 }
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
+    // Lab/debug-only remote-control wire classes (#489), split out of
+    // :feature-api: :app consumes this module with debugImplementation
+    // only, so no release variant puts it on its runtime classpath (see
+    // docs/REMOTE-CONTROL.md). Full-app only, like :feature-api.
+    include(":feature-remotecontrol")
     // Android adapter layer for push (receiver/service/protocol): only in
     // the full app build, never the standalone shell.
     include(":feature-push-android")

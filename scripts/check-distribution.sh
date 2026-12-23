@@ -45,3 +45,6 @@ PY
 export ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -1)"
 test -x "$ZIPALIGN"
 python3 scripts/verify-16k-apk.py "${args[@]}" "$apk"
+# Release artifacts carry no remote-control class or string (lab/debug
+# only, docs/REMOTE-CONTROL.md); the guard must fail on a debug APK.
+python3 scripts/check_no_remote_control.py "$apk"

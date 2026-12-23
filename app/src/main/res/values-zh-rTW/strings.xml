@@ -93,7 +93,6 @@
     <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">透過 Android Telecom 撥打 SIM 電話失敗。</string>
     <string name="call_fail_title_failed">通話失敗</string>
-    <string name="route_err_remote_emergency">遠端控制無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>
     <string name="dialpad_sim_no_service">%1$s 沒有服務</string>
     <string name="dialpad_sim_airplane">%1$s：飛航模式已開啟</string>
@@ -703,13 +702,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">透過 %1$s 控制</string>
-    <string name="remote_control_banner_tap_to_end">輕點結束工作階段</string>
-    <string name="remote_control_banner_cd">遠端控制已啟用。輕點以結束工作階段。</string>
-    <string name="remote_control_settings_title">遠端控制</string>
-    <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
-    <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">備份與還原</string>
     <string name="backup_action_title">備份設定</string>
@@ -768,7 +760,7 @@
     <string name="captions_title">即時字幕</string>
     <string name="captions_subtitle">在通話時將 SIP 通話轉成文字，並隨通話保存文字</string>
     <string name="captions_consent_title">要開啟即時字幕嗎？</string>
-    <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。如果您開啟遠端控制，已配對的裝置可以讀取這些文字。</string>
+    <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。</string>
     <string name="captions_consent_confirm">開啟</string>
     <string name="captions_no_engine">無法顯示即時字幕：語音引擎尚未就緒。請在設定中檢查「字幕引擎」。</string>
     <string name="captions_download_size">一次性從 moonshine.ai 下載 %1$d MB。僅支援英文。</string>

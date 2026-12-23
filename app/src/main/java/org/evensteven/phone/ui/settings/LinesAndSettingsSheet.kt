@@ -56,7 +56,8 @@ import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.appseam.AppSeamMoonshineStub
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.LabSettingsBlock
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
@@ -90,8 +91,6 @@ import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.ui.seam.CanUseFullScreenIntent
 import org.evensteven.phone.ui.seam.ForegroundServiceStarter
-import org.evensteven.phone.ui.seam.RemoteControlKillSwitch
-import org.evensteven.phone.ui.seam.RemoteControlSessionSeam
 import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.diagnostics.EvenStevenEvents
@@ -187,9 +186,7 @@ fun LinesAndSettingsSheet(
     onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
     onDismiss: () -> Unit,
     foregroundStarter: ForegroundServiceStarter,
-    fsiCompat: CanUseFullScreenIntent,
-    killSwitch: RemoteControlKillSwitch,
-    sessionSeam: RemoteControlSessionSeam
+    fsiCompat: CanUseFullScreenIntent
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -267,7 +264,7 @@ fun LinesAndSettingsSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         // bg-tests (#489 A): register this sheet window's host (see DialpadSheet).
-        RegisterRemoteControlHost(
+        RegisterLabHost(
             activityName = "org.evensteven.phone.ui.MainActivity",
             activeTab = { null },
             openDialogs = { listOf("settings_sheet") },
@@ -645,42 +642,11 @@ fun LinesAndSettingsSheet(
                 FeatureSettingsSection(model = featureModel, onAction = onFeatureAction)
             }
 
-            // #489 W4: remote-control kill switch. Off ends any active
-            // session immediately (banner tap does the same). Pairing is
-            // via adb-provisioned keys in debug (RemoteControlKeyStore).
-            item(key = "remote_control", contentType = "settings_block") {
-                val rcState by sessionSeam.indicatorState.collectAsState()
-                val pairedKeyCount = remember {
-                    runCatching { app.remoteControlKeyStore.listKeys().size }
-                        .getOrDefault(0)
-                }
-                Column {
-                    SettingsSectionHeader(
-                        title = stringResource(R.string.remote_control_settings_title)
-                    )
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.remote_control_settings_title),
-                        subtitle = stringResource(R.string.remote_control_settings_subtitle),
-                        checked = rcState.isEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled) {
-                                sessionSeam.enable()
-                                // #489 W6: settings opt-in also arms the W1
-                                // listener (marker file = SFS keep-alive).
-                                killSwitch.optIn(context)
-                            } else {
-                                sessionSeam.stopAll()
-                                killSwitch.optOut()
-                            }
-                        },
-                        testTag = "remote_control_enabled"
-                    )
-                    Text(
-                        text = stringResource(R.string.remote_control_paired_keys, pairedKeyCount),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            // Lab/debug remote-control kill switch (renders nothing in
+            // release builds). Pairing is via adb-provisioned keys in
+            // debug only; see docs/REMOTE-CONTROL.md.
+            item(key = "lab_control", contentType = "settings_block") {
+                LabSettingsBlock()
             }
 
             if (showSipLogs) {

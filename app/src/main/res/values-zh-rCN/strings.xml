@@ -93,7 +93,6 @@
     <string name="sip_incoming_unencrypted_refused">已拒绝来自 %1$s 的通话：此线路要求加密，但对方未提供加密。</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>
     <string name="call_fail_title_failed">通话失败</string>
-    <string name="route_err_remote_emergency">远程控制无法拨打紧急电话。请在本设备上拨打。</string>
     <string name="dialpad_line_offline">%1$s 已离线</string>
     <string name="dialpad_sim_no_service">%1$s 无服务</string>
     <string name="dialpad_sim_airplane">%1$s：飞行模式已开启</string>
@@ -703,13 +702,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">通过 %1$s 控制</string>
-    <string name="remote_control_banner_tap_to_end">点按结束会话</string>
-    <string name="remote_control_banner_cd">远程控制已激活。点按以结束会话。</string>
-    <string name="remote_control_settings_title">远程控制</string>
-    <string name="remote_control_settings_subtitle">开启后，已配对的控制器可以读取并操作此应用。会话在空闲 5 分钟后超时。关闭将结束任何活动会话。</string>
-    <string name="remote_control_paired_keys">已配对的控制器密钥: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">备份与恢复</string>
     <string name="backup_action_title">备份设置</string>
@@ -768,7 +760,7 @@
     <string name="captions_title">实时字幕</string>
     <string name="captions_subtitle">在通话时将 SIP 通话转为文字，并随通话保存文字</string>
     <string name="captions_consent_title">开启实时字幕？</string>
-    <string name="captions_consent_body">在 SIP 通话中，您和对方所说的话会在本手机上转为文字，并随通话保存，直到您删除该通话。对方不会收到通知。请告知对方，在法律有要求的地方，请先征得同意。\n\n文字不会发送给任何人。如果您开启远程控制，已配对的设备可以读取这些文字。</string>
+    <string name="captions_consent_body">在 SIP 通话中，您和对方所说的话会在本手机上转为文字，并随通话保存，直到您删除该通话。对方不会收到通知。请告知对方，在法律有要求的地方，请先征得同意。\n\n文字不会发送给任何人。</string>
     <string name="captions_consent_confirm">开启</string>
     <string name="captions_no_engine">无法显示实时字幕：语音引擎尚未就绪。请在设置中检查“字幕引擎”。</string>
     <string name="captions_download_size">一次性从 moonshine.ai 下载 %1$d MB。仅支持英语。</string>

@@ -16,3 +16,21 @@ Before opening a pull request that touches call routing or telephony:
 ```bash
 gradle testDebugUnitTest assembleDebug
 ```
+
+## Remote control is lab/debug only
+Remote control (#489) is a developer testing feature: a signed host API
+(`scripts/es-remote`) that can read/drive the UI on a lab phone. It ships
+in debug/lab builds only — every release artifact (Play, F-Droid, direct
+download, `smsRoleProof` release) contains no remote-control server,
+session manager, key store/loader, switch or banner. See
+[docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md) for pairing, build
+commands and verification. Rules for contributors:
+
+- Never reference remote-control classes from main/release callers; go
+  through the neutral `LabControl` seam (real in `src/debug`, no-op in
+  `src/release`, both variants always together).
+- `:feature-remotecontrol` is consumed with `debugImplementation` only.
+  Do not widen it to `implementation`.
+- After release-affecting changes, run
+  `python3 scripts/check_no_remote_control.py <release APK/AAB>` (must
+  pass) and on a debug APK (must fail).

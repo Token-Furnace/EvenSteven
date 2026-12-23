@@ -57,7 +57,7 @@ current behaviour.
 | Recording while on a call | (none — no service call) | unchanged ongoing-call notification | unchanged: `microphone` type is never asserted (see below) | same | — |
 | Incoming ringing | `showIncomingCallNotification` | incoming-call notification | no `startForeground` call — posts on the already-running service; `FgsTypePolicy` `RINGING` mask is `null` (no-op) | same | — |
 | Call ended → idle restore | `clearCallNotification` | `STATUS_NOTIFICATION_ID` | `phoneCall` | type `0` (allowlisted) | `fgs_start_failed` log only; status notification not restored |
-| Teardown | `onDestroy`, `onTaskRemoved`, `stopSelf()` paths | none posted | no `startForeground` call; `onDestroy` stops the #489 remote-control loopback server first, then push/Tailscale/SIP and cancels the scope, `onTaskRemoved` keeps the service alive (re-`start()`) only while an account/Tailscale/push feature is enabled or remote control is enabled | — | — |
+| Teardown | `onDestroy`, `onTaskRemoved`, `stopSelf()` paths | none posted | no `startForeground` call; `onDestroy` stops the #489 remote-control loopback server first (debug/lab builds only; release builds have none, see docs/REMOTE-CONTROL.md), then push/Tailscale/SIP and cancels the scope, `onTaskRemoved` keeps the service alive (re-`start()`) only while an account/Tailscale/push feature is enabled or remote control is enabled | — | — |
 
 API gates in code are `Build.VERSION.SDK_INT >=
 Build.VERSION_CODES.UPSIDE_DOWN_CAKE` (API 34). Foreground service types
@@ -149,7 +149,7 @@ relies on them for its typed paths.
   server first, then push/Tailscale/SIP and cancels the scope without
   posting anything; `onTaskRemoved` re-starts the service
   (keep-alive) only when an enabled SIP account, embedded Tailscale,
-  direct push, or the #489 remote-control enabled marker is present;
+  direct push, or (debug/lab builds only) the #489 remote-control enabled marker is present;
   the `stopSelf()` paths are the `onCreate`
   failure exit above and the no-feature-configured exit after
   account sync. No teardown path switches to an unrelated type.
