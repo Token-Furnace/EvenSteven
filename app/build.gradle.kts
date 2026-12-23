@@ -139,10 +139,11 @@ if (smsProofShip && !smsRoleProof) {
 // SIM texting and captions in one build. Needs the Play Console SMS and Call Log
 // declaration. Unset (every other build): nothing changes.
 val playShip = providers.gradleProperty("playShip").orNull == "true"
-if (playShip && !(smsProofShip && moonshineEngine && linphoneTapNative && enableAbiSplits)) {
+if (playShip && !(smsProofShip && moonshineEngine && linphoneTapNative && !enableAbiSplits)) {
     throw org.gradle.api.GradleException(
         "-PplayShip=true needs -PsmsRoleProof=true -PsmsProofShip=true -PmoonshineEngine " +
-            "-PlinphoneTapNative -PabiSplits=true (see docs/PLAY-BUNDLE.md)"
+            "-PlinphoneTapNative, and no -PabiSplits: Gradle cannot build a bundle with APK " +
+            "splits (see docs/PLAY-BUNDLE.md)"
     )
 }
 
@@ -530,7 +531,7 @@ android {
     }
 }
 
-if (enableAbiSplits) {
+if (enableAbiSplits || playShip) {
     val abiCodes = mapOf(
         "armeabi-v7a" to 1,
         "arm64-v8a" to 2

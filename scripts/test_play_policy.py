@@ -93,7 +93,7 @@ class PlayPolicy(unittest.TestCase):
         gradle = (APP / "build.gradle.kts").read_text()
         self.assertIn('val playShip = providers.gradleProperty("playShip").orNull == "true"', gradle)
         self.assertIn(
-            'if (playShip && !(smsProofShip && moonshineEngine && linphoneTapNative && enableAbiSplits))', gradle)
+            'if (playShip && !(smsProofShip && moonshineEngine && linphoneTapNative && !enableAbiSplits))', gradle)
 
     def test_disguised_sms_access_is_caught(self):
         for disguised in (

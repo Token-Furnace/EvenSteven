@@ -9,10 +9,11 @@ build. All other builds keep their old contents.
 
 ```sh
 gradle :app:bundleSmsRoleProofRelease -PplayShip=true -PsmsRoleProof=true -PsmsProofShip=true \
-  -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative
+  -PmoonshineEngine -PlinphoneTapNative
 ```
 
-A missing flag stops the build. The version code is `B*10`
+A missing flag stops the build, and so does `-PabiSplits`: Gradle cannot build a
+bundle with APK splits. Play splits the bundle by ABI itself. The version code is `B*10`
 ([RELEASING.md](RELEASING.md) section 1), with `B` at least 15: the first
 bundle is 150, above every lab build on the test phones. Play never accepts a code twice, so
 raise `B` between uploads.

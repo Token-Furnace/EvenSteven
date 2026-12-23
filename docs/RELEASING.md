@@ -87,7 +87,7 @@ which loses the user's data.
 | Build without `-PabiSplits=true` (CI, lab, F-Droid recipe) | `org.evensteven.phone` | `X.Y.Z` | `B` | never published by us |
 | Debug SMS proof build | `org.evensteven.phone.smsroleproof` | `X.Y.Z-smsproof` | `B` | test phones only |
 | F-Droid build (F-Droid's key) | `org.evensteven.phone` | `X.Y.Z` | `B` | F-Droid only (section 10) |
-| Play AAB ([PLAY-BUNDLE.md](PLAY-BUNDLE.md)) | `org.evensteven.phone` | `X.Y.Z` | `B*10` with `-PabiSplits=true`, `B` at least 15 | Play only, Play App Signing |
+| Play AAB ([PLAY-BUNDLE.md](PLAY-BUNDLE.md)) | `org.evensteven.phone` | `X.Y.Z` | `B*10` without `-PabiSplits`, `B` at least 15 | Play only, Play App Signing |
 
 Worked example: `v1.2.0-beta.1` is `B = 13` (130, 131, 132),
 `v1.2.0-rc.1` is `B = 14` (140 to 142), `v1.2.0` is `B = 15` (150 to 152).
