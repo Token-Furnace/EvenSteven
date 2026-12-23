@@ -18,7 +18,7 @@
     },
     {
       "area": "history-favorites",
-      "entries": 46
+      "entries": 48
     },
     {
       "area": "incall-incoming",
@@ -45,7 +45,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 763,
+  "entryCount": 765,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -1741,6 +1741,37 @@
       "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:619; the same query also filters favorites, recents and conversations",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:881",
       "area": "contacts"
+    },
+    {
+      "id": "main_legacy_history_notice",
+      "parent": null,
+      "kind": "dialog",
+      "role": "notice",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.legacy_history_title",
+        "contentDescriptionResource": null,
+        "messageResource": "R.string.legacy_history_message"
+      },
+      "states": [
+        "hidden (default)",
+        "shown: the old call history could not be imported"
+      ],
+      "actions": [
+        "dismiss"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1856",
+      "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:94",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "Shown once per activity while the old plaintext call history is still waiting; the old file is kept and the import runs again at the next start (#1034)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1856",
+      "area": "history-favorites"
     },
     {
       "id": "toast_privacy_unavailable",
@@ -8895,6 +8926,35 @@
       "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1230",
       "area": "messages"
+    },
+    {
+      "id": "main_legacy_history_notice_close",
+      "parent": "main_legacy_history_notice",
+      "kind": "button",
+      "role": "dismiss",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "tap: close the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1863",
+      "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:94",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "Inside the notice dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1863",
+      "area": "history-favorites"
     },
     {
       "id": "contact_card_sheet",

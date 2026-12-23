@@ -1859,7 +1859,10 @@ private fun EvenStevenMainScreen(
             title = { Text(stringResource(R.string.legacy_history_title)) },
             text = { Text(stringResource(R.string.legacy_history_message)) },
             confirmButton = {
-                TextButton(onClick = { legacyNoticeClosed = true }) {
+                TextButton(
+                    onClick = { legacyNoticeClosed = true },
+                    modifier = Modifier.testTag("main_legacy_history_notice_close")
+                ) {
                     Text(stringResource(R.string.close))
                 }
             }
