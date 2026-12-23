@@ -234,6 +234,23 @@ class CaptionPipelineSlowPhoneTest {
         assertGaps(listOf(0L to 1_000L, 61_000L to 62_000L), p.nearGapsAtEnd())
     }
 
+    /** Audio skipped by the mute is reported before the first saved words. */
+    @Test
+    fun theMarkKeepsItsTimeWhenAMuteIsReportedFirst() {
+        val p = start(slow(SlowPhoneCaptions.ASK))
+        repeat(5) { p.talk() }
+        p.setNearMuted(true)
+        p.setPlan(slow(SlowPhoneCaptions.MY_SIDE_LATER))
+        waitUntil { saving.toList() == listOf(true) }
+        repeat(25) { p.talk() }
+        p.setNearMuted(false)
+        p.talk()
+        p.talk()
+        val gaps = p.nearGapsAtEnd()
+        assertGaps(listOf(0L to 1_000L), gaps.take(1))
+        assertTrue("$gaps", gaps.size == 2 && gaps[1].first >= 4_000)
+    }
+
     @Test
     fun switchingCaptionsOffKeepsTheMarkOfWhatWasLostBefore() {
         val p = start(slow(SlowPhoneCaptions.ASK))

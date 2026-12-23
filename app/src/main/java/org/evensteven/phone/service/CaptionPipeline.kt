@@ -361,7 +361,7 @@ class CaptionPipeline(
     private fun markNearLost() {
         if (plan.near == NearCaptions.NONE && !plan.ask) return
         for (span in nearLost.take()) {
-            store.onGap(
+            store.onLateGap(
                 CaptionKey(
                     callGeneration = generation.get(),
                     direction = PcmTapDirection.NEAR,
