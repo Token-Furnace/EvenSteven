@@ -10,7 +10,7 @@ import org.evensteven.phone.screening.blockReason
 import org.evensteven.phone.service.note
 
 /** What to do with one ringing SIM call. The defaults ring normally. */
-internal data class SimCallScreening(
+data class SimCallScreening(
     val decision: ScreeningDecision = ScreeningDecision.AllowRing,
     /** Android was already told not to ring for this call. */
     val ringerSilenced: Boolean = false,
