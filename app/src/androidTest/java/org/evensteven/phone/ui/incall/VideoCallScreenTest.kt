@@ -208,8 +208,13 @@ class VideoCallScreenTest {
     }
 
     private fun gone(tag: String) = rule.onAllNodesWithTag(tag).assertCountEquals(0)
+
+    // The bar needs a real 4 s idle delay plus a 1 s frame-driven exit; on a
+    // loaded emulator the exit can lag well past the old 8 s wall-clock budget
+    // (three fade tests timed out on a starved emulator while two others
+    // observed the same fade fine). 15 s still proves the fade happens.
     private fun waitGone(tag: String) =
-        rule.waitUntil(8_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty() }
 
     @Test
     fun controlsFadeAndComeBackOnTapWhileEndCallStays() {
@@ -516,7 +521,10 @@ class VideoCallScreenTest {
         show(aid = true, font = 2f, width = 360.dp, height = 300.dp, offer = popupOffer())
         val end = rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot()
         val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
-        assertTrue("popup $popup covers End call $end", popup.right <= end.left)
+        // 2D non-overlap, as in shortWindowKeepsTheOfferUsableAndClearOfEndCall: in a
+        // 360x300 box the popup may sit above End call (bottom-bar layout) or left of
+        // the side bar (landscape layout); either way it must not cover End call.
+        assertTrue("popup $popup covers End call $end", popup.bottom <= end.top || popup.right <= end.left)
     }
 
     @Test
