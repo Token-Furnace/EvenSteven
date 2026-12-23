@@ -1230,6 +1230,28 @@ class UnifiedCallComposerTest {
     }
 
     @Test
+    fun `Answer and Decline reach the call in front after a swap`() {
+        val cell = cellCall(phase = CallPhase.INCOMING, isIncoming = true)
+        val sip = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+        // The buttons pass the id and the transport of the primary call.
+        fun target(choice: String?): Pair<String?, CallTransportType?> {
+            val shown = UnifiedCallComposer.compose(cell, null, sip, choice).primaryCall!!
+            return shown.callId to UnifiedCallActionPlanner.resolveTransport(
+                callId = shown.callId,
+                sipCallId = sip.callId,
+                sipSecondaryCallId = null,
+                cellularPrimaryId = cell.callId,
+                cellularSecondaryId = null,
+                primaryTransport = shown.transportType,
+                transportHint = shown.transportType
+            )
+        }
+        assertEquals("cell-1" to CallTransportType.CELLULAR, target(null))
+        assertEquals("sip-1" to CallTransportType.SIP, target("sip-1"))
+        assertEquals("cell-1" to CallTransportType.CELLULAR, target("cell-1"))
+    }
+
+    @Test
     fun `swap never holds or resumes when one of the calls still rings`() {
         val transports = listOf(CallTransportType.CELLULAR, CallTransportType.SIP)
         for (a in transports) for (b in transports) for (other in listOf(CallPhase.ACTIVE, CallPhase.ON_HOLD)) {
