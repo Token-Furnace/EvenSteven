@@ -14,14 +14,14 @@ import java.util.concurrent.atomic.AtomicLong
  * Overflow: the producer evicts the OLDEST queued chunk before offering the
  * new one. A full queue always means the decoder is behind - it is the
  * detector's primary signal - and the lag stays bounded at
- * capacity + one chunk (1.44 s + 80 ms). Counters are per evicted chunk so
+ * capacity + one chunk (4 s + 80 ms). Counters are per evicted chunk so
  * "5 events = 400 ms lost" is exact.
  *
  * `size()` is an approximation under concurrent offer/poll (the count is a
  * separate atomic from the queue operations, DESIGN-B 6.1): it is only used
  * for occupancy telemetry and the detector, never for correctness.
  */
-class ChunkQueue(private val capacityChunks: Int = 18) {
+class ChunkQueue(private val capacityChunks: Int = 50) {
 
     class Chunk(val pcm: ShortArray, val capturedAtMs: Long, val generation: Long)
 

@@ -199,3 +199,6 @@ untagged-interactive settings_restore_passphrase_field RestorePassphraseDialog|c
 untagged-interactive settings_restore_clash_confirm_button RestoreConfirmDialog|call:TextButton|onClick=onConfirm sites=1 # #783 backup and restore: const-tagged (BackupTags)
 untagged-interactive settings_restore_clash_cancel_button RestoreConfirmDialog|call:TextButton|onClick=onCancel sites=1 # #783 backup and restore: const-tagged (BackupTags)
 untagged-interactive settings_backup_done_button MessageDialog|call:TextButton|onClick=onDone sites=1 # #783 backup and restore: const-tagged (BackupTags)
+untagged-interactive settings_captions_sim_row_{index} CaptionsSimLineRows|mod:clickable|showReason=true sites=1 # #834 one row per SIM line; catalog id settings_captions_sim_row
+untagged-interactive settings_captions_sim_info_{index} CaptionsSimLineRows|call:IconButton|onClick={showReason=true} sites=1 # #834 "i" button per SIM line; catalog id settings_captions_sim_info
+untagged-interactive app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt:Switch( # #834 decorative SIM switch: disabled, onCheckedChange=null, semantics cleared, so no tag is reachable

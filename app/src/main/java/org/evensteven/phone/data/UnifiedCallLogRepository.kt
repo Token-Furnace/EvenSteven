@@ -38,6 +38,7 @@ import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.R
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -232,17 +233,15 @@ class UnifiedCallLogRepository(
         // UnifiedCallInfo pass its nameSource explicitly; the default keeps
         // any other caller on the pre-v3 UNKNOWN behaviour.
         nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
-        // #834: optional finished transcript. The row, meta and segments
-        // commit in ONE transaction after the bounded end-of-call drain
-        // (DESIGN-C 3.3/5.3). Rejected/missed calls pass none.
-        transcript: ClosedTranscript? = null,
+        // #834: transcript that is ready after the end-of-call caption drain,
+        // which can take several seconds. The call row does not wait for it:
+        // the transcript is attached in its own transaction when it is done.
+        // Rejected/missed calls pass none.
+        transcriptFuture: CompletableFuture<ClosedTranscript?>? = null,
         blockReason: RejectReason? = null
     ) {
-        // Captured on the caller thread: a delete/clear scheduled after this
-        // point bumps the epoch and rejects the transcript (the call row is
-        // still written, matching today's record-the-call behaviour).
-        val capturedEpoch = transcriptWriteGuard.currentEpoch()
         ioScope.launch {
+            var rowId = -1L
             historyWriteMutex.withLock {
                 if (!store.isReady) return@withLock
                 val db = writableDatabase
@@ -258,14 +257,45 @@ class UnifiedCallLogRepository(
                 }
                 db.beginTransaction()
                 try {
-                    val rowId = db.insert("sip_call_logs", null, values)
+                    rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
                     // A reason that cannot be stored must not cost the call its row.
                     blockReason?.let {
                         runCatching { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
                     }
-                    if (transcript != null && transcriptWriteGuard.mayWrite(rowId, capturedEpoch)) {
-                        writeTranscriptRows(db, rowId, transcript)
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
+                }
+            }
+            refreshAll()
+            if (rowId == -1L) return@launch
+            transcriptFuture?.thenAccept { transcript ->
+                if (transcript != null) attachTranscript(rowId, transcript)
+            }
+        }
+    }
+
+    /**
+     * #834: adds the finished transcript to a call row that is already there.
+     * Deleted or cleared in the meantime means no transcript either: ids are
+     * AUTOINCREMENT, so [callId] can never belong to a later call. The epoch is
+     * not compared across the drain: deleting another call in those seconds
+     * must not cost this one its transcript.
+     */
+    private fun attachTranscript(callId: Long, transcript: ClosedTranscript) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
+                val db = writableDatabase
+                db.beginTransaction()
+                try {
+                    val rowExists = db.rawQuery(
+                        "SELECT 1 FROM sip_call_logs WHERE id = ?", arrayOf(callId.toString())
+                    ).use { it.moveToFirst() }
+                    val epoch = transcriptWriteGuard.currentEpoch()
+                    if (rowExists && transcriptWriteGuard.mayWrite(callId, epoch)) {
+                        writeTranscriptRows(db, callId, transcript)
                     }
                     db.setTransactionSuccessful()
                 } finally {
@@ -315,8 +345,8 @@ class UnifiedCallLogRepository(
                 put("t_ms", segment.tMs)
                 put("end_ms", segment.endMs)
             }
-            // insertOrThrow: a violating segment fails the whole transaction,
-            // including the call row (DESIGN-C 6.2 atomicity).
+            // insertOrThrow: a violating segment fails the whole transcript;
+            // the call row is already stored (DESIGN-C 6.2 atomicity).
             db.insertOrThrow("sip_call_transcript_segments", null, segmentValues)
         }
     }
