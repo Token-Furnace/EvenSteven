@@ -2228,8 +2228,8 @@ internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost
 private fun deleteCarrierTexts(
     context: android.content.Context,
     onDone: () -> Unit,
-    delete: () -> Boolean,
     onDeleted: () -> Unit = {},
+    delete: () -> Boolean,
 ) {
     val app = context.applicationContext
     Thread {
