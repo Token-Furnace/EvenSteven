@@ -308,6 +308,8 @@
     <string name="msgserver_confirm">Kas tuua numbri %1$s pildid ja pikad sõnumid serveri %2$s kaudu?</string>
     <string name="msgserver_bad">See ei ole sidumiskood</string>
     <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
+    <string name="mailbox_no_number">Siia ei saa veel sõnumeid saabuda: sisesta üleval selle liini 10-kohaline telefoninumber (DID).</string>
+    <string name="mailbox_other_number">Saabus sõnumeid teisele numbrile ja neid ei kuvatud. Kontrolli üleval 10-kohalist telefoninumbrit (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

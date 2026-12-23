@@ -451,6 +451,7 @@ class EvenStevenApp : Application() {
                     ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
                     ?.let(::RelayMessagePort)
             },
+            mailboxOf = linePorts::mailboxBesideRelay,
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
             unreadableNotice = {
                 getString(R.string.messages_unreadable_sender) to getString(R.string.messages_unreadable_body)

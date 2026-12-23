@@ -318,6 +318,8 @@
     <string name="msgserver_confirm">Gauti numerio %1$s paveikslėlius ir ilgas žinutes per %2$s?</string>
     <string name="msgserver_bad">Tai nėra susiejimo kodas</string>
     <string name="msgserver_failed">Susieti nepavyko. Parodykite naują kodą ir bandykite dar kartą.</string>
+    <string name="mailbox_no_number">Čia dar negali ateiti žinutės: aukščiau įveskite šios linijos 10 skaitmenų telefono numerį (DID).</string>
+    <string name="mailbox_other_number">Gauta žinučių kitam numeriui, jos nerodomos. Patikrinkite aukščiau esantį 10 skaitmenų telefono numerį (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

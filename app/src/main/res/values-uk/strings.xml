@@ -318,6 +318,8 @@
     <string name="msgserver_confirm">Отримувати зображення та довгі повідомлення номера %1$s через %2$s?</string>
     <string name="msgserver_bad">Це не код сполучення</string>
     <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
+    <string name="mailbox_no_number">Сюди поки не можуть надходити повідомлення: введіть вище 10-значний номер телефону (DID) цієї лінії.</string>
+    <string name="mailbox_other_number">Надійшли повідомлення для іншого номера, їх не показано. Перевірте 10-значний номер телефону (DID) вище.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

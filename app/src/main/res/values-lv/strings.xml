@@ -313,6 +313,8 @@
     <string name="msgserver_confirm">Saņemt numura %1$s attēlus un garos tekstus caur %2$s?</string>
     <string name="msgserver_bad">Tas nav savienošanas kods</string>
     <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
+    <string name="mailbox_no_number">Šeit vēl nevar pienākt īsziņas: ievadiet augstāk šīs līnijas 10 ciparu tālruņa numuru (DID).</string>
+    <string name="mailbox_other_number">Saņemtas īsziņas citam numuram, un tās netika parādītas. Pārbaudiet augstāk 10 ciparu tālruņa numuru (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

@@ -308,6 +308,8 @@
     <string name="msgserver_confirm">Haetaanko numeron %1$s kuvat ja pitkät viestit palvelimelta %2$s?</string>
     <string name="msgserver_bad">Tämä ei ole parituskoodi</string>
     <string name="msgserver_failed">Paritus epäonnistui. Näytä uusi koodi ja yritä uudelleen.</string>
+    <string name="mailbox_no_number">Tänne ei voi vielä saapua viestejä: anna yllä tämän linjan 10-numeroinen puhelinnumero (DID).</string>
+    <string name="mailbox_other_number">Toiseen numeroon osoitettuja viestejä saapui, eikä niitä näytetty. Tarkista yllä oleva 10-numeroinen puhelinnumero (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

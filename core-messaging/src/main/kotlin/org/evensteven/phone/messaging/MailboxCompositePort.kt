@@ -29,7 +29,7 @@ class MailboxCompositePort(
         fromToken?.let { addAll(it.incoming) }
         addAll(fromMailbox.incoming)
         val statuses = fromToken?.statuses.orEmpty() + fromMailbox.statuses
-        return ProviderFetch.Page(incoming, statuses, fromMailbox.cursor, more = fromMailbox.more)
+        return ProviderFetch.Page(incoming, statuses, fromMailbox.cursor, more = fromMailbox.more, otherNumber = fromMailbox.otherNumber)
     }
 
     override fun media(ref: String): ByteArray? =

@@ -328,6 +328,8 @@
     <string name="msgserver_confirm">هل تريد استقبال الصور والرسائل الطويلة للرقم %1$s عبر %2$s؟</string>
     <string name="msgserver_bad">هذا ليس رمز اقتران</string>
     <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
+    <string name="mailbox_no_number">لا يمكن أن تصل رسائل إلى هنا بعد: أدخل رقم هاتف هذا الخط المكون من 10 أرقام (DID) أعلاه.</string>
+    <string name="mailbox_other_number">وصلت رسائل موجهة إلى رقم آخر ولم تُعرض. تحقق من رقم الهاتف المكون من 10 أرقام (DID) أعلاه.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

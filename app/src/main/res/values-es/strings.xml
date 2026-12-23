@@ -308,6 +308,8 @@
     <string name="msgserver_confirm">¿Recibir las imágenes y los textos largos de %1$s a través de %2$s?</string>
     <string name="msgserver_bad">Esto no es un código de vinculación</string>
     <string name="msgserver_failed">No se pudo vincular. Muestra un código nuevo e inténtalo otra vez.</string>
+    <string name="mailbox_no_number">Aquí aún no pueden llegar textos: introduce arriba el número de teléfono de 10 dígitos (DID) de esta línea.</string>
+    <string name="mailbox_other_number">Llegaron textos para otro número y no se mostraron. Comprueba arriba el número de teléfono de 10 dígitos (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

@@ -16,6 +16,8 @@ interface ProviderMessageStore {
 
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
+    /** The source passed over a message for another phone number; the user must be able to see that. */
+    fun otherNumberSeen() = Unit
     fun status(clientRef: String): VoipMessageStatus?
 
     /** [errorDetail] is a fixed category, never message content, an address, a token or a number. */
@@ -43,7 +45,8 @@ class ProviderMessageSync(
     data class Result(val added: List<ProviderIncoming>, val unavailable: String? = null)
 
     fun run(): Result {
-        store.unanswered().forEach { deliver(it) }
+        // A source that only receives would refuse them, also those that the line's sending source still repeats.
+        if (port.canSend) store.unanswered().forEach { deliver(it) }
         val added = mutableListOf<ProviderIncoming>()
         // Not "the cursor is empty": the first sync may be interrupted, and its later pages are history too.
         val firstSync = !store.historyDone()
@@ -58,6 +61,7 @@ class ProviderMessageSync(
                 if (store.addIncoming(message, firstSync) && !firstSync) added += message
             }
             page.statuses.forEach { apply(it.clientRef, it.status) }
+            if (page.otherNumber) store.otherNumberSeen()
             if (page.cursor.isNotEmpty()) store.saveCursor(page.cursor)
             if (!page.more || page.cursor == before) {
                 if (firstSync) store.markHistoryDone()

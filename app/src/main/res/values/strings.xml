@@ -330,6 +330,8 @@
     <string name="msgserver_confirm">Get the pictures and long texts of %1$s through %2$s?</string>
     <string name="msgserver_bad">This is not a pairing code</string>
     <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
+    <string name="mailbox_no_number">No texts can arrive here yet: enter this line\'s 10-digit phone number (DID) above.</string>
+    <string name="mailbox_other_number">Texts for another number arrived and were not shown. Check the 10-digit phone number (DID) above.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

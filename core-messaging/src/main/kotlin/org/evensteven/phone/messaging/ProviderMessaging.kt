@@ -64,6 +64,8 @@ data class ProviderIncoming(
     val media: List<ProviderMediaRef>,
     /** A text arrived but can never be read; [text] is empty and the user must be told. */
     val unreadable: Boolean = false,
+    /** A short text that may also arrive by SIP MESSAGE, see [SmsCopies]. */
+    val maybeAlsoBySip: Boolean = false,
 )
 
 enum class ProviderStatus { PENDING, ACCEPTED, DELIVERED, REFUSED, UNKNOWN }
@@ -77,6 +79,8 @@ sealed class ProviderFetch {
         val statuses: List<ProviderStatusChange>,
         val cursor: String,
         val more: Boolean = false,
+        /** Something for another phone number was passed over: the line's own number may be set wrong. */
+        val otherNumber: Boolean = false,
     ) : ProviderFetch()
 
     /** [reason] is a fixed category, never message content or an address. */

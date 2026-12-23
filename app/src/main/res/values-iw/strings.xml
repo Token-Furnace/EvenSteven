@@ -317,6 +317,8 @@
     <string name="msgserver_confirm">לקבל את התמונות וההודעות הארוכות של %1$s דרך %2$s?</string>
     <string name="msgserver_bad">זה לא קוד צימוד</string>
     <string name="msgserver_failed">הצימוד נכשל. יש להציג קוד חדש ולנסות שוב.</string>
+    <string name="mailbox_no_number">עדיין לא יכולות להגיע לכאן הודעות: יש להזין למעלה את מספר הטלפון בן 10 הספרות (DID) של הקו הזה.</string>
+    <string name="mailbox_other_number">הגיעו הודעות למספר אחר והן לא הוצגו. יש לבדוק למעלה את מספר הטלפון בן 10 הספרות (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

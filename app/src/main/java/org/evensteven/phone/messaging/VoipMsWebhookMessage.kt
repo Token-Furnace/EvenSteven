@@ -129,6 +129,8 @@ object VoipMsWebhook {
                 timestampMs = timestampMs(payload.opt("received_at")),
                 text = text,
                 media = media,
+                // voip.ms gives MMS to no SIP line (docs/MESSAGE-RELAY.md). Any other type may come by SIP as well.
+                maybeAlsoBySip = payload.opt("type") != "MMS" && media.isEmpty(),
             ),
         )
     }
@@ -142,6 +144,7 @@ object VoipMsWebhook {
         return raw.takeIf { DIGITS_ONLY.matches(it) }
     }
 
+    /** 0 when missing or unreadable: the mailbox then uses the time of its entry. */
     private fun timestampMs(value: Any?): Long {
         val text = (value as? String)?.trim().orEmpty()
         if (text.isEmpty()) return 0L

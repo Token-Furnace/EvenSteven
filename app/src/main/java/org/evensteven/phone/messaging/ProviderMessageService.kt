@@ -29,6 +29,8 @@ class ProviderMessageService(
     private val portOf: (accountId: String) -> ProviderMessagePort?,
     /** The line's relay, when it has one: long texts without a picture go there before the direct port refuses them. */
     private val relayOf: (accountId: String) -> ProviderMessagePort? = { null },
+    /** A mailbox that is read in addition to [portOf]; it never sends. */
+    private val mailboxOf: (accountId: String) -> ProviderMessagePort? = { null },
     private val domainOf: (accountId: String) -> String,
     /** This phone's own push address, empty without push. The sources are told again whenever it changes. */
     private val wakeEndpoint: () -> String,
@@ -50,11 +52,20 @@ class ProviderMessageService(
 
     private val portCache = HashMap<String, ProviderMessagePort?>()
     private val relayCache = HashMap<String, ProviderMessagePort?>()
+    private val mailboxCache = HashMap<String, ProviderMessagePort?>()
 
     private val _pictureRevision = MutableStateFlow(0)
 
     /** Changes when a picture arrives: the message row itself stays the same, so a screen must watch this. */
     val pictureRevision: StateFlow<Int> = _pictureRevision.asStateFlow()
+
+    private val _mailboxRevision = MutableStateFlow(0)
+
+    /** Changes when a line's source or [mailboxSawOtherNumber] changes. */
+    val mailboxRevision: StateFlow<Int> = _mailboxRevision.asStateFlow()
+
+    /** Texts for another number were passed over since the line's source was last set. */
+    fun mailboxSawOtherNumber(accountId: String): Boolean = repository.otherNumberSeen(accountId)
 
     fun start() {
         worker.scheduleWithFixedDelay(::syncAll, 2, IDLE_SECONDS, TimeUnit.SECONDS)
@@ -75,6 +86,12 @@ class ProviderMessageService(
     fun sourceChanged(accountId: String) = worker.execute {
         toldWake.remove(accountId)
         invalidatePort(accountId)
+        if (repository.otherNumberSeen(accountId)) {
+            // The number may be right now: read again what the mailbox still has. Stored texts are known by id.
+            repository.saveProviderCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE, "")
+            repository.setOtherNumberSeen(accountId, false)
+        }
+        _mailboxRevision.update { it + 1 }
         syncAll()
     }
 
@@ -92,6 +109,7 @@ class ProviderMessageService(
     fun invalidatePort(accountId: String) {
         synchronized(portCache) { portCache.remove(accountId) }
         synchronized(relayCache) { relayCache.remove(accountId) }
+        synchronized(mailboxCache) { mailboxCache.remove(accountId) }
     }
 
     /** Private cached version of portOf: one port instance per account for the process (clientRef dedupe lives in the port). */
@@ -101,6 +119,9 @@ class ProviderMessageService(
     /** Private cached version of relayOf: one relay port instance per account for the process. */
     private fun cachedRelayOf(id: String): ProviderMessagePort? =
         synchronized(relayCache) { relayCache.getOrPut(id) { relayOf(id) } }
+
+    private fun cachedMailboxOf(id: String): ProviderMessagePort? =
+        synchronized(mailboxCache) { mailboxCache.getOrPut(id) { mailboxOf(id) } }
 
     fun requestSync() {
         worker.execute(::syncAll)
@@ -153,9 +174,9 @@ class ProviderMessageService(
     fun retryPictures(messageId: String) {
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
-            val port = cachedPortOf(message.accountId) ?: return@execute
+            val ports = listOfNotNull(cachedPortOf(message.accountId), cachedMailboxOf(message.accountId))
             media.items(messageId).filterNot { it.isReady }.forEach { item ->
-                port.media(item.ref)?.takeIf { it.isNotEmpty() }?.let { savePicture(message.accountId, item.ref, it) }
+                ports.firstNotNullOfOrNull { port -> port.media(item.ref)?.takeIf { it.isNotEmpty() } }?.let { savePicture(message.accountId, item.ref, it) }
             }
         }
     }
@@ -219,11 +240,18 @@ class ProviderMessageService(
                 val port = cachedPortOf(accountId) ?: return@runCatching
                 val endpoint = wakeEndpoint()
                 if (toldWake[accountId] != endpoint && port.wakeAt(endpoint)) toldWake[accountId] = endpoint
-                val result = ProviderMessageSync(port, Store(accountId, port.cursorScope), sendAttemptLog).run()
-                result.unavailable?.let { log("provider messages unavailable: $it") }
-                result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
+                sync(accountId, port)
             }.onFailure { log("provider messages sync failed: ${it.javaClass.simpleName}") }
+            // On its own: a relay that does not answer must not keep the mailbox unread.
+            runCatching { cachedMailboxOf(accountId)?.let { sync(accountId, it) } }
+                .onFailure { log("mailbox sync failed: ${it.javaClass.simpleName}") }
         }
+    }
+
+    private fun sync(accountId: String, port: ProviderMessagePort) {
+        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope), sendAttemptLog).run()
+        result.unavailable?.let { log("provider messages unavailable: $it") }
+        result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
     }
 
     private inner class Store(private val accountId: String, private val scope: String) : ProviderMessageStore {
@@ -234,11 +262,21 @@ class ProviderMessageService(
         override fun historyDone() = scope == NtfyMailboxPort.CURSOR_SCOPE || repository.providerHistoryDone(accountId)
         override fun markHistoryDone() = repository.markProviderHistoryDone(accountId)
 
-        override fun hasIncoming(providerId: String) = repository.getMessage(incomingId(accountId, providerId)) != null
+        override fun hasIncoming(providerId: String) = repository.isStored(incomingId(accountId, providerId))
 
-        override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean {
+        override fun otherNumberSeen() {
+            log("mailbox message for another number passed over")
+            if (repository.otherNumberSeen(accountId)) return
+            repository.setOtherNumberSeen(accountId, true)
+            _mailboxRevision.update { it + 1 }
+        }
+
+        override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean = repository.oneCopyAtATime {
             val id = incomingId(accountId, message.providerId)
-            if (repository.getMessage(id) != null) return false
+            if (repository.isStored(id)) return@oneCopyAtATime false
+            if (message.maybeAlsoBySip && repository.isSecondCopy(accountId, SmsCopies.Way.MAILBOX, id, message.peer, message.text, message.timestampMs)) {
+                return@oneCopyAtATime false
+            }
             val bare = VoipMessageRepository.canonicalizeRemoteAddress(message.peer, domainOf(accountId))
             val notice = if (message.unreadable) unreadableNotice() else null
             // The index first: a message must never show without its pending picture.
@@ -253,7 +291,8 @@ class ProviderMessageService(
                 timestampMs = message.timestampMs,
                 isRead = firstSync && !message.unreadable,
             )
-            return true
+            if (message.maybeAlsoBySip) repository.expectSipCopy(id)
+            true
         }
 
         override fun status(clientRef: String) =

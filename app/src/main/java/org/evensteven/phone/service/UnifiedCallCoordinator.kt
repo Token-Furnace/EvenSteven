@@ -3954,13 +3954,13 @@ class UnifiedCallCoordinator(
             fromAddress,
             account?.domain.orEmpty()
         )
-        val saved = voipMessageRepository?.recordIncoming(
+        // Null also when the voip.ms mailbox already brought this text: then it is stored and announced.
+        val saved = voipMessageRepository?.recordSipIncoming(
             accountId = accountId,
             remoteAddress = NanpNumber.sameContact(canonicalRemote, voipMessageRepository.remoteAddresses(accountId)),
             remoteDisplayName = fromName,
             body = body,
-            transport = VoipMessageTransport.SIP_SIMPLE,
-            externalId = messageId
+            messageId = messageId
         ) ?: return
         announceIncomingMessage(saved)
     }

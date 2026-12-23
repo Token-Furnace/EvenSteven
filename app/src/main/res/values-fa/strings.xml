@@ -308,6 +308,8 @@
     <string name="msgserver_confirm">تصویرها و پیام‌های بلند %1$s از طریق %2$s دریافت شود؟</string>
     <string name="msgserver_bad">این کد جفت‌سازی نیست</string>
     <string name="msgserver_failed">جفت‌سازی ناموفق بود. کد تازه‌ای نشان دهید و دوباره تلاش کنید.</string>
+    <string name="mailbox_no_number">هنوز پیامی نمی‌تواند به اینجا برسد: شماره تلفن ۱۰ رقمی (DID) این خط را در بالا وارد کنید.</string>
+    <string name="mailbox_other_number">پیام‌هایی برای شماره دیگری رسید و نمایش داده نشد. شماره تلفن ۱۰ رقمی (DID) بالا را بررسی کنید.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>

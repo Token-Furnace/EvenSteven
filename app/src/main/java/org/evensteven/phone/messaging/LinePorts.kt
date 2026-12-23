@@ -17,6 +17,20 @@ class LinePorts(
 ) {
     fun accounts(): Set<String> = tokens().keys + relays().keys + topics().keys
 
+    /**
+     * The mailbox of a line whose [portOf] is its relay, else null. Both are read: the relay may not
+     * see what voip.ms posts to the mailbox. The same message has the same number at both
+     * ([ProviderMessageIds]), so nothing is stored twice.
+     */
+    fun mailboxBesideRelay(id: String): ProviderMessagePort? {
+        val account = accountOf(id)?.takeIf { it.enabled } ?: return null
+        return if (relays()[id]?.isUsable == true) mailboxOf(account) else null
+    }
+
+    // A malformed stored topic leaves the other ports alone instead of failing the line.
+    private fun mailboxOf(account: SipAccount): NtfyMailboxPort? = topics()[account.id]?.takeIf { it.isNotBlank() }
+        ?.let { topic -> runCatching { NtfyMailboxPort(topic, lineNumber(didOf(account.id), account.cleanUser)) }.getOrNull() }
+
     fun portOf(id: String): ProviderMessagePort? {
         val account = accountOf(id)?.takeIf { it.enabled } ?: return null
         val token = tokens()[id]
@@ -27,10 +41,13 @@ class LinePorts(
             val config = VoipMsDirectConfig(token, from = did)
             return VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
         }
-        // A malformed stored topic leaves the token port alone instead of failing the line.
-        val mailbox = topics()[id]?.takeIf { it.isNotBlank() }
-            ?.let { topic -> runCatching { NtfyMailboxPort(topic, did.ifBlank { account.cleanUser }) }.getOrNull() }
+        val mailbox = mailboxOf(account)
         val tokenPort = token?.let { VoipMsDirectPort(VoipMsDirectConfig(it, from = did)) } ?: return mailbox
         return if (mailbox == null) tokenPort else MailboxCompositePort(tokenPort, mailbox)
+    }
+
+    companion object {
+        /** The number that mailbox texts must be addressed to; [NanpNumber.digits] must accept it. */
+        fun lineNumber(did: String, user: String): String = did.ifBlank { user }
     }
 }

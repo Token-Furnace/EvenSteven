@@ -97,7 +97,9 @@ object UrlConnectionMailboxHttp : MailboxHttp {
  * No text may be lost silently (#925): the cursor passes an entry only when
  * its text is in the page, when it can never be read (the page then carries
  * an [ProviderIncoming.unreadable] entry for it), or when [VoipMsWebhook]
- * rejects it as not a genuine text to this line, which is only counted.
+ * rejects it as not a genuine text to this line, which is only counted. A
+ * text for another number is also reported with the page: with a wrong number
+ * set for the line that is every text.
  */
 class NtfyMailboxPort(
     private val topicUrl: String,
@@ -133,6 +135,7 @@ class NtfyMailboxPort(
         val incoming = mutableListOf<ProviderIncoming>()
         val seen = HashSet<String>()
         var lastId = cursor
+        var otherNumber = false
         for (rawLine in page.split('\n')) {
             val line = rawLine.trim()
             if (line.isEmpty()) continue
@@ -155,17 +158,18 @@ class NtfyMailboxPort(
                 // keep a first sync open, whose later texts are stored as read without a notice.
                 Body.Later -> {
                     count("attachment_unreachable")
-                    return ProviderFetch.Page(incoming, emptyList(), lastId, more = false)
+                    return ProviderFetch.Page(incoming, emptyList(), lastId, more = false, otherNumber = otherNumber)
                 }
             }
             if (!id.isNullOrEmpty()) lastId = id
             if (body == null) continue
             when (val result = VoipMsWebhook.check(body, lineNumber)) {
                 is VoipMsWebhook.Result.Accepted -> {
-                    if (seen.add(result.incoming.providerId)) incoming += result.incoming else count("duplicate")
+                    if (seen.add(result.incoming.providerId)) incoming += dated(result.incoming, entry) else count("duplicate")
                 }
                 is VoipMsWebhook.Result.Rejected -> {
                     count("rejected_" + result.reason.name.lowercase())
+                    if (result.reason == VoipMsWebhook.Reason.TO_MISMATCH) otherNumber = true
                     // Not looked into, so it may be a genuine text.
                     if (result.reason == VoipMsWebhook.Reason.BODY_TOO_LARGE) incoming += unreadable(entry, id ?: "line-${line.hashCode()}")
                 }
@@ -174,7 +178,7 @@ class NtfyMailboxPort(
         val more = answer is MailboxAnswer.Partial
         // Not an empty page: the sync would take that for the end of the mailbox.
         if (more && lastId == cursor) return ProviderFetch.Unavailable("mailbox_unreachable")
-        return ProviderFetch.Page(incoming, emptyList(), lastId, more)
+        return ProviderFetch.Page(incoming, emptyList(), lastId, more, otherNumber)
     }
 
     private fun read(url: String, maxBytes: Int): MailboxAnswer = try {
@@ -183,11 +187,16 @@ class NtfyMailboxPort(
         MailboxAnswer.Failed(null)
     }
 
+    private fun dated(message: ProviderIncoming, entry: JSONObject) =
+        if (message.timestampMs > 0) message else message.copy(timestampMs = entryTimeMs(entry))
+
+    private fun entryTimeMs(entry: JSONObject): Long = (secondsOf(entry, "time") ?: nowSeconds()) * 1000
+
     /** Stands for a text whose content is gone. The sender was in that content, so it is unknown. */
     private fun unreadable(entry: JSONObject, id: String) = ProviderIncoming(
         providerId = "mailbox-unreadable:$id",
         peer = UNREADABLE_PEER,
-        timestampMs = (secondsOf(entry, "time") ?: nowSeconds()) * 1000,
+        timestampMs = entryTimeMs(entry),
         text = String(),
         media = emptyList(),
         unreadable = true,

@@ -59,7 +59,6 @@ class SipAccountRepository(context: Context) {
     private var voipmsTokens: Map<String, String>? = null
     private var voipmsDids: Map<String, String>? = null
     private var ntfyTopicUrls: Map<String, String>? = null
-    private var providerCursors: Map<String, String>? = null
 
     /** Raw texts of rows quarantined at load (issue #591); kept across saves. */
     val quarantinedRowTexts: List<String>
@@ -85,7 +84,6 @@ class SipAccountRepository(context: Context) {
         if (accountId in getVoipMsTokens()) setVoipMsToken(accountId, null)
         if (accountId in getVoipMsDids()) setVoipMsDid(accountId, null)
         if (accountId in getNtfyTopicUrls()) setNtfyTopicUrl(accountId, null)
-        if (getProviderCursor(accountId).isNotEmpty()) setProviderCursor(accountId, "")
         return true
     }
 
@@ -166,7 +164,7 @@ class SipAccountRepository(context: Context) {
     /**
      * Settings backup (issue #783). Lines always; with [includeCredentials] also every
      * secret (line passwords, proxy and TURN passwords, Tailscale auth key, ntfy token,
-     * relay and voip.ms tokens). Without it all secret fields are blanked.
+     * relay and voip.ms tokens, mailbox addresses). Without it all secret fields are blanked.
      */
     @Synchronized
     fun exportSnapshot(includeCredentials: Boolean): JSONObject {
@@ -196,6 +194,7 @@ class SipAccountRepository(context: Context) {
                     .put("ntfyAuthToken", getNtfyAuthToken())
                     .put("messageRelays", relays)
                     .put("voipmsTokens", tokens)
+                    .put(MAILBOX_TOPICS, JSONObject(getNtfyTopicUrls()))
             )
         }
         return out
@@ -244,6 +243,7 @@ class SipAccountRepository(context: Context) {
         messageRelays = null
         voipmsTokens = null
         voipmsDids = null
+        ntfyTopicUrls = null
     }
 
     /**
@@ -274,7 +274,9 @@ class SipAccountRepository(context: Context) {
         val relays: Map<String, MessageRelayConfig>?
         val tokens: Map<String, String>?
         val dids: Map<String, String>?
+        val topics: Map<String, String>?
         try {
+            topics = mailboxTopicsIn(cred)
             relays = cred?.getJSONObject("messageRelays")?.let { all ->
                 all.keys().asSequence().associateWith { id ->
                     all.getJSONObject(id).let { MessageRelayConfig(it.getString("url"), it.getString("token"), it.optString("cert")) }
@@ -305,6 +307,7 @@ class SipAccountRepository(context: Context) {
                     relays?.forEach { (id, r) -> j.put(id, JSONObject().put("url", r.url).put("token", r.token).put("cert", r.certSha256)) }
                 }.toString()))
                 extras.putString(KEY_VOIPMS_3CX_TOKENS_ENC, encrypt(JSONObject(tokens.orEmpty()).toString()))
+                topics?.let { extras.putString(KEY_NTFY_TOPIC_URLS_ENC, encrypt(JSONObject(it).toString())) }
             }
         } catch (_: Exception) {
             Log.w(TAG, "sip_backup_restore_encrypt_failed")
@@ -316,6 +319,7 @@ class SipAccountRepository(context: Context) {
         if (cred != null) {
             messageRelays = relays ?: emptyMap()
             voipmsTokens = tokens ?: emptyMap()
+            if (topics != null) ntfyTopicUrls = topics
         }
         return true
     }
@@ -381,43 +385,6 @@ class SipAccountRepository(context: Context) {
         prefs.edit().putString(KEY_NTFY_TOPIC_URLS_ENC, encrypted).apply()
         ntfyTopicUrls = updated
         return true
-    }
-
-    /**
-     * Last mailbox cursor per account id, for `since=` on the next fetch
-     * after a restart, stored like the topics above. Empty = never
-     * fetched for this topic yet: the mailbox port reads that as
-     * `since=all`, which is the first-enable start (see FINDINGS).
-     * [setProviderCursor] with "" clears the line's cursor.
-     */
-    @Synchronized
-    fun getProviderCursor(accountId: String): String = getProviderCursors()[accountId].orEmpty()
-
-    /** False when the write was refused. */
-    @Synchronized
-    fun setProviderCursor(accountId: String, cursor: String): Boolean {
-        if (isStoreUnreadable) {
-            Log.w(TAG, "provider_cursor_save_refused_unreadable_store")
-            return false
-        }
-        val updated = if (cursor.isEmpty()) getProviderCursors() - accountId else getProviderCursors() + (accountId to cursor)
-        val encrypted = try {
-            val json = JSONObject()
-            updated.forEach { (id, c) -> json.put(id, c) }
-            encrypt(json.toString())
-        } catch (_: Exception) {
-            Log.w(TAG, "provider_cursor_save_encrypt_failed")
-            return false
-        }
-        prefs.edit().putString(KEY_PROVIDER_CURSOR_ENC, encrypted).apply()
-        providerCursors = updated
-        return true
-    }
-
-    @Synchronized
-    private fun getProviderCursors(): Map<String, String> = providerCursors ?: run {
-        val json = prefs.getString(KEY_PROVIDER_CURSOR_ENC, null)?.let(::decrypt)
-        decodeStringMap(json).also { providerCursors = it }
     }
 
     /** String-valued rows only; one malformed row never drops the good ones. */
@@ -618,9 +585,18 @@ class SipAccountRepository(context: Context) {
         private const val KEY_VOIPMS_3CX_TOKENS_ENC = "voipms_3cx_tokens_enc"
         private const val KEY_VOIPMS_3CX_DIDS_ENC = "voipms_3cx_dids_enc"
         private const val KEY_NTFY_TOPIC_URLS_ENC = "ntfy_topic_urls_enc"
-        private const val KEY_PROVIDER_CURSOR_ENC = "provider_cursor_enc"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val KEY_ALIAS = "evensteven_sip_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
+}
+
+/** Settings backup, only inside its "credentials": who knows a mailbox address can read and post texts there. */
+internal const val MAILBOX_TOPICS = "mailboxTopics"
+
+/** Null = leave the stored addresses alone: a file without credentials, or made before this field existed. Throws on a damaged one. */
+internal fun mailboxTopicsIn(credentials: JSONObject?): Map<String, String>? {
+    if (credentials == null || !credentials.has(MAILBOX_TOPICS)) return null
+    val all = credentials.getJSONObject(MAILBOX_TOPICS)
+    return all.keys().asSequence().associateWith { id -> all.getString(id) }
 }
