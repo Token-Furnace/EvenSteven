@@ -37,7 +37,10 @@ class BaresipSipEngineTest {
     fun setUp() {
         port = FakeBaresipPort()
         listener = RecordingVoipListener()
-        engine = BaresipSipEngine(port, listener)
+        // The first registration retry has no delay. On the default scheduler it
+        // runs on a second thread and can overtake the attempt under test, so
+        // nothing scheduled runs here; timer tests pass their own scheduler.
+        engine = BaresipSipEngine(port, listener) { _, _ -> }
     }
 
     private fun account(
