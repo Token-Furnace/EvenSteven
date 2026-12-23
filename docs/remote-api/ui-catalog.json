@@ -143,9 +143,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:877",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:876",
       "dataSource": "CellularCallManager.ensureNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:877",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:876",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -153,8 +153,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Created when CellularCallManager is constructed/initialized.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:877",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:923-925,1164; app/src/main/res/values/strings.xml:7",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:876",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:922-924,1163; app/src/main/res/values/strings.xml:7",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -176,9 +176,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:889",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:888",
       "dataSource": "CellularCallManager.ensureNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:889",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:888",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
@@ -186,8 +186,8 @@
         "parityNote": "not_applicable"
       },
       "conditions": "visible when parent (CellularCallManager) is shown; see sourceRef context",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:889",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:927-928,1165; app/src/main/res/values/strings.xml:8",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:888",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:926-927,1164; app/src/main/res/values/strings.xml:8",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -214,19 +214,19 @@
         "tap -> PendingIntent.getActivity InCallActivity (requestCode 20)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1006",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1005",
       "dataSource": "UnifiedCallInfo from Telecom Call.Details",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1006",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1005",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
         "parity": "engine-neutral",
         "parityNote": "not_applicable"
       },
-      "conditions": "Posted by postCellularNotification when a SIM call is primary (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:542). Title/body come from cellularNotificationIdentity: name, else number, else Unknown; body omits the number when it is not shown.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1006",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:931-1049,546-548,1164-1166; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29; app/src/main/res/values/strings.xml:192-193,364",
-      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:627,716), phase",
+      "conditions": "Posted by postCellularNotification when a SIM call is primary (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:541). Title/body come from cellularNotificationIdentity: name, else number, else Unknown; body omits the number when it is not shown.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1005",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:930-1048,545-547,1163-1165; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29; app/src/main/res/values/strings.xml:192-193,364",
+      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:626,715), phase",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -252,19 +252,19 @@
         "tap -> PendingIntent.getActivity InCallActivity (requestCode 20)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1010",
+      "codeRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1009",
       "dataSource": "UnifiedCallInfo from Telecom Call.Details",
-      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1010",
+      "dataRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1009",
       "enginePaths": {
         "baresip": "not_applicable",
         "linphone": "not_applicable",
         "parity": "engine-neutral",
         "parityNote": "not_applicable"
       },
-      "conditions": "Posted by postCellularNotification for a non-INCOMING phase; cancelled by cancelCellularNotification when the call ends (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:310,381,540,1018-1021).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1010",
-      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:931-1054; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/res/values/strings.xml:194,364",
-      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:627,716), phase, connectedAtMs",
+      "conditions": "Posted by postCellularNotification for a non-INCOMING phase; cancelled by cancelCellularNotification when the call ends (app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:309,380,539,1017-1020).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:1009",
+      "stringRef": "app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:930-1053; app/src/main/java/org/evensteven/phone/telecom/CellularNotificationIdentity.kt:17-30; app/src/main/res/values/strings.xml:194,364",
+      "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel (falls back to R.string.sim_badge at app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:626,715), phase, connectedAtMs",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -1471,9 +1471,9 @@
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Shared by SIP and cellular incoming notifications (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:377-381; app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:902-905) and by UnifiedCallCoordinator's direct-launch decision (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1676-1687).",
+      "conditions": "Shared by SIP and cellular incoming notifications (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378-382; app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt:901-904) and by UnifiedCallCoordinator's direct-launch decision (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1677-1688).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-66; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1684-1701",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-66; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1685-1702",
       "dataRefAlso": "sdkInt, canUseFullScreenIntent, isKeyguardLocked, isDeviceLocked, isInteractive",
       "area": "notifications-onboarding-screening"
     },
@@ -2462,7 +2462,7 @@
       },
       "conditions": "Posts no user notification itself; it only raises the SIP foreground service and wakes SIP. Started/updated from SipForegroundService.onCreate and settings changes.",
       "sourceRef": "feature-push-android/src/main/java/org/evensteven/phone/push/PushNotificationManager.kt:48",
-      "sourceRefAlso": "feature-push/src/main/kotlin/org/evensteven/phone/push/PushSession.kt:56-168,221-382; app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:131; feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushReceiver.kt",
+      "sourceRefAlso": "feature-push/src/main/kotlin/org/evensteven/phone/push/PushSession.kt:56-168,221-382; app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:132; feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushReceiver.kt",
       "dataRefAlso": "pushEnabled, pushMode, pushDistributorPackage, pushUnifiedEndpoint, pushNtfyServerUrl, pushNtfyTopic, pushWebPushEncrypted, ntfy auth token, web push keys",
       "area": "notifications-onboarding-screening"
     },
@@ -2984,9 +2984,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:294",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:295",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:294",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:295",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2994,8 +2994,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP missed-call notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:294",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:293-301,322; app/src/main/res/values/strings.xml:9",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:295",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:294-302,323; app/src/main/res/values/strings.xml:9",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3018,9 +3018,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:346",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:347",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:346",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:347",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3028,8 +3028,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP missed-call notification when the line ring setting is Silent (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:346",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:344-354; app/src/main/res/values/strings.xml:10",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:347",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:345-355; app/src/main/res/values/strings.xml:10",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3052,9 +3052,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:357",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:358",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:357",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:358",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3062,8 +3062,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP missed-call notification when the line ring setting is Vibrate only (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:357",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:355-366; app/src/main/res/values/strings.xml:11",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:358",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:356-367; app/src/main/res/values/strings.xml:11",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3086,9 +3086,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:273",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:274",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:273",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:274",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3096,8 +3096,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP incoming-call notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:273",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:267-282,320; app/src/main/res/values/strings.xml:7",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:274",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:268-283,321; app/src/main/res/values/strings.xml:7",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3119,9 +3119,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:303",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:304",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:303",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:304",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3129,8 +3129,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the incoming SIP message notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:303",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:302-311,323; app/src/main/res/values/strings.xml:261",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:304",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:303-312,324; app/src/main/res/values/strings.xml:261",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3153,9 +3153,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:381",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:381",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3163,8 +3163,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the incoming SIP message notification when the line ring setting is Silent (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:380",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:378-388; app/src/main/res/values/strings.xml:296",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:381",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:379-389; app/src/main/res/values/strings.xml:296",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3187,9 +3187,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:392",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:392",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3197,8 +3197,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the incoming SIP message notification when the line ring setting is Vibrate only (#878).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:391",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:389-400; app/src/main/res/values/strings.xml:297",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:392",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:390-401; app/src/main/res/values/strings.xml:297",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3220,9 +3220,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:284",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:285",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:284",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:285",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3230,8 +3230,8 @@
         "parityNote": "same"
       },
       "conditions": "Used by the SIP ongoing-call notification.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:284",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:283-292,321; app/src/main/res/values/strings.xml:8",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:285",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:284-293,322; app/src/main/res/values/strings.xml:8",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3252,9 +3252,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:259",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:260",
       "dataSource": "SipForegroundService.createNotificationChannels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:259",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:260",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3262,8 +3262,8 @@
         "parityNote": "same"
       },
       "conditions": "Created in onCreate before the first startForeground.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:259",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:256-266; app/src/main/res/values/strings.xml:6",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:260",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:257-267; app/src/main/res/values/strings.xml:6",
       "area": "notifications-onboarding-screening"
     },
     {
@@ -3290,18 +3290,18 @@
         "tap -> PendingIntent.getActivity MainActivity (requestCode 10)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:633",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:647",
       "dataSource": "SipAccountRepository.accounts + CallCoordinator.accountStatuses",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:633",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:647",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "The foreground service starts it in onCreate (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:76-108) and restores it after a call ends (clearCallNotification, :551-579); updateStatusNotification skips while a SIP call is primary.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:633",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:72-156,367-373,603-631; app/src/main/res/values/strings.xml:6,181-194",
+      "conditions": "The foreground service starts it in onCreate (app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:77-109) and restores it after a call ends (clearCallNotification, :551-579); updateStatusNotification skips while a SIP call is primary.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:647",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:73-157,368-374,617-645; app/src/main/res/values/strings.xml:6,181-194",
       "dataRefAlso": "enabled accounts, RegistrationState (REGISTERED/REGISTERING/...), SipStatus",
       "area": "notifications-onboarding-screening"
     },
@@ -3332,9 +3332,9 @@
         "tap or full-screen intent -> PendingIntent.getActivity InCallActivity (requestCode 0)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:375",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:376",
       "dataSource": "UnifiedCallInfo from CallCoordinator.callState/_sipActiveCall",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:375",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:376",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3342,8 +3342,8 @@
         "parityNote": "same"
       },
       "conditions": "Posted by UnifiedCallCoordinator.showSipIncomingCallUi when SipCallTransitions.shouldShowIncomingUi is true and the call is not in endedSipCallKeys; FSI availability comes from FullScreenIntentCompat.canUseFullScreenIntentCompat.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:375",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:375-469; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1684-1701; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29,59-66; app/src/main/java/org/evensteven/phone/service/CallActionReceiver.kt:37-54; app/src/main/res/values/strings.xml:192-193,364",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:376",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:376-470; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1685-1702; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:18-29,59-66; app/src/main/java/org/evensteven/phone/service/CallActionReceiver.kt:37-54; app/src/main/res/values/strings.xml:192-193,364",
       "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel",
       "area": "notifications-onboarding-screening"
     },
@@ -3368,18 +3368,18 @@
         "tap -> PendingIntent.getActivity MainActivity with EXTRA_OPEN_MESSAGE_THREAD (requestCode = notification id); opening the thread marks it read in MainActivity"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:679",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:693",
       "dataSource": "SavedVoipMessage from voipMessageRepository.saveIncoming",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:665",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:679",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted only when activeMessageThreadKey != saved.threadKey (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2587-2597); when the thread is already open it is marked read instead. Mark-read happens on thread open (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:447-454), not from a notification action.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:661",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:661-690; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2597-2616; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:202-229,441-449",
+      "conditions": "Posted only when activeMessageThreadKey != saved.threadKey (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2598-2608); when the thread is already open it is marked read instead. Mark-read happens on thread open (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:447-454), not from a notification action.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:675",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:675-704; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2608-2627; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:202-229,441-449",
       "dataRefAlso": "remoteDisplayName, body, threadKey; account.effectiveLabel",
       "area": "notifications-onboarding-screening"
     },
@@ -3405,18 +3405,18 @@
         "tap -> PendingIntent.getActivity MainActivity (requestCode 11)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:553",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:567",
       "dataSource": "UnifiedCallInfo + SipCallTransitions.classifyEnded",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:553",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:567",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted only when ended.isMissed is true (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2446-2452). Title is R.string.app_name and text is R.string.notif_missed_call(lineLabel, remoteName.ifBlank { remoteNumber }).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:553",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:553-570; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2461-2470; app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:28-36; app/src/main/res/values/strings.xml:3,191",
+      "conditions": "Posted only when ended.isMissed is true (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2457-2463). Title is R.string.app_name and text is R.string.notif_missed_call(lineLabel, remoteName.ifBlank { remoteNumber }).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:567",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:567-584; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:2472-2481; app/src/main/java/org/evensteven/phone/service/SipCallTransitions.kt:28-36; app/src/main/res/values/strings.xml:3,191",
       "dataRefAlso": "lineLabel, remoteName, remoteNumber, ended cause/duration app/src/main/java/org/evensteven/phone/sip/SipCallTransitions.kt:40 classifyEnded",
       "area": "notifications-onboarding-screening"
     },
@@ -3446,18 +3446,18 @@
         "tap -> PendingIntent.getActivity InCallActivity (requestCode 0)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:555",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:569",
       "dataSource": "UnifiedCallInfo from CallCoordinator",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:548",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:562",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
         "parity": "identical",
         "parityNote": "same"
       },
-      "conditions": "Posted on SIP call connect/state updates (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1717,1582,1595,2074,2239,2388). CallStyle path requires API 31+ and a live SipForegroundService instance; otherwise the compat builder posts id 1002.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:548",
-      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:471-551; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:59-66; app/src/main/res/values/strings.xml:110,193",
+      "conditions": "Posted on SIP call connect/state updates (app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1718,1583,1596,2075,2240,2399). CallStyle path requires API 31+ and a live SipForegroundService instance; otherwise the compat builder posts id 1002.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:562",
+      "stringRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:472-565; app/src/main/java/org/evensteven/phone/service/FullScreenIntentCompat.kt:59-66; app/src/main/res/values/strings.xml:110,193",
       "dataRefAlso": "callId, remoteName, remoteNumber, lineLabel, isVideoCall, connectedAtMs",
       "area": "notifications-onboarding-screening"
     },
@@ -6806,7 +6806,7 @@
       "conditions": "Visible per participant row; enabled only when control.canEnd (!leg.ended).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:771",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:771-778; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:605-610",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:507; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:885-903",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:507; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:886-904",
       "area": "incall-incoming"
     },
     {
@@ -6906,7 +6906,7 @@
       },
       "conditions": "Always shown in the control deck (phase != INCOMING).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1293",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:218-227; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:767-783",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:218-227; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:768-784",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5",
       "area": "incall-incoming"
     },
@@ -7711,7 +7711,7 @@
       "conditions": "Visible inside the consent dialog.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:468",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:363-371",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:365-371; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:938",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:365-371; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:939",
       "area": "incall-incoming"
     },
     {
@@ -8569,7 +8569,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.toggle",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:823",
       "dataSource": "recordingActive + recordingEnabled (coordinator.recordingTileNow(RECORD_AUDIO granted))",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:922",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:923",
       "enginePaths": {
         "baresip": "always disabled: the engine reports no recording support",
         "linphone": "enabled when the SDK supports recording, RECORD_AUDIO is granted and the persisted opt-in is set",
@@ -8579,7 +8579,7 @@
       "conditions": "Visible when recordingActive || recordingEnabled; enabled when either is true.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:825",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:797-800; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:310-316,354-379",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:922-936",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:923-937",
       "area": "incall-incoming"
     },
     {
@@ -8632,7 +8632,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.status",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
       "dataSource": "sipRecordingActive (CallCoordinator StateFlow) + recordingEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:904",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:905",
       "enginePaths": {
         "baresip": "never shown: baresip canRecordCall() is false (no recording port op)",
         "linphone": "shown while the SDK recording is confirmed active (on-device unverified)",
@@ -8642,7 +8642,7 @@
       "conditions": "recordingActive || recordingEnabled; the status text only while recordingActive.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:812",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:805-818",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:920-937",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:921-938",
       "area": "incall-incoming"
     },
     {
@@ -8967,7 +8967,7 @@
       "conditions": "Visible with the secondary banner.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:515",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:515-519",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:807-884",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:133; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:808-885",
       "area": "incall-incoming"
     },
     {
@@ -10663,7 +10663,7 @@
         "linphone": "Reason comes from VoipMessageSendResult.Failed or the SIP error detail.",
         "parity": "identical"
       },
-      "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1291 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:30 via ThreadUiState.visibleSendError.",
+      "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1292 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt:30 via ThreadUiState.visibleSendError.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:167",
       "area": "messages"
     },
@@ -11601,7 +11601,7 @@
         "linphone": "Reason from VoipMessageSendResult.Failed (invalid target, empty body, offline).",
         "parity": "identical"
       },
-      "conditions": "Set on SendFailed; cleared by chip/target/body changes. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1291 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:121 via NewMessageUiState.visibleErrorText.",
+      "conditions": "Set on SendFailed; cleared by chip/target/body changes. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1292 (msg_err_invalid_target) and :1111 (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:121 via NewMessageUiState.visibleErrorText.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:119",
       "area": "messages"
     },
@@ -12781,16 +12781,16 @@
         "display call notification"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:615",
       "dataSource": "markerSuffix (SipForegroundService.kt:594-596) and displayName = remoteName.ifBlank { remoteNumber } (597)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:594",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:608",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title when markerSuffix is non-empty: getString(call_notification_title_with_markers, displayName, markerSuffix) (SipForegroundService.kt:598-602); plain displayName is used when there are no markers",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:601",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:615",
       "area": "captions"
     },
     {
@@ -12813,16 +12813,16 @@
         "display captions status"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:604",
       "dataSource": "captionsActive StateFlow from the call coordinator (SipForegroundService.kt:588)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:588",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:602",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when captionsActive (SipForegroundService.kt:589-593) and combined into the title via call_notification_title_with_markers (601); category only, never transcript text",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:590",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:604",
       "area": "captions"
     },
     {
@@ -12844,16 +12844,16 @@
         "tap transcript"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:606",
       "dataSource": "tapActive StateFlow (SipForegroundService.kt:584)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:584",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:598",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "Ongoing-call notification title fragment: added to markerTexts when tapActive (SipForegroundService.kt:589-593) and combined via call_notification_title_with_markers (601)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:592",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:606",
       "area": "captions"
     },
     {
@@ -14799,7 +14799,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.empty_number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:720",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:721",
       "dataSource": "RouteError.EmptyNumber",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:54",
       "enginePaths": {
@@ -14809,7 +14809,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "The dialed text is empty: routing rejects before any line is chosen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:720; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:721; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14829,7 +14829,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_number_for_sim",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:723",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:724",
       "dataSource": "RouteError.InvalidNumberForSim(number)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:56",
       "enginePaths": {
@@ -14839,7 +14839,7 @@
         "parityNote": "cellular target validation; SIP targets use route_err_invalid_sip_target"
       },
       "conditions": "The dialed text is not a valid number for a SIM call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:723; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:724; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14859,7 +14859,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.invalid_sip_target",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:736",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:737",
       "dataSource": "RouteError.InvalidSipTarget(input)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:67",
       "enginePaths": {
@@ -14869,7 +14869,7 @@
         "parityNote": "SIP-only; SIM numbers use route_err_invalid_number_for_sim"
       },
       "conditions": "The dialed text cannot be turned into a valid SIP request URI.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:736; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:737; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14920,7 +14920,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.no_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:721",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722",
       "dataSource": "RouteError.NoLineSelected",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:55",
       "enginePaths": {
@@ -14930,7 +14930,7 @@
         "parityNote": "shared strict routing; rejects before any transport"
       },
       "conditions": "No SIM or SIP line is selected and no default resolves.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:721; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:722; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -14980,7 +14980,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sim_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:725",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:726",
       "dataSource": "RouteError.SimUnavailable(requestedHandleId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:57",
       "enginePaths": {
@@ -14990,7 +14990,7 @@
         "parityNote": "never falls back to another SIM or to SIP"
       },
       "conditions": "The explicit SIM handle no longer matches the refreshed inventory.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:725; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:726; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -15010,9 +15010,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_busy",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:611",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:612",
       "dataSource": "active SIP call / pending outgoing SIP call / secondary SIP leg",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:610",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:611",
       "enginePaths": {
         "baresip": "baresip already has an active/held/secondary SIP call",
         "linphone": "Linphone same",
@@ -15020,7 +15020,7 @@
         "parityNote": "SIP-only; cellular call-state conflicts are handled by Telecom"
       },
       "conditions": "Another SIP call is already active, pending, or held as a secondary leg (also used when merge hold staging is refused).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:611; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:612; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -15040,7 +15040,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_disabled",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:729",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:730",
       "dataSource": "RouteError.SipAccountDisabled(accountLabel)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:59",
       "enginePaths": {
@@ -15050,7 +15050,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account is disabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:729; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:730; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -15070,9 +15070,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:687",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:688",
       "dataSource": "SIP engine start/place failure",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:686",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:687",
       "enginePaths": {
         "baresip": "baresip engine failed to start/place",
         "linphone": "Linphone engine failed to start/place",
@@ -15080,7 +15080,7 @@
         "parityNote": "SIP-only; never falls back to SIM"
       },
       "conditions": "The SIP engine failed to start or place the call.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:687; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:688; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -15100,9 +15100,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_engine_unavailable",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1269",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1270",
       "dataSource": "SipEngineFactoryRegistry CreateResult.Unavailable/Failed",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1268",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1269",
       "enginePaths": {
         "baresip": "selected baresip engine unavailable",
         "linphone": "selected Linphone engine unavailable",
@@ -15110,7 +15110,7 @@
         "parityNote": "SIP-only; no fallback to another engine or SIM"
       },
       "conditions": "The selected SIP engine is unavailable in this build or failed to initialise.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1269; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1270; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -15130,7 +15130,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#routeError.sip_missing",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:727",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:728",
       "dataSource": "RouteError.SipAccountNotFound(accountId)",
       "dataRef": "core-routing/src/main/kotlin/org/evensteven/phone/routing/CallRouter.kt:58",
       "enginePaths": {
@@ -15140,7 +15140,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "The selected SIP account no longer exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:727; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:728; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:266-284",
       "area": "incall-incoming"
     },
     {
@@ -15889,7 +15889,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:508",
       "dataSource": "recordings: List<RecordingFileEntry> (listed off main thread)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1221",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1222",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20092,7 +20092,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:646",
       "dataSource": "selected RecordingFileEntry row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1221",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1222",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20126,7 +20126,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:663",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1221",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1222",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -20157,7 +20157,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:669",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1221",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1222",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",

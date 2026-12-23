@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.UserManager
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -472,6 +473,8 @@ class SipForegroundService : Service() {
             runCatching { nm.notify(STATUS_NOTIFICATION_ID, buildStatusNotification(context)) }
         }
 
+        private val incomingBanner = IncomingBannerState()
+
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val canFsi = canUseFullScreenIntentCompat(context)
@@ -479,6 +482,17 @@ class SipForegroundService : Service() {
                 (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
             Log.w(TAG, "showIncomingCallNotification: canUseFullScreenIntent=$canFsi isKeyguardLocked=$isKeyguardLocked")
             val presentation = incomingPresentation(canFsi, isKeyguardLocked)
+            // #1058: over the call screen a banner hides its buttons, and a tap meant
+            // for one of them answers the call. The quiet channel keeps it in the shade.
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val banner = incomingBanner.place(
+                callId = call.callId,
+                isIncoming = true,
+                callScreenVisible = IncomingCallUiVisibility.visible.value,
+                wouldReopenScreen = isKeyguardLocked || pm?.isInteractive == false,
+            )
+            val channelId = if (banner.headsUp) CHANNEL_INCOMING_CALL else CHANNEL_ONGOING_CALL
+            if (banner.cancelFirst) nm.cancel(CALL_NOTIFICATION_ID)
 
             val fullScreenIntent = PendingIntent.getActivity(
                 context,
@@ -546,11 +560,11 @@ class SipForegroundService : Service() {
                 // Lockscreen defense-in-depth (issue #29 D2): generic public
                 // version with no number/name; answer/decline and
                 // contentIntent stay on the main notification only.
-                val publicVersion = Notification.Builder(context, CHANNEL_INCOMING_CALL)
+                val publicVersion = Notification.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(context.getString(R.string.history_unknown))
                     .build()
-                val notif = Notification.Builder(context, CHANNEL_INCOMING_CALL)
+                val notif = Notification.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText(
@@ -585,11 +599,11 @@ class SipForegroundService : Service() {
             // Lockscreen defense-in-depth (issue #29 D2): generic public
             // version, no identity and no actions; main builder keeps its
             // answer/decline actions and contentIntent.
-            val publicFallbackVersion = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
+            val publicFallbackVersion = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.history_unknown))
                 .build()
-            val fallback = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
+            val fallback = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                 .setContentText(context.getString(R.string.incoming_call_sip_line, call.lineLabel))
@@ -830,6 +844,7 @@ class SipForegroundService : Service() {
         fun clearCallNotification(context: Context) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)
+            incomingBanner.cleared()
             val service = activeInstance
             if (service == null) {
                 // No live service owns STATUS_NOTIFICATION_ID. The system removes a live
