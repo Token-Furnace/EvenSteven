@@ -5,6 +5,7 @@ import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.LegRtfSnapshot
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
+import kotlin.math.abs
 
 /**
  * One leg of the Moonshine caption backend (#834, DESIGN-B 5-7): the bounded
@@ -99,8 +100,12 @@ class LegDecoderCore(
     /** Wait before the next probe; grows while restarts fail, see [growProbeInterval]. */
     private var probeWaitMs = config.probeIntervalMs
 
-    /** The last probe met no speech and measured nothing: the next one does not wait longer for that. */
-    private var emptyProbe = false
+    /**
+     * The last probe measured nothing (silence), or good probes were dropped by
+     * [clearProbeEvidence]: neither says the phone is slow, so the next probe
+     * does not use up a long wait.
+     */
+    private var probeSoon = false
 
     /** When the leg last left PAUSED, null before the first time. */
     private var resumedAtMs: Long? = null
@@ -141,6 +146,9 @@ class LegDecoderCore(
 
     /** True after the first retained chunk was decoded (startup episode over). */
     private var firstChunkDecoded = false
+
+    /** [ChunkQueue.Chunk.ordinal] of the next chunk if none is lost in between. */
+    private var expectedOrdinal = 0L
 
     private class LineState(val lineId: Long, val capturedAtMs: Long) {
         var revision = 0
@@ -211,7 +219,7 @@ class LegDecoderCore(
     private fun continuesAssembly(chunk: PcmChunk): Boolean {
         val expectedMs = assemblyCapturedAtMs + assemblyCount * 1000L / config.sampleRateHz
         return chunk.generation == assemblyGeneration &&
-            chunk.capturedAtMs - expectedMs <= config.discontinuityMs
+            abs(chunk.capturedAtMs - expectedMs) <= config.discontinuityMs
     }
 
     /**
@@ -252,7 +260,7 @@ class LegDecoderCore(
 
     /** Current wait between two probes of a paused leg. */
     fun probeWaitMs(): Long = 
-        if (goodProbeStreak > 0 || emptyProbe) config.probeIntervalMs else probeWaitMs
+        if (goodProbeStreak > 0 || probeSoon) config.probeIntervalMs else probeWaitMs
 
     /**
      * Switches this leg off or on in the middle of a call, from any thread.
@@ -322,6 +330,10 @@ class LegDecoderCore(
         }
         if (catchingUp && queue.occupancy() < config.occupancyClear) catchingUp = false
         val chunk = queue.poll() ?: return false
+        // One lost chunk (80 ms) is below the capture-time tolerance, but a
+        // probe must not join the audio on its two sides.
+        if (pauseState == PauseState.PAUSED && chunk.ordinal != expectedOrdinal) clearProbeEvidence()
+        expectedOrdinal = chunk.ordinal + 1
         noteOverflow()
         currentCapturedAtMs = chunk.capturedAtMs
         onGenerationBoundary(chunk)
@@ -376,7 +388,7 @@ class LegDecoderCore(
         markedOverflowEvents = queue.speechOverflowEventCount()
         probeBuffer.clear()
         goodProbeStreak = 0
-        emptyProbe = false
+        probeSoon = false
         probeWaitMs = config.probeIntervalMs
         resumedAtMs = null
         errorStreak = 0
@@ -659,7 +671,7 @@ class LegDecoderCore(
         lastProbeAtMs = nowMs()
         probeBuffer.clear()
         goodProbeStreak = 0
-        emptyProbe = false
+        probeSoon = false
     }
 
     /** Captions always try again by themselves, but never flap quickly. */
@@ -709,7 +721,7 @@ class LegDecoderCore(
         resetStream()
         probesRun++
         lastProbeAtMs = nowMs()
-        emptyProbe = !failed && audioSec <= 0.0
+        probeSoon = !failed && audioSec <= 0.0
         if (failed) {
             engineErrors++
             dropStream()
@@ -718,7 +730,7 @@ class LegDecoderCore(
         }
         // Silence (or too little speech for one analysis pass) measured
         // nothing: it is no evidence that the phone is slow, so keep the streak.
-        if (emptyProbe) return
+        if (probeSoon) return
         val rtf = wallSec / audioSec
         if (rtf >= config.probeRtfResume) {
             badProbe()
@@ -732,6 +744,17 @@ class LegDecoderCore(
             captionsAtResume = partialsEmitted + finalsEmitted
             detector.noteResumed()
         }
+    }
+
+    /**
+     * The audio is not continuous any more: half a probe from before the break
+     * is dropped and the good probes have to be earned again. The grown wait is
+     * kept for the next bad probe or failed restart.
+     */
+    private fun clearProbeEvidence() {
+        probeBuffer.clear()
+        if (goodProbeStreak > 0) probeSoon = true
+        goodProbeStreak = 0
     }
 
     private fun badProbe() {
@@ -753,7 +776,7 @@ class LegDecoderCore(
         // Flush under the OLD generation so the final keeps its own key.
         flushFinals()
         resetStream()
-        probeBuffer.clear() // half a probe from before the hold
+        clearProbeEvidence()
         currentGeneration = chunk.generation
         lastCapturedAtMs = -1L
         lastChunkSamples = 0
@@ -769,14 +792,17 @@ class LegDecoderCore(
      * so a jump larger than the previous chunk's own audio duration means the
      * seam dropped or skipped audio (overflow, pause, mute span). The seam
      * already emitted the marker; the decoder only has to reset.
+     *
+     * A jump back is a clock step, never late delivery: with a running clock a
+     * burst of late audio is at most one chunk (80 ms) early, below the limit.
      */
     private fun detectSeamDiscontinuity(chunk: ChunkQueue.Chunk) {
         if (lastCapturedAtMs >= 0L) {
             val expected = lastCapturedAtMs + lastChunkSamples * 1000L / config.sampleRateHz
-            if (chunk.capturedAtMs - expected > config.discontinuityMs) {
+            if (abs(chunk.capturedAtMs - expected) > config.discontinuityMs) {
                 flushFinals()
                 resetStream()
-                probeBuffer.clear()
+                clearProbeEvidence()
             }
         }
         lastCapturedAtMs = chunk.capturedAtMs

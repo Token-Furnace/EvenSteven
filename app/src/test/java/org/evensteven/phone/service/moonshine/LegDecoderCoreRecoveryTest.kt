@@ -42,6 +42,15 @@ class LegDecoderCoreRecoveryTest {
         assertEquals(state, core.pauseState())
     }
 
+    /** Bounded, so that a regression fails here instead of hanging the build. */
+    private fun runWhile(message: String, maxMs: Long = 300_000, condition: () -> Boolean) {
+        val end = clock.read() + maxMs
+        while (condition()) {
+            assertTrue(message, clock.read() < end)
+            run(80)
+        }
+    }
+
     private fun failing(costMs: Long = 0L): (FakeMoonshineDecoder, ShortArray) -> Unit = { _, _ ->
         clock.advance(costMs)
         throw IllegalStateException("engine")
@@ -156,11 +165,11 @@ class LegDecoderCoreRecoveryTest {
         core.start()
         decoder.costPerFeedMs = 160
         runUntil(LegDecoderCore.PauseState.PAUSED)
-        while (core.probeWaitMs() < config.probeIntervalMaxMs) run(80)
+        runWhile("the wait never reached its limit") { core.probeWaitMs() < config.probeIntervalMaxMs }
         decoder.costPerFeedMs = 20
         val probes = core.probesRun
         silent = true
-        while (core.probesRun == probes) run(80)
+        runWhile("no probe ran") { core.probesRun == probes }
         silent = false
         assertEquals(config.probeIntervalMs, core.probeWaitMs())
         runUntil(LegDecoderCore.PauseState.RESUMING, maxMs = 12_000) // three short waits
