@@ -28,17 +28,18 @@ Anchors (no line numbers, so moved code does not invalidate them):
   ``File.xml#`name```   the element with that name / android:name.
 An uncovered or unknown anchor error prints the anchor to paste.
 
---convert rewrites ``path:line`` refs left in the partials (for branches
-opened before anchors): run it on the branch BEFORE merging main:
-  git fetch origin
-  git checkout origin/main -- scripts/build_ui_catalog.py scripts/check_testtags.py
-  python3 scripts/build_ui_catalog.py --convert
+--convert is for branches opened before anchors. Merge main, resolve the
+code conflicts but leave the partials conflicted, then run
+``python3 scripts/build_ui_catalog.py --convert``: it merges each conflicted
+partial entry by entry (line numbers never count as a change) and rewrites
+any remaining ``path:line`` ref as an anchor. ``git add`` the partials after.
 """
 
 import argparse
 import bisect
 import json
 import re
+import subprocess
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -189,28 +190,44 @@ class Source:
         return before[-1][2] if before else Path(self.rel).stem
 
 
+def git(root, *args):
+    """git stdout, or None where it fails (not a repository, no such path)."""
+    proc = subprocess.run(["git", "-C", str(root), *args],
+                          capture_output=True, text=True, errors="replace")
+    return proc.stdout if proc.returncode == 0 else None
+
+
 class Tree:
-    def __init__(self, root):
+    """Sources of the working tree, or of the commit ``rev``."""
+
+    def __init__(self, root, rev=None):
         self.root = root
+        self.rev = rev
         self.cache = {}
         self.names = None
 
     def source(self, rel):
         if rel not in self.cache:
             f = self.root / rel
-            self.cache[rel] = (Source(rel, f.read_text(errors="ignore"))
-                               if f.is_file() else None)
+            if self.rev:
+                text = git(self.root, "show", f"{self.rev}:{rel}")
+            else:
+                text = f.read_text(errors="ignore") if f.is_file() else None
+            self.cache[rel] = None if text is None else Source(rel, text)
         return self.cache[rel]
 
     def full_path(self, rel):
         """A bare file name, or a moved file, found by its unique name."""
-        if (self.root / rel).is_file():
+        if self.source(rel):
             return rel
         if self.names is None:
             self.names = defaultdict(list)
-            for f in self.root.rglob("*.kt"):
-                if "build" not in f.parts:
-                    self.names[f.name].append(f.relative_to(self.root).as_posix())
+            listed = (git(self.root, "ls-tree", "-r", "--name-only", self.rev).splitlines()
+                      if self.rev else
+                      [f.relative_to(self.root).as_posix() for f in self.root.rglob("*.kt")])
+            for name in listed:
+                if name.endswith(".kt") and "build" not in Path(name).parts:
+                    self.names[Path(name).name].append(name)
         hits = self.names.get(Path(rel).name, [])
         return hits[0] if len(hits) == 1 else rel
 
@@ -260,22 +277,17 @@ PROSE_LINE_RE = re.compile(
     r"\s*\((?:lines? |:)\d+(?:-:?\d+)?\)|\s+at (?:line |:)\d+(?:-:?\d+)?")
 
 
-def convert(root, partials):
-    """Rewrite path:line refs as anchors; returns a list of problems.
+def convert_data(tree, datas):
+    """Rewrite path:line refs as anchors, in place; returns a list of problems.
 
     Coverage is preserved as the old +/-8 rule judged it: a site no ref
     now names is added to the codeRefAlso of the entry whose old line ref
     was closest within 8 lines. Review those: proximity is a guess.
     """
-    tree = Tree(root)
     problems = []
     old_refs = defaultdict(list)  # rel -> [(line, rank, order, entry)]
-    loaded = []
     order = 0
-    for p in partials:
-        raw = p.read_text()
-        data = json.loads(raw)
-        loaded.append((p, raw, data))
+    for data in datas:
         for e in data.get("entries", []):
             eid = e.get("id", "?")
             order += 1
@@ -321,7 +333,7 @@ def convert(root, partials):
                 e[key] = walk_strings(e[key], rewrite)
 
     cited = defaultdict(set)
-    for _, _, data in loaded:
+    for data in datas:
         for e in data.get("entries", []):
             for key, value in e.items():
                 if is_coverage_key(key):
@@ -345,12 +357,115 @@ def convert(root, partials):
             attached += 1
             print(f"attached by proximity: {e.get('id')}: {rel}:{line} #`{anchor}`")
 
-    for p, raw, data in loaded:
-        ascii_only = json.dumps(json.loads(raw), indent=2, ensure_ascii=True) + "\n" == raw
-        new = json.dumps(data, indent=2, ensure_ascii=ascii_only) + "\n"
-        if data != json.loads(raw):
-            p.write_text(new)
     print(f"converted; {attached} site(s) attached by proximity")
+    return problems
+
+
+def shape(value):
+    """A value with every source ref and line number blanked, for comparing."""
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False)
+    text = ANCHOR_RE.sub("@", PROSE_LINE_RE.sub("", text))
+    text = OTHER_REF_RE.sub(r"\1", CONVERT_RE.sub("@", text))
+    text = re.sub(r" \(\d{3}(?:-\d+)?(?:, ?\d{3}(?:-\d+)?)*\)| at \d{3}(?:-\d+)?", "", text)
+    return re.sub(r"@(?:, ?@)*", "@", text)
+
+
+def merge_entry(tree, base, ours, theirs):
+    """Three-way merge of one entry; line numbers never count as a change."""
+    def resolves(value):
+        refs = [r for t in strings_of(value) for r in ANCHOR_RE.findall(t)]
+        return all(tree.source(rel) and tree.source(rel).has(a) for rel, a in refs)
+
+    merged, clashes = {}, []
+    for key in list(theirs) + [k for k in ours if k not in theirs]:
+        b, o, t = base.get(key), ours.get(key), theirs.get(key)
+        if key == "codeRefAlso":
+            both = [x for v in (t, o) if v
+                    for x in ([v] if isinstance(v, str) else v) if resolves(x)]
+            if both:
+                merged[key] = list(dict.fromkeys(both))
+            continue
+        ours_changed = shape(o) != shape(b)
+        theirs_changed = shape(t) != shape(b)
+        if ours_changed and not theirs_changed:
+            value = o
+        elif ours_changed and shape(o) != shape(t):
+            value = o
+            clashes.append(key)
+        elif (is_coverage_key(key) and t is not None and o is not None
+              and not resolves(t) and resolves(o)):
+            value = o  # this branch changed the cited control
+        else:
+            value = t
+        if value is not None:
+            merged[key] = value
+    return merged, clashes
+
+
+def merge_partial(tree, base, ours, theirs):
+    """Merge one partial entry by entry, keyed on id."""
+    b, o, t = ({e.get("id"): e for e in d.get("entries", [])} for d in (base, ours, theirs))
+    order = list(t)
+    previous = None
+    for eid in o:  # keep this branch's new entries next to their neighbour
+        if eid not in t:
+            order.insert(order.index(previous) + 1 if previous in order else len(order), eid)
+        previous = eid
+    entries = []
+    for eid in order:
+        if eid in o and eid in t:
+            entry, clashes = merge_entry(tree, b.get(eid, {}), o[eid], t[eid])
+            for key in clashes:
+                print(f"both sides changed, kept this branch: {eid}: {key}")
+        else:
+            side = o if eid in o else t
+            if eid in b and shape(side[eid]) == shape(b[eid]):
+                continue  # deleted on the other side
+            entry = side[eid]
+        entries.append(entry)
+    return {**theirs, "entries": entries}
+
+
+def write_partial(path, data, like):
+    """Write data with the JSON style of the text ``like``; skip no-op writes."""
+    old = json.loads(like)
+    ascii_only = json.dumps(old, indent=2, ensure_ascii=True) + "\n" == like
+    new = json.dumps(data, indent=2, ensure_ascii=ascii_only) + "\n"
+    if not path.is_file() or path.read_text() != new and (data != old or "<<<<<<<" in path.read_text()):
+        path.write_text(new)
+
+
+def convert(root, partials):
+    """--convert: rewrite line refs; finish a conflicted merge of partials."""
+    tree = Tree(root)
+    listed = git(root, "ls-files", "-u", "--", "docs/remote-api/partials") or ""
+    conflicted = sorted({line.split("\t", 1)[1] for line in listed.splitlines()})
+    problems = []
+    merged = {}
+    if conflicted:
+        # This branch's refs point into its own commit, not the merged tree.
+        ours_tree = Tree(root, "HEAD")
+        names = git(root, "ls-tree", "-r", "--name-only", "HEAD",
+                    "docs/remote-api/partials").split()
+        ours = {n: json.loads(git(root, "show", f"HEAD:{n}")) for n in names}
+        problems += convert_data(ours_tree, list(ours.values()))
+        for name in conflicted:
+            base = git(root, "show", f":1:{name}")
+            theirs = git(root, "show", f":3:{name}")
+            if name not in ours or theirs is None:
+                problems.append(f"{name}: deleted on one side; resolve by hand")
+                continue
+            merged[name] = merge_partial(tree, json.loads(base) if base else {},
+                                         ours[name], json.loads(theirs))
+            write_partial(root / name, merged[name], theirs)
+        print(f"merged {len(merged)} conflicted partial(s); check them, then git add")
+    rest = [p for p in partials if p.relative_to(root).as_posix() not in conflicted]
+    raws = [p.read_text() for p in rest]
+    datas = [json.loads(r) for r in raws]
+    if any(LINE_REF_RE.search(r) for r in raws):
+        problems += convert_data(tree, datas)
+        for p, raw, data in zip(rest, raws, datas):
+            write_partial(p, data, raw)
     return problems
 
 

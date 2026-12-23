@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -106,6 +107,33 @@ class AnchorTest(unittest.TestCase):
         self.assertNotIn("line 4", converted)
         self.assertEqual(self.run_tool("--convert")[0], 0)
         self.assertEqual(self.partial.read_text(), converted)
+
+    def test_convert_finishes_a_conflicted_merge(self):
+        def git(*args):
+            subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t",
+                            "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                           check=False, capture_output=True)
+
+        git("init", "-q", "-b", "main")
+        self.write(entry("save", f"{KT}:4"), entry("pick", f"{KT}:5"))
+        git("add", "-A")
+        git("commit", "-qm", "base")
+        git("checkout", "-qb", "feature")
+        mine = entry("save", f"{KT}:5")  # re-pinned line, and a real edit
+        mine["role"] = "changed here"
+        self.edit("fun Screen", "\nfun Screen")
+        self.write(mine, entry("pick", f"{KT}:6"))
+        git("commit", "-qam", "feature")
+        git("checkout", "-q", "main")
+        self.write(entry("save", SAVE), entry("pick", PICK))
+        git("commit", "-qam", "anchors")
+        git("checkout", "-q", "feature")
+        git("merge", "main")
+        self.assertIn("<<<<<<<", self.partial.read_text())
+        rc, out = self.run_tool("--convert")
+        self.assertEqual(rc, 0, out)
+        first = json.loads(self.partial.read_text())["entries"][0]
+        self.assertEqual((first["codeRef"], first["role"]), (SAVE, "changed here"))
 
 
 if __name__ == "__main__":

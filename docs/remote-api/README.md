@@ -45,15 +45,19 @@ To get the anchor for a new control, run the check: its error prints the
 string to paste into `codeRef` (or `codeRefAlso`). Changing a control's
 handler changes its anchor; moving code does not.
 
-A branch that still has `path:line` refs converts them before merging `main`:
+A branch opened before anchors will conflict in the partials. Merge `main`,
+resolve the code conflicts, leave the partials conflicted, then:
 
 ```
-git fetch origin
-git checkout origin/main -- scripts/build_ui_catalog.py scripts/check_testtags.py
+git rm --cached --ignore-unmatch docs/remote-api/ui-catalog.json docs/remote-api/ui-catalog.md
 python3 scripts/build_ui_catalog.py --convert
+git add docs/remote-api/partials
 ```
 
-Review the lines it prints: `attached by proximity` and `stale ref` are guesses.
+It merges each partial entry by entry (line numbers never count as a change)
+and turns remaining `path:line` refs into anchors. Review the lines it prints
+(`both sides changed`, `attached by proximity`, `stale ref`) and paste the
+anchors named by any `uncovered interactive site` error.
 
 Coverage is script-verified: 100% of interactive sites
 (every `check_testtags.py` site plus every other `onClick =` in `app/src/main`,
