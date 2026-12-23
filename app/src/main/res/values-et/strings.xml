@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video pole saadaval</string>
     <string name="in_call_camera_failed">Kaamera pole saadaval - teie pilti ei saadeta</string>
     <string name="in_call_video_display_failed">Videokuva probleem - te ei pruugi teist inimest näha</string>
+    <string name="in_call_video_no_hardware">Ainult heli - selle telefoni videoriistvara pole saadaval</string>
+    <string name="in_call_video_no_shared_codec">Ainult heli - telefonidel pole ühist kasutatavat videovormingut</string>
     <string name="in_call_connection_lost">Ühendus katkes</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
@@ -257,6 +259,10 @@
     <string name="ts_embedded_auth_key_hint">Auth-võti (valikuline, krüpteeritud Keystore\'is)</string>
     <string name="ts_embedded_control_url_hint">Kohandatud Control / Headscale URL (valikuline)</string>
     <string name="ts_embedded_logout">Logi välja</string>
+    <string name="sip_use_embedded_ts_title">Suuna läbi sisseehitatud Tailscale\'i</string>
+    <string name="sip_use_embedded_ts_subtitle">Ühenda Tailnet PBX-iga ilma Androidi VPN-pesa kasutamata</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Sisseehitatud Tailscale on sees: suuna see konto Tailneti kaudu, kui PBX on ainult seal kättesaadav</string>
+    <string name="sip_use_embedded_ts_hint">Soovitatav, kui sisseehitatud Tailscale on sees. Ainult Tailnetis olevasse PBX-sse otse valimine ebaõnnestub ebaselge SIP 503 veaga.</string>
     <string name="call_via_sim">Helista SIM-iga</string>
     <string name="call_via_sip">Helista SIP-iga</string>
     <string name="dialpad_button_mode_title">Valimisklahvistiku helistamisnupud</string>
@@ -316,7 +322,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -343,6 +349,18 @@
     <string name="messages_delete_single">Kustuta sõnum</string>
     <string name="messages_delete_conversation_title">Kustuta vestlus?</string>
     <string name="messages_delete_conversation_message">Kustuta vestlus kasutajaga %1$s? Kõik selle sõnumid kustutatakse. Seda ei saa tagasi võtta.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Kustutatakse %1$d sõnum koos selles oleva pildiga.</item>
+        <item quantity="other">Kustutatakse kõik %1$d sõnumit koos nende piltidega.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Kustuta %1$d sõnum</item>
+        <item quantity="other">Kustuta %1$d sõnumit</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Need eemaldatakse sellest telefonist jäädavalt. Sinu teenusepakkuja või teine isik võib siiski koopiaid säilitada.</string>
+    <string name="messages_delete_conversation_sim">Need eemaldatakse selle telefoni ühisest sõnumihoidlast, mistõttu ka teised rakendused kaotavad need. Sinu operaator või teine isik võib siiski koopiaid säilitada.</string>
+    <string name="messages_delete_not_default_title">Neid sõnumeid ei saa kustutada</string>
+    <string name="messages_delete_not_default_message">EvenSteven saab vestlust %1$s-ga kustutada ainult siis, kui see on sinu vaikimisi sõnumirakendus. Midagi ei kustutatud. Saad selle kustutada oma sõnumirakenduses.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Puudub</string>
@@ -646,6 +664,8 @@
     <string name="recording_consent_body">Salvestus jääb ainult sellesse seadmesse. Vestluse mõlemad pooled on salvestuses kuulda. Saate igal ajal peatada.</string>
     <string name="recording_consent_confirm">Alusta salvestamist</string>
     <string name="recording_consent_cancel">Mitte praegu</string>
+    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
+    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -658,11 +678,15 @@
     <string name="reconnect_all_button">Ühenda kõik uuesti</string>
     <string name="messages_mms_download_failed">Pildi allalaadimine nurjus</string>
     <string name="messages_mms_add_picture">Lisa pilt</string>
+    <string name="messages_mms_picture_attached">Pilt lisatud</string>
+    <string name="messages_mms_remove_picture">Eemalda pilt</string>
+    <string name="messages_new_picture_too_many_recipients">Pilti saab saata kõige rohkem 10 inimesele</string>
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
     <string name="messages_mms_group_reply_sender_only">Rühmasõnum, kuid sinu enda number pole teada. Vastus läheb ainult saatjale.</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Tundmatu saatja</string>
     <string name="messages_unreadable_body">Saabus tekstsõnum, kuid seda ei saanud lugeda. See võib olla veel näha teenusepakkuja veebisaidil.</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
@@ -685,6 +709,10 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -696,7 +724,8 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -886,7 +915,6 @@
     <string name="report_share">Jaga</string>
     <string name="report_github">Ava GitHubis (avalik)</string>
     <string name="report_github_note">Brauser avab GitHubi täidetud aruandega. Kui selle seal esitad, saavad kõik seda lugeda.</string>
-    <string name="report_github_too_long">See aruanne on GitHubi jaoks liiga pikk. Kasuta jagamist.</string>
     <string name="report_handed_over">Teisele rakendusele üle antud. EvenSteven ei tea, kas see saadeti.</string>
     <string name="report_no_app">Ükski rakendus selles telefonis ei saa seda avada.</string>
     <string name="report_save_draft">Salvesta mustand</string>
@@ -895,9 +923,35 @@
     <string name="report_load_draft">Laadi mustand</string>
     <string name="report_preview_title">Täpselt seda teksti jagatakse</string>
     <string name="report_sanitized_warning">Mõned sisestatud andmed eemaldati privaatsuse huvides.</string>
+    <string name="report_send">Saada</string>
+    <string name="report_send_note">„Saada“ edastab täpselt selle teksti EvenSteveni meeskonnale aadressil %1$s. See ei ole avalik ja kustutatakse 30 päeva pärast.</string>
+    <string name="report_sending">Saatmine…</string>
+    <string name="report_send_received">Kätte saadud ja salvestatud. Keegi pole seda veel lugenud. Kviitung: %1$s</string>
+    <string name="report_copy_receipt">Kopeeri kviitung</string>
+    <string name="report_send_unknown">Kviitungit ei tulnud. Aruanne võis kohale jõuda või mitte. Uuesti proovimine ei salvesta seda kunagi topelt.</string>
+    <string name="report_send_failed">Aruannet ei edastatud. Midagi ei salvestatud.</string>
+    <string name="report_send_no_connection">Aruannete server ei vastanud. Võid hiljem uuesti proovida.</string>
+    <string name="report_send_refused">Aruannete server ei saa seda aruannet praegu vastu võtta. Kasuta GitHubi või jagamist.</string>
+    <string name="report_send_too_long">See aruanne on siit saatmiseks liiga pikk. Lühenda seda või kasuta jagamist.</string>
+    <string name="report_path_github">Mul on GitHubi konto</string>
+    <string name="report_path_private">Mul ei ole GitHubi kontot</string>
+    <string name="report_github_public_warning">See aruanne on GitHubis AVALIK. Igaüks saab seda lugeda ja see avaldatakse sinu konto nime all.</string>
+    <string name="report_github_copy">Kopeeri aruanne ja ava GitHub</string>
+    <string name="report_github_paste_body">Palun kleebi aruanne siia.</string>
+    <string name="report_github_copy_note">Aruanne on lõikelauale kopeeritud. Ava GitHub ja kleebi see aruande lahtrisse.</string>
+    <string name="report_github_clipboard_error">Lõikelauale kopeerimine ebaõnnestus. Kopeeri aruanne ise.</string>
+    <string name="report_email_label">Kontakt-e-post (valikuline — et saaksime sulle vastata)</string>
+    <string name="report_email_error">See ei ole kehtiv e-posti aadress. Jäta see tühjaks, kui sul seda pole.</string>
+    <string name="report_review_email_line">Kontakt-e-post (saadetud koos aruandega): %1$s</string>
+    <string name="report_private_unavailable">See versioon ei saa aruandeid privaatselt saata. Jaga aruannet hoopis, näiteks e-postiga.</string>
     <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
     <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
     <string name="exit_prompt_not_now">Mitte praegu</string>
+    <string name="channel_incoming_unavailable">Sissetulevad kõned pole saadaval</string>
+    <string name="notif_incoming_off_title">Sa ei saa internetikõnesid vastu võtta</string>
+    <string name="notif_incoming_off_start_blocked">Android ei lubanud EvenStevenil taustal edasi töötada. Ühenduse taastamiseks ava rakendus.</string>
+    <string name="notif_incoming_off_time_limit">Androidi taustatöö ajapiirang sai täis. Ühenduse taastamiseks ava rakendus.</string>
+    <string name="report_github_too_long">See aruanne on GitHubi jaoks liiga pikk. Kasuta jagamist.</string>
     <string name="network_path_label">Võrgutee</string>
     <string name="network_path_direct">Otse</string>
     <string name="network_path_tailscale">Sisseehitatud Tailscale</string>

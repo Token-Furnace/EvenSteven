@@ -38,6 +38,7 @@ class MlKitLegStream(
     private val errorSink: MlKitErrorSink = MlKitErrorSink { },
     private val backoff: MlKitBackoffPolicy = MlKitBackoffPolicy(),
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val wallClockMs: () -> Long = System::currentTimeMillis,
     queueCapacityChunks: Int = DEFAULT_QUEUE_CHUNKS,
     private val flushTimeoutMs: Long = DEFAULT_FLUSH_TIMEOUT_MS,
     private val retryPollMs: Long = DEFAULT_RETRY_POLL_MS,
@@ -176,7 +177,11 @@ class MlKitLegStream(
             val handle = ensureHandle() ?: continue
             val written = runCatching { handle.pipe.writeEnd.write(chunk) }.getOrElse { -1 }
             if (written >= chunk.size) return
+            // A recogniser error closes the session after it has set the retry
+            // time: this failed write is its result, not a new failure.
+            val errorHandled = handle.sessionClosed.get()
             closeHandle(handle, graceful = false)
+            if (errorHandled) continue
             if (consecutiveFailures.incrementAndGet() > maxConsecutiveFailures) {
                 terminal.set(true)
                 emitter.unavailable("pipe-write-failed attempts=${consecutiveFailures.get()}")
@@ -278,7 +283,7 @@ class MlKitLegStream(
     private fun onRecognitionError(handle: StreamHandle, error: RecognitionEvent.Error) {
         errorSink.record(
             MlKitErrorRecord(
-                tsMs = nowMs(),
+                tsMs = wallClockMs(),
                 leg = direction.name,
                 mode = mode,
                 checkStatus = status(),

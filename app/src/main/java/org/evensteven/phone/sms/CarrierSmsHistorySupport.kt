@@ -43,6 +43,12 @@ interface CarrierSmsHistorySupport {
      */
     fun deleteThread(context: Context, threadKey: String): Boolean = false
 
+    /** True when Android lets this app delete SIM texts (it is the default texting app). */
+    fun canDelete(context: Context): Boolean = false
+
+    /** Messages [deleteThread] would remove, null when they cannot be counted. Blocking. */
+    fun threadSize(context: Context, threadKey: String): Int? = null
+
     /** [deleteThread] for one message id of a carrier thread or the blocked folder. */
     fun deleteMessage(context: Context, messageId: String): Boolean = false
 
@@ -168,6 +174,10 @@ object CarrierSmsHistoryHolder {
 
     fun deleteThread(context: Context, threadKey: String): Boolean =
         impl?.deleteThread(context, threadKey) ?: false
+
+    fun canDelete(context: Context): Boolean = impl?.canDelete(context) ?: false
+
+    fun threadSize(context: Context, threadKey: String): Int? = impl?.threadSize(context, threadKey)
 
     fun deleteMessage(context: Context, messageId: String): Boolean =
         impl?.deleteMessage(context, messageId) ?: false

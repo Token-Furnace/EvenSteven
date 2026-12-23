@@ -99,7 +99,11 @@ fun VoipConversation.toThreadListItemUi(
     unreadCount = unreadCount,
     timestampMs = lastTimestampMs,
     accountLabel = accountLabelOrFallback(accountLabel),
-    registrationKind = registrationKind
+    registrationKind = registrationKind,
+    // #1114: a blank preview on a plain SIP thread is a text-less arrival
+    // stored as a placeholder row, never a picture message.
+    previewIsCannotShow = lastMessagePreview.isBlank() &&
+        transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE
 )
 
 /**

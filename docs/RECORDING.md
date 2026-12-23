@@ -166,19 +166,13 @@ on-device format or content.
 
 `RECORD_AUDIO` is declared (`app/src/main/AndroidManifest.xml:9`) and
 requested at startup (`ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:7`),
-and the `FOREGROUND_SERVICE_MICROPHONE` permission is declared
-(`app/src/main/AndroidManifest.xml:33`), but the service type list is
-`phoneCall|dataSync|camera` with no `microphone`
-(`app/src/main/AndroidManifest.xml:184`), and both `startForeground`
-sites compute only phoneCall/camera types
-(`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:430-436`,
-`app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:537-540`).
-The enabling PR must add the `microphone` FGS type while recording
-(manifest + runtime type), plus a permission-loss stop hook (none
-exists today — the only `RECORD_AUDIO` request is the startup one at
-`ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:7`),
-and prove it on Android 14+ devices. This change makes **no** manifest
-or FGS changes.
+and since the silenced-microphone fix every active call runs with the
+`microphone` service type when it is granted
+(`docs/FOREGROUND-SERVICE-TYPES.md`). Recording needs no type of its own.
+Still open for the enabling PR: a permission-loss stop hook (none exists
+today — the only `RECORD_AUDIO` request is the startup one at
+`ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:7`)
+and the proof on Android 14+ devices.
 
 ## Documentation updates required in the enabling PR (not now)
 

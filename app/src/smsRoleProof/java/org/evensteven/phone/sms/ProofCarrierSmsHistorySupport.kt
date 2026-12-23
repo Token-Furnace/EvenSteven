@@ -123,6 +123,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         return done
     }
 
+    override fun canDelete(context: Context): Boolean = AndroidSmsRoleGate(context).isSmsRoleHeld()
+
+    override fun threadSize(context: Context, threadKey: String): Int? = when {
+        threadKey == CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY -> blockedMessages(context).size
+        threadKey.startsWith("mms:") -> messages(context, threadKey).size
+        else -> CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).size(threadKey)
+    }
+
     override fun deleteMessage(context: Context, messageId: String): Boolean {
         val done = CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).message(messageId)
         cache = null; blockedCache = null

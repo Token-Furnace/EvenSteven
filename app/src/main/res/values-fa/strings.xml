@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">ویدیو در دسترس نیست</string>
     <string name="in_call_camera_failed">دوربین در دسترس نیست - تصویر شما ارسال نمی‌شود</string>
     <string name="in_call_video_display_failed">خطای نمایش ویدیو - ممکن است طرف دیگر را نبینید</string>
+    <string name="in_call_video_no_hardware">فقط صدا - سخت‌افزار ویدیوی این تلفن در دسترس نیست</string>
+    <string name="in_call_video_no_shared_codec">فقط صدا - دو تلفن قالب ویدیوی مشترک قابل استفاده‌ای ندارند</string>
     <string name="in_call_connection_lost">اتصال قطع شد</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
@@ -257,6 +259,10 @@
     <string name="ts_embedded_auth_key_hint">کلید احراز هویت (اختیاری، رمزنگاری در Keystore)</string>
     <string name="ts_embedded_control_url_hint">نشانی سفارشی Control / Headscale (اختیاری)</string>
     <string name="ts_embedded_logout">خروج</string>
+    <string name="sip_use_embedded_ts_title">مسیریابی از طریق Tailscale داخلی</string>
+    <string name="sip_use_embedded_ts_subtitle">اتصال به PBX در Tailnet بدون اشغال VPN اندروید</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Tailscale داخلی روشن است: این حساب را وقتی PBX فقط از طریق Tailnet در دسترس است، از طریق Tailnet مسیریابی کنید</string>
+    <string name="sip_use_embedded_ts_hint">وقتی Tailscale داخلی روشن است توصیه می‌شود. شماره‌گیری مستقیم PBX فقط-Tailnet با SIP 503 نامفهوم شکست می‌خورد.</string>
     <string name="call_via_sim">تماس با SIM</string>
     <string name="call_via_sip">تماس با SIP</string>
     <string name="dialpad_button_mode_title">دکمه‌های تماس در شماره‌گیر</string>
@@ -316,7 +322,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -343,6 +349,18 @@
     <string name="messages_delete_single">حذف پیام</string>
     <string name="messages_delete_conversation_title">حذف گفتگو؟</string>
     <string name="messages_delete_conversation_message">گفتگو با %1$s حذف شود؟ همه پیام‌های آن حذف خواهند شد. این کار قابل بازگشت نیست.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d پیام همراه با هر تصویری که دارد حذف خواهد شد.</item>
+        <item quantity="other">همهٔ %1$d پیام همراه با تصاویرشان حذف خواهند شد.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">حذف %1$d پیام</item>
+        <item quantity="other">حذف %1$d پیام</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">این پیام‌ها برای همیشه از این گوشی حذف می‌شوند. ارائه‌دهندهٔ خدمات یا شخص مقابل ممکن است همچنان نسخه‌هایی نگه دارند.</string>
+    <string name="messages_delete_conversation_sim">این پیام‌ها از مخزن مشترک پیام‌های این گوشی حذف می‌شوند، بنابراین برنامه‌های دیگر هم آن‌ها را از دست می‌دهند. اپراتور یا شخص مقابل ممکن است همچنان نسخه‌هایی نگه دارند.</string>
+    <string name="messages_delete_not_default_title">نمی‌توان این پیام‌ها را حذف کرد</string>
+    <string name="messages_delete_not_default_message">EvenSteven فقط زمانی می‌تواند گفتگوی %1$s را حذف کند که برنامهٔ پیش‌فرض پیام‌رسانی شما باشد. هیچ چیزی حذف نشد. می‌توانید آن را در برنامهٔ پیام‌رسانی خود حذف کنید.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">هیچ‌کدام</string>
@@ -646,6 +664,8 @@
     <string name="recording_consent_body">ضبط فقط روی این دستگاه می‌ماند. هر دو طرف گفتگو در ضبط شنیده می‌شوند. هر زمان می‌توانید متوقف کنید.</string>
     <string name="recording_consent_confirm">آغاز ضبط</string>
     <string name="recording_consent_cancel">حالا نه</string>
+    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
+    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -658,11 +678,15 @@
     <string name="reconnect_all_button">اتصال مجدد همه</string>
     <string name="messages_mms_download_failed">دانلود تصویر ناموفق بود</string>
     <string name="messages_mms_add_picture">افزودن تصویر</string>
+    <string name="messages_mms_picture_attached">تصویر پیوست شد</string>
+    <string name="messages_mms_remove_picture">حذف تصویر</string>
+    <string name="messages_new_picture_too_many_recipients">یک پیام تصویری حداکثر می‌تواند برای 10 نفر ارسال شود</string>
     <string name="messages_mms_tap_to_retry">برای تلاش مجدد دانلود ضربه بزنید</string>
     <string name="messages_mms_picture_not_sent">ارسال تصویر ناموفق بود</string>
     <string name="messages_mms_group_reply_sender_only">پیام گروهی است، اما شماره خود شما مشخص نیست. پاسخ فقط به فرستنده می‌رسد.</string>
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">فرستنده ناشناس</string>
     <string name="messages_unreadable_body">یک پیامک رسید اما خوانده نشد. شاید هنوز در وب‌سایت ارائه‌دهنده شما دیده شود.</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>
@@ -685,6 +709,10 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -696,7 +724,8 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -886,7 +915,6 @@
     <string name="report_share">هم‌رسانی</string>
     <string name="report_github">باز کردن در GitHub (عمومی)</string>
     <string name="report_github_note">مرورگر شما GitHub را با گزارش پرشده باز می‌کند. پس از ثبت در آنجا، همه می‌توانند آن را بخوانند.</string>
-    <string name="report_github_too_long">این گزارش برای GitHub بیش از حد طولانی است. به‌جای آن از هم‌رسانی استفاده کنید.</string>
     <string name="report_handed_over">به برنامهٔ دیگر تحویل داده شد. EvenSteven نمی‌تواند بداند ارسال شده است یا نه.</string>
     <string name="report_no_app">هیچ برنامه‌ای در این تلفن نمی‌تواند این را باز کند.</string>
     <string name="report_save_draft">ذخیرهٔ پیش‌نویس</string>
@@ -895,9 +923,35 @@
     <string name="report_load_draft">بارگیری پیش‌نویس</string>
     <string name="report_preview_title">دقیقاً همین متن هم‌رسانی می‌شود</string>
     <string name="report_sanitized_warning">برخی از جزئیاتی که وارد کردید برای حفظ حریم خصوصی حذف شد.</string>
+    <string name="report_send">ارسال</string>
+    <string name="report_send_note">«ارسال» دقیقاً همین متن را به تیم EvenSteven در %1$s می‌رساند. عمومی نیست و پس از ۳۰ روز حذف می‌شود.</string>
+    <string name="report_sending">در حال ارسال…</string>
+    <string name="report_send_received">دریافت و ذخیره شد. هنوز کسی آن را نخوانده است. رسید: %1$s</string>
+    <string name="report_copy_receipt">کپی رسید</string>
+    <string name="report_send_unknown">رسیدی برنگشت. شاید گزارش رسیده باشد و شاید نه. تلاش دوباره هرگز آن را دو بار ذخیره نمی‌کند.</string>
+    <string name="report_send_failed">گزارش تحویل داده نشد. چیزی ذخیره نشد.</string>
+    <string name="report_send_no_connection">سرور گزارش پاسخ نداد. می‌توانید بعداً دوباره تلاش کنید.</string>
+    <string name="report_send_refused">سرور گزارش اکنون نمی‌تواند این گزارش را بپذیرد. به‌جای آن از GitHub یا هم‌رسانی استفاده کنید.</string>
+    <string name="report_send_too_long">این گزارش برای ارسال از اینجا بیش از حد طولانی است. آن را کوتاه کنید یا از هم‌رسانی استفاده کنید.</string>
+    <string name="report_path_github">حساب GitHub دارم</string>
+    <string name="report_path_private">حساب GitHub ندارم</string>
+    <string name="report_github_public_warning">این گزارش در GitHub عمومی خواهد بود. هر کسی می‌تواند آن را بخواند و با نام حساب شما منتشر می‌شود.</string>
+    <string name="report_github_copy">گزارش را کپی کن و GitHub را باز کن</string>
+    <string name="report_github_paste_body">لطفاً گزارش را اینجا بچسبانید.</string>
+    <string name="report_github_copy_note">گزارش در کلیپ‌بورد کپی شد. GitHub را باز کنید و آن را در کادر گزارش بچسبانید.</string>
+    <string name="report_github_clipboard_error">کپی در کلیپ‌بورد ممکن نبود. گزارش را خودتان کپی کنید.</string>
+    <string name="report_email_label">ایمیل تماس (اختیاری — تا بتوانیم پاسخ دهیم)</string>
+    <string name="report_email_error">این یک آدرس ایمیل معتبر نیست. اگر آدرسی ندارید، خالی بگذارید.</string>
+    <string name="report_review_email_line">ایمیل تماس (همراه با گزارش ارسال شده): %1$s</string>
+    <string name="report_private_unavailable">این نسخه نمی‌تواند گزارش‌ها را خصوصی ارسال کند. در عوض گزارش را به اشتراک بگذارید، مثلاً با ایمیل.</string>
     <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
     <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
     <string name="exit_prompt_not_now">اکنون نه</string>
+    <string name="channel_incoming_unavailable">تماس‌های ورودی در دسترس نیست</string>
+    <string name="notif_incoming_off_title">نمی‌توانید تماس اینترنتی دریافت کنید</string>
+    <string name="notif_incoming_off_start_blocked">Android اجازه نداد EvenSteven در پس‌زمینه فعال بماند. برای اتصال دوباره، برنامه را باز کنید.</string>
+    <string name="notif_incoming_off_time_limit">به محدودیت زمانی پس‌زمینه Android رسیدید. برای اتصال دوباره، برنامه را باز کنید.</string>
+    <string name="report_github_too_long">این گزارش برای GitHub بیش از حد طولانی است. به‌جای آن از هم‌رسانی استفاده کنید.</string>
     <string name="network_path_label">مسیر شبکه</string>
     <string name="network_path_direct">مستقیم</string>
     <string name="network_path_tailscale">Tailscale داخلی</string>

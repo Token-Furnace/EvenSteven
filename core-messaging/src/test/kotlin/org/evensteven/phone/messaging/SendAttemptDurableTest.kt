@@ -31,9 +31,12 @@ class SendAttemptDurableTest {
     }
 
     private class DurableLog : SendAttemptLog {
-        private val marks = mutableSetOf<String>()
+        // clientRef -> the marked route repeats safely with the same reference
+        private val marks = mutableMapOf<String, Boolean>()
         override fun started(clientRef: String): Boolean = clientRef in marks
-        override fun markStarted(clientRef: String) { marks += clientRef }
+        override fun startedOnRetrySafeRoute(clientRef: String): Boolean = marks[clientRef] == true
+        override fun markStarted(clientRef: String) { marks[clientRef] = false }
+        override fun markStarted(clientRef: String, retriesNoAnswer: Boolean) { marks[clientRef] = retriesNoAnswer }
         override fun finished(clientRef: String) { marks -= clientRef }
     }
 
@@ -219,5 +222,49 @@ class SendAttemptDurableTest {
         sync.run()
         assertEquals(listOf("r3", "r3"), port.sent)
         assertEquals(VoipMessageStatus.SENT, store.status("r3"))
+    }
+
+    // #948: a relay attempt with no answer leaves a durable mark. When the
+    // line then gets a token, the attempt may already have left by the old
+    // route: it becomes UNKNOWN and no request goes out by itself.
+    @Test
+    fun `relay attempt unanswered then token added is not confirmed and never sent direct`() {
+        val log = DurableLog()
+        val relay = object : CountingPort(log) {
+            override val retriesNoAnswer: Boolean get() = true
+        }.apply { outcome = ProviderSendOutcome.NoAnswer }
+        val store = FakeStore()
+        store.queue("r1")
+        ProviderMessageSync(relay, store, log).run()
+        assertEquals(listOf("r1"), relay.sent)
+        assertEquals(VoipMessageStatus.SENDING, store.status("r1"))
+        assertTrue("the relay attempt must leave a durable mark", log.started("r1"))
+        assertTrue(log.startedOnRetrySafeRoute("r1"))
+
+        val direct = CountingPort(log).apply {
+            outcome = ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED)
+        }
+        ProviderMessageSync(direct, store, log).run()
+        assertEquals("zero direct requests", emptyList<String>(), direct.sent)
+        assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
+        assertFalse(log.started("r1"))
+    }
+
+    @Test
+    fun `relay-only line keeps its safe retry after an unanswered attempt`() {
+        val log = DurableLog()
+        val relay = object : CountingPort(log) {
+            override val retriesNoAnswer: Boolean get() = true
+        }.apply { outcome = ProviderSendOutcome.NoAnswer }
+        val store = FakeStore()
+        store.queue("r1")
+        ProviderMessageSync(relay, store, log).run()
+        assertEquals(VoipMessageStatus.SENDING, store.status("r1"))
+
+        relay.outcome = ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED)
+        ProviderMessageSync(relay, store, log).run()
+        assertEquals(listOf("r1", "r1"), relay.sent)
+        assertEquals(VoipMessageStatus.SENT, store.status("r1"))
+        assertFalse(log.started("r1"))
     }
 }

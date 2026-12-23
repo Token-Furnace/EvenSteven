@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Відео недоступне</string>
     <string name="in_call_camera_failed">Камера недоступна — ваше зображення не надсилається</string>
     <string name="in_call_video_display_failed">Проблема з відео — можливо, ви не бачите співрозмовника</string>
+    <string name="in_call_video_no_hardware">Лише звук — відеообладнання цього телефону недоступне</string>
+    <string name="in_call_video_no_shared_codec">Лише звук — телефони не мають спільного придатного формату відео</string>
     <string name="in_call_connection_lost">З\'єднання втрачено</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Доступ до камери заборонено — відео не розпочалося</string>
@@ -265,6 +267,10 @@
     <string name="ts_embedded_auth_key_hint">Auth-ключ (необов\'язково, шифрується в Keystore)</string>
     <string name="ts_embedded_control_url_hint">Власний Control / Headscale URL (необов\'язково)</string>
     <string name="ts_embedded_logout">Вийти</string>
+    <string name="sip_use_embedded_ts_title">Через вбудований Tailscale</string>
+    <string name="sip_use_embedded_ts_subtitle">Підключення до АТС у Tailnet без використання VPN-слота Android</string>
+    <string name="sip_use_embedded_ts_subtitle_active">Вбудований Tailscale увімкнено: маршрутизуйте цей обліковий запис через Tailnet, коли PBX доступна лише там</string>
+    <string name="sip_use_embedded_ts_hint">Рекомендовано, доки вбудований Tailscale увімкнено. Прямий набір PBX, доступної лише через Tailnet, завершується незрозумілою помилкою SIP 503.</string>
     <string name="call_via_sim">Дзвінок через SIM</string>
     <string name="call_via_sip">Дзвінок через SIP</string>
     <string name="dialpad_button_mode_title">Кнопки виклику на діалері</string>
@@ -326,7 +332,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -353,6 +359,22 @@
     <string name="messages_delete_single">Видалити повідомлення</string>
     <string name="messages_delete_conversation_title">Видалити розмову?</string>
     <string name="messages_delete_conversation_message">Видалити розмову з %1$s? Усі її повідомлення буде видалено. Це не можна скасувати.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Буде видалено %1$d повідомлення разом із будь-яким зображенням у ньому.</item>
+        <item quantity="few">Буде видалено %1$d повідомлення разом із будь-якими зображеннями в них.</item>
+        <item quantity="many">Буде видалено %1$d повідомлень разом із будь-якими зображеннями в них.</item>
+        <item quantity="other">Усі повідомлення (%1$d) буде видалено разом із їхніми зображеннями.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Видалити %1$d повідомлення</item>
+        <item quantity="few">Видалити %1$d повідомлення</item>
+        <item quantity="many">Видалити %1$d повідомлень</item>
+        <item quantity="other">Видалити повідомлення (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Вони назавжди видаляються з цього телефону. Ваш провайдер або співрозмовник можуть досі зберігати копії.</string>
+    <string name="messages_delete_conversation_sim">Вони видаляються із спільного сховища повідомлень цього телефону, тому інші застосунки також їх втратять. Ваш оператор або співрозмовник можуть досі зберігати копії.</string>
+    <string name="messages_delete_not_default_title">Неможливо видалити ці тексти</string>
+    <string name="messages_delete_not_default_message">EvenSteven може видалити розмову з %1$s, лише поки він є вашим застосунком для SMS за замовчуванням. Нічого не видалено. Ви можете видалити її у своєму застосунку для повідомлень.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Немає</string>
@@ -666,6 +688,8 @@
     <string name="recording_consent_body">Запис залишається лише на цьому пристрої. Обидві сторони розмови буде чутно в записі. Ви можете зупинити будь-коли.</string>
     <string name="recording_consent_confirm">Почати запис</string>
     <string name="recording_consent_cancel">Не зараз</string>
+    <string name="sip_signaling_proxy_title">Required SOCKS5 signaling proxy</string>
+    <string name="sip_signaling_proxy_subtitle">Signaling is carried over this SOCKS5 proxy with verified TLS; registration refuses (never direct) when the proxy is unavailable</string>
     <string name="sip_signaling_proxy_host_hint">SOCKS5 proxy host</string>
     <string name="sip_signaling_proxy_username_hint">SOCKS5 username (optional)</string>
     <string name="sip_signaling_proxy_auth_title">Require SOCKS5 authentication</string>
@@ -678,11 +702,15 @@
     <string name="reconnect_all_button">Перепідключити все</string>
     <string name="messages_mms_download_failed">Не вдалося завантажити фото</string>
     <string name="messages_mms_add_picture">Додати фото</string>
+    <string name="messages_mms_picture_attached">Зображення додано</string>
+    <string name="messages_mms_remove_picture">Вилучити зображення</string>
+    <string name="messages_new_picture_too_many_recipients">Картинку можна надіслати щонайбільше 10 людям</string>
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
     <string name="messages_mms_group_reply_sender_only">Групове повідомлення, але ваш власний номер невідомий. Відповідь отримає лише відправник.</string>
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Невідомий відправник</string>
     <string name="messages_unreadable_body">Надійшло текстове повідомлення, але його не вдалося прочитати. Можливо, воно ще є на сайті вашого оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фотоповідомлення не завантажено</string>
@@ -705,6 +733,10 @@
     <string name="account_caller_id_name_counter">%1$d/%2$d</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
+    <string name="media_relay_policy_label">Media relay</string>
+    <string name="media_relay_policy_off">Off</string>
+    <string name="media_relay_policy_preferred">Prefer relay</string>
+    <string name="media_relay_policy_only">Relay only</string>
     <string name="turn_relay_section_title">TURN relay</string>
     <string name="turn_relay_host_hint">TURN server host</string>
     <string name="turn_relay_username_hint">TURN username (optional)</string>
@@ -716,7 +748,8 @@
     <string name="turn_relay_transport_tls">TLS</string>
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -906,7 +939,6 @@
     <string name="report_share">Поділитися</string>
     <string name="report_github">Відкрити на GitHub (публічно)</string>
     <string name="report_github_note">Браузер відкриє GitHub із заповненим звітом. Після надсилання там його зможе прочитати будь-хто.</string>
-    <string name="report_github_too_long">Звіт задовгий для GitHub. Скористайтеся кнопкою «Поділитися».</string>
     <string name="report_handed_over">Передано іншому застосунку. EvenSteven не знає, чи звіт надіслано.</string>
     <string name="report_no_app">На цьому телефоні немає застосунку, який може це відкрити.</string>
     <string name="report_save_draft">Зберегти чернетку</string>
@@ -915,9 +947,35 @@
     <string name="report_load_draft">Завантажити чернетку</string>
     <string name="report_preview_title">Буде передано саме цей текст</string>
     <string name="report_sanitized_warning">Деякі введені відомості вилучено заради приватності.</string>
+    <string name="report_send">Надіслати</string>
+    <string name="report_send_note">«Надіслати» доставляє саме цей текст команді EvenSteven на %1$s. Він не публічний і видаляється через 30 днів.</string>
+    <string name="report_sending">Надсилання…</string>
+    <string name="report_send_received">Отримано та збережено. Ще ніхто не прочитав. Квитанція: %1$s</string>
+    <string name="report_copy_receipt">Копіювати квитанцію</string>
+    <string name="report_send_unknown">Квитанція не надійшла. Звіт міг дійти, а міг і не дійти. Повторна спроба ніколи не збереже його двічі.</string>
+    <string name="report_send_failed">Звіт не доставлено. Нічого не збережено.</string>
+    <string name="report_send_no_connection">Сервер звітів не відповів. Можна спробувати пізніше.</string>
+    <string name="report_send_refused">Сервер звітів зараз не може прийняти цей звіт. Скористайтеся GitHub або кнопкою «Поділитися».</string>
+    <string name="report_send_too_long">Звіт задовгий, щоб надіслати його звідси. Скоротіть його або скористайтеся кнопкою «Поділитися».</string>
+    <string name="report_path_github">У мене є обліковий запис GitHub</string>
+    <string name="report_path_private">У мене немає облікового запису GitHub</string>
+    <string name="report_github_public_warning">Цей звіт буде ПУБЛІЧНИМ на GitHub. Будь-хто може його прочитати, і його буде опубліковано під ім\'ям вашого облікового запису.</string>
+    <string name="report_github_copy">Скопіювати звіт і відкрити GitHub</string>
+    <string name="report_github_paste_body">Будь ласка, вставте звіт сюди.</string>
+    <string name="report_github_copy_note">Звіт скопійовано в буфер обміну. Відкрийте GitHub і вставте його в поле звіту.</string>
+    <string name="report_github_clipboard_error">Не вдалося скопіювати в буфер обміну. Скопіюйте звіт самостійно.</string>
+    <string name="report_email_label">Контактний e-mail (необов\'язково — щоб ми могли вам відповісти)</string>
+    <string name="report_email_error">Це недійсна адреса e-mail. Залиште поле порожнім, якщо у вас її немає.</string>
+    <string name="report_review_email_line">Контактний e-mail (надіслано зі звітом): %1$s</string>
+    <string name="report_private_unavailable">Ця збірка не може надсилати звіти приватно. Натомість поділіться звітом, наприклад електронною поштою.</string>
     <string name="exit_prompt_title">EvenSteven неочікувано зупинився</string>
     <string name="exit_prompt_body">Короткий звіт допоможе це виправити. Ви зможете прочитати його перед надсиланням.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
+    <string name="channel_incoming_unavailable">Вхідні виклики недоступні</string>
+    <string name="notif_incoming_off_title">Ви не можете приймати інтернет-виклики</string>
+    <string name="notif_incoming_off_start_blocked">Android не дозволив EvenSteven працювати у фоні. Відкрийте застосунок, щоб підключитися знову.</string>
+    <string name="notif_incoming_off_time_limit">Досягнуто ліміту часу фонової роботи Android. Відкрийте застосунок, щоб підключитися знову.</string>
+    <string name="report_github_too_long">Звіт задовгий для GitHub. Скористайтеся кнопкою «Поділитися».</string>
     <string name="network_path_label">Мережевий шлях</string>
     <string name="network_path_direct">Напряму</string>
     <string name="network_path_tailscale">Вбудований Tailscale</string>

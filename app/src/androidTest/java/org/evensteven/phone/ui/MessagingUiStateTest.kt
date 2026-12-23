@@ -113,7 +113,7 @@ class MessagingUiStateTest {
                 sipStatuses = emptyMap(),
                 // With no line at all the dialog shows only a hint, no fields.
                 carrierOptions = listOf(AccountOptionUi("carrier:1", "SIM", RegistrationKind.REGISTERED)),
-                onSend = { _, _, _, _ -> },
+                onSend = { _, _, _, _, _ -> },
                 onOpenThread = { _, _, _ -> },
                 onDismiss = {}
             )
@@ -137,7 +137,7 @@ class MessagingUiStateTest {
                 // A SIP line: a SIM needs the text role and a real card to pass the gate (#41).
                 sipAccounts = listOf(SipAccount(id = "acct", displayName = "Lab", username = "lab", password = "", domain = "pbx.local")),
                 sipStatuses = mapOf("acct" to AccountStatus("acct", RegistrationState.REGISTERED)),
-                onSend = { _, _, _, onResult ->
+                onSend = { _, _, _, _, onResult ->
                     sends++
                     settle = onResult
                 },
