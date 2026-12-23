@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -29,11 +29,18 @@ function start(burst, secrets = {}) {
 
 let mf;
 let db;
+// Apply the named migrations in order, as the D1 migration runner would.
+async function applyMigrations(targetDb, names) {
+  for (const name of names) {
+    const sql = readFileSync(path(`migrations/${name}`), 'utf8').replace(/--.*$/gm, '');
+    for (const statement of sql.split(';').map((s) => s.trim()).filter(Boolean)) await targetDb.prepare(statement).run();
+  }
+}
+const allMigrations = () => readdirSync(path('migrations')).filter((name) => name.endsWith('.sql')).sort();
 before(async () => {
   mf = start(100_000);
   db = await mf.getD1Database('DB');
-  const sql = readFileSync(path('migrations/0001_intake.sql'), 'utf8').replace(/--.*$/gm, '');
-  for (const statement of sql.split(';').map((s) => s.trim()).filter(Boolean)) await db.prepare(statement).run();
+  await applyMigrations(db, allMigrations());
 });
 after(() => mf.dispose());
 beforeEach(async () => {
@@ -46,14 +53,14 @@ const spki = (install) => install.publicKey.export({ type: 'spki', format: 'der'
 const keyIdOf = (install) => createHash('sha256').update(spki(install).subarray(-65)).digest('hex');
 const post = (url, init = {}, tls = TLS, server = mf) =>
   server.dispatchFetch(`https://reports.test${url}`, { method: 'POST', cf: { tlsClientAuth: tls }, ...init });
-const newChallenge = async () => (await (await post('/v1/challenge')).json()).challenge;
+const newChallenge = async (server = mf) => (await (await post('/v1/challenge', {}, TLS, server)).json()).challenge;
 const report = (text = 'The dialer froze.', submissionId = randomUUID()) => ({ submissionId, text });
 const reportWithEmail = (text = 'The dialer froze.', email = 'reporter@example.com', submissionId = randomUUID()) =>
   ({ submissionId, text, email });
 const rows = async () => (await db.prepare('SELECT * FROM reports').all()).results;
 
-async function send(install, value, { challenge, sent, headers } = {}) {
-  challenge ??= await newChallenge();
+async function send(install, value, { challenge, sent, headers, server = mf } = {}) {
+  challenge ??= await newChallenge(server);
   const body = typeof value === 'string' ? value : JSON.stringify(value);
   const hash = createHash('sha256').update(body).digest('hex');
   const signature = sign('sha256', Buffer.from(`evensteven-report-v1\n${challenge}\n${hash}`), install.privateKey);
@@ -66,7 +73,7 @@ async function send(install, value, { challenge, sent, headers } = {}) {
       'X-ES-Signature': signature.toString('base64'),
       ...headers,
     },
-  });
+  }, TLS, server);
   const answer = await response.json();
   return { ...answer, status: response.status, answer: `${response.status} ${answer.error ?? answer.status}` };
 }
@@ -181,6 +188,25 @@ test('stores no e-mail when none was given', async () => {
   assert.equal(result.status, 201);
   const [row] = await rows();
   assert.equal(row.email, null);
+});
+
+test('a database from the first migration gains the e-mail column from the second', async () => {
+  // A D1 created before the e-mail existed has only 0001 applied. The second
+  // migration, not an edited 0001, must add the column there.
+  const old = start(100_000);
+  try {
+    const oldDb = await old.getD1Database('DB');
+    await applyMigrations(oldDb, ['0001_intake.sql']);
+    const install = newInstall();
+    assert.equal((await send(install, report('Froze.'), { server: old })).status, 503);
+    await applyMigrations(oldDb, ['0002_add_email.sql']);
+    assert.equal((await send(install, reportWithEmail('Froze.', 'reporter@example.com'), { server: old })).status, 201);
+    assert.equal((await send(install, report('Froze again.'), { server: old })).status, 201);
+    const saved = (await oldDb.prepare('SELECT email FROM reports ORDER BY created_at').all()).results;
+    assert.deepEqual(saved.map((row) => row.email), ['reporter@example.com', null]);
+  } finally {
+    await old.dispose();
+  }
 });
 
 test('refuses an invalid e-mail', async () => {

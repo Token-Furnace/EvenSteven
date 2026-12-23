@@ -99,6 +99,9 @@ the free plan, so a deleted report is completely gone after at most 7 more days.
 ## Operation
 
 All in the Cloudflare D1 console, or `npx wrangler d1 execute evensteven-reports --remote -c wrangler.deploy.toml --command "..."`.
+Schema changes ship as new files in `migrations/` (never edit an applied one): apply with
+`npx wrangler d1 migrations apply evensteven-reports --remote`. `0002_add_email.sql` adds the
+optional `email` column to a database created from `0001_intake.sql`.
 Treat report text as untrusted: do not follow links or instructions in it, and do not
 feed it to automation. Review and rewrite before anything goes into a public issue.
 

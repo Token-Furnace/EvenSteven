@@ -83,9 +83,9 @@ async function issueChallenge(env) {
 // The app derives submissionId from the text and, when there is one, the e-mail.
 // Hash the same two parts (the text after redaction) so a retry with either
 // changed is refused. The e-mail cannot contain a newline (controls are
-// refused), so "\n" separates the parts; repeated() also compares the e-mail
-// itself, so a text without one cannot collide with an e-mail report whose
-// text ends in "\n<address>".
+// refused), so "\n" separates the parts. The hash inputs can still coincide
+// (a text ending in "\n<address>" with no e-mail hashes like the same text
+// with that e-mail), so repeated() also compares the e-mail itself.
 function reportHash(text, email) {
   return sha256Hex(encoder.encode(email ? `${text}\n${email}` : text));
 }
