@@ -319,6 +319,8 @@
     <string name="msgserver_failed">Paritus epäonnistui. Näytä uusi koodi ja yritä uudelleen.</string>
     <string name="mailbox_no_number">Tänne ei voi vielä saapua viestejä: anna yllä tämän linjan 10-numeroinen puhelinnumero (DID).</string>
     <string name="mailbox_other_number">Toiseen numeroon osoitettuja viestejä saapui, eikä niitä näytetty. Tarkista yllä oleva 10-numeroinen puhelinnumero (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -337,6 +339,7 @@
     <string name="msg_status_not_confirmed">Ei vahvistettu</string>
     <string name="notif_carrier_reply">Vastaa</string>
     <string name="notif_carrier_not_sent">Ei lähetetty: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="enter_number_or_sip">Anna numero tai SIP-osoite</string>
     <string name="dialpad_keyboard_open">Anna SIP-osoite</string>
     <string name="dialpad_keypad_open">Näytä näppäimistö</string>

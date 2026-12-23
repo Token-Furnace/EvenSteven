@@ -329,6 +329,8 @@
     <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
     <string name="mailbox_no_number">Сюди поки не можуть надходити повідомлення: введіть вище 10-значний номер телефону (DID) цієї лінії.</string>
     <string name="mailbox_other_number">Надійшли повідомлення для іншого номера, їх не показано. Перевірте 10-значний номер телефону (DID) вище.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -347,6 +349,7 @@
     <string name="msg_status_not_confirmed">Не підтверджено</string>
     <string name="notif_carrier_reply">Відповісти</string>
     <string name="notif_carrier_not_sent">Не надіслано: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="enter_number_or_sip">Введіть номер або SIP-адресу</string>
     <string name="dialpad_keyboard_open">Введіть SIP-адресу</string>
     <string name="dialpad_keypad_open">Показати клавіатуру</string>

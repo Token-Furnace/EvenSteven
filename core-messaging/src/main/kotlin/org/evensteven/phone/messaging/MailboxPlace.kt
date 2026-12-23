@@ -17,6 +17,15 @@ data class MailboxPlace(
     val cursor: String = "",
     val passedOverFor: String? = null,
     val resumeAt: String = "",
+    /** Wall time of the last poll that reached the mailbox; 0 = never. */
+    val lastOkMs: Long = 0,
+    /**
+     * When a gap longer than the server's retention was first seen;
+     * 0 = none. Sticky until the mailbox itself changes ([openedAs]
+     * starts a fresh place): texts that expired during the gap are
+     * gone, and a later successful poll must not un-warn (#1142).
+     */
+    val gapAtMs: Long = 0,
 ) {
     /** The place to start a pass over [mailbox] from. */
     fun openedAs(mailbox: MailboxIdentity): MailboxPlace = when {
@@ -29,4 +38,24 @@ data class MailboxPlace(
     /** A text for another number is in the page after [cursor], read for [number]. */
     fun passedOver(number: String?): MailboxPlace =
         if (passedOverFor != null || number == null) this else copy(passedOverFor = number, resumeAt = cursor)
+
+    /** A poll reached the mailbox at [nowMs]; a gap since [lastOkMs] over the retention warns once. */
+    fun polledOk(nowMs: Long): MailboxPlace {
+        val gap = if (gapAtMs == 0L && lastOkMs > 0 && nowMs - lastOkMs > GAP_WARN_MS) nowMs else gapAtMs
+        return copy(lastOkMs = nowMs, gapAtMs = gap)
+    }
+
+    /** A poll did not reach the mailbox; warn once the silence passes the retention. */
+    fun pollFailed(nowMs: Long): MailboxPlace =
+        if (gapAtMs == 0L && lastOkMs > 0 && nowMs - lastOkMs > GAP_WARN_MS) copy(gapAtMs = nowMs) else this
+
+    companion object {
+        /**
+         * How long the mailbox may be silent before texts on it start
+         * expiring unheard: the ntfy default retention (12 h for
+         * messages; see NtfyMailboxPort's attachment note). If our
+         * server keeps entries longer, this only warns early.
+         */
+        const val GAP_WARN_MS = 12L * 3_600_000L
+    }
 }

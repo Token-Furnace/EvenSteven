@@ -324,6 +324,8 @@
     <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
     <string name="mailbox_no_number">Šeit vēl nevar pienākt īsziņas: ievadiet augstāk šīs līnijas 10 ciparu tālruņa numuru (DID).</string>
     <string name="mailbox_other_number">Saņemtas īsziņas citam numuram, un tās netika parādītas. Pārbaudiet augstāk 10 ciparu tālruņa numuru (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -342,6 +344,7 @@
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
     <string name="notif_carrier_reply">Atbildēt</string>
     <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="enter_number_or_sip">Ievadiet numuru vai SIP adresi</string>
     <string name="dialpad_keyboard_open">Ievadiet SIP adresi</string>
     <string name="dialpad_keypad_open">Rādīt tastatūru</string>

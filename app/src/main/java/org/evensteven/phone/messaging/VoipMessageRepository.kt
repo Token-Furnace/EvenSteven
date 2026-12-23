@@ -395,6 +395,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         cursor = providerCursor(accountId, NtfyMailboxPort.CURSOR_SCOPE),
         passedOverFor = providerPrefs.getString("mailbox-passed-over:$accountId", null),
         resumeAt = providerPrefs.getString("mailbox-resume:$accountId", "").orEmpty(),
+        lastOkMs = providerPrefs.getLong("mailbox-last-ok:$accountId", 0),
+        gapAtMs = providerPrefs.getLong("mailbox-gap-at:$accountId", 0),
     )
 
     /** One edit: a new key with an old cursor would skip texts. */
@@ -403,6 +405,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         .putString(cursorKey(accountId, NtfyMailboxPort.CURSOR_SCOPE), place.cursor)
         .putString("mailbox-passed-over:$accountId", place.passedOverFor)
         .putString("mailbox-resume:$accountId", place.resumeAt)
+        .putLong("mailbox-last-ok:$accountId", place.lastOkMs)
+        .putLong("mailbox-gap-at:$accountId", place.gapAtMs)
         .apply()
 
     fun providerHistoryDone(accountId: String): Boolean = providerPrefs.getBoolean("history:$accountId", false)
