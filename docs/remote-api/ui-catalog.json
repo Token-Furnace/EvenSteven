@@ -9212,7 +9212,7 @@
         "drag"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#self_view",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:672",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:679",
       "dataSource": "UnifiedCallInfo.localVideoEnabled + canSwitchCamera",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:16",
       "enginePaths": {
@@ -9222,7 +9222,7 @@
         "parityNote": "video calls only"
       },
       "conditions": "SIP video stage (InCallLogic.showVideoStage) && localVideoEnabled",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:672",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:679",
       "area": "incall-incoming"
     },
     {
@@ -9243,7 +9243,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#hangup",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:533",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:540",
       "dataSource": "UnifiedCallInfo.phase",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:16",
       "enginePaths": {
@@ -9253,7 +9253,7 @@
         "parityNote": "video calls only"
       },
       "conditions": "SIP video stage (InCallLogic.showVideoStage); never fades; testTag incall_hangup_button",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:533",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:540",
       "area": "incall-incoming"
     },
     {
@@ -9274,7 +9274,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#open_more",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:508",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:515",
       "dataSource": "screen state videoMoreOpen",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:16",
       "enginePaths": {
@@ -9284,7 +9284,7 @@
         "parityNote": "video calls only"
       },
       "conditions": "SIP video stage (InCallLogic.showVideoStage) while the bar is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:508",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:515",
       "area": "incall-incoming"
     },
     {
@@ -9305,7 +9305,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#more_or_keypad",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:568",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:575",
       "dataSource": "screen state videoMoreOpen, keypadVisible",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:16",
       "enginePaths": {
@@ -9315,7 +9315,7 @@
         "parityNote": "video calls only"
       },
       "conditions": "SIP video stage (InCallLogic.showVideoStage) with More or the keypad open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:568",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt:575",
       "area": "incall-incoming"
     },
     {

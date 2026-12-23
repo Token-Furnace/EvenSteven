@@ -207,7 +207,7 @@ internal fun VideoCallOverlay(
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val areaWidth = maxWidth
         val areaHeight = maxHeight
-        val sideBar = areaWidth > areaHeight && areaHeight >= 300.dp
+        val sideBar = areaWidth > areaHeight && areaHeight >= 244.dp
         // The upright picture can give up height; the rest is for the bar, the
         // subtitles and the self preview. In landscape there is none to give.
         val sparePx = with(LocalDensity.current) {
@@ -225,6 +225,8 @@ internal fun VideoCallOverlay(
         }
         // End call keeps its full size in a narrow split window; the bar gives way.
         val barButton = ((areaWidth - 92.dp) / 4).coerceIn(24.dp, BAR_BUTTON)
+        // The upright bar gives way in the same manner on a short landscape screen.
+        val sideButton = ((areaHeight - 84.dp) / 4).coerceIn(40.dp, BAR_BUTTON)
 
         if (!remoteVideoLive) {
             RemoteVideoOff(call, onToggleHold, Modifier.align(Alignment.Center))
@@ -240,7 +242,7 @@ internal fun VideoCallOverlay(
                 width = w,
                 height = h,
                 insetRight = if (sideBar) BAR_CLEARANCE.value else 12f,
-                insetTop = 52f + with(density) { noticesHeight.toDp() }.value,
+                insetTop = 28f + 24f * density.fontScale + with(density) { noticesHeight.toDp() }.value,
                 insetBottom = ((if (sideBar) 12.dp else BAR_CLEARANCE) + captionRoom).value,
                 onCorner = onSelfViewCorner,
                 onPreviewView = onPreviewView,
@@ -422,7 +424,8 @@ internal fun VideoCallOverlay(
                 active = call.isMuted,
                 state = onOff(call.isMuted),
                 tag = InCallTags.MUTE,
-                width = if (sideBar) BAR_BUTTON else barButton
+                width = if (sideBar) BAR_BUTTON else barButton,
+                height = if (sideBar) sideButton else BAR_BUTTON
             ) { onInteraction(); onToggleMute() }
             BarButton(
                 icon = audioRouteIcon(routeDisplay.primary),
@@ -430,7 +433,8 @@ internal fun VideoCallOverlay(
                 active = routeDisplay.primary != AudioRoute.EARPIECE,
                 state = if (routeDisplay.pending) stringResource(R.string.audio_route_pending) else null,
                 tag = InCallTags.AUDIO_ROUTE,
-                width = if (sideBar) BAR_BUTTON else barButton
+                width = if (sideBar) BAR_BUTTON else barButton,
+                height = if (sideBar) sideButton else BAR_BUTTON
             ) { onInteraction(); onAudioRoute() }
             BarButton(
                 icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
@@ -439,7 +443,8 @@ internal fun VideoCallOverlay(
                 enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
                 state = onOff(call.localVideoEnabled),
                 tag = InCallTags.VIDEO,
-                width = if (sideBar) BAR_BUTTON else barButton
+                width = if (sideBar) BAR_BUTTON else barButton,
+                height = if (sideBar) sideButton else BAR_BUTTON
             ) { onInteraction(); onToggleVideo() }
             BarButton(
                 icon = Icons.Rounded.MoreVert,
@@ -447,7 +452,8 @@ internal fun VideoCallOverlay(
                 active = moreOpen,
                 state = onOff(moreOpen),
                 tag = "incall_video_more",
-                width = if (sideBar) BAR_BUTTON else barButton
+                width = if (sideBar) BAR_BUTTON else barButton,
+                height = if (sideBar) sideButton else BAR_BUTTON
             ) {
                 onInteraction()
                 if (keypadVisible) onToggleKeypad()
@@ -456,7 +462,7 @@ internal fun VideoCallOverlay(
         }
         if (sideBar) {
             Column(
-                modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(12.dp),
+                modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -496,13 +502,14 @@ private fun BarButton(
     state: String?,
     tag: String,
     width: Dp,
+    height: Dp,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(width, BAR_BUTTON)
+            .size(width, height)
             .padding(2.dp)
             .clip(CircleShape)
             .background(if (active) Color.White else Color.Transparent)

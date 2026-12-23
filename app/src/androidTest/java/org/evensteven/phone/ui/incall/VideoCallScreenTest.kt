@@ -134,7 +134,7 @@ class VideoCallScreenTest {
         if (InstrumentationRegistry.getArguments().getString("shots") == null) return
         rule.waitUntil(5_000) { views.filterNotNull().all { it.isAvailable } }
         rule.runOnUiThread { views.forEachIndexed { i, v -> v?.let { paint(it, far = i == 0) } } }
-        Thread.sleep(600)
+        Thread.sleep(1_500)
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         File(rule.activity.getExternalFilesDir(null), "$name.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
