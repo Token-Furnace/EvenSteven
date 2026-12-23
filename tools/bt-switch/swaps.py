@@ -8,11 +8,14 @@ No loudspeaker: both earpieces are at level 1, and a phone that shows the Speake
 Only calls started here are ever hung up: a phone that is already in a call is refused, and each call is ended by its own id.
 Environment, besides ES_SWITCH_PHONES:
   ES_SWAP_CALLS  "NAME=EXTENSION,SIP-URI,tones NAME=EXTENSION,SIP-URI,speech"   lab PBX destinations only
+                 tones = 500 Hz and 1000 Hz, without a break; other tones are not recognised
   ES_SWAP_PBX    a command of yours that reaches the PBX:
+                 It must exit 0 when it worked, also for "calls" without any call; anything else is an error.
                    calls                       lists channels, one PJSIP/EXTENSION-id per leg
                    record start CHANNEL TAG    prints the name of the recording, ending in -in.wav
                    record stop CHANNEL
                    hangup CHANNEL              ends that one leg
+  ES_SWAP_SILENT  optional: names of null sinks where call audio may end up, see laptop_quiet()
                    rec-get NAME                writes that WAV (what the phone sent) to stdout
 """
 import argparse, array, contextlib, json, math, os, re, subprocess, sys, time, wave
@@ -56,11 +59,19 @@ def configure():
 
 
 def laptop_quiet():
-    """Refuse when call audio is linked to anything but a recorder, for example the laptop speakers."""
-    ours, macs = False, "|".join(m.replace(":", "_") for m in S.MAC.values())
+    """Stop when call audio is linked to anything but a recorder, for example the laptop speakers. A sink named in ES_SWAP_SILENT
+    is allowed while it is a PipeWire null sink (it has no hardware) that does not feed a sound card or a headset itself."""
+    silent = set(os.environ.get("ES_SWAP_SILENT", "").split())
+    if silent: silent &= {k["name"] for k in json.loads(S.cmd("pactl", "--format=json", "list", "sinks"))
+                          if k.get("properties", {}).get("factory.name") == "support.null-audio-sink"}
+    macs, source = "|".join(m.replace(":", "_") for m in S.MAC.values()), ""
     for l in S.cmd("pw-link", "-l").splitlines():
-        if not l.startswith(" "): ours = re.match(rf"bluez_input\.({macs})", l)
-        elif ours and "|->" in l and not re.match(PROBE_LINKS, l.split()[1]): raise Stop("call audio is linked to " + l.split()[1])
+        if not l.startswith(" "): source = l
+        elif "|->" in l:
+            to = l.split()[1]
+            if re.match(rf"bluez_input\.({macs})", source): bad = not re.match(PROBE_LINKS, to) and to.split(":")[0] not in silent
+            else: bad = source.split(":")[0] in silent and re.match(r"(alsa|bluez)_output\.", to)
+            if bad: raise Stop("call audio is linked to " + to)
 
 
 def level(x, f):
@@ -71,7 +82,7 @@ def level(x, f):
 
 
 def tonal(x):
-    """Share of the power near 500 and 1000 Hz, the two tones of extension 633. Bands, not lines: while the phone
+    """Share of the power near 500 and 1000 Hz, the two test tones. Bands, not lines: while the phone
     catches up after a gap it skips a little sound every 20 ms, which spreads a tone over about 50 Hz each side."""
     power = sum(v * v for v in x) / max(len(x), 1) or 1
     return min(1.0, sum(level(x, f) ** 2 for f in [*range(430, 571, 10), *range(900, 1101, 10)]) / 2 / power)
@@ -87,9 +98,7 @@ def health(phone, s):
     return f"{phone} {t / 10}C {l}%"
 
 
-def channel(ext):
-    m = re.search(rf"PJSIP/{ext}-[0-9a-f]+", pbx("calls"))
-    return m and m[0]
+def channels(ext): return sorted(set(re.findall(rf"PJSIP/{ext}-[0-9a-f]+", pbx("calls"))))
 
 
 def current(dump):
@@ -106,30 +115,39 @@ def check_idle(phone, s):
     """Refuse a phone that has any call, seen by Telecom, the modem or the PBX. Returns the ids of its earlier outgoing calls."""
     dump = S.adb(s, "dumpsys telecom")
     modem = re.findall(r"mCallState=(\d+)", S.adb(s, "dumpsys telephony.registry"))
-    if current(dump) or not modem or set(modem) != {"0"} or channel(CALLS[phone][0]):
+    if current(dump) or not modem or set(modem) != {"0"} or channels(CALLS[phone][0]):
         raise S.Refused(f"{phone} is already in a call; it was left alone")
     return placed(dump)
 
 
 class Leg:
     """One call this run started. `before`: outgoing calls the phone had logged earlier, so they are never taken for ours."""
-    def __init__(self, phone, s, before): self.phone, self.s, self.before, self.channel, self.recorded = phone, s, before, None, False
+    def __init__(self, phone, s, before):
+        self.phone, self.s, self.before, self.channel, self.recorded, self.seen = phone, s, before, None, False, False
 
     def ids(self):
         """(ids of our call, ids of calls that are not ours)"""
         dump = S.adb(self.s, "dumpsys telecom")
-        ours = placed(dump) - self.before
-        return current(dump) & ours, current(dump) - ours
+        ours = current(dump) & (placed(dump) - self.before)
+        self.seen = self.seen or bool(ours)
+        return ours, current(dump) - ours
+
+    def find(self):
+        """The PBX leg. check_idle() saw none just before the tap, so a single one is ours; with several, do not guess."""
+        found = channels(CALLS[self.phone][0])
+        if not self.channel and len(found) == 1: self.channel = found[0]
+        return self.channel
 
     def end(self):
-        """End this call and no other. The phone's end-call key could hit another call, so then only the PBX leg is ended."""
-        with contextlib.suppress(S.Failed):       # phone not readable: the PBX can still end the leg
-            ours, others = self.ids()
-            if ours and not others:
-                S.adb(self.s, "input keyevent KEYCODE_ENDCALL")
-                if S.wait(lambda: not self.ids()[0], 5, 0.5): return
-        if self.channel and self.channel in pbx("calls"): pbx("hangup", self.channel)
-        if not S.wait(lambda: not self.ids()[0], 5, 0.5): raise S.Failed(f"{self.phone}: our call is still up")
+        """End this call and no other: its PBX leg by name, and the phone's end-call key only if ours is the only call there."""
+        with contextlib.suppress(S.Failed):
+            if self.find(): pbx("hangup", self.channel)
+        if not S.wait(lambda: not self.ids()[0], 5, 0.5):
+            if not self.ids()[1]: S.adb(self.s, "input keyevent KEYCODE_ENDCALL")
+            S.wait(lambda: not self.ids()[0], 5, 0.5)
+        ours, others = self.ids()
+        if ours or (self.channel and self.channel in channels(CALLS[self.phone][0])): raise S.Failed(f"{self.phone}: our call is still up")
+        if others and not self.seen: raise S.Failed(f"{self.phone}: a call is up and it is not clear whether it is ours; look at the phone")
 
 
 def dial(phone, s, legs):
@@ -146,11 +164,13 @@ def dial(phone, s, legs):
     leg = Leg(phone, s, check_idle(phone, s))   # again, just before the tap: a call may have come in since
     legs[phone] = leg
     S.adb(s, f"input tap {(a + c) // 2} {(b + d) // 2}")
-    if not S.wait(lambda: telecom(s)[0], 20, 0.5): raise S.Failed(f"{phone}: call not active")
+    active = S.wait(lambda: telecom(s)[0], 20, 0.5)
+    leg.find()                                  # first of all, so that every error below can still end the call
+    if not active: raise S.Failed(f"{phone}: call not active")
     ours, others = leg.ids()
-    if len(ours) != 1 or others: raise S.Failed(f"{phone}: another call came in")
-    leg.channel = channel(ext)
-    if not leg.channel: raise S.Failed(f"{phone}: no PBX leg")
+    if not ours: raise S.Failed(f"{phone}: our call is not in Telecom's log of outgoing calls")
+    if others: raise S.Failed(f"{phone}: another call came in")
+    if not leg.channel: raise S.Failed(f"{phone}: no PBX leg, or more than one")
     return leg
 
 
@@ -321,6 +341,9 @@ def main(n, out, via="app"):
     try: uplink(rows, out, files, began)
     finally:
         with open(f"{out}/rows.json", "w") as f: json.dump(rows, f, indent=1)
+    # One loud window is enough for "right call", so say separately how often there was silence too.
+    say("SILENCE of 0.2 s or more in the 2.2 s:", {p: f"{sum(r['silent'] > 1 for r in rows if r['target'] == p and 'silent' in r)} of "
+        f"{sum(r['target'] == p for r in rows)}" for p in serials})
     say(f"RIGHT CALL HEARD {sum(bool(r.get('ok')) for r in rows)} of {len(rows)}; MICROPHONE RIGHT {sum(bool(r.get('mic_ok')) for r in rows)} of {len(rows)}")
     if bad: raise S.Failed("not cleaned up: " + "; ".join(bad))
 

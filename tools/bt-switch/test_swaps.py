@@ -12,7 +12,7 @@ class World:
     def __init__(self, busy=(), fail=(), modem="0", speakers_from=None):
         self.calls = {p: [("TC@old", f"PJSIP/{EXT[p]}-0000000a")] if p in busy else [] for p in EXT}
         self.placed, self.fail, self.modem, self.log, self.live = {p: [] for p in EXT}, fail, modem, [], []
-        self.checks, self.speakers_from, self.join, self.speaker = 0, speakers_from, None, None
+        self.checks, self.speakers_from, self.join, self.speaker, self.at_tap, self.log_calls = 0, speakers_from, None, None, None, True
 
     def adb(self, s, command):
         self.log.append((s, command))
@@ -25,7 +25,9 @@ class World:
         if "mode_ringer" in command: return "1\n"
         if "uiautomator" in command: return 'content-desc="Call via SIP: Audio" bounds="[0,0][2,2]"'
         if "input tap" in command:
-            self.placed[s].append("TC@new"); self.calls[s].append(("TC@new", f"PJSIP/{EXT[s]}-0000000b"))
+            if self.log_calls: self.placed[s].append("TC@new")
+            self.calls[s].append(("TC@new", f"PJSIP/{EXT[s]}-0000000b"))
+            if self.at_tap: self.calls[s].append(self.at_tap)
         if "ENDCALL" in command and self.calls[s]: self.calls[s].pop()
         return ""
 
@@ -90,6 +92,47 @@ class Swaps(unittest.TestCase):
         self.assertEqual(w.up(), ["TC@in"])
         self.assertTrue([x for x in w.log if x[:2] == ("pbx", "hangup") and x[2].endswith("0000000b")])
 
+    def test_call_that_comes_in_while_dialling(self):
+        w = World(); w.at_tap = ("TC@in", "modem")               # a SIM call: only our own leg is on the PBX
+        with self.assertRaises(S.Failed): w.run()
+        self.assertEqual(w.up(), ["TC@in"])
+        w = World(); w.at_tap = ("TC@in", "PJSIP/100-0000000c")  # to the same extension: do not guess, report it
+        with self.assertRaises(S.Failed): w.run()
+        self.assertIn("TC@in", w.up())
+        self.assertIn("s20: our call is still up", w.out.getvalue())
+
+    def test_our_call_missing_from_the_log(self):
+        w = World(); w.log_calls = False
+        with self.assertRaisesRegex(S.Failed, "not in Telecom's log"): w.run()
+        self.assertEqual(w.up(), [])                             # ended by its PBX leg
+        w = World(fail=[("hangup", "PJSIP/100-0000000b")]); w.log_calls = False
+        with self.assertRaises(S.Failed): w.run()
+        self.assertIn("NOT CLEANED UP: s20 hang up", w.out.getvalue())
+
+    def test_lost_pbx_falls_back_to_the_phone(self):
+        w = World(fail=[("hangup", f"PJSIP/{e}-0000000b") for e in EXT.values()]); w.run()
+        self.assertEqual(w.up(), [])
+
+    def test_failed_switch_still_checks_for_speakers(self):
+        def broken(target, via): w.live = [target]; w.speaker = "s20"; raise S.Failed("no link")
+        w = World(); w.switch = broken; w.run(5)
+        self.assertEqual((w.up(), w.out.getvalue().count("loudspeaker"), w.out.getvalue().count("no link")), ([], 1, 1))
+
+    def test_speaker_link_during_a_listen(self):
+        w = World(speakers_from=6); w.run(5)                     # 5 = before the first listen, 6 = after it
+        self.assertEqual((w.up(), w.player.call_count), ([], 1))
+
+    def test_scorer(self):
+        import array, math, random
+        def tone(*f, n=W.RATE): return array.array("h", (int(sum(4000 * math.sin(2 * math.pi * x * i / W.RATE) for x in f)) for i in range(n)))
+        rnd = random.Random(1); noise = array.array("h", (rnd.randint(-4000, 4000) for _ in range(W.RATE)))
+        calls = {"a": ("1", "", "tones"), "b": ("2", "", "speech")}
+        with mock.patch.object(W, "CALLS", calls):
+            for x, a, b in ((tone(500), True, False), (tone(1000), True, False), (tone(700), False, True), (noise, False, True),
+                            (tone(200, 300, 700), False, True), (array.array("h", bytes(2 * W.RATE)), False, False)):
+                self.assertEqual((W.heard("a", x)["right_call"], W.heard("b", x)["right_call"]), (a, b))
+            self.assertEqual(W.heard("a", tone(500, n=W.RATE // 2) + array.array("h", bytes(W.RATE)))["silent"], 5)
+
     def test_recording_timeout_still_cleans_up(self):
         for verb in ("start", "stop"):
             w = World(fail=[("record", verb)])
@@ -112,6 +155,18 @@ class Swaps(unittest.TestCase):
             self.assertEqual((w.up(), w.checks <= k + 1), ([], True))
         w = World(speakers_from=5); w.run()          # 1 start, 2-3 dialled, 4 both up, 5 before the first listen
         self.assertEqual(w.player.call_count, 0)     # nothing was played
+
+    def test_only_a_real_null_sink_is_silent(self):
+        def check(factory, links, allowed="quiet"):
+            sinks = '[{"name": "quiet", "properties": {"factory.name": "%s"}}]' % factory
+            with mock.patch.object(S, "cmd", lambda *a, **k: links if a[0] == "pw-link" else sinks), \
+                    mock.patch.dict(W.os.environ, ES_SWAP_SILENT=allowed): W.laptop_quiet()
+        call = "bluez_input.02_00_00_00_00_20:capture\n  |-> quiet:playback_FL\n"
+        check("support.null-audio-sink", call + "quiet:monitor_FL\n  |-> input.mic:in\n")
+        for bad in (("api.alsa.pcm.sink", call), ("support.null-audio-sink", call, ""),
+                    ("support.null-audio-sink", call + "quiet:monitor_FL\n  |-> alsa_output.speakers:playback_FL\n"),
+                    ("support.null-audio-sink", call + "  |-> alsa_output.speakers:playback_FL\n")):
+            with self.assertRaises(W.Stop): check(*bad)
 
     def test_loudspeaker_ends_the_run(self):
         w = World(); w.speaker = "s25"

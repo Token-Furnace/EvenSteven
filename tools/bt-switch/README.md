@@ -36,7 +36,8 @@ public number. `SPEECH.wav` is a 16 kHz mono recording of someone talking (4 s a
 work as a microphone test: the S25 removes them as noise.
 
 `swaps.py` refuses to start when either phone is already in a call, and hangs up only the calls it started. It stops when call
-audio is linked to anything but its recorder. Cleaning up continues when one step fails, and says what was left.
+audio is linked to anything but its recorder or a null sink you name; that check runs after each switch, so for up to 4 s
+a new link could already be audible. Cleaning up continues when one step fails, and says what was left.
 
 ## One voice link at a time
 
