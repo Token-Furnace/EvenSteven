@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Vaizdas nepasiekiamas</string>
     <string name="in_call_camera_failed">Fotoaparatas nepasiekiamas – jūsų vaizdas nesiunčiamas</string>
     <string name="in_call_video_display_failed">Vaizdo rodymo problema – galite nematiti kito pašnekovo</string>
+    <string name="in_call_video_no_hardware">Tik garsas – šio telefono vaizdo aparatinė įranga nepasiekiama</string>
+    <string name="in_call_video_no_shared_codec">Tik garsas – telefonai neturi bendro tinkamo vaizdo formato</string>
     <string name="in_call_connection_lost">Ryšys nutrūko</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>

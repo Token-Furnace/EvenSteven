@@ -3,7 +3,7 @@
 set -euo pipefail
 apk=${1:?APK path required}
 variant=${2:?standard or fdroid required}
-args=(--abi arm64-v8a --require-lib libgojni.so --require-zipalign)
+args=(--abi arm64-v8a --require-lib libgojni.so --require-lib libevensteven_codecs.so --require-zipalign)
 case "$variant" in
   standard) args+=(--require-lib libmsamr.so) ;;
   fdroid) ;;

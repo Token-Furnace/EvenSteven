@@ -24,7 +24,7 @@ interface VideoCodecOpener {
         fun onConfigured(encoder: Boolean, ok: Boolean)
     }
 
-    /** False when this build has no native library; video then stays off. */
+    /** False when the native part did not load; video then stays off. */
     fun install(policy: Policy): Boolean
 }
 

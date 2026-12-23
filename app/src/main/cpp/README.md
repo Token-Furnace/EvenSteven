@@ -1,4 +1,16 @@
-# evensteven_tap - Linphone PCM tap (#834)
+# Native helpers of the Linphone engine (#834)
+
+`CMakeLists.txt` builds two libraries, never in `-PengineFree` builds:
+
+- `evensteven_codecs` (`codec_guard.c`), in every other build, F-Droid
+  included: opens Linphone's video codecs by name so that video never runs on
+  the CPU. It overrides three `AMediaCodec_*` wrappers of
+  `libmediastreamer2.so`, so it must be loaded before the Linphone SDK. If it
+  does not load, video stays off. On an SDK bump, check that the symbols in
+  `nativeInstall` still exist.
+- `evensteven_tap`, optional, described below.
+
+## evensteven_tap - Linphone PCM tap
 
 Optional native payload of the Linphone engine (engineFull only), built by
 Gradle only when `-PlinphoneTapNative` is set and `-PengineFree` is not. The

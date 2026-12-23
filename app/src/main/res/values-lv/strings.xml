@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">Video nav pieejams</string>
     <string name="in_call_camera_failed">Kamera nav pieejama - jūsu attēls netiek sūtīts</string>
     <string name="in_call_video_display_failed">Video attēlošanas problēma - jūs, iespējams, neredzat otru personu</string>
+    <string name="in_call_video_no_hardware">Tikai audio - šī tālruņa video aparatūra nav pieejama</string>
+    <string name="in_call_video_no_shared_codec">Tikai audio - tālruņiem nav kopīga izmantojama video formāta</string>
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>

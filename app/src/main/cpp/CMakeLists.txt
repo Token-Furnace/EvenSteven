@@ -1,21 +1,25 @@
-# EvenSteven #834 - Linphone PCM tap native library (engineFull only).
+# EvenSteven #834 - native helpers of the Linphone engine (engineFull only).
 #
-# Built by Gradle only when -PlinphoneTapNative is set and the engine is not
-# engine-free (see app/build.gradle.kts). Default and engine-free builds do not
-# configure this project at all.
+# evensteven_codecs keeps video off the CPU and is in every build that has the
+# engine. evensteven_tap (PCM tap) is optional: -PlinphoneTapNative sets
+# EVENSTEVEN_TAP. Engine-free builds do not configure this project at all
+# (see app/build.gradle.kts).
 #
-# The library has no link-time dependency on the Linphone SDK libraries: all
+# The tap has no link-time dependency on the Linphone SDK libraries: all
 # SDK entry points are resolved with dlopen/dlsym at runtime (tap_jni.c), so
 # load order is controlled by the Kotlin bridge and an engine-free process can
 # never pull Linphone in through this .so.
 
 cmake_minimum_required(VERSION 3.22.1)
 
-project(evensteven_tap C)
+project(evensteven_native C)
+
+option(EVENSTEVEN_TAP "Build the PCM tap" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+if(EVENSTEVEN_TAP)
 add_library(evensteven_tap SHARED
     evensteven_tap.c
     tap_jni.c)
@@ -45,6 +49,7 @@ endif()
 # Pure C, no STL (the Linphone AAR already ships libc++_shared.so; the Gradle
 # build passes -DANDROID_STL=none so AGP does not add a second copy).
 target_link_libraries(evensteven_tap PRIVATE log)
+endif()
 
 # #834: opens Linphone's video codecs by name, hardware only (codec_guard.c).
 # It must be the root of the lookup group that contains libmediastreamer2.so,
@@ -60,29 +65,6 @@ add_custom_command(OUTPUT ${MS2_STANDIN}
     VERBATIM)
 add_custom_target(ms2_standin DEPENDS ${MS2_STANDIN})
 
-add_library(evensteven_codecs SHARED codec_guard.c)
-add_dependencies(evensteven_codecs ms2_standin)
-target_compile_options(evensteven_codecs PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
-if(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
-    target_link_options(evensteven_codecs PRIVATE
-        -Wl,-z,max-page-size=16384
-        -Wl,-z,common-page-size=16384)
-endif()
-target_link_libraries(evensteven_codecs PRIVATE
-    -Wl,--no-as-needed ${MS2_STANDIN} -Wl,--as-needed log dl)
-
-# #834: opens Linphone's video codecs by name (codec_guard.c). It needs a
-# DT_NEEDED entry for libmediastreamer2.so, which comes from the AAR and is not
-# visible here: link against an empty stand-in with the same soname, kept
-# outside the output directory so that it is never packaged.
-set(MS2_STANDIN ${CMAKE_CURRENT_BINARY_DIR}/standin/libmediastreamer2.so)
-file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/standin/empty.c "")
-add_custom_command(OUTPUT ${MS2_STANDIN}
-    COMMAND ${CMAKE_C_COMPILER} --target=${CMAKE_C_COMPILER_TARGET} --sysroot=${CMAKE_SYSROOT}
-        -shared -nostdlib -Wl,-soname,libmediastreamer2.so
-        -o ${MS2_STANDIN} ${CMAKE_CURRENT_BINARY_DIR}/standin/empty.c
-    VERBATIM)
-add_custom_target(ms2_standin DEPENDS ${MS2_STANDIN})
 add_library(evensteven_codecs SHARED codec_guard.c)
 add_dependencies(evensteven_codecs ms2_standin)
 target_compile_options(evensteven_codecs PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)

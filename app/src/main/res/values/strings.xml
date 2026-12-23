@@ -385,8 +385,8 @@
     <string name="video_upgrade_request">Incoming video request</string>
     <string name="in_call_camera_failed">Camera unavailable - your picture is not being sent</string>
     <string name="in_call_video_display_failed">Video display problem - you may not see the other person</string>
-    <string name="in_call_video_no_hardware">Audio only - this phone has no working video hardware for this call</string>
-    <string name="in_call_video_no_shared_codec">Audio only - the other phone uses a video format this phone cannot run in hardware</string>
+    <string name="in_call_video_no_hardware">Audio only - this phone\'s video hardware is not available</string>
+    <string name="in_call_video_no_shared_codec">Audio only - the two phones share no usable video format</string>
     <string name="in_call_connection_lost">Connection lost</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>

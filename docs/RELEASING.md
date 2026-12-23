@@ -249,7 +249,8 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
       and `-PlinphoneTapNative` add live captions (issue #834); without
       both, captions cannot work in the published app.
 - [ ] The same command without the four `libmoonshine*`, `libonnxruntime`
-      and `libevensteven_tap` requirements for, when built, the non-Play
+      and `libevensteven_tap` requirements (engine-free: also without
+      `libevensteven_codecs`) for, when built, the non-Play
       SMS ship splits (CI: "Verify non-Play SMS ship splits (16 KiB)") and
       the engine-free release splits (CI: "Build and verify engine-free
       release splits"). Those builds do not carry captions.

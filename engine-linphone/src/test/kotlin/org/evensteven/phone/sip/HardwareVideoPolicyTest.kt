@@ -1,0 +1,91 @@
+package org.evensteven.phone.sip
+
+import org.evensteven.phone.sip.HardwareVideoPolicy.Verdict
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class HardwareVideoPolicyTest {
+    private val hevc = "video/hevc"
+    private val avc = "video/avc"
+
+    private fun pair(name: String, mime: String, hardware: Boolean) = listOf(true, false).map { encoder ->
+        VideoComponent("$name.${if (encoder) "encoder" else "decoder"}", mime, encoder, hardware)
+    }
+
+    private val phone = pair("c2.android.hevc", hevc, false) + pair("c2.qti.hevc", hevc, true) +
+        pair("c2.android.avc", avc, false) + pair("c2.qti.avc", avc, true)
+    private val emulator = pair("c2.android.hevc", hevc, false) + pair("c2.android.avc", avc, false)
+
+    @Test
+    fun softwareComponentsAreRecognised() {
+        fun hw(name: String, accelerated: Boolean? = null, software: Boolean? = null) =
+            HardwareVideoPolicy.isHardware(name, name, accelerated, software)
+        assertTrue(hw("OMX.qcom.video.decoder.avc"))
+        assertTrue(hw("c2.exynos.hevc.encoder", accelerated = true, software = false))
+        assertFalse(hw("OMX.google.h264.decoder"))
+        assertFalse(hw("OMX.SEC.avc.sw.dec"))
+        assertFalse(hw("c2.vendor.avc", accelerated = false, software = false))
+        assertFalse(hw("c2.vendor.avc", accelerated = true, software = true))
+        // A vendor flag must not overrule Android's own software names.
+        assertFalse(hw("c2.android.avc.decoder", accelerated = true, software = false))
+        // An alias hides nothing: the canonical name counts too.
+        assertFalse(HardwareVideoPolicy.isHardware("vendor.avc", "c2.android.avc.decoder", true, false))
+    }
+
+    @Test
+    fun hardwareIsPickedAlsoWhenSoftwareIsListedFirst() {
+        assertEquals("c2.qti.hevc.encoder", HardwareVideoPolicy.pick(phone, hevc, true, emptySet()))
+        assertEquals("c2.qti.avc.decoder", HardwareVideoPolicy.pick(phone, avc, false, setOf("H264")))
+        assertNull(HardwareVideoPolicy.pick(emulator, avc, true, emptySet()))
+        assertNull(HardwareVideoPolicy.pick(emulator, avc, true, setOf("H265")))
+        assertEquals("c2.android.avc.encoder", HardwareVideoPolicy.pick(emulator, avc, true, setOf("H264")))
+    }
+
+    @Test
+    fun offerIsH265ThenH264AndNeedsBothDirections() {
+        assertEquals(listOf("H265", "H264"), HardwareVideoPolicy.offer(phone, emptySet()))
+        val decodeOnly = phone.filterNot { it.name == "c2.qti.hevc.encoder" }
+        assertEquals(listOf("H264"), HardwareVideoPolicy.offer(decodeOnly, emptySet()))
+        assertEquals(emptyList<String>(), HardwareVideoPolicy.offer(emulator, emptySet()))
+        assertEquals(listOf("H264"), HardwareVideoPolicy.offer(emulator, setOf("H264", "VP8")))
+    }
+
+    @Test
+    fun fallbackStepsDownOnceAndNeverUp() {
+        val both = listOf("H265", "H264")
+        assertEquals("H264", HardwareVideoPolicy.fallback("h265", both, false))
+        assertNull(HardwareVideoPolicy.fallback("H265", both, true))
+        assertNull(HardwareVideoPolicy.fallback("H265", listOf("H265"), false))
+        assertNull(HardwareVideoPolicy.fallback("H264", both, false))
+        assertNull(HardwareVideoPolicy.fallback("VP8", both, false))
+    }
+
+    @Test
+    fun verdictFailsOnSoftwareBrokenOrUnseenCodecs() {
+        val good = OpenedVideoCodec("c2.qti.avc.encoder", true)
+        val soft = OpenedVideoCodec("c2.android.avc.decoder", false)
+        val broken = OpenedVideoCodec("c2.qti.avc.encoder", true, failedAtMs = 1_000)
+        fun verdict(e: OpenedVideoCodec?, d: OpenedVideoCodec?, running: Long = 0, now: Long = 0, sw: Boolean = false) =
+            HardwareVideoPolicy.verdict(e, d, running, now, sw)
+        assertEquals(Verdict.OK, verdict(good, null, running = 60_000))
+        assertEquals(Verdict.FAILED, verdict(good, soft))
+        assertEquals(Verdict.OK, verdict(good, soft, sw = true))
+        assertEquals(Verdict.OK, verdict(broken, good, now = 3_999))
+        assertEquals(Verdict.FAILED, verdict(broken, good, now = 4_000))
+        assertEquals(Verdict.FAILED, verdict(broken, good, now = 4_000, sw = true))
+        assertEquals(Verdict.OK, verdict(null, null, running = 9_999))
+        assertEquals(Verdict.FAILED, verdict(null, null, running = 10_000))
+    }
+
+    /** The guard only works when it is loaded before the Factory loads the SDK. */
+    @Test
+    fun guardIsInstalledBeforeTheSdkIsLoaded() {
+        val engine = File("src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt").readText()
+        val guard = engine.indexOf("= VideoCodecGuard(")
+        assertTrue(guard in 0 until engine.indexOf("Factory.instance()"))
+    }
+}

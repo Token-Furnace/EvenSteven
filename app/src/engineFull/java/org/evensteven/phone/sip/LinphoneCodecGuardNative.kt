@@ -4,7 +4,7 @@ import android.media.MediaCodec
 
 /**
  * #834: JNI side of `libevensteven_codecs.so` (app/src/main/cpp/codec_guard.c).
- * Like the PCM tap it is an optional payload of `-PlinphoneTapNative` builds.
+ * Every build with the Linphone engine ships it; if it does not load, video stays off.
  * The native code finds the methods below by name (proguard-rules.pro).
  */
 internal object LinphoneCodecGuardNative : VideoCodecOpener {
