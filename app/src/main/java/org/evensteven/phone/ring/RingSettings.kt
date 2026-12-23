@@ -247,11 +247,13 @@ object RingPolicy {
     /**
      * What one call means for a new incoming one. [heldHere] is true when this
      * phone put it on hold; when only the far end did, the user is still
-     * listening to that call.
+     * listening to that call. The same goes for a call [parkedByApp] because a
+     * SIM call came in, also after that SIM call gave up: its caller may ring
+     * again at once.
      */
-    fun occupancy(phase: CallPhase?, heldHere: Boolean): LineOccupancy = when (phase) {
+    fun occupancy(phase: CallPhase?, heldHere: Boolean, parkedByApp: Boolean = false): LineOccupancy = when (phase) {
         CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE -> LineOccupancy.ENGAGED
-        CallPhase.ON_HOLD -> if (heldHere) LineOccupancy.PARKED else LineOccupancy.ENGAGED
+        CallPhase.ON_HOLD -> if (heldHere && !parkedByApp) LineOccupancy.PARKED else LineOccupancy.ENGAGED
         null, CallPhase.IDLE, CallPhase.INCOMING, CallPhase.DISCONNECTING, CallPhase.ENDED -> LineOccupancy.FREE
     }
 

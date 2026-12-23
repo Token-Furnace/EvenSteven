@@ -43,6 +43,13 @@ class IncomingRingWiringTest {
     }
 
     @Test
+    fun aCallTheAppParkedCountsAsAttendedUntilTheUserParksIt() {
+        assertOrder(coordinator.substringAfter("fun setSipHold("), "sipParkedByApp = null", "pendingHolds.join(")
+        assertOrder(coordinator.substringAfter("fun pauseActiveSipCallIfAny("), "setSipHold(", "sipParkedByApp = sip.callId")
+        assertTrue("parkedByApp = call.callId == sipParkedByApp" in coordinator)
+    }
+
+    @Test
     fun anAnswerIsKnownBeforeTheCallChanges() {
         assertOrder(
             coordinator.substringAfter("fun answerSipCall("),

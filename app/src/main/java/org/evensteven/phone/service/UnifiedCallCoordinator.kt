@@ -2773,6 +2773,8 @@ class UnifiedCallCoordinator(
             onSipLog("SIP $operation failed: not accepted")
             return false
         }
+        // #844: a hold that Telecom did not ask for is the user's own.
+        if (hold && source == null) sipParkedByApp = null
 
         val pending = pendingHolds.pendingFor(callId)
         if (pending != null) {
@@ -3076,16 +3078,27 @@ class UnifiedCallCoordinator(
                 accountKey = RingAccountKeys.sip((call.lineId as? CallLineId.Sip)?.accountId.orEmpty()),
                 lineLabel = call.lineLabel,
                 ringing = call.isIncoming && call.phase == CallPhase.INCOMING,
-                occupancy = RingPolicy.occupancy(call.phase, heldHere = call.localHold == LocalHoldState.HELD),
+                occupancy = RingPolicy.occupancy(
+                    call.phase,
+                    heldHere = call.localHold == LocalHoldState.HELD,
+                    parkedByApp = call.callId == sipParkedByApp,
+                ),
                 callerUri = call.remoteNumber.takeIf { it.isNotBlank() }
                     ?.let { android.net.Uri.fromParts("tel", it, null).toString() },
             )
         }
 
+    /**
+     * #844: the SIP call the app put on hold for an incoming SIM call; the user
+     * did not, and may still have the phone at the ear. Until the user parks it.
+     */
+    private var sipParkedByApp: String? = null
+
     private fun pauseActiveSipCallIfAny() {
         val sip = _sipActiveCall.value ?: return
         if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sip.phase, sip.isOnHold)) {
-            setSipHold(sip.callId, true)
+            val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD
+            if (setSipHold(sip.callId, true) && !userIsParkingIt) sipParkedByApp = sip.callId
         }
     }
 

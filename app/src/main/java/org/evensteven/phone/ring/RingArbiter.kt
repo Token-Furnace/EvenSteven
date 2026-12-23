@@ -41,7 +41,8 @@ data class PhoneAudio(val mode: CallAudioMode = CallAudioMode.NONE, val voiceStr
  * user took or wants quiet (Telecom and the SIP engine keep reporting them as
  * ringing for a moment). [userOnCall]: the user was on a call while this ring
  * was going on. [sipMode]: our SIP engine set the audio mode and has not
- * released it since; it does so only when its last call is gone.
+ * released it since; it does so only when its last call is gone. Remembered
+ * only while a call rings on: without one nobody watches the release.
  */
 data class RingMemory(
     val ringing: Set<String> = emptySet(),
@@ -98,7 +99,9 @@ fun decideRing(
     val silenced = memory.silenced intersect byOwner.keys
 
     val sipMode = calls.any { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE } ||
-        (memory.sipMode && audio.mode == CallAudioMode.COMMUNICATION)
+        (
+            memory.sipMode && audio.mode == CallAudioMode.COMMUNICATION && memory.ringing.any(byOwner::containsKey)
+            )
     val userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(
         others = if (anotherAppTalks(calls, audio, sipMode)) {
             LineOccupancy.ENGAGED

@@ -177,6 +177,16 @@ class RingArbiterTest {
     }
 
     @Test
+    fun theModeOfAnEndedSipCallIsForgottenOnceNothingRings() {
+        audio = otherAppsMode
+        assertNull(heard("sip1" to S.TALKING))
+        assertNull(heard()) // The engine has not let go yet, and nobody looks again.
+        // Much later: another app's call, not yet connected, so without a voice stream.
+        assertEquals("WAIT sip2", heard("sip2" to S.RINGING))
+        assertEquals("WAIT sip2", heard("sip2" to S.RINGING))
+    }
+
+    @Test
     fun androidsRingerIsKeptQuietForSilencedAndScreenedCallsUntilTheyAreAnswered() {
         fun unanswered() = arbiter.decide(listOf(call("sim1", S.RINGING))) { _, _ -> 2 }.unanswered.map { it.owner }
         assertEquals(listOf("sim1"), unanswered())
@@ -282,7 +292,11 @@ class RingArbiterTest {
         val simCall = listOf("sim1", "sim2").any { state[it] == S.TALKING || state[it] == S.HELD }
         everyAudio.forEach { audio ->
             for (wasWaiting in listOf(false, true)) for (sipMode in listOf(false, true)) {
-                val memory = RingMemory(userOnCall = wasWaiting, sipMode = sipMode)
+                val memory = RingMemory(
+                    ringing = state.filterValues { it == S.RINGING }.keys,
+                    userOnCall = wasWaiting,
+                    sipMode = sipMode,
+                )
                 val sound = decideRing(calls, audio, memory) { _, _ -> 2 }.sound
                 val label = "$state $audio $memory: $sound"
                 val atTheEar = S.TALKING in state.values || audio.voiceStream ||

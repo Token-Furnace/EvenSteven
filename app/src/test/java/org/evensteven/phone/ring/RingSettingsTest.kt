@@ -352,6 +352,8 @@ class RingSettingsTest {
         assertEquals(LineOccupancy.FREE, RingPolicy.occupancy(null, heldHere = false))
         // Held by the far end only: the user is still listening.
         assertEquals(LineOccupancy.ENGAGED, RingPolicy.occupancy(CallPhase.ON_HOLD, heldHere = false))
+        // Parked by the app for a SIM call that gave up: the next one must not ring at the ear.
+        assertEquals(LineOccupancy.ENGAGED, RingPolicy.occupancy(CallPhase.ON_HOLD, heldHere = true, parkedByApp = true))
     }
 
     @Test
