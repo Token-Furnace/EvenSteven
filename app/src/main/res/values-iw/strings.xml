@@ -822,7 +822,7 @@
     <string name="captions_restart">הכתוביות חוזרות מעצמן.</string>
     <string name="captions_only_other">רק לצד השני יש כתוביות</string>
     <string name="captions_near_later">הדברים שלך ייכתבו אחרי השיחה</string>
-    <string name="slow_captions_title">הטלפון הזה איטי מדי לכתוביות בזמן אמת לשני הצדדים</string>
+    <string name="slow_captions_title">הטלפון הזה איטי מדי כרגע לכתוביות בזמן אמת לשני הצדדים</string>
     <string name="slow_captions_later">הצד השני בזמן אמת, הצד שלי אחרי השיחה</string>
     <string name="slow_captions_later_body">האפשרות הזו מקליטה את הצד שלך בשיחה בטלפון הזה. ההקלטה מוצפנת ונמחקת מיד לאחר שהיא מתומללת.</string>
     <string name="slow_captions_other">רק הצד השני</string>

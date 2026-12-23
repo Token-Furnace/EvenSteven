@@ -80,6 +80,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.ServiceLoader
@@ -615,10 +616,13 @@ class EvenStevenApp : Application() {
             nearAudioStore = { nearWriteUps.store },
             captionSpeeds = { captionSpeeds },
         )
-        // #834: measure when captions are switched on, not in the first call.
+        // #834: measure when captions are switched on and after a call that
+        // fell behind, not in the next call.
         MainScope().launch {
-            settingsRepository.settings.map { it.captionsEnabled }.distinctUntilChanged().drop(1)
-                .filter { it }
+            val switchedOn = settingsRepository.settings.map { it.captionsEnabled }.distinctUntilChanged().drop(1)
+            val callEnded = callCoordinator.callState.map { !it.hasActiveCall }.distinctUntilChanged().drop(1)
+            merge(switchedOn, callEnded)
+                .filter { it && settingsRepository.isCaptionsEnabled() }
                 .collect { captionSpeeds.checkIfUnknown() }
         }
 

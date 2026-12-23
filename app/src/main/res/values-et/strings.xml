@@ -803,7 +803,7 @@
     <string name="captions_restart">Subtiitrid jätkuvad ise.</string>
     <string name="captions_only_other">Subtiitrid on ainult teise inimese jutul</string>
     <string name="captions_near_later">Sinu jutt kirjutatakse üles pärast kõnet</string>
-    <string name="slow_captions_title">See telefon on mõlema poole reaalajas subtitreerimiseks liiga aeglane</string>
+    <string name="slow_captions_title">See telefon on praegu mõlema poole reaalajas subtitreerimiseks liiga aeglane</string>
     <string name="slow_captions_later">Teine inimene kohe, minu jutt pärast kõnet</string>
     <string name="slow_captions_later_body">See salvestab sinu poole kõnest sellesse telefoni. Salvestis on krüpteeritud ja kustutatakse kohe, kui see on üles kirjutatud.</string>
     <string name="slow_captions_other">Ainult teine inimene</string>

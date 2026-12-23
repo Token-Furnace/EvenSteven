@@ -793,7 +793,7 @@
     <string name="captions_restart">字幕は自動的に再開します。</string>
     <string name="captions_only_other">相手の発言だけを字幕にしています</string>
     <string name="captions_near_later">自分の発言は通話後に文字にします</string>
-    <string name="slow_captions_title">この電話は、双方の発言を同時に字幕にするには処理速度が足りません</string>
+    <string name="slow_captions_title">この電話は現在、双方の発言を同時に字幕にするには処理速度が足りません</string>
     <string name="slow_captions_later">相手はリアルタイム、自分は通話後</string>
     <string name="slow_captions_later_body">通話中の自分の声をこの電話に録音します。録音は暗号化され、文字にした後に削除されます。</string>
     <string name="slow_captions_other">相手のみ</string>

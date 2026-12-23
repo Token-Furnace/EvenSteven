@@ -836,7 +836,7 @@
     <string name="captions_restart">Субтитры возобновятся сами.</string>
     <string name="captions_only_other">Субтитры только для собеседника</string>
     <string name="captions_near_later">Ваши слова будут расшифрованы после звонка</string>
-    <string name="slow_captions_title">Этот телефон слишком медленный для живых субтитров обеих сторон</string>
+    <string name="slow_captions_title">Этот телефон сейчас слишком медленный для живых субтитров обеих сторон</string>
     <string name="slow_captions_later">Собеседник сразу, мои слова после звонка</string>
     <string name="slow_captions_later_body">Ваша сторона разговора записывается на этом телефоне. Запись зашифрована и удаляется, как только будет расшифрована в текст.</string>
     <string name="slow_captions_other">Только собеседник</string>

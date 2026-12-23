@@ -823,7 +823,7 @@
     <string name="captions_restart">Субцітры аднавяцца самі.</string>
     <string name="captions_only_other">Субцітры толькі для суразмоўніка</string>
     <string name="captions_near_later">Вашы словы будуць запісаны тэкстам пасля выкліку</string>
-    <string name="slow_captions_title">Гэты тэлефон занадта павольны для жывых субцітраў абодвух бакоў</string>
+    <string name="slow_captions_title">Гэты тэлефон зараз занадта павольны для жывых субцітраў абодвух бакоў</string>
     <string name="slow_captions_later">Суразмоўнік адразу, мае словы пасля выкліку</string>
     <string name="slow_captions_later_body">Ваш бок размовы запісваецца на гэтым тэлефоне. Запіс зашыфраваны і выдаляецца, як толькі ператвораны ў тэкст.</string>
     <string name="slow_captions_other">Толькі суразмоўнік</string>

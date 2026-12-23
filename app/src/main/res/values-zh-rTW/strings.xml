@@ -793,7 +793,7 @@
     <string name="captions_restart">字幕會自動恢復。</string>
     <string name="captions_only_other">僅顯示對方的字幕</string>
     <string name="captions_near_later">您說的話會在通話後轉成文字</string>
-    <string name="slow_captions_title">這部手機速度太慢，無法同時為雙方顯示即時字幕</string>
+    <string name="slow_captions_title">這部手機目前速度太慢，無法同時為雙方顯示即時字幕</string>
     <string name="slow_captions_later">對方即時，我說的話通話後處理</string>
     <string name="slow_captions_later_body">這會在這部手機上錄下您在通話中說的話。錄音會加密，轉成文字後即刪除。</string>
     <string name="slow_captions_other">僅對方</string>

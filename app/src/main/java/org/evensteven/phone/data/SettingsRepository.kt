@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionSpeed
+import org.evensteven.phone.model.CaptionSpeedRecord
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
@@ -383,18 +383,24 @@ class SettingsRepository(context: Context) {
 
     fun slowPhoneCaptions(): SlowPhoneCaptions = _settings.value.slowPhoneCaptions
 
-    /** Keeps a speed result with the engine/version ([engineKey], opaque) that produced it. */
-    fun setCaptionSpeed(speed: CaptionSpeed, engineKey: String) {
+    /** Keeps what is known with the engine/version ([engineKey], opaque) that produced it. */
+    fun setCaptionSpeed(record: CaptionSpeedRecord, engineKey: String) {
         prefs.edit()
-            .putString(KEY_CAPTION_SPEED, speed.name)
+            .putString(KEY_CAPTION_SPEED, record.speed.name)
             .putString(KEY_CAPTION_SPEED_KEY, engineKey)
+            .putInt(KEY_CAPTION_CALLS_BEHIND, record.callsBehind)
             .apply()
-        _settings.value = _settings.value.copy(captionSpeed = speed, captionSpeedKey = engineKey)
+        _settings.value = _settings.value.copy(
+            captionSpeed = record.speed,
+            captionSpeedKey = engineKey,
+            captionCallsBehind = record.callsBehind,
+        )
     }
 
-    /** UNKNOWN when the stored result came from another engine or version: check again. */
-    fun captionSpeed(engineKey: String): CaptionSpeed =
-        _settings.value.let { if (it.captionSpeedKey == engineKey) it.captionSpeed else CaptionSpeed.UNKNOWN }
+    /** Empty when it came from another engine or version: check again. */
+    fun captionSpeed(engineKey: String): CaptionSpeedRecord = _settings.value.let {
+        if (it.captionSpeedKey == engineKey) CaptionSpeedRecord(it.captionSpeed, it.captionCallsBehind) else CaptionSpeedRecord()
+    }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
@@ -649,6 +655,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_SLOW_PHONE_CAPTIONS = SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS
         private const val KEY_CAPTION_SPEED = SettingsSnapshotMapper.KEY_CAPTION_SPEED
         private const val KEY_CAPTION_SPEED_KEY = SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY
+        private const val KEY_CAPTION_CALLS_BEHIND = SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND
         private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
@@ -663,6 +670,7 @@ class SettingsRepository(context: Context) {
             KEY_SLOW_PHONE_CAPTIONS,
             KEY_CAPTION_SPEED,
             KEY_CAPTION_SPEED_KEY,
+            KEY_CAPTION_CALLS_BEHIND,
             KEY_PUSH_UP_TOKEN,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,

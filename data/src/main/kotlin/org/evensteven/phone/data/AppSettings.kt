@@ -56,6 +56,8 @@ data class AppSettings(
     // Last speed check and the opaque engine/version it was made with (#834).
     val captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
     val captionSpeedKey: String? = null,
+    // Calls with that engine in which captions fell behind, see CaptionSpeeds.
+    val captionCallsBehind: Int = 0,
     // Persisted inbound-alert preference (#39): false (default) alerts
     // for every completed inbound message; true alerts only for resolved
     // saved contacts. Pure/proof layer only — no release runtime consumer

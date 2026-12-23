@@ -813,7 +813,7 @@
     <string name="captions_restart">Subtitri atsāksies paši.</string>
     <string name="captions_only_other">Subtitri ir tikai otrai personai</string>
     <string name="captions_near_later">Jūsu teiktais tiks pierakstīts pēc zvana</string>
-    <string name="slow_captions_title">Šis tālrunis ir pārāk lēns, lai rādītu tiešraides subtitrus abām pusēm</string>
+    <string name="slow_captions_title">Šis tālrunis pašlaik ir pārāk lēns, lai rādītu tiešraides subtitrus abām pusēm</string>
     <string name="slow_captions_later">Otra persona uzreiz, mana puse pēc zvana</string>
     <string name="slow_captions_later_body">Jūsu puse sarunā tiek ierakstīta šajā tālrunī. Ieraksts ir šifrēts un tiek izdzēsts, tiklīdz tas ir pārvērsts tekstā.</string>
     <string name="slow_captions_other">Tikai otra persona</string>

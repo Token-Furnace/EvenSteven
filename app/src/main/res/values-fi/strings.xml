@@ -803,7 +803,7 @@
     <string name="captions_restart">Tekstitykset jatkuvat itsestään.</string>
     <string name="captions_only_other">Vain toisen henkilön puhe tekstitetään</string>
     <string name="captions_near_later">Oma puheesi kirjoitetaan puhelun jälkeen</string>
-    <string name="slow_captions_title">Tämä puhelin on liian hidas tekstittämään molempia osapuolia reaaliajassa</string>
+    <string name="slow_captions_title">Tämä puhelin on juuri nyt liian hidas tekstittämään molempia osapuolia reaaliajassa</string>
     <string name="slow_captions_later">Toinen heti, oma puheeni puhelun jälkeen</string>
     <string name="slow_captions_later_body">Tämä tallentaa oman puheesi tähän puhelimeen. Tallenne salataan ja poistetaan heti, kun se on kirjoitettu tekstiksi.</string>
     <string name="slow_captions_other">Vain toinen henkilö</string>

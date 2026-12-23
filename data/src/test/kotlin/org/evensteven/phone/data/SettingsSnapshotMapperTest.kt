@@ -319,10 +319,12 @@ class SettingsSnapshotMapperTest {
             mapOf(
                 SettingsSnapshotMapper.KEY_CAPTION_SPEED to "SLOW",
                 SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY to "engine-1",
+                SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND to 2,
             )
         )
         assertEquals(CaptionSpeed.SLOW, stored.captionSpeed)
         assertEquals("engine-1", stored.captionSpeedKey)
+        assertEquals(2, stored.captionCallsBehind)
         assertEquals(
             CaptionSpeed.UNKNOWN,
             SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTION_SPEED to "TURBO")).captionSpeed

@@ -4701,8 +4701,7 @@ class UnifiedCallCoordinator(
     /** Main thread. */
     private fun onCaptionsFellBehind(callKey: String) {
         if (captionPipelines[callKey] == null) return
-        slowPhoneCalls.onFellBehind(callKey)
-        captionSpeeds()?.fellBehind()
+        if (slowPhoneCalls.onFellBehind(callKey)) captionSpeeds()?.fellBehind()
         applyCaptionPlan(callKey)
     }
 
@@ -4768,6 +4767,11 @@ class UnifiedCallCoordinator(
      */
     private fun stopCaptionPipeline(callKey: String): CompletableFuture<ClosedTranscript?>? {
         val pipeline = captionPipelines.remove(callKey)
+        if (slowPhoneCalls.bothLive(callKey)) {
+            captionFinalizeFutures[callKey]?.thenAccept {
+                if (SlowPhoneCalls.showsKeptUp(it)) captionSpeeds()?.keptUp()
+            }
+        }
         slowPhoneCalls.end(callKey)
         if (pipeline != null) {
             // Detach the engine first so no frame arrives after the stop

@@ -843,7 +843,7 @@
     <string name="captions_restart">تعود التسميات التوضيحية تلقائيًا.</string>
     <string name="captions_only_other">تظهر التسميات التوضيحية للشخص الآخر فقط</string>
     <string name="captions_near_later">يُكتب كلامك بعد المكالمة</string>
-    <string name="slow_captions_title">هذا الهاتف أبطأ من أن يعرض تسميات توضيحية مباشرة للطرفين</string>
+    <string name="slow_captions_title">هذا الهاتف أبطأ حاليًا من أن يعرض تسميات توضيحية مباشرة للطرفين</string>
     <string name="slow_captions_later">الشخص الآخر مباشرةً، وكلامي بعد المكالمة</string>
     <string name="slow_captions_later_body">يسجّل هذا الخيار كلامك في المكالمة على هذا الهاتف. التسجيل مشفّر ويُحذف بعد تحويله إلى نص.</string>
     <string name="slow_captions_other">الشخص الآخر فقط</string>

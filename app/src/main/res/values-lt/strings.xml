@@ -823,7 +823,7 @@
     <string name="captions_restart">Subtitrai atsinaujins savaime.</string>
     <string name="captions_only_other">Subtitrai rodomi tik kitam asmeniui</string>
     <string name="captions_near_later">Jūsų kalba bus užrašyta po skambučio</string>
-    <string name="slow_captions_title">Šis telefonas per lėtas abiejų pusių subtitrams tiesiogiai</string>
+    <string name="slow_captions_title">Šis telefonas šiuo metu per lėtas abiejų pusių subtitrams tiesiogiai</string>
     <string name="slow_captions_later">Kitas asmuo tiesiogiai, mano kalba po skambučio</string>
     <string name="slow_captions_later_body">Jūsų pokalbio pusė įrašoma šiame telefone. Įrašas užšifruojamas ir ištrinamas, kai tik paverčiamas tekstu.</string>
     <string name="slow_captions_other">Tik kitas asmuo</string>

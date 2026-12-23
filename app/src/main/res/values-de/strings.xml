@@ -803,7 +803,7 @@
     <string name="captions_restart">Die Untertitel starten von selbst wieder.</string>
     <string name="captions_only_other">Nur die andere Person wird untertitelt</string>
     <string name="captions_near_later">Deine Seite wird nach dem Anruf aufgeschrieben</string>
-    <string name="slow_captions_title">Dieses Telefon ist zu langsam, um beide Seiten live zu untertiteln</string>
+    <string name="slow_captions_title">Dieses Telefon ist gerade zu langsam, um beide Seiten live zu untertiteln</string>
     <string name="slow_captions_later">Andere Person live, meine Seite nach dem Anruf</string>
     <string name="slow_captions_later_body">Dabei wird deine Seite des Anrufs auf diesem Telefon aufgenommen. Die Aufnahme ist verschlüsselt und wird gelöscht, sobald sie aufgeschrieben ist.</string>
     <string name="slow_captions_other">Nur die andere Person</string>

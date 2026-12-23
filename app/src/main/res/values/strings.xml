@@ -838,7 +838,7 @@
     <string name="captions_restart">Captions restart by themselves.</string>
     <string name="captions_only_other">Only the other person is captioned</string>
     <string name="captions_near_later">Your side is written up after the call</string>
-    <string name="slow_captions_title">This phone is too slow to caption both sides live</string>
+    <string name="slow_captions_title">This phone is too slow right now to caption both sides live</string>
     <string name="slow_captions_later">Other person live, my side after the call</string>
     <string name="slow_captions_later_body">This records your side of the call on this phone. The recording is encrypted and deleted once it is written up.</string>
     <string name="slow_captions_other">Other person only</string>

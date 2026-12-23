@@ -803,7 +803,7 @@
     <string name="captions_restart">زیرنویس‌ها خودبه‌خود از سر گرفته می‌شوند.</string>
     <string name="captions_only_other">فقط برای طرف مقابل زیرنویس نمایش داده می‌شود</string>
     <string name="captions_near_later">صحبت‌های شما پس از تماس نوشته می‌شود</string>
-    <string name="slow_captions_title">این تلفن برای زیرنویس زندهٔ هر دو طرف خیلی کند است</string>
+    <string name="slow_captions_title">این تلفن در حال حاضر برای زیرنویس زندهٔ هر دو طرف خیلی کند است</string>
     <string name="slow_captions_later">طرف مقابل زنده، صحبت‌های من پس از تماس</string>
     <string name="slow_captions_later_body">این گزینه صدای شما در تماس را روی این تلفن ضبط می‌کند. صدای ضبط‌شده رمزگذاری می‌شود و پس از تبدیل به متن حذف می‌شود.</string>
     <string name="slow_captions_other">فقط طرف مقابل</string>
