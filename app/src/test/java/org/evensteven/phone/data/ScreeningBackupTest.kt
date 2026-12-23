@@ -26,8 +26,8 @@ class ScreeningBackupTest {
     private val lookup = CallRule.lookup("scamcallcheck")
     private val sims = listOf(handle, "sim:1", "sim:3", "sim-slot:0", "sim-handle:new")
 
-    private fun restore(file: Map<String, Any?>, current: ScreeningActions, keepSimHandles: Boolean) =
-        ScreeningConfigCodec.decode(screeningAfterRestore(file.mapValues { it.value!! }, current, keepSimHandles)).actions
+    private fun restore(file: Map<String, Any?>, current: ScreeningActions, keepSimHandles: Boolean, wasEnabled: Boolean = true) =
+        ScreeningConfigCodec.decode(screeningAfterRestore(file.mapValues { it.value!! }, current, keepSimHandles, wasEnabled)).actions
 
     private val lines = sims + "sip:a" + "sip:b" + all
     private val lookupsEverywhere = lines.fold(plain) { choices, line -> choices.with(line, lookup, CallAction.WARN) }
@@ -54,12 +54,33 @@ class ScreeningBackupTest {
     }
 
     @Test fun `a restore leaves every line's own lookup choice as it is, also when repeated`() {
-        for ((file, keep) in files()) for (off in lines) {
+        for ((file, keep) in files()) for (off in lines.filterNot { it.startsWith("sip:") }) {
             val here = ScreeningActions().with(all, lookup, CallAction.WARN).with(off, lookup, CallAction.OFF)
             val once = restore(file, here, keep)
             for (restored in listOf(once, restore(file, once, keep))) for (line in lines) {
                 assertEquals("$off $line $keep", here.mayLookUp(line, lookup), restored.mayLookUp(line, lookup))
             }
+        }
+    }
+
+    @Test fun `a SIP line with its lookup off does not get it back under another account id`() {
+        val here = ScreeningActions().with(all, lookup, CallAction.WARN).with("sip:new-id", lookup, CallAction.OFF)
+            .with("sip:b", lookup, CallAction.WARN)
+        for ((file, keep) in files()) {
+            val once = restore(file, here, keep)
+            for (restored in listOf(once, restore(file, once, keep))) {
+                assertFalse(restored.mayLookUp("sip:new-id", lookup))
+                assertFalse(restored.mayLookUp("sip:old-id", lookup))
+                assertEquals(true, restored.mayLookUp("sip:b", lookup))
+            }
+        }
+    }
+
+    @Test fun `a file that turns screening on starts no lookup`() {
+        val here = ScreeningActions().with(all, lookup, CallAction.WARN).with("sip:a", lookup, CallAction.OFF)
+        for ((file, keep) in files()) {
+            val restored = restore(file, here, keep, wasEnabled = false)
+            for (line in lines) assertFalse(line, restored.mayLookUp(line, lookup))
         }
     }
 
@@ -71,12 +92,12 @@ class ScreeningBackupTest {
 
     @Test fun `restoring it keeps the choices for this phone's SIM handle`() {
         val backup = stored(plain).mapValues { it.value!! }
-        assertEquals(withHandle, ScreeningConfigCodec.decode(screeningAfterRestore(backup, withHandle, keepSimHandles = true)).actions)
+        assertEquals(withHandle, ScreeningConfigCodec.decode(screeningAfterRestore(backup, withHandle, keepSimHandles = true, wasEnabled = true)).actions)
     }
 
     @Test fun `an older backup is migrated also when SIM handle choices stay`() {
         val old = mapOf("screening_enabled" to true, "screening_reject_withheld" to true)
-        val restored = ScreeningConfigCodec.decode(screeningAfterRestore(old, withHandle.filterLines { it == handle }, keepSimHandles = true)).actions
+        val restored = ScreeningConfigCodec.decode(screeningAfterRestore(old, withHandle.filterLines { it == handle }, keepSimHandles = true, wasEnabled = true)).actions
         assertEquals(CallAction.REJECT, restored.actionFor(all, CallRule.HIDDEN))
         assertEquals(CallAction.OFF, restored.actionFor(all, CallRule.SCAM_CODE))
         assertEquals(CallAction.REJECT, restored.actionFor(handle, CallRule.HIDDEN))

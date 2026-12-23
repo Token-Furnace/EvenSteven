@@ -166,11 +166,24 @@ data class ScreeningActions(
 
     /**
      * These choices with the lookups of [phone] as the only ones. A backup never turns a lookup
-     * on or off: its user agreed to send callers' numbers away on another phone, or at another
-     * time. So after a restore each line looks up exactly what it did before.
+     * on: its user agreed to send callers' numbers away on another phone, or at another time.
+     *
+     * A restore can bring a SIP line back under another account id. It then no longer has its own
+     * choice and follows [ALL_LINES]. So a lookup that a SIP line has off is off for all lines
+     * too; lines with their own choice keep it.
      */
-    fun withLookupsOf(phone: ScreeningActions): ScreeningActions =
-        phone.choices.entries.fold(withoutLookups()) { all, (line, row) ->
-            row.filterKeys { it.isLookup }.entries.fold(all) { kept, (rule, action) -> kept.with(line, rule, action) }
+    fun withLookupsOf(phone: ScreeningActions): ScreeningActions {
+        val lookups = phone.choices.flatMap { (line, row) ->
+            row.filterKeys { it.isLookup }.map { (rule, action) -> Triple(line, rule, action) }
         }
+        val same = lookups.fold(withoutLookups()) { all, (line, rule, action) -> all.with(line, rule, action) }
+        return lookups.filter { (line, _, action) -> line.startsWith("sip:") && action != CallAction.WARN }
+            .fold(same) { all, (_, rule, _) -> all.with(ALL_LINES, rule, CallAction.OFF) }
+    }
+
+    /** These choices without a lookup that is on. One that is off stays off. */
+    fun withoutActiveLookups() = ScreeningActions(
+        choices.mapValues { (_, row) -> row.filterNot { (rule, action) -> rule.isLookup && action == CallAction.WARN } }
+            .filterValues { it.isNotEmpty() },
+    )
 }

@@ -18,16 +18,20 @@ internal fun screeningForBackup(prefs: Map<String, Any?>, includeSimHandles: Boo
 
 /**
  * [restored] with the lookups this phone has in its choices [current], not those of the file, and
- * with [keepSimHandles] plus the choices in [current] for this phone's SIM handles.
+ * with [keepSimHandles] plus the choices in [current] for this phone's SIM handles. When the file
+ * turns call screening on and it was off here ([wasEnabled]), no lookup starts with it.
  */
 internal fun screeningAfterRestore(
     restored: Map<String, Any>,
     current: ScreeningActions,
     keepSimHandles: Boolean,
+    wasEnabled: Boolean,
 ): Map<String, Any> {
     // Decoding first also migrates the switches of a backup from an older version.
-    val inFile = ScreeningConfigCodec.decode(restored).actions
+    val config = ScreeningConfigCodec.decode(restored)
+    val inFile = config.actions
+    val lookupsHere = if (config.enabled && !wasEnabled) current.withoutActiveLookups() else current
     val kept = current.filterLines { keepSimHandles && isSimHandle(it) }
-    val actions = (inFile + kept).withLookupsOf(current)
+    val actions = (inFile + kept).withLookupsOf(lookupsHere)
     return if (actions == inFile) restored else restored + (ScreeningConfigCodec.KEY_ACTIONS to actions.encode())
 }

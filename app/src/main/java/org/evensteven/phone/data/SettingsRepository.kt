@@ -498,14 +498,14 @@ class SettingsRepository(context: Context) {
      * Replaces both preference files with [backup] (from [exportPrefs]) and reloads state. False
      * when it is unusable or a write failed; the caller then undoes it with [checkpoint].
      * A file without a passphrase carries no SIM handles, so with [keepSimHandles] the call
-     * screening choices for the ones on this phone stay. The lookups stay as they are on this
-     * phone, whatever the file says ([screeningAfterRestore]).
+     * screening choices for the ones on this phone stay. No lookup is turned on, whatever
+     * the file says ([screeningAfterRestore]).
      */
     fun restorePrefs(backup: JSONObject, keepSimHandles: Boolean): Boolean {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
-        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
+        val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles, current.screeningEnabled)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
         if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
