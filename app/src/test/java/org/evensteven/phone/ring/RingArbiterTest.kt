@@ -363,6 +363,29 @@ class RingArbiterTest {
     }
 
     @Test
+    fun theAppRingsForASimCallThatAndroidDoesNotRingForBecauseASipCallRangFirst() {
+        // Before Android 13 it rings for the default SIM lines itself, but only for the first ringing call.
+        fun android(vararg owners: String) = arbiter.decide(owners.map { call(it, S.RINGING) }) { _, _ -> 2 }
+            .let { verdict ->
+                val left = { call: RingCall -> call.transport == RingTransport.CELLULAR }
+                verdict.sound?.call?.owner to verdict.sound?.call?.let { verdict.rungByAndroid(it, left) }
+            }
+        screened += "sip1"
+        android("sip1")
+        assertEquals("sim1" to false, android("sip1", "sim1"))
+        assertEquals("still the app's after the SIP call ended", "sim1" to false, android("sim1"))
+        assertEquals("sim2" to false, android("sim1", "sim2"))
+        android()
+        assertEquals("sim1" to true, android("sim1"))
+        assertEquals("sim1" to true, android("sim1", "sip1"))
+        assertEquals("sim2" to true, android("sim1", "sip1", "sim2"))
+        android()
+        screened += "sim1"
+        android("sim1")
+        assertEquals("sim2" to false, android("sim1", "sim2"))
+    }
+
+    @Test
     fun aSimCallRingsInFullBesideASilencedSipCall() {
         screened += "sip1"
         assertNull(heard("sip1" to S.RINGING))

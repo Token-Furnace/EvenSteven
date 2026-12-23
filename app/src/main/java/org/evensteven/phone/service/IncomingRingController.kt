@@ -43,6 +43,7 @@ import org.evensteven.phone.ring.RingVerdict
 import org.evensteven.phone.ring.RingerMode
 import org.evensteven.phone.ring.VibrationReassert
 import org.evensteven.phone.ring.VoiceStreamHold
+import org.evensteven.phone.ring.rungByAndroid
 import org.evensteven.phone.ring.simCallToSilence
 import java.io.File
 import java.util.concurrent.Executors
@@ -169,7 +170,7 @@ class IncomingRingController(
         // Stop first: a full ring must be gone before anything else happens.
         if (!unchanged) stopLocked()
         if (!labWavRingEngineActive) syncPlatformSilence(decision)
-        if (!unchanged && sound != null) startLocked(sound)
+        if (!unchanged && sound != null) startLocked(sound, decision.rungByAndroid(sound.call, ::leftToPlatform))
         // Another app's call begins and ends without telling us, and so does our
         // SIP engine's hold on the audio mode after its last call.
         if (sound != null || decision.awaitsSipRelease) mainHandler.postDelayed(recheck, RECHECK_MS)
@@ -213,6 +214,9 @@ class IncomingRingController(
         return RingPolicy.withScreeningTone(line, repository.get(RingAccountKeys.SCREENING), readRingerMode())
     }
 
+    private fun leftToPlatform(call: RingCall): Boolean =
+        RingPolicy.leftToPlatform(call.transport, settingsFor(call), Build.VERSION.SDK_INT)
+
     /** [environment] as it applies to [call]. */
     private fun environmentFor(call: RingCall, environment: RingEnvironment): RingEnvironment = environment.copy(
         callerPassesDnd = call.suppressedByDnd?.not() ?: dndVerdicts[call.owner],
@@ -225,7 +229,7 @@ class IncomingRingController(
      * SIM policy, the default one included. With another call live the user
      * gets the call-waiting tone, and the ring if that call ends first.
      */
-    private fun startLocked(sound: RingSound) {
+    private fun startLocked(sound: RingSound, rungByAndroid: Boolean) {
         val callOwner = sound.call.owner
         val transport = sound.call.transport
         val ringAccountKey = sound.call.accountKey
@@ -235,7 +239,7 @@ class IncomingRingController(
         ownerIsWaiting = sound.callWaiting
 
         val settings = settingsFor(sound.call)
-        if (RingPolicy.leftToPlatform(transport, settings, Build.VERSION.SDK_INT)) {
+        if (rungByAndroid) {
             Log.i(TAG, "ring_left_to_platform account=$ringAccountKey label=$lineLabel")
             return
         }
@@ -245,7 +249,7 @@ class IncomingRingController(
             return
         }
 
-        val ownsPlatformRing = RingPolicy.needsPlatformSilencing(transport, settings, Build.VERSION.SDK_INT)
+        val ownsPlatformRing = transport == RingTransport.CELLULAR
         val callerUri = sound.call.callerUri?.let(Uri::parse)
         val reported = environmentFor(sound.call, readEnvironment())
         val alert = { environment: RingEnvironment ->
@@ -582,9 +586,7 @@ class IncomingRingController(
      * cannot remove that window completely.
      */
     private fun syncPlatformSilence(decision: RingVerdict) {
-        val sim = decision.simCallToSilence {
-            RingPolicy.leftToPlatform(it.transport, settingsFor(it), Build.VERSION.SDK_INT)
-        }
+        val sim = decision.simCallToSilence(::leftToPlatform)
         val target = sim?.let {
             SilenceTarget(it.owner, decision.sound?.call?.owner, decision.sound?.callWaiting == true)
         }

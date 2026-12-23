@@ -48,6 +48,8 @@ data class PhoneAudio(val mode: CallAudioMode = CallAudioMode.NONE, val voiceStr
  * released it since. It does so only when its last call is gone, and a new one
  * that already rings counts: then the mode stays for as long as that one rings.
  * A SIM call's own mode only covers it, so nothing but no mode at all ends it.
+ * [unrungByAndroid]: SIM calls that Android's own ringer never started for,
+ * because a call it does not ring for was ringing first.
  */
 data class RingMemory(
     val ringing: Set<String> = emptySet(),
@@ -55,6 +57,7 @@ data class RingMemory(
     val silenced: Set<String> = emptySet(),
     val userOnCall: Boolean = false,
     val sipMode: Boolean = false,
+    val unrungByAndroid: Set<String> = emptySet(),
 )
 
 /**
@@ -73,14 +76,21 @@ data class RingVerdict(
 )
 
 /**
- * The SIM call Android's own ringer must be kept quiet for, or null. A line
- * [leftToPlatform] keeps that ringer, unless call screening silenced the call:
+ * True when Android's ringer alerts for [call], because its line is
+ * [leftToPlatform] and no other call kept that ringer from starting.
+ */
+fun RingVerdict.rungByAndroid(call: RingCall, leftToPlatform: (RingCall) -> Boolean): Boolean =
+    call.owner !in memory.unrungByAndroid && leftToPlatform(call)
+
+/**
+ * The SIM call Android's own ringer must be kept quiet for, or null. A call
+ * [rungByAndroid] keeps that ringer, unless call screening silenced the call:
  * then Android is told too, but not while it rings for a call the user wants to hear.
  */
 fun RingVerdict.simCallToSilence(leftToPlatform: (RingCall) -> Boolean): RingCall? =
     unanswered.lastOrNull { call ->
-        call.transport == RingTransport.CELLULAR &&
-            (!leftToPlatform(call) || (call.screenedSilent && wanting.none(leftToPlatform)))
+        call.transport == RingTransport.CELLULAR && (!rungByAndroid(call, leftToPlatform) ||
+            (call.screenedSilent && wanting.none { rungByAndroid(it, leftToPlatform) }))
     }
 
 /**
@@ -118,6 +128,13 @@ fun decideRing(
     val answered = memory.answered intersect byOwner.keys
     val silenced = memory.silenced intersect byOwner.keys
 
+    // Android rings only for the first of the calls that ring together.
+    val unrung = memory.unrungByAndroid.filterTo(HashSet()) { it in byOwner }
+    val first = ringing.firstOrNull()?.let(byOwner::get)
+    if (first != null && (first.transport == RingTransport.SIP || first.screenedSilent || first.owner in unrung)) {
+        ringing.filterTo(unrung) { it !in memory.ringing && byOwner[it]?.transport == RingTransport.CELLULAR }
+    }
+
     val sipCall = calls.any { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE }
     val sipMode = sipCall || (memory.sipMode && audio.mode != CallAudioMode.NONE)
     val userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(
@@ -141,7 +158,7 @@ fun decideRing(
         wanting = wanting,
         sound = heard?.let { RingSound(it, callWaiting) },
         unanswered = unanswered,
-        memory = RingMemory(ringing, answered, silenced, userOnCall, sipMode),
+        memory = RingMemory(ringing, answered, silenced, userOnCall, sipMode, unrung),
         awaitsSipRelease = sipMode && !sipCall,
     )
 }
