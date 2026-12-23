@@ -9,6 +9,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.service.moonshine.MoonshineModelManifest
+import org.evensteven.phone.service.captionmodel.CaptionModelInUse
 import org.evensteven.phone.service.captionmodel.CaptionModelStager
 import org.evensteven.phone.service.moonshine.MoonshineSpeedCheck
 import org.evensteven.phone.service.moonshine.MoonshineWriteUp
@@ -23,14 +24,21 @@ fun captionSpeedCheck(context: Context): CaptionSpeedCheck? = MoonshineCaptionSp
 /** Loads the model for each write-up and frees it afterwards: a call may need the memory. */
 private class MoonshineWriteUpEngine(private val context: Context) : NearWriteUpEngine {
     override fun transcribe(audio: Sequence<TimedPcm>, cancelled: () -> Boolean): WriteUpResult {
-        val native = loadMoonshine(context, NativeMoonshineEngine.LOAD_TIMEOUT_MS, cancelled)
-            ?: return if (cancelled()) WriteUpResult.Cancelled else WriteUpResult.Failed("model not loaded")
-        native.decoderStarted()
-        return try {
-            MoonshineWriteUp(NativeMoonshineDecoder({ native }, PcmTapDirection.NEAR)).transcribe(audio, cancelled)
+        // Lease the model files for the whole load/use/close, so a settings
+        // delete cannot unlink them under this engine (#834 review).
+        CaptionModelInUse.acquire(CaptionModelPack.MOONSHINE)
+        try {
+            val native = loadMoonshine(context, NativeMoonshineEngine.LOAD_TIMEOUT_MS, cancelled)
+                ?: return if (cancelled()) WriteUpResult.Cancelled else WriteUpResult.Failed("model not loaded")
+            native.decoderStarted()
+            return try {
+                MoonshineWriteUp(NativeMoonshineDecoder({ native }, PcmTapDirection.NEAR)).transcribe(audio, cancelled)
+            } finally {
+                native.requestClose()
+                native.decoderExited()
+            }
         } finally {
-            native.requestClose()
-            native.decoderExited()
+            CaptionModelInUse.release(CaptionModelPack.MOONSHINE)
         }
     }
 }
@@ -55,19 +63,26 @@ private class MoonshineCaptionSpeedCheck(private val context: Context) : Caption
         if (heat.hot() || cancelled()) return CaptionSpeed.UNKNOWN
         val endsAtMs = SystemClock.elapsedRealtime() + TIMEOUT_MS
         val speech = runCatching(::readSpeech).getOrNull() ?: return CaptionSpeed.UNKNOWN
-        val native = loadMoonshine(context, TIMEOUT_MS, cancelled) ?: return CaptionSpeed.UNKNOWN
-        // Both sides hold the engine from here, so a side that hangs keeps it alive.
-        PcmTapDirection.entries.forEach { _ -> native.decoderStarted() }
+        // Lease the model files until the engine is closed, so a settings
+        // delete cannot unlink them under this check (#834 review).
+        CaptionModelInUse.acquire(CaptionModelPack.MOONSHINE)
         try {
-            return MoonshineSpeedCheck(
-                speech = speech,
-                decoders = { direction -> NativeMoonshineDecoder({ native }, direction) },
-                nowMs = SystemClock::elapsedRealtime,
-                tooHot = heat::hot,
-                onSideDone = native::decoderExited,
-            ).run(endsAtMs - SystemClock.elapsedRealtime(), cancelled).also { Log.i(TAG, "caption speed check: $it") }
+            val native = loadMoonshine(context, TIMEOUT_MS, cancelled) ?: return CaptionSpeed.UNKNOWN
+            // Both sides hold the engine from here, so a side that hangs keeps it alive.
+            PcmTapDirection.entries.forEach { _ -> native.decoderStarted() }
+            try {
+                return MoonshineSpeedCheck(
+                    speech = speech,
+                    decoders = { direction -> NativeMoonshineDecoder({ native }, direction) },
+                    nowMs = SystemClock::elapsedRealtime,
+                    tooHot = heat::hot,
+                    onSideDone = native::decoderExited,
+                ).run(endsAtMs - SystemClock.elapsedRealtime(), cancelled).also { Log.i(TAG, "caption speed check: $it") }
+            } finally {
+                native.requestClose() // closed by the last side to end
+            }
         } finally {
-            native.requestClose() // closed by the last side to end
+            CaptionModelInUse.release(CaptionModelPack.MOONSHINE)
         }
     }
 

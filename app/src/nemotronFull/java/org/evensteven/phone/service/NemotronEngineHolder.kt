@@ -44,7 +44,15 @@ internal object NemotronEngineHolder {
         // delete from settings can never race this lease (#834 review).
         CaptionModelInUse.acquire(CaptionModelPack.NEMOTRON)
         leases++
-        val current = engine ?: NemotronEngine(files, log).also { engine = it }
+        val current = try {
+            engine ?: NemotronEngine(files, log).also { engine = it }
+        } catch (t: Throwable) {
+            // No lease is handed out, so undo both counts here: a failed
+            // construction must not block model delete for the process life.
+            CaptionModelInUse.release(CaptionModelPack.NEMOTRON)
+            leases--
+            throw t
+        }
         return Lease(current) { release(current) }
     }
 

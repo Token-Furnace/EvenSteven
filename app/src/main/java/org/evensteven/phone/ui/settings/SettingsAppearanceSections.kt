@@ -652,9 +652,12 @@ internal fun AppearanceSettingsSection(
                 }
             },
             onDeleteModel = {
-                CaptionModelProvisioner.delete(context, CaptionModelPack.MOONSHINE)
-                moonshineRuntimePresent = false
-                showCaptionsEnginePicker = false
+                // Delete is refused while an engine leases the model; only
+                // clear the UI state when the files really went.
+                if (CaptionModelProvisioner.delete(context, CaptionModelPack.MOONSHINE)) {
+                    moonshineRuntimePresent = false
+                    showCaptionsEnginePicker = false
+                }
             },
             modelDeletable = CaptionModelProvisioner.modelDir(context, CaptionModelPack.MOONSHINE).isDirectory &&
                 CaptionModelProvisioner.canDelete(CaptionModelPack.MOONSHINE),
