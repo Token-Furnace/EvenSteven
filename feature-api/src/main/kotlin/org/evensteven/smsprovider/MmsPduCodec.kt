@@ -324,9 +324,15 @@ object MmsPduCodec {
 
     /**
      * Decode an M-Notification.ind PDU. Fail-closed on any malformed input.
-     * [maxBytes] caps both input size and any declared lengths.
+     * [maxBytes] caps both input size and any declared lengths. [nowMs] injects
+     * the clock used to normalize relative (0x81) expiry deltas; null keeps the
+     * production wall clock, so callers are unchanged.
      */
-    fun decodeNotificationInd(bytes: ByteArray, maxBytes: Int = MAX_PARSE_BYTES): MmsDecodeResult<NotificationInd> {
+    fun decodeNotificationInd(
+        bytes: ByteArray,
+        maxBytes: Int = MAX_PARSE_BYTES,
+        nowMs: Long? = null,
+    ): MmsDecodeResult<NotificationInd> {
         if (bytes.isEmpty()) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
         if (bytes.size > maxBytes || bytes.size > MAX_PARSE_BYTES) {
             return MmsDecodeResult.Err(MmsPduDecodeError.Oversized)
@@ -376,7 +382,7 @@ object MmsPduCodec {
                 HDR_EXPIRY -> {
                     val len = r.readValueLength() ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
                     if (!r.canRead(len)) return MmsDecodeResult.Err(MmsPduDecodeError.Truncated)
-                    expirySeconds = decodeExpiry(r, len)
+                    expirySeconds = decodeExpiry(r, len, nowMs)
                         ?: return MmsDecodeResult.Err(MmsPduDecodeError.Malformed)
                 }
                 HDR_FROM -> {
@@ -908,9 +914,10 @@ object MmsPduCodec {
      * returned unchanged; token 0x81 is a relative Delta-seconds-value and is normalized
      * to absolute epoch seconds at decode time (now + delta, mirroring AOSP PduParser),
      * so [NotificationInd.expirySeconds] is clock-dependent for relative notifications.
-     * Any other token, a length mismatch or a negative value fails closed.
+     * Any other token, a length mismatch or a negative value fails closed. [nowMs]
+     * injects the clock (null = wall clock, production default).
      */
-    private fun decodeExpiry(r: Reader, len: Int): Long? {
+    private fun decodeExpiry(r: Reader, len: Int, nowMs: Long? = null): Long? {
         if (len <= 0) return null
         val start = r.pos
         val token = r.readByte() ?: return null
@@ -929,8 +936,9 @@ object MmsPduCodec {
             0x80 -> seconds // absolute epoch seconds, unchanged
             else -> {
                 // relative delta: normalize to absolute epoch seconds at decode time
+                val wallMs = nowMs ?: System.currentTimeMillis()
                 val abs = try {
-                    Math.addExact(System.currentTimeMillis() / 1000, seconds)
+                    Math.addExact(wallMs / 1000, seconds)
                 } catch (_: ArithmeticException) {
                     return null
                 }

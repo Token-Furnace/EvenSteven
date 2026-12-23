@@ -1,0 +1,537 @@
+package org.evensteven.phone.service.moonshine
+
+import org.evensteven.phone.sip.CaptionKey
+import org.evensteven.phone.sip.CaptionSink
+import org.evensteven.phone.sip.PcmChunk
+import org.evensteven.phone.sip.PcmTapDirection
+
+/**
+ * One leg of the Moonshine caption backend (#834, DESIGN-B 5-7): the bounded
+ * input queue, the drain-time energy gate, the keep-up detector with its
+ * pause/probe-resume/anti-flap state machine, the partial coalescer and the
+ * decoder-driven utterance tracking.
+ *
+ * Threading: [pushPcm] runs on the caption drain thread (never the audio
+ * thread: copy + enqueue only); [step], [requestStop] bookkeeping and
+ * [finishOnDecoderThread] run on this leg's decoder thread. The decoder seam
+ * is only touched from [step]/[finishOnDecoderThread], so all native stream
+ * calls stay on the decoder thread.
+ *
+ * Gap ownership: seam discontinuities (ring overflow, hold/pause skips, mute
+ * spans) are already reported as `[gap]` markers by the coordinator's queue
+ * drain (INTEGRATION.md 1), so this core only RESETS silently for them and
+ * emits a `[gap]` for discontinuities it detects itself (keep-up pauses and
+ * decoder errors) - exactly one marker per discontinuity either way.
+ */
+class LegDecoderCore(
+    val direction: PcmTapDirection,
+    private val sink: CaptionSink,
+    private val decoder: MoonshineDecoder,
+    private val config: MoonshineConfig = MoonshineConfig(),
+    private val nowMs: () -> Long,
+) {
+
+    enum class PauseState { RUNNING, PAUSED, RESUMING }
+
+    private val queue = ChunkQueue(config.queueCapacityChunks)
+    private val gate = EnergyGate(config)
+    private val detector = KeepUpDetector(config, nowMs)
+
+    // ---- assembly (drain thread only) ----
+    private val assembly = ShortArray(config.chunkSamples)
+    private var assemblyCount = 0
+    private var assemblyCapturedAtMs = 0L
+    private var assemblyGeneration = 0L
+
+    // ---- decoder-thread state ----
+    private var streamHandle: Int? = null
+    private var streamFailed = false
+    private var overflowBaselineSet = false
+    @Volatile private var started = false
+    private var stopping = false
+    private var stopDeadlineMs = Long.MAX_VALUE
+    private var currentGeneration = Long.MIN_VALUE
+    private var currentCapturedAtMs = 0L
+    private var lastCapturedAtMs = -1L
+    private var lastChunkSamples = 0
+    private var pendingAudioSec = 0.0
+
+    private var pauseState = PauseState.RUNNING
+    private val probeBuffer = ArrayList<ShortArray>()
+    private var lastProbeAtMs = 0L
+    private var goodProbeStreak = 0
+    private var suppressEvents = false
+    private var antiFlapLocked = false
+
+    /**
+     * Startup backlog still to decode after a slow model load. While > 0 the
+     * keep-up pause trigger is skipped: retained pre-roll audio is decoded in
+     * order first; the RTF detector governs pausing only after it is drained.
+     */
+    private var startupBacklog = 0
+
+    /** Overflow events present when the model first became ready (surfaced once). */
+    private var startupOverflowEvents = 0L
+
+    /** True after the first retained chunk was decoded (startup episode over). */
+    private var firstChunkDecoded = false
+
+    private class LineState(val lineId: Long, val capturedAtMs: Long) {
+        var revision = 0
+        var latestText = ""
+        var lastEmittedText = ""
+        var lastEmitAtMs = Long.MIN_VALUE
+    }
+
+    private val openLines = LinkedHashMap<Long, LineState>()
+
+    // ---- counters (metrics + tests; monotonic) ----
+    var chunksFed = 0L; private set
+    var chunksGatedOut = 0L; private set
+    var chunksDiscarded = 0L; private set
+    var streamResets = 0L; private set
+    var gapsEmitted = 0L; private set
+    var finalsEmitted = 0L; private set
+    var partialsEmitted = 0L; private set
+    var probesRun = 0L; private set
+
+    init {
+        decoder.setEventListener(::onEvent)
+    }
+
+    // ------------------------------------------------------------------
+    // Producer side (caption drain thread)
+    // ------------------------------------------------------------------
+
+    /**
+     * Accepts one drained 16 kHz chunk: copies into the 1280-sample assembly
+     * buffer and offers whole chunks to the bounded queue. Only a short copy
+     * and an enqueue happen here - no decoder call, no blocking.
+     */
+    fun pushPcm(chunk: PcmChunk) {
+        if (!started) return
+        if (assemblyCount > 0 && chunk.generation != assemblyGeneration) {
+            // Never splice two call generations into one chunk.
+            queue.offer(assembly.copyOf(assemblyCount), assemblyCapturedAtMs, assemblyGeneration, offerCapacityChunks())
+            assemblyCount = 0
+        }
+        assemblyGeneration = chunk.generation
+        var offset = 0
+        while (offset < chunk.samples.size) {
+            if (assemblyCount == 0) {
+                assemblyCapturedAtMs =
+                    chunk.capturedAtMs + offset * 1000L / config.sampleRateHz
+            }
+            val n = minOf(assembly.size - assemblyCount, chunk.samples.size - offset)
+            System.arraycopy(chunk.samples, offset, assembly, assemblyCount, n)
+            assemblyCount += n
+            offset += n
+            if (assemblyCount == assembly.size) {
+                queue.offer(assembly.copyOf(), assemblyCapturedAtMs, assemblyGeneration, offerCapacityChunks())
+                assemblyCount = 0
+            }
+        }
+    }
+
+    /**
+     * Input-queue capacity for the CURRENT phase: while the model is still
+     * loading the pre-roll allowance is added on top of the steady capacity so
+     * the first seconds of speech survive the load; after that the retained
+     * backlog is never evicted merely because the steady bound is smaller.
+     */
+    private fun offerCapacityChunks(): Int {
+        if (streamHandle == null && !streamFailed) {
+            return config.queueCapacityChunks + preRollChunks()
+        }
+        return maxOf(config.queueCapacityChunks, queue.size())
+    }
+
+    private fun preRollChunks(): Int =
+        (config.preRollCapacityMs / config.chunkMs).toInt().coerceAtLeast(0)
+
+    /** Leg input queue occupancy for the debug surface / detector. */
+    fun queueOccupancy(): Double = queue.occupancy()
+
+    fun queueSize(): Int = queue.size()
+
+    fun overflowEventCount(): Long = queue.overflowEventCount()
+
+    fun droppedSampleCount(): Long = queue.droppedSampleCount()
+
+    // ------------------------------------------------------------------
+    // Decoder thread
+    // ------------------------------------------------------------------
+
+    /** Enables the leg; the stream is opened lazily on the decoder thread. */
+    fun start() {
+        started = true
+    }
+
+    fun pauseState(): PauseState = pauseState
+
+    fun isAntiFlapLocked(): Boolean = antiFlapLocked
+
+    /** Marks the leg stopping; queued audio is drained within [MoonshineConfig.stopDrainBoundMs]. */
+    fun requestStop() {
+        if (stopping) return
+        stopping = true
+        stopDeadlineMs = nowMs() + config.stopDrainBoundMs
+    }
+
+    /** True while the decoder thread should keep stepping (running or bounded stop drain). */
+    fun shouldContinue(): Boolean {
+        if (!started) return false
+        if (!stopping) return true
+        return nowMs() < stopDeadlineMs && (queue.size() > 0 || assemblyCount > 0)
+    }
+
+    /**
+     * One decoder-thread iteration: consumes at most one queued chunk.
+     * Returns true when it did work (a chunk was consumed), false when idle.
+     *
+     * While the model is still loading ([MoonshineDecoder.isReady] false) the
+     * queue is left alone: the backlog is retained (bounded pre-roll) instead
+     * of being dropped, and nothing is fed to a stream that cannot exist yet.
+     */
+    fun step(): Boolean {
+        if (!started) return false
+        val ready = ensureStream()
+        if (!ready) {
+            if (!streamFailed) return false // loading: keep the backlog
+            // Model load failed: keep the queue bounded by discarding.
+            val chunk = queue.poll() ?: return false
+            chunksDiscarded++
+            return true
+        }
+        if (!overflowBaselineSet) {
+            // First ready pass: whatever overflowed during the load pre-roll
+            // is real lost audio. Baseline the detector HERE so it starts from
+            // the post-load state, and remember the loss to surface it as one
+            // [gap] at the head before the retained backlog is decoded.
+            overflowBaselineSet = true
+            startupOverflowEvents = queue.overflowEventCount()
+            startupBacklog = queue.size()
+            detector.onOverflowSnapshot(
+                totalEvents = queue.overflowEventCount(),
+                totalDroppedSamples = queue.droppedSampleCount(),
+                sampleRateHz = config.sampleRateHz,
+            )
+        }
+        val chunk = queue.poll() ?: return false
+        currentCapturedAtMs = chunk.capturedAtMs
+        onGenerationBoundary(chunk)
+        if (!firstChunkDecoded) {
+            firstChunkDecoded = true
+            if (startupOverflowEvents > 0) emitGap("startup_overflow")
+            lastCapturedAtMs = chunk.capturedAtMs
+            lastChunkSamples = chunk.pcm.size
+        } else {
+            detectSeamDiscontinuity(chunk)
+        }
+        detector.onOverflowSnapshot(
+            totalEvents = queue.overflowEventCount(),
+            totalDroppedSamples = queue.droppedSampleCount(),
+            sampleRateHz = config.sampleRateHz,
+        )
+        detector.onOccupancy(queue.occupancy())
+        if (stopping) {
+            // Bounded tail: keep current pause semantics, just drain.
+            if (pauseState == PauseState.RUNNING) decode(chunk)
+            else chunksDiscarded++
+            if (startupBacklog > 0) startupBacklog--
+            return true
+        }
+        when (pauseState) {
+            PauseState.PAUSED -> pausedChunk(chunk)
+            PauseState.RUNNING, PauseState.RESUMING -> decode(chunk)
+        }
+        // Decremented after decode so the last backlog chunk is still treated
+        // as startup draining and cannot trigger a keep-up pause by itself.
+        if (startupBacklog > 0) startupBacklog--
+        return true
+    }
+
+    /**
+     * Final decoder-thread actions: let the library complete its open lines,
+     * flush whatever is left as finals, then stop and free the stream.
+     */
+    fun finishOnDecoderThread() {
+        val handle = streamHandle
+        // Flush the trailing partial assembly block (if any) before closing:
+        // it is real audio and would otherwise be dropped without a marker.
+        if (handle != null && assemblyCount > 0) {
+            val tail = assembly.copyOf(assemblyCount)
+            assemblyCount = 0
+            if (gate.isOpen(tail)) {
+                runCatching { decoder.addAudio(handle, tail, config.sampleRateHz) }
+            }
+        }
+        if (handle != null) {
+            runCatching { decoder.stopStream(handle) }
+        }
+        flushFinals()
+        if (handle != null) {
+            runCatching { decoder.freeStream(handle) }
+        }
+        streamHandle = null
+        started = false
+    }
+
+    // ------------------------------------------------------------------
+    // Decode path
+    // ------------------------------------------------------------------
+
+    private fun ensureStream(): Boolean {
+        if (streamHandle != null) return true
+        if (streamFailed) return false
+        // Slow model load: never block the decoder thread on it and never
+        // open a stream before the model exists. The queue keeps the pre-roll.
+        if (!decoder.isReady()) return false
+        return try {
+            val handle = decoder.createStream()
+            decoder.startStream(handle)
+            streamHandle = handle
+            true
+        } catch (_: Throwable) {
+            streamFailed = true
+            false
+        }
+    }
+
+    private fun decode(chunk: ChunkQueue.Chunk) {
+        if (!gate.isOpen(chunk.pcm)) {
+            chunksGatedOut++
+            return
+        }
+        val audioSec = chunk.pcm.size.toDouble() / config.sampleRateHz
+        pendingAudioSec += audioSec
+        val handle = streamHandle ?: return
+        val t0 = nowMs()
+        runCatching { decoder.addAudio(handle, chunk.pcm, config.sampleRateHz) }
+        val wallMs = nowMs() - t0
+        chunksFed++
+        if (wallMs >= config.analysisMinWallMs) {
+            detector.onPass(audioSec = pendingAudioSec, wallSec = wallMs / 1000.0)
+            pendingAudioSec = 0.0
+        }
+        detector.onOccupancy(queue.occupancy())
+        if (startupBacklog > 0) {
+            // Draining retained pre-roll: never pause on the backlog itself.
+            // The RTF detector governs pausing after it is drained.
+        } else if (detector.shouldTrigger()) {
+            enterPause()
+        } else if (pauseState == PauseState.RESUMING) {
+            if (detector.shouldClear()) {
+                pauseState = PauseState.RUNNING
+                detector.noteResumed()
+            } else if (!detector.clearConditionsMet()) {
+                // Clear violation: drop back to PAUSED without a new gap and
+                // without counting as a detection (the backlog is discarded).
+                flushFinals()
+                resetStream()
+                pauseState = PauseState.PAUSED
+                lastProbeAtMs = nowMs()
+                probeBuffer.clear()
+                goodProbeStreak = 0
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Pause / probe state machine (DESIGN-B 6.3)
+    // ------------------------------------------------------------------
+
+    private fun enterPause() {
+        emitGap("keep_up")
+        flushFinals()
+        queue.clear()
+        resetStream()
+        pauseState = PauseState.PAUSED
+        lastProbeAtMs = nowMs()
+        probeBuffer.clear()
+        goodProbeStreak = 0
+        if (detector.noteDetection()) antiFlapLocked = true
+    }
+
+    private fun pausedChunk(chunk: ChunkQueue.Chunk) {
+        if (antiFlapLocked) {
+            chunksDiscarded++
+            return
+        }
+        val now = nowMs()
+        if (now - lastProbeAtMs >= config.probeIntervalMs && probeBuffer.size < config.probeChunks) {
+            probeBuffer.add(chunk.pcm)
+            if (probeBuffer.size == config.probeChunks) runProbe()
+        } else {
+            chunksDiscarded++
+        }
+    }
+
+    /**
+     * Decodes a 0.5 s probe from fresh audio, measures its RTF, resets the
+     * stream (probe captions are suppressed) and updates the resume streak.
+     */
+    private fun runProbe() {
+        val handle = streamHandle ?: run { probeBuffer.clear(); return }
+        suppressEvents = true
+        var audioSec = 0.0
+        var wallSec = 0.0
+        var pending = 0.0
+        try {
+            for (pcm in probeBuffer) {
+                if (!gate.isOpen(pcm)) continue
+                pending += pcm.size.toDouble() / config.sampleRateHz
+                val t0 = nowMs()
+                runCatching { decoder.addAudio(handle, pcm, config.sampleRateHz) }
+                val wall = nowMs() - t0
+                if (wall >= config.analysisMinWallMs) {
+                    audioSec += pending
+                    wallSec += wall / 1000.0
+                    pending = 0.0
+                }
+            }
+        } finally {
+            suppressEvents = false
+            probeBuffer.clear()
+        }
+        resetStream()
+        probesRun++
+        lastProbeAtMs = nowMs()
+        val rtf = if (audioSec > 0.0) wallSec / audioSec else Double.MAX_VALUE
+        if (rtf < config.probeRtfResume) goodProbeStreak++ else goodProbeStreak = 0
+        if (goodProbeStreak >= config.probeGoodStreak && detector.overflowQuiet()) {
+            pauseState = PauseState.RESUMING
+            detector.noteResumed()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Gap / reset
+    // ------------------------------------------------------------------
+
+    private fun onGenerationBoundary(chunk: ChunkQueue.Chunk) {
+        if (currentGeneration == Long.MIN_VALUE) {
+            currentGeneration = chunk.generation
+            return
+        }
+        if (chunk.generation == currentGeneration) return
+        // Hold/resume/rebind/call-end boundary: the seam owns the [gap].
+        // Flush under the OLD generation so the final keeps its own key.
+        flushFinals()
+        resetStream()
+        currentGeneration = chunk.generation
+        lastCapturedAtMs = -1L
+        lastChunkSamples = 0
+    }
+
+    /**
+     * Capture-time jump detection: the seam's timestamps are taken at enqueue,
+     * so a jump larger than the previous chunk's own audio duration means the
+     * seam dropped or skipped audio (overflow, pause, mute span). The seam
+     * already emitted the marker; the decoder only has to reset.
+     */
+    private fun detectSeamDiscontinuity(chunk: ChunkQueue.Chunk) {
+        if (lastCapturedAtMs >= 0L) {
+            val expected = lastCapturedAtMs + lastChunkSamples * 1000L / config.sampleRateHz
+            if (chunk.capturedAtMs - expected > config.discontinuityMs) {
+                flushFinals()
+                resetStream()
+            }
+        }
+        lastCapturedAtMs = chunk.capturedAtMs
+        lastChunkSamples = chunk.pcm.size
+    }
+
+    private fun resetStream() {
+        val handle = streamHandle ?: return
+        runCatching { decoder.startStream(handle) }
+        streamResets++
+        openLines.clear()
+        gate.reset()
+    }
+
+    private fun emitGap(category: String) {
+        gapsEmitted++
+        sink.onGap(
+            CaptionKey(
+                callGeneration = currentGeneration,
+                direction = direction,
+                engineUtteranceId = openLines.keys.lastOrNull() ?: 0L,
+                revision = 0,
+                capturedAtMs = currentCapturedAtMs,
+            ),
+            category,
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // Line events -> keyed captions (partial coalescing, finals)
+    // ------------------------------------------------------------------
+
+    private fun onEvent(event: MoonshineEvent) {
+        if (suppressEvents) return
+        when (event) {
+            is MoonshineEvent.LineStarted -> {
+                val state = LineState(event.lineId, currentCapturedAtMs)
+                state.latestText = event.text
+                openLines[event.lineId] = state
+                maybeEmitPartial(state, event.text)
+            }
+            is MoonshineEvent.LineTextChanged -> {
+                val state = openLines[event.lineId]
+                    ?: LineState(event.lineId, currentCapturedAtMs).also { openLines[event.lineId] = it }
+                state.latestText = event.text
+                maybeEmitPartial(state, event.text)
+            }
+            is MoonshineEvent.LineCompleted -> {
+                val state = openLines.remove(event.lineId)
+                    ?: LineState(event.lineId, currentCapturedAtMs)
+                state.latestText = event.text
+                emitFinal(state, event.text)
+            }
+            is MoonshineEvent.Error -> {
+                flushFinals()
+                emitGap("engine_error")
+                resetStream()
+            }
+        }
+    }
+
+    private fun maybeEmitPartial(state: LineState, text: String) {
+        if (text.isBlank() || text == state.lastEmittedText) return
+        if (pauseState == PauseState.PAUSED) return
+        if (queue.occupancy() > config.partialSuppressOccupancy) return
+        val now = nowMs()
+        if (state.lastEmitAtMs != Long.MIN_VALUE &&
+            now - state.lastEmitAtMs < config.partialMinIntervalMs
+        ) {
+            return
+        }
+        state.lastEmitAtMs = now
+        state.lastEmittedText = text
+        partialsEmitted++
+        sink.onPartial(key(state, state.revision++), text)
+    }
+
+    private fun emitFinal(state: LineState, text: String) {
+        if (text.isBlank()) return
+        finalsEmitted++
+        sink.onFinal(key(state, state.revision), text)
+    }
+
+    /** Flushes every open line as a final with its latest text. */
+    private fun flushFinals() {
+        for (state in openLines.values.toList()) {
+            emitFinal(state, state.latestText)
+        }
+        openLines.clear()
+    }
+
+    private fun key(state: LineState, revision: Int): CaptionKey = CaptionKey(
+        callGeneration = currentGeneration,
+        direction = direction,
+        engineUtteranceId = state.lineId,
+        revision = revision,
+        capturedAtMs = state.capturedAtMs,
+    )
+}

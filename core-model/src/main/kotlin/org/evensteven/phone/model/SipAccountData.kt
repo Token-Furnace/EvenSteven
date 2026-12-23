@@ -85,17 +85,17 @@ data class SipAccount(
      */
     override fun toString(): String =
         "SipAccount(id=$id, displayName=$displayName, callerIdName=$callerIdName," +
-            " username=$username, authUsername=$authUsername, password=<redacted>," +
+            " username=$username, authUsername=<redacted>, password=<redacted>," +
             " domain=$domain, port=$port, outboundProxy=$outboundProxy," +
             " signalingProxyType=$signalingProxyType, signalingProxyHost=$signalingProxyHost," +
             " signalingProxyPort=$signalingProxyPort," +
-            " signalingProxyUsername=$signalingProxyUsername," +
+            " signalingProxyUsername=<redacted>," +
             " signalingProxyPassword=<redacted>," +
             " signalingProxyAuthRequired=$signalingProxyAuthRequired," +
             " signalingProxyTls=$signalingProxyTls, mediaRelayPolicy=$mediaRelayPolicy," +
             " turnRelayHost=$turnRelayHost, turnRelayPort=$turnRelayPort," +
-            " turnRelayUsername=$turnRelayUsername, turnRelayPassword=<redacted>," +
-            " turnRelayRealm=$turnRelayRealm," +
+            " turnRelayUsername=<redacted>, turnRelayPassword=<redacted>," +
+            " turnRelayRealm=<redacted>," +
             " turnRelayTransport=$turnRelayTransport, transport=$transport, preset=$preset," +
             " enabled=$enabled, videoEnabled=$videoEnabled," +
             " useEmbeddedTailscale=$useEmbeddedTailscale," +

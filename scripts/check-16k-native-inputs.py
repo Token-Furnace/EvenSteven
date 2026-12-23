@@ -14,9 +14,10 @@ never silent skips.
 
 This covers inputs AGP resolves before compilation (runtime classpath AARs
 incl. transitive deps, local file deps, jniLibs sources). It cannot inspect
-libraries *generated during* the build (e.g. externalNativeBuild outputs --
-none in this repo); those remain covered by the final APK gate
-(scripts/verify-16k-apk.py). See ALIGN16K.md "Early gate boundary".
+libraries *generated during* the build (e.g. externalNativeBuild outputs such
+as the Linphone tap libevensteven_tap.so and the baresip payload); those
+remain covered by the final APK gate (scripts/verify-16k-apk.py). See
+ALIGN16K.md "Early gate boundary".
 
 Usage: check-16k-native-inputs.py [--abi arm64-v8a,x86_64] [--json] PATH...
 Exit: 0 all graded inputs pass, 1 misaligned/unproven input, 2 usage/IO.

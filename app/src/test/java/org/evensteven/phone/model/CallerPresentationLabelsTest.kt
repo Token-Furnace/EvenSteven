@@ -3,6 +3,7 @@ package org.evensteven.phone.model
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SystemCallLogMapper
 import org.evensteven.phone.screening.CallerPresentation as ScreeningCallerPresentation
+import org.evensteven.phone.screening.labelKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -20,36 +21,36 @@ class CallerPresentationLabelsTest {
     fun coreModelPresentationMapsEveryValueToItsLabelResource() {
         assertEquals(
             R.string.caller_presentation_private,
-            CallerPresentation.RESTRICTED.labelRes
+            callerPresentationLabelRes(CallerPresentation.RESTRICTED.labelKey)
         )
-        assertEquals(R.string.history_unknown, CallerPresentation.UNKNOWN.labelRes)
+        assertEquals(R.string.history_unknown, callerPresentationLabelRes(CallerPresentation.UNKNOWN.labelKey))
         assertEquals(
             R.string.caller_presentation_payphone,
-            CallerPresentation.PAYPHONE.labelRes
+            callerPresentationLabelRes(CallerPresentation.PAYPHONE.labelKey)
         )
         assertEquals(
             R.string.caller_presentation_unavailable,
-            CallerPresentation.UNAVAILABLE.labelRes
+            callerPresentationLabelRes(CallerPresentation.UNAVAILABLE.labelKey)
         )
         // An allowed caller has no presentation label.
-        assertNull(CallerPresentation.ALLOWED.labelRes)
+        assertNull(CallerPresentation.ALLOWED.labelKey)
     }
 
     @Test
     fun screeningPresentationMapsWithheldAndUnavailableToTheirLabels() {
         assertEquals(
             R.string.caller_presentation_withheld,
-            ScreeningCallerPresentation.WITHHELD.labelRes
+            screeningCallerPresentationLabelRes(ScreeningCallerPresentation.WITHHELD.labelKey)
         )
         assertEquals(
             R.string.history_unknown,
-            ScreeningCallerPresentation.UNKNOWN.labelRes
+            screeningCallerPresentationLabelRes(ScreeningCallerPresentation.UNKNOWN.labelKey)
         )
         assertEquals(
             R.string.caller_presentation_unavailable,
-            ScreeningCallerPresentation.UNAVAILABLE.labelRes
+            screeningCallerPresentationLabelRes(ScreeningCallerPresentation.UNAVAILABLE.labelKey)
         )
-        assertNull(ScreeningCallerPresentation.ALLOWED.labelRes)
+        assertNull(ScreeningCallerPresentation.ALLOWED.labelKey)
     }
 
     @Test
@@ -58,25 +59,27 @@ class CallerPresentationLabelsTest {
         // TelecomManager: PAYPHONE=4, UNAVAILABLE=5).
         assertEquals(
             R.string.caller_presentation_private,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.RESTRICTED)
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.RESTRICTED))
         )
         assertEquals(
             R.string.history_unknown,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.UNKNOWN)
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.UNKNOWN))
         )
         assertEquals(
             R.string.caller_presentation_payphone,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.PAYPHONE)
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.PAYPHONE))
         )
         assertEquals(
             R.string.caller_presentation_unavailable,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.UNAVAILABLE)
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.UNAVAILABLE))
         )
-        assertNull(callLogPresentationLabelRes(SystemCallLogMapper.Presentation.ALLOWED))
+        assertNull(callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.ALLOWED)))
         // Future/unknown provider ints never invent a label.
-        assertNull(callLogPresentationLabelRes(0))
-        assertNull(callLogPresentationLabelRes(-1))
-        assertNull(callLogPresentationLabelRes(99))
+        assertNull(SystemCallLogMapper.Presentation.labelKey(0))
+        assertNull(SystemCallLogMapper.Presentation.labelKey(-1))
+        assertNull(SystemCallLogMapper.Presentation.labelKey(99))
+        // No key means no label through the resolver either.
+        assertNull(callLogLabelRes(null))
     }
 
     @Test
@@ -86,28 +89,28 @@ class CallerPresentationLabelsTest {
         // (Screening names the restricted concept WITHHELD; that word order
         // difference is deliberate and pinned by the two tests above.)
         assertEquals(
-            CallerPresentation.RESTRICTED.labelRes,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.RESTRICTED)
+            callerPresentationLabelRes(CallerPresentation.RESTRICTED.labelKey),
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.RESTRICTED))
         )
         assertEquals(
-            CallerPresentation.UNKNOWN.labelRes,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.UNKNOWN)
+            callerPresentationLabelRes(CallerPresentation.UNKNOWN.labelKey),
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.UNKNOWN))
         )
         assertEquals(
-            CallerPresentation.PAYPHONE.labelRes,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.PAYPHONE)
+            callerPresentationLabelRes(CallerPresentation.PAYPHONE.labelKey),
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.PAYPHONE))
         )
         assertEquals(
-            CallerPresentation.UNAVAILABLE.labelRes,
-            callLogPresentationLabelRes(SystemCallLogMapper.Presentation.UNAVAILABLE)
+            callerPresentationLabelRes(CallerPresentation.UNAVAILABLE.labelKey),
+            callLogLabelRes(SystemCallLogMapper.Presentation.labelKey(SystemCallLogMapper.Presentation.UNAVAILABLE))
         )
         assertEquals(
-            CallerPresentation.UNKNOWN.labelRes,
-            ScreeningCallerPresentation.UNKNOWN.labelRes
+            callerPresentationLabelRes(CallerPresentation.UNKNOWN.labelKey),
+            screeningCallerPresentationLabelRes(ScreeningCallerPresentation.UNKNOWN.labelKey)
         )
         assertEquals(
-            CallerPresentation.UNAVAILABLE.labelRes,
-            ScreeningCallerPresentation.UNAVAILABLE.labelRes
+            callerPresentationLabelRes(CallerPresentation.UNAVAILABLE.labelKey),
+            screeningCallerPresentationLabelRes(ScreeningCallerPresentation.UNAVAILABLE.labelKey)
         )
     }
 }

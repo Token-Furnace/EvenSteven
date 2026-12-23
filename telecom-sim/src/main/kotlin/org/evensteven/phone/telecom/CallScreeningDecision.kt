@@ -74,8 +74,13 @@ enum class CallScreeningDecision {
  * - UNKNOWN always responds ALLOW (fail open) before the mapped action is
  *   consulted: an unattributable call must not be rejected, and responding
  *   once avoids Telecom waiting out its screening timeout;
- * - if the mapped screening action says "do not respond", delegate to default
- *   (no respondToCall) so Telecom proceeds;
+ * - if the mapped screening action says "do not respond" (coordinator
+ *   NoResponse, e.g. the CALL_SCREENING role is not held), INCOMING now
+ *   responds ALLOW (fail open): Telecom binds the default dialer's
+ *   CallScreeningService regardless of that role, so sending nothing made
+ *   Telecom wait out its 5000ms screening filter timeout before ringing
+ *   (~5s late ring - ring-wait fault, cellular lane). This point is only
+ *   reachable for INCOMING: OUTGOING and UNKNOWN are handled above;
  * - if the mapped screening action responds, allow unless it disallows.
  *
  * Caller availability and role-held snapshot are captured as decision inputs
@@ -98,7 +103,13 @@ fun decideCallScreening(
             CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT
         direction == CallScreeningDirection.UNKNOWN ->
             CallScreeningDecision.RESPOND_ALLOW
-        !screeningResponds -> CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT
+        // Only INCOMING reaches here (OUTGOING/UNKNOWN handled above):
+        // fail open with a prompt ALLOW instead of silence. A coordinator
+        // NoResponse here means ineligible/role-not-held (the #35 gates in
+        // ScreeningCoordinator already ran and produced no deny outcome),
+        // and Telecom - which bound us as default dialer - would otherwise
+        // wait out its 5s screening timeout before ringing.
+        !screeningResponds -> CallScreeningDecision.RESPOND_ALLOW
         screeningDisallows -> CallScreeningDecision.RESPOND_DISALLOW
         else -> CallScreeningDecision.RESPOND_ALLOW
     }

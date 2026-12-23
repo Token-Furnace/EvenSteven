@@ -86,14 +86,14 @@ class VideoButtonSurfacesTest {
             .filter { it.kind == ContactLineKind.SIP }
             .associateBy { (it.lineId as CallLineId.Sip).accountId }
 
-        val on = ContactCardPresentation.contactVideoEligibility(options.getValue("sip-on"), snapshot)
+        val on = ContactCardVideoEligibility.forLineOption(options.getValue("sip-on"), snapshot)
         assertEquals(VideoButtonState.VISIBLE, on.state)
 
-        val off = ContactCardPresentation.contactVideoEligibility(options.getValue("sip-off"), snapshot)
+        val off = ContactCardVideoEligibility.forLineOption(options.getValue("sip-off"), snapshot)
         assertEquals(VideoButtonState.GREY, off.state)
         assertEquals(VideoButtonReason.OFFLINE, off.reason)
 
-        val noVideo = ContactCardPresentation.contactVideoEligibility(options.getValue("sip-novideo"), snapshot)
+        val noVideo = ContactCardVideoEligibility.forLineOption(options.getValue("sip-novideo"), snapshot)
         assertEquals(VideoButtonState.GREY, noVideo.state)
         assertEquals(VideoButtonReason.NOT_VIDEO_LINE, noVideo.reason)
     }
@@ -105,7 +105,7 @@ class VideoButtonSurfacesTest {
             .single { it.kind == ContactLineKind.SIM }
         assertEquals(
             VideoButtonState.HIDDEN,
-            ContactCardPresentation.contactVideoEligibility(simOption, snapshot).state,
+            ContactCardVideoEligibility.forLineOption(simOption, snapshot).state,
         )
     }
 
@@ -116,7 +116,7 @@ class VideoButtonSurfacesTest {
             .single { it.kind == ContactLineKind.SIP }
         assertEquals(
             VideoButtonState.HIDDEN,
-            ContactCardPresentation.contactVideoEligibility(option, snapshot).state,
+            ContactCardVideoEligibility.forLineOption(option, snapshot).state,
         )
     }
 

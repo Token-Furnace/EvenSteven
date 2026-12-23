@@ -58,6 +58,19 @@ class SipMuteSync599Test {
     }
 
     @Test
+    fun setMute_falseToTrue_flipsOnlyIsMuted() {
+        val current = sipCall(isMuted = false)
+        val updated = SipCallTransitions.setMute(current, true)
+        // Unmute -> mute flip applies the explicit value (#599); whole-object
+        // equality with the copy pins that phase/transportType/holds/routes
+        // and the rest survive untouched.
+        assertNotNull(updated)
+        assertTrue(updated!!.isMuted == true)
+        assertTrue(updated!! == current.copy(isMuted = true))
+        assertTrue(current.isMuted == false)
+    }
+
+    @Test
     fun setMute_nullCurrent_returnsNull() {
         assertNull(SipCallTransitions.setMute(null, true))
     }
@@ -120,6 +133,9 @@ class SipMuteSync599Test {
         assertTrue("engine call present", engineAt >= 0)
         assertTrue("equal no-op must return before publish", guardAt < publishAt)
         assertTrue("equal no-op must return before engine.setMute", guardAt < engineAt)
+        // Publish-before-engine: coordinator state lands before the engine
+        // drive so any echo/state reader observes the new mute first.
+        assertTrue("publish must precede engine.setMute", publishAt < engineAt)
     }
 
     @Test

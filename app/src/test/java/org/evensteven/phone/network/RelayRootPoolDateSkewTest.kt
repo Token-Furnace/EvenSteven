@@ -18,31 +18,36 @@ import org.junit.Test
  */
 class RelayRootPoolDateSkewTest {
 
+    // Kotlin 2.5 promotes kotlin.io.createTempFile to a deprecation ERROR
+    // (insecure default temp dir); use java.io.File instead.
+    private fun tempPemFile(name: String): File =
+        File.createTempFile(name.substringBeforeLast('.'), "." + name.substringAfterLast('.')).apply { deleteOnExit() }
+
     @Test
     fun nonexistentOrUnreadablePoolYieldsNull() {
         assertNull(relayRootPoolDateCause("/nonexistent/relay-roots.pem"))
-        val empty = createTempFile("empty.pem").apply { writeText("") }
+        val empty = tempPemFile("empty.pem").apply { writeText("") }
         assertNull(relayRootPoolDateCause(empty.absolutePath))
     }
 
     @Test
     fun healthyPoolYieldsNull() {
         val pem = caPem("Healthy Test Root", notAfter = futureDate())
-        val file = createTempFile("healthy.pem").apply { writeText(pem) }
+        val file = tempPemFile("healthy.pem").apply { writeText(pem) }
         assertNull(relayRootPoolDateCause(file.absolutePath))
     }
 
     @Test
     fun expiredRootClassifiesExpired() {
         val pem = caPem("Expired Test Root", notAfter = pastDate())
-        val file = createTempFile("expired.pem").apply { writeText(pem) }
+        val file = tempPemFile("expired.pem").apply { writeText(pem) }
         assertEquals(org.evensteven.phone.sip.CertDateCause.EXPIRED, relayRootPoolDateCause(file.absolutePath))
     }
 
     @Test
     fun notYetValidRootClassifiesNotYetValid() {
         val pem = caPem("Future Test Root", notBefore = futureFarDate())
-        val file = createTempFile("future.pem").apply { writeText(pem) }
+        val file = tempPemFile("future.pem").apply { writeText(pem) }
         assertEquals(org.evensteven.phone.sip.CertDateCause.NOT_YET_VALID, relayRootPoolDateCause(file.absolutePath))
     }
 
@@ -132,17 +137,15 @@ class RelayRootPoolDateSkewTest {
         return format.parse("2020-01-01")
     }
 
-    private fun futureDate(): Date {
-        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        format.timeZone = TimeZone.getTimeZone("UTC")
-        return format.parse("2034-01-01")
-    }
+    // Cert dates are generated relative to the runner's clock so classification
+    // stays correct on any date (fixed 2030/2034 literals would flip the
+    // notYetValid/healthy verdicts once "now" passes them). Margins are years, so
+    // ordinary clock skew between fixture build and guard call cannot flip them.
+    private fun futureDate(): Date =
+        Date(System.currentTimeMillis() + 3650L * 24 * 3600 * 1000)
 
-    private fun futureFarDate(): Date {
-        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        format.timeZone = TimeZone.getTimeZone("UTC")
-        return format.parse("2030-01-01")
-    }
+    private fun futureFarDate(): Date =
+        Date(System.currentTimeMillis() + 1095L * 24 * 3600 * 1000)
 
     private fun seq(vararg parts: ByteArray): ByteArray {
         val body = parts.fold(ByteArray(0)) { acc, p -> acc + p }

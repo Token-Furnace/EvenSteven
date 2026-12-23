@@ -212,10 +212,12 @@ object SignalingRoute {
      * - Linphone: `keepAliveIntervalSec` always (per-account value is ignored
      *   for the global keepalive period), plus `registerExpirySec` when the
      *   stored value is outside the 60..120 clamp Linphone applies.
-     * - Baresip: `displayName` when non-blank, because `toNative` carries no
-     *   display-name field today. `registerExpirySec`/`keepAliveIntervalSec`
-     *   are carried raw, and `useEmbeddedTailscale` is handled by refusal in
-     *   the engine, not by attribution.
+     * - Baresip: `displayName` when non-blank: the native display-name field
+     *   is fed from `callerIdName` (#516), not from the stored `displayName`
+     *   line label, so the contract field is not applied as stored.
+     *   `registerExpirySec`/`keepAliveIntervalSec` are carried raw into the
+     *   native account shape, and `useEmbeddedTailscale` is handled by refusal
+     *   in the engine, not by attribution.
      */
     fun droppedOrClampedFields(input: SignalingRouteInput, engineKind: SipEngineKind): Set<String> =
         when (engineKind) {

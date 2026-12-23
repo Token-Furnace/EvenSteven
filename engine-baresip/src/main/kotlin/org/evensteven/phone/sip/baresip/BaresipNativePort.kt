@@ -9,6 +9,7 @@ import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.SignalingProxyType
+import org.evensteven.phone.sip.PcmTapSink
 
 /**
  * Testable seam between [BaresipSipEngine] and a baresip build.
@@ -387,6 +388,34 @@ interface BaresipNativePort {
     fun reinviteCall(callId: String): Result = Result.Unsupported(Feature.REINVITE)
     fun setMute(muted: Boolean): Result
     fun sendDtmf(callId: String, digit: Char): Result
+
+    // ---- #834 captions PCM tap ----
+    /**
+     * Starts pulling tapped call audio from the native dialog
+     * [nativeCallId] into [sink], tagging every frame with [callKey] (the
+     * logical key the app knows). The pull runs on a port-owned drain
+     * thread, never on the audio thread. Returns false when this port has no
+     * PCM tap (no pinned build, no native filter, fake port in tests): the
+     * captions pipeline then receives no frames and stays honest.
+     */
+    fun startPcmTap(
+        callKey: String,
+        nativeCallId: String,
+        sink: PcmTapSink,
+    ): Boolean = false
+
+    /** Stops the tap started for [callKey] (idempotent; final frames drained). */
+    fun stopPcmTap(callKey: String) {}
+
+    /**
+     * #834 K3: capture-time mic gate for the tap of [callKey]. Default no-op
+     * (ports without a native tap); the real native port closes the gate on
+     * the audio thread before any copy.
+     */
+    fun setPcmTapMuted(callKey: String, muted: Boolean) {}
+
+    /** #834 K3: capture-time hold gate for the tap of [callKey]. */
+    fun setPcmTapPaused(callKey: String, paused: Boolean) {}
 
     // ---- audio / video ----
     fun setAudioRoute(route: AudioRoute): Result

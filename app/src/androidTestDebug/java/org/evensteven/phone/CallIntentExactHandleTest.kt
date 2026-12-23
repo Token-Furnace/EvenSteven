@@ -212,7 +212,7 @@ class CallIntentExactHandleTest {
             Thread.sleep(100)
             error = app.callCoordinator.lastCallError.value
         }
-        assertEquals(expected, error)
+        assertEquals(expected, error?.message)
     }
 
     private companion object {

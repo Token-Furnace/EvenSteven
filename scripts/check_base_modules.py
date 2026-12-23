@@ -7,7 +7,12 @@ from zipfile import ZipFile
 # Current migration ceiling, not a list of required libraries. The alignment
 # verifier independently enforces required inputs for each distribution.
 ABIS = {"arm64-v8a", "armeabi-v7a"}
-BASE = {"libandroidx.graphics.path.so", "libc++_shared.so"}
+# libsqlcipher.so: whole-database encryption for the shared #851 event log
+# (Steve's Option A decision, 2026-12-21). It is the one storage foundation
+# every lane writes through, not optional SIP/network code, so it belongs in
+# the base APK; reviewed in the #851 :eventlog PR together with the 16 KB
+# alignment proof (scripts/check-16k-native-inputs.py grades the AAR).
+BASE = {"libandroidx.graphics.path.so", "libc++_shared.so", "libsqlcipher.so"}
 EMBEDDED = {"libgojni.so"}
 SIP = set("""libZXing.so libbctoolbox.so libjpeg.so libjsoncpp.so liblinphone.so
 libmediastreamer2.so libmsaaudio.so libmsamr.so libmsandroidcamera2.so

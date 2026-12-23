@@ -210,6 +210,11 @@ private fun runComposeSend(context: Context, recipient: String, body: String): S
     val sender = AndroidSmsSender(
         context, chosenSub, recipient,
         onDelivered = { partId -> dispatcherRef.get()?.onDeliveryReport(partId) },
+        onSentReport = { partId -> dispatcherRef.get()?.onSentReport(partId) },
+        onSentRefusedReport = { partId -> dispatcherRef.get()?.onSentRefusedReport(partId) },
+        onDeliveryFailedReport = { partId -> dispatcherRef.get()?.onDeliveryFailedReport(partId) },
+        onLateDeliveredReport = { partId -> dispatcherRef.get()?.onDeliveryReport(partId) },
+        log = smsRoleLogger,
     )
     val dispatcher = OutgoingSmsDispatcher(
         SmsSubscriptionResolver { id -> if (id == chosenSub) sender else null },

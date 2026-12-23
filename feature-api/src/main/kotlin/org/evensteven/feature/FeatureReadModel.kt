@@ -11,6 +11,9 @@ enum class FeatureAction {
     UNINSTALL,
 }
 
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val FeatureAction.labelKey: String get() = name
+
 /** Presentation status: exactly the committed [FeatureInstallState]. */
 enum class FeatureStatus {
     ABSENT,

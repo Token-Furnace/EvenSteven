@@ -2,8 +2,12 @@ package org.evensteven.phone.ui
 
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.callDirectionLabelRes
+import org.evensteven.phone.model.CallOutcome
+import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
+import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -186,44 +190,125 @@ class RecentRowPresentationTest {
         assertEquals("Alice", labeled.remoteName)
         assertEquals(CallerNameSource.CONTACT, labeled.nameSource)
         assertEquals("Spam?", recentPersonalLabel(labeled))
-        // And it reaches TalkBack via the subtitle, not via the title.
-        val subtitle = buildRecentSubtitle(
-            lineLabel = "SIM 1",
-            timeText = "10:00",
-            durationSec = 32L,
-            sourceLabelWord = "Contact",
-            numberAppend = null,
-            personalLabelWord = recentPersonalLabel(labeled)
-        )
-        val description = recentRowContentDescription("Alice", subtitle, "Contact")
-        assertEquals("Alice, SIM 1 • Spam? • Contact • 10:00 • 32s", description)
     }
 
     @Test
-    fun talkBackDescriptionContainsSourceWordWhenLabeled() {
-        val withSource = recentRowContentDescription(
+    fun talkBackDescriptionCarriesNameDirectionResultAndTime() {
+        val described = recentRowContentDescription(
             title = "Alice",
-            subtitle = "SIM 1 • Contact • 10:00 • 32s",
-            sourceLabelWord = "Contact"
+            directionWord = "Incoming call",
+            resultWord = "Answered",
+            timeWord = "5m"
         )
-        assertTrue(withSource.contains("Alice"))
-        assertTrue(withSource.contains("Contact"))
+        assertEquals("Alice, Incoming call, Answered, 5m", described)
 
-        val cached = recentRowContentDescription(
-            title = "Alice",
-            subtitle = "SIM 1 • Cached name • 10:00",
-            sourceLabelWord = "Cached name"
+        // Blank segments drop out; the row stays one description.
+        val minimal = recentRowContentDescription("+15550100", "Missed call", null, "Just now")
+        assertEquals("+15550100, Missed call, Just now", minimal)
+
+        // Declined rows: direction and result are the same word — say it once.
+        val declined = recentRowContentDescription("Alice", "Declined", "Declined", "5m")
+        assertEquals("Alice, Declined, 5m", declined)
+    }
+
+    @Test
+    fun directionWordsAreDistinctPerKind() {
+        val words = CallDirection.entries.associateWith { callDirectionLabelRes(it.labelKey) }
+        assertEquals(CallDirection.entries.size, words.values.distinct().size)
+        assertEquals(R.string.history_declined, callDirectionLabelRes(CallDirection.REJECTED.labelKey))
+        assertEquals(R.string.history_missed, callDirectionLabelRes(CallDirection.MISSED.labelKey))
+    }
+
+    @Test
+    fun resultWordAlwaysWhenOutcomeKnown() {
+        assertEquals(
+            R.string.recents_result_answered,
+            callOutcomeLabelRes(CallOutcome.ANSWERED.labelKey)
         )
-        assertTrue(cached.contains("Cached name"))
+        assertEquals(R.string.recents_result_missed, callOutcomeLabelRes(CallOutcome.MISSED.labelKey))
+        assertEquals(R.string.history_declined, callOutcomeLabelRes(CallOutcome.REJECTED.labelKey))
+        assertEquals(R.string.history_blocked, callOutcomeLabelRes(CallOutcome.BLOCKED.labelKey))
+        // Unknown outcome never invents a result; failed waits for #833 (step 2)
+        // and is omitted entirely, never mapped to invented wording.
+        assertNull(callOutcomeLabelRes(CallOutcome.UNKNOWN.labelKey))
+    }
 
-        // Source word is appended when the visible subtitle did not carry it.
-        val appended = recentRowContentDescription("Alice", "SIM 1 • 10:00", "Contact")
-        assertEquals("Alice, SIM 1 • 10:00, Contact", appended)
+    @Test
+    fun countSuffixOnlyWhenSeveral() {
+        assertEquals("", recentTimeCountSuffix(null))
+        assertEquals("", recentTimeCountSuffix(1))
+        assertEquals(" (3)", recentTimeCountSuffix(3))
+    }
 
-        // Unlabeled rows: no source word invented.
-        val unlabeled = recentRowContentDescription("+15550100", "SIM 1 • 10:00", null)
-        assertEquals("+15550100, SIM 1 • 10:00", unlabeled)
-        assertFalse(unlabeled.contains("Contact"))
-        assertFalse(unlabeled.contains("Cached name"))
+    @Test
+    fun lineIndicatorOnlyWithMoreThanOneLine() {
+        assertFalse(recentsShowLineIndicator(0, 0))
+        assertFalse(recentsShowLineIndicator(1, 0))
+        assertFalse(recentsShowLineIndicator(0, 1))
+        assertTrue(recentsShowLineIndicator(1, 1))
+        assertTrue(recentsShowLineIndicator(2, 0))
+        assertTrue(recentsShowLineIndicator(0, 2))
+    }
+
+    // ------------------------------------------------- scroll decision (#837)
+
+    @Test
+    fun scrollToTopDecision_prevNull_false() {
+        assertFalse(recentsShouldScrollToTop(null, "new_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newestNull_false() {
+        assertFalse(recentsShouldScrollToTop("old_key", null, 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_sameKey_false() {
+        assertFalse(recentsShouldScrollToTop("same_key", "same_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyAtTop_true() {
+        assertTrue(recentsShouldScrollToTop("old_key", "new_key", 0, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyScrolledDown_false() {
+        // User scrolled down (index >= 1)
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 1, 0))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 2, 0))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 5, 0))
+    }
+
+    @Test
+    fun scrollToTopDecision_newKeyOffsetNonZero_false() {
+        // User scrolled by offset but still at first item
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 5))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 1))
+        assertFalse(recentsShouldScrollToTop("old_key", "new_key", 0, 100))
+    }
+
+    @Test
+    fun scrollToTopDecision_emptyToNewKey_false() {
+        // Empty list to non-empty: previous is null
+        assertFalse(recentsShouldScrollToTop(null, "first_key", 0, 0))
+    }
+
+    @Test
+    fun relativeTimeBucketsBoundaries() {
+        val now = 1_700_000_000_000L
+        assertEquals(RecentsTimeBucket.JUST_NOW, recentsTimeBucket(now - 59_999L, now))
+        assertEquals(RecentsTimeBucket.MINUTES, recentsTimeBucket(now - 60_000L, now))
+        assertEquals(RecentsTimeBucket.MINUTES, recentsTimeBucket(now - 3_599_999L, now))
+        assertEquals(RecentsTimeBucket.HOURS, recentsTimeBucket(now - 3_600_000L, now))
+        assertEquals(RecentsTimeBucket.HOURS, recentsTimeBucket(now - 86_399_999L, now))
+        assertEquals(RecentsTimeBucket.DAYS, recentsTimeBucket(now - 86_400_000L, now))
+        assertEquals(RecentsTimeBucket.DAYS, recentsTimeBucket(now - 6L * 86_400_000L - 1L, now))
+        assertEquals(RecentsTimeBucket.WEEKS, recentsTimeBucket(now - 7L * 86_400_000L, now))
+        assertEquals(RecentsTimeBucket.WEEKS, recentsTimeBucket(now - 27L * 86_400_000L - 1L, now))
+        assertEquals(RecentsTimeBucket.OLDER, recentsTimeBucket(now - 28L * 86_400_000L, now))
+        assertEquals(1, recentsTimeValue(now - 60_000L, now))
+        assertEquals(1, recentsTimeValue(now - 90_000L, now))
+        assertEquals(2, recentsTimeValue(now - 120_000L, now))
     }
 }

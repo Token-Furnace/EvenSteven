@@ -22,3 +22,6 @@ Thumbs.db
 
 __pycache__/
 *.py[cod]
+
+# #845 lab harness artifacts (downlink recordings pulled to the repo root)
+downlink.wav

@@ -124,10 +124,48 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         assertEquals(DeliveryStatus.ROLE_LOST, result.status)
     }
 
+    @Test
+    fun alertPostFailureLogsCategoryAndStillStores() {
+        // J4 (S27): postSavedAlert throwing must record its category
+        // instead of silently returning STORED with alerted=false and no
+        // trace that the user-facing alert was lost.
+        val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
+        val delivery = delivery(
+            roleHeld = { true },
+            gateway = gateway,
+            postSavedAlert = { throw IllegalStateException("secret-alert-body-5551234") },
+        )
+        val result = delivery.deliver(complete)
+
+        assertEquals(DeliveryStatus.STORED, result.status)
+        assertFalse("a failed alert post must not report alerted", result.alerted)
+        assertEquals(
+            listOf("ALERT_FAILED category=delivery error=IllegalStateException"),
+            logs,
+        )
+        assertNoSensitiveContent(logs)
+    }
+
+    @Test
+    fun alertPostFailureWithThrowingLoggerStillStores() {
+        val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
+        val delivery = delivery(
+            roleHeld = { true },
+            gateway = gateway,
+            log = { throw IllegalStateException("logger failed") },
+            postSavedAlert = { throw IllegalStateException("alert boom") },
+        )
+        val result = delivery.deliver(complete)
+
+        assertEquals(DeliveryStatus.STORED, result.status)
+        assertFalse(result.alerted)
+    }
+
     private fun delivery(
         roleHeld: () -> Boolean,
         gateway: FakeGateway = FakeGateway(),
         log: (String) -> Unit = { logs += it },
+        postSavedAlert: (String) -> Boolean = { false },
     ): DurableSmsDelivery {
         val db = FakeSqlDatabase()
         val store = object : SmsStore {
@@ -159,7 +197,8 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         return DurableSmsDelivery(
             store, journal, gateway, role, log = log,
             alertMode = InboundAlertMode.SAVED_SENDERS_ONLY,
-        ) { false }
+            postSavedAlert = postSavedAlert,
+        )
     }
 
     private fun assertNoSensitiveContent(lines: List<String>) {

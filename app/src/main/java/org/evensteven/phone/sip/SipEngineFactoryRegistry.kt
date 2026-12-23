@@ -4,7 +4,7 @@ package org.evensteven.phone.sip
  * Injectable SIP engine factory map + explicit selection resolution (issue #47).
  *
  * Production wires only the engines this build actually bundles (both
- * providers register in engineFull today: Linphone and BARESIP fail-closed
+ * providers register today: Linphone in :engine-linphone and BARESIP fail-closed
  * — see EvenStevenApp discovery). A second engine joins [factories] only
  * together with a real implementation and factory; merely knowing its
  * [SipEngineKind] never makes it available. [EngineSelection] decides

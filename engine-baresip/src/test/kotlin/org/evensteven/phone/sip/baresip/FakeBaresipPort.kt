@@ -57,6 +57,24 @@ class FakeBaresipPort(
     val held = mutableListOf<Pair<String, Boolean>>()
     val reinvited = mutableListOf<String>()
     val muted = mutableListOf<Boolean>()
+    /** #834: tap starts as (callKey, nativeCallId, sink). */
+    val pcmTapsStarted = mutableListOf<Triple<String, String, org.evensteven.phone.sip.PcmTapSink>>()
+    val pcmTapsStopped = mutableListOf<String>()
+    var pcmTapStartResult = true
+
+    override fun startPcmTap(
+        callKey: String,
+        nativeCallId: String,
+        sink: org.evensteven.phone.sip.PcmTapSink,
+    ): Boolean {
+        if (!pcmTapStartResult) return false
+        pcmTapsStarted += Triple(callKey, nativeCallId, sink)
+        return true
+    }
+
+    override fun stopPcmTap(callKey: String) {
+        pcmTapsStopped += callKey
+    }
     var dtmfResult: () -> BaresipNativePort.Result = { BaresipNativePort.Result.Ok() }
     val dtmf = mutableListOf<Pair<String, Char>>()
     val routesSet = mutableListOf<AudioRoute>()

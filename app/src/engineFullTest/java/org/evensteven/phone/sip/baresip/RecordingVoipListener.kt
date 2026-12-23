@@ -1,5 +1,6 @@
 package org.evensteven.phone.sip.baresip
 
+import java.util.concurrent.CopyOnWriteArrayList
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.SipMediaEncryption
@@ -9,27 +10,27 @@ import org.evensteven.phone.sip.VoipEngineListener
 
 /** Recording implementation of the real VoipEngineListener. */
 class RecordingVoipListener : VoipEngineListener {
-    val registrations = mutableListOf<AccountStatus>()
-    val incoming = mutableListOf<String>()
-    val ringing = mutableListOf<String>()
-    val connected = mutableListOf<String>()
-    val ended = mutableListOf<String>()
-    val remoteHold = mutableListOf<Pair<String, Boolean>>()
-    val localHold = mutableListOf<Pair<String, Boolean>>()
-    val encryptions = mutableListOf<Triple<String, SipMediaEncryption, Boolean>>()
-    val videoStates = mutableListOf<String>()
-    val audioDevices = mutableListOf<Unit>()
-    val audioRouteReports = mutableListOf<String>()
-    val logs = mutableListOf<String>()
-    val messages = mutableListOf<String>()
-    val messageStates = mutableListOf<String>()
+    val registrations = CopyOnWriteArrayList<AccountStatus>()
+    val incoming = CopyOnWriteArrayList<String>()
+    val ringing = CopyOnWriteArrayList<String>()
+    val connected = CopyOnWriteArrayList<String>()
+    val ended = CopyOnWriteArrayList<String>()
+    val remoteHold = CopyOnWriteArrayList<Pair<String, Boolean>>()
+    val localHold = CopyOnWriteArrayList<Pair<String, Boolean>>()
+    val encryptions = CopyOnWriteArrayList<Triple<String, SipMediaEncryption, Boolean>>()
+    val videoStates = CopyOnWriteArrayList<String>()
+    val audioDevices = CopyOnWriteArrayList<Unit>()
+    val audioRouteReports = CopyOnWriteArrayList<String>()
+    val logs = CopyOnWriteArrayList<String>()
+    val messages = CopyOnWriteArrayList<String>()
+    val messageStates = CopyOnWriteArrayList<String>()
 
     override fun onRegistrationChanged(status: AccountStatus) {
         registrations += status
     }
 
-    val incomingSnapshots = mutableListOf<IncomingAccountSnapshot?>()
-    val rejected = mutableListOf<String>()
+    val incomingSnapshots = CopyOnWriteArrayList<IncomingAccountSnapshot?>()
+    val rejected = CopyOnWriteArrayList<String>()
 
     override fun onIncomingCall(
         callKey: String,
@@ -129,7 +130,7 @@ class RecordingVoipListener : VoipEngineListener {
         messageStates += "$messageId:$status:$errorDetail"
     }
 
-    val videoUpgradeRejections = mutableListOf<String>()
+    val videoUpgradeRejections = CopyOnWriteArrayList<String>()
 
     override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
         videoUpgradeRejections += "$callKey:$reason"

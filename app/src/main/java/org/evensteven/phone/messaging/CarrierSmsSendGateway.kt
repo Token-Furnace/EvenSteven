@@ -2,6 +2,7 @@ package org.evensteven.phone.messaging
 
 import org.evensteven.smsprovider.OutgoingDispatchOutcome
 import org.evensteven.smsprovider.OutgoingSmsDispatcher
+import org.evensteven.smsprovider.OutgoingSmsFailure
 import org.evensteven.smsprovider.OutgoingSmsMessageRollup
 import org.evensteven.smsprovider.OutgoingSmsPart
 import org.evensteven.smsprovider.OutgoingSmsPartId
@@ -46,10 +47,10 @@ sealed interface CarrierSmsSendGate {
  * only [CarrierSmsSendGateway.REASON_UNKNOWN_PART_REPORT].
  */
 sealed interface CarrierSmsReportOutcome {
-    /** On-time transition applied (SENT -> DELIVERED). */
+    /** On-time transition applied (SENT -> DELIVERED, SENT -> FAILED delivery failure). */
     data class Applied(val part: OutgoingSmsPart) : CarrierSmsReportOutcome
 
-    /** An UNKNOWN part reconciled late (UNKNOWN -> SENT/DELIVERED). */
+    /** An UNKNOWN part reconciled late (UNKNOWN -> SENT/DELIVERED/FAILED). */
     data class AppliedLate(val part: OutgoingSmsPart) : CarrierSmsReportOutcome
 
     /** The part was already at or past the reported state; no-op. */
@@ -244,6 +245,52 @@ class CarrierSmsSendGateway(
             OutgoingSmsPartState.SENT -> CarrierSmsReportOutcome.Applied(after)
             OutgoingSmsPartState.UNKNOWN -> CarrierSmsReportOutcome.AppliedLate(after)
             OutgoingSmsPartState.DELIVERED -> CarrierSmsReportOutcome.Duplicate(after)
+            else -> CarrierSmsReportOutcome.IgnoredTerminal(after)
+        }
+    }
+
+    /**
+     * Apply a carrier SENT report that definitively refused the part (a
+     * non-RESULT_OK sent broadcast). An UNKNOWN part — finalized after a
+     * sender timeout/uncertain outcome — settles FAILED with the refusal
+     * category instead of vanishing; SENT/DELIVERED parts treat it as a
+     * duplicate; terminal pre-dispatch states ignore it. See
+     * [CarrierSmsReportOutcome].
+     */
+    fun onSentRefusedReport(
+        partId: OutgoingSmsPartId,
+        failure: OutgoingSmsFailure = OutgoingSmsFailure.SEND_FAILED,
+    ): CarrierSmsReportOutcome {
+        val before = dispatcher.part(partId) ?: return CarrierSmsReportOutcome.UnknownPart
+        val after = checkNotNull(dispatcher.onSentRefusedReport(partId, failure))
+        return when (before.state) {
+            OutgoingSmsPartState.UNKNOWN -> CarrierSmsReportOutcome.AppliedLate(after)
+            OutgoingSmsPartState.SENT, OutgoingSmsPartState.DELIVERED,
+            OutgoingSmsPartState.FAILED ->
+                CarrierSmsReportOutcome.Duplicate(after)
+            else -> CarrierSmsReportOutcome.IgnoredTerminal(after)
+        }
+    }
+
+    /**
+     * Apply a carrier delivery-failure report (a non-RESULT_OK DELIVERED
+     * broadcast). A SENT part transitions FAILED with the delivery-failure
+     * category so message state stops reading SENT-awaiting-delivery-forever;
+     * an UNKNOWN part settles FAILED late instead of vanishing; DELIVERED
+     * and FAILED parts treat it as a duplicate; terminal pre-dispatch states
+     * ignore it. See [CarrierSmsReportOutcome].
+     */
+    fun onDeliveryFailedReport(
+        partId: OutgoingSmsPartId,
+        failure: OutgoingSmsFailure = OutgoingSmsFailure.DELIVERY_FAILED,
+    ): CarrierSmsReportOutcome {
+        val before = dispatcher.part(partId) ?: return CarrierSmsReportOutcome.UnknownPart
+        val after = checkNotNull(dispatcher.onDeliveryFailedReport(partId, failure))
+        return when (before.state) {
+            OutgoingSmsPartState.SENT -> CarrierSmsReportOutcome.Applied(after)
+            OutgoingSmsPartState.UNKNOWN -> CarrierSmsReportOutcome.AppliedLate(after)
+            OutgoingSmsPartState.DELIVERED, OutgoingSmsPartState.FAILED ->
+                CarrierSmsReportOutcome.Duplicate(after)
             else -> CarrierSmsReportOutcome.IgnoredTerminal(after)
         }
     }

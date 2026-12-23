@@ -54,7 +54,7 @@ class PushAndroidAdapterContractTest {
             "getState",
             "startOrUpdate",
             "reregisterUnifiedPush",
-            "unregisterUnifiedPushIfNeeded",
+            "beginDistributorSwitch",
             "stop",
             "onSipForegroundStartFailed",
             "onNetworkAvailable",

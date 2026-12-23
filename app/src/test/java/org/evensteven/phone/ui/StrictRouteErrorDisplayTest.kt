@@ -74,6 +74,19 @@ class StrictRouteErrorDisplayTest {
     }
 
     @Test
+    fun bluetoothRefusalStrings_neutralTitleExists_messageHasOnePlaceholder() {
+        // #856 merged: Bluetooth refusals carry their own neutral title string
+        // and a one-placeholder not-connected message; the strict-routing
+        // dialog title was removed by #750 Part A, so only string presence is
+        // pinned here (the display model is gone).
+        val strings = englishStrings()
+        val title = strings.getValue("route_error_title_bluetooth")
+        assertTrue(title.isNotBlank())
+        val notConnected = strings.getValue("route_err_bluetooth_not_connected")
+        assertEquals(listOf(1), placeholders(notConnected).map { it.first })
+    }
+
+    @Test
     fun everyRouteErrorKind_hasAMessageResourceWithExpectedPlaceholders() {
         // Mirrors UnifiedCallCoordinator.formatRouteError's when-branches.
         val expected = mapOf(

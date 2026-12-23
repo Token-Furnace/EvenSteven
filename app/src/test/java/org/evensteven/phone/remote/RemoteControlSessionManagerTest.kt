@@ -120,4 +120,85 @@ class RemoteControlSessionManagerTest {
         // Feature stays enabled (indicatorRequired invariant) with no session.
         assertTrue(manager.state.value.indicatorRequired)
     }
+
+    // #624 HOLD rework: session-driven auto-enable/auto-off for the debug
+    // event stream (#507 pattern) - fired only by session lifecycle
+    // transitions, never by request refresh or the feature toggle alone.
+
+    @Test
+    fun sessionOpenFromIdleAutoEnablesStreamExactlyOnce() {
+        val manager = RemoteControlSessionManager(FakeScheduler(), clockMs = { 1_000L })
+        val flips = mutableListOf<Boolean>()
+        manager.onEventStreamAutoEnable = { flips += it }
+
+        manager.onSessionOpened(RemoteControlTransport.ADB_LOOPBACK)
+        assertEquals(listOf(true), flips)
+
+        // Second transport while sessions active: no second auto-enable.
+        manager.onSessionOpened(RemoteControlTransport.TSNET)
+        assertEquals(listOf(true), flips)
+
+        // Request refresh is not an enable transition.
+        manager.onRequestObserved()
+        assertEquals(listOf(true), flips)
+    }
+
+    @Test
+    fun lastSessionClosedAutoOffsStream() {
+        val manager = RemoteControlSessionManager(FakeScheduler(), clockMs = { 1_000L })
+        val flips = mutableListOf<Boolean>()
+        manager.onEventStreamAutoEnable = { flips += it }
+
+        manager.onSessionOpened(RemoteControlTransport.ADB_LOOPBACK)
+        manager.onSessionOpened(RemoteControlTransport.TSNET)
+        manager.onSessionClosed(RemoteControlTransport.ADB_LOOPBACK)
+        assertEquals(listOf(true), flips) // still one session open
+
+        manager.onSessionClosed(RemoteControlTransport.TSNET)
+        assertEquals(listOf(true, false), flips)
+
+        // Idempotent: closing again fires nothing.
+        manager.onSessionClosed(RemoteControlTransport.TSNET)
+        assertEquals(listOf(true, false), flips)
+    }
+
+    @Test
+    fun idleExpiryAutoOffsStreamAndReopenAutoEnablesAgain() {
+        val scheduler = FakeScheduler()
+        val manager = RemoteControlSessionManager(scheduler, clockMs = { 1_000L })
+        val flips = mutableListOf<Boolean>()
+        manager.onEventStreamAutoEnable = { flips += it }
+
+        manager.onSessionOpened(RemoteControlTransport.ADB_LOOPBACK)
+        scheduler.fire()
+        assertEquals(listOf(true, false), flips)
+
+        // #507 pattern: next signed request reopens without cold restart.
+        manager.onSessionOpened(RemoteControlTransport.ADB_LOOPBACK)
+        assertEquals(listOf(true, false, true), flips)
+    }
+
+    @Test
+    fun stopAllAutoOffsStreamExactlyOnce() {
+        val scheduler = FakeScheduler()
+        val manager = RemoteControlSessionManager(scheduler, clockMs = { 1_000L })
+        val flips = mutableListOf<Boolean>()
+        manager.onEventStreamAutoEnable = { flips += it }
+
+        manager.onSessionOpened(RemoteControlTransport.TSNET)
+        manager.stopAll()
+        manager.stopAll() // idempotent
+        assertEquals(listOf(true, false), flips)
+    }
+
+    @Test
+    fun featureToggleAloneNeverTouchesStreamAutoEnable() {
+        val manager = RemoteControlSessionManager(FakeScheduler(), clockMs = { 1_000L })
+        val flips = mutableListOf<Boolean>()
+        manager.onEventStreamAutoEnable = { flips += it }
+
+        manager.enable()
+        manager.stopAll()
+        assertTrue(flips.isEmpty()) // no session ever opened: no auto transitions
+    }
 }

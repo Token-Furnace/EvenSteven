@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -107,6 +108,7 @@ private fun RowScope.DialpadKey(
                     .height(54.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
             ) {
                 DialKeyLabel(
@@ -132,6 +134,7 @@ private fun RowScope.DialpadKey(
                         .size(64.dp)
                         .clip(CircleShape)
                         .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                        .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -161,6 +164,7 @@ private fun RowScope.DialpadKey(
                     .height(58.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -187,6 +191,7 @@ private fun RowScope.DialpadKey(
                     .height(60.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
+                    .semantics(mergeDescendants = true) {}
                     .testTag(dialpadKeyTag(key.digit))
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

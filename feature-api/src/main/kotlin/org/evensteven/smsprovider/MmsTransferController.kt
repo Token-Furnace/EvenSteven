@@ -21,8 +21,11 @@ package org.evensteven.smsprovider
  * [maxMessageBytes] per message; an oversize fetch fails the message and
  * retains nothing.
  *
- * This module has no log channel. Nothing here logs, and no [toString]
- * prints a participant, locator, part name/text or payload byte.
+ * Category-only cleanup failures go to the injected [MmsTransferController]
+ * log channel (default no-op): a failing temp release is recorded by
+ * exception category, never by exception text, and a throwing logger can
+ * never escape. No [toString] prints a participant, locator, part
+ * name/text or payload byte.
  */
 
 /** Result of one [MmsContentFetcher.fetch]; categories only, no messages. */
@@ -111,6 +114,8 @@ class MmsTransferController(
     private val maxMessageBytes: Long,
     private val accessGate: () -> Boolean = { true },
     private val releaseTemp: (InboundMmsMessage) -> Unit = {},
+    /** Category-only failure lines; a throwing logger is swallowed safely. */
+    private val log: (String) -> Unit = {},
 ) {
     init {
         require(maxPartBytes > 0) { "part byte cap must be positive" }
@@ -293,9 +298,13 @@ class MmsTransferController(
         if (!tempReleased.add(key)) return false
         try {
             releaseTemp(record.message)
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
             // Category-only boundary: a failing cleanup never resurfaces
-            // exception text, and the release is still counted once.
+            // exception text, and the release is still counted once — but
+            // the failure is recorded by category instead of vanishing.
+            runCatching {
+                log("CLEANUP_FAILED category=release_temp error=${e.javaClass.simpleName}")
+            }
         }
         return true
     }

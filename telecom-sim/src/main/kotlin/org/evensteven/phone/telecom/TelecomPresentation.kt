@@ -40,10 +40,10 @@ fun presentationDecision(handlePresentation: Int, callerDisplayNamePresentation:
  * Winning no-identity presentation for a pair of Telecom presentation ints
  * (#17 slice24): the handle presentation when it carries an identity label,
  * else the caller-display-name presentation, else null. Mirrors the
- * `labelRes` short-circuit in :app's CallerPresentationLabels, where
- * `labelRes == null` exactly for ALLOWED; the Android shell keeps
- * `context.getString` / `R` and maps the winner (or its history_unknown
- * fallback) to a String. Unknown ints map via [mapTelecomPresentation].
+ * no-label short-circuit in :app's caller-presentation resolvers
+ * (`callerPresentationLabelRes`), where null means ALLOWED exactly; the
+ * Android shell keeps `context.getString` / `R` and maps the winner (or its
+ * history_unknown fallback) to a String. Unknown ints map via [mapTelecomPresentation].
  */
 fun noIdentityLabelPresentation(handlePres: Int, namePres: Int): CallerPresentation? {
     val handle = mapTelecomPresentation(handlePres)

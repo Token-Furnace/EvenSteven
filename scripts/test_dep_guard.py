@@ -82,13 +82,16 @@ class DepGuardTests(unittest.TestCase):
         self.assert_pass(self.run_guard(self.make_tree()))
 
     def test_full_app_engine_dep_is_informational_note(self):
-        # :app's legitimate Linphone dep is reported, not hidden, and does
-        # not fail the :shell base guard (see module docstring).
+        # :app's legitimate engine deps (:engine-baresip / :engine-linphone)
+        # are reported, not hidden, and do not fail the :shell base guard
+        # (see module docstring).
         out = self.run_guard(ROOT).stdout
         lines = (ROOT / "app/build.gradle.kts").read_text().splitlines()
         engine_lines = [
             n for n, line in enumerate(lines, 1)
-            if 'project(":engine-baresip")' in line or "libs.linphone.sdk" in line
+            if 'project(":engine-baresip")' in line
+            or 'project(":engine-linphone")' in line
+            or "libs.linphone.sdk" in line
         ]
         self.assertEqual(len(engine_lines), 2, engine_lines)
         for line in engine_lines:
@@ -353,8 +356,8 @@ class DepGuardTests(unittest.TestCase):
         def mutate(t):
             p = Path(t) / "settings.gradle.kts"
             p.write_text(p.read_text().replace(
-                'include(":shell", ":shell-ui", ":shell-settings", ":core-model")',
-                'include(":shell", ":shell-ui", ":shell-settings", ":core-model")\n'
+                'include(":shell", ":shell-ui", ":shell-settings", ":core-model", ":ui")',
+                'include(":shell", ":shell-ui", ":shell-settings", ":core-model", ":ui")\n'
                 'project(":shell").projectDir = file("elsewhere")'))
         result = self.run_guard(self.make_tree(mutate))
         self.assertEqual(result.returncode, 2,
@@ -857,6 +860,88 @@ subprojects {
         self.assert_fail(self.run_guard(tree),
                          "libs.firebase.messaging",
                          "com.google.firebase:firebase-messaging")
+
+    # -- ML Kit (#834): Google ASR artifact confined to -PmlkitEngine ------
+
+    def test_mlkit_dep_guarded_in_app_is_confined(self):
+        # The real tree declares ML Kit only inside `if (mlkitEngine)`:
+        # reported as confined, never a violation, and the guard names the
+        # opt-in property.
+        result = self.run_guard(ROOT)
+        self.assert_pass(result)
+        self.assertIn("-PmlkitEngine", result.stdout)
+        self.assertIn("com.google.mlkit:genai-speech-recognition", result.stdout)
+
+    def test_unguarded_mlkit_dep_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "app/build.gradle.kts",
+            "implementation(libs.mlkit.genai.speech.recognition)"))
+        self.assert_fail(self.run_guard(tree), "mlkit")
+
+    def test_mlkit_coordinate_in_base_closure_fails(self):
+        tree = self.make_tree(lambda t: append_dependency(
+            t, "shell/build.gradle.kts",
+            'implementation("com.google.mlkit:genai-speech-recognition:1.0.0-beta1")'))
+        self.assert_fail(self.run_guard(tree), "com.google.mlkit")
+
+    def test_mlkit_fdroid_combo_guard_missing_fails(self):
+        def mutate(t):
+            p = Path(t) / "settings.gradle.kts"
+            text = p.read_text()
+            new = text.replace(
+                'if (mlkitEngine && providers.gradleProperty("fdroidWithoutAmr").orNull == "true")',
+                "if (false)",
+                1,
+            )
+            self.assertNotEqual(new, text)
+            p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "ML Kit combo guard")
+
+    def test_mlkit_enginefree_combo_guard_missing_fails(self):
+        def mutate(t):
+            p = Path(t) / "settings.gradle.kts"
+            text = p.read_text()
+            new = text.replace(
+                'if (mlkitEngine && providers.gradleProperty("engineFree").isPresent)',
+                "if (false)",
+                1,
+            )
+            self.assertNotEqual(new, text)
+            p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "ML Kit combo guard")
+
+    # -- Moonshine (#834 K11): same confinement pinning --------------------
+
+    def test_moonshine_fdroid_combo_guard_missing_fails(self):
+        def mutate(t):
+            p = Path(t) / "app/build.gradle.kts"
+            text = p.read_text()
+            new = text.replace(
+                "if (moonshineEngine && fdroidWithoutAmr)",
+                "if (false)",
+                1,
+            )
+            self.assertNotEqual(new, text)
+            p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "Moonshine combo guard")
+
+    def test_moonshine_enginefree_combo_guard_flipped_fails(self):
+        # K11 mutation: the token is still present, only the polarity flips.
+        def mutate(t):
+            p = Path(t) / "app/build.gradle.kts"
+            text = p.read_text()
+            new = text.replace(
+                "if (moonshineEngine && engineFree)",
+                "if (!moonshineEngine && engineFree)",
+                1,
+            )
+            self.assertNotEqual(new, text)
+            p.write_text(new)
+        self.assert_fail(self.run_guard(self.make_tree(mutate)),
+                         "Moonshine combo guard")
 
 
 if __name__ == "__main__":

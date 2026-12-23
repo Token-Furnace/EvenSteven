@@ -4,7 +4,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / "app/src/main/java/org/evensteven/phone"
-ENGINE_ROOT = Path(__file__).resolve().parents[1] / "app/src/engineFull/java/org/evensteven/phone"
+ENGINE_ROOT = Path(__file__).resolve().parents[1] / "engine-linphone/src/main/kotlin/org/evensteven/phone"
 
 
 class PrivateDiagnostics(unittest.TestCase):

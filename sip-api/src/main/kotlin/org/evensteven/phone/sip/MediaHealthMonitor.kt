@@ -42,6 +42,42 @@ data class MediaActivitySample(
 )
 
 /**
+ * #831 G1 per-second uplink debug figure. Emitted by the 1 s media sampler
+ * ([MediaHealthMonitor]) next to its existing state; the three G1 fields
+ * ([micEnabled], [microphoneMuted], [rtpSentDelta]) separate "the app sent
+ * zeros" (mic flag/mute set) from "Android delivered zeros" (flags healthy,
+ * zero payload), together with the sampler's existing RX evidence.
+ *
+ * Nullable fields mean "this engine did not report it" - never a fabricated
+ * zero. [rtpSentDelta] is the cumulative `packetsSent` difference between
+ * successive non-null stats snapshots: null on the first tick after
+ * (re)start or when the snapshot is null, 0 when the engine sent no RTP in
+ * the interval. A counter reset (lower value, e.g. new media stream) is
+ * reported as a negative delta rather than clamped, so a reset cannot look
+ * like zero sent RTP.
+ */
+data class MediaDebugFigure(
+    val state: MediaHealthState,
+    val rxPackets: Long?,
+    val rxBytes: Long?,
+    val rtcpActive: Boolean?,
+    val micEnabled: Boolean?,
+    val microphoneMuted: Boolean?,
+    val rtpSentDelta: Long?,
+) {
+    /** One EvenStevenSip-style log line: plain token + `key=value` fields. */
+    fun render(): String = buildString {
+        append("sip_media_sample state=").append(state.name)
+        append(" rxPackets=").append(rxPackets ?: "null")
+        append(" rxBytes=").append(rxBytes ?: "null")
+        append(" rtcpActive=").append(rtcpActive ?: "null")
+        append(" micEnabled=").append(micEnabled ?: "null")
+        append(" micMuted=").append(microphoneMuted ?: "null")
+        append(" rtpSentDelta=").append(rtpSentDelta ?: "null")
+    }
+}
+
+/**
  * Connection health of one call from the media point of view.
  *
  * [ESTABLISHED], [MEDIA_INTERRUPTED], [RECOVERY_IN_PROGRESS] and
@@ -99,9 +135,52 @@ class MediaHealthMonitor(
     private var lastActivityMs: Long? = null
     private var baseline: MediaActivitySample? = null
     private var state = MediaHealthState.NOT_MONITORING
+    private var previousSentPackets: Long? = null
+    private var lastDebugFigure: MediaDebugFigure? = null
 
     /** Current state without feeding a new sample. */
     fun state(): MediaHealthState = state
+
+    /** #831 G1 figure of the most recent [onDebugSnapshot]; null before/after reset. */
+    fun lastDebugFigure(): MediaDebugFigure? = lastDebugFigure
+
+    /**
+     * #831 G1: build the per-second debug figure from the raw stats snapshot
+     * of the same tick. Call right after [onSample] so [MediaDebugFigure.state]
+     * is the state just decided. The RTP-sent delta comes from successive
+     * snapshot.packetsSent values; a null snapshot yields all-null fields
+     * (including the delta) and keeps the sent baseline, like the RX baseline.
+     * First tick after start/resume has no delta; a counter reset yields a
+     * negative delta, never a clamped zero.
+     */
+    fun onDebugSnapshot(snapshot: SipCallStatsSnapshot?): MediaDebugFigure {
+        val figure = if (snapshot == null) {
+            MediaDebugFigure(
+                state = state,
+                rxPackets = null,
+                rxBytes = null,
+                rtcpActive = null,
+                micEnabled = null,
+                microphoneMuted = null,
+                rtpSentDelta = null,
+            )
+        } else {
+            val previousSent = previousSentPackets
+            val sent = snapshot.packetsSent.toLong()
+            previousSentPackets = sent
+            MediaDebugFigure(
+                state = state,
+                rxPackets = snapshot.packetsRecv.toLong(),
+                rxBytes = snapshot.bytesRecv.toLong(),
+                rtcpActive = snapshot.rtcpDownloadKbps > 0f || snapshot.rtcpRecent,
+                micEnabled = snapshot.micEnabled,
+                microphoneMuted = snapshot.microphoneMuted,
+                rtpSentDelta = if (previousSent != null) sent - previousSent else null,
+            )
+        }
+        lastDebugFigure = figure
+        return figure
+    }
 
     /** Begin watching a call at [nowMs] (monotonic). */
     fun start(nowMs: Long) {
@@ -110,6 +189,8 @@ class MediaHealthMonitor(
         monitoringSinceMs = nowMs
         lastActivityMs = null
         baseline = null
+        previousSentPackets = null
+        lastDebugFigure = null
         state = MediaHealthState.ESTABLISHED
     }
 
@@ -117,6 +198,8 @@ class MediaHealthMonitor(
     fun pause() {
         paused = true
         baseline = null
+        previousSentPackets = null
+        lastDebugFigure = null
         state = MediaHealthState.INTENTIONALLY_INACTIVE
     }
 
@@ -127,6 +210,8 @@ class MediaHealthMonitor(
         monitoringSinceMs = nowMs
         lastActivityMs = null
         baseline = null
+        previousSentPackets = null
+        lastDebugFigure = null
         state = MediaHealthState.ESTABLISHED
     }
 
@@ -135,6 +220,8 @@ class MediaHealthMonitor(
         armed = false
         paused = false
         baseline = null
+        previousSentPackets = null
+        lastDebugFigure = null
         lastActivityMs = null
         state = MediaHealthState.NOT_MONITORING
     }

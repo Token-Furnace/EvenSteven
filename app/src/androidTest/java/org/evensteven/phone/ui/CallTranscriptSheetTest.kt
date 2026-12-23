@@ -1,0 +1,104 @@
+package org.evensteven.phone.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.CaptionKind
+import org.evensteven.phone.model.CaptionSegment
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.ClosedTranscript
+import org.evensteven.phone.model.TranscriptMeta
+import org.evensteven.phone.model.UnifiedCallRecord
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * #834 (DESIGN-C 3.4/6.2): the Recents transcript sheet renders persisted
+ * segments in `(tMs, seq)` order, `[gap]` markers per direction and the engine
+ * metadata line; an empty transcript shows the empty state.
+ *
+ * Acceptance-C row mapping: R2 (transcript viewable from Recents) -> test 10.
+ *
+ * androidTest only. Written and compiled now; executed on a booked emulator
+ * when one is cheaply available - not run in this slice (no booking held).
+ */
+class CallTranscriptSheetTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun record() = UnifiedCallRecord(
+        uniqueKey = "sip_7",
+        localDbId = 7L,
+        transportType = CallTransportType.SIP,
+        lineId = null,
+        lineLabel = "Office",
+        remoteNumber = "+1 555 0100",
+        remoteName = "Alice",
+        direction = CallDirection.INCOMING,
+        timestampMs = 1700000000000L,
+        durationSec = 65L,
+    )
+
+    private fun final(seq: Long, direction: CaptionDirection, text: String, tMs: Long) =
+        CaptionSegment(seq = seq, direction = direction, kind = CaptionKind.FINAL, text = text, tMs = tMs)
+
+    private fun gap(seq: Long, direction: CaptionDirection, tMs: Long, endMs: Long) =
+        CaptionSegment(seq = seq, direction = direction, kind = CaptionKind.GAP, text = "", tMs = tMs, endMs = endMs)
+
+    private fun setSheet(transcript: ClosedTranscript?) {
+        composeRule.setContent {
+            MaterialTheme {
+                CallTranscriptSheet(
+                    record = record(),
+                    onDismiss = {},
+                    loadTranscript = { transcript },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun segmentsRenderInPersistedOrder_withDirectionAndGap() {
+        setSheet(
+            ClosedTranscript(
+                // Inserted out of order on purpose: the sheet sorts by (tMs, seq).
+                segments = listOf(
+                    final(2, CaptionDirection.FAR, "second words", tMs = 200),
+                    final(0, CaptionDirection.NEAR, "first words", tMs = 100),
+                    gap(1, CaptionDirection.NEAR, tMs = 150, endMs = 190),
+                ),
+                meta = TranscriptMeta(requested = "AUTO", actual = "MOONSHINE"),
+            ),
+        )
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(androidx.compose.ui.test.hasText("first words"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("first words").assertIsDisplayed()
+        composeRule.onNodeWithText("second words").assertIsDisplayed()
+        composeRule.onNodeWithTag("transcript_gap").assertIsDisplayed()
+        composeRule.onNodeWithTag("transcript_engine").assertIsDisplayed()
+        composeRule.onNodeWithText("Engine: MOONSHINE").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyTranscript_showsEmptyState() {
+        setSheet(
+            ClosedTranscript(
+                segments = emptyList(),
+                meta = TranscriptMeta(requested = "AUTO", actual = null),
+            ),
+        )
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodes(androidx.compose.ui.test.hasTestTag("transcript_empty"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("transcript_empty").assertIsDisplayed()
+        composeRule.onNodeWithText("No transcript").assertIsDisplayed()
+    }
+}

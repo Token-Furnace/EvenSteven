@@ -37,9 +37,11 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 
 /**
  * Wiring layer for the Messages tab.
@@ -135,7 +137,7 @@ fun MessageThreadSheet(
     val offlineBanner = stringResource(
         R.string.route_err_sip_offline,
         account?.effectiveLabel ?: "SIP",
-        stringResource(regState.labelRes)
+        stringResource(registrationStateLabelRes(regState.labelKey))
     )
 
     ModalBottomSheet(
@@ -194,6 +196,18 @@ fun MessageThreadSheet(
                         app.providerMessages.retry(item.id)
                         return@retry
                     }
+                    if (isCarrier && item.id.startsWith("mms:")) {
+                        Thread {
+                            if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = notSent)
+                                }
+                            }
+                        }.start()
+                        return@retry
+                    }
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
@@ -233,11 +247,9 @@ fun MessageThreadSheet(
                                 if (sent) {
                                     threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(""))
                                 } else {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.messages_mms_picture_not_sent),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = notSent)
                                 }
                             }
                         }.start()
@@ -324,11 +336,9 @@ fun MessageThreadSheet(
             onCopy = { item ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.messages_copied),
-                    Toast.LENGTH_SHORT
-                ).show()
+                val copied = context.getString(R.string.messages_copied)
+                Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                EvenStevenEvents.text(kind = "toast", text = copied)
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.ActionDismissed)
             },
             onDelete = { item ->
@@ -393,7 +403,7 @@ fun NewSipMessageDialog(
     val offlineWarning = stringResource(
         R.string.route_err_sip_offline,
         selectedLabel,
-        stringResource(selectedRegState.labelRes)
+        stringResource(registrationStateLabelRes(selectedRegState.labelKey))
     )
 
     NewMessageDialogUi(

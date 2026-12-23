@@ -49,8 +49,8 @@ class PushNotificationManager(
 
     fun reregisterUnifiedPush() = session.reregisterUnifiedPush()
 
-    fun unregisterUnifiedPushIfNeeded(previousDistributor: String) =
-        session.unregisterUnifiedPushIfNeeded(previousDistributor)
+    fun beginDistributorSwitch(previousDistributor: String) =
+        session.beginDistributorSwitch(previousDistributor)
 
     fun stop() = session.stop()
 

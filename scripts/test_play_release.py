@@ -14,6 +14,9 @@ class Manifest(unittest.TestCase):
         self.root = ET.Element("manifest", package="org.evensteven.phone")
         ET.SubElement(self.root, "uses-sdk").set(ANDROID + "targetSdkVersion", "36")
         app = ET.SubElement(self.root, "application")
+        # Mirrors the shipped manifest: app-private history/transcripts are
+        # never backed up (DESIGN-C 3.5, #834).
+        app.set(ANDROID + "allowBackup", "false")
         self.service = ET.SubElement(app, "service")
         self.service.set(ANDROID + "name", "org.evensteven.phone.service.SipForegroundService")
         self.service.set(ANDROID + "exported", "false")
@@ -46,6 +49,26 @@ class Manifest(unittest.TestCase):
 
     def test_baseline(self):
         check(self.root)
+
+    def test_backup_must_be_disabled(self):
+        # #834 (DESIGN-C 3.5): call history + transcripts are app-private.
+        app = self.root.find("application")
+        saved = app.attrib.copy()
+        try:
+            app.attrib.pop(ANDROID + "allowBackup")
+            with self.assertRaisesRegex(ValueError, "allowBackup"):
+                check(self.root)
+            app.set(ANDROID + "allowBackup", "true")
+            with self.assertRaisesRegex(ValueError, "allowBackup"):
+                check(self.root)
+            app.set(ANDROID + "allowBackup", "false")
+            for attr in ("fullBackupContent", "dataExtractionRules"):
+                app.set(ANDROID + attr, "@xml/backup_rules")
+                with self.assertRaisesRegex(ValueError, attr):
+                    check(self.root)
+                app.attrib.pop(ANDROID + attr)
+        finally:
+            app.attrib = saved
 
     def test_bundle_and_merged_foreground_types(self):
         for types in ("0x00000045", "dataSync|camera|phoneCall"):

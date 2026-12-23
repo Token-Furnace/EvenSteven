@@ -76,10 +76,15 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.ui.CallHistoryIndicator
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.UnifiedCallRecord
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.testTag
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,7 +101,14 @@ fun ContactCardSheet(
     onCallVideoViaLine: (CallLineId) -> Unit = {},
     onOpenInDialpad: () -> Unit,
     onAddToFavorites: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // #834 (DESIGN-C 3.4): the exact row that opened this card (fixes the
+    // record loss on the matched-contact path), which call ids have a
+    // persisted transcript, and the viewer callback. Defaulted so existing
+    // call sites and previews stay unchanged.
+    detailsRecord: UnifiedCallRecord? = null,
+    transcriptCallIds: Set<Long> = emptySet(),
+    onViewTranscript: (UnifiedCallRecord) -> Unit = {},
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -109,6 +121,13 @@ fun ContactCardSheet(
         ContactCardPresentation.from(contact, lines, recentHistory)
     }
     val editAction = remember(contact) { ContactActionMapping.editAction(contact) }
+
+    // #834: a transcript is offered only for a SIP record with a persisted
+    // local row that the repository reports as having transcript data.
+    val hasTranscript: (UnifiedCallRecord) -> Boolean = { rec ->
+        rec.transportType == CallTransportType.SIP &&
+            rec.localDbId?.let { it in transcriptCallIds } == true
+    }
 
     val photoBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = contact.photoUri) {
         value = withContext(Dispatchers.IO) {
@@ -263,11 +282,9 @@ fun ContactCardSheet(
                         val copy = ContactActionMapping.copyAction(contact)
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.contact_number_copied),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        val copied = context.getString(R.string.contact_number_copied)
+                        Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                        EvenStevenEvents.text(kind = "toast", text = copied)
                     }
                 )
                 ContactActionCircle(
@@ -275,11 +292,9 @@ fun ContactCardSheet(
                     label = stringResource(R.string.tab_favorites),
                     onClick = {
                         onAddToFavorites()
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.add_to_favorites),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        val added = context.getString(R.string.add_to_favorites)
+                        Toast.makeText(context, added, Toast.LENGTH_SHORT).show()
+                        EvenStevenEvents.text(kind = "toast", text = added)
                     }
                 )
             }
@@ -357,7 +372,7 @@ fun ContactCardSheet(
                             RegistrationState.UNREGISTERED -> MaterialTheme.colorScheme.outline
                             null -> MaterialTheme.colorScheme.outline
                         }
-                        val registrationLabel = sip.registrationState?.let { stringResource(it.labelRes) }
+                        val registrationLabel = sip.registrationState?.let { stringResource(registrationStateLabelRes(it.labelKey)) }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -403,7 +418,7 @@ fun ContactCardSheet(
                                 // #750 Part B slice 5: per-line video action,
                                 // gated by the shared eligibility predicate.
                                 val sipVideoEligibility =
-                                    ContactCardPresentation.contactVideoEligibility(sip, lines)
+                                    ContactCardVideoEligibility.forLineOption(sip, lines)
                                 if (sipVideoEligibility.state != org.evensteven.phone.sip.VideoButtonState.HIDDEN) {
                                     IconButton(
                                         onClick = { onCallVideoViaLine(sip.lineId) },
@@ -426,6 +441,49 @@ fun ContactCardSheet(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // #834: the call this card was opened from, pinned above the
+            // history list with its transcript viewer (DESIGN-C 3.4).
+            val pinnedRecord = detailsRecord?.takeIf(hasTranscript)
+            if (pinnedRecord != null) {
+                Spacer(Modifier.height(18.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.transcript_this_call),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onViewTranscript(pinnedRecord) }
+                        .testTag("contact_pinned_transcript")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = pinnedRecord.remoteName.ifBlank { pinnedRecord.remoteNumber },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = stringResource(R.string.transcript_view_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -469,6 +527,19 @@ fun ContactCardSheet(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                        // #834: per-history-entry transcript viewer, same gate
+                        // as the pinned block (DESIGN-C 3.4).
+                        if (hasTranscript(rec)) {
+                            TextButton(
+                                onClick = { onViewTranscript(rec) },
+                                modifier = Modifier.testTag("contact_history_transcript")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.transcript_view_action),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         }
                     }
                 }

@@ -296,7 +296,7 @@ def _check_build(root):
     ):
         if required not in text:
             out.append(f"{BUILD}: missing {required!r}")
-    if 'jvmTarget = "17"' not in text:
+    if "JvmTarget.JVM_17" not in text:
         out.append(f"{BUILD}: must target JVM 17")
     lowered = text.lower()
     for forbidden in ("compose", "com.android.application", "linphone"):

@@ -20,9 +20,14 @@ import androidx.compose.ui.text.AnnotatedString
  * or SIP engines — if a finger cannot do it through semantics/key events,
  * the API cannot either. KEY actions go through the normal Android key
  * pipeline ([View.dispatchKeyEvent]) to the focused view/activity.
+ * SWIPE (headless-scroll fallback) pages the fromRef container through
+ * the same semantics surface: PageDown/PageUp (vertical) or
+ * PageLeft/PageRight (horizontal) when the node exposes them,
+ * else ScrollBy (see [dispatchSwipe] for the direction mapping).
  *
  * Must be called on the main thread (semantics tree + key dispatch).
- * Public Compose 1.7 surface only (verified against the 1.7.5 jar:
+ * Public Compose surface only (verified against the 1.7.5 jar originally;
+ * re-verified by compile under BOM 2026.06.01 / ui 1.11.4 after #861:
  * `SemanticsActions.OnClick` is `AccessibilityAction<() -> Boolean>`,
  * `SetText` is `AccessibilityAction<(AnnotatedString) -> Boolean>`).
  */
@@ -31,6 +36,8 @@ object RemoteControlSemanticsExecutor {
     enum class TapOutcome { PERFORMED, NOT_FOUND, NOT_CLICKABLE, ACTION_RETURNED_FALSE }
 
     enum class TextOutcome { PERFORMED, NOT_FOUND, NOT_EDITABLE, ACTION_RETURNED_FALSE }
+
+    enum class SwipeOutcome { PERFORMED, NOT_FOUND, NOT_SCROLLABLE, ACTION_RETURNED_FALSE }
 
     /** KEY allowlist: wire name -> Android keycode. Anything else is refused. */
     val KEY_ALLOWLIST: Map<String, Int> = mapOf(
@@ -73,6 +80,121 @@ object RemoteControlSemanticsExecutor {
             TextOutcome.ACTION_RETURNED_FALSE
         }
     }
+
+    /**
+     * Headless scroll fallback for the #502 action.swipe op: pages the
+     * container addressed by [ref] (the payload fromRef node) in the wire
+     * gesture [direction].
+     *
+     * DIRECTION MAPPING (wire gesture direction -> content scroll), pinned
+     * for tests: the wire value is the FINGER travel direction and content
+     * follows the finger, so a finger-up swipe reveals content below the
+     * fold (content-forward), mirroring touch scroll:
+     *   "up"    finger up    -> content forward  : PageDown,  fallback ScrollBy(0f, +page)
+     *   "down"  finger down  -> content backward : PageUp,   fallback ScrollBy(0f, -page)
+     *   "left"  finger left  -> content forward right : PageRight, fallback ScrollBy(+page, 0f)
+     *   "right" finger right -> content backward left : PageLeft,  fallback ScrollBy(-page, 0f)
+     * Vertical paging first invokes the accessibility page actions
+     * PageDown/PageUp on the fromRef node config; when the node does not
+     * expose them (a LazyColumn exposes ScrollBy only — Compose sets
+     * pageUp/pageDown on pagers) it falls back to SemanticsActions.ScrollBy
+     * by one viewport-sized page. Horizontal paging mirrors the vertical
+     * order: PageLeft/PageRight primary on the fromRef node config (a
+     * HorizontalPager exposes them — pageLeft pages backward, pageRight
+     * forward), else ScrollBy directly with the signs above unchanged.
+     * ScrollBy's own action applies reverseLayout, so
+     * the signs above are content-forward regardless of reverseScrolling;
+     * positive y / positive x scroll content forward (Compose ui-test
+     * scrolls a below-viewport target with positive deltas).
+     */
+    fun dispatchSwipe(
+        root: SemanticsNode,
+        ref: String,
+        direction: String,
+        windowRef: String = "",
+    ): SwipeOutcome {
+        val node = root.findByTestTagOrId(ref, windowRef) ?: return SwipeOutcome.NOT_FOUND
+        return when (direction) {
+            "up" -> pageVertical(node, forward = true)
+            "down" -> pageVertical(node, forward = false)
+            "left" -> scrollHorizontal(node, forward = true)
+            "right" -> scrollHorizontal(node, forward = false)
+            else -> SwipeOutcome.NOT_SCROLLABLE // planner allowlists; refuse closed
+        }
+    }
+
+    private fun pageVertical(node: SemanticsNode, forward: Boolean): SwipeOutcome {
+        val pageAction = (if (forward) {
+            node.config.cfgOrNull(SemanticsActions.PageDown)
+        } else {
+            node.config.cfgOrNull(SemanticsActions.PageUp)
+        })?.action
+        if (pageAction != null) {
+            // () -> Boolean action; guarded anyway so a throwing handler
+            // (ScrollToIndex-style require) can never crash dispatch.
+            val handled = try {
+                pageAction()
+            } catch (t: Throwable) {
+                false
+            }
+            return handledOf(handled)
+        }
+        val scroll = node.config.cfgOrNull(SemanticsActions.ScrollBy)?.action
+            ?: return SwipeOutcome.NOT_SCROLLABLE
+        val page = viewportPagePx(node) ?: SWIPE_FALLBACK_PAGE_PX
+        val dy = if (forward) page else -page
+        val handled = try {
+            scroll(0f, dy)
+        } catch (t: Throwable) {
+            false
+        }
+        return handledOf(handled)
+    }
+
+    private fun scrollHorizontal(node: SemanticsNode, forward: Boolean): SwipeOutcome {
+        val pageAction = (if (forward) {
+            node.config.cfgOrNull(SemanticsActions.PageRight)
+        } else {
+            node.config.cfgOrNull(SemanticsActions.PageLeft)
+        })?.action
+        if (pageAction != null) {
+            // () -> Boolean action; guarded anyway so a throwing handler
+            // (ScrollToIndex-style require) can never crash dispatch.
+            val handled = try {
+                pageAction()
+            } catch (t: Throwable) {
+                false
+            }
+            return handledOf(handled)
+        }
+        val scroll = node.config.cfgOrNull(SemanticsActions.ScrollBy)?.action
+            ?: return SwipeOutcome.NOT_SCROLLABLE
+        val page = viewportPagePx(node) ?: SWIPE_FALLBACK_PAGE_PX
+        val dx = if (forward) page else -page
+        val handled = try {
+            scroll(dx, 0f)
+        } catch (t: Throwable) {
+            false
+        }
+        return handledOf(handled)
+    }
+
+    /** One viewport-sized page along the scroll axis, when the node exposes it. */
+    private fun viewportPagePx(node: SemanticsNode): Float? {
+        val action = node.config.cfgOrNull(SemanticsActions.GetScrollViewportLength)?.action ?: return null
+        val out = mutableListOf<Float>()
+        val ok = try {
+            action(out)
+        } catch (t: Throwable) {
+            false
+        }
+        if (!ok || out.isEmpty()) return null
+        val px = out[0]
+        return if (px > 0f) px else null
+    }
+
+    private fun handledOf(handled: Boolean): SwipeOutcome =
+        if (handled) SwipeOutcome.PERFORMED else SwipeOutcome.ACTION_RETURNED_FALSE
 
     /** Sends DOWN+UP for an allowlisted key to [view]'s key pipeline; true if anything handled it. */
     fun dispatchKey(view: View, key: String): Boolean {
@@ -179,3 +301,6 @@ private fun SemanticsNode.findByPathRef(ref: String, windowRef: String): Semanti
 
 private const val MAX_NODES = 4096
 private const val MAX_DEPTH = 64
+
+/** Best-effort one-page scroll px when the node exposes no viewport length. */
+private const val SWIPE_FALLBACK_PAGE_PX = 500f

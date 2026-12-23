@@ -103,6 +103,14 @@ class SipTrustStoreTest {
         }
         val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX").apply { timeZone = TimeZone.getTimeZone("UTC") }
         val asOf = fmt.parse(info.getJSONObject("mozilla").getString("mozilla_as_of"))!!
-        assertFalse("Mozilla snapshot date is in the future", asOf.after(Date(System.currentTimeMillis() + 86_400_000L)))
+        // Freshness is judged against the bundle's own committed generation time
+        // (generated_utc), never the runner's wall clock: a skewed builder clock
+        // can no longer flake the gate, while a future-dated snapshot (hand edit
+        // or wrong source) is still caught the same way.
+        val generated = fmt.parse(info.getString("generated_utc"))!!
+        assertFalse(
+            "Mozilla snapshot date is in the future",
+            asOf.after(Date(generated.time + 86_400_000L)),
+        )
     }
 }

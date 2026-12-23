@@ -181,7 +181,7 @@ class CallbackSerializationTest {
 
         val emitter = Thread { port.emitCallConnected("call-1", epoch, "opus") }
         emitter.start()
-        emitter.join()
+        emitter.join(10_000); check(!emitter.isAlive)
 
         assertTrue(listener.connected.isEmpty())
         assertEquals(1, queued.size)

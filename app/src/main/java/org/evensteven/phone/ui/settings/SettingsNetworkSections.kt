@@ -456,7 +456,9 @@ internal data class TailscaleCardState(
     val embeddedLoginUrl: String,
     val systemInstalled: Boolean,
     val systemConnected: Boolean,
-    val systemTailscaleIp: String?
+    val systemTailscaleIp: String?,
+    /** A restored node sign-in is pending and NEEDS_LOGIN means it stopped being valid (#783). */
+    val restoredSignInInvalid: Boolean = false
 )
 
 @Composable
@@ -475,12 +477,14 @@ internal fun TailscaleSettingsCard(
         embeddedTailscaleIp = state.embeddedTailscaleIp,
         embeddedDetail = state.embeddedDetail,
         systemVpnPresent = state.systemConnected,
-        systemVpnAddress = state.systemTailscaleIp
+        systemVpnAddress = state.systemTailscaleIp,
+        restoredSignInInvalid = state.restoredSignInInvalid
     )
     val tsDotColor = when (derived.kind) {
         EmbeddedTailscaleStatusTextKind.CONNECTED -> Color(0xFF34A853)
         EmbeddedTailscaleStatusTextKind.STARTING -> Color(0xFFFBBC04)
-        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN -> Color(0xFFFF9800)
+        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN,
+        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED -> Color(0xFFFF9800)
         EmbeddedTailscaleStatusTextKind.ERROR -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.outline
     }
@@ -529,6 +533,8 @@ internal fun TailscaleSettingsCard(
                             stringResource(R.string.ts_embedded_starting)
                         EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN ->
                             stringResource(R.string.ts_embedded_needs_login)
+                        EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED ->
+                            stringResource(R.string.ts_restored_signin_invalid)
                         EmbeddedTailscaleStatusTextKind.ERROR ->
                             stringResource(R.string.ts_embedded_error, derived.argument.orEmpty())
                         EmbeddedTailscaleStatusTextKind.OFF_SYSTEM_VPN ->

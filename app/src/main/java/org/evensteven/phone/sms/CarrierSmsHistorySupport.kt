@@ -70,6 +70,13 @@ interface CarrierSmsHistorySupport {
      */
     fun retryPictureDownload(context: Context, messageId: String): Boolean = false
 
+    /**
+     * Send one FAILED picture or group message (`mms:<row>:...`) again, from its
+     * stored parts and in the same row. False when it may already have gone
+     * out (not confirmed) or could not be started. Off-main-thread only.
+     */
+    fun retryPictureSend(context: Context, messageId: String): Boolean = false
+
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? = null
 
     /**
@@ -161,6 +168,9 @@ object CarrierSmsHistoryHolder {
 
     fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
         impl?.sendPicture(context, subscriptionId, address, picture, text) ?: false
+
+    fun retryPictureSend(context: Context, messageId: String): Boolean =
+        impl?.retryPictureSend(context, messageId) ?: false
 
     fun retryPictureDownload(context: Context, messageId: String): Boolean =
         impl?.retryPictureDownload(context, messageId) ?: false

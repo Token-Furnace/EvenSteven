@@ -150,6 +150,24 @@ class Issue51CrossEngineAdapterTableTest {
                 baresipAdmitted = false,
                 baresipRefusedDetailContains = listOf("cannot restrict media to relay", "mediaRelayPolicy"),
             ),
+            Row(
+                name = "ipv6-outbound-proxy",
+                // #51 remainder: engine-level pin that an IPv6 outbound proxy
+                // keeps identity hostname, bare route host, embedded port,
+                // bare TLS server name and the raw bracketed proxy string.
+                account = account(domain = "identity.example").copy(outboundProxy = "[2001:db8::2]:5061"),
+                linphoneRefused = RegistrationState.ERROR to "Invalid SIP address",
+                linphoneLog = "account route refused: IPv6 route literal unsupported by this engine",
+                baresipAdmitted = true,
+                checkBaresipNative = { native ->
+                    assertEquals("sip:alice@identity.example", native.uri)
+                    assertEquals("2001:db8::2", native.routeHostBare)
+                    assertEquals(5061, native.routePort)
+                    assertEquals(5061, native.port)
+                    assertEquals("2001:db8::2", native.tlsServerName)
+                    assertEquals("[2001:db8::2]:5061", native.outboundProxy)
+                },
+            ),
         )
 
         for (row in rows) {
@@ -203,7 +221,7 @@ class Issue51CrossEngineAdapterTableTest {
                     assertEquals("${row.name}: effective account", acc, verdict.effectiveAccount)
                 }
             }
-            if (row.name == "ipv6") {
+            if (row.name == "ipv6" || row.name == "ipv6-outbound-proxy") {
                 assertEquals("${row.name}: gate before relay providers", 0, admissionCalls)
             } else {
                 assertTrue("${row.name}: admission consulted", admissionCalls >= 1)

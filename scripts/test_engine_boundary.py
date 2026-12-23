@@ -5,6 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "app/src/main/java/org/evensteven/phone"
 ENGINE_FULL = ROOT / "app/src/engineFull/java/org/evensteven/phone"
+LINPHONE_ENGINE = ROOT / "engine-linphone/src/main/kotlin/org/evensteven/phone"
 BARESIP_ENGINE = ROOT / "engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip"
 
 
@@ -22,17 +23,24 @@ class EngineBoundary(unittest.TestCase):
         # shared app sources, so -PengineFree can compile the same app.
         linphone_constructors = sorted(
             p.relative_to(ROOT).as_posix()
-            for base in (SRC, ENGINE_FULL)
+            for base in (LINPHONE_ENGINE,)
             for p in base.rglob("*.kt")
             if "LinphoneEngine(" in p.read_text()
         )
         self.assertEqual(
             linphone_constructors,
             [
-                "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt",
-                "app/src/engineFull/java/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt",
+                "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt",
+                "engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneSipEngineFactoryProvider.kt",
             ],
         )
+        app_linphone_constructors = sorted(
+            p.relative_to(ROOT).as_posix()
+            for base in (SRC, ENGINE_FULL)
+            for p in base.rglob("*.kt")
+            if "LinphoneEngine(" in p.read_text()
+        )
+        self.assertEqual(app_linphone_constructors, [])
         baresip_constructors = sorted(
             p.relative_to(ROOT).as_posix()
             for base in (BARESIP_ENGINE, ENGINE_FULL)

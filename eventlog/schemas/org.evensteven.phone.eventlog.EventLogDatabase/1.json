@@ -1,0 +1,123 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "fdf4e32e68b4e8a9e8cc5d1cbf54dd2d",
+    "entities": [
+      {
+        "tableName": "event_log",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `ts_wall_ms` INTEGER NOT NULL, `ts_elapsed_ms` INTEGER NOT NULL, `kind` TEXT NOT NULL, `direction` TEXT, `line_ref` TEXT, `call_id` TEXT, `outcome` TEXT, `sip_code` INTEGER, `sip_reason_phrase` TEXT, `q850_cause` INTEGER, `android_disconnect_code` INTEGER, `detail` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tsWallMs",
+            "columnName": "ts_wall_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tsElapsedMs",
+            "columnName": "ts_elapsed_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lineRef",
+            "columnName": "line_ref",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "callId",
+            "columnName": "call_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "outcome",
+            "columnName": "outcome",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sipCode",
+            "columnName": "sip_code",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sipReasonPhrase",
+            "columnName": "sip_reason_phrase",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "q850Cause",
+            "columnName": "q850_cause",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "androidDisconnectCode",
+            "columnName": "android_disconnect_code",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "detail",
+            "columnName": "detail",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_event_log_ts_wall_ms",
+            "unique": false,
+            "columnNames": [
+              "ts_wall_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_event_log_ts_wall_ms` ON `${TABLE_NAME}` (`ts_wall_ms`)"
+          },
+          {
+            "name": "index_event_log_call_id",
+            "unique": false,
+            "columnNames": [
+              "call_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_event_log_call_id` ON `${TABLE_NAME}` (`call_id`)"
+          },
+          {
+            "name": "index_event_log_kind",
+            "unique": false,
+            "columnNames": [
+              "kind"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_event_log_kind` ON `${TABLE_NAME}` (`kind`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fdf4e32e68b4e8a9e8cc5d1cbf54dd2d')"
+    ]
+  }
+}

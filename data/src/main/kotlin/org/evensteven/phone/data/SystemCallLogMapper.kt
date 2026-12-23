@@ -70,6 +70,19 @@ object SystemCallLogMapper {
         /** Presentations under which the provider number must not be shown or labelled. */
         fun hidesNumber(presentation: Int): Boolean =
             presentation == RESTRICTED || presentation == UNAVAILABLE || presentation == PAYPHONE
+
+        /**
+         * Stable label key (#20 slice 2): the constant name for labelled
+         * presentations, null for ALLOWED and unrecognized ints (no label is
+         * invented); app-side resolver maps the key to the localized string.
+         */
+        fun labelKey(presentation: Int): String? = when (presentation) {
+            RESTRICTED -> "RESTRICTED"
+            UNKNOWN -> "UNKNOWN"
+            PAYPHONE -> "PAYPHONE"
+            UNAVAILABLE -> "UNAVAILABLE"
+            else -> null
+        }
     }
 
     /**

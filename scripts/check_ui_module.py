@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Boundary check for :ui, the reusable main-screen UI module (#20).
+
+:ui owns the pure presentation state, events and navigation extracted from
+:app's ui package. Screens that still reach app-only packages stay in :app
+until those packages move down (docs/UI-SPLIT.md); this guard pins the
+module boundary so a screen slice cannot silently drag app couplings into
+:ui ahead of its prerequisite moves.
+
+Checks (hardened against adversarial bypass shapes: nested/indented
+resurrection, indented imports, fully-qualified engine references without
+imports, dynamic project()/apply(from:) dep injection, resource leaks,
+manifest content, app/src/main/kotlin resurrection):
+  1. source purity: no import (indented included) of app-only packages/
+     symbols and no org.evensteven.* import outside the allowlist
+     {org.evensteven.phone.model, org.evensteven.phone.ui} in ui/src/main/**/*.kt
+  2. SIP-SDK/engine absence: no linphone/baresip/engine-module import or
+     fully-qualified reference anywhere in ui/src/main/**/*.kt
+  3. no resources: ui/src/main/res must not exist (module stays resource-free)
+  4. manifest content: ui/src/main/AndroidManifest.xml must not declare
+     permissions/services/receivers/activities/providers
+  5. build shape: ui/build.gradle.kts declares only project(":core-model")
+     among project() deps (literal only), no apply(from:), no engine artifact
+  6. wiring: settings.gradle.kts includes :ui; app/build.gradle.kts
+     depends on :ui (uncommented implementation line)
+  7. anti-resurrection: the moved declarations are absent from app's ui
+     package (java and kotlin source roots, indented/nested included)
+  8. presence: each moved declaration exists in :ui
+
+Usage: python3 scripts/check_ui_module.py [--root ROOT]
+Exit: 0 = PASS, 1 = VIOLATION(s).
+"""
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+UI = Path("ui")
+# Both roots compile in this repo (kotlin/ is the common one): scan both
+# (ccpump #888 defect 1).
+UI_SRC_ROOTS = (UI / "src/main/java", UI / "src/main/kotlin")
+APP_UI_JAVA = Path("app/src/main/java/org/evensteven/phone/ui")
+APP_UI_KOTLIN = Path("app/src/main/kotlin/org/evensteven/phone/ui")
+
+ALLOWED_ORG = ("org.evensteven.phone.model", "org.evensteven.phone.ui")
+FORBIDDEN_APP_ONLY = (
+    "org.evensteven.phone.diagnostics",
+    "org.evensteven.phone.service",
+    "org.evensteven.phone.remote",
+    "org.evensteven.phone.ring",
+    "org.evensteven.phone.sms",
+    "org.evensteven.phone.i18n",
+)
+FORBIDDEN_SYMBOLS = (
+    "org.evensteven.phone.R",
+    "org.evensteven.phone.EvenStevenApp",
+    "org.evensteven.phone.BuildConfig",
+)
+ENGINE_MARKERS = ("linphone", "baresip", "LinphoneEngine", "BaresipEngine")
+
+MOVED = {
+    "MainNavigationState.kt": (
+        "MainTab", "RecentsFilter", "PendingLinePick", "MainFabAction",
+        "MainNavigationState", "MainNavigationDefaults",
+    ),
+    "MainIntentRouting.kt": (
+        "IncomingIntentEvent", "MainIntentSnapshot", "MainIntentRoute",
+        "MainIntentRouter",
+    ),
+    "MainShellFeatureBoundaries.kt": ("MainShellPlan", "MainShellFeatureBoundaries"),
+    "MainPermissionDecisions.kt": ("MainPermissionDecisions",),
+    "contacts/ContactActions.kt": (
+        "ContactEditAction", "SmsAction", "CopyNumberAction", "FavoriteAction",
+        "ContactActionMapping",
+    ),
+    "contacts/ContactCardPresentation.kt": (
+        "ContactEditMode", "ContactLineKind", "ContactLineOption",
+        "ContactHistoryEntry", "ContactCardUiState", "ContactHistoryLookup",
+        "ContactCardPresentation",
+    ),
+    "contacts/ContactDirectoryState.kt": ("ContactDirectoryState",),
+}
+
+DECL_RE = re.compile(
+    r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed )?"
+    r"(?:class|interface|object) (\w+)\b")
+
+
+def kt_files(root):
+    root = Path(root)
+    out = []
+    for d in UI_SRC_ROOTS:
+        base = root / d
+        if base.is_dir():
+            out += sorted(base.rglob("*.kt"))
+    return out
+
+
+def _strip_line_comment(line):
+    """Line with any // trailing comment blanked (string-literal aware)."""
+    in_str = False
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if in_str:
+            if c == "\\":
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+        elif c == '"':
+            in_str = True
+        elif line.startswith("//", i):
+            return line[:i]
+        i += 1
+    return line
+
+
+def problems(root):
+    root = Path(root)
+    out = []
+
+    # 1+2 source purity and SIP-SDK absence in ui/src/main (indented imports)
+    for p in kt_files(root):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        rel = str(p.relative_to(root))
+        for m in re.finditer(r"(?m)^[ \t]*import (.+)$", text):
+            imp = m.group(1).rstrip(";").strip()
+            base = imp.split(" as ")[0].strip()
+            if base.startswith(FORBIDDEN_APP_ONLY):
+                out.append(f"{rel}: import of app-only package {base!r}")
+            if base in FORBIDDEN_SYMBOLS:
+                out.append(f"{rel}: import of app-only symbol {base!r}")
+            if base.startswith("org.evensteven.") and not base.startswith(ALLOWED_ORG):
+                out.append(f"{rel}: org.evensteven import outside allowlist {base!r}")
+        low = text.lower()
+        for marker in ENGINE_MARKERS:
+            if marker.lower() in low:
+                out.append(f"{rel}: SIP-SDK/engine reference {marker!r}")
+
+    # 3 no resources
+    res = root / UI / "src/main/res"
+    if res.is_dir():
+        out.append("ui/src/main/res exists: :ui must stay resource-free")
+
+    # 4 manifest content
+    manifest = root / UI / "src/main/AndroidManifest.xml"
+    if manifest.is_file():
+        mtext = manifest.read_text(encoding="utf-8", errors="replace")
+        for tag in ("uses-permission", "<service", "<receiver", "<activity", "<provider", "<application"):
+            if tag in mtext:
+                out.append(f"ui/src/main/AndroidManifest.xml declares {tag}")
+
+    # 5 build shape
+    build = root / UI / "build.gradle.kts"
+    if not build.is_file():
+        out.append("missing ui/build.gradle.kts")
+    else:
+        btext = build.read_text(encoding="utf-8")
+        projects = re.findall(r'project\(\s*"([^"]+)"\s*\)', btext)
+        for pr in projects:
+            if pr != ":core-model":
+                out.append(f"ui/build.gradle.kts: project dep outside allowlist {pr}")
+        if re.search(r"project\(\s*[A-Za-z_$]", btext):
+            out.append("ui/build.gradle.kts: dynamic project() dep")
+        if re.search(r"(?m)^[ \t]*apply\s*\(", btext):
+            out.append("ui/build.gradle.kts: apply(from:) dep injection")
+        if re.search(r"linphone|baresip", btext, re.I):
+            out.append("ui/build.gradle.kts: engine artifact declared")
+
+    # 6 wiring
+    settings = root / "settings.gradle.kts"
+    stext = settings.read_text(encoding="utf-8") if settings.is_file() else ""
+    if not re.search(r'(?m)^[ \t]*include\([^)]*":ui"', stext):
+        out.append("settings.gradle.kts: :ui not included")
+    appbuild = root / "app/build.gradle.kts"
+    atext = appbuild.read_text(encoding="utf-8") if appbuild.is_file() else ""
+    if not re.search(r'(?m)^[ \t]*implementation\(project\(":ui"\)\)', atext):
+        out.append("app/build.gradle.kts: :ui dependency missing")
+
+    # 7 anti-resurrection in app's ui package (java + kotlin roots, nested)
+    for appui in (root / APP_UI_JAVA, root / APP_UI_KOTLIN):
+        resurrect = []
+        if appui.is_dir():
+            for p in appui.rglob("*.kt"):
+                text = p.read_text(encoding="utf-8", errors="replace")
+                for names in MOVED.values():
+                    for name in names:
+                        if re.search(
+                            r"(?m)^[ \t]*(?:public |internal |private )?(?:data |enum |sealed )?"
+                            r"(?:class|interface|object) " + re.escape(name) + r"\b",
+                            text,
+                        ):
+                            resurrect.append(
+                                f"{p.relative_to(root)}: moved declaration {name!r} resurrected")
+        out += resurrect[:20]
+
+    # 8 presence in :ui
+    home = root / UI / "src/main/java/org/evensteven/phone/ui"
+    for fname, names in MOVED.items():
+        path = home / fname
+        if not path.is_file():
+            out.append(f"ui/src/main/java/org/evensteven/phone/ui/{fname}: missing home file")
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for name in names:
+            if not re.search(r"(?m)\b" + re.escape(name) + r"\b", text):
+                out.append(f"{fname}: missing declaration {name!r}")
+
+    # 9 anti-reintroduction of the de-resourced labelRes extensions (#20 slice 2):
+    # the shared enums now carry a de-resourced labelKey in their home module and
+    # app-side resolvers (model/LabelRes.kt) map key -> R.string. Reintroducing an
+    # app-side `.labelRes`/`.nameRes`/`.wordRes` extension property or function for
+    # those enums recreates the app-only coupling that blocks the :ui screen moves.
+    app_main = root / "app/src/main"
+    for p in sorted(app_main.rglob("*.kt")):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        rel = str(p.relative_to(root))
+        if rel.endswith("model/LabelRes.kt"):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            # Strip // trailing comments (string-aware enough for label
+            # lines) so comments mentioning old names stay clean, and
+            # exempt only the FailureCategory.labelRes occurrence itself —
+            # not the whole line (ccpump #892 c3 defect 2).
+            code = _strip_line_comment(line)
+            probe = code.replace("FailureCategory.labelRes", "")
+            if re.search(r"(?m)\.(labelRes|nameRes|wordRes)\b", probe):
+                out.append(f"{rel}:{n}: app-side labelRes/nameRes/wordRes reintroduction: {line.strip()[:120]}")
+            # Tolerate any Kotlin modifier/annotation prefix before fun
+            # (suspend/override/protected/tailrec/inline/@StringRes ...)
+            # (ccpump #892 c3 defect 1).
+            if re.search(r"(?m)^[ \t]*(?:@\w+(?:\([^)]*\))?[ \t]*)*(?:(?:public|private|internal|protected|override|suspend|tailrec|inline|operator|external|infix)[ \t]+)*fun[ \t]+(?:[A-Za-z_][\w.<>, ?]*\.)?\w*(LabelRes|NameRes|WordRes)\w*\(", code):
+                out.append(f"{rel}:{n}: app-side *LabelRes/*NameRes/*WordRes resolver-function reintroduction: {line.strip()[:120]}")
+            if re.search(r"(?m)\b(callLogPresentationLabelRes|recentsDirectionWordRes|recentsResultWordRes)\s*\(", code):
+                out.append(f"{rel}:{n}: removed label-mapper function still called: {line.strip()[:120]}")
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--root", default=".", help="repository root")
+    args = ap.parse_args(argv)
+    found = problems(Path(args.root))
+    for p in found:
+        print("VIOLATION " + p)
+    print(f"ui-module-boundary: {len(found)} violation(s)")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

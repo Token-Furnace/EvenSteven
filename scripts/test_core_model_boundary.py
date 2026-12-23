@@ -195,7 +195,7 @@ class CoreModelBoundary(unittest.TestCase):
     def test_resurrected_unified_call_info_in_app_fails(self):
         # UnifiedCallInfo & friends moved to :core-model
         # (UnifiedCallInfo.kt); redeclaring one in app UnifiedCall.kt
-        # must fail. The labelRes extensions + resolveCallerName stay.
+        # must fail. The label resolvers + resolveCallerName stay (#20 slice 2).
         p = self.root / "app/src/main/java/org/evensteven/phone/model/UnifiedCall.kt"
         p.write_text(p.read_text() + "\ndata class UnifiedCallInfo(val callId: String)\n")
         self.assert_problem("moved type still declared in app")
@@ -203,7 +203,7 @@ class CoreModelBoundary(unittest.TestCase):
     def test_resurrected_sip_account_in_app_fails(self):
         # SipAccount/AccountStatus moved to :core-model (SipAccountData.kt);
         # redeclaring SipAccount in the app model package must fail. The
-        # app SipAccount.kt label-extension remainder stays legitimate.
+        # app SipAccount.kt FailureCategory labelRes remainder stays legitimate (#20 slice 2).
         p = self.root / "app/src/main/java/org/evensteven/phone/model/SipAccount.kt"
         p.write_text(p.read_text() + "\ndata class SipAccount(val id: String)\n")
         self.assert_problem("moved type still declared in app")

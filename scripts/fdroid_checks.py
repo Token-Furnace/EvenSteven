@@ -1,5 +1,6 @@
 """Offline F-Droid recipe + CI release-policy validator (stdlib only, read-only).
 Checks recipe (fdroid/org.evensteven.phone.yml) against app/build.gradle.kts,
+engine-linphone/build.gradle.kts (Linphone SDK AAR excludes),
 settings.gradle.kts, app/src/main/AndroidManifest.xml, LICENSE,
 .github/workflows/android-ci.yml and scripts/build-tailscale-bridge.sh
 in a checkout tree. Verdict READY iff no FAIL checks; `disable:` is a WARN."""
@@ -13,6 +14,80 @@ from pathlib import Path
 def top_scalar(text, key):
     m = re.search(rf"^{re.escape(key)}:\s*(.+?)\s*$", text, re.M)
     return m.group(1) if m else None
+
+
+def _comment_string_spans(text):
+    """(start, end) spans of Kotlin comments (nesting-aware /* */, //) and
+    string/char literals. A needle only counts when an occurrence starts
+    outside every span, so commented-out or in-string excludes cannot
+    satisfy the firebase/gms test (ccpump #813 c2 + bc2191e3 review)."""
+    spans = []
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            if text.startswith('"""', i):
+                j = text.find('"""', i + 3)
+                j = n if j == -1 else j + 3
+            else:
+                j = i + 1
+                while j < n:
+                    if text[j] == "\\":
+                        j += 2
+                        continue
+                    if text[j] == '"':
+                        j += 1
+                        break
+                    j += 1
+            spans.append((i, min(j, n)))
+            i = j
+            continue
+        if ch == "'" and i + 1 < n:
+            j = i + 1
+            if text[j] == "\\":
+                j += 2
+            else:
+                j += 1
+            if j < n and text[j] == "'":
+                spans.append((i, j + 1))
+                i = j + 1
+                continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j == -1 else j
+            spans.append((i, j))
+            i = j
+            continue
+        if text.startswith("/*", i):
+            depth = 1
+            j = i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth += 1
+                    j += 2
+                    continue
+                if text.startswith("*/", j):
+                    depth -= 1
+                    j += 2
+                    continue
+                j += 1
+            spans.append((i, min(j, n)))
+            i = j
+            continue
+        i += 1
+    return spans
+
+
+def _needle_outside_spans(text, needle, spans):
+    start = 0
+    while True:
+        i = text.find(needle, start)
+        if i == -1:
+            return False
+        if not any(s <= i < e for s, e in spans):
+            return True
+        start = i + 1
 
 
 def build_field(text, field):
@@ -36,12 +111,14 @@ def validate(root):
     bridge_p = root / "scripts/build-tailscale-bridge.sh"
     settings_p = root / "settings.gradle.kts"
     manifest_p = root / "app/src/main/AndroidManifest.xml"
-    for p in (recipe_p, gradle_p, ci_p, lic_p, settings_p, manifest_p):
+    for p in (recipe_p, gradle_p, ci_p, lic_p, bridge_p, settings_p, manifest_p):
         ok(f"exists:{p.relative_to(root)}", p.is_file())
     if not all(c["ok"] for c in checks):
         return {"verdict": "FAIL", "checks": checks, "warnings": warns}
     recipe = recipe_p.read_text()
     gradle = gradle_p.read_text()
+    module_gradle_p = root / "engine-linphone/build.gradle.kts"
+    module_gradle = module_gradle_p.read_text() if module_gradle_p.is_file() else ""
     ci = ci_p.read_text()
     lic = lic_p.read_text()
     bridge = bridge_p.read_text() if bridge_p.is_file() else ""
@@ -142,6 +219,16 @@ def validate(root):
         'gradleProperty("fdroidWithoutAmr")' in gradle and '== "true"' in gradle,
     )
     ok(
+        "recipe_never_enables_mlkit",
+        "mlkitEngine" not in recipe,
+        "F-Droid builds must never pass -PmlkitEngine (Google ML Kit, #834)",
+    )
+    ok(
+        "recipe_never_enables_moonshine",
+        "moonshineEngine" not in recipe,
+        "F-Droid builds must never pass -PmoonshineEngine (Moonshine AAR, #834)",
+    )
+    ok(
         "gradle_skips_amr_requirement_when_fdroid",
         "!fdroidWithoutAmr" in gradle
         and "--require-lib" in gradle
@@ -192,7 +279,14 @@ def validate(root):
         'exclude(group = "com.google.firebase")',
         'exclude(group = "com.google.android.gms")',
     ]
-    gradle_exclude_missing = [n for n in gradle_exclude_needles if n not in gradle]
+    # The Linphone SDK AAR moved module-side (:engine-linphone owns
+    # libs.linphone.sdk and its firebase/gms excludes), so the excludes are
+    # pinned on engine-linphone/build.gradle.kts, not app/build.gradle.kts.
+    module_spans = _comment_string_spans(module_gradle)
+    gradle_exclude_missing = [
+        n for n in gradle_exclude_needles
+        if not _needle_outside_spans(module_gradle, n, module_spans)
+    ]
     manifest_needles = [
         'android:name="org.linphone.core.tools.firebase.FirebaseMessaging"\n'
         '            tools:node="remove" />'
@@ -201,7 +295,7 @@ def validate(root):
     ok(
         "gradle_excludes_firebase_gms",
         not gradle_exclude_missing and not manifest_missing,
-        f"app/build.gradle.kts "
+        f"engine-linphone/build.gradle.kts "
         f"{len(gradle_exclude_needles) - len(gradle_exclude_missing)}/"
         f"{len(gradle_exclude_needles)} missing={gradle_exclude_missing}; "
         f"app/src/main/AndroidManifest.xml "

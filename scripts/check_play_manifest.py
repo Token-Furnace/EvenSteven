@@ -76,6 +76,16 @@ def check_call_screening(app):
         raise ValueError("Review call screening service binding")
 
 
+def check_backup(app):
+    """#834 (DESIGN-C 3.5): call history and transcripts are app-private and
+    must never leave the device through backup or device transfer."""
+    if app.get(ANDROID + "allowBackup", "true") != "false":
+        raise ValueError("Review android:allowBackup (must be false)")
+    for attr in ("fullBackupContent", "dataExtractionRules", "backupAgent", "restoreAnyVersion"):
+        if app.get(ANDROID + attr) is not None:
+            raise ValueError(f"Review backup configuration android:{attr}")
+
+
 def check(root):
     if root.tag != "manifest" or root.get("package") != "org.evensteven.phone":
         raise ValueError("Unexpected package")
@@ -86,6 +96,7 @@ def check(root):
     for flag in ("debuggable", "testOnly"):
         if root.find("application").get(ANDROID + flag, "false") != "false":
             raise ValueError(f"Release must disable {flag}")
+    check_backup(root.find("application"))
     check_default_dialer(root.find("application"))
     check_call_screening(root.find("application"))
     check_foreground_services(root.find("application"))

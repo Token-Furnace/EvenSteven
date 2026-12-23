@@ -263,6 +263,25 @@ interface SipEngine {
     fun setHold(key: String, hold: Boolean): Boolean
 
     /**
+     * #834: enable or disable the engine's PCM tap at the engine level (for
+     * Linphone: install the tap filter in the echo-canceller slot). Engines
+     * without a tap keep the default no-op and the stock audio path; the
+     * change applies to calls whose audio stream is created afterwards.
+     */
+    fun setPcmTapEnabled(enabled: Boolean) {}
+
+    /**
+     * #834 captions: attach (or detach, with null) the PCM tap consumer for
+     * [callKey]. An engine that can feed decoded call audio implements this
+     * and tags every frame with its direction and observed rate; the default
+     * is a no-op so every other engine and the engineFree variant compile
+     * unchanged. The engine feeds the sink off the audio thread, with a
+     * single producer per direction ([org.evensteven.phone.sip.PcmTapQueue]
+     * is the reference sink), only while a call for [callKey] is live.
+     */
+    fun setPcmTapSink(callKey: String, sink: PcmTapSink?) {}
+
+    /**
      * Issue #57: whether this engine build can hold/resume at all, so the
      * coordinator can hide the tile instead of offering an action that can
      * only fail on tap. Default FALSE (engine-interchangeability principle):

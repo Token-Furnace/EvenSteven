@@ -22,7 +22,11 @@ import org.evensteven.phone.screening.ScreeningOutcome
  * - [incomingCall] and [callerAvailability] are thunks so their framework
  *   reads stay under the same fail-open catch as the coordinator call;
  * - the [coordinator] outcome is mapped by [ScreeningCallResponseMapper] and
- *   fed to [decideCallScreening];
+ *   fed to [decideCallScreening]; on INCOMING a NoResponse outcome (the
+ *   coordinator's ineligible/role-not-held result, reached when Telecom
+ *   binds the default dialer without the CALL_SCREENING role) fails open
+ *   with exactly one ALLOW here, so Telecom does not wait out its 5s
+ *   screening timeout (ring-wait fault). OUTGOING never reaches this far;
  * - [toResponse] converts to the platform response inside the catch-covered
  *   block: a throwing platform builder falls back to one ALLOW conversion
  *   attempt under the same catch, as before (a builder that throws again
@@ -64,8 +68,19 @@ fun <R> screenAndRespondOnce(
                 screeningDisallows = action.disallowCall,
             )
             when (decision) {
-                CallScreeningDecision.RESPOND_ALLOW,
                 CallScreeningDecision.RESPOND_DISALLOW -> toResponse(action)
+                // A responding ALLOW forwards the mapped action. A
+                // non-responding action (NoResponse) reaching
+                // RESPOND_ALLOW on INCOMING is converted to one explicit
+                // ALLOW instead of sending the NO_RESPONSE flags / nothing:
+                // the coordinator already gated eligibility, so when the
+                // role IS held its Reject/SilentReject outcomes still take
+                // the disallow branch above and are never bypassed here.
+                CallScreeningDecision.RESPOND_ALLOW ->
+                    toResponse(if (action.respond) action else ScreeningCallResponse.ALLOW)
+                // Only OUTGOING decides delegate, and OUTGOING returned
+                // above, so this is unreachable in this block; kept
+                // exhaustive so a future delegate decision sends nothing.
                 CallScreeningDecision.NO_RESPONSE_DELEGATE_TO_DEFAULT -> null
             }
         }
@@ -75,6 +90,8 @@ fun <R> screenAndRespondOnce(
         // block a call because of a bad detail or a role that went away.
         toResponse(ScreeningCallResponse.ALLOW)
     }
-    // NoResponse intentionally sends nothing: Telecom proceeds with the call.
+    // Incoming NoResponse has been converted to an explicit ALLOW above;
+    // a null here (delegate) is the outgoing-only path, which sends
+    // nothing so Telecom proceeds with default handling.
     if (response != null) respond(response)
 }

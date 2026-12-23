@@ -60,12 +60,25 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         }
     }
 
-    override fun send(message: ProviderOutgoing): ProviderSendOutcome = try {
+    // A removed/cleared token is known before anything leaves: surface an
+    // explicit refusal (a FAILED row the user can act on) instead of the
+    // uncertain no-answer outcome, which would stay SENDING and repeat
+    // forever with a credential that no longer exists. Mirrors
+    // VoipMsDirectPort's local refusal for an unusable config.
+    override fun send(message: ProviderOutgoing): ProviderSendOutcome =
+        if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED) else try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
             200 -> ProviderSendOutcome.Answered(RelayMessageJson.status(JSONObject(String(answer.body)).getString("status")))
             // The relay looked at it and did not take it: nothing was sent.
             400, 409, 413, 422 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+            // Definitively refused before the message was looked at (bad or
+            // expired token, forbidden line): nothing was sent downstream,
+            // so this is a refusal to surface, not an uncertain no-answer.
+            // 5xx stays NoAnswer: a gateway/relay crash after handing the
+            // message on cannot rule out acceptance, and a REFUSED there
+            // would invite a duplicate resend.
+            401, 403 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
             else -> ProviderSendOutcome.NoAnswer
         }
     } catch (_: IOException) {

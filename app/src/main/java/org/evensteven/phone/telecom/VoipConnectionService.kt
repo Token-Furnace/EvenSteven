@@ -1,6 +1,7 @@
 package org.evensteven.phone.telecom
 
 import android.net.Uri
+import android.os.Build
 import android.telecom.CallAudioState
 import android.telecom.Connection
 import android.telecom.ConnectionRequest
@@ -12,8 +13,22 @@ import android.util.Log
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.service.UnifiedCallCoordinator
+import org.evensteven.phone.sip.CauseChain
 
 private const val TAG = "VoipConnection"
+
+/** #532/#595 R4 code-only Telecom label shape: "SIP <3-digit>". */
+private val SIP_STATUS_PATTERN = Regex("^SIP[ ]([1-6]\\d{2})$")
+
+/** Values read from the hidden API 34+ getters of the built DisconnectCause. */
+private data class HiddenCauseDetails(
+    val telephonyCause: Int? = null,
+    val preciseCause: Int? = null,
+    val imsCode: Int? = null,
+    val imsExtra: Int? = null,
+    val imsExtraText: String? = null,
+    val imsPresent: Boolean = false,
+)
 
 /**
  * Self-Managed ConnectionService exclusively for EvenSteven SIP calls.
@@ -93,6 +108,58 @@ class VoipConnectionService : ConnectionService() {
     }
 }
 
+private fun hiddenInt(instance: Any, getter: String): Int? =
+    runCatching {
+        val method = instance.javaClass.methods.firstOrNull {
+            it.name == getter && it.parameterCount == 0
+        }
+        method?.invoke(instance)?.let { value -> (value as? Number)?.toInt() }
+    }.getOrNull()
+
+private fun hiddenString(instance: Any, getter: String): String? =
+    runCatching {
+        val method = instance.javaClass.methods.firstOrNull {
+            it.name == getter && it.parameterCount == 0
+        }
+        method?.invoke(instance) as? String
+    }.getOrNull()
+
+/**
+ * Reads the hidden API 34+ ImsReasonInfo off the built DisconnectCause.
+ * The class itself is not part of the SDK-35 compile stub, so both the
+ * container getter and the ImsReasonInfo accessors are reflected; every
+ * failure yields nulls (and imsPresent=false) rather than throwing.
+ */
+private fun hiddenImsReasonInfo(disconnectCause: DisconnectCause): Triple<Int?, Int?, String?>? {
+    val imsClass = runCatching { Class.forName("android.telecom.ImsReasonInfo") }.getOrNull()
+        ?: return null
+    val getter = runCatching {
+        DisconnectCause::class.java.methods.firstOrNull {
+            it.name == "getImsReasonInfo" && it.parameterCount == 0
+        }
+    }.getOrNull() ?: return null
+    val ims = runCatching { getter.invoke(disconnectCause) }.getOrNull() ?: return null
+    return Triple(
+        hiddenInt(ims, "getCode"),
+        hiddenInt(ims, "getExtraCode"),
+        hiddenString(ims, "getExtraMessage"),
+    )
+}
+
+private fun readHiddenCauseDetails(disconnectCause: DisconnectCause): HiddenCauseDetails {
+    // API 34+ only: the hidden telephony/IMS getters do not exist below it.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return HiddenCauseDetails()
+    val ims = hiddenImsReasonInfo(disconnectCause)
+    return HiddenCauseDetails(
+        telephonyCause = hiddenInt(disconnectCause, "getTelephonyDisconnectCause"),
+        preciseCause = hiddenInt(disconnectCause, "getTelephonyPreciseDisconnectCause"),
+        imsCode = ims?.first,
+        imsExtra = ims?.second,
+        imsExtraText = ims?.third,
+        imsPresent = ims != null,
+    )
+}
+
 class VoipConnection(
     var sipCallId: String?,
     val accountId: String,
@@ -145,6 +212,14 @@ class VoipConnection(
     override fun onAnswer() = withOwner { answerSipCall(it) }
 
     override fun onReject() = withOwner { declineSipCall(it) }
+
+    /**
+     * #844: Telecom asks the self-managed connection to silence its ringer
+     * (volume-down or the system call UI). Our ring is app-owned, so stop it.
+     */
+    override fun onSilence() {
+        sipCallId?.let { EvenStevenApp.instance.callCoordinator.onSipRingSilenced(it) }
+    }
 
     override fun onDisconnect() = withOwner { hangupSipCall(it) }
 
@@ -200,10 +275,11 @@ class VoipConnection(
     /**
      * Issue #532: fills Telecom's disconnect Label/Description/Reason for a
      * remote SIP rejection so the system call UI and call log show the SIP
-     * code and phrase instead of an empty `(REMOTE)` cause. The four-argument
-     * [DisconnectCause] constructor is API 23+, below this app's minSdk, so
-     * no version guard is needed. Callers without text keep the old
-     * single-argument behaviour.
+     * code only (per #595 R4 the builder chain emits code-only
+     * "SIP <code>" for label/description/reason, not the phrase) instead of an
+     * empty `(REMOTE)` cause. The four-argument [DisconnectCause] constructor
+     * is API 23+, below this app's minSdk, so no version guard is needed.
+     * Callers without text keep the old single-argument behaviour.
      */
     fun markDisconnected(
         cause: Int = DisconnectCause.REMOTE,
@@ -217,6 +293,48 @@ class VoipConnection(
             } else {
                 DisconnectCause(cause, label ?: "", description ?: "", reason.orEmpty())
             }
+            // Read-only capture of the built cause BEFORE the platform call.
+            // The four-argument constructor never sets telephony/precise/IMS,
+            // so the hidden getters carry AOSP's defaults (36/65535/null);
+            // the defaulted flags keep verdict mapping from reading 36 as a
+            // real cause. The emission below stays the today-shipped #532
+            // shape (label/description/reason untouched).
+            val hidden = readHiddenCauseDetails(disconnectCause)
+            val telecomLabel = disconnectCause.label?.toString()
+            val chain = CauseChain(
+                telecomCode = cause,
+                telecomLabel = telecomLabel,
+                telecomDescription = disconnectCause.description?.toString(),
+                telecomReason = disconnectCause.reason,
+                telephonyCause = hidden.telephonyCause,
+                preciseCause = hidden.preciseCause,
+                imsCode = hidden.imsCode,
+                imsExtra = hidden.imsExtra,
+                imsExtraText = hidden.imsExtraText,
+                sipStatus = telecomLabel
+                    ?.let { SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(1)?.toIntOrNull() },
+                sipReasonProtocol = null,
+                sipReasonCause = null,
+                sipReasonText = null,
+                provisionalOnly = false,
+                endedAtMs = System.currentTimeMillis(),
+                telephonyCauseDefaulted = true,
+                preciseCauseDefaulted = true,
+                imsAbsent = !hidden.imsPresent,
+            )
+            // Ownership gate: filtered connections (blank sipCallId) stay
+            // silent, mirroring withOwner. The publish is isolated so a seam
+            // failure can never skip setDisconnected/destroy below.
+            if (!sipCallId.isNullOrBlank()) {
+                runCatching {
+                    EvenStevenApp.instance.callCoordinator.reportCallFailure(chain)
+                }.onFailure {
+                    Log.w(TAG, "voip_disconnect_cause publish refused: ${it.javaClass.simpleName}")
+                }
+            }
+            // Category-only: never raw label/description/reason text (it can
+            // carry peer text and numbers) and never the capture fields.
+            Log.i(TAG, "voip_disconnect_cause code=$cause")
             setDisconnected(disconnectCause)
             destroy()
         }

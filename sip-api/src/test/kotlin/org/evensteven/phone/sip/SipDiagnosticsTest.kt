@@ -117,7 +117,7 @@ class SipDiagnosticsTest {
             }
         }
         threads.forEach { it.start() }
-        threads.forEach { it.join() }
+        threads.forEach { it.join(10_000); check(!it.isAlive) }
 
         local.mark(SipDiagMarker.USER_INTERACTION)
         val fields = synchronized(recs) { recs.last { it.kind == SipDiagKind.CLOCK } }.fields.toMap()

@@ -65,6 +65,14 @@ class ShellBoundaryTests(unittest.TestCase):
     def test_clean_green(self):
         self.green()
 
+    def test_gradle_configure_noise_green(self):
+        # Gradle 8.14 prints "> Configure project :x" log lines into the
+        # redirected deps report; they are not dependencies.
+        self.green(
+            deps="> Configure project :shell\n> Configure project :shell-ui\n"
+            + GOOD_DEPS
+        )
+
     def test_bad_package_red(self):
         self.red("package=", manifest=man(DECL + USE + ACT, pkg="com.evil"))
 

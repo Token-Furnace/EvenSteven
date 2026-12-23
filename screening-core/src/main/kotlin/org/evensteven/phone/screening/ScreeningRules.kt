@@ -38,6 +38,10 @@ data class ScreeningConfig(
 
 enum class CallerPresentation { ALLOWED, WITHHELD, UNKNOWN, UNAVAILABLE }
 
+/** Stable label key (#20 slice 2): null when the caller carries no presentation label (ALLOWED); app-side resolver maps [labelKey] to the localized string resource. */
+val CallerPresentation.labelKey: String?
+    get() = if (this == CallerPresentation.ALLOWED) null else name
+
 sealed interface CallerIdentity {
     data class Saved(val name: String) : CallerIdentity
     data object Unsaved : CallerIdentity

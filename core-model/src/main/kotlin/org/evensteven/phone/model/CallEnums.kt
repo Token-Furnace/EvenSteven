@@ -16,6 +16,9 @@ enum class CallDirection {
     UNKNOWN
 }
 
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val CallDirection.labelKey: String get() = name
+
 enum class CallerNameSource {
     CONTACT,
     NETWORK,
@@ -74,6 +77,10 @@ enum class CallOutcome {
     UNKNOWN
 }
 
+/** Stable label key (#20 slice 2): null when the outcome carries no localized word (UNKNOWN); app-side resolver maps [labelKey] to the localized string resource. */
+val CallOutcome.labelKey: String?
+    get() = if (this == CallOutcome.UNKNOWN) null else name
+
 enum class CallPhase {
     IDLE,
     DIALING,
@@ -86,9 +93,15 @@ enum class CallPhase {
     ENDED
 }
 
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val CallPhase.labelKey: String get() = name
+
 enum class AudioRoute {
     EARPIECE,
     SPEAKER,
     BLUETOOTH,
     WIRED_HEADSET
 }
+
+/** Stable label key (#20 slice 2): app-side resolver maps [labelKey] to the localized string resource. */
+val AudioRoute.labelKey: String get() = name

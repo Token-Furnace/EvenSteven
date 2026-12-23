@@ -65,7 +65,7 @@ class RelayCapabilityContractTest {
 
     @Test
     fun linphoneDeclaresNoOverrideAndInheritsTheFailClosedDefault() {
-        val source = source("src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt")
+        val source = source("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt")
         assertFalse(
             "LinphoneEngine must not override canNativeRelay without a RelayTerminationPolicy-equivalent guard",
             Regex("""override fun canNativeRelay\s*\(""").containsMatchIn(source),

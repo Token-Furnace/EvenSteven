@@ -7,9 +7,10 @@ this one opens the *built* artifact and proves no engine class was packaged
 anyway (transitive AAR/JAR, stale build output, opaque local .aar, ...).
 
 Engine package roots are derived from this tree, not invented:
-  * linphone: ``org/linphone/``. App sources import ``org.linphone.core.*``
-    (app/src/engineFull/java/org/evensteven/phone/sip/LinphoneEngine.kt:7-19,
-    .../sip/SipAudioDevicePolicy.kt:3); the catalog coordinate is
+  * linphone: ``org/linphone/``. :engine-linphone sources import
+    ``org.linphone.core.*``
+    (engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:11-25,65);
+    the catalog coordinate is
     ``org.linphone:linphone-sdk-android`` (gradle/libs.versions.toml).
   * baresip: ``org/evensteven/phone/sip/baresip/``. Package declarations in
     engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/*.kt:1 and
@@ -224,10 +225,18 @@ def check(path, ceilings=None, allow=None):
     families, violations = {}, []
     for family, spec in ENGINE_FAMILIES.items():
         allowed = tuple(spec["allow"]) + tuple(allow.get(family, ()))
+
+        def _is_allowed(unit, _allowed=allowed):
+            if unit.startswith(_allowed):
+                return True
+            # DEX descriptors are L<path>; — accept path-form prefixes too
+            # (ccpump #813 c2-r1 defect 4).
+            return unit.startswith("L") and unit.endswith(";") and unit[1:-1].startswith(_allowed)
+
         classes = {unit for unit in stats[family]["classes"]
-                   if not unit.startswith(allowed)}
+                   if not _is_allowed(unit)}
         native = {unit for unit in stats[family]["native"]
-                  if not unit.startswith(allowed)}
+                  if not _is_allowed(unit)}
         total = len(classes) + len(native)
         ceiling = ceilings.get(family, ENGINE_CEILINGS[family])
         roots = sorted({_root_detail(unit) for unit in classes}

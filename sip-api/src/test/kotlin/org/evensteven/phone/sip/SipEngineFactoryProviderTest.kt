@@ -59,6 +59,11 @@ class SipEngineFactoryProviderTest {
             dataDir = File("/tmp"),
             prepareTrustStore = {},
             applicationContext = Any(),
+            debugBuild = false,
+            fdroidWithoutAmr = false,
+            smsRoleProof = false,
+            isTailscaleAddress = { false },
+            sipTrustRoots = { "" },
         )
         val other = object : VoipEngineListener by listener {}
         val copy = base.copy(listener = other)

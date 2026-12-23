@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.SQLException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -442,11 +443,11 @@ class CallLogRealSqliteMigrationTest {
         val conn = db()
         val seen = mutableListOf<String>()
 
-        // DB_VERSION is now 4 (#609 added the 3 -> 4 step), so a
-        // version 4 database opened by this build has no step 4: fail before
-        // writing. (This previously asserted the missing 2 -> 3 step.)
+        // DB_VERSION is now 5 (#834 added the 4 -> 5 transcript step), so a
+        // version 5 database opened by this build has no step 5: fail before
+        // writing. (This previously asserted the missing 3 -> 4 / 4 -> 5 step.)
         assertThrows(IllegalStateException::class.java) {
-            migrateCallLog(4, 5, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
+            migrateCallLog(5, 6, UnifiedCallLogRepository.CALL_LOG_MIGRATIONS) { seen += it }
         }
         // A future database is never downgraded in place.
         assertThrows(IllegalArgumentException::class.java) {
@@ -456,4 +457,256 @@ class CallLogRealSqliteMigrationTest {
         assertEquals(emptyList<String>(), seen)
         assertV1DataIntact(conn)
     }
+
+    private fun insertSipCallRow(conn: Connection, remoteNumber: String = "+1-555-0999"): Long {
+        conn.createStatement().use { stmt ->
+            stmt.execute(
+                "INSERT INTO sip_call_logs (remote_number, remote_name, account_id, " +
+                    "account_label, direction, timestamp_ms, duration_sec, name_source) VALUES " +
+                    "('$remoteNumber', 'Test', 'acct-9', 'PBX Test', 'INCOMING', 1700000009000, 5, 'UNKNOWN')"
+            )
+        }
+        return conn.createStatement().use { stmt ->
+            stmt.executeQuery("SELECT last_insert_rowid()").use { rs ->
+                check(rs.next())
+                rs.getLong(1)
+            }
+        }
+    }
+
+    private fun insertTranscriptMeta(conn: Connection, callId: Long) {
+        conn.prepareStatement(
+            "INSERT INTO sip_call_transcript_meta " +
+                "(call_id, requested, actual, fallback_reason, evidence, rtf_summary, " +
+                "gap_count, segment_count, truncated) VALUES (?, 'MOONSHINE', 'MOONSHINE', " +
+                "NULL, 'probe ok', 'p50=0.10', 0, 2, 0)"
+        ).use { stmt ->
+            stmt.setLong(1, callId)
+            stmt.executeUpdate()
+        }
+    }
+
+    private fun insertTranscriptSegment(
+        conn: Connection,
+        callId: Long,
+        seq: Int,
+        direction: String,
+        kind: String,
+        text: String,
+        tMs: Long,
+        endMs: Long,
+    ) {
+        conn.prepareStatement(
+            "INSERT INTO sip_call_transcript_segments " +
+                "(call_id, seq, direction, kind, text, t_ms, end_ms) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        ).use { stmt ->
+            stmt.setLong(1, callId)
+            stmt.setInt(2, seq)
+            stmt.setString(3, direction)
+            stmt.setString(4, kind)
+            stmt.setString(5, text)
+            stmt.setLong(6, tMs)
+            stmt.setLong(7, endMs)
+            stmt.executeUpdate()
+        }
+    }
+
+    @Test
+    fun versionFourDatabaseMigratesToVersionFivePreservingRowsAndCreatingTranscriptTables() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 4, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        assertEquals(4, userVersion(conn))
+
+        // Two SIP rows created at v4.
+        conn.createStatement().use { stmt ->
+            stmt.execute(
+                "INSERT INTO sip_call_logs (remote_number, remote_name, account_id, " +
+                    "account_label, direction, timestamp_ms, duration_sec, name_source) VALUES " +
+                    "('sip:carol@pbx.example', 'Carol', 'acct-1', 'PBX One', 'INCOMING', 1700000002000, 3, 'SIP_FROM')," +
+                    "('sip:dave@pbx.example', 'Dave', 'acct-2', 'PBX Two', 'OUTGOING', 1700000003000, 9, 'UNKNOWN')"
+            )
+        }
+        val beforeRows = sipLogs(conn)
+        val beforeCount = count(conn, "sip_call_logs")
+
+        upgrade(conn, from = 4, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        assertEquals(5, userVersion(conn))
+        assertEquals(beforeRows, sipLogs(conn))
+        assertEquals(beforeCount, count(conn, "sip_call_logs"))
+        assertEquals(0, count(conn, "sip_call_transcript_meta"))
+        assertEquals(0, count(conn, "sip_call_transcript_segments"))
+
+        // Reopen persists version, rows and empty transcript tables.
+        runCatching { connection?.close() }
+        connection = DriverManager.getConnection("jdbc:sqlite:$path")
+        assertEquals(5, userVersion(db()))
+        assertEquals(beforeRows, sipLogs(db()))
+        assertEquals(0, count(db(), "sip_call_transcript_meta"))
+        assertEquals(0, count(db(), "sip_call_transcript_segments"))
+    }
+
+    @Test
+    fun versionOneDatabaseMigratesStraightToVersionFive() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+
+        assertEquals(5, userVersion(conn))
+        assertEquals(expectedSipLogs, sipLogs(conn))
+        assertEquals(expectedFavorites, favorites(conn))
+        assertEquals(0, count(conn, "sip_call_transcript_meta"))
+        assertEquals(0, count(conn, "sip_call_transcript_segments"))
+
+        val reopened = DriverManager.getConnection("jdbc:sqlite:$path")
+        try {
+            assertEquals(5, userVersion(reopened))
+            assertEquals(expectedSipLogs, sipLogs(reopened))
+            assertEquals(0, count(reopened, "sip_call_transcript_meta"))
+            assertEquals(0, count(reopened, "sip_call_transcript_segments"))
+        } finally {
+            reopened.close()
+        }
+    }
+
+    @Test
+    fun foreignKeyCascadeDeletesTranscriptRowsWhenEnabled() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        conn.createStatement().use { it.execute("PRAGMA foreign_keys = ON") }
+
+        val callId = insertSipCallRow(conn)
+        insertTranscriptMeta(conn, callId)
+        insertTranscriptSegment(conn, callId, 0, "NEAR", "FINAL", "hello", 0, 0)
+        insertTranscriptSegment(conn, callId, 1, "FAR", "GAP", "", 100, 200)
+
+        assertEquals(1, count(conn, "sip_call_transcript_meta"))
+        assertEquals(2, count(conn, "sip_call_transcript_segments"))
+
+        conn.prepareStatement("DELETE FROM sip_call_logs WHERE id = ?").use { stmt ->
+            stmt.setLong(1, callId)
+            stmt.executeUpdate()
+        }
+
+        assertEquals(0, count(conn, "sip_call_transcript_meta"))
+        assertEquals(0, count(conn, "sip_call_transcript_segments"))
+        conn.createStatement().use { rs ->
+            rs.executeQuery("SELECT COUNT(*) FROM sip_call_logs WHERE id = $callId").use { c ->
+                check(c.next())
+                assertEquals(0, c.getInt(1))
+            }
+        }
+    }
+
+    @Test
+    fun foreignKeyCascadeIsPerConnectionControl() {
+        // Pragma is per-connection: without it, deleting the parent leaves
+        // the transcript rows behind (no cascade).
+        val conn = db()
+        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        conn.createStatement().use { it.execute("PRAGMA foreign_keys = OFF") }
+
+        val callId = insertSipCallRow(conn)
+        insertTranscriptMeta(conn, callId)
+        insertTranscriptSegment(conn, callId, 0, "NEAR", "FINAL", "hello", 0, 0)
+        insertTranscriptSegment(conn, callId, 1, "FAR", "GAP", "", 100, 200)
+
+        conn.prepareStatement("DELETE FROM sip_call_logs WHERE id = ?").use { stmt ->
+            stmt.setLong(1, callId)
+            stmt.executeUpdate()
+        }
+
+        assertEquals(1, count(conn, "sip_call_transcript_meta"))
+        assertEquals(2, count(conn, "sip_call_transcript_segments"))
+    }
+
+    @Test
+    fun checkConstraintsRejectInvalidSegmentsAndAcceptValidOnes() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        val callId = insertSipCallRow(conn)
+
+        fun attempt(direction: String, kind: String, tMs: Long, endMs: Long, seq: Int = 99) {
+            conn.prepareStatement(
+                "INSERT INTO sip_call_transcript_segments " +
+                    "(call_id, seq, direction, kind, text, t_ms, end_ms) VALUES (?, ?, ?, ?, '', ?, ?)"
+            ).use { stmt ->
+                stmt.setLong(1, callId)
+                stmt.setInt(2, seq)
+                stmt.setString(3, direction)
+                stmt.setString(4, kind)
+                stmt.setLong(5, tMs)
+                stmt.setLong(6, endMs)
+                stmt.executeUpdate()
+            }
+        }
+
+        assertThrows(SQLException::class.java) { attempt("SIDEWAYS", "FINAL", 0, 0) }
+        assertThrows(SQLException::class.java) { attempt("NEAR", "PARTIAL", 0, 0) }
+        assertThrows(SQLException::class.java) { attempt("NEAR", "FINAL", -1, -1) }
+        assertThrows(SQLException::class.java) { attempt("NEAR", "FINAL", 10, 5) }
+
+        // Valid FINAL and valid GAP both succeed (distinct PK seq).
+        attempt("NEAR", "FINAL", 1, 1, seq = 100)
+        attempt("FAR", "GAP", 2, 7, seq = 101)
+        assertEquals(2, count(conn, "sip_call_transcript_segments"))
+    }
+
+    @Test
+    fun atomicityRollsBackCallRowAndMetaOnCheckViolation() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        val beforeCalls = count(conn, "sip_call_logs")
+
+        assertThrows(SQLException::class.java) {
+            conn.autoCommit = false
+            try {
+                val callId = insertSipCallRow(conn)
+                insertTranscriptMeta(conn, callId)
+                insertTranscriptSegment(conn, callId, 0, "NEAR", "FINAL", "hello", 0, 0)
+                // CHECK-violating segment rolls back the whole batch.
+                insertTranscriptSegment(conn, callId, 1, "NEAR", "FINAL", "bad", -1, -1)
+                conn.commit()
+            } catch (t: Throwable) {
+                runCatching { conn.rollback() }
+                throw t
+            } finally {
+                conn.autoCommit = true
+            }
+        }
+
+        assertEquals(beforeCalls, count(conn, "sip_call_logs"))
+        assertEquals(0, count(conn, "sip_call_transcript_meta"))
+        assertEquals(0, count(conn, "sip_call_transcript_segments"))
+    }
+
+    @Test
+    fun segmentsReadOrderReturnsInterleavedDirections() {
+        val conn = db()
+        upgrade(conn, from = 1, to = 5, steps = UnifiedCallLogRepository.CALL_LOG_MIGRATIONS)
+        val callId = insertSipCallRow(conn)
+
+        insertTranscriptSegment(conn, callId, 0, "NEAR", "FINAL", "n0", 0, 0)
+        insertTranscriptSegment(conn, callId, 1, "FAR", "FINAL", "f0", 5, 5)
+        insertTranscriptSegment(conn, callId, 2, "NEAR", "FINAL", "n1", 10, 10)
+        insertTranscriptSegment(conn, callId, 3, "FAR", "FINAL", "f1", 15, 15)
+        insertTranscriptSegment(conn, callId, 4, "NEAR", "FINAL", "n2", 20, 20)
+        insertTranscriptSegment(conn, callId, 5, "FAR", "FINAL", "f2", 20, 20)
+
+        val directions = conn.prepareStatement(
+            "SELECT direction FROM sip_call_transcript_segments WHERE call_id = ? ORDER BY t_ms, seq"
+        ).use { stmt ->
+            stmt.setLong(1, callId)
+            stmt.executeQuery().use { rs ->
+                buildList {
+                    while (rs.next()) add(rs.getString(1))
+                }
+            }
+        }
+
+        assertEquals(
+            listOf("NEAR", "FAR", "NEAR", "FAR", "NEAR", "FAR"),
+            directions,
+        )
+    }
 }
+

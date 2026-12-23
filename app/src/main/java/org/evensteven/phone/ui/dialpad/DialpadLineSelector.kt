@@ -38,7 +38,8 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.RegistrationState
-import org.evensteven.phone.model.labelRes
+import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.ui.isolateLtr
 
 /**
@@ -244,7 +245,7 @@ internal fun DialpadLineMenu(
                                 stringResource(
                                     R.string.line_status_format,
                                     isolateLtr("${sip.username}@${sip.domain}"),
-                                    stringResource(sip.registrationState.labelRes)
+                                    stringResource(registrationStateLabelRes(sip.registrationState.labelKey))
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

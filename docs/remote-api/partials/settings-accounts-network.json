@@ -36,7 +36,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened from the SIP section add (+) header or a SipAccountCard edit action; AlertDialog overlay. requiresPolicyReview=true forces transport/mediaEncryption to null and hides transport changes from preset apply.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:603"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:604"
     },
     {
       "id": "sip_account_editor_title",
@@ -489,7 +489,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:306",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:364",
       "dataSource": "SipMediaEncryption",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:3",
       "enginePaths": {
@@ -498,7 +498,7 @@
         "parity": "identical"
       },
       "conditions": "Read-only value with dropdown overlay; empty when mediaEncryption is null (requiresPolicyReview). Save disabled while null. Default NONE.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:7"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:49"
     },
     {
       "id": "sip_account_editor_media_encryption_menu",
@@ -682,7 +682,7 @@
         "linphone": "same plugin gate (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:485-506)",
         "parity": "identical"
       },
-      "conditions": "Off saves SignalingProxyType.NONE; on saves SOCKS5 and reveals host/port/username/password/auth fields. Subtitle sip_signaling_proxy_subtitle says the path is not yet available and never falls back to direct. Fields are preserved when toggled off.",
+      "conditions": "Off saves SignalingProxyType.NONE; on saves SOCKS5 and reveals host/port/username/password/auth fields. Signaling is carried over the proxy with verified TLS; registration refuses fail-closed (never direct) when the proxy is unavailable. Fields are preserved when toggled off.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:371"
     },
     {
@@ -1020,8 +1020,8 @@
         "linphone": "get/applyAudioCodecPreferences implemented (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:259)",
         "parity": "identical"
       },
-      "conditions": "Opened from the Appearance settings SIP-audio-codecs action (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:456); preferences are global and applied by whichever engine is active.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:674"
+      "conditions": "Opened from the Appearance settings SIP-audio-codecs action (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:457); preferences are global and applied by whichever engine is active.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:675"
     },
     {
       "id": "audio_codecs_subtitle",
@@ -1345,7 +1345,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Rendered in the settings sheet network block from Settings.embeddedTailscaleEnabled plus EmbeddedTailscaleStatus and system TailscaleStatus.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:328"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:329"
     },
     {
       "id": "tailscale_card_title",
@@ -1615,7 +1615,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opens EmbeddedTailscaleConfigDialog (hostname, auth key, control URL, sign out).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:341"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:342"
     },
     {
       "id": "tailscale_system_refresh_button",
@@ -1705,7 +1705,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened by the Tailscale card Configure button (adjacent file included because the requested tailnet login/logout surface lives here). isRunning = EmbeddedTailscaleState.RUNNING controls Sign out visibility.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:619"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:620"
     },
     {
       "id": "embedded_tailscale_hostname_field",
@@ -1736,7 +1736,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Saved on Save; blank falls back to hostname 'evensteven' when starting the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:620"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:621"
     },
     {
       "id": "embedded_tailscale_auth_key_field",
@@ -1830,7 +1830,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Optional custom control/headscale URL; blank uses the default Tailscale control server.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:622"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:623"
     },
     {
       "id": "embedded_tailscale_save_button",
@@ -1859,7 +1859,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Calls onSave(hostname, authKey, controlUrl) then dismisses; the sheet persists and restarts the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:624"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:625"
     },
     {
       "id": "embedded_tailscale_logout_button",
@@ -1889,7 +1889,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only while the embedded node is RUNNING; error-colored. Calls onLogout (disable + logout, deleting tsnet state) then dismisses.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:627"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:628"
     },
     {
       "id": "embedded_tailscale_cancel_button",
@@ -1947,7 +1947,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Rendered in the settings sheet network block; carries enable switch, status, endpoint copy, configure and test wake.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:348"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:349"
     },
     {
       "id": "push_card_title",
@@ -2062,7 +2062,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Checked = pushEnabled; toggle persists via SettingsRepository.setPushEnabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:358"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:359"
     },
     {
       "id": "push_configure_button",
@@ -2091,7 +2091,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Reuses the ts_embedded_configure string; opens PushConfigDialog (mode, distributor, ntfy server/topic/token, RFC 8599, Web Push encryption).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:368"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:369"
     },
     {
       "id": "push_copy_endpoint_button",
@@ -2121,7 +2121,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when displayEndpoint is non-blank; copies the shareable push endpoint to the clipboard.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:355"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:356"
     },
     {
       "id": "push_test_wake_button",
@@ -2151,7 +2151,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when push is active; injects a test incoming push wake.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:374"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:375"
     },
     {
       "id": "sip_account_editor_media_relay_policy_field",
@@ -2174,7 +2174,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:386",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:450",
       "dataSource": "SipAccount.mediaRelayPolicy",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:36",
       "enginePaths": {
@@ -2183,7 +2183,7 @@
         "parity": "identical"
       },
       "conditions": "Read-only value with dropdown overlay; Issue #53. Naming a policy enables nothing by itself; engines admit or refuse fail-closed so Save is never gated on these fields.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:16"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:58"
     },
     {
       "id": "sip_account_editor_media_relay_policy_dropdown_trigger",
@@ -2205,9 +2205,9 @@
         "tap"
       ],
       "codePath": "Box clickable overlay over the read-only media relay field expands mediaRelayMenuExpanded; testTag sip_account_editor_media_relay_policy_dropdown_trigger",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:403",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:467",
       "dataSource": "local mediaRelayMenuExpanded + mediaRelayFieldLabel",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:385",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:171",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
@@ -2215,7 +2215,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "Overlay Box over the read-only media relay OutlinedTextField; carries testTag sip_account_editor_media_relay_policy_dropdown_trigger.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:401"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:466"
     },
     {
       "id": "sip_account_editor_media_relay_policy_menu",
@@ -2237,16 +2237,16 @@
         "dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:410",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:473",
       "dataSource": "MediaRelayPolicy.entries",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:16",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:58",
       "enginePaths": {
         "baresip": "selection may be refused by engine admission",
         "linphone": "selection may be refused by engine admission",
         "parity": "identical"
       },
       "conditions": "Expanded by tapping the field overlay trigger.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:409"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:473"
     },
     {
       "id": "sip_account_editor_media_relay_policy_option",
@@ -2267,16 +2267,16 @@
         "tap"
       ],
       "codePath": "DropdownMenuItem onClick { mediaRelayPolicy = policy; mediaRelayMenuExpanded = false }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:421",
-      "dataSource": "MediaRelayPolicy.entries + labelRes",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:18",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:486",
+      "dataSource": "MediaRelayPolicy.entries + labelKey via mediaRelayPolicyLabelRes",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:58",
       "enginePaths": {
         "baresip": "policy resolved into relay admission fail-closed",
         "linphone": "policy resolved into relay admission fail-closed",
         "parity": "identical"
       },
       "conditions": "One item per MediaRelayPolicy entry (OFF / RELAY_PREFERRED / RELAY_ONLY).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:413"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:486"
     },
     {
       "id": "sip_account_editor_turn_relay_section_title",
@@ -2518,10 +2518,10 @@
       "actions": [
         "tap"
       ],
-      "codePath": "FilterChip selected=turnRelayTransport == t onClick { turnRelayTransport = t } label=stringResource(t.labelRes)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:503",
-      "dataSource": "TurnRelayTransport.entries + labelRes",
-      "dataRef": "app/src/main/java/org/evensteven/phone/model/SipAccount.kt:26",
+      "codePath": "FilterChip selected=turnRelayTransport == t onClick { turnRelayTransport = t } label=stringResource(turnRelayTransportLabelRes(t.labelKey))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:568",
+      "dataSource": "TurnRelayTransport.entries + labelKey via turnRelayTransportLabelRes",
+      "dataRef": "app/src/main/java/org/evensteven/phone/model/LabelRes.kt:66",
       "enginePaths": {
         "baresip": "shared UI; TURN endpoint config",
         "linphone": "shared UI; TURN endpoint config",
@@ -2529,7 +2529,7 @@
         "parityNote": "not_applicable"
       },
       "conditions": "One chip per TurnRelayTransport entry (TLS/TCP/UDP).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:501"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:566"
     },
     {
       "id": "sip_account_editor_turn_relay_only_note",
@@ -2659,7 +2659,7 @@
       "role": "Button",
       "label": {
         "text": null,
-        "stringResource": "R.string.copy",
+        "stringResource": "android.R.string.copy",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -2668,7 +2668,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823",
       "dataSource": "support message text (clipboard)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816",
       "enginePaths": {
@@ -2678,7 +2678,7 @@
         "parityNote": "no engine effect"
       },
       "conditions": "Inside the Why-no-video sheet; copies the support message.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:816"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823"
     },
     {
       "id": "settings_sip_account_video_info_close",
@@ -2707,6 +2707,36 @@
       },
       "conditions": "Inside the Why-no-video sheet; dismisses it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt:823"
+    },
+    {
+      "id": "settings_backup_text_ts_restored_signin_invalid",
+      "parent": "tailscale_settings_card",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.ts_restored_signin_invalid",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #783 settings backup and restore"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:537",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:537",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Built-in Tailscale settings; shown when a restored sign-in is rejected.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:537"
     }
   ]
 }

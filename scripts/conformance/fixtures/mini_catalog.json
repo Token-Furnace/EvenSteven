@@ -1886,7 +1886,7 @@
    "codePath": "FloatingActionButton onClick { showNewMessageDialog = true }",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:970",
    "dataSource": "shellPlan.fabAction \u2190 MainNavigationState.fabAction()",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
+   "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
    "enginePaths": {
     "baresip": "none",
     "linphone": "none",
@@ -1916,7 +1916,7 @@
    "codePath": "FloatingActionButton onClick \u2192 applyNav(snapshotNav().openDialpad())",
    "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:979",
    "dataSource": "shellPlan.fabAction \u2190 MainNavigationState.fabAction()",
-   "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
+   "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:104",
    "enginePaths": {
     "baresip": "none",
     "linphone": "none",

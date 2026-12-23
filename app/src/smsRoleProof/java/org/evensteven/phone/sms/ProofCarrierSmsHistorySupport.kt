@@ -13,6 +13,8 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageTransport
+import org.evensteven.phone.sms.eligibility.MmsLive
+import org.evensteven.phone.sms.eligibility.MmsRules
 import org.evensteven.phone.sms.eligibility.ProofMmsRuntime
 import org.evensteven.smsprovider.InboundMmsRecord
 import org.evensteven.smsprovider.InboundMmsTransferState
@@ -128,6 +130,25 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         if (subscriptionId < 0 || address.isBlank() || body.isBlank()) {
             return VoipMessageSendResult.Failed("invalid_carrier_send")
         }
+        // Several people = one group message (MMS); SMS has a single recipient
+        // (3GPP TS 23.040 section 9.2.2.2, TP-Destination-Address).
+        val people = MmsRules.recipients(address)
+        if (people.size > 1) {
+            val started = MmsLive.send(context.applicationContext, subscriptionId, people, null, body)
+            cache = null; blockedCache = null
+            return if (started) {
+                VoipMessageSendResult.Dispatched("carrier-mms", CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address))
+            } else {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        context.applicationContext,
+                        context.getString(org.evensteven.phone.R.string.notif_carrier_not_sent, body.take(120)),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                VoipMessageSendResult.Failed("carrier_group_send_failed")
+            }
+        }
         // The row exists before the radio is touched: the user sees the text at
         // once, and a process kill in the middle cannot lose it.
         val row = insertProviderRow(
@@ -211,7 +232,12 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                     }.start()
                 }
             },
+            onSentReport = { partId -> dispatcherRef.get()?.onSentReport(partId) },
+            onSentRefusedReport = { partId -> dispatcherRef.get()?.onSentRefusedReport(partId) },
+            onDeliveryFailedReport = { partId -> dispatcherRef.get()?.onDeliveryFailedReport(partId) },
+            onLateDeliveredReport = { partId -> dispatcherRef.get()?.onDeliveryReport(partId) },
             multipartBodies = parts,
+            log = org.evensteven.phone.sms.eligibility.smsRoleLogger,
         )
         val dispatcher = OutgoingSmsDispatcher(
             SmsSubscriptionResolver { id -> if (id == subscriptionId) sender else null },
@@ -270,6 +296,12 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
             put(Telephony.Sms.SUBSCRIPTION_ID, subscriptionId)
         }
         context.contentResolver.insert(Telephony.Sms.CONTENT_URI, values)
+    }.onFailure {
+        // Category only: no address/body is ever logged from a provider row.
+        android.util.Log.w(
+            LOG_TAG,
+            "carrier provider row insert failed category=${it.javaClass.simpleName}",
+        )
     }.getOrNull()
 
     private fun updateRow(
@@ -280,6 +312,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         if (row == null) return
         runCatching {
             context.contentResolver.update(row, ContentValues().apply(change), null, null)
+        }.onFailure {
+            // The FAILED marking (or delivery completion) did not land:
+            // record the category so the row stuck showing "sending" is
+            // diagnosable instead of failing silently. Category only.
+            android.util.Log.w(
+                LOG_TAG,
+                "carrier provider row update failed category=${it.javaClass.simpleName}",
+            )
         }
     }
 
@@ -301,11 +341,23 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                     if (skip.isEmpty()) "" else " AND ${Telephony.Sms._ID} NOT IN (${skip.joinToString(",")})",
                 null,
             )
+        }.onFailure {
+            // Abandoned outbox rows would keep showing "sending" forever:
+            // record the category instead of swallowing the failure.
+            android.util.Log.w(
+                LOG_TAG,
+                "carrier abandoned outbox cleanup failed category=${it.javaClass.simpleName}",
+            )
         }
     }
 
     override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
-        org.evensteven.phone.sms.eligibility.MmsLive.send(context.applicationContext, subscriptionId, address.split(';'), picture, text).also { cache = null; blockedCache = null }
+        MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text).also { cache = null; blockedCache = null }
+
+    override fun retryPictureSend(context: Context, messageId: String): Boolean {
+        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
+        return MmsLive.resend(context.applicationContext, row).also { cache = null; blockedCache = null }
+    }
 
     override fun retryPictureDownload(context: Context, messageId: String): Boolean {
         val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
@@ -438,6 +490,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         val gate = AndroidSmsRoleGate(context)
         if (!gate.isSmsRoleHeld()) return emptyList<VoipConversation>() to emptyMap()
         failAbandonedOutbox(context)
+        MmsLive.settleAbandoned(context)
         // App-start/history-load duty: retry pending picture downloads in background.
         Thread { runCatching { org.evensteven.phone.sms.eligibility.MmsLive.retryPending(context.applicationContext) } }.start()
         val rows = runCatching {
@@ -485,6 +538,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     }
 
     private companion object {
+        const val LOG_TAG = "EvenStevenCarrierSms"
         const val MAX_ROWS = 500
         const val MAX_BLOCKED_ROWS = 500
         const val ERROR_UNCONFIRMED = 9001

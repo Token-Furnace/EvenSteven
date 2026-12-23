@@ -626,6 +626,38 @@ class SettingsSheetRegressionTest {
     }
 
     @Test
+    fun embeddedTailscaleStatusText_restoredSignInPendingNeedsLoginIsCalledOutOnlyForNeedsLogin() {
+        // Issue #783: a restored sign-in that the server no longer accepts lands in
+        // NEEDS_LOGIN; only then must the "saved sign-in is no longer valid" text show.
+        val restored = embeddedTailscaleStatusText(
+            embeddedEnabled = true,
+            state = EmbeddedTailscaleState.NEEDS_LOGIN,
+            embeddedTailscaleIp = "",
+            embeddedDetail = "",
+            systemVpnPresent = false,
+            systemVpnAddress = null,
+            restoredSignInInvalid = true
+        )
+        assertEquals(EmbeddedTailscaleStatusTextKind.NEEDS_LOGIN_RESTORED, restored.kind)
+        assertNull(restored.argument)
+        // The flag alone never changes other states, and a normal NEEDS_LOGIN stays plain.
+        assertEquals(
+            EmbeddedTailscaleStatusTextKind.CONNECTED,
+            embeddedTailscaleStatusText(
+                true, EmbeddedTailscaleState.RUNNING, "100.64.1.2", "", false, null,
+                restoredSignInInvalid = true
+            ).kind
+        )
+        assertEquals(
+            EmbeddedTailscaleStatusTextKind.OFF,
+            embeddedTailscaleStatusText(
+                false, EmbeddedTailscaleState.NEEDS_LOGIN, "", "", false, null,
+                restoredSignInInvalid = true
+            ).kind
+        )
+    }
+
+    @Test
     fun embeddedTailscaleStatusText_enabledErrorUsesDetailWithBlankFallbackError() {
         val error = embeddedTailscaleStatusText(
             embeddedEnabled = true,

@@ -30,6 +30,11 @@ class TransportLivenessPolicyTest {
         assertEquals(30_000L, TransportLivenessPolicy.KEEPALIVE_INTERVAL_MS)
         assertEquals(60_000L, TransportLivenessPolicy.DEAD_AFTER_MS)
         assertEquals(120_000L, TransportLivenessPolicy.REGISTRATION_EXPIRY_MS)
+        // #866: an unanswered probe is a failure only after SIP Timer F
+        // (64*T1 = 32 s, RFC 3261 section 17.1.2.2) has surely passed.
+        assertEquals(35_000L, TransportLivenessPolicy.PROBE_TIMEOUT_MS)
+        assertTrue(TransportLivenessPolicy.PROBE_TIMEOUT_MS > 32_000L)
+        assertTrue(TransportLivenessPolicy.PROBE_TIMEOUT_MS < TransportLivenessPolicy.REGISTRATION_EXPIRY_MS)
     }
 
     @Test
@@ -129,6 +134,30 @@ class TransportLivenessPolicyTest {
         assertEquals(20_000L, TransportLivenessPolicy.reregisterDelayMs(5))
         assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(6))
         assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(1_000))
+    }
+
+    @Test
+    fun jitterOnlySpreadsCappedAttempts() {
+        // Historical ladder untouched...
+        assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(6, jitterMs = 5_000L))
+        // ...capped attempts add the clamped spread.
+        assertEquals(35_000L, TransportLivenessPolicy.reregisterDelayMs(7, jitterMs = 5_000L))
+        assertEquals(35_000L, TransportLivenessPolicy.reregisterDelayMs(1_000, jitterMs = 99_999L))
+        assertEquals(30_000L, TransportLivenessPolicy.reregisterDelayMs(7))
+    }
+
+    @Test
+    fun fastAttemptsCoverTheWholeLadderPlusTheImmediateFirstTry() {
+        // Attempts 1..N are 0s then every ladder rung; the last rung is the
+        // permanent cap for every later attempt.
+        assertEquals(
+            TransportLivenessPolicy.REREGISTER_BACKOFF_MS.size + 1,
+            TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS,
+        )
+        assertEquals(
+            TransportLivenessPolicy.REREGISTER_BACKOFF_MS.last(),
+            TransportLivenessPolicy.reregisterDelayMs(TransportLivenessPolicy.REREGISTER_FAST_ATTEMPTS),
+        )
     }
 
     @Test

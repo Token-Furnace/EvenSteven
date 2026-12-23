@@ -1,6 +1,11 @@
 plugins {
     `java-library`
     alias(libs.plugins.kotlin.jvm)
+    jacoco
+}
+
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
 }
 
 java {
@@ -23,4 +28,12 @@ tasks.test {
     val manifest = rootProject.layout.projectDirectory.file("app/src/main/AndroidManifest.xml")
     inputs.file(manifest)
     environment("EVENSTEVEN_MANIFEST", manifest.asFile.absolutePath)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
 }

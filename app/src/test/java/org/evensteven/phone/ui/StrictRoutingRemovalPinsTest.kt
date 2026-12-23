@@ -38,7 +38,7 @@ class StrictRoutingRemovalPinsTest {
             "StrictRouteErrorDialog",
             "strictRouteErrorDisplay",
             "StrictRouteErrorDisplay",
-            "route_error_title",
+            "route_error_title\"",
             "strict_route_error",
             "Call blocked (Strict routing)",
             "strict routing dialog",
@@ -52,6 +52,12 @@ class StrictRoutingRemovalPinsTest {
                     text.contains(needle)
                 )
             }
+            // route_error_title_bluetooth (#856) is a different, neutral title and
+            // must survive; only the strict-routing title resource/reference is banned.
+            assertFalse(
+                "${file.path} still references the strict-routing title resource",
+                Regex("R\\.string\\.route_error_title(?!_bluetooth)").containsMatchIn(text)
+            )
         }
     }
 

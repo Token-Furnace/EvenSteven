@@ -1,0 +1,3704 @@
+{
+ "version": 1,
+ "rows": [
+  {
+   "source": "telecom",
+   "code(s) or range": "UNKNOWN",
+   "label": "unknown",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "Telecom DisconnectCause UNKNOWN raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "ERROR",
+   "label": "error",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Telecom DisconnectCause ERROR raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "LOCAL",
+   "label": "ended locally",
+   "plainMessage": "Call ended locally (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "Telecom DisconnectCause LOCAL raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "REMOTE",
+   "label": "ended by remote",
+   "plainMessage": "Call ended by remote party (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "Telecom DisconnectCause REMOTE raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "CANCELED",
+   "label": "canceled",
+   "plainMessage": "Call canceled (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "Telecom DisconnectCause CANCELED raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "MISSED",
+   "label": "missed",
+   "plainMessage": "Call missed (code {code})",
+   "retryAdvice": "retry-now",
+   "blame": "far-end",
+   "rawHint": "Telecom DisconnectCause MISSED raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "REJECTED",
+   "label": "rejected",
+   "plainMessage": "Call rejected (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "Telecom DisconnectCause REJECTED raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "BUSY",
+   "label": "busy",
+   "plainMessage": "Line busy (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "Telecom DisconnectCause BUSY raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "RESTRICTED",
+   "label": "restricted",
+   "plainMessage": "Call restricted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "Telecom DisconnectCause RESTRICTED raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "OTHER",
+   "label": "other",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "Telecom DisconnectCause OTHER raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "CONNECTION_MANAGER_NOT_SUPPORTED",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "Telecom DisconnectCause CONNECTION_MANAGER_NOT_SUPPORTED raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "ANSWERED_ELSEWHERE",
+   "label": "answered elsewhere",
+   "plainMessage": "Call answered elsewhere (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "Telecom DisconnectCause ANSWERED_ELSEWHERE raw data follows"
+  },
+  {
+   "source": "telecom",
+   "code(s) or range": "CALL_PULLED",
+   "label": "call pulled",
+   "plainMessage": "Call pulled to another device (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "Telecom DisconnectCause CALL_PULLED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "NOT_VALID",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause NOT_VALID raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "NOT_DISCONNECTED",
+   "label": "call failed",
+   "plainMessage": "Call not yet disconnected (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause NOT_DISCONNECTED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "INCOMING_MISSED",
+   "label": "call failed",
+   "plainMessage": "Incoming call missed (code {code})",
+   "retryAdvice": "retry-now",
+   "blame": "far-end",
+   "rawHint": "android.telephony.DisconnectCause INCOMING_MISSED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "NORMAL",
+   "label": "call failed",
+   "plainMessage": "Call ended remotely (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "android.telephony.DisconnectCause NORMAL raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "LOCAL",
+   "label": "ended locally",
+   "plainMessage": "Call ended locally (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause LOCAL raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "BUSY",
+   "label": "busy",
+   "plainMessage": "Line busy (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "android.telephony.DisconnectCause BUSY raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CONGESTION",
+   "label": "call failed",
+   "plainMessage": "Network congested (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CONGESTION raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "MMI",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause MMI raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "INVALID_NUMBER",
+   "label": "call failed",
+   "plainMessage": "Invalid number (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause INVALID_NUMBER raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "NUMBER_UNREACHABLE",
+   "label": "call failed",
+   "plainMessage": "Cannot reach the peer (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause NUMBER_UNREACHABLE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "SERVER_UNREACHABLE",
+   "label": "call failed",
+   "plainMessage": "Cannot reach the server (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause SERVER_UNREACHABLE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "INVALID_CREDENTIALS",
+   "label": "call failed",
+   "plainMessage": "Invalid credentials (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause INVALID_CREDENTIALS raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "OUT_OF_NETWORK",
+   "label": "call failed",
+   "plainMessage": "Calling from out of network not allowed (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause OUT_OF_NETWORK raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "SERVER_ERROR",
+   "label": "call failed",
+   "plainMessage": "Server error (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause SERVER_ERROR raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "TIMED_OUT",
+   "label": "call failed",
+   "plainMessage": "Call timed out (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause TIMED_OUT raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "LOST_SIGNAL",
+   "label": "call failed",
+   "plainMessage": "Out of network range (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause LOST_SIGNAL raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "LIMIT_EXCEEDED",
+   "label": "call failed",
+   "plainMessage": "Call limit exceeded (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause LIMIT_EXCEEDED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "INCOMING_REJECTED",
+   "label": "call failed",
+   "plainMessage": "Incoming call rejected (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "android.telephony.DisconnectCause INCOMING_REJECTED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "POWER_OFF",
+   "label": "call failed",
+   "plainMessage": "Radio powered off (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause POWER_OFF raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "OUT_OF_SERVICE",
+   "label": "call failed",
+   "plainMessage": "Out of service (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause OUT_OF_SERVICE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "ICC_ERROR",
+   "label": "call failed",
+   "plainMessage": "SIM/ICC error (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause ICC_ERROR raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CALL_BARRED",
+   "label": "call failed",
+   "plainMessage": "Call barred (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CALL_BARRED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "FDN_BLOCKED",
+   "label": "call failed",
+   "plainMessage": "Fixed dial number blocked (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause FDN_BLOCKED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CS_RESTRICTED",
+   "label": "call failed",
+   "plainMessage": "Voice access restricted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause CS_RESTRICTED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CS_RESTRICTED_NORMAL",
+   "label": "call failed",
+   "plainMessage": "Normal voice access restricted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause CS_RESTRICTED_NORMAL raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CS_RESTRICTED_EMERGENCY",
+   "label": "call failed",
+   "plainMessage": "Emergency voice access restricted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause CS_RESTRICTED_EMERGENCY raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "UNOBTAINABLE_NUMBER",
+   "label": "call failed",
+   "plainMessage": "Unassigned number (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause UNOBTAINABLE_NUMBER raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_LOCKED_UNTIL_POWER_CYCLE",
+   "label": "call failed",
+   "plainMessage": "MS locked until power cycle (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause CDMA_LOCKED_UNTIL_POWER_CYCLE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_DROP",
+   "label": "call failed",
+   "plainMessage": "Call dropped (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CDMA_DROP raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_INTERCEPT",
+   "label": "call failed",
+   "plainMessage": "Call intercepted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CDMA_INTERCEPT raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_REORDER",
+   "label": "call failed",
+   "plainMessage": "Call redirected/cancelled (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CDMA_REORDER raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_SO_REJECT",
+   "label": "call failed",
+   "plainMessage": "Service option rejected (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CDMA_SO_REJECT raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_RETRY_ORDER",
+   "label": "call failed",
+   "plainMessage": "Service rejected, retry later (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CDMA_RETRY_ORDER raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_ACCESS_FAILURE",
+   "label": "call failed",
+   "plainMessage": "CDMA access failure (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CDMA_ACCESS_FAILURE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_PREEMPTED",
+   "label": "call failed",
+   "plainMessage": "Call not preempted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause CDMA_PREEMPTED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_NOT_EMERGENCY",
+   "label": "call failed",
+   "plainMessage": "Not an emergency call (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause CDMA_NOT_EMERGENCY raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CDMA_ACCESS_BLOCKED",
+   "label": "call failed",
+   "plainMessage": "CDMA access blocked (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause CDMA_ACCESS_BLOCKED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "ERROR_UNSPECIFIED",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause ERROR_UNSPECIFIED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "NO_PHONE_NUMBER_SUPPLIED",
+   "label": "call failed",
+   "plainMessage": "No phone number supplied (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause NO_PHONE_NUMBER_SUPPLIED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIALED_MMI",
+   "label": "call failed",
+   "plainMessage": "Dialed MMI sequence (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIALED_MMI raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "VOICEMAIL_NUMBER_MISSING",
+   "label": "call failed",
+   "plainMessage": "Voicemail number missing (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause VOICEMAIL_NUMBER_MISSING raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "OUTGOING_FAILURE",
+   "label": "call failed",
+   "plainMessage": "Outgoing call failed (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause OUTGOING_FAILURE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "OUTGOING_CANCELED",
+   "label": "call failed",
+   "plainMessage": "Outgoing call canceled (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause OUTGOING_CANCELED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "IMS_MERGED_SUCCESSFULLY",
+   "label": "call failed",
+   "plainMessage": "IMS call merged (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause IMS_MERGED_SUCCESSFULLY raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_MODIFIED_TO_USSD",
+   "label": "call failed",
+   "plainMessage": "DIAL modified to USSD (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_MODIFIED_TO_USSD raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_MODIFIED_TO_SS",
+   "label": "call failed",
+   "plainMessage": "DIAL modified to SS (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_MODIFIED_TO_SS raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_MODIFIED_TO_DIAL",
+   "label": "call failed",
+   "plainMessage": "DIAL modified (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_MODIFIED_TO_DIAL raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "VIDEO_CALL_NOT_ALLOWED_WHILE_TTY_ENABLED",
+   "label": "call failed",
+   "plainMessage": "Video call not allowed while TTY enabled (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause VIDEO_CALL_NOT_ALLOWED_WHILE_TTY_ENABLED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CALL_PULLED",
+   "label": "call pulled",
+   "plainMessage": "Call pulled to another device (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause CALL_PULLED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "ANSWERED_ELSEWHERE",
+   "label": "answered elsewhere",
+   "plainMessage": "Call answered elsewhere (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause ANSWERED_ELSEWHERE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "MAXIMUM_NUMBER_OF_CALLS_REACHED",
+   "label": "call failed",
+   "plainMessage": "Maximum number of calls reached (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause MAXIMUM_NUMBER_OF_CALLS_REACHED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DATA_DISABLED",
+   "label": "call failed",
+   "plainMessage": "Cellular data disabled (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause DATA_DISABLED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DATA_LIMIT_REACHED",
+   "label": "call failed",
+   "plainMessage": "Data limit reached (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause DATA_LIMIT_REACHED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIALED_CALL_FORWARDING_WHILE_ROAMING",
+   "label": "call failed",
+   "plainMessage": "Call forwarding while roaming not allowed (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause DIALED_CALL_FORWARDING_WHILE_ROAMING raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "IMEI_NOT_ACCEPTED",
+   "label": "call failed",
+   "plainMessage": "IMEI not accepted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause IMEI_NOT_ACCEPTED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "WIFI_LOST",
+   "label": "call failed",
+   "plainMessage": "Wi-Fi signal lost (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause WIFI_LOST raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "IMS_ACCESS_BLOCKED",
+   "label": "call failed",
+   "plainMessage": "IMS access blocked (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause IMS_ACCESS_BLOCKED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "LOW_BATTERY",
+   "label": "call failed",
+   "plainMessage": "Battery too low (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause LOW_BATTERY raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_LOW_BATTERY",
+   "label": "call failed",
+   "plainMessage": "Battery too low to dial (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause DIAL_LOW_BATTERY raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "EMERGENCY_TEMP_FAILURE",
+   "label": "call failed",
+   "plainMessage": "Emergency call temporary failure (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause EMERGENCY_TEMP_FAILURE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "EMERGENCY_PERM_FAILURE",
+   "label": "call failed",
+   "plainMessage": "Emergency call permanent failure (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause EMERGENCY_PERM_FAILURE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "NORMAL_UNSPECIFIED",
+   "label": "call failed",
+   "plainMessage": "Call ended (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause NORMAL_UNSPECIFIED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_MODIFIED_TO_DIAL_VIDEO",
+   "label": "call failed",
+   "plainMessage": "DIAL modified to video (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_MODIFIED_TO_DIAL_VIDEO raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_VIDEO_MODIFIED_TO_SS",
+   "label": "call failed",
+   "plainMessage": "Video DIAL modified to SS (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_VIDEO_MODIFIED_TO_SS raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_VIDEO_MODIFIED_TO_USSD",
+   "label": "call failed",
+   "plainMessage": "Video DIAL modified to USSD (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_VIDEO_MODIFIED_TO_USSD raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_VIDEO_MODIFIED_TO_DIAL",
+   "label": "call failed",
+   "plainMessage": "Video DIAL modified to DIAL (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_VIDEO_MODIFIED_TO_DIAL raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "DIAL_VIDEO_MODIFIED_TO_DIAL_VIDEO",
+   "label": "call failed",
+   "plainMessage": "Video DIAL modified (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "android.telephony.DisconnectCause DIAL_VIDEO_MODIFIED_TO_DIAL_VIDEO raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "IMS_SIP_ALTERNATE_EMERGENCY_CALL",
+   "label": "call failed",
+   "plainMessage": "Alternate emergency number dialed (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause IMS_SIP_ALTERNATE_EMERGENCY_CALL raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "ALREADY_DIALING",
+   "label": "call failed",
+   "plainMessage": "Already dialing (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause ALREADY_DIALING raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CANT_CALL_WHILE_RINGING",
+   "label": "call failed",
+   "plainMessage": "Cannot call while ringing (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause CANT_CALL_WHILE_RINGING raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "CALLING_DISABLED",
+   "label": "call failed",
+   "plainMessage": "Calling disabled (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause CALLING_DISABLED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "TOO_MANY_ONGOING_CALLS",
+   "label": "call failed",
+   "plainMessage": "Too many ongoing calls (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause TOO_MANY_ONGOING_CALLS raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "OTASP_PROVISIONING_IN_PROCESS",
+   "label": "call failed",
+   "plainMessage": "OTASP provisioning in process (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause OTASP_PROVISIONING_IN_PROCESS raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "MEDIA_TIMEOUT",
+   "label": "call failed",
+   "plainMessage": "Media timeout (code {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause MEDIA_TIMEOUT raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "EMERGENCY_CALL_OVER_WFC_NOT_AVAILABLE",
+   "label": "call failed",
+   "plainMessage": "Wi-Fi calling not available here (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause EMERGENCY_CALL_OVER_WFC_NOT_AVAILABLE raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "WFC_SERVICE_NOT_AVAILABLE_IN_THIS_LOCATION",
+   "label": "call failed",
+   "plainMessage": "Wi-Fi calling not available here (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "android.telephony.DisconnectCause WFC_SERVICE_NOT_AVAILABLE_IN_THIS_LOCATION raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "OUTGOING_EMERGENCY_CALL_PLACED",
+   "label": "call failed",
+   "plainMessage": "Emergency call placed (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause OUTGOING_EMERGENCY_CALL_PLACED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "INCOMING_AUTO_REJECTED",
+   "label": "call failed",
+   "plainMessage": "Incoming call auto-rejected (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause INCOMING_AUTO_REJECTED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "SATELLITE_ENABLED",
+   "label": "call failed",
+   "plainMessage": "Satellite modem enabled (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "android.telephony.DisconnectCause SATELLITE_ENABLED raw data follows"
+  },
+  {
+   "source": "telephony",
+   "code(s) or range": "UNWANTED",
+   "label": "call failed",
+   "plainMessage": "Call marked unwanted (code {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "android.telephony.DisconnectCause UNWANTED raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "1",
+   "label": "call failed",
+   "plainMessage": "Call failed: unassigned number (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "precise disconnect cause 1 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "16",
+   "label": "call failed",
+   "plainMessage": "Call cleared normally (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 16 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "17",
+   "label": "call failed",
+   "plainMessage": "User busy (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "precise disconnect cause 17 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "18",
+   "label": "call failed",
+   "plainMessage": "No user responding (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "precise disconnect cause 18 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "19",
+   "label": "call failed",
+   "plainMessage": "No answer (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "precise disconnect cause 19 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "21",
+   "label": "call failed",
+   "plainMessage": "Call rejected (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "precise disconnect cause 21 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "27",
+   "label": "call failed",
+   "plainMessage": "Destination out of order (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 27 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "28",
+   "label": "call failed",
+   "plainMessage": "Invalid number format (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 28 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "31",
+   "label": "call failed",
+   "plainMessage": "Call cleared normally (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 31 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "34",
+   "label": "call failed",
+   "plainMessage": "No circuit available (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 34 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "38",
+   "label": "call failed",
+   "plainMessage": "Network out of order (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 38 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "41",
+   "label": "call failed",
+   "plainMessage": "Temporary failure (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 41 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "42",
+   "label": "call failed",
+   "plainMessage": "Network congested (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 42 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "3",
+   "label": "call failed",
+   "plainMessage": "No route to destination (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 3 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "6",
+   "label": "call failed",
+   "plainMessage": "Channel unacceptable (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 6 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "20",
+   "label": "call failed",
+   "plainMessage": "Subscriber absent (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 20 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "22",
+   "label": "call failed",
+   "plainMessage": "Number changed (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 22 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "26",
+   "label": "call failed",
+   "plainMessage": "Non-selected user clearing (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 26 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "29",
+   "label": "call failed",
+   "plainMessage": "Facility rejected (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 29 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "30",
+   "label": "call failed",
+   "plainMessage": "Response to status enquiry (cause {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 30 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "43",
+   "label": "call failed",
+   "plainMessage": "Access information discarded (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 43 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "44",
+   "label": "call failed",
+   "plainMessage": "Requested circuit not available (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 44 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "47",
+   "label": "call failed",
+   "plainMessage": "Resource unavailable (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 47 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "49",
+   "label": "call failed",
+   "plainMessage": "Quality of service unavailable (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 49 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "50",
+   "label": "call failed",
+   "plainMessage": "Facility not subscribed (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 50 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "57",
+   "label": "call failed",
+   "plainMessage": "Bearer capability not authorized (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 57 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "58",
+   "label": "call failed",
+   "plainMessage": "Bearer capability not available (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 58 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "59",
+   "label": "call failed",
+   "plainMessage": "Bearer capability not implemented (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 59 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "63",
+   "label": "call failed",
+   "plainMessage": "Service not available (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 63 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "65",
+   "label": "call failed",
+   "plainMessage": "Bearer service not implemented (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 65 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "66",
+   "label": "call failed",
+   "plainMessage": "Channel type not implemented (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 66 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "79",
+   "label": "call failed",
+   "plainMessage": "Service not implemented (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 79 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "88",
+   "label": "call failed",
+   "plainMessage": "Incompatible destination (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 88 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "95",
+   "label": "call failed",
+   "plainMessage": "Invalid message (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 95 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "96",
+   "label": "call failed",
+   "plainMessage": "Mandatory IE missing (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 96 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "97",
+   "label": "call failed",
+   "plainMessage": "Message type not implemented (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 97 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "98",
+   "label": "call failed",
+   "plainMessage": "Message not compatible with call state (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 98 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "99",
+   "label": "call failed",
+   "plainMessage": "IE not implemented (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 99 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "100",
+   "label": "call failed",
+   "plainMessage": "Invalid IE contents (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 100 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "102",
+   "label": "call failed",
+   "plainMessage": "Recovery on timer expiry (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 102 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "103",
+   "label": "call failed",
+   "plainMessage": "Parameter not implemented (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 103 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "111",
+   "label": "call failed",
+   "plainMessage": "Protocol error (cause {code})",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "precise disconnect cause 111 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "127",
+   "label": "call failed",
+   "plainMessage": "Interworking error (cause {code})",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "precise disconnect cause 127 raw data follows"
+  },
+  {
+   "source": "precise",
+   "code(s) or range": "-1 (unknown)",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code}). No precise cause was provided.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "precise disconnect cause -1 raw data follows"
+  },
+  {
+   "source": "fallback",
+   "code(s) or range": "unknown code N",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code})",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "raw getters unknown code N raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "100 Trying",
+   "label": "call failed",
+   "plainMessage": "Call setup is in progress; provisional only, not a failure (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 100 Trying raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "180 Ringing",
+   "label": "call failed",
+   "plainMessage": "The other side is ringing; provisional only, not a failure (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "far-end",
+   "rawHint": "SIP 180 Ringing raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "181 Call Is Being Forwarded",
+   "label": "call failed",
+   "plainMessage": "The call is being forwarded; provisional only, not a failure (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 181 Call Is Being Forwarded raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "182 Queued",
+   "label": "call failed",
+   "plainMessage": "The call is queued; provisional only, not a failure (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "SIP 182 Queued raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "183 Session Progress",
+   "label": "call failed",
+   "plainMessage": "Call is in progress; provisional only, not a failure (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 183 Session Progress raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "200 OK",
+   "label": "call failed",
+   "plainMessage": "The call connected; not a failure (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 200 OK raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "300 Multiple Choices",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the number/address has multiple destinations (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 300 Multiple Choices raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "301 Moved Permanently",
+   "label": "call failed",
+   "plainMessage": "The number/address has permanently moved (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "SIP 301 Moved Permanently raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "302 Moved Temporarily",
+   "label": "call failed",
+   "plainMessage": "The number/address is temporarily at a different location (code {code}).",
+   "retryAdvice": "retry-now",
+   "blame": "none",
+   "rawHint": "SIP 302 Moved Temporarily raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "305 Use Proxy",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a proxy is required (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "SIP 305 Use Proxy raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "380 Alternative Service",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed, but another service may be available (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 380 Alternative Service raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "400 Bad Request",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the request was invalid (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 400 Bad Request raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "401 Unauthorized",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because authentication is required (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "SIP 401 Unauthorized raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "402 Payment Required",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 402 Payment Required raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "403 Forbidden",
+   "label": "call failed",
+   "plainMessage": "The call was refused (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 403 Forbidden raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "404 Not Found",
+   "label": "not found",
+   "plainMessage": "The number/address was not found (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 404 Not Found raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "405 Method Not Allowed",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because this action is not allowed (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 405 Method Not Allowed raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "406 Not Acceptable",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the requested format is not acceptable (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 406 Not Acceptable raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "407 Proxy Authentication Required",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because proxy authentication is required (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "SIP 407 Proxy Authentication Required raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "408 Request Timeout",
+   "label": "request timeout",
+   "plainMessage": "The call could not be completed because it timed out (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 408 Request Timeout raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "410 Gone",
+   "label": "number gone",
+   "plainMessage": "The number/address is no longer available (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 410 Gone raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "412 Conditional Request Failed",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a required condition was not met (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 412 Conditional Request Failed raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "413 Request Entity Too Large",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the request was too large (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 413 Request Entity Too Large raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "414 Request-URI Too Long",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the number/address was too long (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 414 Request-URI Too Long raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "415 Unsupported Media Type",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a media format is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 415 Unsupported Media Type raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "416 Unsupported URI Scheme",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the address type is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 416 Unsupported URI Scheme raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "417 Unknown Resource-Priority",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the requested priority is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 417 Unknown Resource-Priority raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "420 Bad Extension",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a required feature is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 420 Bad Extension raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "421 Extension Required",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a required feature is missing (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 421 Extension Required raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "422 Session Interval Too Small",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the session timer interval is too small (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "SIP 422 Session Interval Too Small raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "423 Interval Too Brief",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the requested interval is too short (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "SIP 423 Interval Too Brief raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "424 Bad Location Information",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because location information was invalid (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 424 Bad Location Information raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "428 Use Identity Header",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because required identity information is missing (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 428 Use Identity Header raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "429 Provide Referrer Identity",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because referrer identity is required (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 429 Provide Referrer Identity raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "430 Flow Failed",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the connection flow failed (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 430 Flow Failed raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "433 Anonymity Disallowed",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because anonymous calls are not allowed (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 433 Anonymity Disallowed raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "436 Bad Identity Info",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because identity information is invalid (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "SIP 436 Bad Identity Info raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "437 Unsupported Credential",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because an identity credential is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 437 Unsupported Credential raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "438 Invalid Identity Header",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because identity information is invalid (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "SIP 438 Invalid Identity Header raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "439 First Hop Lacks Outbound Support",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the connection path is not supported (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 439 First Hop Lacks Outbound Support raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "440 Max-Breadth Exceeded",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the call routing limit was exceeded (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "SIP 440 Max-Breadth Exceeded raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "469 Bad Info Package",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a required info package is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 469 Bad Info Package raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "470 Consent Needed",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because permission is required (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 470 Consent Needed raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "480 Temporarily Unavailable",
+   "label": "temporarily unavailable",
+   "plainMessage": "The person or number you called is temporarily unavailable (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "SIP 480 Temporarily Unavailable raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "481 Call/Transaction Does Not Exist",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the call session no longer exists (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "SIP 481 Call/Transaction Does Not Exist raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "482 Loop Detected",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because of a routing loop (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 482 Loop Detected raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "483 Too Many Hops",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the routing limit was reached (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 483 Too Many Hops raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "484 Address Incomplete",
+   "label": "call failed",
+   "plainMessage": "The number/address is incomplete (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "SIP 484 Address Incomplete raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "485 Ambiguous",
+   "label": "call failed",
+   "plainMessage": "The number/address is ambiguous (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "SIP 485 Ambiguous raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "486 Busy Here",
+   "label": "busy here",
+   "plainMessage": "The person or number you called is busy (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "SIP 486 Busy Here raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "487 Request Terminated",
+   "label": "request cancelled",
+   "plainMessage": "The call was cancelled before it was answered (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP 487 Request Terminated raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "487 Request Terminated (local CANCEL / our app timeout)",
+   "label": "request cancelled locally",
+   "plainMessage": "The call ended because it was cancelled before it was answered (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "SIP 487 Request Terminated raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "487 Request Terminated (far-end CANCEL/termination)",
+   "label": "call failed",
+   "plainMessage": "The call was cancelled by the other side before it was answered (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "SIP 487 Request Terminated raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "488 Not Acceptable Here",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the call settings are not accepted here (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 488 Not Acceptable Here raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "489 Bad Event",
+   "label": "call failed",
+   "plainMessage": "The call/request could not be completed because the event is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 489 Bad Event raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "491 Request Pending",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because another request is already in progress (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "SIP 491 Request Pending raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "493 Undecipherable",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because an encrypted message could not be read (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 493 Undecipherable raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "494 Security Agreement Required",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a security agreement is required (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "SIP 494 Security Agreement Required raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "500 Server Internal Error",
+   "label": "server internal error",
+   "plainMessage": "The call could not be completed because the other network had an error (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 500 Server Internal Error raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "501 Not Implemented",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a required feature is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "SIP 501 Not Implemented raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "502 Bad Gateway",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because of a network gateway error (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 502 Bad Gateway raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "503 Service Unavailable",
+   "label": "service unavailable",
+   "plainMessage": "The call could not be completed because the service is temporarily unavailable (code {code}). Try again later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 503 Service Unavailable raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "504 Server Time-out",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because another server did not respond in time (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 504 Server Time-out raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "505 Version Not Supported",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because a protocol version is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 505 Version Not Supported raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "513 Message Too Large",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the message was too large (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 513 Message Too Large raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "555 Push Notification Service Not Supported",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because push notification is not supported (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "SIP 555 Push Notification Service Not Supported raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "580 Precondition Failure",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because required call conditions were not met (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP 580 Precondition Failure raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "600 Busy Everywhere",
+   "label": "busy everywhere",
+   "plainMessage": "The person you called is busy everywhere (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "SIP 600 Busy Everywhere raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "603 Decline",
+   "label": "declined",
+   "plainMessage": "The call was declined (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 603 Decline raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "604 Does Not Exist Anywhere",
+   "label": "does not exist anywhere",
+   "plainMessage": "The number/address does not exist (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 604 Does Not Exist Anywhere raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "606 Not Acceptable",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed because the call settings were not acceptable (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "SIP 606 Not Acceptable raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "607 Unwanted",
+   "label": "call failed",
+   "plainMessage": "The call was rejected as unwanted (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 607 Unwanted raw data follows"
+  },
+  {
+   "source": "sip",
+   "code(s) or range": "608 Rejected",
+   "label": "call failed",
+   "plainMessage": "The call was rejected (code {code}).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "SIP 608 Rejected raw data follows"
+  },
+  {
+   "source": "sip-class",
+   "code(s) or range": "100 Trying only; no 180/183; no final; local timeout",
+   "label": "call failed",
+   "plainMessage": "The other network didn't respond.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP provisional 100 Trying only; no 180/183; no final; local tim raw data follows"
+  },
+  {
+   "source": "sip-class",
+   "code(s) or range": "180 Ringing then timeout (no final)",
+   "label": "call failed",
+   "plainMessage": "No one answered the call.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "SIP provisional 180 Ringing then timeout raw data follows"
+  },
+  {
+   "source": "sip-class",
+   "code(s) or range": "183 Session Progress then final failure (e.g. 500)",
+   "label": "call failed",
+   "plainMessage": "The call could not be completed after it started connecting (code {code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "SIP provisional 183 Session Progress then final failure raw data follows"
+  },
+  {
+   "source": "sip-class",
+   "code(s) or range": "199 Early Dialog Terminated",
+   "label": "early dialog terminated",
+   "plainMessage": "Call setup ended early (code {code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "SIP provisional 199 Early Dialog Terminated raw data follows"
+  },
+  {
+   "source": "reason",
+   "code(s) or range": "Reason: Q.850;cause=<N>;text=\"<text>\"",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code}). Network stated reason: \"{cause_text}\" (Q.850 cause {cause_code}).",
+   "retryAdvice": "unknown",
+   "blame": "network",
+   "rawHint": "Reason header Reason: Q.850;cause=<N>;text=\"<text>\" raw data follows"
+  },
+  {
+   "source": "reason",
+   "code(s) or range": "Reason: SIP;cause=<sip-code>;text=\"<text>\"",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code}). Reason reported: \"{cause_text}\" (SIP cause {cause_code}).",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "Reason header Reason: SIP;cause=<sip-code>;text=\"<text>\" raw data follows"
+  },
+  {
+   "source": "reason",
+   "code(s) or range": "Reason: SIP;... , Q.850;... (or multiple Reason lines)",
+   "label": "call failed",
+   "plainMessage": "Call failed (code {code}). Reported reasons: {protocol} cause {cause_code} \"{cause_text}\".",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "Reason header Reason: SIP;... , Q.850;... raw data follows"
+  },
+  {
+   "source": "reason",
+   "code(s) or range": "SIP/2.0 500 Service Unavailable + Reason: Q.850;cause=34;text=\"No Circuit Available\"",
+   "label": "server unavailable with network stated cause",
+   "plainMessage": "Call failed (code {code}). The service is temporarily unavailable. Network stated reason: \"{cause_text}\" (Q.850 cause {cause_code}).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Reason header SIP/2.0 500 Service Unavailable + Reason: Q.850; raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=1",
+   "label": "unassigned number",
+   "plainMessage": "The number or address is unassigned (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "Reason header Q.850 Q.850 cause=1 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=16",
+   "label": "ended normally",
+   "plainMessage": "The call ended normally (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "Reason header Q.850 Q.850 cause=16 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=17",
+   "label": "busy",
+   "plainMessage": "The person or number you called is busy (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "Reason header Q.850 Q.850 cause=17 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=18",
+   "label": "no user responding",
+   "plainMessage": "No one responded at the other end (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "Reason header Q.850 Q.850 cause=18 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=19",
+   "label": "no answer",
+   "plainMessage": "No one answered the call (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "Reason header Q.850 Q.850 cause=19 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=21",
+   "label": "call rejected",
+   "plainMessage": "The call was rejected (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "Reason header Q.850 Q.850 cause=21 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=31",
+   "label": "normal unspecified",
+   "plainMessage": "The call ended normally (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "Reason header Q.850 Q.850 cause=31 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=34",
+   "label": "no circuit available",
+   "plainMessage": "The call could not be completed because no circuit was available to this destination right now (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Reason header Q.850 Q.850 cause=34 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=38",
+   "label": "network out of order",
+   "plainMessage": "The call could not be completed because the network is out of order (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Reason header Q.850 Q.850 cause=38 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=41",
+   "label": "temporary failure",
+   "plainMessage": "The call could not be completed because of a temporary network failure (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Reason header Q.850 Q.850 cause=41 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=42",
+   "label": "switching equipment congestion",
+   "plainMessage": "The call could not be completed because the network is congested (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Reason header Q.850 Q.850 cause=42 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=47",
+   "label": "resource unavailable",
+   "plainMessage": "The call could not be completed because a network resource was unavailable (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Reason header Q.850 Q.850 cause=47 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause=127",
+   "label": "interworking unspecified",
+   "plainMessage": "The call could not be completed because of a network interworking error (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "Reason header Q.850 Q.850 cause=127 raw data follows"
+  },
+  {
+   "source": "reason-q850",
+   "code(s) or range": "Q.850 cause= (any other N)",
+   "label": "network cause",
+   "plainMessage": "Call failed (Q.850 cause {cause_code}). Network stated reason: \"{cause_text}\" where received.",
+   "retryAdvice": "unknown",
+   "blame": "network",
+   "rawHint": "Reason header Q.850 Q.850 cause= raw data follows"
+  },
+  {
+   "source": "fallback",
+   "code(s) or range": "{code} {reason-phrase} (any 3xx/4xx/5xx/6xx not specifically mapped, or unknown extension code)",
+   "label": "unknown response code",
+   "plainMessage": "Call failed (code {code}). Show the raw reason phrase and Reason header if received.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "raw getters {code} {reason-phrase} raw data follows"
+  },
+  {
+   "source": "fallback",
+   "code(s) or range": "none",
+   "label": "no final response",
+   "plainMessage": "The call did not get a final response from the other network.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "raw getters none raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UNSPECIFIED",
+   "label": "CODE_UNSPECIFIED",
+   "plainMessage": "Call failed (code {code}). The reason was not specified.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_UNSPECIFIED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_ILLEGAL_ARGUMENT",
+   "label": "CODE_LOCAL_ILLEGAL_ARGUMENT",
+   "plainMessage": "Call failed (code {code}). The argument passed to the IMS operation was invalid; this is an app/device-side error.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_ILLEGAL_ARGUMENT raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_ILLEGAL_STATE",
+   "label": "CODE_LOCAL_ILLEGAL_STATE",
+   "plainMessage": "Call failed (code {code}). The operation was invoked in an invalid call state; this is an app/device-side error.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_ILLEGAL_STATE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_INTERNAL_ERROR",
+   "label": "CODE_LOCAL_INTERNAL_ERROR",
+   "plainMessage": "Call failed (code {code}). The IMS service had an internal error; retry when the service recovers.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_INTERNAL_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_IMS_SERVICE_DOWN",
+   "label": "CODE_LOCAL_IMS_SERVICE_DOWN",
+   "plainMessage": "Call failed (code {code}). The IMS service crashed or its connection was lost; retry when it recovers.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_IMS_SERVICE_DOWN raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_NO_PENDING_CALL",
+   "label": "CODE_LOCAL_NO_PENDING_CALL",
+   "plainMessage": "Call failed (code {code}). There was no pending incoming call to handle.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_NO_PENDING_CALL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_ENDED_BY_CONFERENCE_MERGE",
+   "label": "CODE_LOCAL_ENDED_BY_CONFERENCE_MERGE",
+   "plainMessage": "Call failed (code {code}). The call ended during a conference merge; retry later if needed.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_ENDED_BY_CONFERENCE_MERGE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_POWER_OFF",
+   "label": "CODE_LOCAL_POWER_OFF",
+   "plainMessage": "Call failed (code {code}). The radio was powered off; retry when the radio is back on.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_POWER_OFF raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_LOW_BATTERY",
+   "label": "CODE_LOCAL_LOW_BATTERY",
+   "plainMessage": "Call failed (code {code}). Low battery prevented the service; retry when the battery is sufficient.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_LOW_BATTERY raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_NETWORK_NO_SERVICE",
+   "label": "CODE_LOCAL_NETWORK_NO_SERVICE",
+   "plainMessage": "Call failed (code {code}). The network data/service state was out of service; retry when service returns.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_NETWORK_NO_SERVICE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_NETWORK_NO_LTE_COVERAGE",
+   "label": "CODE_LOCAL_NETWORK_NO_LTE_COVERAGE",
+   "plainMessage": "Call failed (code {code}). No LTE coverage was available for VoLTE even though IMS was registered; retry when coverage returns.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_NETWORK_NO_LTE_COVERAGE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_NETWORK_ROAMING",
+   "label": "CODE_LOCAL_NETWORK_ROAMING",
+   "plainMessage": "Call failed (code {code}). The device was in a roaming area where service was unavailable; retry when roaming conditions allow.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_NETWORK_ROAMING raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_NETWORK_IP_CHANGED",
+   "label": "CODE_LOCAL_NETWORK_IP_CHANGED",
+   "plainMessage": "Call failed (code {code}). The network IP address changed; retry after the network updates the path.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_NETWORK_IP_CHANGED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_SERVICE_UNAVAILABLE",
+   "label": "CODE_LOCAL_SERVICE_UNAVAILABLE",
+   "plainMessage": "Call failed (code {code}). Service was unavailable for an unspecified reason; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_SERVICE_UNAVAILABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_NOT_REGISTERED",
+   "label": "CODE_LOCAL_NOT_REGISTERED",
+   "plainMessage": "Call failed (code {code}). IMS was not registered; retry after registration succeeds.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_NOT_REGISTERED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_EXCEEDED",
+   "label": "CODE_LOCAL_CALL_EXCEEDED",
+   "plainMessage": "Call failed (code {code}). The maximum number of simultaneous calls was exceeded; wait or end another call.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_EXCEEDED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_BUSY",
+   "label": "CODE_LOCAL_CALL_BUSY",
+   "plainMessage": "Call failed (code {code}). The call was busy; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_BUSY raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_DECLINE",
+   "label": "CODE_LOCAL_CALL_DECLINE",
+   "plainMessage": "Call failed (code {code}). The call was declined locally on this device.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_DECLINE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_VCC_ON_PROGRESSING",
+   "label": "CODE_LOCAL_CALL_VCC_ON_PROGRESSING",
+   "plainMessage": "Call failed (code {code}). An SRVCC was in progress; retry after it completes.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_VCC_ON_PROGRESSING raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_RESOURCE_RESERVATION_FAILED",
+   "label": "CODE_LOCAL_CALL_RESOURCE_RESERVATION_FAILED",
+   "plainMessage": "Call failed (code {code}). Resource reservation for the QoS precondition failed; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_RESOURCE_RESERVATION_FAILED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_CS_RETRY_REQUIRED",
+   "label": "CODE_LOCAL_CALL_CS_RETRY_REQUIRED",
+   "plainMessage": "Call failed (code {code}). VoLTE service could not be provided; retry now using the extraCode hint (CS/silent retry/settings/emergency). Retry stays user-initiated.",
+   "retryAdvice": "retry-now",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_CS_RETRY_REQUIRED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_VOLTE_RETRY_REQUIRED",
+   "label": "CODE_LOCAL_CALL_VOLTE_RETRY_REQUIRED",
+   "plainMessage": "Call failed (code {code}). VoLTE service could not be provided temporarily; retry now.",
+   "retryAdvice": "retry-now",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_VOLTE_RETRY_REQUIRED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_CALL_TERMINATED",
+   "label": "CODE_LOCAL_CALL_TERMINATED",
+   "plainMessage": "Call failed (code {code}). The IMS call was already terminated.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_CALL_TERMINATED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOCAL_HO_NOT_FEASIBLE",
+   "label": "CODE_LOCAL_HO_NOT_FEASIBLE",
+   "plainMessage": "Call failed (code {code}). A handover was not feasible due to network conditions; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_LOCAL_HO_NOT_FEASIBLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_TIMEOUT_1XX_WAITING",
+   "label": "CODE_TIMEOUT_1XX_WAITING",
+   "plainMessage": "Call failed (code {code}). The 1xx waiting timer expired after sending INVITE (MO only); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_TIMEOUT_1XX_WAITING raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_TIMEOUT_NO_ANSWER",
+   "label": "CODE_TIMEOUT_NO_ANSWER",
+   "plainMessage": "Call failed (code {code}). The user did not answer during call setup; retry later if the caller still wants to connect.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_TIMEOUT_NO_ANSWER raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_TIMEOUT_NO_ANSWER_CALL_UPDATE",
+   "label": "CODE_TIMEOUT_NO_ANSWER_CALL_UPDATE",
+   "plainMessage": "Call failed (code {code}). The user did not answer during a call update; retry later if needed.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_TIMEOUT_NO_ANSWER_CALL_UPDATE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_CALL_BARRED",
+   "label": "CODE_CALL_BARRED",
+   "plainMessage": "Call failed (code {code}). Call barring blocked the call; retry only when the barring is lifted.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_CALL_BARRED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_FDN_BLOCKED",
+   "label": "CODE_FDN_BLOCKED",
+   "plainMessage": "Call failed (code {code}). The operation is restricted to fixed-dialing numbers only.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_FDN_BLOCKED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_IMEI_NOT_ACCEPTED",
+   "label": "CODE_IMEI_NOT_ACCEPTED",
+   "plainMessage": "Call failed (code {code}). The network rejected the emergency call because IMEI identification is not supported.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_IMEI_NOT_ACCEPTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_MODIFIED_TO_USSD",
+   "label": "CODE_DIAL_MODIFIED_TO_USSD",
+   "plainMessage": "Call failed (code {code}). STK modified the original DIAL request into a USSD request; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_MODIFIED_TO_USSD raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_MODIFIED_TO_SS",
+   "label": "CODE_DIAL_MODIFIED_TO_SS",
+   "plainMessage": "Call failed (code {code}). STK modified the original DIAL request into a supplementary-service command; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_MODIFIED_TO_SS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_MODIFIED_TO_DIAL",
+   "label": "CODE_DIAL_MODIFIED_TO_DIAL",
+   "plainMessage": "Call failed (code {code}). STK modified the DIAL request to DIAL with modified data; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_MODIFIED_TO_DIAL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_MODIFIED_TO_DIAL_VIDEO",
+   "label": "CODE_DIAL_MODIFIED_TO_DIAL_VIDEO",
+   "plainMessage": "Call failed (code {code}). STK modified the DIAL request into a video DIAL request; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_MODIFIED_TO_DIAL_VIDEO raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_VIDEO_MODIFIED_TO_DIAL",
+   "label": "CODE_DIAL_VIDEO_MODIFIED_TO_DIAL",
+   "plainMessage": "Call failed (code {code}). STK modified a video DIAL request into a DIAL request; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_VIDEO_MODIFIED_TO_DIAL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_VIDEO_MODIFIED_TO_DIAL_VIDEO",
+   "label": "CODE_DIAL_VIDEO_MODIFIED_TO_DIAL_VIDEO",
+   "plainMessage": "Call failed (code {code}). STK modified a video DIAL request into a video DIAL request; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_VIDEO_MODIFIED_TO_DIAL_VIDEO raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_VIDEO_MODIFIED_TO_SS",
+   "label": "CODE_DIAL_VIDEO_MODIFIED_TO_SS",
+   "plainMessage": "Call failed (code {code}). STK modified a video DIAL request into a supplementary-service command; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_VIDEO_MODIFIED_TO_SS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DIAL_VIDEO_MODIFIED_TO_USSD",
+   "label": "CODE_DIAL_VIDEO_MODIFIED_TO_USSD",
+   "plainMessage": "Call failed (code {code}). STK modified a video DIAL request into a USSD request; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_DIAL_VIDEO_MODIFIED_TO_USSD raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_REDIRECTED",
+   "label": "CODE_SIP_REDIRECTED",
+   "plainMessage": "Call failed (code {code}, SIP 3xx). The SIP request was redirected; retry using the alternative location/URI.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_REDIRECTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_BAD_REQUEST",
+   "label": "CODE_SIP_BAD_REQUEST",
+   "plainMessage": "Call failed (code {code}, SIP 400). The SIP request was malformed; this is an app/device-side request error.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_BAD_REQUEST raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_FORBIDDEN",
+   "label": "CODE_SIP_FORBIDDEN",
+   "plainMessage": "Call failed (code {code}, SIP 403). The server/far-end forbidden the request; retrying the same request will not help.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_FORBIDDEN raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_NOT_FOUND",
+   "label": "CODE_SIP_NOT_FOUND",
+   "plainMessage": "Call failed (code {code}, SIP 404). The server/far-end had no such resource/recipient; retrying the same target will not help.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_NOT_FOUND raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_NOT_SUPPORTED",
+   "label": "CODE_SIP_NOT_SUPPORTED",
+   "plainMessage": "Call failed (code {code}, SIP 415/416/420). The media/URI/extension was not supported; retrying the same offer will not help.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_NOT_SUPPORTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_REQUEST_TIMEOUT",
+   "label": "CODE_SIP_REQUEST_TIMEOUT",
+   "plainMessage": "Call failed (code {code}, SIP 408). The request timed out waiting for the network; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_REQUEST_TIMEOUT raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_TEMPRARILY_UNAVAILABLE",
+   "label": "CODE_SIP_TEMPRARILY_UNAVAILABLE",
+   "plainMessage": "Call failed (code {code}, SIP 480). The far-end was temporarily unavailable; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_TEMPRARILY_UNAVAILABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_BAD_ADDRESS",
+   "label": "CODE_SIP_BAD_ADDRESS",
+   "plainMessage": "Call failed (code {code}, SIP 484). The address/URI was incomplete; check the target and retry with a complete address.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_SIP_BAD_ADDRESS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_BUSY",
+   "label": "CODE_SIP_BUSY",
+   "plainMessage": "Call failed (code {code}, SIP 486/600). The far-end was busy; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_BUSY raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_REQUEST_CANCELLED",
+   "label": "CODE_SIP_REQUEST_CANCELLED",
+   "plainMessage": "Call failed (code {code}, SIP 487). The request was terminated; retrying the same request is not useful.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_SIP_REQUEST_CANCELLED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_NOT_ACCEPTABLE",
+   "label": "CODE_SIP_NOT_ACCEPTABLE",
+   "plainMessage": "Call failed (code {code}, SIP 406/488/606). The media/offering was not acceptable; place the call again with corrected settings if the other side allows it.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_NOT_ACCEPTABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_NOT_REACHABLE",
+   "label": "CODE_SIP_NOT_REACHABLE",
+   "plainMessage": "Call failed (code {code}, SIP 410/604). The target no longer exists / is gone; retrying the same target will not help.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_NOT_REACHABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_CLIENT_ERROR",
+   "label": "CODE_SIP_CLIENT_ERROR",
+   "plainMessage": "Call failed (code {code}, other 4xx). The server/far-end returned another unspecified client-error response; retrying the same request is not useful.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_CLIENT_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_TRANSACTION_DOES_NOT_EXIST",
+   "label": "CODE_SIP_TRANSACTION_DOES_NOT_EXIST",
+   "plainMessage": "Call failed (code {code}, SIP 481). The transaction/dialog did not exist; retry later with a valid transaction.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_TRANSACTION_DOES_NOT_EXIST raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_SERVER_INTERNAL_ERROR",
+   "label": "CODE_SIP_SERVER_INTERNAL_ERROR",
+   "plainMessage": "Call failed (code {code}, SIP 500). The network/server had an internal error; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_SERVER_INTERNAL_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_SERVICE_UNAVAILABLE",
+   "label": "CODE_SIP_SERVICE_UNAVAILABLE",
+   "plainMessage": "Call failed (code {code}, SIP 503). The network/service was temporarily unavailable; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_SERVICE_UNAVAILABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_SERVER_TIMEOUT",
+   "label": "CODE_SIP_SERVER_TIMEOUT",
+   "plainMessage": "Call failed (code {code}, SIP 504). The network/server timed out; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_SERVER_TIMEOUT raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_SERVER_ERROR",
+   "label": "CODE_SIP_SERVER_ERROR",
+   "plainMessage": "Call failed (code {code}, other 5xx). The network/server returned another unspecified server-error response; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_SERVER_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_USER_REJECTED",
+   "label": "CODE_SIP_USER_REJECTED",
+   "plainMessage": "Call failed (code {code}, SIP 603). The far-end declined the request; retrying the same request is not useful.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_USER_REJECTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_GLOBAL_ERROR",
+   "label": "CODE_SIP_GLOBAL_ERROR",
+   "plainMessage": "Call failed (code {code}, other 6xx). The network/far-end returned another unspecified 6xx response; retrying the same request is not useful.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_SIP_GLOBAL_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_EMERGENCY_TEMP_FAILURE",
+   "label": "CODE_EMERGENCY_TEMP_FAILURE",
+   "plainMessage": "Call failed (code {code}). Emergency call failed in the modem with a temporary cause; retry on this slot.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_EMERGENCY_TEMP_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_EMERGENCY_PERM_FAILURE",
+   "label": "CODE_EMERGENCY_PERM_FAILURE",
+   "plainMessage": "Call failed (code {code}). Emergency call failed in the modem with a permanent cause; try another slot if available.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_EMERGENCY_PERM_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_USER_MARKED_UNWANTED",
+   "label": "CODE_SIP_USER_MARKED_UNWANTED",
+   "plainMessage": "Call failed (code {code}). The user marked the call as unwanted; this is not a network failure.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_SIP_USER_MARKED_UNWANTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_METHOD_NOT_ALLOWED",
+   "label": "CODE_SIP_METHOD_NOT_ALLOWED",
+   "plainMessage": "Call failed (code {code}, SIP 405). The method is not allowed for the URI; retrying the same method will not help.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_METHOD_NOT_ALLOWED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_PROXY_AUTHENTICATION_REQUIRED",
+   "label": "CODE_SIP_PROXY_AUTHENTICATION_REQUIRED",
+   "plainMessage": "Call failed (code {code}, SIP 407). Authentication is required; retry with valid credentials when available.",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_PROXY_AUTHENTICATION_REQUIRED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_REQUEST_ENTITY_TOO_LARGE",
+   "label": "CODE_SIP_REQUEST_ENTITY_TOO_LARGE",
+   "plainMessage": "Call failed (code {code}, SIP 413). The request body was too large; reduce the payload or retry with a smaller request.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_REQUEST_ENTITY_TOO_LARGE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_REQUEST_URI_TOO_LARGE",
+   "label": "CODE_SIP_REQUEST_URI_TOO_LARGE",
+   "plainMessage": "Call failed (code {code}, SIP 414). The request-URI was too large; this is likely an app/device request-construction issue.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_REQUEST_URI_TOO_LARGE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_EXTENSION_REQUIRED",
+   "label": "CODE_SIP_EXTENSION_REQUIRED",
+   "plainMessage": "Call failed (code {code}, SIP 421). A required extension was missing; retry with the required extension.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_EXTENSION_REQUIRED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_INTERVAL_TOO_BRIEF",
+   "label": "CODE_SIP_INTERVAL_TOO_BRIEF",
+   "plainMessage": "Call failed (code {code}, SIP 422). The session-expiration interval was too brief; retrying the same timing will not help.",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_INTERVAL_TOO_BRIEF raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_CALL_OR_TRANS_DOES_NOT_EXIST",
+   "label": "CODE_SIP_CALL_OR_TRANS_DOES_NOT_EXIST",
+   "plainMessage": "Call failed (code {code}, SIP 481). The request did not match a dialog/transaction; retry later with a valid dialog/transaction.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_CALL_OR_TRANS_DOES_NOT_EXIST raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_LOOP_DETECTED",
+   "label": "CODE_SIP_LOOP_DETECTED",
+   "plainMessage": "Call failed (code {code}, SIP 482). A loop was detected; retrying the same path is not useful.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_LOOP_DETECTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_TOO_MANY_HOPS",
+   "label": "CODE_SIP_TOO_MANY_HOPS",
+   "plainMessage": "Call failed (code {code}, SIP 483). Max-Forwards was exceeded; retrying the same path is not useful.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SIP_TOO_MANY_HOPS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_AMBIGUOUS",
+   "label": "CODE_SIP_AMBIGUOUS",
+   "plainMessage": "Call failed (code {code}, SIP 485). The request-URI was ambiguous; retry with an unambiguous URI.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_SIP_AMBIGUOUS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_REQUEST_PENDING",
+   "label": "CODE_SIP_REQUEST_PENDING",
+   "plainMessage": "Call failed (code {code}, SIP 491). The server had a pending request for the same dialog; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_REQUEST_PENDING raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_UNDECIPHERABLE",
+   "label": "CODE_SIP_UNDECIPHERABLE",
+   "plainMessage": "Call failed (code {code}, SIP 493). The request could not be decrypted; retrying the same encrypted request is not useful.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_SIP_UNDECIPHERABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_MEDIA_INIT_FAILED",
+   "label": "CODE_MEDIA_INIT_FAILED",
+   "plainMessage": "Call failed (code {code}). Media resource initialization failed; retry when the media resources are available.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_MEDIA_INIT_FAILED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_MEDIA_NO_DATA",
+   "label": "CODE_MEDIA_NO_DATA",
+   "plainMessage": "Call failed (code {code}). RTP timed out with no audio/video traffic; retry when the media path recovers.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_MEDIA_NO_DATA raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_MEDIA_NOT_ACCEPTABLE",
+   "label": "CODE_MEDIA_NOT_ACCEPTABLE",
+   "plainMessage": "Call failed (code {code}). The media was not supported and the call was dropped; adjust the media/offer.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_MEDIA_NOT_ACCEPTABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_MEDIA_UNSPECIFIED",
+   "label": "CODE_MEDIA_UNSPECIFIED",
+   "plainMessage": "Call failed (code {code}). The media-related error was unspecified; no reliable retry advice.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_MEDIA_UNSPECIFIED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_USER_TERMINATED",
+   "label": "CODE_USER_TERMINATED",
+   "plainMessage": "Call failed (code {code}). The user terminated the call; this is not a network failure.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_USER_TERMINATED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_USER_NOANSWER",
+   "label": "CODE_USER_NOANSWER",
+   "plainMessage": "Call failed (code {code}). No action was taken while an incoming call was ringing; retry later if the caller still wants to connect.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_USER_NOANSWER raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_USER_IGNORE",
+   "label": "CODE_USER_IGNORE",
+   "plainMessage": "Call failed (code {code}). The user ignored the incoming call; this is not a network failure.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_USER_IGNORE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_USER_DECLINE",
+   "label": "CODE_USER_DECLINE",
+   "plainMessage": "Call failed (code {code}). The user declined the incoming call; this is not a network failure.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_USER_DECLINE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_LOW_BATTERY",
+   "label": "CODE_LOW_BATTERY",
+   "plainMessage": "Call failed (code {code}). The device ended the call due to low battery; charge the device.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_LOW_BATTERY raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_BLACKLISTED_CALL_ID",
+   "label": "CODE_BLACKLISTED_CALL_ID",
+   "plainMessage": "Call failed (code {code}). The device declined the call because the caller ID was denylisted.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_BLACKLISTED_CALL_ID raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_USER_TERMINATED_BY_REMOTE",
+   "label": "CODE_USER_TERMINATED_BY_REMOTE",
+   "plainMessage": "Call failed (code {code}). The call was terminated by the network or remote user.",
+   "retryAdvice": "retry-later",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_USER_TERMINATED_BY_REMOTE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_USER_REJECTED_SESSION_MODIFICATION",
+   "label": "CODE_USER_REJECTED_SESSION_MODIFICATION",
+   "plainMessage": "Call failed (code {code}). An upgrade/downgrade request was rejected by the remote/user who initiated it.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_USER_REJECTED_SESSION_MODIFICATION raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_USER_CANCELLED_SESSION_MODIFICATION",
+   "label": "CODE_USER_CANCELLED_SESSION_MODIFICATION",
+   "plainMessage": "Call failed (code {code}). An upgrade/downgrade request was cancelled by the user who initiated it.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_USER_CANCELLED_SESSION_MODIFICATION raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_NOT_SUPPORTED",
+   "label": "CODE_UT_NOT_SUPPORTED",
+   "plainMessage": "Call failed (code {code}). UT is not supported on this device; this is not a voice-call failure.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_UT_NOT_SUPPORTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_SERVICE_UNAVAILABLE",
+   "label": "CODE_UT_SERVICE_UNAVAILABLE",
+   "plainMessage": "Call failed (code {code}). UT services are temporarily unavailable on the device; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_UT_SERVICE_UNAVAILABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_OPERATION_NOT_ALLOWED",
+   "label": "CODE_UT_OPERATION_NOT_ALLOWED",
+   "plainMessage": "Call failed (code {code}). The requested UT operation is not allowed; this is an app/policy-side error.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_UT_OPERATION_NOT_ALLOWED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_NETWORK_ERROR",
+   "label": "CODE_UT_NETWORK_ERROR",
+   "plainMessage": "Call failed (code {code}). The UT request resulted in a network error; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_UT_NETWORK_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_CB_PASSWORD_MISMATCH",
+   "label": "CODE_UT_CB_PASSWORD_MISMATCH",
+   "plainMessage": "Call failed (code {code}). The UT password did not match the stored password; check the password/device configuration.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_UT_CB_PASSWORD_MISMATCH raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_SS_MODIFIED_TO_DIAL",
+   "label": "CODE_UT_SS_MODIFIED_TO_DIAL",
+   "plainMessage": "Call failed (code {code}). STK modified the UT operation into a dial command; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_UT_SS_MODIFIED_TO_DIAL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_SS_MODIFIED_TO_USSD",
+   "label": "CODE_UT_SS_MODIFIED_TO_USSD",
+   "plainMessage": "Call failed (code {code}). STK modified the UT operation into a USSD command; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_UT_SS_MODIFIED_TO_USSD raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_SS_MODIFIED_TO_SS",
+   "label": "CODE_UT_SS_MODIFIED_TO_SS",
+   "plainMessage": "Call failed (code {code}). STK modified the UT operation into another supplementary-service command; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_UT_SS_MODIFIED_TO_SS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_UT_SS_MODIFIED_TO_DIAL_VIDEO",
+   "label": "CODE_UT_SS_MODIFIED_TO_DIAL_VIDEO",
+   "plainMessage": "Call failed (code {code}). STK modified the UT operation into a video-dial command; reissue the intended command.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_UT_SS_MODIFIED_TO_DIAL_VIDEO raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_ECBM_NOT_SUPPORTED",
+   "label": "CODE_ECBM_NOT_SUPPORTED",
+   "plainMessage": "Call failed (code {code}). Emergency callback mode is not supported; this is a device capability issue.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_ECBM_NOT_SUPPORTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_MULTIENDPOINT_NOT_SUPPORTED",
+   "label": "CODE_MULTIENDPOINT_NOT_SUPPORTED",
+   "plainMessage": "Call failed (code {code}). Multi-endpoint is not supported by the IMS framework; this is a device/framework capability issue.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_MULTIENDPOINT_NOT_SUPPORTED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REGISTRATION_ERROR",
+   "label": "CODE_REGISTRATION_ERROR",
+   "plainMessage": "Call failed (code {code}). IMS registration failed with an error code; retry after registration succeeds.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_REGISTRATION_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_ANSWERED_ELSEWHERE",
+   "label": "CODE_ANSWERED_ELSEWHERE",
+   "plainMessage": "Call failed (code {code}). The MT call was released because it was answered elsewhere; this is not a network failure.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_ANSWERED_ELSEWHERE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_CALL_PULL_OUT_OF_SYNC",
+   "label": "CODE_CALL_PULL_OUT_OF_SYNC",
+   "plainMessage": "Call failed (code {code}). A multi-endpoint call-pull request failed; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_CALL_PULL_OUT_OF_SYNC raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_CALL_END_CAUSE_CALL_PULL",
+   "label": "CODE_CALL_END_CAUSE_CALL_PULL",
+   "plainMessage": "Call failed (code {code}). The call was pulled from primary to secondary (multi-endpoint); this is a normal move, not a failure.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_CALL_END_CAUSE_CALL_PULL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECTED_ELSEWHERE",
+   "label": "CODE_REJECTED_ELSEWHERE",
+   "plainMessage": "Call failed (code {code}). The call was rejected elsewhere (multi-endpoint).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_REJECTED_ELSEWHERE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_CALL_DROP_IWLAN_TO_LTE_UNAVAILABLE",
+   "label": "CODE_CALL_DROP_IWLAN_TO_LTE_UNAVAILABLE",
+   "plainMessage": "Call failed (code {code}). A call drop from IWLAN to LTE had no qualified LTE target; retry later when LTE is available.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_CALL_DROP_IWLAN_TO_LTE_UNAVAILABLE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SUPP_SVC_FAILED",
+   "label": "CODE_SUPP_SVC_FAILED",
+   "plainMessage": "Call failed (code {code}). A supplementary-service (HOLD/RESUME) command failed; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SUPP_SVC_FAILED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SUPP_SVC_CANCELLED",
+   "label": "CODE_SUPP_SVC_CANCELLED",
+   "plainMessage": "Call failed (code {code}). A supplementary-service command was cancelled.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_SUPP_SVC_CANCELLED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SUPP_SVC_REINVITE_COLLISION",
+   "label": "CODE_SUPP_SVC_REINVITE_COLLISION",
+   "plainMessage": "Call failed (code {code}). A supplementary-service command caused a re-invite collision; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SUPP_SVC_REINVITE_COLLISION raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_IWLAN_DPD_FAILURE",
+   "label": "CODE_IWLAN_DPD_FAILURE",
+   "plainMessage": "Call failed (code {code}). The IWLAN DPD procedure received no response or failed; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_IWLAN_DPD_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_EPDG_TUNNEL_ESTABLISH_FAILURE",
+   "label": "CODE_EPDG_TUNNEL_ESTABLISH_FAILURE",
+   "plainMessage": "Call failed (code {code}). Establishment of the ePDG tunnel failed; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_EPDG_TUNNEL_ESTABLISH_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_EPDG_TUNNEL_REKEY_FAILURE",
+   "label": "CODE_EPDG_TUNNEL_REKEY_FAILURE",
+   "plainMessage": "Call failed (code {code}). Re-keying of the ePDG tunnel failed (may not always tear down); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_EPDG_TUNNEL_REKEY_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_EPDG_TUNNEL_LOST_CONNECTION",
+   "label": "CODE_EPDG_TUNNEL_LOST_CONNECTION",
+   "plainMessage": "Call failed (code {code}). The connection to the packet gateway was lost; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_EPDG_TUNNEL_LOST_CONNECTION raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_MAXIMUM_NUMBER_OF_CALLS_REACHED",
+   "label": "CODE_MAXIMUM_NUMBER_OF_CALLS_REACHED",
+   "plainMessage": "Call failed (code {code}). The maximum number of calls across connected devices was reached (multi-endpoint).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_MAXIMUM_NUMBER_OF_CALLS_REACHED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REMOTE_CALL_DECLINE",
+   "label": "CODE_REMOTE_CALL_DECLINE",
+   "plainMessage": "Call failed (code {code}). A remote device declined the incoming call (multi-endpoint).",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_REMOTE_CALL_DECLINE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DATA_LIMIT_REACHED",
+   "label": "CODE_DATA_LIMIT_REACHED",
+   "plainMessage": "Call failed (code {code}). The user reached the data limit; the call was disconnected by the data policy.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_DATA_LIMIT_REACHED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_DATA_DISABLED",
+   "label": "CODE_DATA_DISABLED",
+   "plainMessage": "Call failed (code {code}). The user disabled cellular data; the call was disconnected by that setting.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_DATA_DISABLED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_WIFI_LOST",
+   "label": "CODE_WIFI_LOST",
+   "plainMessage": "Call failed (code {code}). The Wi-Fi signal was lost; retry when the Wi-Fi connection recovers.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_WIFI_LOST raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_IKEV2_AUTH_FAILURE",
+   "label": "CODE_IKEV2_AUTH_FAILURE",
+   "plainMessage": "Call failed (code {code}). The IWLAN registration failed due to IKEv2 authentication failure; check credentials/config.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_IKEV2_AUTH_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_OFF",
+   "label": "CODE_RADIO_OFF",
+   "plainMessage": "Call failed (code {code}). The radio is off; retry when the radio is back on.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_RADIO_OFF raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_NO_VALID_SIM",
+   "label": "CODE_NO_VALID_SIM",
+   "plainMessage": "Call failed (code {code}). There is no valid SIM; check the SIM/insertion.",
+   "retryAdvice": "do-not-retry",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_NO_VALID_SIM raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_INTERNAL_ERROR",
+   "label": "CODE_RADIO_INTERNAL_ERROR",
+   "plainMessage": "Call failed (code {code}). The modem had an internal error; retry when the modem recovers.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_RADIO_INTERNAL_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_NETWORK_RESP_TIMEOUT",
+   "label": "CODE_NETWORK_RESP_TIMEOUT",
+   "plainMessage": "Call failed (code {code}). The UE timer expired waiting for a network response; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_NETWORK_RESP_TIMEOUT raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_NETWORK_REJECT",
+   "label": "CODE_NETWORK_REJECT",
+   "plainMessage": "Call failed (code {code}). The network explicitly rejected the call.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_NETWORK_REJECT raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_ACCESS_FAILURE",
+   "label": "CODE_RADIO_ACCESS_FAILURE",
+   "plainMessage": "Call failed (code {code}). Radio access failed (e.g. RACH failure); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_RADIO_ACCESS_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_LINK_FAILURE",
+   "label": "CODE_RADIO_LINK_FAILURE",
+   "plainMessage": "Call failed (code {code}). Radio link failure occurred; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_RADIO_LINK_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_LINK_LOST",
+   "label": "CODE_RADIO_LINK_LOST",
+   "plainMessage": "Call failed (code {code}). Radio link was lost; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_RADIO_LINK_LOST raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_UPLINK_FAILURE",
+   "label": "CODE_RADIO_UPLINK_FAILURE",
+   "plainMessage": "Call failed (code {code}). The call/registration failed because of a radio uplink issue; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_RADIO_UPLINK_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_SETUP_FAILURE",
+   "label": "CODE_RADIO_SETUP_FAILURE",
+   "plainMessage": "Call failed (code {code}). The RRC connection setup failed; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_RADIO_SETUP_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_RELEASE_NORMAL",
+   "label": "CODE_RADIO_RELEASE_NORMAL",
+   "plainMessage": "Call failed (code {code}). The RRC connection was released normally by the network; this is a normal release.",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_RADIO_RELEASE_NORMAL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_RADIO_RELEASE_ABNORMAL",
+   "label": "CODE_RADIO_RELEASE_ABNORMAL",
+   "plainMessage": "Call failed (code {code}). The RRC connection was abnormally released by the modem/network; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_RADIO_RELEASE_ABNORMAL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_ACCESS_CLASS_BLOCKED",
+   "label": "CODE_ACCESS_CLASS_BLOCKED",
+   "plainMessage": "Call failed (code {code}). Access class barring blocked the call.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_ACCESS_CLASS_BLOCKED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_NETWORK_DETACH",
+   "label": "CODE_NETWORK_DETACH",
+   "plainMessage": "Call failed (code {code}). The call/registration failed because of a network detach; retry after re-registration.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_NETWORK_DETACH raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SIP_ALTERNATE_EMERGENCY_CALL",
+   "label": "CODE_SIP_ALTERNATE_EMERGENCY_CALL",
+   "plainMessage": "Call failed (code {code}, SIP 380). The network returned an Alternative Service response while dialing an undetected emergency number; use the indicated alternative if appropriate.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_SIP_ALTERNATE_EMERGENCY_CALL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_NO_CSFB_IN_CS_ROAM",
+   "label": "CODE_NO_CSFB_IN_CS_ROAM",
+   "plainMessage": "Call failed (code {code}). Wi-Fi call could not complete and falling back to the mobile network is not allowed while roaming; place the call a different way.",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_NO_CSFB_IN_CS_ROAM raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_SESSION_MODIFICATION_FAILED",
+   "label": "CODE_SESSION_MODIFICATION_FAILED",
+   "plainMessage": "Call failed (code {code}). An upgrade/downgrade operation failed (SIP/RTP/SDP or a call end during re-INVITE); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_SESSION_MODIFICATION_FAILED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_UNKNOWN",
+   "label": "CODE_REJECT_UNKNOWN",
+   "plainMessage": "Call failed (code {code}). The implicit-rejection cause is unknown; the network/far-end rejected the call.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_REJECT_UNKNOWN raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_CALL_WAITING_DISABLED",
+   "label": "CODE_REJECT_ONGOING_CALL_WAITING_DISABLED",
+   "plainMessage": "Call failed (code {code}). An ongoing call exists and call waiting is disabled (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_CALL_WAITING_DISABLED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_CALL_ON_OTHER_SUB",
+   "label": "CODE_REJECT_CALL_ON_OTHER_SUB",
+   "plainMessage": "Call failed (code {code}). A call is ongoing on another subscription (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_CALL_ON_OTHER_SUB raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_1X_COLLISION",
+   "label": "CODE_REJECT_1X_COLLISION",
+   "plainMessage": "Call failed (code {code}). A CDMA call collision occurred; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_REJECT_1X_COLLISION raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_SERVICE_NOT_REGISTERED",
+   "label": "CODE_REJECT_SERVICE_NOT_REGISTERED",
+   "plainMessage": "Call failed (code {code}). IMS is not registered for the service yet (implicit rejection); retry after registration.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_REJECT_SERVICE_NOT_REGISTERED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_CALL_TYPE_NOT_ALLOWED",
+   "label": "CODE_REJECT_CALL_TYPE_NOT_ALLOWED",
+   "plainMessage": "Call failed (code {code}). The call type is not allowed on the current RAT (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_REJECT_CALL_TYPE_NOT_ALLOWED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_E911_CALL",
+   "label": "CODE_REJECT_ONGOING_E911_CALL",
+   "plainMessage": "Call failed (code {code}). An emergency call is ongoing (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_E911_CALL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_CALL_SETUP",
+   "label": "CODE_REJECT_ONGOING_CALL_SETUP",
+   "plainMessage": "Call failed (code {code}). Another call setup is in progress (implicit rejection); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_CALL_SETUP raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_MAX_CALL_LIMIT_REACHED",
+   "label": "CODE_REJECT_MAX_CALL_LIMIT_REACHED",
+   "plainMessage": "Call failed (code {code}). The maximum number of allowed calls is already in progress (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_MAX_CALL_LIMIT_REACHED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_UNSUPPORTED_SIP_HEADERS",
+   "label": "CODE_REJECT_UNSUPPORTED_SIP_HEADERS",
+   "plainMessage": "Call failed (code {code}). Invalid/unsupported SIP headers were received (implicit rejection); the far-end/app must correct them.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_REJECT_UNSUPPORTED_SIP_HEADERS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_UNSUPPORTED_SDP_HEADERS",
+   "label": "CODE_REJECT_UNSUPPORTED_SDP_HEADERS",
+   "plainMessage": "Call failed (code {code}). Invalid/unsupported SDP headers were received (implicit rejection); the far-end/app must correct them.",
+   "retryAdvice": "do-not-retry",
+   "blame": "far-end",
+   "rawHint": "ImsReasonInfo CODE_REJECT_UNSUPPORTED_SDP_HEADERS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_CALL_TRANSFER",
+   "label": "CODE_REJECT_ONGOING_CALL_TRANSFER",
+   "plainMessage": "Call failed (code {code}). A call transfer is in progress (implicit rejection); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_CALL_TRANSFER raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_INTERNAL_ERROR",
+   "label": "CODE_REJECT_INTERNAL_ERROR",
+   "plainMessage": "Call failed (code {code}). An internal error occurred while processing the call (implicit rejection); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "phone",
+   "rawHint": "ImsReasonInfo CODE_REJECT_INTERNAL_ERROR raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_QOS_FAILURE",
+   "label": "CODE_REJECT_QOS_FAILURE",
+   "plainMessage": "Call failed (code {code}). There was no dedicated bearer / QoS failure (implicit rejection); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_REJECT_QOS_FAILURE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_HANDOVER",
+   "label": "CODE_REJECT_ONGOING_HANDOVER",
+   "plainMessage": "Call failed (code {code}). A call handover is in progress (implicit rejection); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_HANDOVER raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_VT_TTY_NOT_ALLOWED",
+   "label": "CODE_REJECT_VT_TTY_NOT_ALLOWED",
+   "plainMessage": "Call failed (code {code}). Video calling is not supported with TTY (implicit rejection); adjust the call/device settings.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_REJECT_VT_TTY_NOT_ALLOWED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_CALL_UPGRADE",
+   "label": "CODE_REJECT_ONGOING_CALL_UPGRADE",
+   "plainMessage": "Call failed (code {code}). A call upgrade is in progress (implicit rejection); retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_CALL_UPGRADE raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_CONFERENCE_TTY_NOT_ALLOWED",
+   "label": "CODE_REJECT_CONFERENCE_TTY_NOT_ALLOWED",
+   "plainMessage": "Call failed (code {code}). A conference-server call arrived with TTY mode on (implicit rejection); adjust the call/device settings.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_REJECT_CONFERENCE_TTY_NOT_ALLOWED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_CONFERENCE_CALL",
+   "label": "CODE_REJECT_ONGOING_CONFERENCE_CALL",
+   "plainMessage": "Call failed (code {code}). A conference call is ongoing (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_CONFERENCE_CALL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_VT_AVPF_NOT_ALLOWED",
+   "label": "CODE_REJECT_VT_AVPF_NOT_ALLOWED",
+   "plainMessage": "Call failed (code {code}). A video call with AVPF is not supported (implicit rejection); adjust the call/device settings.",
+   "retryAdvice": "do-not-retry",
+   "blame": "app",
+   "rawHint": "ImsReasonInfo CODE_REJECT_VT_AVPF_NOT_ALLOWED raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_ENCRYPTED_CALL",
+   "label": "CODE_REJECT_ONGOING_ENCRYPTED_CALL",
+   "plainMessage": "Call failed (code {code}). An encrypted call is ongoing and other calls are not supported (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_ENCRYPTED_CALL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_REJECT_ONGOING_CS_CALL",
+   "label": "CODE_REJECT_ONGOING_CS_CALL",
+   "plainMessage": "Call failed (code {code}). A CS call is ongoing (implicit rejection).",
+   "retryAdvice": "do-not-retry",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_REJECT_ONGOING_CS_CALL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_NETWORK_CONGESTION",
+   "label": "CODE_NETWORK_CONGESTION",
+   "plainMessage": "Call failed (code {code}). The network is congested / no circuit or channel is available; retry later.",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo CODE_NETWORK_CONGESTION raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_1",
+   "label": "CODE_OEM_CAUSE_1",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_1 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_2",
+   "label": "CODE_OEM_CAUSE_2",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_2 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_3",
+   "label": "CODE_OEM_CAUSE_3",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_3 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_4",
+   "label": "CODE_OEM_CAUSE_4",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_4 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_5",
+   "label": "CODE_OEM_CAUSE_5",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_5 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_6",
+   "label": "CODE_OEM_CAUSE_6",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_6 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_7",
+   "label": "CODE_OEM_CAUSE_7",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_7 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_8",
+   "label": "CODE_OEM_CAUSE_8",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_8 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_9",
+   "label": "CODE_OEM_CAUSE_9",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_9 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_10",
+   "label": "CODE_OEM_CAUSE_10",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_10 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_11",
+   "label": "CODE_OEM_CAUSE_11",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_11 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_12",
+   "label": "CODE_OEM_CAUSE_12",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_12 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_13",
+   "label": "CODE_OEM_CAUSE_13",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_13 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_14",
+   "label": "CODE_OEM_CAUSE_14",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_14 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "CODE_OEM_CAUSE_15",
+   "label": "CODE_OEM_CAUSE_15",
+   "plainMessage": "Call failed (code {code}). This is an OEM-specific cause; the public documentation does not define it.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo CODE_OEM_CAUSE_15 raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "any N not listed above (including 5 hidden 150/1515/1622/1623/3001 if seen on a device)",
+   "label": "any N not listed above (including 5 hidden 150/1515/1622/1623/3001 if seen on a device)",
+   "plainMessage": "Call failed (code {code}). The reason is not in the public ImsReasonInfo list; raw data follows.",
+   "retryAdvice": "unknown",
+   "blame": "none",
+   "rawHint": "ImsReasonInfo any N not listed above raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "EXTRA_CODE_CALL_RETRY_NORMAL",
+   "label": "EXTRA_CODE_CALL_RETRY_NORMAL",
+   "plainMessage": "Voice-over-LTE could not carry this call; the network suggested retrying over the regular mobile network (code 146, extra 1). Retry stays user-initiated.",
+   "retryAdvice": "retry-now",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo EXTRA_CODE_CALL_RETRY_NORMAL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "EXTRA_CODE_CALL_RETRY_SILENT_REDIAL",
+   "label": "EXTRA_CODE_CALL_RETRY_SILENT_REDIAL",
+   "plainMessage": "Voice-over-LTE could not carry this call; the network suggested retrying quietly over the regular mobile network without telling you; any retry stays user-initiated (code 146, extra 2).",
+   "retryAdvice": "retry-now",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo EXTRA_CODE_CALL_RETRY_SILENT_REDIAL raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "EXTRA_CODE_CALL_RETRY_BY_SETTINGS",
+   "label": "EXTRA_CODE_CALL_RETRY_BY_SETTINGS",
+   "plainMessage": "Voice-over-LTE could not carry this call; use the call settings to retry over the regular mobile network (code 146, extra 3).",
+   "retryAdvice": "retry-later",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo EXTRA_CODE_CALL_RETRY_BY_SETTINGS raw data follows"
+  },
+  {
+   "source": "ims",
+   "code(s) or range": "EXTRA_CODE_CALL_RETRY_EMERGENCY",
+   "label": "EXTRA_CODE_CALL_RETRY_EMERGENCY",
+   "plainMessage": "Voice-over-LTE could not carry this emergency call; the network suggested retrying over the regular mobile network as an emergency call (code 146, extra 4).",
+   "retryAdvice": "retry-now",
+   "blame": "network",
+   "rawHint": "ImsReasonInfo EXTRA_CODE_CALL_RETRY_EMERGENCY raw data follows"
+  }
+ ]
+}

@@ -333,13 +333,18 @@ class CallLogOrdering609Test {
     @Test
     fun mergedCallSortIsSeqPrimaryInRepositorySource() {
         // The wall-primary cross-stream sort is gone; publication assigns
-        // seqs and sorts by them on the v4 schema (migration step 3).
+        // seqs and sorts by them on the v5 schema (steps 3 and 4).
         assertTrue(source.contains("assignMergedCallSeqs(encounter)"))
         assertTrue(source.contains("sortMergedCallRecords(encounter, seqs)"))
         assertTrue(!source.contains(".sortedByDescending { it.timestampMs }"))
-        assertTrue(source.contains("private const val DB_VERSION = 4"))
+        assertTrue(source.contains("private const val DB_VERSION = 5"))
         assertTrue(source.contains("merged_call_seq"))
         assertTrue(source.contains("3 to listOf(MERGED_CALL_SEQ_SCHEMA)"))
+        assertTrue(
+            source.contains(
+                "4 to listOf(SIP_CALL_TRANSCRIPT_META_SCHEMA, SIP_CALL_TRANSCRIPT_SEGMENTS_SCHEMA)"
+            )
+        )
     }
 
     @Test

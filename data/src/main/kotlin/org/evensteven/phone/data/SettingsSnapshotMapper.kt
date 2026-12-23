@@ -2,6 +2,7 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -25,6 +26,8 @@ object SettingsSnapshotMapper {
     /**
      * Builds a snapshot from [values]. [themeMode] comes from the shell
      * preference store rather than the settings map, so the caller supplies it.
+     * [captionsDefault] injects the build-type default for the captions toggle
+     * from :app (module boundary); an explicit stored value always wins over it.
      *
      * Absent keys, null values and values of an unexpected type all resolve to
      * the same defaults used before this mapper existed. No cross-type coercion
@@ -32,7 +35,8 @@ object SettingsSnapshotMapper {
      */
     fun map(
         values: Map<String, Any?>,
-        themeMode: ThemeMode = ThemeMode.SYSTEM
+        themeMode: ThemeMode = ThemeMode.SYSTEM,
+        captionsDefault: Boolean = false
     ): AppSettings {
         val pushEnabled = values.boolean(KEY_PUSH_ENABLED, false)
         val pushMode = values.enum(KEY_PUSH_MODE, PushMode.UNIFIED_PUSH)
@@ -61,17 +65,24 @@ object SettingsSnapshotMapper {
         pushEnabled = pushEnabled,
         pushMode = pushMode,
         pushDistributorPackage = values.string(KEY_PUSH_DISTRIBUTOR, ""),
-        pushUnifiedEndpoint = values.string(KEY_PUSH_UNIFIED_ENDPOINT, ""),
+        pushUnifiedEndpoint = values.string(
+            perDistributorEndpointKey(values.string(KEY_PUSH_DISTRIBUTOR, "")),
+            values.string(KEY_PUSH_UNIFIED_ENDPOINT, "")
+        ),
         pushNtfyServerUrl = values.string(KEY_PUSH_NTFY_SERVER_URL, "https://ntfy.sh")
             .ifBlank { "https://ntfy.sh" },
         pushNtfyTopic = values.string(KEY_PUSH_NTFY_TOPIC, ""),
         pushRfc8599Enabled = values.boolean(KEY_PUSH_RFC8599, false),
         pushWebPushEncrypted = values.boolean(KEY_PUSH_WEBPUSH, false),
         recordingConsentEnabled = values.boolean(KEY_RECORDING_CONSENT, false),
+        captionsEnabled = values.boolean(KEY_CAPTIONS, captionsDefault),
+        captionsEngine = CaptionsEngine.fromStorage(values.stringOrNull(KEY_CAPTIONS_ENGINE)),
         smsSavedSendersOnly = values.boolean(KEY_SMS_SAVED_SENDERS_ONLY, false),
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
-        pushWakeChoice = pushWakeChoice
+        transcriptTapEnabled = values.boolean(KEY_TRANSCRIPT_TAP, false),
+        pushWakeChoice = pushWakeChoice,
+        debugEventStreamEnabled = values.boolean(KEY_DEBUG_EVENT_STREAM, false)
         )
     }
 
@@ -126,12 +137,20 @@ object SettingsSnapshotMapper {
     const val KEY_PUSH_WAKE_CHOICE = "push_wake_choice"
     const val KEY_PUSH_DISTRIBUTOR = "push_distributor_pkg"
     const val KEY_PUSH_UNIFIED_ENDPOINT = "push_unified_endpoint"
+
+    /** Per-distributor endpoint key; legacy single value stays the fallback. */
+    fun perDistributorEndpointKey(distributorPackage: String): String =
+        if (distributorPackage.isBlank()) KEY_PUSH_UNIFIED_ENDPOINT else "push_unified_endpoint:$distributorPackage"
     const val KEY_PUSH_NTFY_SERVER_URL = "push_ntfy_server_url"
     const val KEY_PUSH_NTFY_TOPIC = "push_ntfy_topic"
     const val KEY_PUSH_RFC8599 = "push_rfc8599_enabled"
     const val KEY_PUSH_WEBPUSH = "push_webpush_encrypted"
     const val KEY_RECORDING_CONSENT = "recording_consent_enabled"
+    const val KEY_CAPTIONS = "captions_enabled"
+    const val KEY_CAPTIONS_ENGINE = "captions_engine"
     const val KEY_SMS_SAVED_SENDERS_ONLY = "sms_saved_senders_only"
     const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"
+    const val KEY_TRANSCRIPT_TAP = "transcript_tap_enabled"
+    const val KEY_DEBUG_EVENT_STREAM = "debug_event_stream_enabled"
 }

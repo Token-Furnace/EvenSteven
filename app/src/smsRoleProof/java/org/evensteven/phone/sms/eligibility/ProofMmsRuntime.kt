@@ -33,6 +33,7 @@ internal object ProofMmsRuntime {
             fetcher = FakeMmsContentFetcher(fallback = MmsFetchResult.Failed),
             maxPartBytes = PROOF_MAX_PART_BYTES,
             maxMessageBytes = PROOF_MAX_MESSAGE_BYTES,
+            log = smsRoleLogger,
         )
     }
 

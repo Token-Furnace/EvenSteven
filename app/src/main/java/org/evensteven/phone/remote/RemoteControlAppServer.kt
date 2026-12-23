@@ -125,10 +125,16 @@ object RemoteControlAppServer {
             val keys = runCatching { hooks.enrolledKeysX509() }.getOrDefault(emptyMap())
             Ed25519SignatureVerifier(keys).verify(keyId, payload, signatureBase64)
         }
+        // #854: persisted handled-command ledger so a service restart refuses
+        // cross-restart replays inside the TTL instead of re-executing once.
+        // Corrupt/unreadable ledger -> store starts empty + logs; guard falls
+        // back to in-memory ledgers, startServer never crashes on it.
+        val ledgerStore = RemoteControlHandledLedgerStore(filesDir)
         val guard = RemoteControlEnvelopeGuard(
             verifier = verifier,
             // ±60s skew per arch-core B2 amendment (guard code default is 30s).
             maxSkewMs = 60_000L,
+            handledCommandStore = ledgerStore,
         )
         // The pipeline only invokes the handler after the guard accepts,
         // so this wrapper is exactly the authenticated-activity signal.

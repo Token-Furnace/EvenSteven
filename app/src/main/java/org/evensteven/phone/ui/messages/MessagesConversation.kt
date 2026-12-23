@@ -330,6 +330,19 @@ private fun MessageBubble(
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                // A recorded definitive-failure detail (e.g.
+                                // carrier partial failure) stays visible as
+                                // error text next to the neutral icon; no
+                                // retry is offered for UNKNOWN.
+                                item.visibleErrorDetail?.let { detail ->
+                                    Text(
+                                        text = detail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             else -> Unit
                         }

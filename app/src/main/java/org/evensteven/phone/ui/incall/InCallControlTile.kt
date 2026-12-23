@@ -20,11 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.diagnostics.InCallEventSites
 
 /**
  * Equal-width control tile. Tiles share the row via weight(1f) instead of a fixed width, so
@@ -33,7 +36,13 @@ import androidx.compose.ui.unit.dp
  *
  * [stateDescription] (already-resolved string, e.g. "On"/"Off") is announced by TalkBack
  * after the tile's label for toggle tiles whose on/off state color/icon alone cannot
- * convey (#8 slice 4). Null (default) leaves the semantics shape exactly as before.
+ * convey (#8 slice 4). Null (default) leaves the state semantics exactly as before.
+ *
+ * The tile is ONE TalkBack focus stop (#8 census follow-up): the clickable
+ * Surface merges the icon's content description (and the state description
+ * when present) into a single node, and the visible label below is cleared
+ * from the accessibility tree so it does not surface as a second, duplicate
+ * stop for the same control.
  */
 @Composable
 internal fun RowScope.PixelControlTile(
@@ -60,20 +69,32 @@ internal fun RowScope.PixelControlTile(
             modifier = Modifier
                 .size(58.dp)
                 .clip(CircleShape)
-                .clickable(enabled = enabled, onClick = onClick)
+                .clickable(
+                    enabled = enabled,
+                    onClick = {
+                        // Issue #489: exactly one press event per physical press,
+                        // emitted here for every control tile. Call sites must not
+                        // emit again for the same press. After-state is null: the
+                        // following call_state event carries the transition.
+                        InCallEventSites.pressTile(
+                            dispatcher = EvenStevenEvents.dispatcher,
+                            tag = testTag,
+                            active = active,
+                            enabled = enabled,
+                            stateDescription = stateDescription,
+                        )
+                        onClick()
+                    }
+                )
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 // After clickable (slices 1-3 pattern): merges the icon's label
                 // CD into the clickable node and attaches the on/off state.
-                // Conditional so null-state tiles keep their exact old shape.
-                .then(
-                    if (stateDescription != null) {
-                        Modifier.semantics(mergeDescendants = true) {
-                            stateDescription?.let { this.stateDescription = it }
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
+                // Unconditional merge so null-state tiles are also a single
+                // focus stop; the state description itself stays conditional
+                // so null-state tiles gain no StateDescription property.
+                .semantics(mergeDescendants = true) {
+                    stateDescription?.let { this.stateDescription = it }
+                }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -94,6 +115,7 @@ internal fun RowScope.PixelControlTile(
             style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.Center,
             modifier = Modifier
+                .clearAndSetSemantics {}
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp),
             color = if (enabled) {

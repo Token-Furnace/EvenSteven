@@ -83,10 +83,14 @@ class SipEngineFactoryRegistryTest {
     private class CountingFactory(private val fail: Boolean = false) {
         var calls = 0
         var lastEngine: FakeEngine? = null
+        val createdEngines = mutableListOf<FakeEngine>()
         val create: (VoipEngineListener) -> SipEngine = { listener ->
             calls++
             if (fail) throw IllegalStateException("factory-boom-secret")
-            FakeEngine(listener).also { lastEngine = it }
+            FakeEngine(listener).also {
+                lastEngine = it
+                createdEngines.add(it)
+            }
         }
     }
 
@@ -219,6 +223,23 @@ class SipEngineFactoryRegistryTest {
             0, linphone.calls,
         )
         assertEquals(null, linphone.lastEngine)
+        // Issue #47 "registers no account": the failing factory threw before any
+        // engine instance existed, so neither factory ever handed out an engine
+        // and no engine could sync (register) accounts.
+        assertEquals(
+            "failed factory must not have created an engine instance",
+            emptyList<FakeEngine>(), baresip.createdEngines,
+        )
+        assertEquals(
+            "unselected factory must not have created an engine instance",
+            emptyList<FakeEngine>(), linphone.createdEngines,
+        )
+        assertEquals(null, baresip.lastEngine)
+        assertEquals(
+            "no engine instance exists, so no account sync may have run",
+            0,
+            (baresip.createdEngines + linphone.createdEngines).sumOf { it.syncAccountsCalls },
+        )
     }
 
     @Test

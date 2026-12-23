@@ -2189,6 +2189,18 @@ class BaresipSipEngineTest {
         assertFalse(listener.logs.any { it.contains("SECRET") })
     }
 
+    @Test
+    fun sendSipMessageInvalidTargetIsLoggedBeforeNull() {
+        // J4 (S7): an unresolvable target must emit its refusal category
+        // via onSipLog before returning null (never silently), and the
+        // category line must not carry the target itself.
+        engine.syncAccounts(listOf(account()))
+        assertNull(engine.sendSipMessage("acc-1", "sip:SECRET_MSG_44@", "hi"))
+        assertTrue(port.messages.isEmpty())
+        assertTrue(listener.logs.any { it.contains("invalid target") })
+        assertFalse(listener.logs.any { it.contains("SECRET") })
+    }
+
     // ------------------------------------------- issue #44 S3 audio capability
 
     @Test
@@ -2489,7 +2501,7 @@ class BaresipSipEngineTest {
             port.emitCallConnected(key, port.epochOf(key), "opus")
         }
         emitter.start()
-        emitter.join()
+        emitter.join(10_000); check(!emitter.isAlive)
         assertEquals(listOf("$key:opus"), listener.connected)
         val mismatch = listener.logs.single { it.contains("off-thread") }
         assertTrue(mismatch.contains("CallConnected"))

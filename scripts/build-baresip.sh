@@ -34,6 +34,22 @@ JNI_OUT_ROOT="$ROOT_DIR/engine-baresip/src/main/jniLibs"
 WORK="${BARESIP_BUILD_DIR:-$HOME/development/tmp/sipcore44}"
 ABIS="${ABIS:-arm64-v8a armeabi-v7a}"
 
+# The v7 builder goldens have no host make/cmake of their own: the NDK ships
+# a host make and the Android SDK ships cmake/ninja. Prefer them when the
+# plain names are missing (a normal workstation is unaffected).
+if [ -n "${ANDROID_NDK_HOME:-}" ] &&
+   [ -x "$ANDROID_NDK_HOME/prebuilt/linux-x86_64/bin/make" ] &&
+   ! command -v make >/dev/null 2>&1; then
+  PATH="$ANDROID_NDK_HOME/prebuilt/linux-x86_64/bin:$PATH"
+fi
+if [ -n "${ANDROID_HOME:-}" ] && ! command -v cmake >/dev/null 2>&1; then
+  sdk_cmake_bin="$(ls -d "$ANDROID_HOME"/cmake/*/bin 2>/dev/null | head -1 || true)"
+  if [ -n "$sdk_cmake_bin" ]; then
+    PATH="$sdk_cmake_bin:$PATH"
+  fi
+fi
+export PATH
+
 NDK="${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to an NDK r27+ home}"
 NDK_REVISION="$(awk -F'= *' '/^Pkg.Revision/{print $2}' "$NDK/source.properties")"
 NDK_MAJOR="${NDK_REVISION%%.*}"
@@ -196,10 +212,31 @@ build_shim() { # abi triple
 # Host-side classifier test (issue #44 HOLD(c)): configured vs negotiated
 # must stay distinguishable. Compiled with the host C compiler; a failure
 # here fails the whole build before any ABI work.
-echo "== menc classifier host test"
-cc -Wall -Wextra -o "$WORK/test_menc_classify" \
-  "$ROOT_DIR/engine-baresip/src/test/cpp/test_menc_classify.c"
-"$WORK/test_menc_classify"
+#
+# The v7 builder goldens have the NDK but no host C compiler, so the host
+# tests are skipped loudly there instead of failing the payload build; they
+# still gate every machine that has cc.
+if command -v cc >/dev/null 2>&1; then
+  echo "== menc classifier host test"
+  cc -Wall -Wextra -o "$WORK/test_menc_classify" \
+    "$ROOT_DIR/engine-baresip/src/test/cpp/test_menc_classify.c"
+  "$WORK/test_menc_classify"
+
+  # Host-side PCM tap ring test (#834 G1): the SPSC staging ring between the
+  # baresip audio threads and the JNI drain thread. Same rule: a failure
+  # fails the whole build before any ABI work. Hard timeout: a racing ring
+  # hang must fail the build, never spin forever.
+  echo "== pcm tap ring host test"
+  cc -Wall -Wextra -pthread -o "$WORK/test_pcm_tap_ring" \
+    "$ROOT_DIR/engine-baresip/src/test/cpp/test_pcm_tap_ring.c"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout 120 "$WORK/test_pcm_tap_ring"
+  else
+    "$WORK/test_pcm_tap_ring"
+  fi
+else
+  echo "== host tests SKIPPED: no host C compiler (cc) on this machine"
+fi
 
 for abi in $ABIS; do
   case "$abi" in

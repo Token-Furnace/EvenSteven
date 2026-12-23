@@ -120,6 +120,11 @@ class VoipMsDirectPort(
      * decides; anything else (also HTTP 200 with other content) is no answer.
      */
     private fun statusOf(answer: Answer): ProviderStatus? {
+        // Definitively refused before the message was accepted (bad token /
+        // forbidden line): nothing was sent, so surface REFUSED instead of
+        // the uncertain neutral outcome. Other non-200 codes (5xx gateways)
+        // stay no-answer: acceptance cannot be ruled out there.
+        if (answer.code == 401 || answer.code == 403) return ProviderStatus.REFUSED
         if (answer.code != 200) return null
         val root = JSONObject(String(answer.body, Charsets.UTF_8))
         val data = root.optJSONObject("data") ?: return null

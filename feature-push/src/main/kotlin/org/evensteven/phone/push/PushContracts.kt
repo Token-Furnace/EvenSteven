@@ -21,6 +21,15 @@ interface PushSettingsProvider {
     /** The stable UnifiedPush token, created and persisted on first use. */
     fun getOrCreateToken(): String
 
+    /**
+     * The token for one distributor's registration. Spec AND_3.1.0 Overview step 2:
+     * "C request one or more registration, the token is different for each
+     * registration." Defaults to the unscoped token so single-distributor fakes
+     * keep working; distributors get separate tokens so one distributor's
+     * stale callbacks cannot pass another's token filter.
+     */
+    fun getOrCreateToken(distributorPackage: String): String = getOrCreateToken()
+
     /** The ntfy bearer token, if configured; stored with the SIP account secrets. */
     fun getNtfyAuthToken(): String
 
@@ -29,6 +38,26 @@ interface PushSettingsProvider {
 
     fun setPushDistributorPackage(packageName: String)
     fun setPushUnifiedEndpoint(endpoint: String)
+
+    /**
+     * Per-distributor endpoint storage keyed by distributor package; legacy
+     * single value read as fallback (migration-safe). Defaults delegate to the
+     * unscoped value so single-distributor fakes keep working.
+     */
+    fun getPushUnifiedEndpoint(distributorPackage: String): String = pushUnifiedEndpoint
+    fun setPushUnifiedEndpoint(distributorPackage: String, endpoint: String) {
+        setPushUnifiedEndpoint(endpoint)
+    }
+
+    /**
+     * Removes one distributor's token from the valid tokens. Spec AND_3.1.0
+     * UNREGISTER: "After sending this action, the end user application MUST
+     * remove the connection token from the valid tokens even if the
+     * unregistration is not acknowledged ... with UNREGISTERED." Default no-op
+     * keeps single-distributor fakes working.
+     */
+    fun removePushToken(distributorPackage: String) {}
+
     fun setPushNtfyTopic(topic: String)
 }
 
@@ -99,8 +128,10 @@ object PushHostRegistry {
     }
 
     /**
-     * Registers the supplier of this device's stable UnifiedPush token.
+     * Registers the supplier of this device's UnifiedPush token.
      *
+     * The token is the CURRENT distributor's per-distributor token (fault F2
+     * fix), so another distributor's stale broadcasts fail the token filter.
      * The Android receiver lives in `:feature-push-android` and cannot reach
      * app settings directly, so the app delegates token access here next to
      * [register].
@@ -234,8 +265,13 @@ interface PushUiDelegate {
     /** The settings TEST wake button: deliver exactly one synthetic wake. */
     fun handleIncomingPushWake()
 
-    /** Unregister the previous distributor before switching UnifiedPush distributors. */
-    fun unregisterUnifiedPushIfNeeded(previousDistributor: String)
+    /**
+     * Begin a UnifiedPush distributor switch away from [previousDistributor]: the
+     * old distributor is retired ONLY after the new one registered, its endpoint
+     * arrived and the test-push proof wake dispatched (see PushSession). Never
+     * unregisters up front; blank clears a pending switch.
+     */
+    fun beginDistributorSwitch(previousDistributor: String)
 
     /** Endpoint shown in the settings card, derived from the active mode. */
     fun currentDisplayEndpoint(): String

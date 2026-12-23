@@ -40,6 +40,16 @@ class PushSession(
     private var currentState = PushRuntimeState()
     private var directClient: PushClient? = null
     private var activeSseSignature: String = ""
+    // Distributor switch bookkeeping (fault F1 fix): previous distributors are
+    // retired only after the new one registered, its endpoint arrived and the
+    // test-push proof wake dispatched. Rapid switches queue every superseded
+    // previous distributor so none is dropped.
+    private val pendingRetireDistributors = mutableListOf<String>()
+    private var switchEndpointReceived = false
+    // Leaving-UnifiedPush bookkeeping (fault F3 fix): unregister the current
+    // distributor once per leave-cycle; reset when entering UnifiedPush again.
+    private var upLeaveUnregistered = false
+    private var lastPushMode: PushMode? = null
     // Invalidates pending wake-retry chains: a newer wake or stop() wins.
     // Atomic: handleIncomingPushWake runs on the direct-ntfy SSE worker
     // thread while stop()/scheduling run on main (ccpump defect 2 on #667).
@@ -54,7 +64,15 @@ class PushSession(
     }
 
     override fun startOrUpdate() {
+        val nowUp = settings.pushEnabled && settings.pushMode == PushMode.UNIFIED_PUSH
+        val wasUp = lastPushMode == PushMode.UNIFIED_PUSH
+        lastPushMode = settings.pushMode
         if (!settings.pushEnabled) {
+            // Fault F3 fix: push disabled while leaving UnifiedPush unregisters
+            // the current distributor once per leave-cycle. Spec DBUS_0.3.0
+            // Distributor2.Unregister: "The connector MUST call this method to
+            // unregister for push messages."
+            if (wasUp && !upLeaveUnregistered) unregisterCurrentDistributorOnce()
             stopDirectClient()
             publish(
                 PushRuntimeState(
@@ -66,10 +84,28 @@ class PushSession(
             )
             return
         }
+        if (wasUp && settings.pushMode != PushMode.UNIFIED_PUSH && !upLeaveUnregistered) {
+            // Fault F3 fix: leaving UnifiedPush mode unregisters the current
+            // distributor once; the new transport starts below.
+            unregisterCurrentDistributorOnce()
+        }
+        if (nowUp) upLeaveUnregistered = false
         when (settings.pushMode) {
             PushMode.UNIFIED_PUSH -> startUnifiedPush()
             PushMode.DIRECT_NTFY -> startDirectNtfy()
         }
+    }
+
+    private fun unregisterCurrentDistributorOnce() {
+        upLeaveUnregistered = true
+        val distributor = settings.pushDistributorPackage
+        if (distributor.isBlank()) return
+        val token = settings.getOrCreateToken(distributor)
+        unifiedPush.unregister(distributor, token)
+        settings.setPushUnifiedEndpoint(distributor, "")
+        settings.removePushToken(distributor)
+        settings.setPushDistributorPackage("")
+        wakeCallbacks.log("UnifiedPush: unregistered $distributor on leaving UnifiedPush")
     }
 
     private fun startUnifiedPush() {
@@ -108,6 +144,9 @@ class PushSession(
             )
         )
         unifiedPush.register(distributor, token)
+        // Fault F1 fix: the new registration goes out first; the pending previous
+        // distributor (beginDistributorSwitch) is retired only after endpoint +
+        // proof, never up front.
     }
 
     private fun startDirectNtfy() {
@@ -182,10 +221,33 @@ class PushSession(
     }
 
     fun unregisterUnifiedPushIfNeeded(previousDistributor: String) {
-        if (previousDistributor.isBlank()) return
-        val token = settings.getOrCreateToken()
-        unifiedPush.unregister(previousDistributor, token)
+        // Fault F1 fix: retiring the previous distributor up front is the fault;
+        // this now begins the switch (retire only after new endpoint + proof).
+        beginDistributorSwitch(previousDistributor)
     }
+
+    /**
+     * Begin a distributor switch away from [previousDistributor]. The old
+     * distributor is retired only after register(new) -> endpoint received ->
+     * test-push proof wake dispatched; rapid switches queue every superseded
+     * previous distributor. A blank previous distributor clears pending
+     * switches; if the new endpoint already arrived the superseded distributors
+     * are retired at once (the switch completed).
+     */
+    fun beginDistributorSwitch(previousDistributor: String) {
+        if (previousDistributor.isBlank()) {
+            val completed = switchEndpointReceived
+            pendingRetireDistributors.clear()
+            switchEndpointReceived = false
+            if (completed) retireSupersededNow()
+            return
+        }
+        if (!pendingRetireDistributors.contains(previousDistributor)) {
+            pendingRetireDistributors.add(previousDistributor)
+        }
+    }
+
+
 
     override fun stop() {
         // A stop invalidates pending wake-retry chains: never restart SIP for them.
@@ -219,10 +281,29 @@ class PushSession(
     }
 
     fun onUnifiedPushNewEndpoint(token: String, endpoint: String) {
-        val expectedToken = settings.getOrCreateToken()
-        if (token.isNotBlank() && token != expectedToken) return
+        // Fault F2 fix: the expected token is the CURRENT distributor's token, so
+        // another distributor's stale callback (different token) is ignored; a
+        // blank token is unknown and ignored (spec: intents MUST carry token).
+        val expectedToken = settings.getOrCreateToken(settings.pushDistributorPackage)
+        if (token.isBlank() || token != expectedToken) return
         val changed = settings.pushUnifiedEndpoint != endpoint
         settings.setPushUnifiedEndpoint(endpoint)
+        // Fault F2 fix: store the endpoint under the current distributor's entry;
+        // a stale callback from another distributor (different token) never
+        // reaches here (token filter), and per-distributor entries keep old
+        // distributors' addresses separate.
+        val currentDistributor = settings.pushDistributorPackage
+        if (currentDistributor.isNotBlank()) {
+            settings.setPushUnifiedEndpoint(currentDistributor, endpoint)
+        }
+        val superseded = pendingRetireDistributors.any { it != currentDistributor }
+        if (superseded && endpoint.isNotBlank()) {
+            switchEndpointReceived = true
+            // Fault F1 fix: dispatch the test-push proof wake automatically once
+            // the new endpoint arrived; the pending previous distributors are
+            // retired only after this proof wake dispatched.
+            scheduler.postDelayed({ autoSwitchProofWake() }, SWITCH_PROOF_DELAY_MS)
+        }
         scheduler.post {
             publish(
                 currentState.copy(
@@ -238,8 +319,8 @@ class PushSession(
     }
 
     fun onUnifiedPushRegistrationFailed(token: String) {
-        val expectedToken = settings.getOrCreateToken()
-        if (token.isNotBlank() && token != expectedToken) return
+        val expectedToken = settings.getOrCreateToken(settings.pushDistributorPackage)
+        if (token.isBlank() || token != expectedToken) return
         scheduler.post {
             publish(
                 currentState.copy(
@@ -250,12 +331,23 @@ class PushSession(
             )
             wakeCallbacks.log("UnifiedPush registration failed")
         }
+        // Fault F1 fix: the new registration failed - abort the switch, the old
+        // distributor was never unregistered, its route stays.
+        if (pendingRetireDistributors.isNotEmpty()) {
+            pendingRetireDistributors.clear()
+            switchEndpointReceived = false
+            wakeCallbacks.log("UnifiedPush: distributor switch aborted, previous route kept")
+        }
     }
 
     fun onUnifiedPushUnregistered(token: String) {
-        val expectedToken = settings.getOrCreateToken()
-        if (token.isNotBlank() && token != expectedToken) return
+        // Fault F2 fix: only the distributor whose token matches is unregistered;
+        // a stale callback from another distributor (different token) is ignored.
+        val expectedToken = settings.getOrCreateToken(settings.pushDistributorPackage)
+        if (token.isBlank() || token != expectedToken) return
+        val distributor = settings.pushDistributorPackage
         settings.setPushUnifiedEndpoint("")
+        if (distributor.isNotBlank()) settings.setPushUnifiedEndpoint(distributor, "")
         scheduler.post {
             publish(
                 currentState.copy(
@@ -320,6 +412,45 @@ class PushSession(
                 scheduleWakeRetry(attempt = 0, startedAtMs = startedAtMs, generation = generation)
             }
         }
+        // Fault F1 fix: this wake is the test-push proof for a pending
+        // distributor switch - retire the previous distributor only now, after
+        // register(new) -> endpoint received -> proof dispatched.
+        completeSwitchProofAfterWake()
+    }
+
+    /** Retire every superseded distributor after the proof wake dispatched. */
+    private fun completeSwitchProofAfterWake() {
+        if (!switchEndpointReceived) return
+        switchEndpointReceived = false
+        retireSupersededNow()
+    }
+
+    /** Automatic test-push proof wake for a pending switch whose endpoint arrived. */
+    private fun autoSwitchProofWake() {
+        if (!switchEndpointReceived) return
+        if (pendingRetireDistributors.isEmpty()) return
+        handleIncomingPushWake()
+    }
+
+    private fun retireSupersededNow() {
+        val superseded = pendingRetireDistributors.toList()
+        pendingRetireDistributors.clear()
+        for (prev in superseded) retireDistributorNow(prev)
+    }
+
+    private fun retireDistributorNow(prev: String) {
+        if (prev.isBlank() || prev == settings.pushDistributorPackage) return
+        val token = settings.getOrCreateToken(prev)
+        unifiedPush.unregister(prev, token)
+        settings.setPushUnifiedEndpoint(prev, "")
+        settings.removePushToken(prev)
+        wakeCallbacks.log("UnifiedPush: retired previous distributor $prev")
+        // Spec AND_3.1.0 UNREGISTER: "After sending this action, the end user
+        // application MUST remove the connection token from the valid tokens
+        // even if the unregistration is not acknowledged by the distributor
+        // with org.unifiedpush.android.connector.UNREGISTERED." The entry and
+        // token are cleared here; the distributor's UNREGISTERED echo carries
+        // the old token and is ignored by the current-distributor token filter.
     }
 
     /** [PushProviderHost]: a provider wake is the historical bare wake. */
@@ -408,5 +539,8 @@ class PushSession(
     companion object {
         /** The fixed word a paired message server pushes to wake the app (#42): no content, no encryption needed. */
         val MESSAGE_WAKE = "evensteven-messages".toByteArray()
+
+        /** How long the switch waits for the automatic test-push proof wake before retiring superseded distributors. */
+        private const val SWITCH_PROOF_DELAY_MS = 2_000L
     }
 }
