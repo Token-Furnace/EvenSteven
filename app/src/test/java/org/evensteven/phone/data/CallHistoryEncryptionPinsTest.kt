@@ -57,4 +57,11 @@ class CallHistoryEncryptionPinsTest {
         assertTrue("the legacy sweep must exist", sweptAt >= 0)
         assertTrue("legacy sweep must run AFTER the encrypted open", openedAt < sweptAt)
     }
+
+    @Test
+    fun anOlderEncryptedStoreIsUpgradedAndNeverDeleted() {
+        // SQLiteOpenHelper deletes a database below minimumSupportedVersion.
+        val source = source("src/main/java/org/evensteven/phone/data/CallHistoryStore.kt")
+        assertTrue(Regex("""SCHEMA_VERSION,\s*//[^\n]*\n\s*1,\n""").containsMatchIn(source))
+    }
 }
