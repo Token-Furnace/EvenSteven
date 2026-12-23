@@ -601,7 +601,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showLinePicker (list tap AskUser, dialpad AskLine or incoming intent openLinePicker)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1547"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1544"
     },
     {
       "id": "message_thread_sheet",
@@ -658,7 +658,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showNewMessageDialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1767"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1766"
     },
     {
       "id": "favorite_editor_dialog",
@@ -678,7 +678,7 @@
       ],
       "actions": [],
       "codePath": "FavoriteEditorDialog(existing, availableLines, onSave → addFavorite/updateFavorite, onDismiss → clear flags)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1773",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1774",
       "dataSource": "showAddFavoriteDialog, editingFavorite",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:345",
       "enginePaths": {
@@ -687,7 +687,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showFavoriteEditor; title is add_favorite_title or edit_favorite_title",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1798"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1797"
     },
     {
       "id": "strict_route_error_dialog",
@@ -698,14 +698,15 @@
         "text": "<strictError message>",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "incomingRefusedFormatResource": "R.string.sip_incoming_unencrypted_refused"
       },
       "states": [
         "visible_when_strict_error_present"
       ],
       "actions": [],
       "codePath": "StrictRouteErrorDialog(message, onDismiss → callCoordinator.consumeStrictError()); inner UI in components/LinePickerDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1807",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1806",
       "dataSource": "callCoordinator.lastStrictError",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:264",
       "enginePaths": {
@@ -714,7 +715,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showStrictError (strict call routing refused a placement)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1816"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1808"
     },
     {
       "id": "main_incoming_intent_navigation",
@@ -893,7 +894,7 @@
       "codePath": "Button onClick → onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine) → callLogRepository.addFavorite/updateFavorite",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:293",
       "dataSource": "number.isNotBlank(); existing != null",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1776",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1777",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -922,7 +923,7 @@
       "codePath": "TextButton onClick = onDismiss → clears showAddFavoriteDialog/editingFavorite",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:304",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1798",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1797",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
