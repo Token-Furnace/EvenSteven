@@ -50,7 +50,7 @@ object InCallCaptionsLogic {
             // Privacy mask: placeholder only, never the content underneath.
             return CaptionsUiState(visible = true, locked = true, paused = false, stale = false, lines = emptyList())
         }
-        val paused = captions.state == CaptionsState.PAUSED_CANT_KEEP_UP
+        val paused = captions.state != CaptionsState.LIVE
         val lines = ArrayList<CaptionLine>()
         val window = captions.segments.takeLast(WINDOW)
         for (segment in window) {

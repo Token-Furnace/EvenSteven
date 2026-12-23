@@ -2250,6 +2250,11 @@ class UnifiedCallCoordinator(
                 conn.sipCallId = id
                 sipConnections[id] = conn
             }
+            // #834: preload the caption model at dial time - the earliest legal
+            // point for an outgoing call. Ringing (180) may never arrive before
+            // the answer, and the Moonshine load takes seconds; starting it
+            // only at connect is what ate the first ~13 s of the call.
+            prepareCaptionPipeline(id)
 
             val outgoingInfo = UnifiedCallInfo(
                 callId = id,
@@ -3401,6 +3406,12 @@ class UnifiedCallCoordinator(
         } else {
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
+
+        // #834: preload the caption model as early as the INVITE allows. The
+        // ringing callback only exists for OUTGOING calls, so an incoming call
+        // would otherwise start the multi-second model load at answer time and
+        // lose the first seconds of speech.
+        prepareCaptionPipeline(callKey)
 
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
