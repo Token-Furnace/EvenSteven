@@ -2283,9 +2283,6 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
     )
 }
 
-/** #983: largest font scale at which four tab labels fit a 360 dp screen. */
-internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
-
 /**
  * Runs a SIM text deletion off the main thread; anything left behind is said,
  * never shown as done. [onDeleted] is the close/remove path and runs only
