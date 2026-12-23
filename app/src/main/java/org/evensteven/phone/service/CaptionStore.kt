@@ -239,18 +239,26 @@ class CaptionStore(
     }
 
     /** Gap with an explicit lost-audio span in ms (seam gaps know their span). */
-    fun onGap(key: CaptionKey, category: String, spanMs: Long) = mutate {
+    override fun onGap(key: CaptionKey, category: String, spanMs: Long) = addGap(key, category, spanMs, late = false)
+
+    /**
+     * A gap that is known only later, such as own words that turn out not to be
+     * saved. It keeps its true time and goes in before what came after it.
+     */
+    fun onLateGap(key: CaptionKey, category: String, spanMs: Long) = addGap(key, category, spanMs, late = true)
+
+    private fun addGap(key: CaptionKey, category: String, spanMs: Long, late: Boolean) = mutate {
         if (closed || !accepting) return@mutate null
         if (key.callGeneration != currentGeneration()) return@mutate null
         enterGenerationLocked(key.callGeneration)
 
         val dir = directionFromPcmTap(key.direction)
-        val tMs = clampTMs(key.capturedAtMs)
-        val endMs = tMs + maxOf(0L, spanMs)
-
-        // Enforce per-direction monotonicity of tMs
-        val prevTMs = lastTMs[dir] ?: 0L
-        if (tMs < prevTMs) return@mutate null // malformed: later gap with earlier tMs
+        // Per-direction monotonicity of tMs by clamping, never by dropping: a
+        // seam gap carries live time, so the gap of a decoder that is seconds
+        // behind comes later with an earlier time, and it is still lost audio.
+        val capturedTMs = clampTMs(key.capturedAtMs)
+        val tMs = if (late) capturedTMs else maxOf(capturedTMs, lastTMs[dir] ?: 0L)
+        val endMs = maxOf(tMs, capturedTMs + maxOf(0L, spanMs))
 
         val seq = nextSeq++
         val segment = CaptionSegment(
@@ -261,11 +269,11 @@ class CaptionStore(
             tMs = tMs,
             endMs = endMs,
         )
-        trimWindow(segment)
-        recordPersisted(segment)
+        trimWindow(segment, late)
+        recordPersisted(segment, late)
 
-        lastTMs[dir] = tMs
-        lastGapInfo[dir] = segment
+        lastTMs[dir] = maxOf(tMs, lastTMs[dir] ?: 0L)
+        if (!late) lastGapInfo[dir] = segment
 
         // #834: the same accepted gap is one engine-health event. keep_up /
         // engine_error are decoder stalls; seam gaps (overflow/pause/mute) are
@@ -439,11 +447,16 @@ class CaptionStore(
         version = ++nextVersion,
     )
 
-    private fun trimWindow(segment: CaptionSegment) {
-        segments.add(segment)
+    private fun trimWindow(segment: CaptionSegment, late: Boolean = false) {
+        segments.addInTime(segment, late)
         if (segments.size > 100) {
             segments.removeAt(0)
         }
+    }
+
+    private fun MutableList<CaptionSegment>.addInTime(segment: CaptionSegment, late: Boolean) {
+        val at = if (late) indexOfFirst { it.tMs > segment.tMs } else -1
+        if (at < 0) add(segment) else add(at, segment)
     }
 
     /**
@@ -451,12 +464,12 @@ class CaptionStore(
      * larger; overflow keeps the earliest segments (the sanitizer's policy)
      * and is reported so the persisted metadata can set `truncated`.
      */
-    private fun recordPersisted(segment: CaptionSegment) {
+    private fun recordPersisted(segment: CaptionSegment, late: Boolean = false) {
         if (persistedSegments.size >= TranscriptSanitizer.MAX_SEGMENTS) {
             persistenceOverflowed = true
             return
         }
-        persistedSegments.add(segment)
+        persistedSegments.addInTime(segment, late)
     }
 
     // ---- mapping -----------------------------------------------------------

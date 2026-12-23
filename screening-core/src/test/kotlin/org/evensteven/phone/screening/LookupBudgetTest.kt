@@ -33,7 +33,7 @@ class LookupBudgetTest {
             identity = LookupBudget(0).within<CallerIdentity>(CallerIdentity.LookupError) { CallerIdentity.Unsaved },
             recentlyDialled = LookupBudget(0).within(true) { false },
         )
-        val config = ScreeningConfig(enabled = true, rejectUnknown = true)
+        val config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call, config))
         assertEquals(
             ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),

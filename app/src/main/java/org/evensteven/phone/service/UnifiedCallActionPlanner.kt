@@ -140,8 +140,10 @@ object UnifiedCallActionPlanner {
         primaryPhase: CallPhase? = null,
         secondaryPhase: CallPhase? = null
     ): SwapAction = when {
+        // #1050: while both ring, a swap only changes the front call.
         primaryPhase == CallPhase.INCOMING && secondaryPhase == CallPhase.INCOMING &&
             primaryTransport != secondaryTransport -> SwapAction.SWITCH_RINGING
+        // A ringing call can be answered or declined, not held or resumed.
         primaryPhase == CallPhase.INCOMING || secondaryPhase == CallPhase.INCOMING -> SwapAction.NONE
         primaryTransport == CallTransportType.CELLULAR &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.CELLULAR_SWAP

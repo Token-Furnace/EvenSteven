@@ -65,6 +65,28 @@ object CallHistorySchema {
         )
     """
 
+    /**
+     * #834: the user's own side, saved during the call and written up after it.
+     * `audio_id` names the encrypted file and is NULL once that is not needed;
+     * `next_frame` and `resume_ms` say how far the write-up got, `end_ms` is NULL
+     * until the file was closed properly. Created each time the store opens, not by
+     * an upgrade step: an older build ignores a table it does not know, but
+     * refuses a newer [VERSION] and would show no history at all.
+     */
+    const val NEAR_WRITE_UP = """
+        CREATE TABLE IF NOT EXISTS near_write_up (
+            call_id    INTEGER PRIMARY KEY,
+            state      TEXT    NOT NULL CHECK (state IN ('PENDING','DONE','FAILED')),
+            audio_id   TEXT,
+            attempts   INTEGER NOT NULL DEFAULT 0,
+            next_frame INTEGER NOT NULL DEFAULT 0,
+            resume_ms  INTEGER NOT NULL DEFAULT 0,
+            end_ms     INTEGER,
+            created_ms INTEGER NOT NULL,
+            FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
+        )
+    """
+
     const val CALLER_LABELS = """
         CREATE TABLE IF NOT EXISTS caller_labels (
             number_key TEXT PRIMARY KEY NOT NULL,
@@ -120,6 +142,11 @@ object CallHistorySchema {
             transport TEXT NOT NULL DEFAULT 'CELLULAR'
         )
     """
+
+    /** #833: keeps only the newest failures, so the table stays small. */
+    val CALL_FAILURES_TRIM =
+        "DELETE FROM call_failures WHERE id NOT IN " +
+            "(SELECT id FROM call_failures ORDER BY id DESC LIMIT ${CallFailureJoin.KEEP_LAST_ROWS})"
 
     /** Flags about importing the old plaintext file. Empty once that is done. */
     const val IMPORT_STATE = """

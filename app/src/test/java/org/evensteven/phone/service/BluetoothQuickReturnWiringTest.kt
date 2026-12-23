@@ -46,7 +46,7 @@ class BluetoothQuickReturnWiringTest {
         assertOrder(
             function("private fun refuseBluetoothRoute("),
             "bluetoothQuickReturn.on(BluetoothQuickReturn.Event.Refused)",
-            "_lastStrictError.value ="
+            "_lastCallError.value ="
         )
     }
 

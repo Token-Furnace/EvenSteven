@@ -2,10 +2,12 @@ package org.evensteven.phone.data
 
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.PushWakeChoice
@@ -53,6 +55,7 @@ object SettingsSnapshotMapper {
         audioCodecPreferences = AudioCodecInfo.parsePreferences(values.stringOrNull(KEY_AUDIO_CODECS)),
         selectedLineId = CallLineId.fromStorageKey(values.stringOrNull(KEY_SELECTED_LINE)),
         hasEverSelectedLine = values.boolean(KEY_HAS_EVER_SELECTED, false),
+        lastMessageSenderId = values.stringOrNull(KEY_LAST_MESSAGE_SENDER)?.ifBlank { null },
         autoStartSipOnBoot = values.boolean(KEY_AUTO_START_BOOT, true),
         nothingGlyphEnabled = values.boolean(KEY_GLYPH_ENABLED, true),
         customRingbackEnabled = values.boolean(KEY_RINGBACK_ENABLED, false),
@@ -77,6 +80,10 @@ object SettingsSnapshotMapper {
         recordingConsentEnabled = values.boolean(KEY_RECORDING_CONSENT, false),
         captionsEnabled = values.boolean(KEY_CAPTIONS, captionsDefault),
         captionsEngine = CaptionsEngine.fromStorage(values.stringOrNull(KEY_CAPTIONS_ENGINE)),
+        slowPhoneCaptions = SlowPhoneCaptions.fromStorage(values.stringOrNull(KEY_SLOW_PHONE_CAPTIONS)),
+        captionSpeed = values.enum(KEY_CAPTION_SPEED, CaptionSpeed.UNKNOWN),
+        captionSpeedKey = values.stringOrNull(KEY_CAPTION_SPEED_KEY),
+        captionCallsBehind = values[KEY_CAPTION_CALLS_BEHIND] as? Int ?: 0,
         smsSavedSendersOnly = values.boolean(KEY_SMS_SAVED_SENDERS_ONLY, false),
         sipEngineChoiceRaw = values.stringOrNull(KEY_SIP_ENGINE_CHOICE),
         fsiExplainerDismissed = values.boolean(KEY_FSI_EXPLAINER_DISMISSED, false),
@@ -124,6 +131,7 @@ object SettingsSnapshotMapper {
     const val KEY_AUDIO_CODECS = "sip_audio_codecs"
     const val KEY_SELECTED_LINE = "selected_line_key"
     const val KEY_HAS_EVER_SELECTED = "has_ever_selected_line"
+    const val KEY_LAST_MESSAGE_SENDER = "last_message_sender_id"
     const val KEY_AUTO_START_BOOT = "auto_start_sip_boot"
     const val KEY_GLYPH_ENABLED = "nothing_glyph_enabled"
     const val KEY_RINGBACK_ENABLED = "custom_ringback_enabled"
@@ -148,6 +156,10 @@ object SettingsSnapshotMapper {
     const val KEY_RECORDING_CONSENT = "recording_consent_enabled"
     const val KEY_CAPTIONS = "captions_enabled"
     const val KEY_CAPTIONS_ENGINE = "captions_engine"
+    const val KEY_SLOW_PHONE_CAPTIONS = "slow_phone_captions"
+    const val KEY_CAPTION_SPEED = "caption_speed"
+    const val KEY_CAPTION_SPEED_KEY = "caption_speed_engine_key"
+    const val KEY_CAPTION_CALLS_BEHIND = "caption_calls_behind"
     const val KEY_SMS_SAVED_SENDERS_ONLY = "sms_saved_senders_only"
     const val KEY_SIP_ENGINE_CHOICE = "sip_engine_choice"
     const val KEY_FSI_EXPLAINER_DISMISSED = "fsi_explainer_dismissed"

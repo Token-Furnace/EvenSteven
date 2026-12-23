@@ -117,6 +117,153 @@ object CallerCountry {
         return (4 downTo 1).firstNotNullOfOrNull { countryByPrefix[digits.take(it)] }
     }
 
+    /**
+     * ISO country for already-international [digits] (no '+'), by longest
+     * prefix in the plan metadata. For +1 the area code decides (the map
+     * holds "1"+area entries per country); an unassigned area code resolves
+     * to null — never a fallback guess.
+     */
+    fun countryForInternationalDigits(digits: String): String? =
+        (4 downTo 1).firstNotNullOfOrNull { countryByPrefix[digits.take(it)] }
+
+    /** Country for a range prefix (the digits before '*'), same longest-prefix rule. */
+    fun countryForPrefix(prefixDigits: String): String? =
+        (4 downTo 1).firstNotNullOfOrNull { countryByPrefix[prefixDigits.take(it)] }
+
+    /**
+     * Valid-for-region check (#958 strict list validation, Steve 2026-12-22:
+     * "whatever they say they cover, the numbering system must be perfectly
+     * clean, else rejected"). The digits must resolve to [iso] by
+     * [countryForInternationalDigits] AND match that country's generalDesc
+     * nationalNumberPattern from Google libphonenumber's
+     * PhoneNumberMetadata.xml (Apache-2.0; patterns extracted 2026-12-22,
+     * in-tree copy of the metadata source — no runtime dependency). NANP
+     * additionally requires the area code to be assigned to [iso] in the
+     * assembler tables above plus NPA/NXX starting 2-9. Countries without
+     * an encoded pattern FAIL CLOSED. Prefix/length alone never proves
+     * validity; shape only — never assignment, dialability or reputation.
+     */
+    /** Shared NANP toll-free area codes (libphonenumber tollFree NPAs): attributed to no single country. */
+    val TOLLFREE_NPAS = setOf("800", "833", "844", "855", "866", "877", "888")
+
+    /**
+     * True only for a complete, shape-valid NANP toll-free number. Admission
+     * additionally requires an explicitly declared shared US+Canada scope
+     * (enforced by the parser, #958 boss958 decision 2026-12-22): toll-free
+     * rows are never attributed to one country and never counted as Canadian.
+     */
+    fun isSharedTollFree(digits: String): Boolean =
+        digits.length == 11 && digits.startsWith("1") &&
+            digits.substring(1, 4) in TOLLFREE_NPAS && isNorthAmericanNumber(digits)
+
+    /** The countries [isValidForCountry] has a number pattern for. */
+    val VALIDATED_COUNTRIES = setOf("US", "CA", "CL", "CO", "PY")
+
+    fun isValidForCountry(digits: String, iso: String): Boolean {
+        if (digits.isEmpty() || countryForInternationalDigits(digits) != iso) return false
+        return when {
+            digits.startsWith("1") && iso == "US" -> US_TYPE.matches(digits.drop(1))
+            digits.startsWith("1") && iso == "CA" -> CA_TYPE.matches(digits.drop(1))
+            digits.startsWith("1") -> false // other NANP territories: no type pattern encoded
+            iso == "CL" -> CL_GENERAL.matches(digits.drop(2)) &&
+                listOf(CL_FIXED, CL_MOBILE, CL_VOIP).any { it.matches(digits.drop(2)) }
+            iso == "CO" -> CO_GENERAL.matches(digits.drop(2)) &&
+                (CO_FIXED.matches(digits.drop(2)) || CO_MOBILE.matches(digits.drop(2)))
+            iso == "PY" -> PY_GENERAL.matches(digits.drop(3)) &&
+                (PY_FIXED.matches(digits.drop(3)) || PY_MOBILE.matches(digits.drop(3)))
+            else -> false
+        }
+    }
+
+    /**
+     * Range-prefix validity (#958 review): a "NNN*" entry is admitted only
+     * when the fixed prefix itself is consistent with a valid number of
+     * [iso] — every present digit satisfies the country's shape rules and a
+     * valid completion exists. A bare country prefix ("+56000*") fails:
+     * its national first digit 0 is invalid for Chile.
+     */
+    fun isValidRangePrefix(digits: String, iso: String): Boolean {
+        if (digits.isEmpty() || countryForPrefix(digits) != iso) return false
+        return when {
+            digits.startsWith("1") && iso == "US" ->
+                witnessedNanp(digits, US_TYPE, "2015550123")
+            digits.startsWith("1") && iso == "CA" ->
+                witnessedNanp(digits, CA_TYPE, "5062345678")
+            iso == "CL" -> witnessedByExample(digits.drop(2), CL_GENERAL, listOf(CL_FIXED, CL_MOBILE, CL_VOIP), CL_EXAMPLES)
+            iso == "CO" -> witnessedByExample(digits.drop(2), CO_GENERAL, listOf(CO_FIXED, CO_MOBILE), CO_EXAMPLES)
+            iso == "PY" -> witnessedByExample(digits.drop(3), PY_GENERAL, listOf(PY_FIXED, PY_MOBILE), PY_EXAMPLES)
+            else -> false
+        }
+    }
+
+    /**
+     * NANP range witness: the fixed prefix (with its assigned area code)
+     * must extend, via the metadata example's suffix, to a number matching
+     * the territory's type pattern. Fail-closed when no witness is found.
+     */
+    private fun witnessedNanp(digits: String, type: Regex, exampleNational: String): Boolean {
+        if (digits.length > 11) return false
+        val natPrefix = digits.drop(1)
+        if (natPrefix.isEmpty()) return false
+        val candidates = mutableListOf(natPrefix)
+        if (exampleNational.length >= natPrefix.length) {
+            candidates += natPrefix + exampleNational.drop(natPrefix.length)
+        }
+        return candidates.any { type.matches(it) }
+    }
+
+    /**
+     * Exists-completion witness for ranges: a range prefix is admitted only
+     * when a concrete completion (the prefix itself, or prefix + the suffix
+     * of a metadata example number of a matching type) is a valid number.
+     * "+56000*" finds no witness (national part starting 0 matches no type
+     * pattern) and is rejected; "+569*" is witnessed by the mobile example.
+     */
+    private fun witnessedByExample(
+        nationalPrefix: String,
+        general: Regex,
+        types: List<Regex>,
+        examples: List<String>,
+    ): Boolean {
+        if (nationalPrefix.isEmpty()) return false
+        val candidates = mutableListOf(nationalPrefix)
+        for (example in examples) {
+            if (example.length >= nationalPrefix.length) {
+                candidates += nationalPrefix + example.drop(nationalPrefix.length)
+            }
+        }
+        return candidates.any { c -> general.matches(c) && types.any { it.matches(c) } }
+    }
+
+    // libphonenumber generalDesc + fixedLine/mobile patterns (Apache-2.0), extracted
+    // from PhoneNumberMetadata.xml 2026-12-22, whitespace stripped. NANP type patterns
+    // are identical for fixed/mobile in the metadata, emitted once as *_TYPE.
+    private val US_TYPE = Regex("983[2-57-9]\\d{6}|(?:2(?:0[1-35-9]|1[02-9]|2[03-57-9]|3[1459]|4[08]|5[1-46]|6[0279]|7[02469]|8[13])|3(?:0[1-57-9]|1[02-9]|2[013-79]|3[0-24679]|4[167]|5[0-3]|6[01349]|8[056])|4(?:0[124-9]|1[02-579]|2[3-5]|3[0245]|4[023578]|58|6[349]|7[02589]|8[04])|5(?:0[1-57-9]|1[0235-8]|20|3[0149]|4[01]|5[179]|6[1-47]|7[0-5]|8[0256])|6(?:0[1-35-9]|1[024-9]|2[03689]|3[016]|4[0156]|5[01679]|6[0-279]|78|8[0-269])|7(?:0[1-46-8]|1[2-9]|2[04-8]|3[0-2478]|4[0378]|5[47]|6[02359]|7[0-59]|8[156])|8(?:0[1-68]|1[02-8]|2[0168]|3[0-2589]|4[03578]|5[046-9]|6[02-5]|7[028])|9(?:0[1346-9]|1[02-9]|2[0589]|3[0146-8]|4[01357-9]|5[12469]|7[0-3589]|8[04-69]))[2-9]\\d{6}")
+    private val CA_TYPE = Regex("(?:2(?:04|[23]6|[48]9|5[07]|[67]3)|3(?:06|43|54|6[578]|82)|4(?:03|1[68]|[26]8|3[178]|50|74)|5(?:06|1[49]|48|79|8[147])|6(?:04|[18]3|39|47|72)|7(?:0[59]|42|53|78|8[02])|8(?:[06]7|19|25|7[39])|9(?:0[25]|42))[2-9]\\d{6}")
+    private val CL_GENERAL = Regex("12300\\d{6}|6\\d{9,10}|[2-9]\\d{8}")
+    private val CL_FIXED = Regex("2(?:1982[0-6]|3314[05-9])\\d{3}|(?:2(?:1(?:160|962)|3(?:(?:[24]\\d|50)\\d|3(?:[0346-9]\\d|1[0-35-9]|2[1-9]|5[0-24-9])|600)|646[59])|(?:600|80[1-9])\\d\\d|9(?:(?:10[0-2]|7[1-9]\\d)\\d|3(?:[0-57-9]\\d\\d|6(?:0[02-9]|[1-9]\\d))|6(?:[0-8]\\d\\d|9(?:[02-79]\\d|1[05-9]))|9(?:[03-9]\\d\\d|1(?:[0235-9]\\d|4[0-24-9])|2(?:[0-79]\\d|8[0-46-9]))))\\d{4}|(?:22|3[2-5]|[47][1-35]|5[1-3578]|6[13-57]|8[1-9]|9[2458])\\d{7}")
+    private val CL_MOBILE = Regex("2(?:1982[0-6]|3314[05-9])\\d{3}|(?:2(?:1(?:160|962)|3(?:(?:[24]\\d|50)\\d|3(?:[0346-9]\\d|1[0-35-9]|2[1-9]|5[0-24-9])|600)|646[59])|80[1-8]\\d\\d|9(?:(?:10[0-2]|7[1-9]\\d)\\d|3(?:[0-57-9]\\d\\d|6(?:0[02-9]|[1-9]\\d))|6(?:[0-8]\\d\\d|9(?:[02-79]\\d|1[05-9]))|9(?:[03-9]\\d\\d|1(?:[0235-9]\\d|4[0-24-9])|2(?:[0-79]\\d|8[0-46-9]))))\\d{4}|(?:22|3[2-5]|[47][1-35]|5[1-3578]|6[13-57]|8[1-9]|9[2458])\\d{7}")
+    /** Chile numbers internet telephony under 44; most reported Chilean spam comes from there. */
+    private val CL_VOIP = Regex("44\\d{7}")
+    private val CL_EXAMPLES = listOf("600123456", "221234567", "441234567")
+    private val CO_GENERAL = Regex("(?:46|60\\d\\d)\\d{6}|(?:1\\d|[39])\\d{9}")
+    private val CO_FIXED = Regex("601055(?:[0-4]\\d|50)\\d\\d|6010(?:[0-4]\\d|5[0-4])\\d{4}|(?:46|60(?:[18][1-9]|[24-7][2-9]))\\d{6}")
+    private val CO_MOBILE = Regex("333301[0-5]\\d{3}|3333(?:00|2[5-9]|[3-9]\\d)\\d{4}|(?:3(?:24[1-9]|3(?:00|3[0-24-9]))|9408)\\d{6}|3(?:0[0-5]|1\\d|2[0-3]|5[01]|70)\\d{7}")
+    private val CO_EXAMPLES = listOf("6012345678", "3211234567")
+    private val PY_GENERAL = Regex("[36-8]\\d{5,8}|4\\d{6,8}|59\\d{6}|9\\d{5,10}|(?:2\\d|5[0-8])\\d{6,7}")
+    private val PY_FIXED = Regex("(?:3[289]|4[246-8]|61|7[1-3]|8[1-36])\\d{5,7}|(?:2(?:[14-68]\\d|2[4-68]|7[15]|9[1-5])|3(?:18|3[167]|4[2357]|51|[67]\\d)|4(?:1\\d|3[12]|5[13]|9[1-47])|5(?:[1-4]\\d|5[02-4])|6(?:3[1-3]|44|7[1-8])|7(?:4[0-4]|5\\d|6[1-578]|75|8[0-8])|858)\\d{5,6}")
+    private val PY_MOBILE = Regex("9881\\d{5}|9(?:51|6[129]|7[1-6]|8[1-7]|9[1-5])\\d{6}")
+    private val PY_EXAMPLES = listOf("212345678", "961456789")
+
+    /** ITU-T E.164 country code of [homeCountry], to read numbers written the national way. */
+    fun callingCode(homeCountry: String?): String? {
+        val iso = homeCountry?.uppercase() ?: return null
+        if (iso in northAmericanPlan) return "1"
+        val prefix = CountryGroup.entries.firstNotNullOfOrNull { it.prefixesByCountry[iso]?.first() }
+        // Kazakhstan's 76 and 77 are area codes under +7.
+        return if (prefix?.startsWith("7") == true) "7" else prefix
+    }
+
     /** Digits after the `+` of the full international number, or null. */
     internal fun internationalDigits(number: String?, homeCountry: String?): String? {
         val normalized = ScreeningRules.normalize(number)

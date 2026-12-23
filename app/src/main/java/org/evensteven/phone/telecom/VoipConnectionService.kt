@@ -17,8 +17,18 @@ import org.evensteven.phone.sip.CauseChain
 
 private const val TAG = "VoipConnection"
 
-/** #532/#595 R4 code-only Telecom label shape: "SIP <3-digit>". */
-private val SIP_STATUS_PATTERN = Regex("^SIP[ ]([1-6]\\d{2})$")
+/**
+ * #532/#595 R4 Telecom label shape: "SIP <3-digit>", optionally followed by
+ * the Q.850 suffix the failure surface emits. Review B1 repair: the Q.850
+ * cause is group 2 and is now carried into the chain instead of discarded,
+ * so the dialog small line can show "SIP 503 · Q.850 34". Accepts the spec
+ * shape ("SIP 503 · Q.850 34"), the older "SIP 603 Q.850 21" family shape,
+ * and a legacy "cause=" spelling. RFC 3326 §2: a Reason header may carry
+ * `Q.850;cause=<n>`; RFC 3398 §7.2.4.1 maps Q.850 causes to SIP codes, but
+ * this only echoes the reported cause in the label - it never derives one.
+ */
+private val SIP_STATUS_PATTERN =
+    Regex("^SIP[ ]([1-6]\\d{2})(?:[ ](?:·[ ])?Q\\.850[ ](?:cause=)?(\\d+))?(?:[ ].*)?$")
 
 /** Values read from the hidden API 34+ getters of the built DisconnectCause. */
 private data class HiddenCauseDetails(
@@ -317,14 +327,24 @@ class VoipConnection(
                 imsExtraText = hidden.imsExtraText,
                 sipStatus = telecomLabel
                     ?.let { SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(1)?.toIntOrNull() },
-                sipReasonProtocol = null,
-                sipReasonCause = null,
+                // B1: carry the Q.850 cause the label already carries
+                // (RFC 3326 §2 echo; never derived from the SIP code).
+                sipReasonProtocol = telecomLabel
+                    ?.let { SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(2) }
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { "Q.850" },
+                sipReasonCause = telecomLabel
+                    ?.let { SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(2)?.toIntOrNull() },
                 sipReasonText = null,
                 provisionalOnly = false,
                 endedAtMs = System.currentTimeMillis(),
                 telephonyCauseDefaulted = true,
                 preciseCauseDefaulted = true,
                 imsAbsent = !hidden.imsPresent,
+                // B2: this connection knows its direction, and its state at
+                // disconnect says whether it ever connected (ACTIVE/HOLDING).
+                isIncoming = isIncoming,
+                neverConnected = state != Connection.STATE_ACTIVE && state != Connection.STATE_HOLDING,
             )
             // Ownership gate: filtered connections (blank sipCallId) stay
             // silent, mirroring withOwner. The publish is isolated so a seam

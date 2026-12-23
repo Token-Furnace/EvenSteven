@@ -38,6 +38,6 @@ class ScreeningOutgoingEmergencyTest {
     }
 
     @Test fun `a failing SIP screening lets the call ring`() {
-        assertTrue(source("service/UnifiedCallCoordinator.kt").contains("runCatching { sipBlockReason(number, name) }"))
+        assertTrue(source("service/UnifiedCallCoordinator.kt").contains("runCatching { screenSipCall(number, name, accountId) }"))
     }
 }

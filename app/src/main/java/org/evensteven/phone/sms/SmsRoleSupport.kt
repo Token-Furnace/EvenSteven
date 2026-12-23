@@ -4,15 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import java.util.ServiceLoader
+import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.smsprovider.SmsRoleSnapshot
-
-/** What the SMS-role offer should do (proof flavor only; mirrors screening). */
-enum class SmsRoleAction {
-    UNAVAILABLE,
-    ALREADY_HELD,
-    REQUEST_SMS,
-    OPEN_DEFAULT_APPS_SETTINGS,
-}
 
 /**
  * Main-source seam for the proof flavor's SMS role support (#38/#39).
