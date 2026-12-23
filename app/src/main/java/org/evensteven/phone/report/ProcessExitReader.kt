@@ -3,6 +3,7 @@ package org.evensteven.phone.report
 import android.content.Context
 import android.os.Build
 import android.os.Process
+import androidx.annotation.ChecksSdkIntAtLeast
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.data.UnexpectedExitCategory
 import org.evensteven.phone.data.UnexpectedExitMapping
@@ -155,6 +156,7 @@ object ProcessExitReader {
     }
 
     /** Dispatch: the API-30 query only runs on API 30+ devices. */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
     internal fun shouldQuery(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
         sdkInt >= Build.VERSION_CODES.R
 
