@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * J4 no-silent-text-failure pins for [ProofCarrierSmsHistorySupport]
  * (proposed test 9 in the lead hunt, suspects S19/S20/S21): provider-row
- * writes (`updateRow`, `failAbandonedOutbox`, `insertProviderRow`)
+ * writes (`SmsReports.writeRow`, `failAbandonedOutbox`, `insertProviderRow`)
  * swallowed every failure with a bare `runCatching`. When the FAILED
  * marking itself could not land, the provider row kept showing
  * "sending" (outbox) forever with no trace that recording the failure
@@ -21,12 +21,14 @@ import org.junit.Test
  */
 class ProofCarrierRowFailureLoggingTest {
 
-    private val source: String = listOf(
-        File("src/smsRoleProof/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt"),
-        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/ProofCarrierSmsHistorySupport.kt"),
+    private val source = read("ProofCarrierSmsHistorySupport.kt")
+
+    private fun read(name: String): String = listOf(
+        File("src/smsRoleProof/java/org/evensteven/phone/sms/$name"),
+        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/$name"),
     ).first { it.exists() }.readText()
 
-    private fun window(start: String, end: String): String {
+    private fun window(start: String, end: String, source: String = this.source): String {
         val from = source.indexOf(start)
         assertTrue("missing window start: $start", from >= 0)
         val to = source.indexOf(end, from)
@@ -36,9 +38,9 @@ class ProofCarrierRowFailureLoggingTest {
 
     @Test
     fun providerRowFailureKeepsFailureVisible() {
-        val update = window("private fun updateRow(", "private fun failAbandonedOutbox")
+        val update = window("private fun writeRow(", "class SmsReportReceiver", read("SmsReportLedger.kt"))
         assertTrue(
-            "updateRow failure must log its category instead of swallowing the FAILED marking failure silently",
+            "writeRow failure must log its category instead of swallowing the FAILED marking failure silently",
             update.contains("onFailure") &&
                 update.contains("carrier provider row update failed category=")
         )
@@ -55,7 +57,7 @@ class ProofCarrierRowFailureLoggingTest {
         )
         assertFalseLeaks(abandoned)
 
-        val insert = window("private fun insertProviderRow(", "private fun updateRow(")
+        val insert = window("private fun insertProviderRow(", "private fun failAbandonedOutbox(")
         assertTrue(
             "insertProviderRow failure must log its category instead of silently flowing into a no-row send",
             insert.contains("onFailure") &&
@@ -75,7 +77,7 @@ class ProofCarrierRowFailureLoggingTest {
     @Test
     fun aNewRowMayBeRetriedEvenWhenItsIdWasUsedBefore() {
         val send = window("override fun send(", "override fun takeFailed(")
-        val released = send.indexOf("takenForRetry.rowInserted(it)")
+        val released = send.indexOf("takenForRetry.rowInserted(rowId)")
         assertTrue("a stored row must end an older claim on its reused id", released >= 0)
         assertTrue("the claim must end before the send can fail", released < send.indexOf("sendNow("))
     }

@@ -63,6 +63,7 @@ import org.evensteven.phone.diagnostics.EvenStevenEndReason
 import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.messaging.NanpNumber
+import org.evensteven.phone.messaging.SipMessageIntake
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
@@ -3949,19 +3950,22 @@ class UnifiedCallCoordinator(
         body: String,
         messageId: String
     ) {
+        val repo = voipMessageRepository ?: return
+        // Null: a repeat of a text that is already stored and was announced.
+        val rowId = SipMessageIntake.newRowId(accountId, messageId) { repo.getMessage(it) } ?: return
         val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(
             fromAddress,
             account?.domain.orEmpty()
         )
-        val saved = voipMessageRepository?.recordIncoming(
+        val saved = repo.recordIncoming(
             accountId = accountId,
-            remoteAddress = NanpNumber.sameContact(canonicalRemote, voipMessageRepository.remoteAddresses(accountId)),
+            remoteAddress = NanpNumber.sameContact(canonicalRemote, repo.remoteAddresses(accountId)),
             remoteDisplayName = fromName,
             body = body,
             transport = VoipMessageTransport.SIP_SIMPLE,
-            externalId = messageId
-        ) ?: return
+            externalId = rowId
+        )
         announceIncomingMessage(saved)
     }
 
