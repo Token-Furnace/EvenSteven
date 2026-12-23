@@ -27,7 +27,8 @@ The draft F-Droid recipe removes the prebuilt AMR plugin and sets
 `fdroidWithoutAmr=true` in the build checkout. Only the pre-build AMR
 presence check is skipped. The Go bridge is still required, and every
 present 64-bit library is still graded. The standard release APK check
-always requires both libraries. Use NDK r27 or newer and install both
+always requires the Go bridge, the AMR plugin and liblinphone (the AMR
+requirement drops out only for the F-Droid no-AMR recipe above). Use NDK r27 or newer and install both
 pinned Go tools without running `gomobile init`, which installs
 `gobind@latest`.
 
