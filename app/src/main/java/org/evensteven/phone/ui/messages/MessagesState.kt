@@ -593,3 +593,36 @@ fun stableMessageKeys(messageIds: List<String>): List<String> {
 fun resolveActionMessage(items: List<MessageItemUi>, state: ThreadUiState): MessageItemUi? =
     items.firstOrNull { it.stableKey == state.actionMessageKey }
         ?: items.firstOrNull { it.id == state.actionMessageId }
+
+// ---------------------------------------------------------------------------
+// Conversation scroll-to-bottom decision (#1118)
+// ---------------------------------------------------------------------------
+
+/**
+ * Pure scroll-to-bottom decision for an open conversation (issue #1118).
+ *
+ * The list must not jump while the user reads older messages: a new message
+ * scrolls to the bottom only when the viewport is already at the end, or when
+ * the user's own outgoing message just landed (they sent it, so they expect it
+ * at the bottom). Deleting a message and same-size updates (status ticks) never
+ * scroll.
+ *
+ * @param previousSize size of the message list before this change, or null on
+ *   the first composition of the thread (open/reopen: go to the newest message).
+ * @param newSize size of the message list now.
+ * @param wasAtBottom false exactly when content below the viewport still exists
+ *   (`LazyListState.canScrollForward` == true).
+ * @param lastItemIsOwn whether the last bubble is outgoing ([MessageItemUi.isOutgoing]).
+ * @return true iff the conversation should scroll to its last item.
+ */
+fun conversationScrollDecision(
+    previousSize: Int?,
+    newSize: Int,
+    wasAtBottom: Boolean,
+    lastItemIsOwn: Boolean
+): Boolean {
+    if (newSize <= 0) return false
+    if (previousSize == null) return true // first load / reopened thread: open at the newest message
+    if (newSize <= previousSize) return false // delete (shrink) and same-size updates never scroll
+    return wasAtBottom || lastItemIsOwn
+}
