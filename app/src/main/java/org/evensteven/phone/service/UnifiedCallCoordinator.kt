@@ -3534,13 +3534,14 @@ class UnifiedCallCoordinator(
             // RFC 3261 section 13.3.1.1: "If the UAS is not able to answer the invitation
             // immediately, it can choose to indicate some kind of progress to the UAC".
             // Never published: the line stays free, and onCallEnded ignores the unknown key.
-            onSipLog("Incoming SIP silenced by screening: ${step.reason}")
+            val silencedReason = step.reason
+            onSipLog("Incoming SIP silenced by screening: $silencedReason")
             recordSilencedSipCall(
                 remoteNumber = number,
                 remoteName = name.ifBlank { number },
                 accountId = accountId,
                 accountLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel.orEmpty(),
-                reason = step.reason,
+                reason = silencedReason,
             )
             return
         }
