@@ -100,12 +100,6 @@ Entries: 765
 | `contacts_search_clear_trailing` | icon_button/clear_search |  | clear searchQuery | engine-neutral |
 | `contacts_search_field` | text_field/contact_search | search_hint | update searchQuery, filter contacts by name, number or T9 | engine-neutral |
 
-## None
-
-| id (testTag) | kind/role | label | actions | engine parity |
-|---|---|---|---|---|
-| `main_legacy_history_notice` | dialog/notice | R.string.legacy_history_title | dismiss | identical |
-
 ## PrivacyNoticeDialog
 
 | id (testTag) | kind/role | label | actions | engine parity |
@@ -532,6 +526,7 @@ Entries: 765
 | `main_fab_compose_message` | button/Button |  | tap | engine-neutral |
 | `main_fab_open_dialpad` | button/Button |  | tap | engine-neutral |
 | `main_incoming_intent_navigation` | other/None |  |  | engine-neutral |
+| `main_legacy_history_notice` | dialog/notice | R.string.legacy_history_title | dismiss | identical |
 | `main_line_picker_host` | dialog/Dialog | <pendingLinePick.displayName or number> |  | engine-neutral |
 | `main_lines_badge_text` | text/Text | <n> SIM • SIP | SIP | <n> SIM | Lines |  | engine-neutral |
 | `main_lines_settings_button` | button/Button |  | tap | identical |

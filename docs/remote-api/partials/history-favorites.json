@@ -1356,7 +1356,7 @@
     },
     {
       "id": "main_legacy_history_notice",
-      "parent": null,
+      "parent": "main_shell",
       "kind": "dialog",
       "role": "notice",
       "label": {
