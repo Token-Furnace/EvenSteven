@@ -1004,13 +1004,13 @@ internal fun PixelInCallScreen(
                 if (!keypadVisible) {
                     if (transcript) {
                         // No avatar and no flexible gap: the text takes the room.
-                    } else if (compactIncoming || askSlowPhone || (compactHeader && !(showVideoStage && remoteVideoLive))) {
+                    } else if (compactIncoming || askSlowPhone) {
                         // #834 slow-phone question: its text needs the avatar's room too.
                         // #678 landscape incoming: drop the pulsing avatar (the same
                         // weight-only placeholder the live-video stage uses) so the
                         // full-screen Answer/Decline controls below stay on-screen.
                         Spacer(Modifier.weight(1f))
-                    } else if (showVideoStage && remoteVideoLive) {
+                    } else if (compactHeader || (showVideoStage && remoteVideoLive)) {
                         SpareHeightSpacer(call.phase, parts = 1, onSpareHeight)
                     } else {
                         SpareHeightSpacer(call.phase, parts = 2, onSpareHeight)
