@@ -388,8 +388,7 @@ class VideoCallScreenTest {
             .getBoundsInRoot()
         val end = rule.onNodeWithTag("incall_hangup_button").getBoundsInRoot()
         assertTrue("rotate button $button over End call $end", button.right <= end.left || button.bottom <= end.top)
-        val minPx = 47f * rule.activity.resources.displayMetrics.density
-        assertTrue("rotate button not at least 48dp: $button", button.right - button.left >= minPx)
+        assertTrue("rotate button not at least 48dp: $button", button.right - button.left >= 47.dp)
         rule.onNodeWithTag("incall_rotate_button").performClick()
         assertEquals(1, rotateButtonTaps)
         waitGone("incall_rotate_button")

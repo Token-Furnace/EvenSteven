@@ -55,7 +55,7 @@ class InCallRotationLockTest {
     fun incallActivity_declaresConfigChangesSoRotationDoesNotRecreate() {
         assertTrue(
             "InCallActivity must handle orientation itself so rotation never recreates mid-call",
-            incallActivityBlock.contains("android:configChanges=\"orientation|screenSize|screenLayout\"")
+            incallActivityBlock.contains("android:configChanges=\"orientation|screenSize|screenLayout|smallestScreenSize\"")
         )
         assertTrue(
             "configChanges must cover the orientation change",
