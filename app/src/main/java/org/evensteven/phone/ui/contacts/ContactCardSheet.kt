@@ -540,20 +540,19 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
-                val reasonMain = CallFailureDisplay.reasonMain(fields, transport)
-                val reasonCode = CallFailureDisplay.codeLine(fields, transport)
-                // B3 repair: no invented sentence. With no reported reason
-                // text, the code line itself is the main line and the small
-                // code line is suppressed, so each code appears once.
-                val mainReason = reasonMain
-                    ?: reasonCode
-                    ?: ("code " + (fields?.telecomCode ?: 0))
+                // Shri correction 13:32Z + vague list (Steve OK 13:59Z): with no
+                // reported reason text, or on the vague list (403, 404-on-SIM),
+                // the main line is "Call not connected" (vague/unknown) and the
+                // small line renders underneath it: reported text + code (codes
+                // only when no text); never code-as-main. SIP 404 keeps its
+                // reported main line; clear reasons unchanged.
+                val mainReason = CallFailureDisplay.mainLine(fields, transport)
                 Text(
                     text = mainReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                (if (reasonMain != null) reasonCode else null)?.let { code ->
+                CallFailureDisplay.smallLine(fields, transport)?.let { code ->
                     Text(
                         text = code,
                         style = MaterialTheme.typography.labelSmall,
@@ -620,8 +619,9 @@ private fun ContactActionCircle(
 
 /**
  * #833: one labelled raw cause-chain row ("Label: value"). Emits nothing for
- * blank values so only received fields are rendered; the section-level
- * main line falls back to the reported code line ("code N" / "SIP …").
+ * blank values so only received fields are rendered; the section-level main
+ * line with no reported reason text is "Call not connected" with the code
+ * line underneath (Shri correction 13:32Z), never the bare code as main.
  */
 @Composable
 private fun FailureCauseRow(@StringRes labelRes: Int, value: String?) {

@@ -612,9 +612,12 @@ class EvenStevenApp : Application() {
                 consume = callCoordinator::consumeLastCallFailure,
                 show = { chain ->
                     val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
-                    // A toast has two lines: the code goes before the reason, so it is never cut off.
-                    val code = verdict.exactCode.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-                    val text = getString(R.string.call_fail_title_failed) + code + ": " + verdict.plainMessage
+                    // Shri correction 13:32Z layout: main line = reported reason
+                    // exactly as reported ("Call not connected" when no reason
+                    // was reported), code line underneath; two lines, no lead.
+                    val text = listOf(verdict.plainMessage, verdict.exactCode.takeIf { it.isNotBlank() })
+                        .filter { !it.isNullOrBlank() }
+                        .joinToString("\n")
                     Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
                 },
             )

@@ -977,24 +977,29 @@ object SipCallTransitions {
             ?: secondary?.takeIf { it.callId == callKey }
 
     /**
-     * Issue #595 R4, layout per #833 (Steve+Shri): bounded, engine-neutral
-     * detail for a refused video upgrade. Only a parsed SIP final response is
-     * surfaced: main line = the reason phrase exactly as received
-     * (RFC 3261 §7.2), code line = `SIP 488` plus `Q.850 n` when an
-     * RFC 3326 Reason header carried that cause. The phrase is never
-     * synthesized from a code table, and the embedded Server value is never
-     * shown, so no server identity can reach the in-call banner. Null keeps
-     * the existing generic notice.
+     * Issue #595 R4, layout per #833 (Steve+Shri 21 Dec, Shri correction
+     * 13:32Z): bounded, engine-neutral detail for a refused video upgrade.
+     * Only a parsed SIP final response is surfaced: main line = the reason
+     * phrase exactly as received (RFC 3261 §7.2), code line = `SIP 488` plus
+     * `Q.850 n` when an RFC 3326 Reason header carried that cause; with no
+     * phrase the vague/unknown main line renders with the code line under it.
+     * The phrase is never synthesized from a code table, and the embedded
+     * Server value is never shown, so no server identity can reach the
+     * in-call banner. Null keeps the existing generic notice.
      */
     fun videoUpgradeFailureDetail(reason: String?): SipFailureText? {
         val parsed = SipEndReason.parse(reason.orEmpty())
         if (!parsed.isFinalResponse) return null
         val codeLine = sipCodeLine(parsed) ?: return null
         val phrase = boundedSipText(parsed.phrase)
-        return if (phrase.isBlank()) {
-            SipFailureText(main = codeLine)
-        } else {
-            SipFailureText(main = phrase, code = codeLine)
+        val vague403 = parsed.code == 403
+        return when {
+            phrase.isBlank() -> SipFailureText(main = CallFailureDisplay.NOT_CONNECTED_MAIN, code = codeLine)
+            vague403 -> SipFailureText(
+                main = CallFailureDisplay.NOT_CONNECTED_MAIN,
+                code = "$phrase · $codeLine"
+            )
+            else -> SipFailureText(main = phrase, code = codeLine)
         }
     }
 

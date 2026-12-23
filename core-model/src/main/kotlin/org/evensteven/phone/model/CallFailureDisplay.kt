@@ -28,8 +28,16 @@ package org.evensteven.phone.model
  * Wording strings are PENDING-SHRI-RULING; plumbing codes are exact verbatim
  * first. Mapping-table plain-words templates are demoted to
  * classification/logging/debug grouping only and are NOT used here.
+ *
+ * #833 Shri correction 13:32Z: the vague/unknown main line when no reason was
+ * reported is "Call not connected" (replaces "Call failed" as main line),
+ * with the code line underneath; surfaces fall back to [NOT_CONNECTED_MAIN]
+ * whenever [reasonMain] is null.
  */
 object CallFailureDisplay {
+
+    /** #833 Shri correction 13:32Z: main line when no reason text was reported. */
+    const val NOT_CONNECTED_MAIN = "Call not connected"
 
     /**
      * Verbatim row/list text for a failed call, never empty.
@@ -103,18 +111,22 @@ object CallFailureDisplay {
     // J1 fields/callers keep compiling; verbatimRowText remains the stored
     // failureVerbatim source of truth.
     //
-    // LAYOUT (Steve+Shri): main line = reason text EXACTLY as reported
-    // (SIP reason phrase / Android cause text); small line under it = code
-    // ("SIP <code>" plus Q.850 cause when the Reason header is present;
-    // cellular "code N" family format). Wording below is PENDING-SHRI-RULING;
+    // LAYOUT (Steve+Shri 21 Dec, Shri correction 13:32Z): main line = reason
+    // text EXACTLY as reported (SIP reason phrase / Android cause text);
+    // small line under it = code ("SIP <code>" plus Q.850 cause when the
+    // Reason header is present; cellular "code N" family format). When no
+    // reason text was reported the main line is [NOT_CONNECTED_MAIN] with the
+    // code line underneath (never code-as-main, never "Call failed"). Two
+    // lines only - no three-line layout. Wording below is PENDING-SHRI-RULING;
     // the receipt plumbing is exact verbatim-first.
     // =========================================================================
 
     /**
      * Main reason line for a failed call: exactly what the OS/network
      * reported, never invented wording. Null when no reason *text* was
-     * reported; the caller then shows the code line as the main line
-     * instead (code appears once, never duplicated - reviews B3/m2).
+     * reported; the caller then shows [NOT_CONNECTED_MAIN] as the main line
+     * with the code line underneath it (Shri correction 13:32Z: no-reason
+     * replaces "Call failed" as main line; code appears once, underneath).
      *
      * SIP: the SIP reason phrase exactly as received (e.g. "Busy Here").
      * No phrase -> null (the bare status belongs on the code line only).
@@ -163,6 +175,53 @@ object CallFailureDisplay {
                 // Interim "code N" family format (unchanged pending ruling).
                 "code $code"
             }
+        }
+    }
+
+    // =========================================================================
+    // #833 vague list (Steve OK 13:59Z, completes Shri 13:32Z/13:48Z):
+    // 'Call not connected' main line for (1) no reason text (codes only
+    // underneath), (2) 403 SIP+SIM, (3) 404 on SIM calls only. Small line =
+    // reported text + code, e.g. 'Forbidden · SIP 403'. SIP 404 keeps
+    // 'Not Found' main; clear reasons unchanged. Wording PENDING-SHRI-RULING;
+    // plumbing exact.
+    // =========================================================================
+
+    /**
+     * True when the failure is on the vague list: no reason text was
+     * reported, a 403 (SIP response 403 or ImsReasonInfo CODE_SIP_FORBIDDEN
+     * 332), or a 404 on a SIM/IMS call (ImsReasonInfo CODE_SIP_NOT_FOUND
+     * 333). SIP-engine 404 (status 404, no IMS code) keeps 'Not Found'.
+     */
+    fun isVagueReason(fields: CallFailureFields?, transport: CallTransportType): Boolean {
+        if (fields == null) return true
+        if (reasonMain(fields, transport) == null) return true
+        if (fields.sipStatus == 403 || fields.imsCode == 332) return true
+        if (fields.imsCode == 333) return true
+        return false
+    }
+
+    /**
+     * Main line for a failed call under the vague list: [NOT_CONNECTED_MAIN]
+     * for vague failures, otherwise exactly what the OS/network reported
+     * ([reasonMain], never empty).
+     */
+    fun mainLine(fields: CallFailureFields?, transport: CallTransportType): String =
+        if (isVagueReason(fields, transport)) NOT_CONNECTED_MAIN
+        else reasonMain(fields, transport) ?: NOT_CONNECTED_MAIN
+
+    /**
+     * Small line under the main line: for vague failures with reported text
+     * the reported text plus the code (e.g. 'Forbidden · SIP 403'); vague
+     * without reported text keeps codes only; clear failures keep [codeLine].
+     */
+    fun smallLine(fields: CallFailureFields?, transport: CallTransportType): String? {
+        val code = codeLine(fields, transport)
+        if (!isVagueReason(fields, transport)) return code
+        val reported = reasonMain(fields, transport)?.takeIf { it.isNotBlank() }
+        return when {
+            reported != null && code != null -> "$reported · $code"
+            else -> reported ?: code
         }
     }
 }

@@ -150,6 +150,7 @@ import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -2091,23 +2092,22 @@ private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
 /**
- * #833 verdict composition (review B1/B3 repair). Maps the verbatim capture
- * chain to the dialog layout:
+ * #833 verdict composition (Steve+Shri 21 Dec layout, Shri correction 13:32Z).
+ * Maps the verbatim capture chain to the dialog layout:
  *   main line = the network's reason EXACTLY as received - SIP reason
  *   phrase exactly as received (RFC 3261 §7.2 status-line text), Android
  *   DisconnectCause label/description OS-localized as supplied (the
  *   DisconnectCause reason string is not-for-display/logging per Android
- *   and is never used here). When no reason text was reported, the code
- *   line itself is the main line ("SIP 503 · Q.850 34" / "code N" - the
- *   reported constant, never an invented sentence) and the small line is
- *   blank, so each code appears exactly once.
+ *   and is never used here). When no reason text was reported the main
+ *   line is "Call not connected" (vague/unknown; replaces "Call failed")
+ *   and the code line sits underneath it.
  *   small line under it = the code: "SIP <code>" plus " · Q.850 <cause>"
  *   only when a Q.850-protocol Reason header carried that cause
  *   (RFC 3326 §2; RFC 3398 §7.2.4.1 mapping context - echoed, never
  *   derived from the SIP code); SIM "code N" telecom constant interim.
  * The SIP code-line label (telecomLabel "SIP <code>" [+ · Q.850 suffix])
  * is never treated as a phrase: label == description is the code-only
- * shape and falls through to the code-line-as-main rule above.
+ * shape and falls through to the no-reason main line above.
  */
 internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
@@ -2137,10 +2137,19 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
             ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
             ?: chain.imsExtraText?.takeIf { it.isNotBlank() }
     }
-    val main = phrase ?: reportedCodeLine
-    // Code-only shape: the code already IS the main line; blank small line
-    // (dialog hides it) so the code is shown exactly once.
-    val codeLine = if (phrase != null) reportedCodeLine else ""
+    // #833 vague list (Steve OK 13:59Z): no reason text, 403 (SIP+SIM),
+    // 404 on SIM calls only -> main line "Call not connected"; small line =
+    // reported text + code underneath (codes only when no text was reported).
+    // SIP 404 keeps "Not Found"; clear reasons unchanged.
+    val vague = phrase == null ||
+        chain.sipStatus == 403 || chain.imsCode == 332 || chain.imsCode == 333
+    val main = if (vague) CallFailureDisplay.NOT_CONNECTED_MAIN
+    else phrase ?: CallFailureDisplay.NOT_CONNECTED_MAIN
+    val codeLine = when {
+        !vague -> reportedCodeLine
+        phrase != null -> "$phrase · $reportedCodeLine"
+        else -> reportedCodeLine
+    }
     val retryAdvice = when (chain.retryAdvice) {
         "retry-now" -> RetryAdvice.retryNow
         "retry-later" -> RetryAdvice.retryLater

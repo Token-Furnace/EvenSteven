@@ -299,11 +299,14 @@ private fun RecentRowItem(
     }
     // #833: reason segments per layout -- main reason line exactly as reported
     // plus a small code line under it, derived verbatim-first from the captured
-    // failure cause chain. Default null keeps non-failed rows unchanged.
+    // failure cause chain. Vague list (Steve OK 13:59Z): no reason text, 403,
+    // 404-on-SIM -> main segment "Call not connected" with reported text + code
+    // (codes only when no text) after it; SIP 404 keeps "Not Found". Default
+    // null keeps non-failed rows unchanged.
     val (reasonMain, reasonCode) = rec.failureFields?.let { fields ->
         Pair(
-            CallFailureDisplay.reasonMain(fields, rec.transportType),
-            CallFailureDisplay.codeLine(fields, rec.transportType)
+            CallFailureDisplay.mainLine(fields, rec.transportType),
+            CallFailureDisplay.smallLine(fields, rec.transportType)
         )
     } ?: Pair(null, null)
     val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText, reasonMain, reasonCode) {

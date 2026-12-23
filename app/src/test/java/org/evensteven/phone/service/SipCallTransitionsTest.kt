@@ -3167,10 +3167,24 @@ class SipCallTransitionsTest {
                 videoOn, callId, reason = "488 Not acceptable here"
             )?.videoFailureDetail
         )
-        // Code only when the network reported no phrase: nothing is invented.
+        // Code only when the network reported no phrase: vague/unknown main
+        // line with the code underneath (Shri correction 13:32Z), never bare code as main.
         assertEquals(
-            SipFailureText("SIP 488"),
+            SipFailureText("Call not connected", "SIP 488"),
             SipCallTransitions.videoUpgradeFailed(videoOn, callId, reason = "SIP 488")
+                ?.videoFailureDetail
+        )
+        // 403 is on the vague list (Steve OK 13:59Z): main line "Call not
+        // connected", small line reported text + code underneath.
+        assertEquals(
+            SipFailureText("Call not connected", "Forbidden · SIP 403"),
+            SipCallTransitions.videoUpgradeFailed(videoOn, callId, reason = "SIP 403 Forbidden")
+                ?.videoFailureDetail
+        )
+        // SIP 404 keeps its reported main line (not vague).
+        assertEquals(
+            SipFailureText("Not Found", "SIP 404"),
+            SipCallTransitions.videoUpgradeFailed(videoOn, callId, reason = "SIP 404 Not Found")
                 ?.videoFailureDetail
         )
     }
