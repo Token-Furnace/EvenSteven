@@ -10,7 +10,9 @@ import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.sip.VideoButtonReason
 import org.evensteven.phone.sip.VideoButtonState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -161,5 +163,27 @@ class DialpadVideoGatingTest {
         )
         assertEquals(VideoButtonState.GREY, r.state)
         assertEquals(VideoButtonReason.NOT_VIDEO_LINE, r.reason)
+    }
+
+    @Test
+    fun noVideoReasonWhenTheCallSurfaceHasNoVideoButton() {
+        fun shown(mode: DialpadCallButtonMode, selected: CallLineId?): Boolean = dialpadHasVideoButton(
+            mode,
+            dialpadSingleButtonState(
+                rawNumber = "5551234",
+                resolved = resolveDialpadLines(lines(), selected),
+                callButtonMode = mode,
+                isSipLikeInput = false,
+                isEmergencyNumber = false,
+                forceEmergencyViaSim = true,
+                listTapBehavior = ListTapBehavior.SMART_REMEMBER,
+                sessionPickedLine = false,
+            ),
+        )
+        // A plain SIM call (or no line) must not show "This line has no video".
+        assertFalse(shown(DialpadCallButtonMode.SELECTED_LINE, simId))
+        assertFalse(shown(DialpadCallButtonMode.SELECTED_LINE, null))
+        assertTrue(shown(DialpadCallButtonMode.SELECTED_LINE, CallLineId.Sip("sip-1")))
+        assertTrue(shown(DialpadCallButtonMode.SIM_AND_SIP, simId))
     }
 }

@@ -52,11 +52,9 @@ class StrictRoutingRemovalPinsTest {
                     text.contains(needle)
                 )
             }
-            // route_error_title_bluetooth (#856) is a different, neutral title and
-            // must survive; only the strict-routing title resource/reference is banned.
             assertFalse(
-                "${file.path} still references the strict-routing title resource",
-                Regex("R\\.string\\.route_error_title(?!_bluetooth)").containsMatchIn(text)
+                "${file.path} still references a dialog title resource",
+                text.contains("R.string.route_error_title")
             )
         }
     }
@@ -141,6 +139,20 @@ class StrictRoutingRemovalPinsTest {
         val blocked = main.substringAfter("is CallPlacementResult.Blocked ->").substringBefore("MainPermissionDecisions")
         assertTrue(blocked.contains("if (result.lineOffline)"))
         assertTrue(blocked.contains("result.message"))
+    }
+
+    @Test
+    fun refusals_areShownByOneRelay_andExternalRequestsNeverFallBackToAnotherLine() {
+        // Android wiring only; the behaviour is covered by CallNoticesTest.
+        assertTrue(source("src/main/java/org/evensteven/phone/EvenStevenApp.kt").contains("CallNotices.relay("))
+        val intent = source("src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt")
+        assertFalse(intent.contains("openPicker = false"))
+        val blocked = source("src/main/java/org/evensteven/phone/ui/MainActivity.kt")
+            .substringAfter("is CallPlacementResult.Blocked ->")
+        assertTrue(
+            "only an open dialpad may consume a refusal before the relay",
+            blocked.substringBefore("consumeCallError()").contains("if (showDialpad)")
+        )
     }
 
     @Test

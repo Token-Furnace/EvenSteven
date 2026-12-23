@@ -246,8 +246,7 @@ class DialpadDecisionRegressionTest {
                 rawNumber = "alice@acme.com",
                 lines = twoSimTwoSipLines,
                 isSipLikeInput = true,
-                isEmergencyNumber = false,
-                forceEmergencyViaSim = false
+                isEmergencyNumber = false
             )
         )
     }
@@ -378,8 +377,7 @@ class DialpadDecisionRegressionTest {
                 rawNumber = "112",
                 lines = noSimOneSipLines,
                 isSipLikeInput = false,
-                isEmergencyNumber = true,
-                forceEmergencyViaSim = true
+                isEmergencyNumber = true
             )
         )
         val input = inputFor(
@@ -405,8 +403,7 @@ class DialpadDecisionRegressionTest {
                 rawNumber = "200",
                 lines = noSimOneSipLines,
                 isSipLikeInput = false,
-                isEmergencyNumber = false,
-                forceEmergencyViaSim = true
+                isEmergencyNumber = false
             )
         )
         val input = inputFor(

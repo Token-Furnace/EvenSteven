@@ -118,22 +118,15 @@ internal class SimDiscovery(private val context: Context) {
         phone: TelephonyManager,
         subscriptionId: Int,
         airplaneOn: Boolean
-    ): SimServiceState {
-        if (airplaneOn) return SimServiceState.AIRPLANE_MODE
-        return runCatching {
-            val state = if (Build.VERSION.SDK_INT >= 33) {
-                phone.getServiceState(subscriptionId)
-            } else {
-                phone.createForSubscriptionId(subscriptionId).serviceState
-            }
-            when (state?.state) {
-                ServiceState.STATE_IN_SERVICE -> SimServiceState.IN_SERVICE
-                ServiceState.STATE_OUT_OF_SERVICE,
-                ServiceState.STATE_EMERGENCY_ONLY,
-                ServiceState.STATE_POWER_OFF -> SimServiceState.OUT_OF_SERVICE
-                else -> SimServiceState.UNKNOWN
-            }
-        }.getOrDefault(SimServiceState.UNKNOWN)
+    ): SimServiceState = simServiceState(airplaneOn, subscriptionId) { id ->
+        // The int of getServiceState(int) is a location level, not a SIM: always
+        // ask a per-subscription manager.
+        val sim = phone.createForSubscriptionId(id)
+        if (Build.VERSION.SDK_INT >= 33) {
+            sim.getServiceState(TelephonyManager.INCLUDE_LOCATION_DATA_NONE)?.state
+        } else {
+            sim.serviceState?.state
+        }
     }
 
     private fun SubscriptionInfo.supportsVoice() =
@@ -167,6 +160,25 @@ internal class SimDiscovery(private val context: Context) {
         }
         val line = SimLineDescriptor(handle.lineId(), -1, account.label?.toString().orEmpty(), highlightColor = account.highlightColor)
         return BoundSimLine(line, handle)
+    }
+}
+
+/**
+ * One SIM's service state. A refused read (no location permission) is UNKNOWN,
+ * which leaves the call button enabled.
+ */
+internal fun simServiceState(
+    airplaneOn: Boolean,
+    subscriptionId: Int,
+    stateOf: (subscriptionId: Int) -> Int?
+): SimServiceState {
+    if (airplaneOn) return SimServiceState.AIRPLANE_MODE
+    return when (runCatching { stateOf(subscriptionId) }.getOrNull()) {
+        ServiceState.STATE_IN_SERVICE -> SimServiceState.IN_SERVICE
+        ServiceState.STATE_OUT_OF_SERVICE,
+        ServiceState.STATE_EMERGENCY_ONLY,
+        ServiceState.STATE_POWER_OFF -> SimServiceState.OUT_OF_SERVICE
+        else -> SimServiceState.UNKNOWN
     }
 }
 

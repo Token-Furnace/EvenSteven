@@ -73,7 +73,6 @@
     <string name="route_err_sim_unavailable">Gewählte SIM „%1$s“ ist nicht verfügbar. Anruf abgebrochen, kein Leitungswechsel.</string>
     <string name="route_err_sim_permission">Berechtigung CALL_PHONE für SIM-Anrufe fehlt.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-Audio-Route abgelehnt: Berechtigung BLUETOOTH_CONNECT fehlt.</string>
-    <string name="route_error_title_bluetooth">Bluetooth-Audio nicht verbunden</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth-Audio-Route wurde nicht angewendet (%1$s). Der Anruf läuft ohne Bluetooth weiter.</string>
     <string name="route_err_sip_missing">Gewähltes SIP-Konto existiert nicht mehr. Kein Fallback auf SIM.</string>
     <string name="route_err_sip_disabled">SIP-Konto „%1$s“ ist deaktiviert. Kein Fallback auf SIM.</string>
@@ -325,6 +324,8 @@
     <string name="messages_copy">Nachricht kopieren</string>
     <string name="messages_copied">In Zwischenablage kopiert</string>
     <string name="messages_delete_single">Nachricht löschen</string>
+    <string name="messages_delete_conversation_title">Konversation löschen?</string>
+    <string name="messages_delete_conversation_message">Die Konversation mit %1$s löschen? Alle Nachrichten werden gelöscht. Das kann nicht rückgängig gemacht werden.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Keine</string>

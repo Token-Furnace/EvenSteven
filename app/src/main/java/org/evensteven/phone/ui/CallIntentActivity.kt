@@ -73,12 +73,12 @@ class CallIntentActivity : ComponentActivity() {
             val candidates = refreshedInventory.lines.map { it.id }
             if (!emergencyForced && matchExplicit(simId, candidates) !is ExplicitSimMatch.Exact) {
                 coordinator.reportCallError(RouteError.SimUnavailable(simId.handleId))
-                openMain(number = rawNumber, openPicker = false)
+                openMain(number = rawNumber, openPicker = true)
                 return
             }
             val result = coordinator.placeCall(rawNumber, simId, rawNumber)
             if (result is CallPlacementResult.Blocked) {
-                openMain(number = rawNumber, openPicker = false)
+                openMain(number = rawNumber, openPicker = true)
             }
             return
         }
@@ -93,7 +93,7 @@ class CallIntentActivity : ComponentActivity() {
             ) {
                 val res = coordinator.placeCall(fullTarget, selected, rawNumber.substringBefore('@'))
                 if (res is CallPlacementResult.Blocked) {
-                    openMain(number = fullTarget, openPicker = false)
+                    openMain(number = fullTarget, openPicker = true)
                 }
             } else {
                 openMain(number = fullTarget, openPicker = true)
@@ -107,7 +107,7 @@ class CallIntentActivity : ComponentActivity() {
             is ListTapDecision.DialWithLine -> {
                 val res = coordinator.placeCall(rawNumber, decision.lineId, rawNumber)
                 if (res is CallPlacementResult.Blocked) {
-                    openMain(number = rawNumber, openPicker = false)
+                    openMain(number = rawNumber, openPicker = true)
                 }
             }
             ListTapDecision.AskUser -> {
@@ -116,6 +116,8 @@ class CallIntentActivity : ComponentActivity() {
         }
     }
 
+    // A refused request opens the picker, never the dialpad on another line;
+    // CallNotices shows the reason.
     private fun openMain(number: String, openPicker: Boolean) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP

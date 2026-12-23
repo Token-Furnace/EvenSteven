@@ -540,13 +540,23 @@ fun selectedLineAvailability(
             ?: LineAvailability(false, LineUnavailableCause.SIP_NOT_REGISTERED, fallbackLabel)
 }
 
-fun dialpadDualAvailability(lines: AvailableLinesSnapshot): DualCallAvailability {
-    val sim = lines.sims.firstOrNull { simLineAvailability(it).enabled }
-        ?.let(::simLineAvailability)
+fun dialpadDualAvailability(
+    lines: AvailableLinesSnapshot,
+    selectedSim: SimLineDescriptor? = null,
+    selectedSip: SipLineDescriptor? = null
+): DualCallAvailability {
+    // Judge the line a tap would use: the only line, else the selected one. With
+    // neither, the button opens the picker, so any usable line enables it.
+    val directSim = lines.sims.singleOrNull() ?: selectedSim
+    val directSip = lines.enabledSips.singleOrNull() ?: selectedSip
+    val sim = directSim?.let(::simLineAvailability)
+        ?: lines.sims.firstOrNull { simLineAvailability(it).enabled }
+            ?.let(::simLineAvailability)
         ?: lines.sims.firstOrNull()?.let(::simLineAvailability)
         ?: LineAvailability(false, LineUnavailableCause.SIM_ABSENT, "")
-    val sip = lines.enabledSips.firstOrNull { sipLineAvailability(it).enabled }
-        ?.let(::sipLineAvailability)
+    val sip = directSip?.let(::sipLineAvailability)
+        ?: lines.enabledSips.firstOrNull { sipLineAvailability(it).enabled }
+            ?.let(::sipLineAvailability)
         ?: lines.enabledSips.firstOrNull()?.let(::sipLineAvailability)
         ?: LineAvailability(false, LineUnavailableCause.SIP_NOT_REGISTERED, "")
     return DualCallAvailability(sim = sim, sip = sip)
@@ -559,9 +569,9 @@ fun dialpadReasonFor(
     selectedAvailability: LineAvailability?,
     dualAvailability: DualCallAvailability,
     isSipLikeInput: Boolean,
-    isEmergencyForced: Boolean
+    isEmergencyNumber: Boolean
 ): LineAvailability? {
-    if (isEmergencyForced) return null
+    if (isEmergencyNumber) return null
     if (callButtonMode == DialpadCallButtonMode.SIM_AND_SIP) {
         val sim = dualAvailability.sim
         val sip = dualAvailability.sip
@@ -576,6 +586,10 @@ fun dialpadReasonFor(
     }
     return selectedAvailability?.takeIf { !it.enabled }
 }
+
+/** Whether the call surface has a video button at all; only then may its grey reason be shown (#750). */
+fun dialpadHasVideoButton(callButtonMode: DialpadCallButtonMode, single: DialpadSingleButtonState): Boolean =
+    callButtonMode == DialpadCallButtonMode.SIM_AND_SIP || single.showSipAudioVideoButtons
 
 /**
  * Issue #750 Part B slice 4: video-button eligibility for the dialpad,
@@ -613,25 +627,54 @@ fun dialpadVideoButtonEligibility(
 }
 
 /**
- * Dual-mode button enablement (#750 live availability): both buttons test the
- * *untrimmed* [rawNumber] for blankness; the SIM button additionally requires
- * non-SIP-like input and either an in-service SIM or an emergency-forced call;
- * the SIP button requires an enabled, registered SIP.
+ * Whether the single call button (or the SIP Audio/Video pair) is enabled.
+ * An emergency number is never greyed: not by line state, a refusal or a setting.
+ * A button that only opens the line menu or picker is never greyed either.
+ */
+fun dialpadSingleCallEnabled(
+    rawNumber: String,
+    actionKind: DialpadSingleButtonActionKind,
+    selected: LineAvailability?,
+    selectedLineId: CallLineId?,
+    refused: Boolean,
+    refusedLineId: CallLineId?,
+    isEmergencyNumber: Boolean
+): Boolean = when {
+    rawNumber.isBlank() -> false
+    isEmergencyNumber -> true
+    actionKind != DialpadSingleButtonActionKind.PLACE_CALL -> true
+    refused && (refusedLineId == null || refusedLineId == selectedLineId) -> false
+    else -> selected?.enabled != false
+}
+
+/**
+ * Dual-mode button enablement (#750 live availability). An emergency number
+ * enables the buttons whatever the line state, refusal or settings. Otherwise a
+ * refusal greys only the transport that was refused (both when unknown).
  */
 fun dialpadDualCallButtonState(
     rawNumber: String,
     lines: AvailableLinesSnapshot,
     isSipLikeInput: Boolean,
     isEmergencyNumber: Boolean,
-    forceEmergencyViaSim: Boolean
+    selectedSim: SimLineDescriptor? = null,
+    selectedSip: SipLineDescriptor? = null,
+    refused: Boolean = false,
+    refusedLineId: CallLineId? = null
 ): DualCallButtonState {
-    val isEmergencyForced = isEmergencyNumber && forceEmergencyViaSim
-    val dual = dialpadDualAvailability(lines)
+    val dual = dialpadDualAvailability(lines, selectedSim, selectedSip)
+    val simRefused = refused && refusedLineId !is CallLineId.Sip
+    val sipRefused = refused && (refusedLineId == null || refusedLineId is CallLineId.Sip)
+    val simUsable = isEmergencyNumber || (dual.sim.enabled && !simRefused)
+    // With no enabled SIP account a tap would do nothing, even for an emergency.
+    val sipUsable = if (isEmergencyNumber) {
+        lines.enabledSips.isNotEmpty()
+    } else {
+        dual.sip.enabled && !sipRefused
+    }
     return DualCallButtonState(
-        canCallSim = rawNumber.isNotBlank() &&
-            !isSipLikeInput &&
-            (isEmergencyForced || dual.sim.enabled),
-        canCallSip = rawNumber.isNotBlank() && dual.sip.enabled
+        canCallSim = rawNumber.isNotBlank() && !isSipLikeInput && simUsable,
+        canCallSip = rawNumber.isNotBlank() && sipUsable
     )
 }
 

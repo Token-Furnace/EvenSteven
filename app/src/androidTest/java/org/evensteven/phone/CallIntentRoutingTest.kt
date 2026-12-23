@@ -8,7 +8,7 @@ import android.telecom.TelecomManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.evensteven.phone.service.UnifiedCallCoordinator
+import org.evensteven.phone.service.CallNotices
 import org.evensteven.phone.ui.CallIntentActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
  * A handle copying a real SIM's class+id under a different package is not
  * an Exact full-identity match, so CallIntentActivity must make zero
  * placement attempts and surface the SIM-unavailable error
- * (coordinator lastCallError inline notice) before opening
+ * (shown once by CallNotices) before opening
  * MainActivity on the dialer. The fake handle can
  * never place even if the gate regresses: the router rejects the unknown
  * identity before TelecomManager is touched, and the dialed number is
@@ -75,6 +75,7 @@ class CallIntentRoutingTest {
         val line = checkNotNull(realLine)
 
         app.callCoordinator.consumeCallError()
+        CallNotices.lastShown.value = null
         val fakeHandle = PhoneAccountHandle(
             ComponentName("com.example.wrongprofile", line.id.componentClassName),
             line.id.handleId
@@ -88,15 +89,13 @@ class CallIntentRoutingTest {
             ActivityScenario.launch<CallIntentActivity>(intent).use { }
 
             val deadline = System.nanoTime() + 5_000_000_000L
-            var error: UnifiedCallCoordinator.StrictErrorState? = app.callCoordinator.lastCallError.value
-            while (error == null && System.nanoTime() < deadline) {
+            while (CallNotices.lastShown.value == null && System.nanoTime() < deadline) {
                 Thread.sleep(100)
-                error = app.callCoordinator.lastCallError.value
             }
             assertEquals(
-                "wrong-package explicit handle must surface the SIM-unavailable error",
+                "wrong-package explicit handle must show the SIM-unavailable error",
                 expected,
-                error?.message
+                CallNotices.lastShown.value
             )
             assertNull(
                 "wrong-package explicit handle must place nothing",

@@ -73,7 +73,6 @@
     <string name="route_err_sim_unavailable">所选 SIM“%1$s”不可用或已移除。已取消呼叫，不会切换线路。</string>
     <string name="route_err_sim_permission">缺少 SIM 拨号所需的 CALL_PHONE 权限。</string>
     <string name="route_err_bluetooth_permission">蓝牙音频路线被拒绝：缺少 BLUETOOTH_CONNECT 权限。</string>
-    <string name="route_error_title_bluetooth">蓝牙音频未连接</string>
     <string name="route_err_bluetooth_not_connected">蓝牙音频路由未应用（%1$s）。通话将继续进行，不使用蓝牙。</string>
     <string name="route_err_sip_missing">所选 SIP 账户不存在。已取消呼叫，不会切换至 SIM。</string>
     <string name="route_err_sip_disabled">SIP 账户“%1$s”已停用。已取消呼叫，不会切换至 SIM。</string>
@@ -321,6 +320,8 @@
     <string name="messages_copy">复制消息</string>
     <string name="messages_copied">已复制到剪贴板</string>
     <string name="messages_delete_single">删除消息</string>
+    <string name="messages_delete_conversation_title">删除对话？</string>
+    <string name="messages_delete_conversation_message">删除与 %1$s 的对话？其所有消息都将被删除。此操作无法撤销。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">无</string>

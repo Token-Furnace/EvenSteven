@@ -73,7 +73,6 @@
     <string name="route_err_sim_unavailable">Pasirinkta SIM „%1$s“ nepasiekiama. Skambutis atšauktas be linijos keitimo.</string>
     <string name="route_err_sim_permission">Trūksta CALL_PHONE leidimo SIM skambučiams.</string>
     <string name="route_err_bluetooth_permission">Bluetooth garso maršrutas atmestas: trūksta BLUETOOTH_CONNECT leidimo.</string>
-    <string name="route_error_title_bluetooth">„Bluetooth“ garsas neprijungtas</string>
     <string name="route_err_bluetooth_not_connected">„Bluetooth“ garso maršrutas nebuvo pritaikytas (%1$s). Skambutis tęsiamas be „Bluetooth“.</string>
     <string name="route_err_sip_missing">Pasirinkta SIP paskyra nebeegzistuoja. Perjungimas į SIM draudžiamas.</string>
     <string name="route_err_sip_disabled">SIP paskyra „%1$s“ išjungta. Perjungimas į SIM draudžiamas.</string>
@@ -333,6 +332,8 @@
     <string name="messages_copy">Kopijuoti žinutę</string>
     <string name="messages_copied">Nukopijuota</string>
     <string name="messages_delete_single">Ištrinti žinutę</string>
+    <string name="messages_delete_conversation_title">Ištrinti pokalbį?</string>
+    <string name="messages_delete_conversation_message">Ištrinti pokalbį su %1$s? Visos jo žinutės bus ištrintos. To negalima atšaukti.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nėra</string>
