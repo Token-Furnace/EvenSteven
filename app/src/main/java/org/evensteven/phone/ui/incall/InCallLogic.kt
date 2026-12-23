@@ -750,6 +750,9 @@ fun heldLandscapeScroll(
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
 
+/** No swap with a call that still rings. */
+fun canSwapWith(secondary: SecondaryCallInfo): Boolean = secondary.phase != CallPhase.INCOMING
+
 /**
  * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a
  * remote video offer. (The original evaluated this inside the INCOMING branch.)
