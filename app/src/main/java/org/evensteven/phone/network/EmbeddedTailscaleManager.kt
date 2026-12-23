@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.evensteven.phone.BuildConfig
@@ -44,7 +46,9 @@ data class EmbeddedTailscaleStatus(
     val state: EmbeddedTailscaleState = EmbeddedTailscaleState.STOPPED,
     val tailscaleIp: String = "",
     val loginUrl: String = "",
-    val detail: String = ""
+    val detail: String = "",
+    /** True only when a restored node sign-in is pending and the node now NEEDS_LOGIN (issue #783). */
+    val restoredSignInInvalid: Boolean = false
 ) {
     val isRunning: Boolean
         get() = state == EmbeddedTailscaleState.RUNNING
@@ -174,12 +178,18 @@ class EmbeddedTailscaleManager(
                 state = mapped,
                 tailscaleIp = ip.orEmpty(),
                 loginUrl = loginURL.orEmpty(),
-                detail = detail.orEmpty()
+                detail = detail.orEmpty(),
+                restoredSignInInvalid = mapped == EmbeddedTailscaleState.NEEDS_LOGIN &&
+                    settingsRepository.embeddedTsRestoredSignInPending
             )
             _status.value = next
 
             when (mapped) {
                 EmbeddedTailscaleState.RUNNING -> {
+                    // The (possibly restored) sign-in works: no longer pending.
+                    if (settingsRepository.embeddedTsRestoredSignInPending) {
+                        settingsRepository.embeddedTsRestoredSignInPending = false
+                    }
                     reconnectAttempt = 0
                     reconnectJob?.cancel()
                     transientDropJob?.cancel()
@@ -263,10 +273,18 @@ class EmbeddedTailscaleManager(
         }
     }
 
+    /**
+     * While a restored sign-in is unproven, start without the stored auth key (#783): if the
+     * server no longer knows the node, a spent key would leave it on "starting" forever and a
+     * reusable one would silently join as a new device. Without a key it asks for a sign-in.
+     */
+    private fun authKeyForStart(): String =
+        if (settingsRepository.embeddedTsRestoredSignInPending) "" else sipAccountRepository.getTailscaleAuthKey()
+
     private fun startInternal() {
         val cfg = settingsRepository.current
         if (!cfg.embeddedTailscaleEnabled) return
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
         startBlocking(hostname, authKey, controlUrl)
@@ -283,7 +301,8 @@ class EmbeddedTailscaleManager(
         }
     }
 
-    private fun stopBridge(logout: Boolean = false) {
+    /** Returns false when a started bridge could not be shut down. */
+    private fun stopBridge(logout: Boolean = false): Boolean {
         synchronized(this) {
             if (netCallbackRegistered && !socksTurnController.shouldKeepNetworkMonitor(embeddedTailscaleEnabled = false)) {
                 runCatching {
@@ -296,12 +315,12 @@ class EmbeddedTailscaleManager(
         // Absent bridge: nothing was ever started, so there is nothing to
         // shut down — return gracefully instead of touching the lazy bridge
         // (whose check() would throw and surface as a spurious shutdown failure).
-        if (!bridgeDelivered) return
-        runCatching {
+        if (!bridgeDelivered) return true
+        return runCatching {
             bridge.shutdown {
                 if (logout) nativeBridge.logout() else nativeBridge.stop()
             }
-        }.onFailure { mainHandler.post { logSink("[tsnet] shutdown failed") } }
+        }.onFailure { mainHandler.post { logSink("[tsnet] shutdown failed") } }.isSuccess
     }
 
     private fun pushInterfacesSnapshot() {
@@ -399,7 +418,7 @@ class EmbeddedTailscaleManager(
             }
         }
         val cfg = settingsRepository.current
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
 
@@ -464,6 +483,9 @@ class EmbeddedTailscaleManager(
     }
 
     fun logout() {
+        if (settingsRepository.embeddedTsRestoredSignInPending) {
+            settingsRepository.embeddedTsRestoredSignInPending = false
+        }
         reconnectJob?.cancel()
         transientDropJob?.cancel()
         networkRefreshJob?.cancel()
@@ -475,10 +497,46 @@ class EmbeddedTailscaleManager(
         }
     }
 
+    private val nodeStateFile: File get() = File(stateDir, TailscaleNodeState.FILE_NAME)
+
+    /**
+     * The node state for a passphrase-protected backup, or null when this install is not signed
+     * in. Throws when the node is connected but its state cannot be read: a backup must not
+     * quietly lack the sign-in. Never logs content.
+     */
+    suspend fun readNodeStateForBackup(): ByteArray? = withContext(lifecycleDispatcher) {
+        val bytes = runCatching { nodeStateFile.takeIf { it.isFile }?.readBytes() }.getOrNull()
+        if (bytes != null && TailscaleNodeState.isSignedInState(bytes)) return@withContext bytes
+        bytes?.fill(0)
+        check(!_status.value.isRunning) { "node state unreadable" }
+        null
+    }
+
+    /**
+     * Restores a saved node state together with the settings written by [applySettings], see
+     * [NodeStateReplacement] for the order and the failure rules. The caller wipes [bytes].
+     */
+    suspend fun <T> replaceNodeState(bytes: ByteArray, applySettings: () -> T): T =
+        withContext(lifecycleDispatcher + NonCancellable) {
+            reconnectJob?.cancel()
+            transientDropJob?.cancel()
+            networkRefreshJob?.cancel()
+            reconnectAttempt = 0
+            relayPorts.clear()
+            NodeStateReplacement.run(
+                file = nodeStateFile,
+                bytes = bytes,
+                stop = { stopBridge() },
+                applySettings = applySettings,
+                onApplied = { settingsRepository.embeddedTsRestoredSignInPending = true },
+                start = { startInternal() },
+            )
+        }
+
     fun restartIfEnabled() {
         val cfg = settingsRepository.current
         val enabled = cfg.embeddedTailscaleEnabled
-        val authKey = sipAccountRepository.getTailscaleAuthKey()
+        val authKey = authKeyForStart()
         val hostname = cfg.embeddedTailscaleHostname.trim().ifBlank { "evensteven" }
         val controlUrl = cfg.embeddedTailscaleControlUrl.trim()
 
