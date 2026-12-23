@@ -115,6 +115,18 @@ class BluetoothQuickReturnTest {
     }
 
     @Test
+    fun aSecondBluetoothTapDoesNotForgetThatTheLinkWasKept() {
+        for (left in listOf(SPEAKER, EARPIECE)) {
+            tap(left, 1_000)
+            tap(BLUETOOTH, 1_100, linkKept = true)
+            report(BLUETOOTH, 1_110)
+            tap(BLUETOOTH, 1_300)
+            assertEquals("$left first", Action.STOP_DELAY, report(EARPIECE, 1_400))
+            assertEquals(Action.STOP_DELAY, due())
+        }
+    }
+
+    @Test
     fun thePhoneIsObeyedOnceTheNewLinkWasUp() {
         tap(EARPIECE, 1_000)
         tap(BLUETOOTH, 1_500)
@@ -198,7 +210,9 @@ class BluetoothQuickReturnTest {
         if (Step.SAYS_PHONE !in since) return false
         // Tapped again: Telecom may have answered the first Bluetooth tap already,
         // so a report of the phone need not be the echo of the leave.
-        if (past.take(tapAt).last { it.tap } != leave) return null
+        val sinceLeave = past.take(tapAt).takeLastWhile { it != Step.TAP_PHONE && it != Step.TAP_SPEAKER }
+        if (Step.TAP_BT_KEPT in sinceLeave && Step.REFUSED !in sinceLeave) return false
+        if (sinceLeave.any { it.tap }) return null
         // Telecom's answer to this tap: the first report that is not the echo of the leave.
         val echo = if (leave == Step.TAP_PHONE) Step.SAYS_PHONE else Step.SAYS_SPEAKER
         val answer = since.indexOfFirst { it.report && it != echo }

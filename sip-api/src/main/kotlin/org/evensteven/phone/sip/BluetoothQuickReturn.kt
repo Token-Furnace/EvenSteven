@@ -135,7 +135,9 @@ class BluetoothQuickReturn {
             if (event.atMs - left.atMs > OLD_LINK_WINDOW_MS) return State.Idle
             // Bluetooth tapped twice: the first tap's leave was already reported.
             val answered = state is State.Planned || (state is State.Asked && state.answered)
-            return State.Asked(left, event.atMs, event.linkKept, answered)
+            // Nor does a second tap release a link that the first one kept.
+            val linkKept = event.linkKept || (state is State.Asked && state.linkKept)
+            return State.Asked(left, event.atMs, linkKept, answered)
         }
 
         private fun reported(asked: State.Asked, planned: Boolean, event: Event.Reported): State {
