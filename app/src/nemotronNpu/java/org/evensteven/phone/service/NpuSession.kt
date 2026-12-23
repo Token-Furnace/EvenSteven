@@ -13,7 +13,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
 import android.os.SystemClock
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -44,7 +44,7 @@ internal class NpuSession(
 
     private val closedFlag = AtomicBoolean(false)
     private val sync = Any()
-    private val outQueue = ArrayBlockingQueue<OutMsg>(OUT_CAPACITY)
+    private val outQueue = LinkedBlockingDeque<OutMsg>(OUT_CAPACITY)
     private val unsentBySide = IntArray(2)
     private val textBySide = arrayOf(ArrayDeque<TextMsg>(), ArrayDeque<TextMsg>())
     private val errorsBySide = arrayOf(ArrayDeque<String>(), ArrayDeque<String>())
@@ -78,7 +78,7 @@ internal class NpuSession(
     private val callbackHandler = Handler(callbackThread.looper, ::onBinderMessage)
     private val clientMessenger: Messenger = Messenger(callbackHandler)
 
-    private val connection = object : ServiceConnection {
+    private val connection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder == null) return
             // Re-check under sync: close() may land between bindService
@@ -100,9 +100,9 @@ internal class NpuSession(
             }
         }
 
-        override fun onServiceDisconnected(name: ComponentName?) = onBindLost()
+        override fun onServiceDisconnected(name: ComponentName?) { onBindLost() }
 
-        override fun onBindingDied(name: ComponentName?) = onBindLost()
+        override fun onBindingDied(name: ComponentName?) { onBindLost() }
 
         private fun onBindLost() {
             if (closedFlag.get()) return
@@ -394,7 +394,7 @@ internal class NpuSession(
     private fun sendDirect(msg: Message): Boolean {
         if (closedFlag.get()) return false
         return try {
-            service?.send(msg) ?: false
+            service?.let { it.send(msg); true } ?: false
         } catch (e: DeadObjectException) {
             binderDead = true
             false

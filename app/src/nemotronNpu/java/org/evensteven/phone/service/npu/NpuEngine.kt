@@ -218,7 +218,7 @@ internal class NpuEngine(context: Context, private val files: NpuModelFiles) {
             return
         }
         closeModelLocked()
-        val npuLibs = appContext.nativeLibraryDir
+        val npuLibs = appContext.applicationInfo.nativeLibraryDir
         Os.setenv("ADSP_LIBRARY_PATH", npuLibs, true)
         val recognizer = OnlineRecognizer(
             null,

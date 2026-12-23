@@ -204,7 +204,7 @@ class NemotronDecoderTest {
     @Test
     fun aFailedLoadEndsTheLegWithoutHoldingAudio() {
         val decoder = NemotronDecoder({ true }) { throw IllegalStateException("model not loaded") }
-        val leg = LegDecoderCore(PcmTapDirection.NEAR, sink, decoder, NemotronTuning.config()) { clock[0] }
+        val leg = LegDecoderCore(PcmTapDirection.NEAR, sink, decoder, NemotronTuning.config(), { clock[0] })
         leg.start()
         leg.pushPcm(chunk(PcmTapDirection.NEAR, loud = true))
         assertTrue(leg.step())
