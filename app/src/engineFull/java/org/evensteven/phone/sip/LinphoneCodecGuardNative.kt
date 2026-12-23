@@ -26,8 +26,8 @@ internal object LinphoneCodecGuardNative : VideoCodecOpener {
         policy?.onOpened(encoder, codec)
     }
 
-    @JvmStatic fun running(encoder: Boolean, ok: Boolean) {
-        policy?.onRunning(encoder, ok)
+    @JvmStatic fun event(encoder: Boolean, event: Int) {
+        policy?.onEvent(encoder, VideoCodecEvent.entries[event])
     }
 }
 

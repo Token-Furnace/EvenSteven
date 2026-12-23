@@ -18,10 +18,14 @@
 #include <jni.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "EvenStevenCodec", __VA_ARGS__)
 #define EXPORT __attribute__((visibility("default")))
-#define STATUS_ERROR (-10000) /* AMEDIA_ERROR_BASE */
+#define STATUS_ERROR (-10000) /* AMEDIA_ERROR_BASE, also AMEDIA_ERROR_UNKNOWN */
+
+/* Order of VideoCodecEvent in Kotlin. */
+enum { EVENT_FAILED, EVENT_STARTED, EVENT_LOST, EVENT_PRODUCED };
 
 /* The SDK's struct is one jobject and some 30 IDs, far below 1000 bytes; our
  * own fields sit behind it. Every codec is made by open_by_name(). */
@@ -31,18 +35,21 @@ typedef struct AMediaCodec {
         char sdk[1000];
     };
     jboolean encoder;
-    jboolean stopped; /* stopped on purpose: a reset is then no failure */
+    jboolean stopped;   /* stopped on purpose: a reset is then no failure */
+    jboolean no_output; /* nothing came out since the last start or loss */
 } AMediaCodec;
 
 static JavaVM *g_vm;
 static jclass g_class;
-static jmethodID g_pick, g_opened, g_running;
+static jmethodID g_pick, g_opened, g_event;
 static _Bool (*g_load)(const char *create_method, AMediaCodec *codec, const char *arg);
 static void (*g_delete)(AMediaCodec *);
 static int (*g_configure)(AMediaCodec *, const void *, void *, void *, uint32_t);
 static int (*g_start)(AMediaCodec *);
 static int (*g_stop)(AMediaCodec *);
 static int (*g_reset)(AMediaCodec *);
+static ssize_t (*g_dequeue_input)(AMediaCodec *, int64_t);
+static ssize_t (*g_dequeue_output)(AMediaCodec *, void *, int64_t);
 static void *(*g_malloc0)(size_t);
 static void (*g_free)(void *);
 
@@ -89,10 +96,10 @@ static AMediaCodec *open_by_name(const char *mime, jboolean encoder) {
 EXPORT AMediaCodec *AMediaCodec_createEncoderByType(const char *mime) { return open_by_name(mime, JNI_TRUE); }
 EXPORT AMediaCodec *AMediaCodec_createDecoderByType(const char *mime) { return open_by_name(mime, JNI_FALSE); }
 
-static void report_running(const AMediaCodec *codec, jboolean ok) {
+static void report(const AMediaCodec *codec, jint event) {
     JNIEnv *env = env_now();
     if (env == NULL || g_class == NULL) return;
-    (*env)->CallStaticVoidMethod(env, g_class, g_running, codec->encoder, ok);
+    (*env)->CallStaticVoidMethod(env, g_class, g_event, codec->encoder, event);
     clear_exception(env);
 }
 
@@ -106,16 +113,16 @@ EXPORT int AMediaCodec_configure(AMediaCodec *codec, const void *format, void *s
                                  void *crypto, uint32_t flags) {
     if (codec == NULL || g_configure == NULL) return STATUS_ERROR;
     int status = g_configure(codec, format, surface, crypto, flags);
-    if (status != 0) report_running(codec, JNI_FALSE);
+    if (status != 0) report(codec, EVENT_FAILED);
     return status;
 }
 
-/* Only a successful start proves that the codec works. */
 EXPORT int AMediaCodec_start(AMediaCodec *codec) {
     if (codec == NULL || g_start == NULL) return STATUS_ERROR;
     int status = g_start(codec);
     codec->stopped = JNI_FALSE;
-    report_running(codec, (jboolean)(status == 0));
+    codec->no_output = JNI_TRUE;
+    report(codec, status == 0 ? EVENT_STARTED : EVENT_FAILED);
     return status;
 }
 
@@ -125,13 +132,39 @@ EXPORT int AMediaCodec_stop(AMediaCodec *codec) {
     return g_stop(codec);
 }
 
-/* The SDK resets a running codec when it was lost in the middle of a call. Its
- * encoder is then configured again but never started (media-codec-encoder.cpp,
- * feed()), so nothing else would show that the video is dead. */
+/* A codec lost in the middle of a call does not come back by itself: the SDK
+ * resets it, then never starts its encoder again (media-codec-encoder.cpp,
+ * feed()) and starts its decoder without the parameter sets it needs
+ * (media-codec-decoder.cpp, fetch()). So only new output proves a recovery. */
+static void report_lost(AMediaCodec *codec) {
+    codec->no_output = JNI_TRUE;
+    report(codec, EVENT_LOST);
+}
+
 EXPORT int AMediaCodec_reset(AMediaCodec *codec) {
     if (codec == NULL || g_reset == NULL) return STATUS_ERROR;
-    if (!codec->stopped) report_running(codec, JNI_FALSE);
+    if (!codec->stopped) report_lost(codec);
     return g_reset(codec);
+}
+
+/* Without frames in flight the SDK ignores a loss that shows up here. */
+EXPORT ssize_t AMediaCodec_dequeueInputBuffer(AMediaCodec *codec, int64_t timeout_us) {
+    if (codec == NULL || g_dequeue_input == NULL) return STATUS_ERROR;
+    ssize_t index = g_dequeue_input(codec, timeout_us);
+    if (index == STATUS_ERROR) report_lost(codec);
+    return index;
+}
+
+EXPORT ssize_t AMediaCodec_dequeueOutputBuffer(AMediaCodec *codec, void *info, int64_t timeout_us) {
+    if (codec == NULL || g_dequeue_output == NULL) return STATUS_ERROR;
+    ssize_t index = g_dequeue_output(codec, info, timeout_us);
+    if (index == STATUS_ERROR) {
+        report_lost(codec);
+    } else if (index >= 0 && codec->no_output) {
+        codec->no_output = JNI_FALSE;
+        report(codec, EVENT_PRODUCED);
+    }
+    return index;
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
@@ -154,14 +187,17 @@ Java_org_evensteven_phone_sip_LinphoneCodecGuardNative_nativeInstall(JNIEnv *env
     g_start = (int (*)(AMediaCodec *))dlsym(ms2, "AMediaCodec_start");
     g_stop = (int (*)(AMediaCodec *))dlsym(ms2, "AMediaCodec_stop");
     g_reset = (int (*)(AMediaCodec *))dlsym(ms2, "AMediaCodec_reset");
+    g_dequeue_input = (ssize_t (*)(AMediaCodec *, int64_t))dlsym(ms2, "AMediaCodec_dequeueInputBuffer");
+    g_dequeue_output = (ssize_t (*)(AMediaCodec *, void *, int64_t))dlsym(ms2, "AMediaCodec_dequeueOutputBuffer");
     g_malloc0 = (void *(*)(size_t))dlsym(ms2, "bctbx_malloc0");
     g_free = (void (*)(void *))dlsym(ms2, "bctbx_free");
     g_pick = (*env)->GetStaticMethodID(env, clazz, "pick", "(Ljava/lang/String;Z)Ljava/lang/String;");
     g_opened = (*env)->GetStaticMethodID(env, clazz, "opened", "(ZLandroid/media/MediaCodec;)V");
-    g_running = (*env)->GetStaticMethodID(env, clazz, "running", "(ZZ)V");
+    g_event = (*env)->GetStaticMethodID(env, clazz, "event", "(ZI)V");
     clear_exception(env);
-    if (!g_load || !g_delete || !g_configure || !g_start || !g_stop || !g_reset || !g_malloc0 || !g_free ||
-        g_delete == AMediaCodec_delete || !g_pick || !g_opened || !g_running) {
+    if (!g_load || !g_delete || !g_configure || !g_start || !g_stop || !g_reset ||
+        !g_dequeue_input || !g_dequeue_output || !g_malloc0 || !g_free ||
+        g_delete == AMediaCodec_delete || !g_pick || !g_opened || !g_event) {
         LOGE("unexpected Linphone SDK, codecs stay closed");
         return JNI_FALSE;
     }

@@ -12,8 +12,10 @@ internal data class VideoComponent(
 internal data class OpenedVideoCodec(
     val name: String?,
     val hardware: Boolean,
-    /** When it first failed since the last successful start; null while it works. */
+    /** When it first failed; null while it works. */
     val failedAtMs: Long? = null,
+    /** Broke in the middle of a call: only new output proves that it works. */
+    val lost: Boolean = false,
 )
 
 /**
@@ -61,6 +63,22 @@ internal object HardwareVideoPolicy {
             pick(all, mime, encoder = true, allowSoftware) != null &&
                 pick(all, mime, encoder = false, allowSoftware) != null
         }
+
+    fun after(codec: OpenedVideoCodec, event: VideoCodecEvent, nowMs: Long): OpenedVideoCodec = when (event) {
+        VideoCodecEvent.FAILED -> codec.copy(failedAtMs = codec.failedAtMs ?: nowMs)
+        VideoCodecEvent.LOST -> codec.copy(failedAtMs = codec.failedAtMs ?: nowMs, lost = true)
+        // A restarted codec can run and still show nothing.
+        VideoCodecEvent.STARTED -> if (codec.lost) codec else codec.copy(failedAtMs = null)
+        VideoCodecEvent.PRODUCED -> codec.copy(failedAtMs = null, lost = false)
+    }
+
+    /**
+     * True when the call still uses the codec it should have left. RFC 3261
+     * section 14.1: after a refused re-INVITE "the session parameters MUST
+     * remain unchanged, as if no re-INVITE had been issued".
+     */
+    fun stepRefused(used: String, steppedDown: Boolean, runningMs: Long): Boolean =
+        steppedDown && runningMs >= RECOVERY_GRACE_MS && used.uppercase() in PREFERENCE.dropLast(1)
 
     /** Codec to renegotiate to after [failed] stopped working; null means audio only. */
     fun fallback(failed: String, offer: List<String>, alreadySteppedDown: Boolean): String? {

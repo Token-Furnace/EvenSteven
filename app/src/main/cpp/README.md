@@ -5,7 +5,7 @@
 - `evensteven_codecs` (`codec_guard.c`), in every other build, F-Droid
   included: opens Linphone's video codecs by name so that video never runs on
   the CPU. It overrides the create, configure,
-  start, stop, reset and delete `AMediaCodec_*` wrappers of
+  start, stop, reset, dequeue and delete `AMediaCodec_*` wrappers of
   `libmediastreamer2.so`, so it must be loaded before the Linphone SDK. If it
   does not load, video stays off. On an SDK bump, check that the symbols in
   `nativeInstall` still exist.

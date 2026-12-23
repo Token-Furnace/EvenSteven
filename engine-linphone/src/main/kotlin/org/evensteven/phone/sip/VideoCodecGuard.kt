@@ -22,12 +22,24 @@ interface VideoCodecOpener {
         /** The codec that was really opened, or null when that failed. */
         fun onOpened(encoder: Boolean, codec: MediaCodec?)
 
-        /** True when the codec started, false when it was lost or refused to. */
-        fun onRunning(encoder: Boolean, ok: Boolean)
+        fun onEvent(encoder: Boolean, event: VideoCodecEvent)
     }
 
     /** False when the native part did not load; video then stays off. */
     fun install(policy: Policy): Boolean
+}
+
+/** What happened to an open codec. The order is known to codec_guard.c. */
+enum class VideoCodecEvent {
+    /** Refused its configuration or its start. */
+    FAILED,
+    STARTED,
+
+    /** Broke while running, for example because Android took it away. */
+    LOST,
+
+    /** First output since the last start or loss. */
+    PRODUCED,
 }
 
 interface VideoCodecOpenerFactory {
@@ -90,21 +102,21 @@ internal class VideoCodecGuard(
         // Read back from the codec itself, not from what pick() asked for.
         val name = codec?.let { runCatching { it.name }.getOrNull() }
         val hardware = codec != null && runCatching { isHardware(codec.codecInfo) }.getOrDefault(false)
-        // Keep the time of the first failure until a start succeeds: retries
-        // must not extend the grace.
+        // Keep the time of the first failure until the codec works again:
+        // retries must not extend the grace.
         val before = if (encoder) this.encoder else decoder
         val failedAt = before?.failedAtMs ?: if (codec == null) SystemClock.elapsedRealtime() else null
-        val opened = OpenedVideoCodec(name, hardware, failedAt)
+        val opened = OpenedVideoCodec(name, hardware, failedAt, lost = before?.lost == true)
         if (encoder) this.encoder = opened else decoder = opened
         log("Video codec opened: ${if (encoder) "encoder" else "decoder"}=${describe(encoder)}")
     }
 
-    override fun onRunning(encoder: Boolean, ok: Boolean) {
+    override fun onEvent(encoder: Boolean, event: VideoCodecEvent) {
         val current = (if (encoder) this.encoder else decoder) ?: return
-        val failedAt = if (ok) null else current.failedAtMs ?: SystemClock.elapsedRealtime()
-        val next = current.copy(failedAtMs = failedAt)
+        val next = HardwareVideoPolicy.after(current, event, SystemClock.elapsedRealtime())
+        if (next == current) return
         if (encoder) this.encoder = next else decoder = next
-        if (!ok) log("Video codec lost or refused: ${describe(encoder)}")
+        log("Video codec ${event.name.lowercase()}: ${describe(encoder)}")
     }
 
     private fun probe(): List<VideoComponent> = runCatching {

@@ -146,6 +146,21 @@ and the app-side baresip port only
 No native DSL: the module has no `jniLibs.srcDir`/`externalNativeBuild`/
 `ndkBuild`/`prefab`/compose DSL (check 3 build shape).
 
+## Video codecs: hardware only (#834)
+
+- Offered: H.265, then H.264, and only when the phone has a hardware encoder
+  and decoder for it. VP8, AV1 and H.263 are software in Linphone and are off.
+- `libevensteven_codecs.so` (built in `:app` for every build with this engine,
+  see `app/src/main/cpp/README.md`) makes the SDK open codecs by name. The
+  module finds it through `ServiceLoader` (`VideoCodecOpener`) and must install
+  it before the SDK is loaded. Without it there is no video.
+- `VideoCodecGuard` records what was really opened. A codec that breaks in a
+  call counts as working again only after it produced output. If it stays
+  broken for 3 s, a call on H.265 is renegotiated once to H.264; otherwise the
+  video ends, the audio continues and the call screen says why.
+- Debug builds only, for emulators:
+  `setprop debug.evensteven.video.allow_sw h265,h264` allows software codecs.
+
 ## Prerequisite PRs (all merged)
 
 | PR | Title | Merged |

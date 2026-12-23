@@ -83,6 +83,30 @@ class HardwareVideoPolicyTest {
 
     /** The guard only works when it is loaded before the Factory loads the SDK. */
     @Test
+    fun lostCodecIsOnlyTrustedAgainAfterOutput() {
+        fun OpenedVideoCodec.on(event: VideoCodecEvent, now: Long) = HardwareVideoPolicy.after(this, event, now)
+        val running = OpenedVideoCodec("c2.qti.hevc.decoder", true)
+
+        // The SDK restarts a lost decoder at once; that start proves nothing.
+        val restarted = running.on(VideoCodecEvent.LOST, 100).on(VideoCodecEvent.STARTED, 110)
+        assertEquals(100L, restarted.failedAtMs)
+        assertEquals(100L, restarted.on(VideoCodecEvent.LOST, 200).failedAtMs)
+        assertEquals(running, restarted.on(VideoCodecEvent.PRODUCED, 300))
+
+        // Refused with low latency, accepted without: works, also before a frame came.
+        assertEquals(running, running.on(VideoCodecEvent.FAILED, 100).on(VideoCodecEvent.STARTED, 110))
+    }
+
+    @Test
+    fun refusedStepIsSeenFromTheCodecInUse() {
+        assertEquals(true, HardwareVideoPolicy.stepRefused("h265", steppedDown = true, 3_000))
+        assertEquals(false, HardwareVideoPolicy.stepRefused("H265", steppedDown = true, 2_999)) // re-INVITE on its way
+        assertEquals(false, HardwareVideoPolicy.stepRefused("H265", steppedDown = false, 9_000))
+        assertEquals(false, HardwareVideoPolicy.stepRefused("H264", steppedDown = true, 9_000))
+        assertEquals(false, HardwareVideoPolicy.stepRefused("", steppedDown = true, 9_000))
+    }
+
+    @Test
     fun guardIsInstalledBeforeTheSdkIsLoaded() {
         val engine = File("src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt").readText()
         val guard = engine.indexOf("= VideoCodecGuard(")

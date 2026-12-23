@@ -1776,7 +1776,10 @@ class LinphoneEngine(
         val failed = params.usedVideoPayloadType?.mimeType.orEmpty()
         val now = SystemClock.elapsedRealtime()
         val since = videoRunningSinceMs.getOrPut(key) { now }
-        if (videoCodecs.verdict(failed, now - since, sends, receives) == HardwareVideoPolicy.Verdict.OK) return
+        val refused = HardwareVideoPolicy.stepRefused(failed, key in videoSteppedDownKeys, now - since)
+        if (!refused &&
+            videoCodecs.verdict(failed, now - since, sends, receives) == HardwareVideoPolicy.Verdict.OK
+        ) return
 
         val next = HardwareVideoPolicy.fallback(failed, videoCodecs.offer(), key in videoSteppedDownKeys)
         log(
@@ -1806,9 +1809,11 @@ class LinphoneEngine(
         videoCodecs.forget()
         videoRunningSinceMs.remove(key)
         if (next == null) {
-            listener.onSipVideoUnavailable(key, VideoFailure.NO_HARDWARE_CODEC)
+            listener.onSipVideoUnavailable(
+                key, if (refused) VideoFailure.NO_SHARED_CODEC else VideoFailure.NO_HARDWARE_CODEC,
+            )
         } else {
-            // Shown only if the peer refuses the next codec.
+            // Shown only if the peer answers the next codec without video.
             pendingVideoNotices[key] = VideoFailure.NO_SHARED_CODEC
         }
     }
@@ -1827,6 +1832,9 @@ class LinphoneEngine(
             ?: VideoFailure.UPGRADE_REJECTED.takeIf { invited }
         if (failure != null && !videoOn) {
             log("Video unavailable: ${failure.name}")
+            // Reverts the optimistic state of the app, which would otherwise
+            // overwrite the notice (this can run inside acceptUpdate).
+            if (accepted) listener.onSipVideoUpgradeRejected(key, "no shared video codec")
             listener.onSipVideoUnavailable(key, failure)
         }
     }
@@ -1924,8 +1932,10 @@ class LinphoneEngine(
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
+            // Before the call: Linphone can report StreamsRunning inside it.
+            if (accept) offeredVideoKeys += key
             val acceptRc = call.acceptUpdate(params)
-            if (accept && acceptRc == 0) offeredVideoKeys += key
+            if (acceptRc != 0) offeredVideoKeys -= key
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             if (acceptRc == 0) {
                 log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
