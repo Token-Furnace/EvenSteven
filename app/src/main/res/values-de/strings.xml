@@ -338,6 +338,8 @@
     <string name="messages_copy">Nachricht kopieren</string>
     <string name="messages_copied">In Zwischenablage kopiert</string>
     <string name="messages_delete_single">Nachricht löschen</string>
+    <string name="messages_delete_conversation_title">Konversation löschen?</string>
+    <string name="messages_delete_conversation_message">Die Konversation mit %1$s löschen? Alle Nachrichten werden gelöscht. Das kann nicht rückgängig gemacht werden.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Keine</string>

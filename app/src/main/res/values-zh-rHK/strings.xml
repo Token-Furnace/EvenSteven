@@ -333,6 +333,8 @@
     <string name="messages_copy">複製訊息</string>
     <string name="messages_copied">已複製到剪貼簿</string>
     <string name="messages_delete_single">刪除訊息</string>
+    <string name="messages_delete_conversation_title">刪除對話？</string>
+    <string name="messages_delete_conversation_message">刪除與 %1$s 的對話？其所有訊息都將被刪除。此操作無法復原。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">無</string>

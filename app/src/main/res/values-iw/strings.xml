@@ -347,6 +347,8 @@
     <string name="messages_copy">העתק הודעה</string>
     <string name="messages_copied">הועתק ללוח</string>
     <string name="messages_delete_single">מחק הודעה</string>
+    <string name="messages_delete_conversation_title">למחוק את השיחה?</string>
+    <string name="messages_delete_conversation_message">למחוק את השיחה עם %1$s? כל ההודעות שלה יימחקו. לא ניתן לבטל פעולה זו.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">ללא</string>

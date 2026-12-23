@@ -92,7 +92,10 @@ class CarrierTextSendTest {
         fun parts(vararg states: OutgoingSmsPartState) =
             states.mapIndexed { i, s -> OutgoingSmsPart(OutgoingSmsPartId("m", i), 1, "x", s) }
         assertFalse(carrierPartsMayHaveLeft(parts(OutgoingSmsPartState.FAILED, OutgoingSmsPartState.FAILED)))
-        assertTrue(carrierPartsMayHaveLeft(parts(OutgoingSmsPartState.SENT, OutgoingSmsPartState.FAILED)))
+        // A refused part means the reader never gets the whole text: failed, manual retry.
+        assertFalse(carrierPartsMayHaveLeft(parts(OutgoingSmsPartState.SENT, OutgoingSmsPartState.FAILED)))
+        assertFalse(carrierPartsMayHaveLeft(parts(OutgoingSmsPartState.UNKNOWN, OutgoingSmsPartState.FAILED)))
+        assertTrue(carrierPartsMayHaveLeft(parts(OutgoingSmsPartState.SENT, OutgoingSmsPartState.UNKNOWN)))
         assertTrue(carrierPartsMayHaveLeft(parts(OutgoingSmsPartState.UNKNOWN)))
     }
 

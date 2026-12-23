@@ -348,6 +348,8 @@
     <string name="messages_copy">Капіраваць паведамленне</string>
     <string name="messages_copied">Скапіравана</string>
     <string name="messages_delete_single">Выдаліць паведамленне</string>
+    <string name="messages_delete_conversation_title">Выдаліць размову?</string>
+    <string name="messages_delete_conversation_message">Выдаліць размову з %1$s? Усе яе паведамленні будуць выдалены. Гэта нельга адмяніць.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Няма</string>
