@@ -34,7 +34,32 @@ class NewMessageSendsTest {
         assertFalse(sends.settle(token, sent))
         assertTrue(sends.attach(token, into(second)))
         assertEquals(listOf(sent), second)
-        assertFalse(sends.attach(token, into(second)))
+    }
+
+    /** Home during the send: the stopped dialog gets the outcome, then comes back from older saved state. */
+    @Test
+    fun outcomeShownInAStoppedDialogReachesTheOneRestoredFromOlderState() {
+        val token = sends.begin(payload, into(first))
+        assertTrue(sends.settle(token, sent))
+        sends.detach(token)
+        assertTrue(sends.attach(token, into(second)))
+        assertEquals(listOf(sent), first)
+        assertEquals(listOf(sent), second)
+        assertFalse(sends.settle(token, sent))
+        assertEquals(listOf(sent), second)
+    }
+
+    @Test
+    fun onlyOldOutcomesAreDroppedNeverASendOnItsWay() {
+        val waiting = sends.begin(payload, into(first))
+        val tokens = List(NewMessageSends.KEPT_OUTCOMES + 1) { sends.begin(payload, into(first)) }
+        tokens.forEach { sends.settle(it, sent) }
+        assertFalse(sends.attach(tokens.first(), into(second)))
+        assertTrue(sends.attach(tokens.last(), into(second)))
+        assertEquals(1, second.size)
+        assertTrue(sends.attach(waiting, into(second)))
+        assertTrue(sends.settle(waiting, sent))
+        assertEquals(2, second.size)
     }
 
     @Test

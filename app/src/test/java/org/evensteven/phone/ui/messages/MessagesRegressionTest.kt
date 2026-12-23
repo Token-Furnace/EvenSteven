@@ -537,7 +537,7 @@ class MessagesRegressionTest {
         assertTrue(dialog.contains("is NewMessageUiEvent.AccountSelected) onSenderUsed(event.accountId)"))
         val remembered = dialog.indexOf("if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)")
         assertTrue(remembered >= 0)
-        assertTrue("also when the dialog closed before the outcome", remembered < dialog.indexOf("if (!shown.get())"))
+        assertTrue("also when the dialog closed before the outcome", remembered < dialog.indexOf("NewMessageSends.shared.settle(token, res)"))
     }
 
     @Test

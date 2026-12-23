@@ -408,6 +408,8 @@ fun NewSipMessageDialog(
     var appliedTarget by rememberSaveable { mutableStateOf(initialTarget) }
     // A started draft keeps its sender (#820), also after recreation.
     var savedDraftStarted by rememberSaveable { mutableStateOf(false) }
+    // The reason too: without "not confirmed" the user could send a second copy unwarned.
+    var savedErrorText by rememberSaveable { mutableStateOf<String?>(null) }
     // So does the send on its way: this screen may be recreated before its outcome.
     var sendToken by rememberSaveable { mutableStateOf<String?>(null) }
     val notConfirmed = stringResource(R.string.msg_status_not_confirmed)
@@ -417,6 +419,7 @@ fun NewSipMessageDialog(
             body = savedBody,
             selectedAccountId = savedAccountId ?: fresh.selectedAccountId,
             draftStarted = savedDraftStarted,
+            errorText = savedErrorText,
             sending = sendToken != null
         )
         mutableStateOf(withComposerSender(restored, senderId))
@@ -426,6 +429,7 @@ fun NewSipMessageDialog(
         savedBody = uiState.body
         savedAccountId = uiState.selectedAccountId
         savedDraftStarted = uiState.draftStarted
+        savedErrorText = uiState.errorText
     }
     val onSent: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean = { payload, res ->
         sendToken = null
