@@ -57,13 +57,25 @@ class SipLineLabelSnapshotWiringTest {
     }
 
     private fun publication(): String =
-        section("override fun onIncomingCall(", "override fun onIncomingRejected(")
+        section("override fun onIncomingCall(", "private fun recordBusyDeclinedCall(")
+
+    private fun busyDeclined(): String =
+        section("private fun recordBusyDeclinedCall(", "override fun onIncomingRejected(")
 
     private fun rejectedIncoming(): String =
         section("override fun onIncomingRejected(", "override fun onCallRinging(")
 
     private fun callEnded(): String =
         section("override fun onCallEnded(", "override fun onSipVideoUpgradeRejected(")
+
+    @Test
+    fun busyDeclinedCallPinsSnapshotLabelBeforeRepositoryFallback() {
+        val busy = busyDeclined()
+        val readLine = busy.lines().single { it.contains("sipAccountRepository.getAccount") }
+        assertTrue(readLine.contains("if (accountSnapshot == null)"))
+        assertTrue(busy.contains("val lineLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel"))
+        assertTrue(busy.contains("accountLabel = lineLabel,"))
+    }
 
     @Test
     fun incomingPublicationPinsSnapshotLabelBeforeRepositoryFallback() {
