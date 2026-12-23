@@ -46,6 +46,11 @@ class CaptionStore(
 
     private val lock = Any()
 
+    /** Orders [onUpdate] calls. Never taken while holding [lock]. */
+    private val publishLock = Any()
+    private var lastPublishedVersion = 0L
+    private var nextVersion = 0L
+
     /**
      * tMs origin (K5): the pipeline is created at RINGING for prepare(), but
      * the persisted contract is "ms since CONNECT". The coordinator
@@ -304,6 +309,19 @@ class CaptionStore(
         snapshotLocked()
     }
 
+    /**
+     * One side paused or resumed. Kept while captions are switched off too: the
+     * decoder is still paused when they come back on. No stream event here: the
+     * decoder's keep_up gap already is the engine_stalled event of that side.
+     */
+    override fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) = mutate {
+        if (closed) return@mutate null
+        val dir = directionFromPcmTap(direction)
+        val changed = if (paused) pausedSides.add(dir) else pausedSides.remove(dir)
+        if (paused) partials.remove(dir)
+        if (changed && accepting) snapshotLocked() else null
+    }
+
     /** Drops one direction's live partial (mute privacy); finals are kept. */
     fun clearPartial(direction: org.evensteven.phone.model.CaptionDirection) = mutate {
         if (partials.remove(direction) != null) snapshotLocked() else null
@@ -316,11 +334,12 @@ class CaptionStore(
      * so no stale line survives. [close] and [setState] keep working - call
      * teardown must never depend on the switch.
      */
-    fun setAccepting(value: Boolean) {
-        synchronized(lock) {
-            accepting = value
-            if (!value) partials.clear()
-        }
+    fun setAccepting(value: Boolean) = mutate {
+        val back = value && !accepting
+        accepting = value
+        if (!value) partials.clear()
+        // A paused side may never send another event: show its notice again now.
+        if (back && !closed && pausedSides.isNotEmpty()) snapshotLocked() else null
     }
 
     fun close() = mutate {
@@ -349,6 +368,9 @@ class CaptionStore(
 
     private var lastState = CaptionsState.LIVE
 
+    /** Sides whose decoder is paused for overload. Guarded by [lock]. */
+    private val pausedSides = mutableSetOf<CaptionDirection>()
+
     // ---- mutators ----------------------------------------------------------
 
     /**
@@ -357,7 +379,13 @@ class CaptionStore(
      */
     private inline fun mutate(block: () -> LiveCaptions?) {
         val snapshot = synchronized(lock) { block() } ?: return
-        onUpdate(snapshot)
+        // Two decoder threads can get here in the wrong order; an older snapshot
+        // must not undo a pause notice, since no later event may correct it.
+        synchronized(publishLock) {
+            if (snapshot.version <= lastPublishedVersion) return
+            lastPublishedVersion = snapshot.version
+            onUpdate(snapshot)
+        }
     }
 
     // ---- event stream ------------------------------------------------------
@@ -407,6 +435,8 @@ class CaptionStore(
         state = lastState,
         segments = mergedGaps(segments),
         partials = partials.toMap(),
+        pausedSides = pausedSides.toSet(),
+        version = ++nextVersion,
     )
 
     private fun trimWindow(segment: CaptionSegment) {

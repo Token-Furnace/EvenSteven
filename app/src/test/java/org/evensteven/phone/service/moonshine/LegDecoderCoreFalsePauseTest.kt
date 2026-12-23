@@ -14,7 +14,7 @@ class LegDecoderCoreFalsePauseTest {
 
     private val clock = FakeClock()
     private val decoder = FakeMoonshineDecoder(clock).apply { ready = false }
-    private val sink = FeedProbeSink { decoder.feeds }
+    private val sink = RecordingCaptionSink()
     private val chunks = ChunkBuilder()
     private val config = MoonshineConfig()
     private val core = LegDecoderCore(PcmTapDirection.NEAR, sink, decoder, config, clock::read)
@@ -34,7 +34,7 @@ class LegDecoderCoreFalsePauseTest {
         }
     }
 
-    private fun keepUpGaps() = sink.gaps.count { it == "keep_up" }
+    private fun keepUpGaps() = sink.gaps.count { it.category == "keep_up" }
 
     private fun begin() {
         core.start()
@@ -62,7 +62,7 @@ class LegDecoderCoreFalsePauseTest {
         decoder.costPerFeedMs = 5
         decoder.ready = true
         run(30_000)
-        assertEquals(1, sink.gaps.count { it == "startup_overflow" })
+        assertEquals(1, sink.gaps.count { it.category == "startup_overflow" })
         assertEquals(0, keepUpGaps())
     }
 

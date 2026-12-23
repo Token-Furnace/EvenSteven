@@ -37,6 +37,8 @@ data class CaptionsUiState(
     val lines: List<CaptionLine>,
     /** No speech engine can run: the region says so instead of staying empty. */
     val unavailable: Boolean = false,
+    /** The one side without captions because the phone cannot keep up; both sides: [paused]. */
+    val pausedSide: CaptionDirection? = null,
 )
 
 object InCallCaptionsLogic {
@@ -53,6 +55,8 @@ object InCallCaptionsLogic {
             return CaptionsUiState(visible = true, locked = true, paused = false, stale = false, lines = emptyList())
         }
         val live = captions.state == CaptionsState.LIVE
+        val allPaused = captions.state == CaptionsState.PAUSED_CANT_KEEP_UP ||
+            (live && !captions.decoding)
         val lines = ArrayList<CaptionLine>()
         val window = captions.segments.takeLast(WINDOW)
         for (segment in window) {
@@ -105,10 +109,11 @@ object InCallCaptionsLogic {
         return CaptionsUiState(
             visible = true,
             locked = false,
-            paused = captions.state == CaptionsState.PAUSED_CANT_KEEP_UP,
+            paused = allPaused,
             stale = !live,
             lines = lines,
             unavailable = captions.state == CaptionsState.UNAVAILABLE,
+            pausedSide = if (allPaused || !live) null else captions.pausedSides.singleOrNull(),
         )
     }
 

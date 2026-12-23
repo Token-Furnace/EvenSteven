@@ -83,7 +83,6 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionsEngine
-import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
@@ -3805,9 +3804,10 @@ class UnifiedCallCoordinator(
         captionPipelines[callKey]?.let { pipeline ->
             pipeline.setPaused(onHold)
             pipeline.setGeneration(captionGeneration.incrementAndGet())
-            if (onHold) _captionsActive.value = false
         }
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
+        // After the phase: a late pause notice must see ON_HOLD, or it turns the marker on again.
+        if (onHold && captionPipelines[callKey] != null) _captionsActive.value = false
     }
 
     override fun onCallEncryptionChanged(
@@ -4151,7 +4151,9 @@ class UnifiedCallCoordinator(
                 // a mid-call change applies to this pipeline immediately.
                 if (isPrimaryCall && settingsRepository.isCaptionsEnabled()) {
                     _liveCaptions.value = live
-                    _captionsActive.value = live.state == CaptionsState.LIVE
+                    // A pause notice can still arrive while the call is on hold.
+                    _captionsActive.value = live.decoding &&
+                        _sipActiveCall.value?.phase != CallPhase.ON_HOLD
                 } else {
                     // The debug WAV tap alone never claims the product UI.
                     _liveCaptions.value = null
