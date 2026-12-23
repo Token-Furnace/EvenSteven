@@ -208,6 +208,14 @@ class LinphoneEngine(
     // video params enabled = accepted; otherwise the upgrade was rejected
     // and the listener is told (audio call stays up per RFC 3261).
     private val pendingVideoUpgradeKeys = HashSet<String>()
+    // A PBX can answer our upgrade re-INVITE with video on before the far end
+    // decides, and a later decline then never reaches this side. So an upgrade
+    // that asked for remote video lands only once that video really arrives.
+    private val videoUpgradeWatch = LinphoneVideoUpgradeWatch()
+    private val videoUpgradeWatchRunnables = HashMap<String, Runnable>()
+    // Keys whose upgrade was refused while the params may still claim video:
+    // packet count at the refusal, so remote video stays off until more arrive.
+    private val refusedVideoPackets = HashMap<String, Long>()
     private val remoteHeldKeys = HashSet<String>()
     // Calls the core reported locally paused; StreamsRunning only confirms a
     // resume when the call was actually paused first.
@@ -1752,6 +1760,10 @@ class LinphoneEngine(
                 remoteHasVideo &&
                 call.currentParams?.isVideoEnabled != true
             var upgradeSent = false
+            // A new toggle replaces any earlier attempt and its refusal.
+            val remoteVideoAlreadyOn = receivesVideo(call)
+            cancelVideoUpgradeWatch(key)
+            refusedVideoPackets.remove(key)
             if (pendingRemoteVideoUpgrade) {
                 val acceptRc = call.acceptUpdate(params)
                 if (acceptRc == 0) {
@@ -1770,6 +1782,7 @@ class LinphoneEngine(
                     if (updateRc == 0) {
                         pendingVideoUpgradeKeys += key
                         upgradeSent = true
+                        if (!remoteVideoAlreadyOn) watchVideoUpgrade(key, call)
                     } else {
                         log("Video upgrade send failed rc=$updateRc")
                         // #642: a failed send must not leave the camera
@@ -1804,6 +1817,7 @@ class LinphoneEngine(
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
+            refusedVideoPackets.remove(key)
             val acceptRc = call.acceptUpdate(params)
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             if (acceptRc == 0) {
@@ -2064,12 +2078,14 @@ class LinphoneEngine(
         val localActive = videoEnabled &&
             (dir == MediaDirection.SendRecv || dir == MediaDirection.SendOnly) &&
             runCatching { call.isCameraEnabled }.getOrDefault(true)
-        val remoteActive = videoEnabled &&
+        val refusedAt = refusedVideoPackets[key]
+        val refused = refusedAt != null && videoPacketsReceived(call) <= refusedAt
+        val remoteActive = videoEnabled && !refused &&
             (dir == MediaDirection.SendRecv || dir == MediaDirection.RecvOnly)
         // Issue #642: derive the codec chip from the settled params at this
         // transition (connectedBadge), so a mid-call video upgrade updates
         // the badge instead of keeping the initial audio-only snapshot.
-        val codecBadge = connectedBadge(call)
+        val codecBadge = connectedBadge(call).let { if (refused) it.substringBefore(" / ") else it }
         listener.onCallVideoStateChanged(
             callKey = key,
             localVideoEnabled = localActive,
@@ -2078,6 +2094,64 @@ class LinphoneEngine(
             canSwitchCamera = canSwitchCamera(),
             codecName = codecBadge
         )
+    }
+
+    private fun receivesVideo(call: Call): Boolean {
+        val params = call.currentParams ?: return false
+        return params.isVideoEnabled &&
+            (params.videoDirection == MediaDirection.SendRecv || params.videoDirection == MediaDirection.RecvOnly)
+    }
+
+    private fun videoPacketsReceived(call: Call): Long =
+        runCatching { call.videoStats?.rtpPacketRecv?.toLong() ?: 0L }.getOrDefault(0L)
+
+    private fun watchVideoUpgrade(key: String, call: Call) {
+        videoUpgradeWatch.start(key, videoPacketsReceived(call))
+        val task = object : Runnable {
+            override fun run() {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                val verdict = videoUpgradeWatch.tick(
+                    key,
+                    videoPacketsReceived(call),
+                    running = call.state == Call.State.StreamsRunning
+                )
+                when (verdict) {
+                    LinphoneVideoUpgradeWatch.Verdict.WAIT -> {
+                        // Asked again each tick: a request made before the
+                        // video stream exists is not remembered by it.
+                        runCatching { call.requestNotifyNextVideoFrameDecoded() }
+                        mainHandler.postDelayed(this, LinphoneVideoUpgradeWatch.TICK_MS)
+                    }
+                    LinphoneVideoUpgradeWatch.Verdict.LANDED -> {
+                        cancelVideoUpgradeWatch(key)
+                        pendingVideoUpgradeKeys.remove(key)
+                    }
+                    LinphoneVideoUpgradeWatch.Verdict.FAILED -> {
+                        cancelVideoUpgradeWatch(key)
+                        if (pendingVideoUpgradeKeys.remove(key)) {
+                            refuseVideoUpgrade(key, call, "video upgrade rejected")
+                        }
+                    }
+                    LinphoneVideoUpgradeWatch.Verdict.NONE -> Unit
+                }
+            }
+        }
+        videoUpgradeWatchRunnables[key] = task
+        mainHandler.postDelayed(task, LinphoneVideoUpgradeWatch.TICK_MS)
+    }
+
+    private fun cancelVideoUpgradeWatch(key: String) {
+        videoUpgradeWatch.cancel(key)
+        videoUpgradeWatchRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    /** A refused upgrade: camera off, video state off, then exactly one notice. */
+    private fun refuseVideoUpgrade(key: String, call: Call, reason: String) {
+        runCatching { call.isCameraEnabled = false }
+        refusedVideoPackets[key] = videoPacketsReceived(call)
+        log("Video upgrade rejected")
+        emitVideoState(key, call, incomingVideoOffer = false)
+        listener.onSipVideoUpgradeRejected(key, reason)
     }
 
     /**
@@ -2090,15 +2164,16 @@ class LinphoneEngine(
     private fun attachCallListener(key: String, call: Call) {
         if (callListeners.containsKey(key)) return
         val callListener = object : CallListenerStub() {
+            override fun onNextVideoFrameDecoded(call: Call) {
+                if (closedFlag || key in endedKeys || calls[key] !== call) return
+                videoFrameSeenKeys.add(key)
+                videoUpgradeWatch.onFrameDecoded(key)
+            }
+
             override fun onCameraNotWorking(call: Call, cameraName: String) {
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
                 log("Video camera not working")
                 listener.onSipCameraNotWorking(key)
-            }
-
-            override fun onNextVideoFrameDecoded(call: Call) {
-                if (closedFlag || key in endedKeys || calls[key] !== call) return
-                videoFrameSeenKeys.add(key)
             }
 
             override fun onVideoDisplayErrorOccurred(call: Call, errorCode: Int) {
@@ -3612,12 +3687,20 @@ class LinphoneEngine(
                 // pending video-upgrade re-INVITE. Video params on = the
                 // upgrade landed; off = rejected (488 class) — surface it
                 // instead of the old silent no-op. Audio call unaffected.
-                if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
-                    val videoOn = call.currentParams?.isVideoEnabled == true
-                    if (!videoOn) {
-                        val reason = endReasonText(call, "video upgrade rejected")
-                        log("Video upgrade rejected")
-                        listener.onSipVideoUpgradeRejected(key, reason)
+                // Video on is not yet proof while the watch is still waiting
+                // for the peer's video; a peer that only receives sends none.
+                if (state == Call.State.StreamsRunning && key in pendingVideoUpgradeKeys) {
+                    val params = call.currentParams
+                    val videoOn = params?.isVideoEnabled == true
+                    val awaitsRemote = videoOn &&
+                        videoUpgradeWatch.isWatching(key) &&
+                        params?.videoDirection != MediaDirection.SendOnly
+                    if (!awaitsRemote) {
+                        pendingVideoUpgradeKeys.remove(key)
+                        cancelVideoUpgradeWatch(key)
+                        if (!videoOn) {
+                            refuseVideoUpgrade(key, call, endReasonText(call, "video upgrade rejected"))
+                        }
                     }
                 }
                 // #845: a settled stream is where early-media/ringback restarts
@@ -3635,6 +3718,7 @@ class LinphoneEngine(
                 if (remoteWantsVideo && !localHasVideo) {
                     runCatching { call.deferUpdate() }
                     log("Remote peer requested video upgrade")
+                    refusedVideoPackets.remove(key)
                     emitVideoState(key, call, incomingVideoOffer = true)
                 } else {
                     // Accept Asterisk/PBX mid-call codec renegotiation (e.g. G722 -> PCMA) or media updates
@@ -3741,6 +3825,8 @@ class LinphoneEngine(
         relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
         pendingVideoUpgradeKeys.remove(key) // #532
+        cancelVideoUpgradeWatch(key)
+        refusedVideoPackets.remove(key)
         remoteHeldKeys.remove(key)
         localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)

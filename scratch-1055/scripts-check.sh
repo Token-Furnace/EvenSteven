@@ -1,10 +1,23 @@
 #!/bin/bash
 # Reproduce the CI "Unit tests + script checks" script battery on the merged tree.
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 fail=0
-run() { name="$1"; shift; echo "=== $name"; "$@" > /tmp/sc.out 2>&1; rc=$?; tail -2 /tmp/sc.out; echo "=== $name EXIT=$rc"; [ $rc -ne 0 ] && fail=1; }
+run() {
+  name="$1"; shift
+  echo "=== $name"
+  "$@" > /tmp/sc.out 2>&1
+  rc=$?
+  tail -2 /tmp/sc.out
+  echo "=== $name EXIT=$rc"
+  if [ $rc -ne 0 ]; then fail=1; fi
+}
 run unittest-discover python3 -m unittest discover -s scripts -p 'test_*.py'
-( cd scripts/conformance && python3 -m unittest > /tmp/sc.out 2>&1; rc=$?; tail -2 /tmp/sc.out; echo "=== conformance EXIT=$rc"; [ $rc -ne 0 ] && exit 1 ) || fail=1
+echo "=== conformance"
+( cd scripts/conformance && python3 -m unittest ) > /tmp/sc.out 2>&1
+rc=$?
+tail -2 /tmp/sc.out
+echo "=== conformance EXIT=$rc"
+if [ $rc -ne 0 ]; then fail=1; fi
 run dep-guard python3 scripts/check_dep_guard.py .
 run locale-parity python3 scripts/check_locale_parity.py --root . --strict
 run a11y python3 scripts/check_a11y.py --root .

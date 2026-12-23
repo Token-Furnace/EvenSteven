@@ -15,7 +15,7 @@ import org.evensteven.phone.routing.ListTapDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.routing.matchExplicit
-import org.evensteven.phone.service.CallPlacementResult
+import org.evensteven.phone.ui.CallPlacementResult
 
 /**
  * Handles external ACTION_CALL intents (tel: / sip:) using strict fail-closed routing.

@@ -33,9 +33,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingTone
-import org.evensteven.phone.ring.customToneLabel
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingTone
+import org.evensteven.phone.ui.ring.customToneLabel
 import java.io.File
 
 private data class PreinstalledTone(val title: String, val uri: String)
@@ -44,7 +44,7 @@ private data class PreinstalledTone(val title: String, val uri: String)
  * #844: per-account ring editor (one SIP account or one SIM). Tone choice
  * (system default / preinstalled / custom file), silent, vibrate and
  * vibrate-only. Edits are local until Save; the caller persists through
- * [org.evensteven.phone.data.RingSettingsRepository].
+ * RingSettingsRepository.
  *
  * A custom file is copied into app storage as soon as it is picked, so a
  * cancelled or replaced pick deletes the copy again: Cancel really cancels and
