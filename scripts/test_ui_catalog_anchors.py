@@ -114,12 +114,31 @@ class AnchorTest(unittest.TestCase):
     def test_convert_merges_line_refs_into_an_anchored_branch(self):
         self.check_conflicted_merge(into="main")
 
-    def check_conflicted_merge(self, into):
-        def git(*args):
-            subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t",
-                            "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
-                           check=False, capture_output=True)
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t",
+                        "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                       check=False, capture_output=True)
 
+    def test_convert_fails_while_a_conflict_is_left(self):
+        git = self.git
+        git("init", "-q", "-b", "main")
+        self.write(entry("save", SAVE), entry("pick", PICK))
+        git("add", "-A")
+        git("commit", "-qm", "base")
+        git("checkout", "-qb", "feature")
+        git("rm", "-q", str(self.partial))
+        git("commit", "-qm", "gone")
+        git("checkout", "-q", "main")
+        self.write(dict(entry("save", SAVE), role="new"), entry("pick", PICK))
+        git("commit", "-qam", "edit")
+        git("checkout", "-q", "feature")
+        git("merge", "main")
+        rc, out = self.run_tool("--convert")
+        self.assertIn("deleted on one side; resolve by hand", out)
+        self.assertEqual(rc, 1, out)
+
+    def check_conflicted_merge(self, into):
+        git = self.git
         git("init", "-q", "-b", "main")
         self.write(entry("save", f"{KT}:4"), entry("pick", f"{KT}:5"))
         git("add", "-A")
@@ -181,6 +200,17 @@ class MergeNotes(unittest.TestCase):
         entries, out = self.merge([base], [base], [dict(base, codeRef=gone)])
         self.assertEqual(entries[0]["codeRef"], SAVE)
         self.assertIn("save: stale ref dropped: codeRef", out)
+
+    def test_changed_or_removed_ref_is_printed(self):
+        base = entry("save", SAVE)
+        entries, out = self.merge([base], [dict(base, codeRef=PICK)], [base])
+        self.assertEqual(entries[0]["codeRef"], SAVE)
+        self.assertIn(f"save: changed ref dropped: codeRef: kept \"{SAVE}\", dropped \"{PICK}\"", out)
+        two = dict(base, codeRefAlso=[PICK])
+        entries, out = self.merge([two], [base], [two])
+        self.assertEqual(entries[0]["codeRefAlso"], [PICK])
+        self.assertIn(f"save: ref removed on one side, kept: codeRefAlso: {PICK}", out)
+        self.assertEqual(self.merge([two], [two], [two])[1], "")
 
 
 if __name__ == "__main__":

@@ -37,6 +37,8 @@ any remaining ``path:line`` ref as an anchor. ``git add`` the partials after.
 
 import argparse
 import bisect
+import contextlib
+import io
 import json
 import re
 import subprocess
@@ -391,6 +393,9 @@ def merge_entry(tree, base, ours, theirs):
             cited = [x for v in (t, o) if v is not missing and v
                      for x in ([v] if isinstance(v, str) else v)]
             both = [x for x in cited if resolves(x)]
+            notes += [f"ref removed on one side, kept: {key}: {x}" for x in dict.fromkeys(both)
+                      if x in strings_of("" if b is missing else b)
+                      and any(x not in strings_of("" if v is missing else v) for v in (o, t))]
             notes += [f"stale ref dropped: {key}: {x}"
                       for x in dict.fromkeys(cited) if x not in both]
             if both:
@@ -399,6 +404,11 @@ def merge_entry(tree, base, ours, theirs):
         def look(v):
             return "" if v is missing else shape(v)
 
+        def refs(v):
+            return set() if v is missing else {
+                r for text in strings_of(v) for r in ANCHOR_RE.findall(text)}
+
+        noted = len(notes)
         ours_changed = look(o) != look(b)
         theirs_changed = look(t) != look(b)
         if ours_changed and not theirs_changed:
@@ -412,6 +422,9 @@ def merge_entry(tree, base, ours, theirs):
             notes.append(f"stale ref dropped: {key}: kept {brief(o)}, dropped {brief(t)}")
         else:
             value = t
+        lost = t if value is o else o
+        if is_coverage_key(key) and len(notes) == noted and refs(lost) not in (refs(b), refs(value)):
+            notes.append(f"changed ref dropped: {key}: kept {brief(value)}, dropped {brief(lost)}")
         if value is not missing:
             merged[key] = value
     return merged, notes
@@ -478,12 +491,16 @@ def convert(root, partials):
         branch, main_side = (theirs, ours) if theirs[2] and not ours[2] else (ours, theirs)
         # Not stage 1: with several merge bases it holds conflict markers.
         fork = (git(root, "merge-base", "HEAD", "MERGE_HEAD") or "").strip()
+        # Converted like the sides, so that a ref either side changed shows.
+        kept_problems = list(problems)
+        with contextlib.redirect_stdout(io.StringIO()):
+            bases = side(fork)[1] if fork else {}
+        problems[:] = kept_problems
         for name in conflicted:
-            base = git(root, "show", f"{fork}:{name}") if fork else None
             if name not in ours[1] or name not in theirs[1]:
                 problems.append(f"{name}: deleted on one side; resolve by hand")
                 continue
-            merged[name] = merge_partial(tree, json.loads(base) if base else {},
+            merged[name] = merge_partial(tree, bases.get(name, {}),
                                          branch[1][name], main_side[1][name])
             write_partial(root / name, merged[name], main_side[0][name])
         print(f"merged {len(merged)} conflicted partial(s); check them, then git add")
@@ -539,17 +556,16 @@ def main(argv=None):
     if not partial_dir.is_dir():
         print(f"error: {partial_dir} missing", file=sys.stderr)
         return 2
+    problems = []
     if args.convert:
         try:
             problems = convert(root, sorted(partial_dir.glob("*.json")))
         except (OSError, ValueError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
-        for problem in problems:
-            print(f"ERROR: {problem}")
         args.check = True  # then validate what the conversion produced
 
-    errors = []
+    errors = list(problems)
     entries = []
     areas = []
     for p in sorted(partial_dir.glob("*.json")):
