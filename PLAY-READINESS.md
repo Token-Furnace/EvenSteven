@@ -35,8 +35,15 @@ A passing CI run alone cannot authorize publication.
   recognition, stored call text, the one-time model download from
   `download.moonshine.ai` (IP address and Android User-Agent reach that host)
   and reading captions over remote control; verify the in-app consent dialog.
-  Also cover the encrypted audio of the user's own side that is stored until it
-  is written up (slow phones, only after the user chooses it).
+  Also cover the recorded audio on slow phones: only after the user chooses
+  "both sides, one after the call". The recorded side is the user's choice and
+  can be the other person (second, explicit confirmation that says the law may
+  require telling them; the app does not tell them). Data safety note for the
+  reviewer: the audio is encrypted with an Android Keystore key, app-private,
+  not backed up, turned into text on the device and never sent off it, so it is
+  processed on device and not "collected" in Play's sense. It is deleted after
+  transcription, on failure, on cancel, when the call is deleted and after 24
+  hours at the latest (when the phone is on).
   Do not ship captions enabled by default in a release build.
 - [ ] Verify distinctive user value, independent branding and icon, screenshots,
   locale text, licensing, source availability and accurate store claims. Keep
