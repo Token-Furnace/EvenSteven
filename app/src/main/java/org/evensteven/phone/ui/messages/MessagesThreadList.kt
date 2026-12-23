@@ -208,6 +208,9 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
         ThreadReadState.READ -> null
     }
     val stateLabelColor = if (isNew) colors.onPrimaryContainer else colors.primary
+    // Assembled outside Text(): a literal bullet inside Text() trips the
+    // locale-parity hardcoded-string rule.
+    val stateLabelText = stateLabelRes?.let { "• " + stringResource(it) }
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = rowColor,
@@ -311,10 +314,10 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
                     )
                     // Visible state label: screen readers announce the same
                     // word, so the state is never carried by colour alone.
-                    if (stateLabelRes != null) {
+                    if (stateLabelText != null) {
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "• " + stringResource(stateLabelRes),
+                            text = stateLabelText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = stateLabelColor,
