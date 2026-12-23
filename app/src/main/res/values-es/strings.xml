@@ -579,6 +579,8 @@
         <item quantity="other">%1$d entradas, comprobadas %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="one">Filas ilegibles omitidas: %1$d</item>
+        <item quantity="many">Filas ilegibles omitidas: %1$d</item>
         <item quantity="other">Filas ilegibles omitidas: %1$d</item>
     </plurals>
 

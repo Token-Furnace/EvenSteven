@@ -593,6 +593,9 @@
         <item quantity="other">%1$d įrašų, patikrinta %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="one">Praleista neįskaitomų eilučių: %1$d</item>
+        <item quantity="few">Praleista neįskaitomų eilučių: %1$d</item>
+        <item quantity="many">Praleista neįskaitomų eilučių: %1$d</item>
         <item quantity="other">Praleista neįskaitomų eilučių: %1$d</item>
     </plurals>
 

@@ -577,6 +577,7 @@
         <item quantity="other">%1$d merkintää, tarkistettu %2$s</item>
     </plurals>
     <plurals name="spam_list_skipped">
+        <item quantity="one">Ohitettuja lukukelvottomia rivejä: %1$d</item>
         <item quantity="other">Ohitettuja lukukelvottomia rivejä: %1$d</item>
     </plurals>
 
