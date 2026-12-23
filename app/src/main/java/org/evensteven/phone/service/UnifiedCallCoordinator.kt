@@ -3490,7 +3490,9 @@ class UnifiedCallCoordinator(
             )
         ) {
             onSipLog("Incoming SIP declined: busy (another call present)")
+            endedSipCallKeys.add(callKey) // A repeated callback must not log it twice.
             engine?.decline(callKey, busy = true)
+            recordBusyDeclinedCall(accountId, number, name, hasDisplayName, accountSnapshot)
             return
         }
         // #49: with an engine-pinned snapshot, identity/policy/enabled all
@@ -3584,6 +3586,52 @@ class UnifiedCallCoordinator(
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
+    }
+
+    /**
+     * #1057: a caller who was told "busy" leaves a trace: a missed call, or a
+     * blocked one if the rules would have refused it anyway.
+     *
+     * It does not wait beside the first call: a second SIP call, or one that
+     * comes while a SIM call rings or is up, is refused as busy by our own
+     * choice (SipCallGuards.isBusyForIncoming, #449).
+     */
+    private fun recordBusyDeclinedCall(
+        accountId: String,
+        number: String,
+        name: String,
+        hasDisplayName: Boolean,
+        accountSnapshot: IncomingAccountSnapshot?
+    ) {
+        val account = if (accountSnapshot == null) sipAccountRepository.getAccount(accountId) else null
+        val usable = accountSnapshot?.enabledAtPin
+            ?: SipCallGuards.canAcceptIncoming(accountId, account?.enabled ?: false)
+        if (!usable) return
+        val lineLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel ?: "SIP"
+        val caller = name.ifBlank { number }
+        val blockReason = runCatching { sipBlockReason(number, name) }
+            .onFailure { onSipLog("Screening failed, busy call kept as missed: ${it.javaClass.simpleName}") }
+            .getOrNull()
+        callLogRepository.addSipCallRecord(
+            remoteNumber = number,
+            remoteName = caller,
+            accountId = accountId,
+            accountLabel = lineLabel,
+            direction = if (blockReason != null) CallDirection.BLOCKED else CallDirection.MISSED,
+            timestampMs = System.currentTimeMillis(),
+            durationSec = 0L,
+            nameSource = if (hasDisplayName && name.isNotBlank()) CallerNameSource.SIP_FROM else CallerNameSource.NUMBER,
+            blockReason = blockReason,
+        )
+        if (blockReason == null) {
+            SipForegroundService.showMissedCallNotification(
+                appContext,
+                lineLabel,
+                caller,
+                accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
+                duringCall = true
+            )
+        }
     }
 
     /**
@@ -4163,14 +4211,14 @@ class UnifiedCallCoordinator(
             fromAddress,
             account?.domain.orEmpty()
         )
-        val saved = repo.recordIncoming(
+        // Null when the voip.ms mailbox already brought this text: then it is stored and announced.
+        val saved = repo.recordSipIncoming(
             accountId = accountId,
             remoteAddress = NanpNumber.sameContact(canonicalRemote, repo.remoteAddresses(accountId)),
             remoteDisplayName = fromName,
             body = body,
-            transport = VoipMessageTransport.SIP_SIMPLE,
-            externalId = rowId
-        )
+            messageId = rowId
+        ) ?: return
         announceIncomingMessage(saved)
     }
 

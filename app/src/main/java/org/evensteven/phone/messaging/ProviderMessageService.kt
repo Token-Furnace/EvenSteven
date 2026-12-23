@@ -29,9 +29,13 @@ class ProviderMessageService(
     private val portOf: (accountId: String) -> ProviderMessagePort?,
     /** The line's relay, when it has one: long texts without a picture go there before the direct port refuses them. */
     private val relayOf: (accountId: String) -> ProviderMessagePort? = { null },
+    /** A mailbox that is read in addition to [portOf]; it never sends. */
+    private val mailboxOf: (accountId: String) -> ProviderMessagePort? = { null },
     private val domainOf: (accountId: String) -> String,
     /** This phone's own push address, empty without push. The sources are told again whenever it changes. */
     private val wakeEndpoint: () -> String,
+    /** Sender name and text shown for a message that arrived but can never be read. */
+    private val unreadableNotice: () -> Pair<String, String>,
     private val onIncoming: (VoipMessage) -> Unit,
     private val log: (String) -> Unit,
 ) {
@@ -48,30 +52,45 @@ class ProviderMessageService(
 
     private val portCache = HashMap<String, ProviderMessagePort?>()
     private val relayCache = HashMap<String, ProviderMessagePort?>()
+    private val mailboxCache = HashMap<String, ProviderMessagePort?>()
 
     private val _pictureRevision = MutableStateFlow(0)
 
     /** Changes when a picture arrives: the message row itself stays the same, so a screen must watch this. */
     val pictureRevision: StateFlow<Int> = _pictureRevision.asStateFlow()
 
+    private val _mailboxRevision = MutableStateFlow(0)
+
+    /** Changes when a line's source or [mailboxSawOtherNumber] changes. */
+    val mailboxRevision: StateFlow<Int> = _mailboxRevision.asStateFlow()
+
+    /** Texts for another number were passed over since the line has its mailbox and number. */
+    fun mailboxSawOtherNumber(accountId: String): Boolean = repository.mailboxPlace(accountId).passedOverFor != null
+
     fun start() {
         worker.scheduleWithFixedDelay(::syncAll, 2, IDLE_SECONDS, TimeUnit.SECONDS)
     }
 
-    fun isReady(accountId: String): Boolean = cachedPortOf(accountId) != null
+    /** The line can send through its provider source; a mailbox alone only receives. */
+    fun isReady(accountId: String): Boolean = cachedPortOf(accountId)?.canSend == true
 
     /** What this line can send with, for the composer's length hint; null without a provider source. */
-    fun lineOf(accountId: String): LineMessaging? = when (cachedPortOf(accountId)) {
+    fun lineOf(accountId: String): LineMessaging? = when (cachedPortOf(accountId)?.takeIf { it.canSend }) {
         null -> null
         is VoipMsDualPort -> LineMessaging(token = true, relay = true)
-        is VoipMsDirectPort -> LineMessaging(token = true, relay = false)
+        is VoipMsDirectPort, is MailboxCompositePort -> LineMessaging(token = true, relay = false)
         else -> LineMessaging(token = false, relay = true)
     }
 
     /** The line has a new source, or none: forget what the old one was told. */
-    fun sourceChanged(accountId: String) = worker.execute {
-        toldWake.remove(accountId)
-        invalidatePort(accountId)
+    fun sourceChanged(accountId: String) = sourcesChanged(listOf(accountId))
+
+    fun sourcesChanged(accountIds: Collection<String>) = worker.execute {
+        for (accountId in accountIds) {
+            toldWake.remove(accountId)
+            invalidatePort(accountId)
+        }
+        _mailboxRevision.update { it + 1 }
         syncAll()
     }
 
@@ -89,6 +108,7 @@ class ProviderMessageService(
     fun invalidatePort(accountId: String) {
         synchronized(portCache) { portCache.remove(accountId) }
         synchronized(relayCache) { relayCache.remove(accountId) }
+        synchronized(mailboxCache) { mailboxCache.remove(accountId) }
     }
 
     /** Private cached version of portOf: one port instance per account for the process (clientRef dedupe lives in the port). */
@@ -98,6 +118,9 @@ class ProviderMessageService(
     /** Private cached version of relayOf: one relay port instance per account for the process. */
     private fun cachedRelayOf(id: String): ProviderMessagePort? =
         synchronized(relayCache) { relayCache.getOrPut(id) { relayOf(id) } }
+
+    private fun cachedMailboxOf(id: String): ProviderMessagePort? =
+        synchronized(mailboxCache) { mailboxCache.getOrPut(id) { mailboxOf(id) } }
 
     fun requestSync() {
         worker.execute(::syncAll)
@@ -150,9 +173,9 @@ class ProviderMessageService(
     fun retryPictures(messageId: String) {
         worker.execute {
             val message = repository.getMessage(messageId) ?: return@execute
-            val port = cachedPortOf(message.accountId) ?: return@execute
+            val ports = listOfNotNull(cachedPortOf(message.accountId), cachedMailboxOf(message.accountId))
             media.items(messageId).filterNot { it.isReady }.forEach { item ->
-                port.media(item.ref)?.takeIf { it.isNotEmpty() }?.let { savePicture(message.accountId, item.ref, it) }
+                ports.firstNotNullOfOrNull { port -> port.media(item.ref)?.takeIf { it.isNotEmpty() } }?.let { savePicture(message.accountId, item.ref, it) }
             }
         }
     }
@@ -164,7 +187,7 @@ class ProviderMessageService(
 
     /** [handOver] is called right before the port is asked: from then on the message may have left. */
     private fun deliver(message: VoipMessage, handOver: () -> Unit) {
-        val initialPort = cachedPortOf(message.accountId)
+        val initialPort = cachedPortOf(message.accountId)?.takeIf { it.canSend }
         if (initialPort == null) {
             // The line's source (relay/direct token) was removed while this
             // message was queued: surface an explicit, retryable failure
@@ -177,12 +200,12 @@ class ProviderMessageService(
         // voip.ms' direct address takes 160 characters without a picture only;
         // a longer text goes to the line's relay when there is one.
         val pictures = media.outgoing(message.id)
-        if (port is VoipMsDirectPort && message.body.length > 160 && pictures.isEmpty()) {
+        if ((port is VoipMsDirectPort || port is MailboxCompositePort) && message.body.length > 160 && pictures.isEmpty()) {
             cachedRelayOf(message.accountId)?.let { port = it }
         }
         // Read before the hand-over: an unreadable picture means nothing left.
         val request = outgoing(message)
-        ProviderMessageSync(port, Store(message.accountId), sendAttemptLog).deliver(request, handOver)
+        ProviderMessageSync(port, Store(message.accountId, port.cursorScope), sendAttemptLog).deliver(request, handOver)
     }
 
     private fun outgoing(message: VoipMessage) = ProviderOutgoing(
@@ -203,7 +226,7 @@ class ProviderMessageService(
         val ended = repository.getMessagesByStatus(VoipMessageStatus.SENDING)
             .filter { isOutgoing(it.id) && !attempts.isWaiting(it.id) }
             .groupBy { it.accountId }
-            .filterKeys { portOf(it) == null }
+            .filterKeys { portOf(it)?.canSend != true }
             .values.flatten()
             .count { attempts.breakOff(it.id, mayHaveLeft = true, ProviderSendAttempts.NO_SOURCE) }
         if (ended > 0) log("provider sends not confirmed category=no_source count=$ended")
@@ -218,36 +241,77 @@ class ProviderMessageService(
                 val port = cachedPortOf(accountId) ?: return@runCatching
                 val endpoint = wakeEndpoint()
                 if (toldWake[accountId] != endpoint && port.wakeAt(endpoint)) toldWake[accountId] = endpoint
-                val result = ProviderMessageSync(port, Store(accountId), sendAttemptLog).run()
-                result.unavailable?.let { log("provider messages unavailable: $it") }
-                result.added.forEach { added -> repository.getMessage(incomingId(accountId, added.providerId))?.let(onIncoming) }
+                sync(accountId, port)
             }.onFailure { log("provider messages sync failed: ${it.javaClass.simpleName}") }
+            // On its own: a relay that does not answer must not keep the mailbox unread.
+            runCatching { cachedMailboxOf(accountId)?.let { sync(accountId, it) } }
+                .onFailure { log("mailbox sync failed: ${it.javaClass.simpleName}") }
         }
     }
 
-    private inner class Store(private val accountId: String) : ProviderMessageStore {
-        override fun cursor() = repository.providerCursor(accountId)
-        override fun saveCursor(cursor: String) = repository.saveProviderCursor(accountId, cursor)
-        override fun historyDone() = repository.providerHistoryDone(accountId)
+    private fun sync(accountId: String, port: ProviderMessagePort) {
+        // Here and not where the source is set: a mailbox or number changes in several places, also by a restored backup.
+        port.mailbox?.let { mailbox ->
+            val before = repository.mailboxPlace(accountId)
+            val place = before.openedAs(mailbox)
+            if (place != before) {
+                repository.saveMailboxPlace(accountId, place)
+                _mailboxRevision.update { it + 1 }
+            }
+        }
+        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope, port.mailbox), sendAttemptLog).run()
+        result.unavailable?.let { log("provider messages unavailable: $it") }
+    }
+
+    private inner class Store(
+        private val accountId: String,
+        private val scope: String,
+        private val mailbox: MailboxIdentity? = null,
+    ) : ProviderMessageStore {
+        override fun cursor() = repository.providerCursor(accountId, scope)
+        override fun saveCursor(cursor: String) = repository.saveProviderCursor(accountId, scope, cursor)
+
+        /** A mailbox is made empty for this line, so nothing in it is old: a first text must not be stored as read. */
+        override fun historyDone() = scope == NtfyMailboxPort.CURSOR_SCOPE || repository.providerHistoryDone(accountId)
         override fun markHistoryDone() = repository.markProviderHistoryDone(accountId)
 
-        override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean {
+        override fun hasIncoming(providerId: String) = repository.isStored(accountId, incomingId(accountId, providerId))
+
+        override fun announce(message: ProviderIncoming) {
+            repository.getMessage(incomingId(accountId, message.providerId))?.let(onIncoming)
+        }
+
+        override fun otherNumberSeen() {
+            log("mailbox message for another number passed over")
+            val before = repository.mailboxPlace(accountId)
+            val place = before.passedOver(mailbox?.number)
+            if (place == before) return
+            repository.saveMailboxPlace(accountId, place)
+            _mailboxRevision.update { it + 1 }
+        }
+
+        override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean = repository.oneCopyAtATime {
             val id = incomingId(accountId, message.providerId)
-            if (repository.getMessage(id) != null) return false
+            if (repository.isStored(accountId, id)) return@oneCopyAtATime false
+            if (message.maybeAlsoBySip && repository.isSecondCopy(accountId, SmsCopies.Way.MAILBOX, id, message.peer, message.text, message.timestampMs)) {
+                return@oneCopyAtATime false
+            }
             val bare = VoipMessageRepository.canonicalizeRemoteAddress(message.peer, domainOf(accountId))
+            val notice = if (message.unreadable) unreadableNotice() else null
             // The index first: a message must never show without its pending picture.
             media.add(id, accountId, message.media)
             repository.recordIncoming(
                 accountId = accountId,
                 remoteAddress = NanpNumber.sameContact(bare, repository.remoteAddresses(accountId)),
-                remoteDisplayName = message.peer,
-                body = message.text,
+                remoteDisplayName = notice?.first ?: message.peer,
+                body = notice?.second ?: message.text,
                 transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
                 externalId = id,
                 timestampMs = message.timestampMs,
-                isRead = firstSync,
+                isRead = firstSync && !message.unreadable,
             )
-            return true
+            if (message.maybeAlsoBySip) repository.expectSipCopy(id)
+            true
         }
 
         override fun status(clientRef: String) =

@@ -245,12 +245,12 @@ class CaptionStore(
         enterGenerationLocked(key.callGeneration)
 
         val dir = directionFromPcmTap(key.direction)
-        val tMs = clampTMs(key.capturedAtMs)
-        val endMs = tMs + maxOf(0L, spanMs)
-
-        // Enforce per-direction monotonicity of tMs
-        val prevTMs = lastTMs[dir] ?: 0L
-        if (tMs < prevTMs) return@mutate null // malformed: later gap with earlier tMs
+        // Per-direction monotonicity of tMs by clamping, never by dropping: a
+        // seam gap carries live time, so the gap of a decoder that is seconds
+        // behind comes later with an earlier time, and it is still lost audio.
+        val capturedTMs = clampTMs(key.capturedAtMs)
+        val tMs = maxOf(capturedTMs, lastTMs[dir] ?: 0L)
+        val endMs = maxOf(tMs, capturedTMs + maxOf(0L, spanMs))
 
         val seq = nextSeq++
         val segment = CaptionSegment(

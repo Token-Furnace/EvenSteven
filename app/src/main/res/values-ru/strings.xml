@@ -334,6 +334,8 @@
     <string name="msgserver_confirm">Получать изображения и длинные сообщения номера %1$s через %2$s?</string>
     <string name="msgserver_bad">Это не код сопряжения</string>
     <string name="msgserver_failed">Не удалось выполнить сопряжение. Покажите новый код и попробуйте ещё раз.</string>
+    <string name="mailbox_no_number">Сюда пока не могут приходить сообщения: введите выше 10-значный номер телефона (DID) этой линии.</string>
+    <string name="mailbox_other_number">Пришли сообщения для другого номера, они не показаны. Проверьте 10-значный номер телефона (DID) выше.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -604,6 +606,8 @@
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
+    <string name="messages_unreadable_sender">Неизвестный отправитель</string>
+    <string name="messages_unreadable_body">Пришло текстовое сообщение, но его не удалось прочитать. Возможно, оно ещё есть на сайте вашего оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>
     <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Вложение</string>

@@ -321,6 +321,8 @@
     <string name="msgserver_confirm">Атрымліваць выявы і доўгія паведамленні нумара %1$s праз %2$s?</string>
     <string name="msgserver_bad">Гэта не код спалучэння</string>
     <string name="msgserver_failed">Не ўдалося выканаць спалучэнне. Пакажыце новы код і паспрабуйце яшчэ раз.</string>
+    <string name="mailbox_no_number">Сюды пакуль не могуць прыходзіць паведамленні: увядзіце вышэй 10-значны нумар тэлефона (DID) гэтай лініі.</string>
+    <string name="mailbox_other_number">Прыйшлі паведамленні для іншага нумара, яны не паказаны. Праверце 10-значны нумар тэлефона (DID) вышэй.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -591,6 +593,8 @@
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>
+    <string name="messages_unreadable_sender">Невядомы адпраўнік</string>
+    <string name="messages_unreadable_body">Прыйшло тэкставае паведамленне, але яго не ўдалося прачытаць. Магчыма, яно ёсць на сайце вашага аператара.</string>
     <string name="messages_mms_picture_not_downloaded">Фотапаведамленне не спампавана</string>
     <string name="messages_mms_picture_description">Фота %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Дадатак</string>
