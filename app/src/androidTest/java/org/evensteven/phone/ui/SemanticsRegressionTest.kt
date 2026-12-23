@@ -239,6 +239,7 @@ class SemanticsRegressionTest {
         composeRule.setContent {
             MaterialTheme {
                 PixelInCallScreen(
+                    eventsSink = AppSeamEvenStevenEventSink,
                     call = UnifiedCallInfo(
                         callId = "call-1",
                         transportType = CallTransportType.CELLULAR,
