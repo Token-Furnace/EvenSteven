@@ -4,8 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CountryAndScamRuleTest {
-    private val northOnly = ScreeningConfig(enabled = true, allowedCountries = setOf("CA", "US"))
-    private val scamOnly = ScreeningConfig(enabled = true, rejectScamCodes = true)
+    private val northOnly = ScreeningConfig(enabled = true, allowedCountries = setOf("CA", "US"), actions = rejecting())
+    private val scamOnly = ScreeningConfig(enabled = true, actions = rejecting(CallRule.SCAM_CODE))
     private val ring = ScreeningDecision.AllowRing
     private val foreign = ScreeningDecision.Reject(RejectReason.FOREIGN)
     private val scam = ScreeningDecision.Reject(RejectReason.SCAM_CODE)
@@ -20,7 +20,11 @@ class CountryAndScamRuleTest {
 
     @Test fun `nothing is blocked by default`() {
         assertEquals(ring, decide("+18765550100", ScreeningConfig()))
-        assertEquals(ring, decide("+18765550100", ScreeningConfig(enabled = true)))
+        // Switched on without a choice, a match rings with a warning.
+        assertEquals(
+            ScreeningDecision.Apply(CallAction.WARN, RejectReason.SCAM_CODE),
+            decide("+18765550100", ScreeningConfig(enabled = true)),
+        )
     }
 
     @Test fun `only ticked countries ring`() {
@@ -49,7 +53,7 @@ class CountryAndScamRuleTest {
 
     @Test fun `everything rings after an emergency call`() {
         val strict = northOnly.copy(
-            rejectWithheld = true, rejectUnknown = true, rejectScamCodes = true, explicitDeny = setOf("+18765550100"),
+            actions = rejecting(CallRule.HIDDEN, CallRule.NOT_CONTACT, CallRule.SCAM_CODE), explicitDeny = setOf("+18765550100"),
         )
         assertEquals(ring, decide("+18765550100", strict, afterEmergency = true))
         assertEquals(ring, decide(null, strict, afterEmergency = true, presentation = CallerPresentation.WITHHELD))
@@ -59,13 +63,13 @@ class CountryAndScamRuleTest {
         val noRole = object : RoleSnapshotSource {
             override fun snapshot(nowMs: Long): RoleSnapshot = error("SIP must not read the role")
         }
-        val config = northOnly.copy(rejectUnknown = true, rejectWithheld = true)
+        val config = northOnly.copy(actions = rejecting(CallRule.NOT_CONTACT, CallRule.HIDDEN))
         val coordinator = ScreeningCoordinator(noRole, { config }, { 0L })
-        assertEquals(null, coordinator.sipBlockReason(IncomingCall("9025550100", homeCountry = "CA")))
-        assertEquals(RejectReason.FOREIGN, coordinator.sipBlockReason(IncomingCall("+442079460000")))
+        assertEquals(null, (coordinator.decideSip(IncomingCall("9025550100", homeCountry = "CA"), "sip:office") as? ScreeningDecision.Reject)?.reason)
+        assertEquals(RejectReason.FOREIGN, (coordinator.decideSip(IncomingCall("+442079460000"), "sip:office") as? ScreeningDecision.Reject)?.reason)
         assertEquals(
             RejectReason.WITHHELD,
-            coordinator.sipBlockReason(IncomingCall(null, CallerPresentation.WITHHELD)),
+            (coordinator.decideSip(IncomingCall(null, CallerPresentation.WITHHELD), "sip:office") as? ScreeningDecision.Reject)?.reason,
         )
     }
 
@@ -75,16 +79,17 @@ class CountryAndScamRuleTest {
             override fun snapshot(nowMs: Long): RoleSnapshot = error("SIP must not read the role")
         }
         fun reason(address: String, name: String, config: ScreeningConfig) =
-            ScreeningCoordinator(noRole, { config }, { 0L }).sipBlockReason(
-                SipCaller.incomingCall(address, name, { CallerIdentity.Unsaved }, "CA", false)
-            )
-        val strict = ScreeningConfig(enabled = true, rejectWithheld = true, allowedCountries = setOf("CA"))
+            ScreeningCoordinator(noRole, { config }, { 0L }).decideSip(
+                SipCaller.incomingCall(address, name, { CallerIdentity.Unsaved }, "CA", false),
+                "sip:office",
+            ).let { it as? ScreeningDecision.Reject }?.reason
+        val strict = ScreeningConfig(enabled = true, actions = rejecting(CallRule.HIDDEN), allowedCountries = setOf("CA"))
         assertEquals(RejectReason.WITHHELD, reason("anonymous", "Anonymous", strict))
         assertEquals(RejectReason.WITHHELD, reason("", "Anonymous", strict))
         assertEquals(RejectReason.FOREIGN, reason("+442079460000", "Anonymous", strict))
         assertEquals(null, reason("9025550100", "Anonymous", strict))
         assertEquals(null, reason("alice", "alice", strict))
-        assertEquals(null, reason("anonymous", "Anonymous", strict.copy(rejectWithheld = false)))
+        assertEquals(null, reason("anonymous", "Anonymous", strict.copy(actions = rejecting())))
         assertEquals(null, reason("anonymous", "Anonymous", strict.copy(enabled = false)))
     }
 }

@@ -10,7 +10,7 @@ package org.evensteven.phone.screening
  *     never respond, so Telecom lets the call proceed)
  *  2. feature disabled -> only the explicit deny list (6) still applies;
  *     every other call rings. Blocking one number is a complete request.
- *  3. withheld presentation -> silent reject only when opt-in, else allow
+ *  3. withheld presentation -> the user's action for hidden numbers
  *  4. unknown presentation -> allow (fail open)
  *  5. null number or a lone "+" -> allow (fail open: unattributable)
  *  6. explicit deny (normalized digits, NANP-canonicalized: a leading
@@ -25,22 +25,23 @@ package org.evensteven.phone.screening
  *     whoever calls back is expected.
  *  8. saved contact -> allow
  *  9. contact lookup missing/error -> allow (fail open)
- * 10. unsaved/unknown -> silent reject only when explicitly opted in
- * 11. foreign prefix -> reject
- * 12. on a spam list the user set to block -> reject
- *     otherwise -> allow (ring)
+ * 10. foreign prefix (older versions' setting) -> reject
+ * 11. on a spam list the user set to block -> reject
+ * 12. every rule that matches is collected (not a contact, scam code,
+ *     country) and the strictest of the user's actions for the call's line
+ *     applies, see [ScreeningActions]
+ * 13. no rule matches, or all are off -> allow (ring)
  * 13. evaluation deadline reached (elapsed >= budget) -> allow (fail open)
  */
 data class ScreeningConfig(
     val enabled: Boolean = false,
-    val rejectUnknown: Boolean = false,
-    val rejectWithheld: Boolean = false,
+    /** What to do per rule and line. */
+    val actions: ScreeningActions = ScreeningActions(),
     val foreignPrefixes: Set<String> = emptySet(),
     val explicitDeny: Set<String> = emptySet(),
     val explicitAllow: Set<String> = emptySet(),
     /** ISO codes of the only countries that may ring; empty means everywhere. */
     val allowedCountries: Set<String> = emptySet(),
-    val rejectScamCodes: Boolean = false,
     /** Entries of [OneRingScamCodes] the user unticked. */
     val scamCodeExceptions: Set<String> = emptySet(),
 )
@@ -66,8 +67,8 @@ data class IncomingCall(
     val homeCountry: String? = null,
     /** True while [EmergencyCallbackWindow] is open. */
     val afterEmergencyCall: Boolean = false,
-    /** True when a list the user set to block names this number. */
-    val onBlockingSpamList: Boolean = false,
+    /** [CallRule.spamList] of every list the user added that names this number. */
+    val spamLists: List<CallRule> = emptyList(),
     /** The user dialled this number within [RecentlyDialled.WINDOW_MS]. */
     val recentlyDialled: Boolean = false,
 )
@@ -127,9 +128,23 @@ enum class RejectReason { EXPLICIT_DENY, UNKNOWN, WITHHELD, FOREIGN, SCAM_CODE, 
 
 sealed interface ScreeningDecision {
     data object AllowRing : ScreeningDecision
+
+    /** A call the user's rules matched, with an action milder than refusing it. */
+    data class Apply(val action: CallAction, val reason: RejectReason) : ScreeningDecision
     data class SilentReject(val reason: RejectReason) : ScreeningDecision
     data class Reject(val reason: RejectReason) : ScreeningDecision
     data object Abandon : ScreeningDecision
+}
+
+/** Which of the user's rules a call matches, before their actions are applied. */
+sealed interface CallMatch {
+    /** Nothing matches, or the caller must always ring. */
+    data object None : CallMatch
+
+    /** On the user's own block list: refused on every line. */
+    data class Blocked(val reason: RejectReason) : CallMatch
+
+    data class Rules(val rules: List<CallRule>) : CallMatch
 }
 
 object ScreeningRules {
@@ -158,30 +173,66 @@ object ScreeningRules {
         return if (digits.length == 11 && digits.startsWith("1")) digits.substring(1) else digits
     }
 
-    fun decide(call: IncomingCall, config: ScreeningConfig): ScreeningDecision {
-        if (!config.enabled) {
-            return decide(
-                call.copy(onBlockingSpamList = false),
-                ScreeningConfig(enabled = true, explicitDeny = config.explicitDeny),
-            )
+    /**
+     * Decides about a call on [lines]: one line, or every line it may be on
+     * while Android does not say which. Then the mildest answer applies.
+     */
+    fun decide(
+        call: IncomingCall,
+        config: ScreeningConfig,
+        lines: Collection<String> = emptyList(),
+    ): ScreeningDecision = decide(match(call, config), config.actions, lines)
+
+    /** Applies the user's actions to an earlier [match], for example once the line is known. */
+    fun decide(match: CallMatch, actions: ScreeningActions, lines: Collection<String>): ScreeningDecision =
+        when (match) {
+            CallMatch.None -> ScreeningDecision.AllowRing
+            is CallMatch.Blocked -> ScreeningDecision.Reject(match.reason)
+            is CallMatch.Rules -> lines.ifEmpty { listOf(ScreeningActions.ALL_LINES) }
+                .map { strictest(it, match.rules, actions) }
+                .minBy { it.first }
+                .let { (action, rule) ->
+                    when (action) {
+                        CallAction.OFF -> ScreeningDecision.AllowRing
+                        CallAction.REJECT -> ScreeningDecision.Reject(rule.reason)
+                        else -> ScreeningDecision.Apply(action, rule.reason)
+                    }
+                }
         }
+
+    private fun strictest(line: String, rules: List<CallRule>, actions: ScreeningActions): Pair<CallAction, CallRule> =
+        rules.map { actionOn(line, it, actions) to it }.maxBy { it.first }
+
+    /**
+     * Callers on a private PBX are often plain extensions that nobody saves, so
+     * "not in contacts" reaches a SIP line only through that line's own choice.
+     */
+    fun actionOn(line: String, rule: CallRule, actions: ScreeningActions): CallAction =
+        if (rule == CallRule.NOT_CONTACT && line.startsWith("sip:")) {
+            actions.choices[line]?.get(rule) ?: CallAction.OFF
+        } else {
+            actions.actionFor(line, rule)
+        }
+
+    /** Finds the rules that match [call], whatever the user wants done about them. */
+    fun match(call: IncomingCall, config: ScreeningConfig): CallMatch {
         // Before every other rule, the block list included: a missed callback
         // from the emergency centre is worse than any unwanted call.
-        if (call.afterEmergencyCall) return ScreeningDecision.AllowRing
+        // Also with screening off, when only the block list applies.
+        if (call.afterEmergencyCall) return CallMatch.None
 
         if (call.presentation == CallerPresentation.WITHHELD) {
-            return if (config.rejectWithheld) ScreeningDecision.SilentReject(RejectReason.WITHHELD)
-            else ScreeningDecision.AllowRing
+            return if (config.enabled) CallMatch.Rules(listOf(CallRule.HIDDEN)) else CallMatch.None
         }
 
         // Unknown presentation cannot be attributed: fail open.
         if (call.presentation == CallerPresentation.UNKNOWN || call.presentation == CallerPresentation.UNAVAILABLE) {
-            return ScreeningDecision.AllowRing
+            return CallMatch.None
         }
 
         val normalized = normalize(call.number)
         // Null number or a lone "+" carries no digits: fail open.
-        if (normalized.isEmpty()) return ScreeningDecision.AllowRing
+        if (normalized.isEmpty()) return CallMatch.None
         val digits = normalized.removePrefix("+")
 
         // Per-number rules are number-certain, so they outrank the contacts
@@ -189,41 +240,48 @@ object ScreeningRules {
         // and deny wins over allow when a number is on both lists.
         val canonicalDigits = canonicalNumber(normalized)
         val denyMatch = config.explicitDeny.any { canonicalNumber(normalize(it)) == canonicalDigits }
-        if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
+        if (denyMatch) return CallMatch.Blocked(RejectReason.EXPLICIT_DENY)
+        if (!config.enabled) return CallMatch.None
 
-        if (isAllowed(normalized, config) || call.recentlyDialled) return ScreeningDecision.AllowRing
+        if (isAllowed(normalized, config) || call.recentlyDialled) return CallMatch.None
 
         when (call.identity) {
-            is CallerIdentity.Saved -> return ScreeningDecision.AllowRing
+            is CallerIdentity.Saved,
             CallerIdentity.ContactsUnavailable,
-            CallerIdentity.LookupError -> return ScreeningDecision.AllowRing
+            CallerIdentity.LookupError -> return CallMatch.None
             CallerIdentity.Unsaved -> Unit
         }
-
-        if (config.rejectUnknown) return ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
 
         if (config.foreignPrefixes.any { prefix ->
                 val p = normalize(prefix).removePrefix("+")
                 p.isNotEmpty() && digits.startsWith(p)
             }
         ) {
-            return ScreeningDecision.Reject(RejectReason.FOREIGN)
+            return CallMatch.Blocked(RejectReason.FOREIGN)
         }
-        val scamCode = if (config.rejectScamCodes) OneRingScamCodes.of(call.number, call.homeCountry) else null
-        if (scamCode != null && scamCode !in config.scamCodeExceptions) {
-            return ScreeningDecision.Reject(RejectReason.SCAM_CODE)
-        }
-        if (config.allowedCountries.isNotEmpty()) {
-            val country = CallerCountry.of(call.number, call.homeCountry)
-            // A country that cannot be told is never a reason to block.
-            if (country != null && country !in config.allowedCountries) {
-                return ScreeningDecision.Reject(RejectReason.FOREIGN)
-            }
-        }
-        if (call.onBlockingSpamList) return ScreeningDecision.Reject(RejectReason.SPAM_LIST)
 
-        return ScreeningDecision.AllowRing
+        val scamCode = OneRingScamCodes.of(call.number, call.homeCountry)
+        val country = if (config.allowedCountries.isEmpty()) null else CallerCountry.of(call.number, call.homeCountry)
+        return CallMatch.Rules(
+            buildList {
+                // First, so that a list is the reason shown when another rule is as strict.
+                addAll(call.spamLists)
+                add(CallRule.NOT_CONTACT)
+                if (scamCode != null && scamCode !in config.scamCodeExceptions) add(CallRule.SCAM_CODE)
+                // A country that cannot be told is never a reason to act.
+                if (country != null && country !in config.allowedCountries) add(CallRule.COUNTRY)
+            }
+        )
     }
+
+    /** The reason shown in Recents. */
+    private val CallRule.reason: RejectReason
+        get() = if (isSpamList) RejectReason.SPAM_LIST else when (this) {
+            CallRule.HIDDEN -> RejectReason.WITHHELD
+            CallRule.SCAM_CODE -> RejectReason.SCAM_CODE
+            CallRule.COUNTRY -> RejectReason.FOREIGN
+            else -> RejectReason.UNKNOWN
+        }
 
     /** True when the user put this number on the allowed list. */
     fun isAllowed(number: String, config: ScreeningConfig): Boolean {
