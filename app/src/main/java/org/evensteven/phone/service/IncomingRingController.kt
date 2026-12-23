@@ -11,12 +11,14 @@ import android.app.NotificationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.telecom.TelecomManager
 import android.util.Log
 import org.evensteven.phone.data.RingSettingsRepository
+import org.evensteven.phone.ring.AccountRingSettings
 import org.evensteven.phone.ring.InterruptionFilter
 import org.evensteven.phone.ring.ResolvedTone
 import org.evensteven.phone.ring.RingAccountKeys
@@ -27,6 +29,8 @@ import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.ring.RingerMode
+import org.evensteven.phone.ring.RingingCall
+import org.evensteven.phone.ring.RingingCalls
 import org.evensteven.phone.ring.VibrationReassert
 import java.io.File
 
@@ -37,8 +41,9 @@ import java.io.File
  *
  * This replaces the notification-channel sound for SIP calls (#843) and
  * silences Telecom's SIM ringtone before taking over when a SIM account has a
- * non-default policy. One owner token at a time: a new incoming call stops the
- * previous alert, so the two transports can never ring over each other.
+ * non-default policy. Only one alert plays at a time, so the two transports can
+ * never ring over each other. Calls that ring together are kept in
+ * [RingingCalls]: when the one that is heard ends, the other rings again.
  *
  * All methods run on the main thread (Telecom/coordinator callbacks) and are
  * synchronized defensively.
@@ -53,8 +58,13 @@ class IncomingRingController(
 
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
-    private var owner: String? = null
-    private var accountKey: String? = null
+    private val ringing = RingingCalls()
+
+    /** The call whose alert was started; null while nothing plays. */
+    private var playing: RingingCall? = null
+
+    /** Until then a silence request from Telecom is the echo of our own. */
+    private var ignoreSilenceUntilMs = 0L
 
     // #844 vibration re-assert (see armVibration): scheduled ticks and the
     // state they must re-check before touching the vibrator again.
@@ -63,22 +73,20 @@ class IncomingRingController(
     private var vibrationToken: String? = null
     private var vibrationWanted = false
 
-    // #844: the last owner silenced by the user/platform. Latched so a later
-    // snapshot emission for the same still-ringing call cannot re-arm the tone.
-    private var silencedOwner: String? = null
-
     // #844 lab hook (see setLabWavRingEngineActive): while true the lab WAV
     // ring engine owns the ring and this controller starts nothing.
     private var labWavRingEngineActive = false
 
     /**
-     * Starts (or keeps) ringing for [callOwner]. Idempotent for the same
-     * owner; a different owner replaces the previous alert.
+     * Starts (or keeps) ringing for [callOwner]. Idempotent for the same owner.
+     * Another call of the same transport is replaced; one of the other transport
+     * waits and rings again when this one ends.
      *
-     * For a SIM with a non-default policy Telecom's own ringtone is silenced
-     * first (it may already have started - see the race note below). If the
-     * silence request is refused we still run the vibrator but skip our tone:
-     * two ringtones at once is worse than the platform's one.
+     * A SIM with the default policy that rings alone is left to Telecom. In every
+     * other case Telecom's own ringtone is silenced first (it may already have
+     * started - see the race note below). If the silence request is refused we
+     * still run the vibrator but skip our tone: two ringtones at once is worse
+     * than the platform's one.
      */
     @Synchronized
     fun start(
@@ -88,113 +96,150 @@ class IncomingRingController(
         lineLabel: String,
         screeningTone: Boolean = false,
     ) {
-        if (owner == callOwner && accountKey == ringAccountKey) return
-        stopLocked()
-
-        // Latched silence or the lab WAV engine owning the ring: keep the owner
-        // token (so a later stop callback is exact) but start no tone, no
-        // vibration and ask Telecom to silence nothing.
+        if (ringing.find(callOwner, ringAccountKey) != null) return
+        val settings = settingsFor(ringAccountKey, screeningTone)
+        val alone = !ringing.anotherRings(transport)
+        val rungByTelecom = transport == RingTransport.CELLULAR && settings.isSystemDefault && alone
+        val call = RingingCall(
+            owner = callOwner,
+            transport = transport,
+            accountKey = ringAccountKey,
+            lineLabel = lineLabel,
+            hasAlert = rungByTelecom || decide(settings).hasAlert,
+            rungByTelecom = rungByTelecom,
+            screeningTone = screeningTone,
+        )
+        ringing.add(call)
+        // The lab engine owns the ring: keep the owner token (so a later stop
+        // callback is exact) but start nothing and ask Telecom nothing.
         val suppression = when {
             labWavRingEngineActive -> "lab_wav_engine"
-            callOwner == silencedOwner -> "silenced"
+            ringing.isSilenced(callOwner) -> "silenced"
             else -> null
         }
         if (suppression != null) {
-            owner = callOwner
-            accountKey = ringAccountKey
             Log.i(
                 TAG,
                 "ring_suppressed reason=$suppression account=$ringAccountKey " +
                     "transport=$transport label=$lineLabel"
             )
-            return
         }
+        // SIM: Telecom rings the system ringtone. For anything but the pure
+        // default policy ask it to silence, as early as this callback allows.
+        // Race: Telecom may have started the ringtone before InCallService is
+        // bound, so a brief system ring is possible before it stops - we
+        // cannot remove that window from a dialer, only shrink it.
+        val replacesTelecom = transport == RingTransport.CELLULAR && !rungByTelecom ||
+            ringing.rungByTelecom && ringing.heard?.rungByTelecom == false
+        if (suppression == null && replacesTelecom) {
+            platformSilenced = silencePlatformRinger()
+            if (platformSilenced) ringing.takeOverFromTelecom()
+        }
+        playHeard()
+    }
 
-        val lineSettings = repository.get(ringAccountKey)
-        val settings = if (screeningTone) {
-            RingPolicy.withScreeningTone(
-                lineSettings, repository.get(RingAccountKeys.SCREENING), readEnvironment().ringerMode
-            )
+    /** Whether Telecom accepted our last request to keep quiet. */
+    private var platformSilenced = true
+
+    private fun settingsFor(accountKey: String, screeningTone: Boolean): AccountRingSettings {
+        val line = repository.get(accountKey)
+        return if (screeningTone) {
+            RingPolicy.withScreeningTone(line, repository.get(RingAccountKeys.SCREENING), readEnvironment().ringerMode)
         } else {
-            lineSettings
+            line
         }
-        val environment = readEnvironment()
+    }
+
+    private fun decide(settings: AccountRingSettings): RingDecision {
         val systemDefaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString()
         }.getOrNull()
         val customFileExists = (settings.tone as? RingTone.Custom)?.let { tone ->
             File(tone.path).let { it.exists() && it.canRead() }
         } ?: true
-        val decision = RingPolicy.resolve(settings, environment, systemDefaultUri, customFileExists)
+        return RingPolicy.resolve(settings, readEnvironment(), systemDefaultUri, customFileExists)
+    }
 
-        // SIM in the pure default state: Telecom already rings with the system
-        // ringtone and vibrates per system settings. Do nothing extra.
-        if (transport == RingTransport.CELLULAR && settings.isSystemDefault) {
-            owner = callOwner
-            accountKey = ringAccountKey
+    /** Makes the alert that plays the one of [RingingCalls.heard]. */
+    private fun playHeard() {
+        val call = if (labWavRingEngineActive) null else ringing.heard
+        if (call == playing) return
+        stopPlayback()
+        if (ringing.isEmpty()) platformSilenced = true
+        if (call == null) return
+        playing = call
+        if (call.rungByTelecom) {
             Log.i(
                 TAG,
-                "ring_decision account=$ringAccountKey transport=$transport label=$lineLabel " +
+                "ring_decision account=${call.accountKey} transport=${call.transport} label=${call.lineLabel} " +
                     "mode=PLATFORM tone=platform vibrate=platform fallback=false " +
-                    "ringer=${environment.ringerMode} dnd=${environment.interruptionFilter} " +
                     "platform_silenced=n/a tone_started=false"
             )
             return
         }
-
-        // SIM: Telecom rings the system ringtone. For anything but the pure
-        // default policy ask it to silence, as early as this callback allows.
-        // Race: Telecom may have started the ringtone before InCallService is
-        // bound, so a brief system ring is possible before it stops - we
-        // cannot remove that window from a dialer, only shrink it.
-        var platformSilenced = true
-        if (transport == RingTransport.CELLULAR && RingPolicy.needsPlatformSilencing(settings)) {
-            platformSilenced = silencePlatformRinger()
-        }
-
-        owner = callOwner
-        accountKey = ringAccountKey
-
-        val wantsTone = decision.tone != null &&
-            (transport == RingTransport.SIP || platformSilenced)
-        val toneStarted = if (wantsTone) startTone(decision.tone!!) else false
-        if (decision.vibrate) armVibration(callOwner)
-
+        val decision = decide(settingsFor(call.accountKey, call.screeningTone))
+        val toneStarted = decision.tone != null && platformSilenced && startTone(decision.tone)
+        if (decision.vibrate) armVibration(call.owner)
         Log.i(
             TAG,
-            "ring_decision account=$ringAccountKey transport=$transport label=$lineLabel " +
+            "ring_decision account=${call.accountKey} transport=${call.transport} label=${call.lineLabel} " +
                 "mode=${decision.mode} tone=${toneToken(decision)} vibrate=${decision.vibrate} " +
-                "fallback=${decision.fallbackToDefault} ringer=${environment.ringerMode} " +
-                "dnd=${environment.interruptionFilter} platform_silenced=$platformSilenced " +
+                "fallback=${decision.fallbackToDefault} platform_silenced=$platformSilenced " +
                 "tone_started=$toneStarted"
         )
-        if (decision.mode == RingMode.SILENT && !decision.hasAlert) {
-            Log.i(TAG, "ring_silent account=$ringAccountKey transport=$transport")
-        }
     }
 
     /**
      * Stops ringing. With a non-null [callOwner] only that owner is stopped, so
-     * a stale end callback for an old call can never kill a newer alert.
+     * a stale end callback for an old call can never kill a newer alert. Another
+     * call that still rings is heard again, unless this one was [answered]: a
+     * ringtone must not start in the middle of a conversation.
      */
     @Synchronized
-    fun stop(callOwner: String? = null) {
-        if (callOwner != null && callOwner != owner) return
-        stopLocked()
+    fun stop(callOwner: String? = null, answered: Boolean = false) {
+        if (callOwner == null) {
+            ringing.clear()
+        } else {
+            if (!ringing.has(callOwner)) return
+            if (answered) ringing.silenceAll()
+            ringing.remove(callOwner)
+        }
+        playHeard()
     }
 
     /**
-     * #844: the user or the platform asked for silence. Stops the alert and
-     * latches the owner so a later snapshot emission for the same ringing call
-     * cannot start it again. With a non-null [callOwner] only that owner is
-     * affected, so a stale silence callback can never kill a newer alert.
+     * #844: the user declined or hung up [callOwner]. Its alert ends now and is
+     * latched, so a later snapshot emission for the same ringing call cannot
+     * start it again. Another ringing call is heard again.
      */
     @Synchronized
-    fun silence(callOwner: String? = null) {
-        if (callOwner != null && callOwner != owner) return
-        val current = owner ?: return
-        silencedOwner = current
-        stopLocked()
+    fun silence(callOwner: String) {
+        ringing.silence(callOwner)
+        playHeard()
+    }
+
+    /** The user answered [callOwner]: nothing rings on, not even another call. */
+    @Synchronized
+    fun answered(callOwner: String) {
+        ringing.silence(callOwner)
+        ringing.silenceAll()
+        playHeard()
+    }
+
+    /**
+     * Telecom asks for quiet for [callOwner]: volume key or system call UI. That
+     * silences every ringing call. Telecom passes our own request to silence it
+     * back to us as well; that one is not the user's.
+     */
+    @Synchronized
+    fun onSilencedByPlatform(callOwner: String) {
+        if (!ringing.has(callOwner)) return
+        if (SystemClock.elapsedRealtime() < ignoreSilenceUntilMs) {
+            Log.i(TAG, "ring_silence_ignored reason=own_request")
+            return
+        }
+        ringing.silenceAll()
+        playHeard()
     }
 
     /**
@@ -208,7 +253,7 @@ class IncomingRingController(
     fun setLabWavRingEngineActive(active: Boolean) {
         if (labWavRingEngineActive == active) return
         labWavRingEngineActive = active
-        if (active) stopLocked()
+        if (active) stopPlayback()
         Log.i(TAG, "ring_lab_wav_engine active=$active")
     }
 
@@ -224,21 +269,20 @@ class IncomingRingController(
 
     /** True while this owner is the active ring. Used by tests/diagnostics. */
     @Synchronized
-    fun isRingingFor(callOwner: String): Boolean = owner == callOwner && (mediaPlayer != null || vibrator != null)
+    fun isRingingFor(callOwner: String): Boolean =
+        playing?.owner == callOwner && (mediaPlayer != null || vibrator != null)
 
-    private fun stopLocked() {
-        val stoppedOwner = owner
-        val stoppedAccount = accountKey
+    private fun stopPlayback() {
+        val stopped = playing
         cancelVibrationTasks()
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
         runCatching { vibrator?.cancel() }
         vibrator = null
-        owner = null
-        accountKey = null
-        if (stoppedOwner != null) {
-            Log.i(TAG, "ring_stopped owner=$stoppedOwner account=$stoppedAccount")
+        playing = null
+        if (stopped != null) {
+            Log.i(TAG, "ring_stopped owner=${stopped.owner} account=${stopped.accountKey}")
         }
     }
 
@@ -290,7 +334,7 @@ class IncomingRingController(
      *
      * The SIP stack cancels the app's vibration while processing the same
      * INVITE (S20 evidence: start before our decision, `Canceling vibration`
-     * ~10 ms later - not our stopLocked, which only logs at call end). The
+     * ~10 ms later - not our stopPlayback, which only logs at call end). The
      * first start therefore waits out that window, and ticks at +1.2 s/+2.5 s
      * restart the (repeating) waveform if something cancelled it. Each tick
      * re-checks the owner token, the silence latch, the lab WAV hook and the
@@ -310,8 +354,8 @@ class IncomingRingController(
     private fun onVibrationTick(callOwner: String, first: Boolean) {
         if (!VibrationReassert.canVibrate(
                 scheduledOwner = callOwner,
-                owner = owner,
-                silencedOwner = silencedOwner,
+                owner = playing?.owner,
+                silencedOwner = callOwner.takeIf(ringing::isSilenced),
                 labWavRingEngineActive = labWavRingEngineActive,
                 policyWantsVibration = vibrationWanted,
             )
@@ -388,6 +432,7 @@ class IncomingRingController(
     @SuppressLint("MissingPermission")
     private fun silencePlatformRinger(): Boolean {
         val tm = telecomManager ?: return false
+        ignoreSilenceUntilMs = SystemClock.elapsedRealtime() + OWN_SILENCE_ECHO_MS
         val result = runCatching { tm.silenceRinger() }
         return result.fold(
             onSuccess = {
@@ -409,6 +454,9 @@ class IncomingRingController(
 
     companion object {
         private const val TAG = "EvenStevenRing"
+
+        /** How long Telecom may take to pass our own silence request back to us. */
+        private const val OWN_SILENCE_ECHO_MS = 1_000L
 
         // Ring cadence: ~1 s vibrate, ~1 s pause, repeating.
         private val VIBRATION_PATTERN = longArrayOf(0, 1000, 1000)

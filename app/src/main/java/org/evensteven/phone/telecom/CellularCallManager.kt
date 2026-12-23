@@ -733,7 +733,8 @@ class CellularCallManager(
         callDisconnectCauses.clear() // #833 svc-e R5: teardown clears capture entries.
         CustomRingbackManager.stop()
         // #844: no incoming call survives service teardown.
-        onSilenceRingerRequested()
+        cellRingOwner?.let { incomingRing.stop(it) }
+        cellRingOwner = null
         stopGlyphUnlessSipRings()
         cancelCellularNotification()
         syncQuietNotification(null)
@@ -761,7 +762,11 @@ class CellularCallManager(
         ) { target, operation ->
             // #844: answering/declining/hanging up a ringing call ends its ring now.
             wasQuiet = screened.isQuiet(target)
-            if (!wasQuiet) onSilenceRingerRequested()
+            if (!wasQuiet) {
+                cellRingOwner?.let {
+                    if (operation == CellularAction.ANSWER) incomingRing.answered(it) else incomingRing.silence(it)
+                }
+            }
             when (operation) {
                 CellularAction.ANSWER -> target.answer(VideoProfile.STATE_AUDIO_ONLY)
                 CellularAction.DECLINE -> {
@@ -968,7 +973,7 @@ class CellularCallManager(
                 screeningTone = primary.usesScreeningTone,
             )
         } else {
-            cellRingOwner?.let { incomingRing.stop(it) }
+            cellRingOwner?.let { incomingRing.stop(it, answered = primary?.phase == CallPhase.ACTIVE) }
             cellRingOwner = null
         }
     }
@@ -987,8 +992,7 @@ class CellularCallManager(
 
     /** #844: the platform asked to silence the ringer (volume-down/system UI). */
     fun onSilenceRingerRequested() {
-        cellRingOwner?.let { incomingRing.silence(it) }
-        cellRingOwner = null
+        cellRingOwner?.let { incomingRing.onSilencedByPlatform(it) }
     }
 
     private fun syncRingbackAndGlyph(primary: Call?) {
