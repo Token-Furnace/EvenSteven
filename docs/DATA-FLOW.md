@@ -77,7 +77,7 @@ call, see §2–§5).
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_INCALL_SERVICE` | Restricts the default-phone `InCallService` to the system | No | `app/src/main/AndroidManifest.xml:147`; `app/src/main/AndroidManifest.xml:143-154` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_TELECOM_CONNECTION_SERVICE` | Restricts the self-managed VoIP `ConnectionService` to the system | No | `app/src/main/AndroidManifest.xml:160`; `app/src/main/AndroidManifest.xml:157-164` |
 | Service binding (not `<uses-permission>`) | `android.permission.BIND_SCREENING_SERVICE` | Restricts the `CallScreeningService` to the system Telecom binder | No | `app/src/main/AndroidManifest.xml:173`; `app/src/main/AndroidManifest.xml:169-177` |
-| Service binding (not `<uses-permission>`) | `android.permission.BIND_JOB_SERVICE` | Restricts the daily spam-list refresh job to the system job scheduler | No | `app/src/main/AndroidManifest.xml:147` |
+| Service binding (not `<uses-permission>`) | `android.permission.BIND_JOB_SERVICE` | Restricts the daily spam-list refresh job and the caption write-up job (#834) to the system job scheduler | No | `app/src/main/AndroidManifest.xml:148`; `app/src/main/AndroidManifest.xml:204` |
 
 Notes on permissions **not** in the main manifest (verified absent there):
 no location permission, and no carrier-SMS permission in `app/src/main`
@@ -106,6 +106,7 @@ requires every manifest component to be mentioned here):
 | service | `SpamListRefreshJob` (`.spamlist.SpamListRefreshJob`) | Daily download of the spam lists the user added (#958); not scheduled while there is none | `app/src/main/AndroidManifest.xml:145` |
 | activity | `MainActivity` (`.ui.MainActivity`) | Launcher/dialer UI entry; local display and permission requests only | `app/src/main/AndroidManifest.xml:67` |
 | service | `SipForegroundService` (`.service.SipForegroundService`) | Foreground service for registration/incoming/ongoing calls (typed; see `docs/FOREGROUND-SERVICE-TYPES.md` §9 U6 note) | `app/src/main/AndroidManifest.xml:179` |
+| service | `NearWriteUpJobService` (`.service.NearWriteUpJobService`) | Writes up the user's own side of a captioned SIP call after the call, from the encrypted near-side audio (#834, `BIND_JOB_SERVICE`, not exported); on-device only, no network | `app/src/main/AndroidManifest.xml:202` |
 | receiver | `BootReceiver` (`.service.BootReceiver`) | Boot/package-replaced receiver; restarts SIP registration only when configured | `app/src/main/AndroidManifest.xml:185` |
 | receiver | `UnifiedPushReceiver` (`.push.UnifiedPushReceiver`) | UnifiedPush distributor callbacks; handles registration/wake material per §2 push row | `feature-push-android/src/main/AndroidManifest.xml:20-31` |
 | service | `RaiseToForegroundService` (`.push.RaiseToForegroundService`) | Brings the push path to foreground importance so a background wake can start the SIP service (Android 12+); local only | `feature-push-android/src/main/AndroidManifest.xml:33-39` |

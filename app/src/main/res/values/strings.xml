@@ -878,6 +878,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">Earlier call history not moved</string>
+    <string name="legacy_history_message">Your earlier call history, favorites and caller labels could not be moved to the new encrypted storage. Nothing was deleted: the old copy is still on this phone. EvenSteven tries again each time it starts.</string>
     <!-- Issue #828: Report a problem, opt-in crash prompt. -->
     <string name="report_title">Report a problem</string>
     <string name="report_desc_label">What happened</string>

@@ -843,6 +843,8 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">Varasemat kõnelogi ei teisaldatud</string>
+    <string name="legacy_history_message">Varasemat kõnelogi, lemmikuid ja helistajate silte ei õnnestunud uude krüptitud salvestusruumi teisaldada. Midagi ei kustutatud: vana koopia on endiselt selles telefonis. EvenSteven proovib igal käivitamisel uuesti.</string>
     <string name="spam_list_license_callshield">Kood MIT; algandmete reeglid erinevad allika järgi — vaata avaldaja README-d</string>
     <string name="spam_list_license_opencallshield">Projekt MIT; säilita teade jagamisel</string>
     <string name="spam_list_license_spamchile">Loendi jaoks GPL-2.0; säilita teated ja jaga muudatusi GPL-i all</string>

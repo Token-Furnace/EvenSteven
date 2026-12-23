@@ -115,6 +115,10 @@ class UnifiedCallLogRepository(
     private val _favorites = MutableStateFlow<List<FavoriteContact>>(emptyList())
     val favorites: StateFlow<List<FavoriteContact>> = _favorites.asStateFlow()
 
+    /** The old plaintext history could not be imported and is still on the device. */
+    private val _legacyHistoryStranded = MutableStateFlow(false)
+    val legacyHistoryStranded: StateFlow<Boolean> = _legacyHistoryStranded.asStateFlow()
+
     /**
      * Android writes a blocked SIM call to its log some time after the screening
      * answer, and no call of ours ends then, so only this tells us to show it (#957).
@@ -157,6 +161,9 @@ class UnifiedCallLogRepository(
         observeSystemCallLog()
         val gen = refreshGeneration.incrementAndGet()
         ioScope.launch {
+            // The first open imports the old plaintext history.
+            if (store.isReady) runCatching { store.readableDatabase }
+            _legacyHistoryStranded.value = store.legacyHistoryStranded
             // Quarantined/unavailable store: reads are empty, nothing to refresh.
             if (!store.isReady) return@launch
             // Serialize refreshes (#34 step 4): warm role-loss bursts (resume +
@@ -458,6 +465,7 @@ class UnifiedCallLogRepository(
                         "source = ?",
                         arrayOf(MergedSeqOrdering.SOURCE_SIP_CALL),
                     )
+                    store.onCallHistoryCleared(db)
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
