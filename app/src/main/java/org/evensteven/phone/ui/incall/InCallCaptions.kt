@@ -111,6 +111,38 @@ private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier = Modifier) {
                         .testTag("incall_captions_paused"),
                 )
             }
+            ui.pausedSide?.let { side ->
+                // Same speaker name as the caption lines, so the user knows whose words are missing.
+                val speaker = stringResource(
+                    if (side == CaptionDirection.NEAR) R.string.captions_speaker_near
+                    else R.string.captions_speaker_far
+                )
+                Text(
+                    text = stringResource(
+                        R.string.captions_speaker_line,
+                        speaker,
+                        stringResource(R.string.captions_paused_cant_keep_up),
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                        .testTag("incall_captions_paused_side"),
+                )
+            }
+            if (ui.unavailable) {
+                // Not "paused": nothing is going to resume in this call.
+                Text(
+                    text = stringResource(R.string.captions_no_engine),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                        .testTag("incall_captions_unavailable"),
+                )
+            }
             CaptionList(ui)
         }
     }

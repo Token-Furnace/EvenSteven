@@ -20,6 +20,7 @@ import org.evensteven.smspersistence.SqliteSmsStore
 import org.evensteven.phone.screening.withSharedCallScreeningLists
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsprovider.ContactResult
 import org.evensteven.smsinbound.InboundAlertMode
 
@@ -39,13 +40,21 @@ internal fun deliverOnAndroid(
     log: (String) -> Unit = smsRoleLogger,
 ) {
     val role = AndroidSmsRoleGate(context)
-    when (role.checkHeld("delivery_runtime", log)) {
+    val gate = role.checkHeldWithError("delivery_runtime", log)
+    when (gate.check) {
         GateCheck.HELD -> Unit
         GateCheck.ROLE_LOST -> {
             log.logSafely("ROLE_LOST category=delivery_runtime")
+            FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.SmsRxCode.EXIT_ROLE_LOST, f = mapOf("stage" to "delivery_runtime"))
             return
         }
-        GateCheck.EXCEPTION -> return // gate_exception already logged
+        GateCheck.EXCEPTION -> {
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.SmsRxCode.EXIT_GATE_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(gate.error).plus("stage" to "delivery_runtime"),
+            )
+            return // gate_exception already logged
+        }
     }
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
@@ -97,6 +106,10 @@ internal fun deliverOnAndroid(
                     ),
                 )
                 log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
+                    f = mapOf("reason" to reason.name, "stage" to "delivery_runtime"),
+                )
                 return
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
@@ -109,13 +122,21 @@ internal fun deliverOnAndroid(
             store, journal, gateway, role, log = log,
             alertMode = smsAlertModeFor(context),
         ) { _tag ->
+            // Pure alert posting; the single ALERT_POSTED/ALERT_SUPPRESSED record is
+            // DurableSmsDelivery's one-per-decision emit (spec B.5).
             when (role.checkHeld("delivery_runtime", log)) {
-                GateCheck.HELD -> postCarrierSmsAlert(context, complete)
+                GateCheck.HELD -> {
+                    val posted = postCarrierSmsAlert(context, complete)
+                    if (posted) AlertOutcome.Posted
+                    else AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+                }
                 GateCheck.ROLE_LOST -> {
                     log.logSafely("ROLE_LOST category=delivery_runtime")
-                    false
+                    AlertOutcome.Suppressed("role_lost")
                 }
-                GateCheck.EXCEPTION -> false // gate_exception already logged
+                GateCheck.EXCEPTION -> {
+                    AlertOutcome.Suppressed("gate_exception")
+                }
             }
         }.deliver(complete)
     }
