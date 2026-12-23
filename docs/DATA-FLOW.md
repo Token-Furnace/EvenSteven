@@ -15,7 +15,9 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **10** hosts:
+  `scripts/test_data_flow_inventory.py`). That finds **11** hosts:
+  `creativecommons.org` (licence page of one suggested spam list; opens in the
+  browser when the user taps it, the app sends nothing there),
   `curl.se`, `github.com`, `listahu.org`, `raw.githubusercontent.com` (both only
   for spam lists the user adds, #958), `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
   `schemas.android.com`, `voip.ms`, `www.aitokenfurnace.com` (public
