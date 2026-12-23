@@ -169,7 +169,7 @@ class LegDecoderCoreTest {
     }
 
     // ------------------------------------------------------------------
-    // D / K: keep-up pause, probe resume, anti-flap
+    // D / K: keep-up pause, probe resume
     // ------------------------------------------------------------------
 
     @Test
@@ -207,7 +207,7 @@ class LegDecoderCoreTest {
     }
 
     @Test
-    fun antiFlapLocksAfterTwoDetections() {
+    fun aQuickSecondPauseWaitsLongerButProbesAgain() {
         config = MoonshineConfig(
             probeIntervalMs = 100,
             probeChunks = 8,
@@ -237,21 +237,24 @@ class LegDecoderCoreTest {
         push(8)
         step(8)
         assertEquals(LegDecoderCore.PauseState.RESUMING, core.pauseState())
-        // Second detection inside the 10 s window (overflow burst while
-        // RESUMING hard-triggers) locks the leg.
+        // Second detection right after the resume (overflow burst).
         decoder.costPerFeedMs = 120
         push(72)
         step()
         assertEquals(2, sink.gaps.size)
-        assertTrue(core.isAntiFlapLocked())
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
-        assertEquals("the notice is back and stays", listOf(true, false, true), sink.pauses.map { it.second })
+        assertEquals("the notice is back", listOf(true, false, true), sink.pauses.map { it.second })
+        assertEquals("twice the wait", 200L, core.probeWaitMs())
         val probesBefore = core.probesRun
-        clock.advance(10_000)
-        push(16)
-        step(16)
-        assertEquals("locked: no probing", probesBefore, core.probesRun)
-        assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
+        clock.advance(100)
+        push(8)
+        step(8)
+        assertEquals("not yet", probesBefore, core.probesRun)
+        decoder.costPerFeedMs = 40
+        clock.advance(3_000)
+        push(8)
+        step(8)
+        assertEquals("captions come back by themselves", LegDecoderCore.PauseState.RESUMING, core.pauseState())
     }
 
     @Test
