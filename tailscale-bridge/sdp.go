@@ -3,6 +3,7 @@ package tsbridge
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -370,6 +371,31 @@ func replaceLoopbackHostPort(s, localClientAddr, localProxyAddr, headerAddr stri
 	return s
 }
 
+var (
+	loopbackReceivedParam = regexp.MustCompile(`(?i);\s*received\s*=\s*127\.0\.0\.1\b`)
+	filledRportParam      = regexp.MustCompile(`(?i);\s*rport\s*=\s*\d+`)
+)
+
+// undoLoopbackReceived takes back what the engine noted in the Via of a request
+// it got from this relay: received=127.0.0.1 and the relay's own port in rport.
+// Both describe the loopback hop, which the remote side must not see.
+// RFC 3261 section 8.2.6.2: "The Via header field values in the response MUST
+// equal the Via header field values in the request and MUST maintain the same
+// ordering". Rewriting received to host:port would also break the grammar,
+// section 25.1: via-received = "received" EQUAL (IPv4address / IPv6address).
+func undoLoopbackReceived(via string) string {
+	top, others, more := strings.Cut(via, ",") // only the top Via is this hop
+	if !loopbackReceivedParam.MatchString(top) {
+		return via
+	}
+	top = loopbackReceivedParam.ReplaceAllString(top, "")
+	top = filledRportParam.ReplaceAllString(top, ";rport")
+	if more {
+		return top + "," + others
+	}
+	return top
+}
+
 // rewriteSocksTurnOutboundHeaders rewrites ONLY Via and Contact headers for SOCKS+TURN
 // SIP-over-TLS mode so raw loopback 127.0.0.1 addresses and TCP transport tokens do not
 // leak onto the remote TLS leg. Top Via gets ";rport" (RFC 3581) so responses return on
@@ -391,6 +417,7 @@ func rewriteSocksTurnOutboundHeaders(headers, localClientAddr, localProxyAddr, h
 		case strings.HasPrefix(lower, "via:") || strings.HasPrefix(lower, "v:"):
 			colon := strings.IndexByte(line, ':')
 			prefix, val := line[:colon+1], line[colon+1:]
+			val = undoLoopbackReceived(val)
 			val = replaceLoopbackHostPort(val, localClientAddr, localProxyAddr, headerAddr)
 			val = replaceCaseInsensitiveOnce(val, "SIP/2.0/TCP", "SIP/2.0/TLS")
 			if !topViaDone {
