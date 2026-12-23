@@ -44,9 +44,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2061",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2079",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2061",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2079",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -54,7 +54,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2061"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2079"
     },
     {
       "id": "crash_prompt_not_now",
@@ -72,9 +72,9 @@
         "click -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2076",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2095",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2076",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2095",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -82,7 +82,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2076",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2095",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2047"
       ]
@@ -103,9 +103,9 @@
         "click -> report dialog, review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2065",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2084",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2065",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2084",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -113,7 +113,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2065"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2084"
     },
     {
       "id": "msgserver_pair_cancel_button",
@@ -2531,7 +2531,7 @@
       "kind": "navigation_row",
       "role": "clickable surface",
       "label": {
-        "text": "100% Telemetry Free • Zero GMS • Open-Source Stack (subtitle)",
+        "text": "100% Telemetry Free \u2022 Zero GMS \u2022 Open-Source Stack (subtitle)",
         "stringResource": "R.string.faq_title",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -2832,7 +2832,7 @@
       },
       "states": [
         "status = presentation.status.name (ABSENT/INSTALLING/CANCELLED/INSTALLED/STARTING/READY/FAILED/DISABLED)",
-        "lastFailure appended as ' · <failure.name>' when present",
+        "lastFailure appended as ' \u00b7 <failure.name>' when present",
         "busy = presentation.busy"
       ],
       "actions": [],
@@ -5441,7 +5441,7 @@
       },
       "states": [
         "title = sim.effectiveLabel",
-        "subtitle = '<systemLabel> • <phoneNumber> • SIM <slotIndex+1>' (each part only when present)"
+        "subtitle = '<systemLabel> \u2022 <phoneNumber> \u2022 SIM <slotIndex+1>' (each part only when present)"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
@@ -6037,13 +6037,13 @@
       "kind": "list",
       "role": "read-only log lines",
       "label": {
-        "text": "newest-first log lines ('—' when empty)",
+        "text": "newest-first log lines ('\u2014' when empty)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "lines = sipLogs.asReversed() or listOf('—')"
+        "lines = sipLogs.asReversed() or listOf('\u2014')"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
@@ -6073,7 +6073,7 @@
       },
       "states": [
         "visible when showSipLogs",
-        "empty log renders a single '—' line"
+        "empty log renders a single '\u2014' line"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
@@ -6127,7 +6127,7 @@
       "kind": "button",
       "role": "text button",
       "label": {
-        "text": "SIP Log ▼ (collapsed) | SIP Log ▲ (expanded)",
+        "text": "SIP Log \u25bc (collapsed) | SIP Log \u25b2 (expanded)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -6216,7 +6216,7 @@
       "kind": "value_row",
       "role": "status text",
       "label": {
-        "text": "<stringResource(registrationStateLabelRes(state.labelKey))> • <status.detail>",
+        "text": "<stringResource(registrationStateLabelRes(state.labelKey))> \u2022 <status.detail>",
         "stringResource": "R.string.reg_unregistered | R.string.reg_registering | R.string.reg_registered | R.string.reg_error",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
@@ -6258,7 +6258,7 @@
       "states": [
         "visible only when acc.enabled && !builtInTailscaleEnabled && status.isBuiltInTailscaleOffline()",
         "testTag = settings_sip_turn_on_builtin_tailscale (id == tag)",
-        "status line shows '<state label> • <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
+        "status line shows '<state label> \u2022 <turn_on_builtin_tailscale>' in place of the raw built-in-offline detail"
       ],
       "actions": [
         "click -> onTurnOnBuiltInTailscale -> onToggleEmbeddedTailscale(true) (same enable path as the Network card switch: persist embedded_ts_enabled, then EmbeddedTailscaleManager.enable())"
@@ -7925,6 +7925,36 @@
       "conditions": "LazyColumn item key 'tailscale_card'; detailed entry owned by the tailnet settings area (app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:463)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:463",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:324-338"
+    },
+    {
+      "id": "settings_backup_text_restore_done_lookups_off",
+      "parent": "settings_backup_message_dialog",
+      "kind": "text",
+      "role": "backup_restore_text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.restore_done_lookups_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "issue #783 settings backup and restore"
+      ],
+      "actions": [
+        "display only"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:297",
+      "dataSource": "SettingsBackupManager (data/backup)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:297",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:297"
     }
   ]
 }

@@ -25,6 +25,61 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
+private const val TEXTS_PREFS_LOG_TAG = "EvenStevenSettings"
+private const val KEY_TEXTS_ALL_DEFAULT = "sms_texts_all_default"
+private fun KEY_TEXTS_CHOICE(listId: String): String = "sms_texts_choice_$listId"
+private fun KEY_TEXTS_SIM(subId: Int, listId: String): String = "sms_texts_sim_${subId}_${listId}"
+/** Board-aligned Texts key prefixes (ES-SMS23): a list id follows "sms_texts_choice_", a SIM subscription id "sms_texts_sim_<sub>_". */
+private const val TEXTS_CHOICE_PREFIX = "sms_texts_choice_"
+private const val SIM_PREFIX = "sms_texts_sim_"
+private const val TEXTS_ALL_DEFAULT_KEY = "sms_texts_all_default"
+
+/** Every Texts-storage key (ES-SMS23): the per-list cells, the per-SIM overrides, the all-line default. */
+private fun isTextsKey(key: String): Boolean =
+    key.startsWith(TEXTS_CHOICE_PREFIX) || key.startsWith(SIM_PREFIX) || key == TEXTS_ALL_DEFAULT_KEY
+
+/** Category-only Texts-prefs malformed read log; a logging failure never escapes the read. */
+private fun logTextsPrefsMalformed(category: String) {
+    try { android.util.Log.w(TEXTS_PREFS_LOG_TAG, "TEXTS_PREFS $category") } catch (_: Throwable) { }
+}
+
+/** ONE shared Texts chain: SIM-per-list override > per-list > all-line default. A key that exists but holds a wrong type, unknown value or null is malformed -> explicit OFF fail-closed and stops the chain; an absent key falls through. Never throws on wrong-type stored values. */
+private fun textsChoiceChain(values: Map<String, Any?>, subId: Int?, listId: String?, allowSim: Boolean): TextsChoice? =
+    runCatching {
+        val simOk = allowSim && subId != null && subId >= 0 && subId != Int.MAX_VALUE
+        if (simOk && !listId.isNullOrEmpty()) {
+            val simKey = KEY_TEXTS_SIM(subId, listId)
+            if (values.containsKey(simKey)) {
+                values[simKey]?.let { parseTextsValue(it) }?.let { return@runCatching it }
+                return@runCatching TextsChoice.OFF
+            }
+        }
+        if (!listId.isNullOrEmpty()) {
+            val perKey = KEY_TEXTS_CHOICE(listId)
+            if (values.containsKey(perKey)) {
+                values[perKey]?.let { parseTextsValue(it) }?.let { return@runCatching it }
+                return@runCatching TextsChoice.OFF
+            }
+        }
+        if (values.containsKey(KEY_TEXTS_ALL_DEFAULT)) {
+            values[KEY_TEXTS_ALL_DEFAULT]?.let { parseTextsValue(it) }?.let { return@runCatching it }
+            return@runCatching TextsChoice.OFF
+        }
+        TextsChoice.OFF
+    }.onFailure { logTextsPrefsMalformed("category=chain_failed") }.getOrDefault(TextsChoice.OFF)
+
+/** String enum value: valid name -> choice; wrong type, unknown value or null -> null = malformed. */
+private fun parseTextsValue(raw: Any?): TextsChoice? =
+    if (raw is String) TextsChoice.entries.firstOrNull { it.name == raw } else null
+
+/**
+ * ES-SMS23 interruption safety seam: invoked between the staged remapped Texts choices and their
+ * single atomic prefs commit. Tests inject a kill (throw) or observe the staged window here; in
+ * production it is always null and nothing runs.
+ */
+internal var textsRemapBeforeCommit: (() -> Unit)? = null
+
+
 
     val AppSettings.routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
@@ -54,6 +109,9 @@ import java.util.UUID
             keywordRules = smsScreeningKeywordRules,
         )
 
+/** Per-list Texts-channel choice for incoming SMS: OFF, WARN or MOVE_TO_BLOCKED. */
+enum class TextsChoice { OFF, WARN, MOVE_TO_BLOCKED }
+
 class SettingsRepository(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -64,6 +122,8 @@ class SettingsRepository(context: Context) {
 
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    private val _textsSignal = MutableStateFlow(0)
 
     val current: AppSettings get() = _settings.value
 
@@ -470,16 +530,304 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    // ---- Per-list Texts choices (#448 SMS23 slice C): prefs only. ----
+
+    /** Texts choice stored for one installed list; wrong-type/absent -> OFF (fail-open). */
+    fun textsChoice(listId: String): TextsChoice = readTextsChoice(KEY_TEXTS_CHOICE(listId))
+
+    fun setTextsChoice(listId: String, choice: TextsChoice) {
+        prefs.edit().putString(KEY_TEXTS_CHOICE(listId), choice.name).apply()
+        bumpTextsSignal()
+    }
+
+    /** Reset-to-inherited: clear the list's Texts cell so the all-lines default applies. */
+    fun removeTextsChoice(listId: String) {
+        prefs.edit().remove(KEY_TEXTS_CHOICE(listId)).apply()
+        bumpTextsSignal()
+    }
+
+    /** Reset-to-inherited for one SIM line of the list: drop its override so the inherited value applies. */
+    fun removeSimTexts(subId: Int, listId: String) {
+        if (subId < 0) return
+        prefs.edit().remove(KEY_TEXTS_SIM(subId, listId)).apply()
+        bumpTextsSignal()
+    }
+
+    /** Reset-to-inherited LIST LEVEL ONLY: clears the list-wide cell; explicit per-SIM choices (incl OFF) survive untouched. */
+    fun resetListToInherited(listId: String) {
+        if (listId.isEmpty()) return
+        // LIST LEVEL ONLY (scope separation acceptance): clears the list-wide cell;
+        // explicit per-SIM choices (incl OFF) SURVIVE untouched.
+        prefs.edit().remove(KEY_TEXTS_CHOICE(listId)).apply()
+        bumpTextsSignal()
+    }
+
+    /** All-line default Texts choice; wrong-type/absent -> OFF (fail-open). */
+    fun allLineDefault(): TextsChoice = readTextsChoice(KEY_TEXTS_ALL_DEFAULT)
+
+    fun setAllLineDefault(choice: TextsChoice) {
+        prefs.edit().putString(KEY_TEXTS_ALL_DEFAULT, choice.name).apply()
+        bumpTextsSignal()
+    }
+
+    /** Per-SIM per-list override; null when absent (no override). Distinguishes list AND subscription (boss958 02:20Z). A key that exists but holds a wrong type or unknown value is malformed: OFF (fail-closed, never unset->inherited) so display and delivery agree. */
+    fun simOverride(subId: Int, listId: String): TextsChoice? {
+        if (subId < 0) return null
+        val values = textsPrefsSnapshot()
+        val key = KEY_TEXTS_SIM(subId, listId)
+        if (!values.containsKey(key)) return null
+        return parseTextsValue(values[key]) ?: TextsChoice.OFF
+    }
+
+    fun setSimOverride(subId: Int, listId: String, choice: TextsChoice) {
+        if (subId < 0) return
+        prefs.edit().putString(KEY_TEXTS_SIM(subId, listId), choice.name).apply()
+        bumpTextsSignal()
+    }
+
+    fun removeSimOverride(subId: Int, listId: String) {
+        if (subId < 0) return
+        prefs.edit().remove(KEY_TEXTS_SIM(subId, listId)).apply()
+        bumpTextsSignal()
+    }
+
+    /**
+     * Inherited Texts choice for one list ignoring SIM overrides (what a line falls back to):
+     * per-list cell when present else all-line default; absent everywhere -> OFF.
+     */
+    fun inheritedTextsChoice(listId: String?): TextsChoice =
+        textsChoiceChain(textsPrefsSnapshot(), null, listId, allowSim = false) ?: TextsChoice.OFF
+
+    /**
+     * ONE shared Texts resolver (ES-SMS23 repair): the effective choice for subscription
+     * [subId] against list [listId], computed once and used by dialog/list rendering AND
+     * intake matching alike, so display and delivery can never disagree.
+     * SIM-per-list override malformed (wrong type or unknown value) -> explicit OFF
+     * fail-closed, display and delivery identical; unset -> inherited (per-list cell when
+     * present else all-line default); per-list cell missing -> all-line default inherited.
+     * A null [subId] resolves the inherited chain only (no SIM step); an invalid
+     * subscription (<0 / MAX) is unresolvable -> null, no filtering match at all.
+     */
+    fun effectiveTextsChoiceFor(subId: Int?, listId: String?): TextsChoice? {
+        val s = subId
+        if (s != null && (s < 0 || s == Int.MAX_VALUE)) return null
+        return textsChoiceChain(textsPrefsSnapshot(), s, listId, allowSim = s != null)
+    }
+
+    /** Recompose tick for Texts controls; every Texts write bumps it. */
+    val textsSignal: StateFlow<Int> get() = _textsSignal.asStateFlow()
+
+    private fun readTextsChoice(key: String): TextsChoice {
+        val raw = textsPrefString(key)
+        return TextsChoice.entries.firstOrNull { it.name == raw } ?: TextsChoice.OFF
+    }
+
+    private fun bumpTextsSignal() {
+        _textsSignal.value = _textsSignal.value + 1
+    }
+
+    /**
+     * ES-SMS23 restore-split B: the Texts prefs a restore brought back name lists by the ids they
+     * had on the phone that made the file, and the restored lists have ids of their own here.
+     * Called only after the spam-list part of the restore succeeded: [restoredIds] is read from
+     * the store after it (old list id -> the id the list has here), [subsHere] the subscription
+     * ids on this phone whose line identity proves the same SIM the file named, [listsHere] every
+     * list here after the restore by offer url, [fileSpamPart] the file's spamLists entries, and
+     * [subRemap] the identity-proven moves of a file subscription to the subscription the same SIM
+     * line has here. [fileTexts], when given, is the file's own Texts keys: only those are
+     * remapped and every other Texts key in the prefs is left as the restore left it; without it
+     * the prefs themselves are walked (they hold the file's keys after a protected restore).
+     * Per-list cells and per-SIM overrides follow their list to the id it has here; the SIM sub id
+     * follows its line identity, never the integer alone. A SIM this phone does not have cannot
+     * keep its override: its explicit OFF becomes that list's all-lines OFF (fail-closed, never
+     * inherited MOVE) and every other choice for it is dropped. A restored list whose file entry
+     * carries no id, or whose id found no match, gets Texts OFF. False when a write failed; the
+     * caller undoes the whole restore then, so nothing is left inherited.
+     */
+    internal fun alignTextsKeysAfterSpamRestore(
+        restoredIds: Map<String, String>,
+        subsHere: Set<Int>,
+        listsHere: Map<String, String>,
+        fileSpamPart: JSONArray?,
+        subRemap: Map<Int, Int> = emptyMap(),
+        fileTexts: Map<String, Any?>? = null,
+        replaceAll: Boolean = false,
+        plainNewUrls: Set<String> = emptySet(),
+    ): Boolean {
+        if (fileSpamPart == null) return true
+        val values = fileTexts ?: textsPrefsSnapshot()
+        val puts = mutableMapOf<String, Any?>()
+        val removes = mutableSetOf<String>()
+        // The file's entry ids by offer url, to attribute a key whose id the store did not map.
+        val hereByOldId = mutableMapOf<String, String>()
+        if (fileSpamPart != null) {
+            for (i in 0 until fileSpamPart.length()) {
+                val e = fileSpamPart.optJSONObject(i) ?: continue
+                val url = e.opt("url") as? String ?: continue
+                val hereId = listsHere[url] ?: continue
+                val old = e.opt("id") as? String ?: continue
+                if (old.isNotEmpty()) hereByOldId[old] = hereId
+            }
+        }
+        // Per-list cells follow the list to the id it has here; an id no restored list carries
+        // cannot be attributed, so its cell is dropped instead of leaking to another list.
+        for ((key, raw) in values) {
+            val k = key as? String ?: continue
+            if (!k.startsWith(TEXTS_CHOICE_PREFIX)) continue
+            val old = k.substring(TEXTS_CHOICE_PREFIX.length)
+            val here = restoredIds[old] ?: hereByOldId[old]
+            when {
+                here == null -> removes += k
+                here == old -> if (replaceAll) puts[k] = stagedTextsValue(raw) else Unit
+                else -> {
+                    removes += k
+                    puts[KEY_TEXTS_CHOICE(here)] = stagedTextsValue(raw)
+                }
+            }
+        }
+        // Per-SIM overrides: the sub id stays the sub id, only the list id follows the list.
+        for ((key, raw) in values) {
+            val k = key as? String ?: continue
+            if (!k.startsWith(SIM_PREFIX)) continue
+            val rest = k.substring(SIM_PREFIX.length)
+            val cut = rest.indexOf('_')
+            if (cut <= 0) {
+                removes += k
+                continue
+            }
+            val sub = rest.substring(0, cut).toIntOrNull()
+            val old = rest.substring(cut + 1)
+            val here = restoredIds[old] ?: hereByOldId[old]
+            // The subscription follows its line identity: a file subscription the identity proves
+            // to be another subscription here moves with the SIM line, never by integer alone.
+            val hereSub = sub?.let { subRemap[it] ?: it }
+            val present = sub != null && (sub in subsHere || sub in subRemap)
+            val off = storedIsExplicitOff(raw)
+            when {
+                !present -> {
+                    // A SIM this phone does not have (or cannot be proven to have): its choices are
+                    // dropped, and an explicit OFF must not come back as an inherited MOVE, so the
+                    // list is off for all lines.
+                    removes += k
+                    if (off && here != null) puts[KEY_TEXTS_CHOICE(here)] = TextsChoice.OFF.name
+                }
+                here == null -> removes += k
+                here == old && hereSub == sub -> if (replaceAll) puts[KEY_TEXTS_SIM(hereSub!!, here)] = stagedTextsValue(raw) else Unit
+                else -> {
+                    removes += k
+                    puts[KEY_TEXTS_SIM(hereSub!!, here)] = stagedTextsValue(raw)
+                }
+            }
+        }
+        // A restored list the file cannot tie to a list id gets Texts OFF (no id in the entry, or
+        // no match for the id it has); fail-closed beats whatever the file's default would inherit.
+        if (fileSpamPart != null) {
+            for (i in 0 until fileSpamPart.length()) {
+                val e = fileSpamPart.optJSONObject(i) ?: continue
+                val url = e.opt("url") as? String ?: continue
+                val hereId = listsHere[url] ?: continue
+                val oldId = e.opt("id") as? String
+                val matched = oldId != null && oldId.isNotEmpty() && restoredIds[oldId] == hereId
+                if (!matched) puts[KEY_TEXTS_CHOICE(hereId)] = TextsChoice.OFF.name
+            }
+        }
+        // A list a plain (not authenticated) file just brought in never activates Texts filtering,
+        // whatever the local all-line default says: it stays safe OFF.
+        for ((url, hereId) in listsHere) {
+            if (url in plainNewUrls) puts[KEY_TEXTS_CHOICE(hereId)] = TextsChoice.OFF.name
+        }
+        if (replaceAll && fileTexts != null) {
+            // ES-SMS23 interruption safety: this is the single atomic commit of the staged
+            // remapped choices, only now that validation and the SIM/list remap are complete.
+            // The file's own value wins even where the list kept its id, the all-line default is
+            // reconstructed from the file, and every local Texts key the file does not carry is
+            // dropped instead of leaking under an id no list has here.
+            val fileAllDefault = fileTexts[TEXTS_ALL_DEFAULT_KEY]
+            if (fileAllDefault != null) puts[TEXTS_ALL_DEFAULT_KEY] = stagedTextsValue(fileAllDefault)
+            else removes += TEXTS_ALL_DEFAULT_KEY
+            for (key in textsPrefsSnapshot().keys) {
+                val k = key as? String ?: continue
+                if (!isTextsKey(k) || k in fileTexts || k in puts) continue
+                removes += k
+            }
+        }
+        removes.removeAll(puts.keys)
+        val edit = prefs.edit()
+        removes.forEach { edit.remove(it) }
+        puts.forEach { (k, v) ->
+            when (v) {
+                is String -> edit.putString(k, v)
+                is Boolean -> edit.putBoolean(k, v)
+                is Int -> edit.putInt(k, v)
+                is Long -> edit.putLong(k, v)
+                is Float -> edit.putFloat(k, v)
+                is Set<*> -> edit.putStringSet(k, v as Set<String>)
+            }
+        }
+        // ES-SMS23 interruption safety seam: a kill injected here (between the staged choices and
+        // their single atomic commit) must leave the prior local choices byte-identical or safe
+        // OFF; nothing raw unverified is on disk yet.
+        textsRemapBeforeCommit?.invoke()
+        if (!edit.commit()) return false
+        bumpTextsSignal()
+        return true
+    }
+
+    /** SharedPreferences.getAll snapshot; a wrong-type store must never crash a Texts read. */
+    private fun textsPrefsSnapshot(): Map<String, Any?> = runCatching { prefs.all }.onFailure {
+        logTextsPrefsMalformed("category=snapshot_failed")
+    }.getOrDefault(emptyMap())
+
+    /** Type-safe String read: ClassCastException on a wrong-type stored value is caught -> unset. */
+    private fun textsPrefString(key: String): String? = runCatching { prefs.getString(key, null) }
+        .onFailure { logTextsPrefsMalformed("category=string_read_malformed") }
+        .getOrDefault(null)
+
     /**
      * Settings backup (issue #783): every preference of the settings and SMS-screening files
      * as typed entries, minus values that only make sense on this install (push token,
      * custom ringback file). Secrets never live here (they are in SipAccountRepository).
      * A line key holding a SIM handle id (can be the ICCID) only goes into a
      * passphrase-protected file ([includeSimHandles]), as in [RingSettingsRepository.exportBackup].
+     * The per-SIM Texts overrides name the SIM card the same way, so they leave a readable file
+     * too; before they are left out their explicit OFF becomes the list's all-lines OFF
+     * (ES-SMS23 restore-split B), so it survives without the SIM.
      */
     fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
-        .put("settings", typedPrefs(screeningForBackup(prefs.all, includeSimHandles)))
+        .put("settings", typedPrefs(textsForBackup(screeningForBackup(prefs.all, includeSimHandles), includeSimHandles)))
         .put("smsScreening", typedPrefs(smsPrefs.all))
+
+    /**
+     * ES-SMS23 restore-split B plain backup: the per-SIM Texts overrides are left out of a
+     * readable file, but an explicit OFF among them must not become an inherited MOVE on the
+     * phone that restores it. So before those keys are dropped, every stored OFF (and every
+     * override the shared chain would resolve as OFF fail-closed) is escalated to the list's
+     * all-lines OFF in the file itself. Typed addresses keep leaving plain backups as before.
+     */
+    private fun textsForBackup(prefs: Map<String, Any?>, includeSimHandles: Boolean): Map<String, Any?> {
+        if (includeSimHandles) return prefs
+        val out = prefs.toMutableMap()
+        for ((key, raw) in prefs) {
+            val k = key as? String ?: continue
+            if (!k.startsWith(SIM_PREFIX)) continue
+            val rest = k.substring(SIM_PREFIX.length)
+            val cut = rest.indexOf('_')
+            if (cut <= 0) continue
+            val listId = rest.substring(cut + 1)
+            if (listId.isNotEmpty() && storedIsExplicitOff(raw)) out[KEY_TEXTS_CHOICE(listId)] = TextsChoice.OFF.name
+        }
+        out.keys.removeAll { it.startsWith(SIM_PREFIX) }
+        return out
+    }
+
+    /** ES-SMS23 restore-split B: a stored Texts value the shared chain resolves as explicit OFF fail-closed. */
+    private fun storedIsExplicitOff(raw: Any?): Boolean {
+        val parsed = parseTextsValue(raw)
+        return parsed == TextsChoice.OFF || raw == null || parsed == null
+    }
+
+    /** ES-SMS23 interruption safety: a staged file Texts value is committed only as a valid enum name, never raw unverified. */
+    private fun stagedTextsValue(raw: Any?): String = parseTextsValue(raw)?.name ?: TextsChoice.OFF.name
 
     /** True when [backup] parses completely; used to validate before any write. */
     fun canRestorePrefs(backup: JSONObject): Boolean = runCatching {
@@ -507,14 +855,38 @@ class SettingsRepository(context: Context) {
      * screening choices for the ones on this phone stay. No lookup is turned on, whatever
      * the file says ([screeningAfterRestore]).
      */
-    fun restorePrefs(backup: JSONObject, keepSimHandles: Boolean): Boolean {
+    fun restorePrefs(
+        backup: JSONObject,
+        keepSimHandles: Boolean,
+        listsInFile: Boolean = (backup.optJSONArray("spamLists")?.length() ?: 0) > 0,
+    ): Boolean {
         val main = backup.optJSONObject("settings") ?: return false
         val sms = backup.optJSONObject("smsScreening") ?: JSONObject()
         val parsed = try { parseTyped(main) } catch (_: Exception) { return false }
         val mainOps = screeningAfterRestore(parsed, current.screeningActions, keepSimHandles)
         val smsOps = try { parseTyped(sms) } catch (_: Exception) { return false }
         val keep = prefs.all.filterKeys(::isDeviceOnlyKey)
-        if (!prefs.edit().clear().putAll(mainOps + keep).commit()) return false
+        // ES-SMS23 restore-split B conservative: a plain import never activates Texts filtering.
+        // The local Texts choices stay as they are; the file's follow only the aligned spam-list
+        // path with its id remap, never clear-then-adopt. Without lists in the spam part even a
+        // protected file's MOVE defaults are left out (OFF stays fail-closed).
+        val localTexts = prefs.all.filterKeys(::isTextsKey)
+        val fileTexts = parsed.filterKeys(::isTextsKey)
+        val listsRestored = listsInFile
+        // ES-SMS23 interruption safety: the file's raw Texts values are never committed here.
+        // While the SIM/list remap has not run they stay staged, so this window keeps the prior
+        // local choices byte-identical (a plain import) or safe OFF, never raw unverified file
+        // values; the remapped choices are committed atomically in the single prefs commit of the
+        // alignment step, only after validation and the remap are complete.
+        val textsOps: Map<String, Any?> = when {
+            keepSimHandles -> emptyMap()
+            listsRestored -> localTexts
+            else -> fileTexts.filterValues { it == TextsChoice.OFF.name }
+        }
+        val merged = mainOps.filterKeys { !isTextsKey(it) }.toMutableMap<String, Any?>().apply {
+            putAll(if (keepSimHandles) localTexts else textsOps)
+        }
+        if (!prefs.edit().clear().putAll(merged + keep).commit()) return false
         if (!smsPrefs.edit().clear().putAll(smsOps).commit()) return false
         shellPreferences.themeMode = runCatching {
             ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
@@ -591,6 +963,40 @@ class SettingsRepository(context: Context) {
     companion object {
         private const val PREFS_NAME = "evensteven_settings"
         private const val SMS_PREFS_NAME = "evensteven_sms_screening"
+
+        /** Pure Texts resolution over a prefs snapshot (boss958: SIM override distinguishes list and subscription); single source is [textsChoiceChain]. */
+        fun resolveTextsChoice(subId: Int?, listId: String?, values: Map<String, Any?>): TextsChoice? {
+            val s = subId ?: return null
+            if (!knownSubscription(s)) return null
+            return textsChoiceChain(values, s, listId, allowSim = true)
+        }
+
+        fun textsChoiceFrom(values: Map<String, Any?>, listId: String): TextsChoice {
+            val raw = runCatching { values[KEY_TEXTS_CHOICE(listId)] as? String }.onFailure {
+                logTextsPrefsMalformed("category=cell_read_malformed")
+            }.getOrDefault(null)
+            return TextsChoice.entries.firstOrNull { it.name == raw } ?: TextsChoice.OFF
+        }
+
+        fun allLineDefaultFrom(values: Map<String, Any?>): TextsChoice {
+            val raw = runCatching { values[KEY_TEXTS_ALL_DEFAULT] as? String }.onFailure {
+                logTextsPrefsMalformed("category=default_read_malformed")
+            }.getOrDefault(null)
+            return TextsChoice.entries.firstOrNull { it.name == raw } ?: TextsChoice.OFF
+        }
+
+        fun simOverrideFrom(values: Map<String, Any?>, subId: Int, listId: String): TextsChoice? {
+            if (!knownSubscription(subId)) return null
+            val key = KEY_TEXTS_SIM(subId, listId)
+            if (!values.containsKey(key)) return null
+            val raw = runCatching { values[key] as? String }.onFailure {
+                logTextsPrefsMalformed("category=sim_read_malformed")
+            }.getOrDefault(null)
+            return TextsChoice.entries.firstOrNull { it.name == raw } ?: TextsChoice.OFF
+        }
+
+        private fun knownSubscription(subId: Int?): Boolean =
+            subId != null && subId >= 0 && subId != Int.MAX_VALUE
         private const val KEY_LAST_EMERGENCY_CALL_MS = "last_emergency_call_ms"
         private const val KEY_DYNAMIC_COLOR = SettingsSnapshotMapper.KEY_DYNAMIC_COLOR
         private const val KEY_FORCE_EMERGENCY_SIM = SettingsSnapshotMapper.KEY_FORCE_EMERGENCY_SIM

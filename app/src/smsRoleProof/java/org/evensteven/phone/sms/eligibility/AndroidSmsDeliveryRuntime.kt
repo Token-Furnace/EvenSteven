@@ -11,7 +11,9 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
+import android.telephony.SubscriptionManager
 import android.util.Log
+import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.sms.AndroidSmsProviderGateway
 import org.evensteven.phone.sms.AndroidSmsRoleGate
@@ -65,8 +67,12 @@ internal fun deliverOnAndroid(
         // durable storage/provider insert. Blocked messages go to the
         // blocked folder + audit trail only (never the system inbox,
         // never an alert); Allow/NoResponse fail open into the
-        // existing durable path unchanged.
-        when (val outcome = screenIncomingSms(context, complete)) {
+        // existing durable path unchanged. ES-SMS23 Texts choices ride the
+        // same decision: MOVE_TO_BLOCKED -> Reject(SPAM_LIST) blocked folder,
+        // WARN -> Allow plus exactly one warning notice ([screened.warnListName]).
+        val screened = screenIncomingSms(context, complete)
+        val outcome = screened.outcome
+        when (outcome) {
             is org.evensteven.phone.screening.ScreeningOutcome.Reject,
             is org.evensteven.phone.screening.ScreeningOutcome.SilentReject -> {
                 val reason = when (outcome) {
@@ -114,6 +120,16 @@ internal fun deliverOnAndroid(
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
         }
+        // ES-SMS23 WARN: exactly ONE warning notice per assembled message when
+        // the Texts scan chose WARN and the decision is Allow (deliver normally).
+        // Fail-open: a notice failure never disturbs delivery.
+        if (screened.warnListName != null) {
+            runCatching {
+                postTextsWarnNotice(context, complete.message.key.sender, screened.warnListName)
+            }.onFailure { failure ->
+                log.logSafely("TEXTS_WARN_NOTICE category=failed error=${failure.javaClass.simpleName}")
+            }
+        }
         // Alert mode from the same persisted setting the intake used
         // (default OFF = alert all senders; §1-B.5 + missing-notification
         // fix). Screening suppression still applies upstream via
@@ -143,8 +159,19 @@ internal fun deliverOnAndroid(
 }
 
 /**
+ * One screened assembled message: the coordinator outcome plus the ES-SMS23
+ * Texts-channel WARN notice name (non-null only for WARN -> Allow, when the
+ * notice gate passes), null otherwise.
+ */
+internal data class SmsScreeningResult(
+    val outcome: org.evensteven.phone.screening.ScreeningOutcome,
+    val warnListName: String? = null,
+)
+
+/**
  * Runs the #448 SMS screening coordinator over one assembled inbound
- * message. Config comes from the `evensteven_sms_screening` prefs via
+ * message, with the ES-SMS23 per-list Texts scan ([textsScan]) threaded as
+ * textsListAction. Config comes from the `evensteven_sms_screening` prefs via
  * the persisted codec (defaults fail-open/disabled until a settings
  * surface writes config — blocked-folder UI is a follow-up slice).
  * Snapshot mapping: SMS role held + permissions feed the coordinator's
@@ -154,7 +181,7 @@ internal fun deliverOnAndroid(
 private fun screenIncomingSms(
     context: Context,
     complete: IntakeOutcome.Complete,
-): org.evensteven.phone.screening.ScreeningOutcome {
+): SmsScreeningResult {
     val producer = AndroidSmsRoleSnapshotProducer(context)
     val coordinator = org.evensteven.phone.screening.SmsScreeningCoordinator(
         snapshots = org.evensteven.phone.screening.RoleSnapshotSource { nowMs ->
@@ -190,15 +217,110 @@ private fun screenIncomingSms(
         },
         clockMs = { android.os.SystemClock.elapsedRealtime() },
     )
-    return coordinator.onIncomingSms(
+    val scan = textsScan(context, complete.message.key.subscriptionId, complete.message.key.sender)
+    val outcome = coordinator.onIncomingSms(
         org.evensteven.phone.screening.IncomingSms(
             sender = complete.message.key.sender,
             presentation = smsPresentation(complete.message.key.sender),
             identity = complete.contact.toScreeningIdentity(complete.message.displayName),
             body = complete.message.body,
         ),
+        scan.action,
     )
+    val warnListName = when {
+        scan.action != org.evensteven.phone.screening.TextsListAction.Warn -> null
+        outcome !is org.evensteven.phone.screening.ScreeningOutcome.AllowWithWarn -> null
+        scan.warnListName == null -> null
+        else -> scan.warnListName
+    }
+    return SmsScreeningResult(outcome, warnListName)
 }
+
+/**
+ * ES-SMS23 Texts-channel scan (board-aligned storage, ownership 02:07): for
+ * the incoming message's subscription S, every subscribed list whose effective
+ * Texts choice != OFF is matched against the sender's international digits.
+ * Choice resolution per list L on subscription S is ONE shared resolver,
+ * SettingsRepository.effectiveTextsChoiceFor(S, L) - the same resolver the
+ * dialog/list rendering uses, so display and delivery can never disagree
+ * (SIM-per-list override malformed -> explicit OFF fail-closed; unset ->
+ * inherited per-list cell else all-line default). Unknown subscription
+ * or unresolvable line -> null action, NO filtering match at all (fail-open,
+ * deliver normally). Lists not yet loaded -> no match (fail-open, documented).
+ * Matching collects (listName, choice) for choice != OFF lists containing the
+ * sender; strongestTextsAction + chooseListName pick ONE action and ONE warn
+ * list name. Every failure fails open to null (deliver normally).
+ */
+internal data class TextsScan(
+    val action: org.evensteven.phone.screening.TextsListAction?,
+    val warnListName: String?,
+)
+
+internal fun textsScan(
+    context: Context,
+    subscriptionId: Int,
+    sender: String?,
+): TextsScan = runCatching {
+    val store = EvenStevenApp.instance.spamLists
+    // Belt: unknown subscription / unresolvable line -> no filtering match at all.
+    if (subscriptionId < 0 || subscriptionId == SubscriptionManager.DEFAULT_SUBSCRIPTION_ID) {
+        return@runCatching TextsScan(null, null)
+    }
+    val active = runCatching {
+        context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
+            .map { it.subscriptionId }.toSet()
+    }.getOrDefault(emptySet())
+    if (subscriptionId !in active) return@runCatching TextsScan(null, null)
+    val bindings = runCatching { EvenStevenApp.instance.simRepository.inventory.value.bindings }
+        .getOrDefault(emptyList())
+    if (bindings.none { it.subscriptionId == subscriptionId }) return@runCatching TextsScan(null, null)
+
+    val perLineIso = runCatching {
+        SubscriptionManager.from(context).activeSubscriptionInfoList
+            ?.firstOrNull { it.subscriptionId == subscriptionId }?.getCountryIso()
+            ?.takeIf { it.isNotBlank() }?.uppercase(java.util.Locale.ROOT)
+    }.getOrNull()
+    val callingCode = if (perLineIso != null) {
+        org.evensteven.phone.screening.CallerCountry.callingCode(perLineIso)
+    } else {
+        // Per-line country uncertain: national-format senders stay unattributable
+        // (no match action); explicit '+' international remains unambiguous.
+        if (sender.orEmpty().trimStart().startsWith("+")) null else return@runCatching TextsScan(null, null)
+    }
+    // Reuse the existing sender normalization (#455/#580): unattributable sender -> no match.
+    val digits = org.evensteven.phone.screening.SpamListParser.internationalDigits(sender.orEmpty(), callingCode)
+        ?: return@runCatching TextsScan(null, null)
+
+    val lists = store.lists.value
+    val matching = mutableListOf<Pair<String, org.evensteven.phone.screening.TextsListChoice>>()
+    val repo = org.evensteven.phone.EvenStevenApp.instance.settingsRepository
+    for (list in lists) {
+        // boss958 02:20Z: SIM override distinguishes list as well as subscription. ONE shared
+        // resolver (SettingsRepository.effectiveTextsChoiceFor) decides display and delivery alike.
+        val repoChoice = repo.effectiveTextsChoiceFor(subscriptionId, list.id)
+        val choice = repoChoice?.let { org.evensteven.phone.screening.TextsListChoice.entries.firstOrNull { it.name == repoChoice.name } }
+            ?: org.evensteven.phone.screening.TextsListChoice.OFF
+        if (choice == org.evensteven.phone.screening.TextsListChoice.OFF) continue
+        // Lists not yet loaded (or unreadable) -> no match for this list, fail open.
+        val numbers = store.loadedNumbers[list.id] ?: continue
+        if (!numbers.contains(digits)) continue
+        matching.add(list.offer.name to choice)
+    }
+    val action = org.evensteven.phone.screening.strongestTextsAction(matching.map { it.second })
+    val warnListName = if (action == org.evensteven.phone.screening.TextsListAction.Warn) {
+        org.evensteven.phone.screening.chooseListName(matching)
+    } else null
+    smsRoleLogger.logSafely(
+        "SMS_TEXTS category=scan matches=${matching.size} action=${action?.javaClass?.simpleName}",
+    )
+    TextsScan(action, warnListName)
+}.getOrDefault(TextsScan(null, null))
+
+/** Board-aligned storage parse: String OFF|WARN|MOVE_TO_BLOCKED; absent/wrong -> OFF fail-open. */
+internal fun textsChoiceFrom(raw: Any?): org.evensteven.phone.screening.TextsListChoice =
+    org.evensteven.phone.screening.TextsListChoice.entries.firstOrNull {
+        it.name == (raw as? String)
+    } ?: org.evensteven.phone.screening.TextsListChoice.OFF
 
 /**
  * Sender-attribution mapping mirroring the call side's [callerIdentity]
@@ -444,6 +566,52 @@ internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: Str
     return true
 }
 
+/**
+ * ES-SMS23 Texts WARN notice (binding 4): exactly ONE warning notice per
+ * sender, reusing the SpamWarningNotification pattern — channel `spam_warning`,
+ * title = sender digits, content = list name warning string
+ * (R.string.spam_warning with the single chosen list name), never the body.
+ * ONE notice only even when several lists match (chooseListName single name;
+ * never per-list duplicates). Never duplicates warnings for the same sender
+ * within a short window: the tag is per sender (stable id) so a repeat
+ * replaces the same notice, and setOnlyAlertOnce(true) suppresses repeat
+ * alerting. Fail-open: a notice failure never disturbs delivery.
+ */
+private fun postTextsWarnNotice(context: Context, sender: String?, listName: String) {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val channel = "spam_warning"
+    manager.createNotificationChannel(
+        android.app.NotificationChannel(
+            channel,
+            context.getString(R.string.channel_spam_warnings),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply { setSound(null, null) },
+    )
+    if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) return
+    val notification = android.app.Notification.Builder(context, channel)
+        .setSmallIcon(R.drawable.ic_launcher_foreground)
+        .setContentTitle(sender ?: listName)
+        .setContentText(context.getString(R.string.spam_warning, listName))
+        .setAutoCancel(true)
+        .setOnlyAlertOnce(true)
+        .setVisibility(android.app.Notification.VISIBILITY_PRIVATE)
+        .apply {
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
+                setContentIntent(
+                    android.app.PendingIntent.getActivity(
+                        context, TEXTS_WARN_NOTIF_ID, intent,
+                        android.app.PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                )
+            }
+        }
+        .build()
+    // Per-sender tag + stable id: same sender replaces its notice instead of
+    // stacking duplicates; different senders keep separate notices.
+    manager.notify("sms-texts-warn:$sender", TEXTS_WARN_NOTIF_ID, notification)
+}
+
+private const val TEXTS_WARN_NOTIF_ID = 959
 /**
  * Inline notification reply (proof flavor): sends on the thread's bound
  * SIM via the carrier history support send path, then cancels the

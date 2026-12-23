@@ -342,6 +342,10 @@
     <string name="messages_delete_single">删除消息</string>
     <string name="messages_delete_conversation_title">删除对话？</string>
     <string name="messages_delete_conversation_message">删除与 %1$s 的对话？其所有消息都将被删除。此操作无法撤销。</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">无</string>
@@ -610,6 +614,11 @@
     <string name="spam_warning">疑似骚扰电话：在列表 %1$s 中</string>
     <string name="spam_list_duplicate">此列表已添加。</string>
     <string name="spam_list_full">列表数量已达上限（%1$d）。请先移除一个再添加。</string>
+    <string name="spam_list_texts_label">短信</string>
+    <string name="spam_list_texts_off">关闭</string>
+    <string name="spam_list_texts_warn">警告</string>
+    <string name="spam_list_texts_move_to_blocked">移至已屏蔽</string>
+    <string name="spam_list_texts_gate_off">短信选项需要开启收到的短信筛选。</string>
     <string name="channel_spam_warnings">骚扰电话警告</string>
     <plurals name="spam_list_canadian">
         <item quantity="other">我们核查时有 %1$d 个加拿大号码</item>
@@ -901,4 +910,12 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份简短的报告有助于修复问题。发送前您可以先阅读。</string>
     <string name="exit_prompt_not_now">以后再说</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
 </resources>

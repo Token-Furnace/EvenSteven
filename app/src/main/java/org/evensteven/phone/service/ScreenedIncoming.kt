@@ -32,7 +32,7 @@ internal fun sipIncomingStep(
         } else {
             SipIncomingStep.Publish(decision.note)
         }
-    ScreeningDecision.AllowRing, ScreeningDecision.Abandon -> SipIncomingStep.Publish(null)
+    ScreeningDecision.AllowRing, ScreeningDecision.Abandon, is ScreeningDecision.AllowWarn -> SipIncomingStep.Publish(null)
 }
 
 internal val ScreeningDecision.note: ScreeningNote?

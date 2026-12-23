@@ -30,6 +30,9 @@ sealed interface ScreeningOutcome {
     /** Respond allow: the call rings. */
     data object Allow : ScreeningOutcome
 
+    /** Texts Warn list action applied after every gate: deliver normally AND warn once. */
+    data class AllowWithWarn(val listName: String? = null) : ScreeningOutcome
+
     /** Do not answer: Telecom proceeds with the call (fail open). */
     data object NoResponse : ScreeningOutcome
 
@@ -47,6 +50,7 @@ val ScreeningOutcome.blockReason: RejectReason?
         is ScreeningOutcome.Reject -> reason
         is ScreeningOutcome.Apply -> reason.takeIf { action.isSilent }
         ScreeningOutcome.Allow, ScreeningOutcome.NoResponse -> null
+        is ScreeningOutcome.AllowWithWarn -> null
     }
 
 class ScreeningCoordinator(
@@ -117,6 +121,7 @@ class ScreeningCoordinator(
             is ScreeningDecision.SilentReject -> ScreeningOutcome.SilentReject(decision.reason)
             is ScreeningDecision.Reject -> ScreeningOutcome.Reject(decision.reason)
             ScreeningDecision.Abandon -> ScreeningOutcome.NoResponse
+            is ScreeningDecision.AllowWarn -> ScreeningOutcome.AllowWithWarn(decision.listName)
         }
     }
 

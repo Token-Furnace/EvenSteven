@@ -312,9 +312,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.audioRouteDialog.close",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1605",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1635",
       "dataSource": "local Compose state showAudioDialog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1605",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1635",
       "enginePaths": {
         "baresip": "no engine path",
         "linphone": "no engine path",
@@ -322,8 +322,8 @@
         "parityNote": "shared dialog"
       },
       "conditions": "Visible inside the audio route dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1605",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1604",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1635",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1636",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1625"
       ]
@@ -1118,7 +1118,7 @@
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:762-769; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:596-601",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:481; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:851-870",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:874"
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:884"
       ]
     },
     {
@@ -1724,7 +1724,7 @@
         "dtmf"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#InCallDtmfKeypad",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1768",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1817",
       "dataSource": "InCallLogic.DTMF_ROWS (rows 1-9, *, 0, #) + call.canSendDtmf",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallKeypadState.kt:11",
       "enginePaths": {
@@ -1943,15 +1943,15 @@
       "kind": "badge",
       "role": "line_identity",
       "label": {
-        "text": "\"$prefix • ${call.lineLabel}\" with hardcoded prefix \"SIM\" or \"SIP\"",
+        "text": "\"$prefix \u2022 ${call.lineLabel}\" with hardcoded prefix \"SIM\" or \"SIP\"",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "lineStatusFormatResource": "R.string.line_status_format"
       },
       "states": [
-        "value: SIM • <lineLabel> when transportType == CELLULAR",
-        "value: SIP • <lineLabel> when transportType == SIP",
+        "value: SIM \u2022 <lineLabel> when transportType == CELLULAR",
+        "value: SIP \u2022 <lineLabel> when transportType == SIP",
         "badge: lineLabel"
       ],
       "actions": [],
@@ -2123,7 +2123,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.recording.toggle",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:885",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:913",
       "dataSource": "recordingActive + recordingEnabled (coordinator.recordingTileNow(RECORD_AUDIO granted))",
       "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:886",
       "enginePaths": {
@@ -2133,8 +2133,8 @@
         "parityNote": "SIP-only; starting opens the explicit consent dialog in InCallActivity"
       },
       "conditions": "Visible when recordingActive || recordingEnabled; enabled when either is true.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:884",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:884-897; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:404-415,502-550",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:914",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:914-897; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:404-415,502-550",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:951-966",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:903"
@@ -2425,7 +2425,7 @@
       },
       "states": [
         "visible-when: secondaryCall != null",
-        "value: <name or number> • <callPhaseLabelRes(phase.labelKey)> • <lineLabel>"
+        "value: <name or number> \u2022 <callPhaseLabelRes(phase.labelKey)> \u2022 <lineLabel>"
       ],
       "actions": [
         "tap"
@@ -2497,7 +2497,7 @@
       "dataSource": "UnifiedCallInfo.transportType + phase",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5",
       "enginePaths": {
-        "baresip": "media stats only when port capabilities().callStats; otherwise the loader returns null and the dialog shows 'Waiting for RTP media stream…'",
+        "baresip": "media stats only when port capabilities().callStats; otherwise the loader returns null and the dialog shows 'Waiting for RTP media stream\u2026'",
         "linphone": "Call stats from the Linphone SDK CallStats",
         "parity": "sip-only",
         "parityNote": "SIP-only info badge; never shown for cellular calls"
@@ -2689,7 +2689,7 @@
       "kind": "text",
       "role": "call_status_and_duration",
       "label": {
-        "text": "formatDuration(elapsedSec) when ACTIVE; 'On hold • <duration>' when ON_HOLD; else stringResource(callPhaseLabelRes(phase.labelKey))",
+        "text": "formatDuration(elapsedSec) when ACTIVE; 'On hold \u2022 <duration>' when ON_HOLD; else stringResource(callPhaseLabelRes(phase.labelKey))",
         "stringResource": "callPhaseLabelRes(phase.labelKey) (fallback via CallPhase.labelKey); R.string.phase_on_hold prefix",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
@@ -3182,7 +3182,7 @@
       "kind": "list_item",
       "role": "sim_line_option",
       "label": {
-        "text": "sim.effectiveLabel; sub = systemLabel • phoneNumber",
+        "text": "sim.effectiveLabel; sub = systemLabel \u2022 phoneNumber",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
@@ -3274,7 +3274,7 @@
       "kind": "list_item",
       "role": "sip_line_option",
       "label": {
-        "text": "sip.effectiveLabel; sub = username@domain • registrationStateLabelRes(sip.registrationState.labelKey)",
+        "text": "sip.effectiveLabel; sub = username@domain \u2022 registrationStateLabelRes(sip.registrationState.labelKey)",
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
@@ -3731,6 +3731,130 @@
       },
       "conditions": "Calls only; texts use R.string.msg_err_account_offline and R.string.msg_account_offline.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1168"
+    },
+    {
+      "id": "incoming_scam_check_warning",
+      "parent": "PixelInCallScreen",
+      "kind": "surface",
+      "role": "warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.scam_call_check_headline",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "incoming call ringing, ScamCallCheck verdict suspicious"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:45",
+      "dataSource": "ScamCallCheckSurface.chipVisible",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt:47",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "call ringing INCOMING, risk.level suspicious, not compact landscape",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:45",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:51"
+    },
+    {
+      "id": "scam_check_headline",
+      "parent": "incoming_scam_check_warning",
+      "kind": "text",
+      "role": "headline",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.scam_call_check_headline",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "incoming call ringing, verdict suspicious"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:54",
+      "dataSource": "R.string.scam_call_check_headline",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:51",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "chip shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:54",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:51"
+    },
+    {
+      "id": "scam_check_reports",
+      "parent": "incoming_scam_check_warning",
+      "kind": "text",
+      "role": "community_reports_count",
+      "label": {
+        "text": null,
+        "stringResource": "R.plurals.scam_call_check_reports",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "actual reportCount positive; omitted at 0/absent"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:62",
+      "dataSource": "ScamCallCheckSurface.reportCountLineShown",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt:51",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "count > 0 only; zero/absent omit the line",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:62",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:59"
+    },
+    {
+      "id": "scam_check_attribution",
+      "parent": "incoming_scam_check_warning",
+      "kind": "text",
+      "role": "attribution",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.scam_call_check_attribution",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "chip shown; tappable only after canonical validation"
+      ],
+      "actions": [
+        "user tap opens validated canonical link only; invalid -> plain text, no tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:74",
+      "dataSource": "ScamCallCheckSurface.validatedCanonical",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt:38",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "https + host scamcallcheck.com exactly; http downgrade/lookalike/missing plain text",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:74",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt:66"
     }
   ]
 }

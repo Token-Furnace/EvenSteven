@@ -356,6 +356,10 @@
     <string name="messages_delete_single">מחק הודעה</string>
     <string name="messages_delete_conversation_title">למחוק את השיחה?</string>
     <string name="messages_delete_conversation_message">למחוק את השיחה עם %1$s? כל ההודעות שלה יימחקו. לא ניתן לבטל פעולה זו.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">ללא</string>
@@ -630,6 +634,11 @@
     <string name="spam_warning">ייתכן ספאם: ברשימה %1$s</string>
     <string name="spam_list_duplicate">הרשימה הזו כבר נוספה.</string>
     <string name="spam_list_full">הגעת למספר הרשימות המרבי (%1$d). יש להסיר אחת כדי להוסיף אחרת.</string>
+    <string name="spam_list_texts_label">טקסטים</string>
+    <string name="spam_list_texts_off">כבוי</string>
+    <string name="spam_list_texts_warn">התראה</string>
+    <string name="spam_list_texts_move_to_blocked">העברה לחסומים</string>
+    <string name="spam_list_texts_gate_off">בחירת ההודעות דורשת סינון הודעות נכנסות מופעל.</string>
     <string name="channel_spam_warnings">אזהרות ספאם</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d מספר קנדי בעת הבדיקה שלנו</item>
@@ -933,4 +942,12 @@
     <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
     <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
     <string name="exit_prompt_not_now">לא עכשיו</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
 </resources>

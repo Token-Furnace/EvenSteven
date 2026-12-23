@@ -357,6 +357,10 @@
     <string name="messages_delete_single">Выдаліць паведамленне</string>
     <string name="messages_delete_conversation_title">Выдаліць размову?</string>
     <string name="messages_delete_conversation_message">Выдаліць размову з %1$s? Усе яе паведамленні будуць выдалены. Гэта нельга адмяніць.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Няма</string>
@@ -631,6 +635,11 @@
     <string name="spam_warning">Магчымы спам: у спісе %1$s</string>
     <string name="spam_list_duplicate">Гэты спіс ужо дададзены.</string>
     <string name="spam_list_full">Дасягнуты ліміт спісаў (%1$d). Выдаліце адзін, каб дадаць іншы.</string>
+    <string name="spam_list_texts_label">Тэксты</string>
+    <string name="spam_list_texts_off">Выкл.</string>
+    <string name="spam_list_texts_warn">Папярэдзіць</string>
+    <string name="spam_list_texts_move_to_blocked">Перамясціць у заблакіраваныя</string>
+    <string name="spam_list_texts_gate_off">Выбар тэкстаў патрабуе ўключанай фільтрацыі ўваходных SMS.</string>
     <string name="channel_spam_warnings">Папярэджанні пра спам</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d канадскі нумар на момант нашай праверкі</item>
@@ -934,4 +943,12 @@
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
 </resources>

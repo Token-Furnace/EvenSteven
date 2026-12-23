@@ -93,7 +93,18 @@ class SettingsBackupManager internal constructor(
             .put("sip", sip.exportSnapshot(includeCredentials = withCredentials))
             .put("ring", ring.exportBackup(includeSimHandles = withCredentials))
             .put("spamLists", spamLists.exportBackup(includePrivate = withCredentials))
-        if (withCredentials) payload.put("simNames", sims.exportCustomNames())
+        if (withCredentials) {
+            payload.put("simNames", sims.exportCustomNames())
+            // ES-SMS23 restore-split B conservative: the subscription identity a restore may trust
+            // is the line identity (carrier/subscriber-agnostic storage key), never the
+            // subscription integer alone. Protected files only: the key can hold a SIM handle id,
+            // so it must never leave in a plaintext backup (plain() refuses it).
+            payload.put(SIM_LINES_FIELD, JSONObject(sims.inventory.value.bindings
+                .mapNotNull { b ->
+                    b.subscriptionId?.takeIf { it >= 0 && it != Int.MAX_VALUE }
+                        ?.let { it.toString() to b.descriptor.id.storageKey }
+                }.toMap()))
+        }
         var nodeState: ByteArray? = null
         try {
             if (withCredentials) {
@@ -116,6 +127,8 @@ class SettingsBackupManager internal constructor(
         val ringPart: JSONObject?,
         val simNames: JSONObject?,
         val spamPart: JSONArray?,
+        /** The file phone's subscription ids with the line identity (storage key) each had. */
+        val simLines: JSONObject?,
         /** Decoded node state when the payload carries one; caller wipes it. */
         val nodeState: ByteArray?,
     )
@@ -153,7 +166,13 @@ class SettingsBackupManager internal constructor(
                 throw BackupException(BackupFailure.DAMAGED)
             }
             val spamPart = spamListsPart(payload, spamLists::canRestoreBackup)
-            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState)
+            val simLines = payload.optJSONObject(SIM_LINES_FIELD)?.takeIf { part ->
+                part.keys().asSequence().all { k ->
+                    val v = part.opt(k)
+                    k.toIntOrNull() != null && v is String && v.isNotEmpty()
+                }
+            }
+            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, simLines, nodeState)
         } catch (e: Exception) {
             nodeState?.fill(0)
             throw e
@@ -196,6 +215,12 @@ class SettingsBackupManager internal constructor(
                         spamUrlsBefore = spamLists.lists.value.mapTo(HashSet()) { list -> list.offer.url }
                         spamLists.restoreBackup(it, withPrivate = parts.sipPart.optJSONObject("credentials") != null)
                     } },
+                    // ES-SMS23 restore-split B: only once the spam-list part succeeded may the
+                    // restored ids be read, and the Texts prefs follow their lists to the ids
+                    // they have here before anything is summarized. The step runs even without a
+                    // spam-list part: without one no list was restored, there is no id map to
+                    // trust, and the Texts choices the restore left are preserved as they are.
+                    RestoreTransaction.Step(settings::checkpoint) { alignTextsAfterSpamRestore(parts, spamUrlsBefore) },
                 ))
             }
             if (parts.nodeState == null) {
@@ -225,13 +250,70 @@ class SettingsBackupManager internal constructor(
     }
 
     /**
+     * ES-SMS23 restore-split B: the Texts prefs the file brought back name lists by the ids they
+     * had on the phone that made the file. Only now, with the spam-list part restored, may the
+     * restored ids be read ([SpamListStore.restoredIds]); the Texts keys follow their lists to the
+     * ids they have here before anything is summarized, so display and delivery can never keep a
+     * choice under an id no list carries. False when the write failed; the transaction undoes the
+     * restore then.
+     *
+     * Conservative subscription identity: the file's subscription integers are trusted only where
+     * the line identity (the carrier/subscriber-agnostic storage key both phones carry) proves the
+     * same SIM line; a subscription the file cannot prove unmapped drops fail-closed.
+     */
+    private fun alignTextsAfterSpamRestore(parts: ValidatedParts, urlsBeforeRestore: Set<String>): Boolean {
+        val restoredIds = spamLists.restoredIds
+        val listsHere = spamLists.lists.value.associate { it.offer.url to it.id }
+        if (parts.spamPart == null) {
+            // No list was restored, so there is no id map to trust: the Texts choices stay as the
+            // restore left them (preserve, never clear-then-adopt a MOVE with nothing to remap).
+            return settings.alignTextsKeysAfterSpamRestore(emptyMap(), emptySet(), listsHere, null)
+        }
+        val hereLines = sims.inventory.value.bindings.map { it.descriptor.id.storageKey to it.subscriptionId }
+        val (trustedSame, subRemap) = trustedSubscriptionMap(simLinesOf(parts.simLines), hereLines)
+        // A file without credentials is not authenticated: its Texts choices may never activate
+        // filtering silently, so only a protected restore follows them (through this remap path).
+        val withPrivate = parts.sipPart.optJSONObject("credentials") != null
+        val fileTexts = if (withPrivate) fileTextsOf(parts.prefs.optJSONObject("settings")) else emptyMap()
+        // A list the plain file just brought in never activates Texts filtering under the local
+        // all-line default: it stays safe OFF.
+        val plainNew = if (withPrivate) emptySet() else listsHere.keys.filter { it !in urlsBeforeRestore }.toSet()
+        return settings.alignTextsKeysAfterSpamRestore(
+            restoredIds, trustedSame, listsHere, parts.spamPart, subRemap, fileTexts,
+            replaceAll = withPrivate, plainNewUrls = plainNew)
+    }
+
+    /** The file's own Texts keys by raw stored value (typed entries {"t","v"} -> v). */
+    private fun fileTextsOf(settings: JSONObject?): Map<String, Any?> {
+        val out = mutableMapOf<String, Any?>()
+        if (settings == null) return out
+        for (k in settings.keys()) {
+            if (!k.startsWith("sms_texts_")) continue
+            out[k] = settings.optJSONObject(k)?.opt("v")
+        }
+        return out
+    }
+
+    /** The file phone's subscription ids with the line identity each had, or empty when absent. */
+    private fun simLinesOf(simLines: JSONObject?): Map<Int, String> {
+        val out = mutableMapOf<Int, String>()
+        if (simLines == null) return out
+        for (k in simLines.keys()) {
+            val sub = k.toIntOrNull() ?: continue
+            val line = simLines.optString(k).takeIf { it.isNotEmpty() } ?: continue
+            out[sub] = line
+        }
+        return out
+    }
+
+    /**
      * A file without credentials is not authenticated: when it brings another server address,
      * the secret stored for the old server is dropped instead of being sent to the new one.
      */
     private fun restorePrefs(parts: ValidatedParts): Boolean {
         val before = settings.current
         val withCredentials = parts.sipPart.optJSONObject("credentials") != null
-        if (!settings.restorePrefs(parts.prefs, keepSimHandles = !withCredentials)) return false
+        if (!settings.restorePrefs(parts.prefs, keepSimHandles = !withCredentials, listsInFile = (parts.spamPart?.length() ?: 0) > 0)) return false
         if (withCredentials) return true
         val after = settings.current
         if (after.embeddedTailscaleControlUrl != before.embeddedTailscaleControlUrl) sip.setTailscaleAuthKey("")
@@ -243,6 +325,41 @@ class SettingsBackupManager internal constructor(
         fun forApp(app: EvenStevenApp) = SettingsBackupManager(
             app.settingsRepository, app.sipAccountRepository, app.ringSettingsRepository, app.simRepository,
             app.embeddedTailscaleManager, app.spamLists)
+
+        /** Payload field: the file phone's subscription ids with the line identity each had. */
+        const val SIM_LINES_FIELD = "simLines"
+
+        /**
+         * Conservative subscription identity for the restore remap (ES-SMS23 restore-split B): the
+         * file's subscription integers are never trusted alone. [fileSimLines] maps the file
+         * phone's subscription id to the line identity (carrier/subscriber-agnostic storage key)
+         * it had there, [bindings] the SIM lines here with theirs. Returns the file subscription
+         * ids whose line identity proves the same SIM line under the same integer here, and the
+         * moves of a file subscription to the subscription its SIM line has here when the integer
+         * changed. A file subscription whose line identity is absent, ambiguous or unmatched is
+         * left out of both: unmapped, it drops fail-closed.
+         */
+        internal fun trustedSubscriptionMap(
+            fileSimLines: Map<Int, String>,
+            hereLines: List<Pair<String, Int?>>,
+        ): Pair<Set<Int>, Map<Int, Int>> {
+            val hereByLine = mutableMapOf<String, Int>()
+            val ambiguous = mutableSetOf<String>()
+            for ((line, sub) in hereLines) {
+                val s = sub ?: continue
+                if (s < 0 || s == Int.MAX_VALUE) continue
+                val previous = hereByLine.put(line, s)
+                if (previous != null && previous != s) ambiguous += line
+            }
+            ambiguous.forEach { hereByLine.remove(it) }
+            val trustedSame = mutableSetOf<Int>()
+            val moves = mutableMapOf<Int, Int>()
+            for ((fileSub, line) in fileSimLines) {
+                val hereSub = hereByLine[line] ?: continue
+                if (hereSub == fileSub) trustedSame += fileSub else moves[fileSub] = hereSub
+            }
+            return trustedSame to moves
+        }
 
         /**
          * Restarts SIP registration, message sources and Built-in Tailscale from the restored state.

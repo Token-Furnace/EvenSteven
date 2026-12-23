@@ -129,6 +129,9 @@ internal class SpamListStore(
     @Volatile
     private var numbers: Map<String, SpamList> = emptyMap()
 
+    /** ES-SMS23 read-only accessor (shared by main and proof source sets; owner-A single-writer hunk flagged). */
+    internal val loadedNumbers: Map<String, SpamList> get() = numbers
+
     private val loaded = CountDownLatch(1)
 
     /** Waits until [load] has finished, at most [timeoutMs]. */

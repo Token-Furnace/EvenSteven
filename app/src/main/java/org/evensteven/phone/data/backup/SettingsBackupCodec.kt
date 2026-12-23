@@ -78,7 +78,7 @@ object SettingsBackupCodec {
 
     /** Parts that only a passphrase-protected file may carry. */
     private fun hasProtectedParts(payload: JSONObject): Boolean =
-        payload.has(NODE_STATE_FIELD) || payload.has("simNames") ||
+        payload.has(NODE_STATE_FIELD) || payload.has("simNames") || payload.has(SettingsBackupManager.SIM_LINES_FIELD) ||
             payload.optJSONObject("sip")?.has("credentials") == true
 
     private fun plainEnvelope(payload: JSONObject): ByteArray = capped(JSONObject()

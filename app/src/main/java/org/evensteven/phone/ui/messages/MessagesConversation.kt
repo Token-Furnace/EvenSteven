@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -58,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.ProviderMediaStore
+import org.evensteven.phone.scamcheck.ScamCallCheck
+import org.evensteven.phone.telecom.homeCountry
 
 /** Registration dot color for the pure [RegistrationKind] (no model/Android-res dependency). */
 @Composable
@@ -414,6 +418,14 @@ private fun MessageBubble(
 /**
  * Long-press action dialog (copy/delete). Copy/delete side effects are emitted
  * to the wiring layer, which owns clipboard/toast/repository callbacks.
+ *
+ * ES-SMS23 SLICE D: received incoming messages additionally offer the manual
+ * 'Report to ScamCallCheck' row (own testTag, separate flow from local block),
+ * including Blocked folder messages where showDelete=false. Eligibility reuses
+ * the shared PEI23 reporting helper verbatim; no template/eligibility logic is
+ * duplicated here. Before opening, a clear affordance dialog states the
+ * destination scamcallcheck.com and that the number digits will be part of the
+ * URL shown to the site; confirm opens the device browser only (ACTION_VIEW).
  */
 @Composable
 fun MessageActionDialog(
@@ -421,8 +433,14 @@ fun MessageActionDialog(
     onCopy: (MessageItemUi) -> Unit,
     onDelete: (MessageItemUi) -> Unit,
     showDelete: Boolean = true,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onReport: ((url: String) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val reportHome = remember(context) { homeCountry(context) }
+    val reportDigits = remember(item, reportHome) { scamCallCheckReportDigits(item, reportHome) }
+    val reportUrl = remember(reportDigits) { reportDigits?.let { ScamCallCheck.reportUrl(it) } }
+    var showReportConfirm by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -484,6 +502,41 @@ fun MessageActionDialog(
                         }
                     }
                 }
+
+                // ES-SMS23 SLICE D: manual 'Report to ScamCallCheck' for received
+                // incoming messages only (isOutgoing=false), INCLUDING Blocked
+                // folder messages (this row renders even when showDelete=false).
+                // Ineligible senders (outgoing, anonymous/withheld, ambiguous,
+                // non-dialable, emergency, hostile digits) hide the row; the URL
+                // comes from the shared helper's trusted fixed template only and
+                // carries sender digits ONLY - never message text or metadata.
+                if (reportUrl != null && onReport != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showReportConfirm = true }
+                            .testTag("messages_action_report_scamcallcheck")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = stringResource(R.string.messages_report_scamcallcheck),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                        }
+                    }
+                }
             }
         },
         confirmButton = {},
@@ -493,4 +546,78 @@ fun MessageActionDialog(
             }
         }
     )
+
+    if (showReportConfirm && reportUrl != null && reportDigits != null && onReport != null) {
+        ReportScamCallCheckDialog(
+            digits = reportDigits,
+            url = reportUrl,
+            onOpen = {
+                onReport(reportUrl)
+                showReportConfirm = false
+                onDismiss()
+            },
+            onDismiss = { showReportConfirm = false }
+        )
+    }
+}
+
+/**
+ * ES-SMS23 SLICE D clear affordance before opening the report page: destination
+ * scamcallcheck.com + the number digits will be part of the web address (URL)
+ * shown to the site. Confirm opens the device browser only - nothing untrusted
+ * rendered in-app; the user controls submission on
+ * the hosted form (never submitted from the app).
+ */
+@Composable
+private fun ReportScamCallCheckDialog(
+    digits: String,
+    url: String,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.messages_report_scamcallcheck)) },
+        text = {
+            Text(text = stringResource(R.string.messages_report_scamcallcheck_affordance, digits))
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onOpen,
+                modifier = Modifier.testTag("messages_report_open")
+            ) {
+                Text(stringResource(R.string.messages_report_scamcallcheck_open))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("messages_report_cancel")
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+/**
+ * ES-SMS23 SLICE D eligibility for the manual report row: received incoming
+ * messages only (isOutgoing=false), sender number ONLY. Disabled classes reuse
+ * the shared PEI23 reporting helper predicates verbatim - anonymous/withheld,
+ * ambiguous, non-dialable, emergency senders and hostile digit strings (digits
+ * must match ^[0-9]{8,15}$ canonical international digits) never reach the
+ * trusted fixed template. Blocked folder incoming messages stay eligible.
+ */
+internal fun scamCallCheckReportDigits(item: MessageItemUi, homeCountry: String?): String? {
+    if (item.isOutgoing) return null
+    val sender = item.remoteAddress.trim()
+    if (ScamCallCheck.isAnonymous(sender)) return null
+    if (ScamCallCheck.isNonDialable(sender)) return null
+    val digits = ScamCallCheck.canonicalInternationalDigits(sender, homeCountry) ?: return null
+    if (ScamCallCheck.isAmbiguous(sender, homeCountry)) return null
+    val rawDigits = sender.filter { it in '0'..'9' }
+    if (ScamCallCheck.isEmergencyDigits(rawDigits) || ScamCallCheck.isEmergencyDigits(digits)) {
+        return null
+    }
+    return digits
 }
