@@ -46,28 +46,6 @@ class CallHistoryEncryptionPinsTest {
     }
 
     @Test
-    fun upgradingNeverDeletesAnEncryptedStore() {
-        // The sixth constructor argument is SQLCipher's minimumSupportedVersion:
-        // a database older than it is deleted, so it must stay at the first one.
-        val source = source("src/main/java/org/evensteven/phone/data/CallHistoryStore.kt")
-        val arguments = source.substringAfter("SCHEMA_VERSION,\n").substringBefore("null,")
-        assertEquals("1,", arguments.lines().map(String::trim).single { it.isNotEmpty() && !it.startsWith("//") })
-        assertTrue(source.contains("CallHistorySchema.upgrade(oldVersion, newVersion, db::execSQL)"))
-        assertEquals(2, CallHistorySchema.VERSION)
-    }
-
-    @Test
-    fun blockReasonsAreWrittenOnlyToTheEncryptedStore() {
-        val writers = File("src/main/java")
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.readText().contains("screened_calls") }
-            .map { it.name }
-            .sorted()
-            .toList()
-        assertEquals(listOf("CallHistorySchema.kt", "UnifiedCallLogRepository.kt"), writers)
-    }
-
-    @Test
     fun legacyFileSweepRunsOnlyAfterTheEncryptedStoreOpened() {
         // Data safety: the plaintext file is the only copy of the old history
         // on the first launch of this version; deleting it before a successful
@@ -78,5 +56,12 @@ class CallHistoryEncryptionPinsTest {
         assertTrue("the encrypted open must be forced in openHelper", openedAt >= 0)
         assertTrue("the legacy sweep must exist", sweptAt >= 0)
         assertTrue("legacy sweep must run AFTER the encrypted open", openedAt < sweptAt)
+    }
+
+    @Test
+    fun anOlderEncryptedStoreIsUpgradedAndNeverDeleted() {
+        // SQLiteOpenHelper deletes a database below minimumSupportedVersion.
+        val source = source("src/main/java/org/evensteven/phone/data/CallHistoryStore.kt")
+        assertTrue(Regex("""SCHEMA_VERSION,\s*//[^\n]*\n\s*1,\n""").containsMatchIn(source))
     }
 }

@@ -172,7 +172,7 @@ class CallHistoryStore(context: Context) {
         passphrase,
         null,
         SCHEMA_VERSION,
-        // Oldest version kept. SQLCipher DELETES a database below this.
+        // minimumSupportedVersion: SQLCipher DELETES an older database. Never raise it.
         1,
         null,
         null,
@@ -192,7 +192,6 @@ class CallHistoryStore(context: Context) {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-            // Encrypted stores only: the old plaintext database is never read.
             // The helper runs this in one transaction.
             CallHistorySchema.upgrade(oldVersion, newVersion, db::execSQL)
         }

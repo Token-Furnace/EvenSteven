@@ -13,7 +13,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Real-SQLite (JDBC) proof for the encrypted call-history schema v1
+ * Real-SQLite (JDBC) proof for the encrypted call-history schema
  * ([CallHistorySchema]): the CHECKs, FK cascade, transaction atomicity and
  * append-only id/seq semantics must survive the move off the old plaintext
  * store, because the repository code no longer has a migration test to lean
@@ -57,6 +57,57 @@ class CallHistorySchemaTest {
             }
         }
 
+    private fun execAll(vararg statements: String) =
+        db().createStatement().use { stmt -> statements.forEach(stmt::execute) }
+
+    private fun tableShape(): Map<String, List<String>> = db().createStatement().use { stmt ->
+        val names = buildList {
+            stmt.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table'").use { while (it.next()) add(it.getString(1)) }
+        }
+        names.associateWith { name ->
+            buildList {
+                stmt.executeQuery("PRAGMA table_info($name)").use {
+                    while (it.next()) add((2..6).joinToString("|") { c -> it.getString(c).orEmpty() })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun upgradeFromVersionOneKeepsRowsAndEqualsAFreshStore() {
+        val fresh = tableShape()
+        // The schema that main builds with #992 created; frozen.
+        execAll(
+            "DROP TABLE sip_call_transcript_segments", "DROP TABLE sip_call_transcript_meta",
+            "DROP TABLE screened_calls", "DROP TABLE call_failures", "DROP TABLE legacy_import_state",
+            "DROP TABLE sip_call_logs",
+            """
+            CREATE TABLE sip_call_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, remote_number TEXT NOT NULL,
+                remote_name TEXT NOT NULL, account_id TEXT NOT NULL, account_label TEXT NOT NULL,
+                direction TEXT NOT NULL, timestamp_ms INTEGER NOT NULL, duration_sec INTEGER NOT NULL,
+                name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
+            )
+            """,
+            CallHistorySchema.TRANSCRIPT_META, CallHistorySchema.TRANSCRIPT_SEGMENTS,
+        )
+        val callId = insertSipCallRow()
+        execAll("INSERT INTO sip_call_transcript_meta (call_id) VALUES ($callId)")
+
+        CallHistorySchema.upgrade(1, CallHistorySchema.VERSION) { execAll(it) }
+
+        assertEquals(fresh, tableShape())
+        assertEquals(1, count("sip_call_logs"))
+        assertEquals(1, count("sip_call_transcript_meta"))
+    }
+
+    @Test
+    fun aVersionWithoutAStepIsRefusedRatherThanSkipped() {
+        assertThrows(IllegalStateException::class.java) {
+            CallHistorySchema.upgrade(CallHistorySchema.VERSION, CallHistorySchema.VERSION + 1) {}
+        }
+    }
+
     private fun insertSipCallRow(number: String = "+15550100"): Long =
         db().prepareStatement(
             "INSERT INTO sip_call_logs (remote_number, remote_name, account_id," +
@@ -72,49 +123,6 @@ class CallHistorySchemaTest {
                 }
             }
         }
-
-    /** The schema a main build with #992 created (encrypted v1): upgrades start here. */
-    private val versionOne = listOf(
-        CallHistorySchema.SIP_CALL_LOGS,
-        CallHistorySchema.FAVORITES,
-        CallHistorySchema.CALLER_LABELS,
-        CallHistorySchema.MERGED_CALL_SEQ,
-        CallHistorySchema.TRANSCRIPT_META,
-        CallHistorySchema.TRANSCRIPT_SEGMENTS,
-    )
-
-    private fun execAll(statements: List<String>) =
-        db().createStatement().use { stmt -> statements.forEach(stmt::execute) }
-
-    @Test
-    fun upgradeFromVersionOneKeepsEveryRowAndAddsScreenedCalls() {
-        execAll(listOf("DROP TABLE screened_calls", "DROP TABLE sip_call_transcript_meta"))
-        execAll(listOf("DROP TABLE sip_call_transcript_segments", "DROP TABLE sip_call_logs"))
-        execAll(versionOne)
-        val callId = insertSipCallRow()
-        insertMeta(callId)
-        execAll(
-            listOf(
-                "INSERT INTO favorites (name, number, pinned_line_key) VALUES ('N', '+15550100', 'k')",
-                "INSERT INTO caller_labels VALUES ('15550100', 'L', 1)",
-                "INSERT INTO merged_call_seq (source, source_id) VALUES ('sip', $callId)",
-            ),
-        )
-
-        CallHistorySchema.upgrade(1, CallHistorySchema.VERSION) { execAll(listOf(it)) }
-
-        listOf("sip_call_logs", "sip_call_transcript_meta", "favorites", "caller_labels", "merged_call_seq")
-            .forEach { assertEquals(it, 1, count(it)) }
-        execAll(listOf("INSERT INTO screened_calls (transport, timestamp_ms, reason) VALUES ('SIP', 1, 'FOREIGN')"))
-        assertEquals(1, count("screened_calls"))
-    }
-
-    @Test
-    fun aVersionWithoutAStepIsRefusedRatherThanSkipped() {
-        assertThrows(IllegalStateException::class.java) {
-            CallHistorySchema.upgrade(CallHistorySchema.VERSION, CallHistorySchema.VERSION + 1) {}
-        }
-    }
 
     private fun insertMeta(callId: Long) {
         db().prepareStatement(
