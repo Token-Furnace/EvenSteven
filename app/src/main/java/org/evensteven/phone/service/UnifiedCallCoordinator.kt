@@ -108,6 +108,7 @@ import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
 import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.BluetoothQuickReturn
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.CaptionSink
@@ -3083,6 +3084,10 @@ class UnifiedCallCoordinator(
     // #831: the second half of leaving Bluetooth; a newer request replaces it.
     private var bluetoothLeaveJob: Job? = null
 
+    // #831: repeats a Bluetooth request that the closing old link undid.
+    private val bluetoothQuickReturn = BluetoothQuickReturn()
+    private var bluetoothRepeatJob: Job? = null
+
     /**
      * #831: on the way off Bluetooth the player moves first, and the headset is
      * released (Telecom, communication device) shortly after. See
@@ -3090,7 +3095,13 @@ class UnifiedCallCoordinator(
      */
     private fun selectSipAudioRoute(route: AudioRoute) {
         val callId = _sipActiveCall.value?.callId ?: return
+        bluetoothRepeatJob?.cancel()
         if (route == AudioRoute.BLUETOOTH) {
+            // Noted before the apply: it can block this thread for up to a second.
+            bluetoothQuickReturn.onRouteChosen(
+                callId, route, SystemClock.elapsedRealtime(),
+                linkKept = bluetoothLeaveJob?.isActive == true
+            )
             applySipAudioRoute(route) // ends a pending leave unless it is refused
             return
         }
@@ -3098,7 +3109,10 @@ class UnifiedCallCoordinator(
         val leaving = bluetoothLeaveJob?.isActive == true
         bluetoothLeaveJob?.cancel()
         bluetoothLeaveJob = null
-        if (engine?.movePlayerOffBluetooth(callId, route) != true && !leaving) {
+        val playerMoved = engine?.movePlayerOffBluetooth(callId, route) == true
+        // Noted after the move, which blocks as well: the old link closes only from here.
+        bluetoothQuickReturn.onRouteChosen(callId, route, SystemClock.elapsedRealtime())
+        if (!playerMoved && !leaving) {
             applySipAudioRoute(route)
             return
         }
@@ -3247,6 +3261,33 @@ class UnifiedCallCoordinator(
             return false
         }
         return eng.sendDtmf(callId, normalized)
+    }
+
+    /**
+     * #831: Telecom's report, after [onSipAudioRouteUpdated] applied it. If the old
+     * headset link took the user's new Bluetooth request down with it, the request
+     * is repeated once; see [BluetoothQuickReturn].
+     */
+    fun repeatBluetoothAfterQuickReturn(current: AudioRoute, headsetAvailable: Boolean, headsetActive: Boolean) {
+        val callId = _sipActiveCall.value?.callId ?: return
+        val plan = bluetoothQuickReturn.onRouteReported(
+            callId, current, headsetAvailable,
+            linkUp = headsetActive && bluetoothCommDeviceActiveNow(),
+            nowMs = SystemClock.elapsedRealtime()
+        )
+        if (!plan) {
+            if (!bluetoothQuickReturn.repeatPending) bluetoothRepeatJob?.cancel()
+            return
+        }
+        bluetoothRepeatJob?.cancel()
+        bluetoothRepeatJob = scope.launch {
+            delay(BluetoothQuickReturn.REPEAT_DELAY_MS)
+            val call = _sipActiveCall.value
+            val active = call?.phase == CallPhase.ACTIVE && !call.isOnHold
+            if (!bluetoothQuickReturn.takeRepeat(call?.callId, active)) return@launch
+            Log.i(TAG, "bluetooth requested again: the old headset link ended after the request")
+            applySipAudioRoute(AudioRoute.BLUETOOTH)
+        }
     }
 
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
