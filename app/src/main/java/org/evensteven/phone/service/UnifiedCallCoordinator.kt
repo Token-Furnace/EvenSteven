@@ -3580,9 +3580,9 @@ class UnifiedCallCoordinator(
      * #1057: a caller who was told "busy" leaves a trace: a missed call, or a
      * blocked one if the rules would have refused it anyway.
      *
-     * The call cannot wait beside the first one. Android refuses a self-managed
-     * call while any call rings (CallsManager.isIncomingCallPermitted), and
-     * without Telecom nothing holds one call when the other is answered.
+     * It does not wait beside the first call: a second SIP call, or one that
+     * comes while a SIM call rings or is up, is refused as busy by our own
+     * choice (SipCallGuards.isBusyForIncoming, #449).
      */
     private fun recordBusyDeclinedCall(
         accountId: String,
