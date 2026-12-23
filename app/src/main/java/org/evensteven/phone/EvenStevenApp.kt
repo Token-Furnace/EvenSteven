@@ -65,7 +65,10 @@ import org.evensteven.phone.push.SipAccountWebPushKeyProvider
 import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
+import org.evensteven.phone.service.CaptionSpeeds
 import org.evensteven.phone.service.NearWriteUps
+import org.evensteven.phone.service.captionSpeedCheck
+import org.evensteven.phone.service.nearWriteUpEngine
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import androidx.core.content.ContextCompat
@@ -73,6 +76,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.ServiceLoader
 import org.evensteven.feature.FeatureManager
@@ -98,6 +105,9 @@ class EvenStevenApp : Application() {
         private set
     /** #834: the user's own side of a call, saved on slow phones and written up after it. */
     lateinit var nearWriteUps: NearWriteUps
+        private set
+    /** #834: whether this phone captions both sides live. */
+    lateinit var captionSpeeds: CaptionSpeeds
         private set
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
@@ -455,7 +465,15 @@ class EvenStevenApp : Application() {
             callLog = callLogRepository,
             inCall = { ::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall },
         )
+        nearWriteUps.engine = { nearWriteUpEngine(this) }
         nearWriteUps.start()
+        captionSpeeds = CaptionSpeeds(
+            check = captionSpeedCheck(this),
+            stored = settingsRepository::captionSpeed,
+            store = settingsRepository::setCaptionSpeed,
+            inCall = nearWriteUps::inAnyCall,
+            background = { work -> thread(name = "caption-speed", priority = Thread.MIN_PRIORITY) { work() } },
+        )
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
@@ -587,7 +605,15 @@ class EvenStevenApp : Application() {
              * a startup crash and never a silent reroute to another engine.
              */
             sipEngineFactories = discoverSipEngineFactories(),
+            nearAudioStore = { nearWriteUps.store },
+            captionSpeeds = { captionSpeeds },
         )
+        // #834: measure when captions are switched on, not in the first call.
+        MainScope().launch {
+            settingsRepository.settings.map { it.captionsEnabled }.distinctUntilChanged().drop(1)
+                .filter { it }
+                .collect { captionSpeeds.checkIfUnknown() }
+        }
 
         // #750: refused and failed calls show once, whichever screen asked.
         MainScope().launch {

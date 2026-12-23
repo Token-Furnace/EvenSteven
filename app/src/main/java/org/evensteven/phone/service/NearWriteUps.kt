@@ -54,11 +54,13 @@ class NearWriteUps(
             files = files,
             queue = queue,
             engine = { engine() },
-            // The mode also covers mobile calls and calls of other apps.
-            inCall = { inCall() || audioManager.mode != AudioManager.MODE_NORMAL },
+            inCall = ::inAnyCall,
             hot = ::hot,
         )
     }
+
+    /** Ringing counts. The mode also covers mobile calls and calls of other apps. */
+    fun inAnyCall(): Boolean = inCall() || audioManager.mode != AudioManager.MODE_NORMAL
 
     /** Open one only for [org.evensteven.phone.model.NearCaptions.SAVE_FOR_LATER]. Not on the main thread. */
     val store: NearAudioStore get() = files

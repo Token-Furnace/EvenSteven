@@ -148,6 +148,7 @@ import org.evensteven.phone.data.sortMergedConversations
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
 import org.evensteven.phone.model.CallIdentityMatcher
@@ -410,7 +411,14 @@ private fun EvenStevenMainScreen(
     // a contact matched) and the row whose transcript sheet is open.
     var detailsRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
-    val transcriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
+    val storedTranscriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
+    val nearWriteUps by app.callLogRepository.nearWriteUps.collectAsState()
+    val checkingCaptionSpeed by app.captionSpeeds.checking.collectAsState()
+    // #834: a call with only the user's own side has no transcript yet, but its sheet says why.
+    val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
+        storedTranscriptCallIds +
+            nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
+    }
     var selectedCallForCard by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     // Saveable like showDialpad/dialpadNumber below: a locale/config change
     // (activity recreation) must not silently drop the typed query (#9).
@@ -1694,6 +1702,14 @@ private fun EvenStevenMainScreen(
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
             onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
+            pendingNearAudio = nearWriteUps.values.count { it == NearWriteUp.PENDING },
+            onDeleteSavedNearAudio = {
+                app.callCoordinator.stopSavingNearAudio()
+                app.nearWriteUps.deleteAll()
+            },
+            // Hidden while it runs: the button comes back with the result.
+            onCheckCaptionSpeed = app.captionSpeeds::checkAgain
+                .takeIf { app.captionSpeeds.canCheck && !checkingCaptionSpeed },
             onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
@@ -1755,7 +1771,8 @@ private fun EvenStevenMainScreen(
         CallTranscriptSheet(
             record = rec,
             onDismiss = { transcriptRecord = null },
-            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) }
+            loadTranscript = { callId -> app.callLogRepository.transcriptForCall(callId) },
+            nearWriteUp = rec.localDbId?.let(nearWriteUps::get) ?: NearWriteUp.NONE,
         )
     }
 
