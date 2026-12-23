@@ -180,35 +180,6 @@
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:58-62"
     },
     {
-      "id": "settings_sim_allow",
-      "parent": "settings_sheet",
-      "kind": "button",
-      "role": "text button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.allow",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [],
-      "actions": [
-        "click -> onAllowAccess() -> onAllowSimAccess (permission request, or App info when Android will not ask again)"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:135",
-      "dataSource": "SimInventory.status via simEmptyReason(status)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:448",
-      "enginePaths": {
-        "baresip": "none (shared UI; no engine call)",
-        "linphone": "none (shared UI; no engine call)",
-        "parity": "engine-neutral",
-        "parityNote": "n/a"
-      },
-      "conditions": "visible only when no SIM lines are listed and the reason is PERMISSION_REQUIRED",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:119",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1568"
-    },
-    {
       "id": "settings_sim_card",
       "parent": "settings_sim_section",
       "kind": "card",
@@ -4566,7 +4537,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:508",
       "dataSource": "recordings: List<RecordingFileEntry> (listed off main thread)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1226",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4597,7 +4568,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:646",
       "dataSource": "selected RecordingFileEntry row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1226",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4630,7 +4601,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:663",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1226",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4660,7 +4631,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:669",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1226",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7101,6 +7072,35 @@
       },
       "conditions": "Backup and restore flow; dialogs shown by BackupRestoreController.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsBackupUi.kt:243"
+    },
+    {
+      "id": "settings_sim_allow",
+      "parent": "settings_sheet",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.allow",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onAllowAccess() -> onAllowSimAccess (permission request, or App info when Android will not ask again)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:135",
+      "dataSource": "SimInventory.status via simEmptyReason(status)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:448",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "visible only when no SIM lines are listed and the reason is PERMISSION_REQUIRED",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:119",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1603"
     }
   ]
 }
