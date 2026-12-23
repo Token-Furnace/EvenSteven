@@ -31,8 +31,8 @@ rootProject.name = "EvenSteven"
 // extracted from :app's ui package (#20); screens that still reach app-only
 // packages stay app-side until those packages move down (see docs/UI-SPLIT.md).
 include(":shell", ":shell-ui", ":shell-settings", ":core-model")
-// :ui is full-app only (below): it depends on :telecom-sim/:feature-api,
-// which the standalone shell must not configure (#20 slice 3).
+// :ui is full-app only (below): it depends on the telecom-sim and
+// feature-api modules, which the standalone shell must not configure (#20 slice 3).
 include(":core-routing")
 include(":core-messaging")
 include(":feature-push")
