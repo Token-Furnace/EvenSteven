@@ -1,12 +1,12 @@
 package org.evensteven.phone.data
 
 /**
- * Schema v1 of the encrypted call-history store (#851 step 3, store A).
+ * Schema of the encrypted call-history store (#851 step 3, store A).
  *
- * The store starts EMPTY (Steve, 21 Dec: no backwards compatibility, no import
- * of old data). There is deliberately no migration map: a fresh encrypted
- * database is created at v1 and the old plaintext `evensteven.db` is never
- * read (see [LegacyCallHistoryFiles]).
+ * v1: the tables of the old plaintext store. v2: `sip_call_logs.cause` and
+ * `call_failures` (#833), `screened_calls` (#957), so that the import of an old
+ * plaintext `evensteven.db` has a place for everything any earlier build wrote,
+ * and [IMPORT_STATE] for that import.
  *
  * Retention is per store and must stay that way: the event log's 30-day /
  * 20 MB pruner only ever deletes `event_log` rows in the eventlog database
@@ -65,6 +65,28 @@ object CallHistorySchema {
         )
     """
 
+    /**
+     * #834: the user's own side, saved during the call and written up after it.
+     * `audio_id` names the encrypted file and is NULL once that is not needed;
+     * `next_frame` and `resume_ms` say how far the write-up got, `end_ms` is NULL
+     * until the file was closed properly. Created each time the store opens, not by
+     * an upgrade step: an older build ignores a table it does not know, but
+     * refuses a newer [VERSION] and would show no history at all.
+     */
+    const val NEAR_WRITE_UP = """
+        CREATE TABLE IF NOT EXISTS near_write_up (
+            call_id    INTEGER PRIMARY KEY,
+            state      TEXT    NOT NULL CHECK (state IN ('PENDING','DONE','FAILED')),
+            audio_id   TEXT,
+            attempts   INTEGER NOT NULL DEFAULT 0,
+            next_frame INTEGER NOT NULL DEFAULT 0,
+            resume_ms  INTEGER NOT NULL DEFAULT 0,
+            end_ms     INTEGER,
+            created_ms INTEGER NOT NULL,
+            FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
+        )
+    """
+
     const val CALLER_LABELS = """
         CREATE TABLE IF NOT EXISTS caller_labels (
             number_key TEXT PRIMARY KEY NOT NULL,
@@ -95,7 +117,41 @@ object CallHistorySchema {
             direction TEXT NOT NULL,
             timestamp_ms INTEGER NOT NULL,
             duration_sec INTEGER NOT NULL,
-            name_source TEXT NOT NULL DEFAULT 'UNKNOWN'
+            name_source TEXT NOT NULL DEFAULT 'UNKNOWN',
+            cause TEXT
+        )
+    """
+
+    // #957: why a call was blocked, matched to its history row by transport
+    // and start time. The caller's number is deliberately not stored.
+    const val SCREENED_CALLS = """
+        CREATE TABLE IF NOT EXISTS screened_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            transport TEXT NOT NULL,
+            timestamp_ms INTEGER NOT NULL,
+            reason TEXT NOT NULL
+        )
+    """
+
+    // #833: cellular failure causes (codes and text only, no numbers).
+    const val CALL_FAILURES = """
+        CREATE TABLE IF NOT EXISTS call_failures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ended_at_ms INTEGER NOT NULL,
+            chain_json TEXT NOT NULL,
+            transport TEXT NOT NULL DEFAULT 'CELLULAR'
+        )
+    """
+
+    /** #833: keeps only the newest failures, so the table stays small. */
+    val CALL_FAILURES_TRIM =
+        "DELETE FROM call_failures WHERE id NOT IN " +
+            "(SELECT id FROM call_failures ORDER BY id DESC LIMIT ${CallFailureJoin.KEEP_LAST_ROWS})"
+
+    /** Flags about importing the old plaintext file. Empty once that is done. */
+    const val IMPORT_STATE = """
+        CREATE TABLE IF NOT EXISTS legacy_import_state (
+            flag TEXT PRIMARY KEY NOT NULL
         )
     """
 
@@ -107,5 +163,27 @@ object CallHistorySchema {
         MERGED_CALL_SEQ,
         TRANSCRIPT_META,
         TRANSCRIPT_SEGMENTS,
+        SCREENED_CALLS,
+        CALL_FAILURES,
+        IMPORT_STATE,
     )
+
+    const val VERSION = 2
+
+    /** Key N upgrades version N to N + 1. */
+    val UPGRADES: Map<Int, List<String>> = mapOf(
+        1 to listOf(
+            "ALTER TABLE sip_call_logs ADD COLUMN cause TEXT",
+            SCREENED_CALLS,
+            CALL_FAILURES,
+            IMPORT_STATE,
+        ),
+    )
+
+    /** Runs every step in order; a missing step throws, so no version is skipped. */
+    fun upgrade(oldVersion: Int, newVersion: Int, execSQL: (String) -> Unit) {
+        for (version in oldVersion until newVersion) {
+            checkNotNull(UPGRADES[version]) { "no call-history upgrade from $version" }.forEach(execSQL)
+        }
+    }
 }

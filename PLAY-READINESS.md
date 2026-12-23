@@ -16,7 +16,7 @@ A passing CI run alone cannot authorize publication.
   are verified. SIP messages are distinct from carrier SMS.
 - [ ] Before any carrier SMS enablement, verify the persisted inbound-alert preference (`sms_saved_senders_only`, default off = alert all) against the `decideInboundAlert` semantics in `docs/SMS-ROLE-DUTIES.md` §5.
 - [ ] Check each [foreground service and full-screen intent](https://support.google.com/googleplay/android-developer/answer/16558241)
-  against actual use. Review the inherited dataSync fallback and background
+  against actual use. Review the specialUse declaration and background
   startup, incoming call UI, microphone, camera and notifications. Supply Play
   Console declarations, instructions and demonstrations where required.
 - [ ] Review contacts, logs, recordings, SIP, push, mesh and relay endpoints,
@@ -30,6 +30,14 @@ A passing CI run alone cannot authorize publication.
   `RECORDING` disclosure text match shipped behavior; confirm the FGS
   `microphone` type question on Android 14+ with a device build. Do not ship
   recording enabled-by-default in any variant.
+- [ ] Live-caption-specific (issue #834), for builds with
+  `-PmoonshineEngine`: confirm the Data safety answers for on-device speech
+  recognition, stored call text, the one-time model download from
+  `download.moonshine.ai` (IP address and Android User-Agent reach that host)
+  and reading captions over remote control; verify the in-app consent dialog.
+  Also cover the encrypted audio of the user's own side that is stored until it
+  is written up (slow phones, only after the user chooses it).
+  Do not ship captions enabled by default in a release build.
 - [ ] Verify distinctive user value, independent branding and icon, screenshots,
   locale text, licensing, source availability and accurate store claims. Keep
   upstream credits. Remove unproven claims before listing.

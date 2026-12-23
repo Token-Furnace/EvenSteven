@@ -38,8 +38,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
@@ -56,9 +58,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
+import org.evensteven.phone.model.screenedRowText
+import androidx.compose.ui.platform.LocalContext
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.SimpleDateFormat
@@ -274,11 +279,48 @@ private fun RecentRowItem(
     isSelected: Boolean,
     inSelectionMode: Boolean,
     multiLine: Boolean,
+    compact: Boolean = false,
     nowMs: Long,
     onToggleSelect: () -> Unit,
     onOpenCard: () -> Unit
 ) {
     val view = LocalView.current
+    val dateFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    var showLabelDialog by remember(rec.uniqueKey) { mutableStateOf(false) }
+    val labelEligible = personalLabelEligible(rec)
+    val personalLabel = recentPersonalLabel(rec)
+    val sourceLabel = recentNameSourceLabel(rec.nameSource)
+    val sourceWord = sourceLabel?.let { stringResource(it.stringId) }
+    val numberAppend = remember(rec) { recentNumberToAppend(rec) }
+    val separator = stringResource(R.string.display_separator_bullet)
+    val durationText = if (rec.durationSec > 0) {
+        stringResource(R.string.duration_seconds_short, rec.durationSec)
+    } else {
+        null
+    }
+    // #833: reason segments per layout -- main reason line exactly as reported
+    // plus a small code line under it, derived verbatim-first from the captured
+    // failure cause chain. Default null keeps non-failed rows unchanged.
+    val (reasonMain, reasonCode) = rec.failureFields?.let { fields ->
+        Pair(
+            CallFailureDisplay.reasonMain(fields, rec.transportType),
+            CallFailureDisplay.codeLine(fields, rec.transportType)
+        )
+    } ?: Pair(null, null)
+    val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText, reasonMain, reasonCode) {
+        buildRecentSubtitle(
+            lineLabel = rec.lineLabel,
+            timeText = dateFormat.format(Date(rec.timestampMs)),
+            durationSec = rec.durationSec,
+            sourceLabelWord = sourceWord,
+            numberAppend = numberAppend,
+            personalLabelWord = personalLabel,
+            separator = separator,
+            durationText = durationText,
+            reasonMain = reasonMain,
+            reasonCode = reasonCode
+        )
+    }
     val rowTitle = rec.remoteName.ifBlank { rec.remoteNumber }
     val bucket = recentsTimeBucket(rec.timestampMs, nowMs)
     val timeWord = when (bucket) {
@@ -291,7 +333,8 @@ private fun RecentRowItem(
     }
     val directionWord = stringResource(callDirectionLabelRes(rec.direction.labelKey))
     val resultWordRes = callOutcomeLabelRes(rec.outcome.labelKey)
-    val resultWord = resultWordRes?.let { stringResource(it) }
+    val blockReason = LocalContext.current.screenedRowText(rec)
+    val resultWord = blockReason ?: resultWordRes?.let { stringResource(it) }
     val talkBackDescription = remember(rowTitle, directionWord, resultWord, timeWord) {
         recentRowContentDescription(rowTitle, directionWord, resultWord, timeWord)
     }
@@ -331,20 +374,44 @@ private fun RecentRowItem(
                         textDirection = if (isNumericTitle) TextDirection.Ltr else TextDirection.Content
                     ),
                     fontWeight = FontWeight.Medium,
-                    color = if (rec.direction == CallDirection.MISSED) {
+                    color = if (rec.direction == CallDirection.MISSED || rec.direction == CallDirection.FAILED) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    maxLines = 1,
+                    maxLines = if (compact) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // #833 b-fix3 defect 4: Recents FAILED row shows the verbatim
+                    // reason (main line exactly as reported) plus the small code
+                    // line, same layout as the dialog; stays until the user acts
+                    // (rows persist; no auto-dismiss). Non-failed rows keep null.
+                    if (reasonMain != null) {
+                        Text(
+                            text = reasonMain,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (reasonCode != null) {
+                        Text(
+                            text = reasonCode,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Text(
-                        text = timeWord,
+                        text = if (blockReason == null) timeWord else "$timeWord · $blockReason",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

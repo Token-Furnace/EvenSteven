@@ -11,10 +11,28 @@ interface ProviderMessageStore {
     fun historyDone(): Boolean
     fun markHistoryDone()
 
+    /** True when a message with this id is stored. */
+    fun hasIncoming(providerId: String): Boolean = false
+
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
+
+    /**
+     * A new message was stored. Called at once, before the rest of the pass: from here on the text's
+     * other copy is dropped, so if the pass ended first nobody would ever hear of it.
+     */
+    fun announce(message: ProviderIncoming)
+
+    /** The source passed over a message for another phone number; the user must be able to see that. */
+    fun otherNumberSeen() = Unit
     fun status(clientRef: String): VoipMessageStatus?
-    fun setStatus(clientRef: String, status: VoipMessageStatus)
+
+    /**
+     * [errorDetail] is shown beside a failed or unconfirmed message: empty, a
+     * fixed category of this app, or the carrier's short words for why it did
+     * not arrive. Never message content, an address, a token or a number.
+     */
+    fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String = "")
 
     /** Messages handed to [ProviderMessagePort.send] without an answer yet. */
     fun unanswered(): List<ProviderOutgoing>
@@ -33,11 +51,13 @@ interface ProviderMessageStore {
 class ProviderMessageSync(
     private val port: ProviderMessagePort,
     private val store: ProviderMessageStore,
+    private val attemptLog: SendAttemptLog? = null,
 ) {
     data class Result(val added: List<ProviderIncoming>, val unavailable: String? = null)
 
     fun run(): Result {
-        store.unanswered().forEach(::deliver)
+        // A source that only receives would refuse them, also those that the line's sending source still repeats.
+        if (port.canSend) store.unanswered().forEach { deliver(it) }
         val added = mutableListOf<ProviderIncoming>()
         // Not "the cursor is empty": the first sync may be interrupted, and its later pages are history too.
         val firstSync = !store.historyDone()
@@ -47,8 +67,15 @@ class ProviderMessageSync(
                 is ProviderFetch.Unavailable -> return Result(added, answer.reason)
                 is ProviderFetch.Page -> answer
             }
-            page.incoming.forEach { if (store.addIncoming(it, firstSync) && !firstSync) added += it }
-            page.statuses.forEach { apply(it.clientRef, it.status) }
+            for (message in page.incoming) {
+                if (store.hasIncoming(ProviderMessageIds.atOtherSource(message.providerId))) continue
+                if (store.addIncoming(message, firstSync) && !firstSync) {
+                    added += message
+                    store.announce(message)
+                }
+            }
+            page.statuses.forEach { apply(it.clientRef, it.status, it.reason) }
+            if (page.otherNumber) store.otherNumberSeen()
             if (page.cursor.isNotEmpty()) store.saveCursor(page.cursor)
             if (!page.more || page.cursor == before) {
                 if (firstSync) store.markHistoryDone()
@@ -66,16 +93,41 @@ class ProviderMessageSync(
         bytes == null || bytes.isEmpty()
     }
 
-    fun deliver(message: ProviderOutgoing) {
-        when (val outcome = port.send(message)) {
-            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status)
+    /** [handOver] is called right before the port is asked: from then on the message may have left. */
+    fun deliver(message: ProviderOutgoing, handOver: () -> Unit = {}) {
+        // Asked whatever the port is now: only a port that cannot repeat safely
+        // writes the mark, and the line may have got a relay since. The relay
+        // never saw that attempt, so repeating it there could send the text twice.
+        if (attemptLog?.started(message.clientRef) == true) {
+            // An attempt already left (or may have): never send again.
+            handOver()
+            apply(message.clientRef, ProviderStatus.UNKNOWN)
+            attemptLog.finished(message.clientRef)
+            return
+        }
+        // The mark comes before the hand-over: if it cannot be stored, nothing left the phone.
+        if (!port.retriesNoAnswer) attemptLog?.markStarted(message.clientRef)
+        handOver()
+        val answer = try {
+            port.send(message)
+        } catch (_: Exception) {
+            // The request may have left before the port broke: not confirmed, and never repeated from here.
+            apply(message.clientRef, ProviderStatus.UNKNOWN, ProviderSendAttempts.SEND_ERROR)
+            attemptLog?.finished(message.clientRef)
+            return
+        }
+        when (val outcome = answer) {
+            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status, outcome.reason)
             ProviderSendOutcome.NoAnswer ->
                 if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference
                 else apply(message.clientRef, ProviderStatus.UNKNOWN) // may have been sent; never retried, user resend only
         }
+        if (!port.retriesNoAnswer) {
+            attemptLog?.finished(message.clientRef)
+        }
     }
 
-    private fun apply(clientRef: String, status: ProviderStatus) {
+    private fun apply(clientRef: String, status: ProviderStatus, reason: String = "") {
         val current = store.status(clientRef) ?: return
         val next = when (status) {
             ProviderStatus.PENDING -> return
@@ -91,9 +143,15 @@ class ProviderMessageSync(
         // outside this mapping — and an ambiguous UNKNOWN never overwrites
         // a proven acceptance. UNKNOWN accepting a later ACCEPTED/DELIVERED
         // report stays allowed: that is reconciliation, not regression.
-        if (current == VoipMessageStatus.DELIVERED || current == VoipMessageStatus.FAILED) return
-        if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT) return
-        store.setStatus(clientRef, next)
+        // Only a handset receipt corrects a failure: the carrier can call a
+        // message undelivered and still deliver it later.
+        if (current == VoipMessageStatus.DELIVERED) return
+        if (current == VoipMessageStatus.FAILED && next != VoipMessageStatus.DELIVERED) return
+        // With the carrier's words it is not ambiguous: not delivered (yet). No
+        // words, or only our own broken-off send, never undoes an acceptance.
+        val carrierSays = reason.isNotEmpty() && reason != ProviderSendAttempts.SEND_ERROR
+        if (next == VoipMessageStatus.UNKNOWN && current == VoipMessageStatus.SENT && !carrierSays) return
+        store.setStatus(clientRef, next, reason)
     }
 
     private companion object {

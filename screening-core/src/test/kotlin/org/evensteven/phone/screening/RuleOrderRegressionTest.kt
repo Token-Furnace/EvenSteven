@@ -59,13 +59,20 @@ class RuleOrderRegressionTest {
     fun disabledFeatureFailsOpenEvenWithRejectRules() {
         val cfg = ScreeningConfig(
             enabled = false,
-            rejectUnknown = true,
-            rejectWithheld = true,
+            actions = rejecting(CallRule.NOT_CONTACT, CallRule.HIDDEN),
             foreignPrefixes = setOf("+1"),
-            explicitDeny = setOf("+12045550199"),
         )
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(), cfg))
         assertEquals(ScreeningOutcome.Allow, coordinator(config = cfg).onIncomingCall(call()))
+    }
+
+    @Test
+    fun ownBlockListAppliesWhileScreeningIsOff() {
+        val cfg = ScreeningConfig(enabled = false, actions = rejecting(CallRule.NOT_CONTACT), explicitDeny = setOf("+12045550199"))
+        val denied = call().copy(number = "2045550199")
+        assertEquals(ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY), ScreeningRules.decide(denied, cfg))
+        assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(denied.copy(afterEmergencyCall = true), cfg))
+        assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(denied.copy(number = "2045550198"), cfg))
     }
 
     @Test
@@ -84,7 +91,7 @@ class RuleOrderRegressionTest {
     fun explicitAllowBeatsUnknownRejectAndForeignPrefix() {
         val cfg = ScreeningConfig(
             enabled = true,
-            rejectUnknown = true,
+            actions = rejecting(CallRule.NOT_CONTACT),
             foreignPrefixes = setOf("+1"),
             explicitAllow = setOf("+12045550199"),
         )
@@ -95,7 +102,7 @@ class RuleOrderRegressionTest {
 
     @Test
     fun savedContactAllowedEvenWhenUnknownRejectEnabled() {
-        val cfg = ScreeningConfig(enabled = true, rejectUnknown = true)
+        val cfg = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT))
         val c = call(identity = CallerIdentity.Saved("Bob"))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(c, cfg))
         assertEquals(ScreeningOutcome.Allow, coordinator(config = cfg).onIncomingCall(c))
@@ -103,9 +110,9 @@ class RuleOrderRegressionTest {
 
     @Test
     fun unknownCallerRejectedOnlyWhenOptedIn() {
-        val on = ScreeningConfig(enabled = true, rejectUnknown = true)
-        val off = ScreeningConfig(enabled = true, rejectUnknown = false)
-        assertEquals(ScreeningDecision.SilentReject(RejectReason.UNKNOWN), ScreeningRules.decide(call(), on))
+        val on = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT))
+        val off = ScreeningConfig(enabled = true, actions = rejecting())
+        assertEquals(ScreeningDecision.Reject(RejectReason.UNKNOWN), ScreeningRules.decide(call(), on))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(), off))
     }
 
@@ -113,7 +120,7 @@ class RuleOrderRegressionTest {
     fun withheldPresentationGateRunsBeforeNumberRules() {
         val cfg = ScreeningConfig(
             enabled = true,
-            rejectWithheld = false,
+            actions = rejecting(),
             explicitDeny = setOf("+12045550199"),
         )
         val c = call(presentation = CallerPresentation.WITHHELD)
@@ -123,16 +130,16 @@ class RuleOrderRegressionTest {
 
     @Test
     fun withheldPresentationRejectsOnlyWhenOptedIn() {
-        val on = ScreeningConfig(enabled = true, rejectWithheld = true)
-        val off = ScreeningConfig(enabled = true, rejectWithheld = false)
+        val on = ScreeningConfig(enabled = true, actions = rejecting(CallRule.HIDDEN))
+        val off = ScreeningConfig(enabled = true, actions = rejecting())
         val c = call(presentation = CallerPresentation.WITHHELD)
-        assertEquals(ScreeningDecision.SilentReject(RejectReason.WITHHELD), ScreeningRules.decide(c, on))
+        assertEquals(ScreeningDecision.Reject(RejectReason.WITHHELD), ScreeningRules.decide(c, on))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(c, off))
     }
 
     @Test
     fun unknownOrUnavailablePresentationFailsOpenBeforeNumberRules() {
-        val cfg = ScreeningConfig(enabled = true, rejectUnknown = true, explicitDeny = setOf("+12045550199"))
+        val cfg = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT), explicitDeny = setOf("+12045550199"))
         assertEquals(ScreeningDecision.AllowRing,
             ScreeningRules.decide(call(presentation = CallerPresentation.UNKNOWN), cfg))
         assertEquals(ScreeningDecision.AllowRing,
@@ -155,7 +162,7 @@ class RuleOrderRegressionTest {
         assertEquals(ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY),
             ScreeningRules.decide(call(number = "204-555-0199"), cfg))
         // Explicit allow also matches on normalized digits and outranks unknown-reject.
-        val allowCfg = ScreeningConfig(enabled = true, rejectUnknown = true, explicitAllow = setOf("+1 204 555 0199"))
+        val allowCfg = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT), explicitAllow = setOf("+1 204 555 0199"))
         assertEquals(ScreeningDecision.AllowRing,
             ScreeningRules.decide(call(number = "+1 (204) 555-0199", identity = CallerIdentity.Unsaved), allowCfg))
         // NANP canonicalization (#36/#455, device-proven on S25 Leg4):
@@ -174,7 +181,7 @@ class RuleOrderRegressionTest {
     fun roleNotHeldAtStartReturnsNoResponse() {
         val out = coordinator(
             snapshots = FakeSnapshots(held = false),
-            config = ScreeningConfig(enabled = true, rejectUnknown = true),
+            config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)),
         ).onIncomingCall(call())
         assertEquals(ScreeningOutcome.NoResponse, out)
     }
@@ -186,7 +193,7 @@ class RuleOrderRegressionTest {
             RoleSnapshot(0, 35, roleAvailable = true, roleHeld = true, ownComponentEligible = true, screeningPermissionGranted = true),
             RoleSnapshot(10, 35, roleAvailable = true, roleHeld = false, ownComponentEligible = true, screeningPermissionGranted = true),
         )))
-        val out = ScreeningCoordinator(snaps, { ScreeningConfig(enabled = true, rejectUnknown = true) }, { times.removeFirst() }, budgetMs = 500)
+        val out = ScreeningCoordinator(snaps, { ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)) }, { times.removeFirst() }, budgetMs = 500)
             .onIncomingCall(call())
         assertEquals(ScreeningOutcome.NoResponse, out)
     }
@@ -195,7 +202,7 @@ class RuleOrderRegressionTest {
     fun screeningPermissionLostReturnsNoResponse() {
         val out = coordinator(
             snapshots = FakeSnapshots(screeningPermissionGranted = false),
-            config = ScreeningConfig(enabled = true, rejectUnknown = true),
+            config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)),
         ).onIncomingCall(call())
         assertEquals(ScreeningOutcome.NoResponse, out)
     }
@@ -204,7 +211,7 @@ class RuleOrderRegressionTest {
     fun staleSnapshotFailsOpenToAllowNotReject() {
         val out = coordinator(
             snapshots = FakeSnapshots(stale = true),
-            config = ScreeningConfig(enabled = true, rejectUnknown = true, explicitDeny = setOf("+12045550199")),
+            config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT), explicitDeny = setOf("+12045550199")),
         ).onIncomingCall(call())
         assertEquals(ScreeningOutcome.Allow, out)
     }
@@ -214,7 +221,7 @@ class RuleOrderRegressionTest {
         val times = ArrayDeque(listOf(0L, 500L, 500L)) // start=0, afterNow=500 => elapsed >= budget
         val out = ScreeningCoordinator(
             FakeSnapshots(),
-            { ScreeningConfig(enabled = true, rejectUnknown = true) },
+            { ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)) },
             { times.removeFirst() },
             budgetMs = 500,
         ).onIncomingCall(call())
@@ -226,23 +233,23 @@ class RuleOrderRegressionTest {
         val times = ArrayDeque(listOf(0L, 100L, 100L))
         val out = ScreeningCoordinator(
             FakeSnapshots(),
-            { ScreeningConfig(enabled = true, rejectUnknown = true) },
+            { ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)) },
             { times.removeFirst() },
             budgetMs = 500,
         ).onIncomingCall(call())
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), out)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), out)
     }
 
     @Test
     fun contactsUnavailableOrLookupErrorFailsOpen() {
-        val cfg = ScreeningConfig(enabled = true, rejectUnknown = true)
+        val cfg = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(identity = CallerIdentity.ContactsUnavailable), cfg))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(identity = CallerIdentity.LookupError), cfg))
     }
 
     @Test
     fun nullOrLonePlusNumberFailsOpen() {
-        val cfg = ScreeningConfig(enabled = true, rejectUnknown = true, explicitDeny = setOf("1"))
+        val cfg = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT), explicitDeny = setOf("1"))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(number = null), cfg))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(number = "+"), cfg))
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(call(number = ""), cfg))
@@ -253,7 +260,7 @@ class RuleOrderRegressionTest {
         var now = 0L
         var held = true
         val eval = ScreeningEvaluator(
-            config = ScreeningConfig(enabled = true, rejectUnknown = true),
+            config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)),
             roleHeld = { held },
             clockMs = { now },
             budgetMs = 100,
@@ -265,7 +272,7 @@ class RuleOrderRegressionTest {
         held = true
         now = 0L
         val eval2 = ScreeningEvaluator(
-            config = ScreeningConfig(enabled = true, rejectUnknown = true),
+            config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT)),
             roleHeld = { true },
             clockMs = { val t = now; now += 200; t }, // start 0, end 200
             budgetMs = 100,

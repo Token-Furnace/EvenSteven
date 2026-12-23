@@ -26,7 +26,7 @@ Builds:
     sudo:
       - apt-get update
       - apt-get install -y -t trixie-backports make golang-go
-      - apt-get install -y build-essential cmake doxygen meson nasm pkgconf python3-pystache python3-six yasm
+      - apt-get install -y build-essential cmake doxygen meson nasm ninja-build pkgconf python3-pystache python3-six yasm
     gradle:
       - yes
     ndk: 27.2.12479018

@@ -316,6 +316,108 @@ class UiModuleBoundary(unittest.TestCase):
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
+    # ---- #20 slice 3 part G: seam boundary guard extension ----------------
+
+    def test_seam_project_dep_outside_allowlist_fails(self):
+        self.mutate(
+            "ui/build.gradle.kts",
+            'implementation(project(":feature-api"))',
+            'implementation(project(":feature-push-android"))',
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_only_fq_without_import_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "package org.evensteven.phone.ui",
+            "package org.evensteven.phone.ui\n"
+            "private val fqSip = org.evensteven.phone.service.SipForegroundService::class.simpleName",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_typealias_app_only_fq_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "package org.evensteven.phone.ui",
+            "package org.evensteven.phone.ui\n"
+            "typealias T = org.evensteven.phone.sms.CarrierSmsHistoryHolder",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_classforname_app_only_fq_fails(self):
+        self.mutate(
+            f"{UI_HOME}/MainNavigationState.kt",
+            "package org.evensteven.phone.ui",
+            'package org.evensteven.phone.ui\n'
+            'val cn = Class.forName("org.evensteven.phone.service.SipForegroundService")',
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_app_only_fq_comment_mention_stays_clean(self):
+        p = self.root / UI_HOME / "MainNavigationState.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(text + "\n// old mention org.evensteven.phone.ring.RingPolicy\n", encoding="utf-8")
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_app_only_fq_kdoc_link_stays_clean(self):
+        p = self.root / UI_HOME / "MainNavigationState.kt"
+        text = p.read_text(encoding="utf-8")
+        p.write_text(
+            text + "\n/**\n * KDoc [org.evensteven.phone.ring.RingPolicy] link\n */\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_fun_interface_resurrection_fails(self):
+        p = self.root / APP_UI / "MainActivity.kt"
+        text = p.read_text(encoding="utf-8")
+        marker = "private fun hasPermission("
+        self.assertIn(marker, text)
+        p.write_text(
+            text.replace(
+                marker,
+                "fun interface MainNavigationState { fun tab(): Int }\n\n" + marker,
+                1,
+            ),
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_seam_dup_ring_decl_resurrection_fails(self):
+        dup = self.root / "app/src/main/java/org/evensteven/phone/ring/SeamDup.kt"
+        dup.parent.mkdir(parents=True, exist_ok=True)
+        dup.write_text(
+            "package org.evensteven.phone.ring\n\ndata class AccountRingSettings(val tone: String)\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_seam_iface_resurrection_fails(self):
+        dup = self.root / "app/src/main/java/org/evensteven/phone/appseam/SeamDup.kt"
+        dup.parent.mkdir(parents=True, exist_ok=True)
+        dup.write_text(
+            "package org.evensteven.phone.appseam\n\nfun interface ForegroundServiceStarter { fun start(): Boolean }\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_seam_allowlisted_import_clean(self):
+        self.mutate(
+            f"{UI_HOME}/seam/RemoteControlSessionSeam.kt",
+            "package org.evensteven.phone.ui.seam",
+            "package org.evensteven.phone.ui.seam\n"
+            "import org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_seam_allowlist_outside_symbol_fails(self):
+        self.mutate(
+            f"{UI_HOME}/seam/RemoteControlSessionSeam.kt",
+            "package org.evensteven.phone.ui.seam",
+            "package org.evensteven.phone.ui.seam\nimport org.evensteven.remotecontrol.OtherSym",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
 
 if __name__ == "__main__":
     unittest.main()

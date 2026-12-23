@@ -7,7 +7,10 @@ import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 import java.util.Locale
 
 /**
@@ -708,44 +711,12 @@ fun compactIncomingPresentation(
 ): Boolean =
     landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP || fontScale >= 1.2f)
 
-/**
- * #714 landscape on-hold: true when the in-call content column must scroll
- * instead of overflowing. A held call is the one state with no auto-hide
- * escape - hold suppresses auto-hide, so the full control deck stays composed
- * - and remote video is inactive while held, so the avatar/video-off block is
- * restored on top of it. In a short landscape window that sum exceeds the
- * root column, and the deck (last child) is measured to zero height: its
- * nodes - Resume, End, Mute, ... - vanish from the accessibility dump even
- * though the reveal state is "visible". The held landscape therefore reuses
- * the #678 scroll fallback. No height threshold is needed: a window that fits
- * has a zero scroll range and looks exactly as before. Portrait
- * (landscape = false) and non-held calls keep the previous layout.
- *
- * #714 nested-scroll crash (merged PR #719 review, defect pr719-dafdf3a2ce-r1):
- * [CallPhase.INCOMING] is excluded on purpose. Remote hold can be reported
- * while the phase is still INCOMING (SipCallTransitions stores early remote
- * hold until connected() confirms the call), and [UnifiedCallInfo.isOnHold]
- * folds remoteHold in at any phase, so `onHold` alone must not arm the outer
- * scroll for an incoming call: the incoming controls Column owns its own #678
- * same-axis scroll (`compactIncoming` fallback), and two nested same-axis
- * verticalScrolls measure the inner one with an infinite max height, which
- * throws IllegalStateException (checkScrollableContainerConstraints). The
- * incoming presentation therefore keeps the #678 inner scroll and compact
- * layout untouched, and this outer held-deck scroll applies to
- * ACTIVE/ON_HOLD/etc. only. The phase partition also makes the two scrolls
- * mutually exclusive by construction: outer needs phase != INCOMING, inner
- * needs phase == INCOMING.
- */
-fun heldLandscapeScroll(
-    landscape: Boolean,
-    phase: CallPhase?,
-    onHold: Boolean
-): Boolean =
-    landscape && phase != CallPhase.INCOMING && (onHold || phase == CallPhase.ON_HOLD)
-
 /** Secondary/held-call banner is shown exactly when a secondary call exists. */
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
+
+/** No swap with a call that still rings. */
+fun canSwapWith(secondary: SecondaryCallInfo): Boolean = secondary.phase != CallPhase.INCOMING
 
 /**
  * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a
@@ -1037,6 +1008,31 @@ class StaleCallGuard(
  */
 object InCallLogic {
 
+    /**
+     * #833: an unread failed call shows as a banner on the call screen, but not
+     * while any call rings here: then only the caller and Answer/Decline show.
+     */
+    fun showsFailureBanner(failure: CauseChain?, state: UnifiedCallState): Boolean =
+        isFailureClass(failure) && state.hasActiveCall &&
+            state.primaryCall?.phase != CallPhase.INCOMING &&
+            state.secondaryCall?.phase != CallPhase.INCOMING
+
+    /**
+     * #833: the banner takes height from the call screen, and End call is what
+     * gets cut off when that runs out. So it may only use [spareDp], the empty
+     * height the call screen measured in its present state (held call, recording,
+     * captions, font size). A banner that is up has already taken its height; one
+     * that is not needs [bannerDp] and some more, so it does not come and go when
+     * a caption line does.
+     */
+    fun hasRoomForFailureBanner(
+        spareDp: Float,
+        bannerDp: Float,
+        bannerUp: Boolean,
+        showKeypad: Boolean,
+        otherNotice: Boolean
+    ): Boolean = !showKeypad && !otherNotice && spareDp >= if (bannerUp) 8f else bannerDp + 48f
+
     /** Keypad rows, exactly as originally laid out (see InCallKeypadState). */
     val DTMF_ROWS: List<List<Char>> = DTMF_KEYPAD_ROWS
 
@@ -1068,14 +1064,6 @@ object InCallLogic {
         fontScale: Float
     ): Boolean =
         org.evensteven.phone.ui.incall.compactIncomingPresentation(landscape, windowHeightDp, fontScale)
-
-    /** Delegates to the top-level [#714 heldLandscapeScroll]. */
-    fun heldLandscapeScroll(
-        landscape: Boolean,
-        phase: CallPhase?,
-        onHold: Boolean
-    ): Boolean =
-        org.evensteven.phone.ui.incall.heldLandscapeScroll(landscape, phase, onHold)
 
     /** Delegates to the top-level [shouldLockProximity]. */
     fun shouldLockProximity(

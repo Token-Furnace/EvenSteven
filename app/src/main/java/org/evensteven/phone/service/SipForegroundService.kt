@@ -34,16 +34,19 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.ring.NoticeAlert
-import org.evensteven.phone.ring.NoticeChannelPolicy
+import org.evensteven.phone.ui.ring.NoticeAlert
+import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
 import org.evensteven.phone.remote.RemoteControlAppServer
 import org.evensteven.phone.remote.RemoteControlKeyLoader
 import org.evensteven.phone.remote.RemoteControlStubHandler
+import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.screeningNotice
+import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.ui.incall.InCallActivity
 
@@ -96,6 +99,7 @@ class SipForegroundService : Service() {
         val started = attempt.isSuccess
         if (started) {
             recordFgsType(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType)
+            IncomingUnavailableNotice.clear(this)
         } else {
             recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType, attempt.exceptionOrNull())
         }
@@ -112,6 +116,7 @@ class SipForegroundService : Service() {
             runCatching {
                 EvenStevenApp.instance.pushLifecycle.onSipForegroundStartFailed()
             }
+            IncomingUnavailableNotice.show(this, IncomingUnavailableNotice.Reason.START_BLOCKED)
             stopSelf()
             return
         }
@@ -187,6 +192,14 @@ class SipForegroundService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    // Android 15+: a time-limited service type ran out. The system crashes the
+    // app unless the service stops at once, so tell the user and stop.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "fgs_timeout type=$fgsType")
+        IncomingUnavailableNotice.show(this, IncomingUnavailableNotice.Reason.TIME_LIMIT)
+        stopSelf()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -460,6 +473,9 @@ class SipForegroundService : Service() {
             if (result.isFailure) {
                 val cause = result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"
                 Log.w(TAG, "fgs_start_denied state=service_start cause=$cause")
+                if (activeInstance == null) {
+                    IncomingUnavailableNotice.show(context, IncomingUnavailableNotice.Reason.START_BLOCKED)
+                }
             }
             return result.isSuccess
         }
@@ -478,7 +494,14 @@ class SipForegroundService : Service() {
             val isKeyguardLocked =
                 (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
             Log.w(TAG, "showIncomingCallNotification: canUseFullScreenIntent=$canFsi isKeyguardLocked=$isKeyguardLocked")
-            val presentation = incomingPresentation(canFsi, isKeyguardLocked)
+            // A call that screening silenced waits in the shade: no banner, no full screen.
+            val fullScreen = !call.ringsQuietly &&
+                incomingPresentation(canFsi, isKeyguardLocked) == IncomingPresentation.FULL_SCREEN
+            val channelId = if (call.ringsQuietly) CHANNEL_ONGOING_CALL else CHANNEL_INCOMING_CALL
+            val warning = listOfNotNull(
+                context.screeningNotice(call),
+                call.spamListName?.let { context.getString(R.string.spam_warning, it) }
+            ).joinToString(" · ").ifEmpty { null }
 
             val fullScreenIntent = PendingIntent.getActivity(
                 context,
@@ -546,24 +569,27 @@ class SipForegroundService : Service() {
                 // Lockscreen defense-in-depth (issue #29 D2): generic public
                 // version with no number/name; answer/decline and
                 // contentIntent stay on the main notification only.
-                val publicVersion = Notification.Builder(context, CHANNEL_INCOMING_CALL)
+                val publicVersion = Notification.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(context.getString(R.string.history_unknown))
                     .build()
-                val notif = Notification.Builder(context, CHANNEL_INCOMING_CALL)
+                val notif = Notification.Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText(
-                        context.getString(
-                            R.string.incoming_call_sip_line_number,
-                            call.lineLabel,
-                            call.remoteNumber
+                        withScreeningNotice(
+                            warning,
+                            context.getString(
+                                R.string.incoming_call_sip_line_number,
+                                call.lineLabel,
+                                call.remoteNumber
+                            )
                         )
                     )
                     .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
                     .setContentIntent(fullScreenIntent)
                     .setPublicVersion(publicVersion)
-                    .apply { if (presentation == IncomingPresentation.FULL_SCREEN) setFullScreenIntent(fullScreenIntent, true) }
+                    .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
                     .setCategory(Notification.CATEGORY_CALL)
                     .setOngoing(true)
                     .apply {
@@ -585,19 +611,23 @@ class SipForegroundService : Service() {
             // Lockscreen defense-in-depth (issue #29 D2): generic public
             // version, no identity and no actions; main builder keeps its
             // answer/decline actions and contentIntent.
-            val publicFallbackVersion = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
+            val publicFallbackVersion = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.history_unknown))
                 .build()
-            val fallback = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
+            val fallback = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                .setContentText(context.getString(R.string.incoming_call_sip_line, call.lineLabel))
+                .setContentText(
+                    withScreeningNotice(
+                        warning, context.getString(R.string.incoming_call_sip_line, call.lineLabel)
+                    )
+                )
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setContentIntent(fullScreenIntent)
                 .setPublicVersion(publicFallbackVersion)
-                .apply { if (presentation == IncomingPresentation.FULL_SCREEN) setFullScreenIntent(fullScreenIntent, true) }
+                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
                 .addAction(0, context.getString(R.string.notif_answer), answerIntent)
                 .addAction(0, context.getString(R.string.notif_decline), declineIntent)
                 .apply {
@@ -613,6 +643,9 @@ class SipForegroundService : Service() {
         }
 
         fun showOngoingCallNotification(context: Context, call: UnifiedCallInfo) {
+            // A call that still rings has its own notification with Answer and Decline.
+            // A captions or recording change must not add "Ongoing call" beside it (#957).
+            if (call.isIncoming && call.phase == CallPhase.INCOMING) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)
 
@@ -742,12 +775,16 @@ class SipForegroundService : Service() {
         /**
          * #878: missed-call notice for [lineLabel]. [accountKey] is the line's
          * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
+         * [duringCall]: another call rings or is up, so no sound and no banner
+         * over its buttons (#1057).
          */
         fun showMissedCallNotification(
             context: Context,
             lineLabel: String,
             caller: String,
-            accountKey: String? = null
+            accountKey: String? = null,
+            quiet: Boolean = false,
+            duringCall: Boolean = false
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val openMain = PendingIntent.getActivity(
@@ -756,13 +793,16 @@ class SipForegroundService : Service() {
                 Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notif = NotificationCompat.Builder(context, missedChannelId(accountKey))
+            val notif = NotificationCompat.Builder(
+                context, if (quiet) CHANNEL_ESSENTIAL_MISSED_SILENT else missedChannelId(accountKey)
+            )
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(context.getString(R.string.app_name))
                 .setContentText(context.getString(R.string.notif_missed_call, lineLabel, caller))
                 .setContentIntent(openMain)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+                .setSilent(duringCall)
                 .build()
             runCatching { nm.notify(MISSED_NOTIFICATION_ID, notif) }
         }

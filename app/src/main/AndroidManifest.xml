@@ -30,9 +30,11 @@
     <!-- Foreground Services (Android 14+) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The Linphone AAR asks for these; no service here uses either type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
 
     <uses-feature
         android:name="android.hardware.microphone"
@@ -143,6 +145,11 @@
 
         <!-- Default Phone App InCallService (GSM / VoLTE / VoWiFi / CDMA) -->
         <service
+            android:name=".spamlist.SpamListRefreshJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".telecom.EvenStevenInCallService"
             android:enabled="true"
             android:exported="true"
@@ -150,6 +157,14 @@
             <meta-data
                 android:name="android.telecom.IN_CALL_SERVICE_UI"
                 android:value="true" />
+            <!-- #844 S25 SIM-ring fix: this InCallService implements ringing,
+                 so Telecom must not run its own ringer for SIM calls; the app
+                 rings every SIM policy (default included) and retries silencing
+                 any OEM ringer that starts anyway. True from Android 13 only:
+                 older versions cannot tell the app who Do Not Disturb lets through. -->
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_RINGING"
+                android:value="@bool/in_call_service_ringing" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
@@ -182,7 +197,17 @@
             android:name=".service.SipForegroundService"
             android:exported="false"
             android:stopWithTask="false"
-            android:foregroundServiceType="phoneCall|dataSync|camera" />
+            android:foregroundServiceType="phoneCall|specialUse|camera">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the user's SIP account registered with their own provider so incoming VoIP calls ring." />
+        </service>
+
+        <!-- #834: writes up the saved own side after a call. On-device only. -->
+        <service
+            android:name=".service.NearWriteUpJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
             android:name=".service.BootReceiver"
@@ -214,6 +239,13 @@
         <!-- Ensure Linphone's optional Firebase service is never merged (Zero GMS) -->
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
+            tools:node="remove" />
+
+        <!-- #834: the Moonshine library's own microphone prompt is never used.
+             The class exists only in builds with the engine, hence the ignore. -->
+        <activity
+            android:name="ai.moonshine.voice.MicrophonePermissionActivity"
+            tools:ignore="MissingClass"
             tools:node="remove" />
     </application>
 </manifest>

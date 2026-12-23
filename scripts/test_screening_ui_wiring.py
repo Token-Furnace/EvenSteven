@@ -26,9 +26,11 @@ UI_FILES = {
 BASE = "1a34cee"  # stacked #36 base this UI branch builds on
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 DISCLAIMER = (
-    "Screens incoming cellular calls Android delivers to EvenSteven. "
-    "Calls may still ring when contacts access, the screening role, or "
-    "caller details are unavailable. SIP and outgoing calls are not screened."
+    r"Screens SIP calls, and cellular calls that Android passes to EvenSteven.\n"
+    r"Calls may still ring when contacts access, the screening role, or "
+    r"caller details are unavailable.\nContacts only applies to cellular calls.\n"
+    r"Outgoing calls are not screened.\nAll calls ring for 48 hours after an "
+    r"emergency call made with EvenSteven."
 )
 
 
@@ -83,13 +85,20 @@ class ScreeningUiWiring(unittest.TestCase):
         self.assertIn("CallScreeningBanner(", SHEET)
 
     def test_settings_writes_copy_from_current_config(self):
-        writes = re.findall(
-            r"setScreeningConfig\(\s*app\.settingsRepository\.current\.screeningConfig\.copy\(",
-            MAIN)
-        self.assertGreaterEqual(len(writes), 4)
+        # Every write starts from the persisted config, directly or through a local
+        # read from it, so no toggle can put back an old value of another field.
+        current = "app.settingsRepository.current.screeningConfig"
+        writes = re.findall(r"\bsetScreeningConfig\(\s*([\w.]+)", MAIN)
+        self.assertGreaterEqual(len(writes), 3)
+        for write in writes:
+            with self.subTest(write=write):
+                self.assertTrue(write == "config.copy" or write.startswith(current + "."), write)
+        for source in re.findall(r"\bval config = (.+)", MAIN):
+            self.assertEqual(source.strip(), current)
         self.assertIn("copy(enabled = enabled)", MAIN)
-        self.assertIn("rejectUnknown = rejectUnknown", MAIN)
-        self.assertIn("rejectWithheld = rejectWithheld", MAIN)
+        for rule, value in (("NOT_CONTACT", "rejectUnknown"), ("HIDDEN", "rejectWithheld")):
+            self.assertIn(
+                f"app.settingsRepository.current.screeningConfig.rejectingOnAllLines(CallRule.{rule}, {value})", MAIN)
         self.assertIn("explicitDeny = deny", MAIN)
         self.assertIn("explicitAllow = allow", MAIN)
 
@@ -138,19 +147,25 @@ class ScreeningUiWiring(unittest.TestCase):
     def test_policy_section_wiring(self):
         self.assertIn("ScreeningSettingsSection(", SHEET)
         self.assertIn("settings.screeningEnabled", SHEET)
-        self.assertIn("settings.screeningRejectUnknown", SHEET)
-        self.assertIn("settings.screeningRejectWithheld", SHEET)
+        self.assertIn("settings.screeningActions.rejectsOnAllLines(CallRule.NOT_CONTACT)", SHEET)
+        self.assertIn("settings.screeningActions.rejectsOnAllLines(CallRule.HIDDEN)", SHEET)
         self.assertIn("settings.screeningExplicitDeny", SHEET)
         self.assertIn("settings.screeningExplicitAllow", SHEET)
         self.assertIn("R.string.screening_disclaimer", SCREENING_UI)
-        # Mutual exclusion on add, in both directions.
-        self.assertEqual(
-            2, SCREENING_UI.count("filterNot { screeningNumberKey(it) == key }"))
+        # Mutual exclusion in both directions; behaviour: ScreeningNumberKeyTest.
+        self.assertIn(
+            "return if (block) deny.without() + entry to allow.without() "
+            "else deny.without() to allow.without() + entry", SCREENING_UI)
         # Foreign prefixes stay storage/logic-only: no field/access in UI code
         # (the word may appear in the section's explanatory comment only).
         self.assertNotIn("val foreignPrefixes", SCREENING_UI)
         self.assertNotIn(".foreignPrefixes", SCREENING_UI)
         self.assertNotIn("screeningForeignPrefixes", SHEET)
+
+    def test_block_reason_reaches_history_without_call_log_access(self):
+        repo = (SRC / "data/UnifiedCallLogRepository.kt").read_text()
+        rows = repo[repo.index("val sipLogs = readLocalSipLogs()"):repo.index("val merged = if (sipLogs == null)")]
+        self.assertIn("withBlockReasons(it, readScreenedCalls())", rows)
 
     def test_disclaimer_verbatim_in_base_values(self):
         strings = ET.parse(ROOT / "app/src/main/res/values/strings.xml").getroot()
@@ -198,7 +213,9 @@ class ScreeningUiWiring(unittest.TestCase):
                 for node in list(app.findall(tag)):
                     name = node.get(ANDROID + "name") or ""
                     if ".push." in name or name.endswith(
-                            ("UnifiedPushReceiver", "RaiseToForegroundService")):
+                            ("UnifiedPushReceiver", "RaiseToForegroundService",
+                             # #958 daily refresh of the user's spam lists.
+                             "SpamListRefreshJob")):
                         app.remove(node)
             for activity in app.findall("activity"):
                 if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":

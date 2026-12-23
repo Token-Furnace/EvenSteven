@@ -34,8 +34,10 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 
 // #834: opt-in staging of the Linphone PCM tap native library
 // (app/src/main/cpp). Like baresipNative this is an optional native payload:
-// the default and engine-free builds never configure CMake, and the engine
-// tap is simply unavailable at runtime (fail-closed).
+// without it the tap is not built and is simply unavailable at runtime
+// (fail-closed). The other library there, libevensteven_codecs.so, keeps video
+// off the CPU, so every build with the Linphone engine compiles it from source,
+// F-Droid included. Only engine-free builds never configure CMake.
 val linphoneTapNative = providers.gradleProperty("linphoneTapNative").isPresent
 // Issue #834: opt-in ML Kit speech engine (lab/proof builds only). The Google
 // genai-speech-recognition AAR and the real PULL backend sources are compiled
@@ -59,7 +61,8 @@ if (mlkitEngine && fdroidWithoutAmr) {
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
-// Issue #834: opt-in Moonshine captions engine (lab/proof builds only). The
+// Issue #834: Moonshine captions engine for the published release (docs/RELEASING.md
+// passes it together with -PlinphoneTapNative) and for lab builds. The
 // moonshine-voice AAR and the real backend sources are compiled in ONLY when
 // -PmoonshineEngine is set; the default, engineFree and F-Droid builds use the
 // stub catalog (empty backend list) and never resolve the AAR.
@@ -285,7 +288,7 @@ android {
                 abiFilters += shippedAbis
             }
         }
-        if (!engineFree && linphoneTapNative) {
+        if (!engineFree) {
             externalNativeBuild {
                 cmake {
                     // Follow shippedAbis, including the debug x86_64 overlay
@@ -294,6 +297,7 @@ android {
                     // Pure C sources: no STL is linked, so AGP does not add a
                     // second libc++_shared.so next to the AAR's copy.
                     arguments += "-DANDROID_STL=none"
+                    arguments += "-DEVENSTEVEN_TAP=${if (linphoneTapNative) "ON" else "OFF"}"
                 }
             }
         }
@@ -381,6 +385,8 @@ android {
             // and engineFree builds compile and stay byte-identical.
             if (moonshineEngine) {
                 java.srcDir("src/moonshineFull/java")
+                // MIT and friends: the notices travel with the engine.
+                assets.srcDir("src/moonshineFull/assets")
                 if (moonshineModelsDir != null) {
                     assets.srcDir(moonshineAssetsDir)
                 }
@@ -426,9 +432,9 @@ android {
         }
     }
 
-    if (!engineFree && linphoneTapNative) {
-        // #834: the only Gradle-built native module. The property is the
-        // single switch: without it AGP's C++ model never activates.
+    if (!engineFree) {
+        // #834: the only Gradle-built native module: the video codec guard, and
+        // with -PlinphoneTapNative also the PCM tap.
         // The NDK comes from the environment both on the builder (es-ship
         // sources the versioned SDK) and in CI (ANDROID_NDK_HOME is exported
         // for the Go bridge). ndkPath and ndkVersion must agree, so the
@@ -655,11 +661,18 @@ dependencies {
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
     implementation(files("libs/tailscale-bridge.aar"))
     if (moonshineEngine) {
-        // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
-        // ONNX Runtime. Lab/proof builds only - the default, engineFree and
-        // F-Droid builds never resolve it (the stub catalog has no import).
-        implementation("ai.moonshine:moonshine-voice:0.1.6")
         androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
+        // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
+        // ONNX Runtime. Release and lab builds that pass -PmoonshineEngine; the
+        // default, engineFree and F-Droid builds never resolve it (the stub
+        // catalog has no import). Its downloader, background worker and
+        // microphone screen are unused, so their libraries stay out.
+        implementation("ai.moonshine:moonshine-voice:0.1.6") {
+            exclude(group = "com.squareup.okhttp3", module = "okhttp")
+            exclude(group = "androidx.work", module = "work-runtime")
+            exclude(group = "androidx.appcompat", module = "appcompat")
+            exclude(group = "com.google.android.material", module = "material")
+        }
     }
     if (mlkitEngine) {
         // Issue #834: ML Kit GenAI speech recognition (Basic + Advanced share
@@ -701,8 +714,8 @@ androidComponents.beforeVariants { variant ->
 //
 // Boundary: libraries *generated during* the build (externalNativeBuild
 // outputs, custom transforms that synthesise .so files) do not exist before
-// compilation and cannot be inspected here; the #834 Linphone tap .so
-// (-PlinphoneTapNative) is such an output. Those stay covered by the final
+// compilation and cannot be inspected here; the #834 codec guard and Linphone
+// tap libraries are such outputs. Those stay covered by the final
 // APK gate (scripts/verify-16k-apk.py) wired as a required job in
 // .github/workflows/android-ci.yml.
 // ---------------------------------------------------------------------------

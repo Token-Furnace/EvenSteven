@@ -33,9 +33,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingTone
-import org.evensteven.phone.ring.customToneLabel
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingTone
+import org.evensteven.phone.ui.ring.customToneLabel
 import java.io.File
 
 private data class PreinstalledTone(val title: String, val uri: String)
@@ -44,7 +44,7 @@ private data class PreinstalledTone(val title: String, val uri: String)
  * #844: per-account ring editor (one SIP account or one SIM). Tone choice
  * (system default / preinstalled / custom file), silent, vibrate and
  * vibrate-only. Edits are local until Save; the caller persists through
- * [org.evensteven.phone.data.RingSettingsRepository].
+ * RingSettingsRepository.
  *
  * A custom file is copied into app storage as soon as it is picked, so a
  * cancelled or replaced pick deletes the copy again: Cancel really cancels and
@@ -58,6 +58,8 @@ internal fun RingSettingsDialog(
     onPickCustomTone: (Uri) -> Result<String>,
     onSave: (AccountRingSettings) -> Unit,
     onDismiss: () -> Unit,
+    // The tone for unwanted callers is only a tone: silence and vibration stay the line's own.
+    toneOnly: Boolean = false,
 ) {
     val context = LocalContext.current
     var tone by remember { mutableStateOf(initial.tone) }
@@ -231,36 +233,38 @@ internal fun RingSettingsDialog(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-                RingSwitchRow(label = silentLabel) {
-                    Switch(
-                        checked = toggles.silent,
-                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.SILENT, it) },
-                        modifier = Modifier
-                            .testTag("ring_silent")
-                            .semantics { contentDescription = silentLabel }
-                    )
-                }
-                RingSwitchRow(label = vibrateLabel) {
-                    Switch(
-                        // Vibrate-only forces vibration in the resolver; show it
-                        // on but don't let the two switches fight each other.
-                        checked = toggles.vibrate || toggles.vibrateOnly,
-                        enabled = !toggles.vibrateOnly,
-                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE, it) },
-                        modifier = Modifier
-                            .testTag("ring_vibrate")
-                            .semantics { contentDescription = vibrateLabel }
-                    )
-                }
-                RingSwitchRow(label = vibrateOnlyLabel) {
-                    Switch(
-                        checked = toggles.vibrateOnly,
-                        onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE_ONLY, it) },
-                        modifier = Modifier
-                            .testTag("ring_vibrate_only")
-                            .semantics { contentDescription = vibrateOnlyLabel }
-                    )
+                if (!toneOnly) {
+                    Spacer(Modifier.height(8.dp))
+                    RingSwitchRow(label = silentLabel) {
+                        Switch(
+                            checked = toggles.silent,
+                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.SILENT, it) },
+                            modifier = Modifier
+                                .testTag("ring_silent")
+                                .semantics { contentDescription = silentLabel }
+                        )
+                    }
+                    RingSwitchRow(label = vibrateLabel) {
+                        Switch(
+                            // Vibrate-only forces vibration in the resolver; show it
+                            // on but don't let the two switches fight each other.
+                            checked = toggles.vibrate || toggles.vibrateOnly,
+                            enabled = !toggles.vibrateOnly,
+                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE, it) },
+                            modifier = Modifier
+                                .testTag("ring_vibrate")
+                                .semantics { contentDescription = vibrateLabel }
+                        )
+                    }
+                    RingSwitchRow(label = vibrateOnlyLabel) {
+                        Switch(
+                            checked = toggles.vibrateOnly,
+                            onCheckedChange = { toggles = toggles.withToggle(RingToggle.VIBRATE_ONLY, it) },
+                            modifier = Modifier
+                                .testTag("ring_vibrate_only")
+                                .semantics { contentDescription = vibrateOnlyLabel }
+                        )
+                    }
                 }
             }
         },

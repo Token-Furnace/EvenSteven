@@ -35,21 +35,26 @@ Consumers -> `:ui`:
 - `:app` -> `:ui` (`implementation(project(":ui"))`, app/build.gradle.kts) —
   `MainActivity` (composition root) and the remaining app-side screens compose
   and wire the moved state/events/nav.
-- `:ui` -> `:core-model` (`api`, ui/build.gradle.kts) — the only project
-  dependency; no AndroidX/Compose beyond the library defaults, no engines.
+- `:ui` -> `:core-model` (`api`) plus `:feature-api` and `:telecom-sim`
+  (`implementation`, ui/build.gradle.kts, slice 3) — no AndroidX/Compose
+  beyond the library defaults, no engines.
 
-Nothing in `:ui` depends back on `:app` or any feature module. The boundary is
+Nothing in `:ui` depends back on `:app`; its only feature-module edges are
+the slice-3 seam dependencies above. The boundary is
 enforced lexically by `scripts/check_ui_module.py` (source purity: no app-only
 package imports — `org.evensteven.phone.{diagnostics,service,remote,ring,sms,
 i18n}`, no `org.evensteven.phone.R`/`EvenStevenApp`/`BuildConfig`, no
 `org.evensteven.*` import outside `{phone.model, phone.ui}`, no SIP-SDK/engine
 import or fully-qualified reference, indented imports included; resource-free
 module; manifest declares no permissions/components; build shape: literal
-`project(":core-model")` only, no dynamic `project()`/`apply(from:)`, no engine
+`SEAM_PROJECTS` allowlist `:core-model`/`:feature-api`/`:telecom-sim` only, no dynamic `project()`/`apply(from:)`, no engine
 artifact; wiring: settings include + app dependency; anti-resurrection of moved
 declarations in app's ui package java and kotlin roots, nested included; presence
-of every moved declaration in `:ui`), with 27 mutation-tested cases in
-`scripts/test_check_ui_module.py` (run in CI next to
+of every moved declaration in `:ui`; seam boundary checks 10-12: app-only FQ
+token ban comment-stripped, seam/moved-decl anti-resurrection app-side incl.
+`fun interface`, exact-FQ seam-symbol allowlist, `SEAM_PROJECTS =
+:core-model/:feature-api/:telecom-sim`), with 44 mutation-tested cases in
+`scripts/test_check_ui_module.py` (45 tests green incl. clean; run in CI next to
 `scripts/check_ui_screens.py`, which keeps the previously extracted screens out
 of `MainActivity`). Known residual (Gradle-blind, name-based): a renamed
 app-side shadow copy of moved logic under a different name is not caught by the
@@ -67,12 +72,10 @@ down. Blocking edges (file:line at the extraction base `81a2417a`):
 |---|---|
 | `ui/components/LinePickerDialog.kt` | `R.string.*` shared with app-side dialpad/settings files (e.g. `sip_uri_needs_sip_line` used by `ui/dialpad/DialpadLineSelector.kt`, `section_sim_cards` by `ui/settings/SettingsLinesSections.kt`); `import org.evensteven.phone.R:41`; `import org.evensteven.phone.diagnostics.EvenStevenEvents:42` (call `:283`); ~~`labelRes` app-side extension `RegistrationState.labelRes` (`app/src/main/java/org/evensteven/phone/model/SipAccount.kt:40`) used at `:224`~~ RESOLVED slice 2 commits 78937ca0..7b46bd4c (de-resourced `RegistrationState.labelKey` in :core-model, app resolver `registrationStateLabelRes`, same strings/locales); `internal fun isolateLtr` (`ui/BidiText.kt:23`) imported `:50` |
 | `ui/contacts/ContactCardSheet.kt` | `import org.evensteven.phone.R:72`; `EvenStevenEvents.text` calls `:264,:274`; ~~`RegistrationState.labelRes` app extension at `:352`~~ RESOLVED slice 2 commits 78937ca0..7b46bd4c (same de-resource as LinePickerDialog row); `ui.CallHistoryIndicator` (app-side, `R`-bound) `:74`; platform imports `:3-11`, inline effects `:194-204`, `:260` |
-| `ui/settings/LinesAndSettingsSheet.kt` + settings sections | `val app = remember { EvenStevenApp.instance }` `:182` with ~20 direct `app.*` calls (`:184,:186-187,:338,:371,:375,:379,:381,:387,:395,:423,:425-426,:429,:587-612,:697,:700`); `SipForegroundService.start(context)` `:377`; `RegisterRemoteControlHost(...)` `:242` (#489 app-side composable); app-only packages `ring.*` (`AccountRingSettings` `:79` etc.), `service.*` (`:82-85`), `remote.*` (`:55`), `sms.*` (`:88`), `diagnostics` `:87`; settings sections import `ring`/`service`/`network` app types (`SettingsLinesSections.kt:63-65,69`, `SettingsRingDialogs.kt:36-38`, `SettingsSectionLogic.kt:21-22`) |
+| `ui/settings/LinesAndSettingsSheet.kt` + settings sections | `val app = remember { EvenStevenApp.instance }` `:182` with ~20 direct `app.*` calls (`:184,:186-187,:338,:371,:375,:379,:381,:387,:395,:423,:425-426,:429,:587-612,:697,:700`) — STAYS (EvenStevenApp provider seam slice, next); ~~`SipForegroundService.start(context)` `:377`~~ RESOLVED slice 3 (seam `ForegroundServiceStarter`, app impl `AppSeamForegroundServiceStarter`, call sites rewired commits 108668b9+c7719e5b); ~~`RegisterRemoteControlHost(...)` import+call remain app-side composable~~ stays app-side (c) blocker #489 host registration `:246` call site kept, documented; app-only packages ~~`ring.*` (`AccountRingSettings` `:79` etc.)~~ RESOLVED slice 3 ring move 94ac6065 (model now `org.evensteven.phone.ui.ring`, imports rewired); ~~`service.*` `:82-85`~~ RESOLVED slice 3 except `SipEngineSettingsState` `:83` STAYS blocker (sip-api gate, next slice): `SipForegroundService`/`canUseFullScreenIntentCompat` behind seams 108668b9+c7719e5b, `shouldShowFsiExplainer` moved `ui.seam` 108668b9; ~~`remote.*` `:55`~~ partially RESOLVED slice 3: `RemoteControlIntegration` kill-switch FQ sites behind `RemoteControlKillSwitch`, `app.remoteControlSessionManager` behind `RemoteControlSessionSeam` (commits 5f30b248+c7719e5b); `RegisterRemoteControlHost` composable stays (c) blocker; ~~`sms.*` `:88-89`~~ RESOLVED slice 3 enum move add4f2d6 (`SmsRoleAction` now `org.evensteven.phone.ui.sms`, imports rewired; `SmsRoleSupportHolder` chrome-only sites stay blocker EvenStevenApp/launcher slice); `diagnostics` `:87` STAYS (EvenStevenEvents sink seam slice, next); settings sections ~~import `ring`~~ RESOLVED 94ac6065 ~~`service` app types~~ partially RESOLVED (moonshine seam 108668b9+c7719e5b SettingsAppearanceSections; `SipEngineSettingsState` stays blocker) (`SettingsLinesSections.kt:63-65,69`, `SettingsRingDialogs.kt:36-38`, `SettingsSectionLogic.kt:21-22`) |
 | `ui/MainActivity.kt` `EvenStevenMainScreen` chrome | app-repository collection `:258-279` via `EvenStevenApp.instance` (`:191,260`), 11 repositories (`settingsRepository` x32, `callCoordinator` x29, ...), `RegisterRemoteControlHost` `:440`, `SipForegroundService.start` `:586`, permission launchers `:476-532` (activity ownership stays app-side by acceptance) |
 
-Follow-up slices (in dependency order): ~~de-resource the shared `labelRes` extensions or move them with their enums~~ DONE slice 2 commits 78937ca0..7b46bd4c (every shared-enum labelRes/nameRes extension de-resourced to a home-module `labelKey` + app resolver in `model/LabelRes.kt`; app-owned enums and local composable when-mappings stay); extract `ring`/`service`/`remote`/
-`sms` app-only packages (or seam them behind provider interfaces) before the
-settings sheet can move; move `EvenStevenEvents` emission behind a sink seam;
+Follow-up slices (in dependency order): ~~de-resource the shared `labelRes` extensions or move them with their enums~~ DONE slice 2 commits 78937ca0..7b46bd4c (every shared-enum labelRes/nameRes extension de-resourced to a home-module `labelKey` + app resolver in `model/LabelRes.kt`; app-owned enums and local composable when-mappings stay); ~~extract `ring`/`service`/`remote`/`sms` app-only packages (or seam them behind provider interfaces) before the settings sheet can move~~ DONE slice 3 commits 94ac6065..c7719e5b (ring pure model moved into :ui `org.evensteven.phone.ui.ring`; service seams `ForegroundServiceStarter`/`CanUseFullScreenIntent`/`MoonshineBundledFlag`/`CallActionKeys`/`NotificationTargetSeam` + pure moves `shouldShowFsiExplainer`/`CallPlacementResult`/`NotificationTarget`; remote seams `RemoteControlKillSwitch`/`RemoteControlSessionSeam`; sms `SmsRoleAction` enum moved `org.evensteven.phone.ui.sms`; settings-screen call sites rewired to seam params injected at the composition root; guard checks 10-12 pin the boundary, 45 mutation tests green commit b0b27ebf); move `EvenStevenEvents` emission behind a sink seam;
 then move screens byte-identically into `:ui`.
 
 ## Prerequisite PRs (merged)
@@ -141,4 +144,45 @@ separate resolvers (shared entry names ALLOWED/UNKNOWN/UNAVAILABLE must not
 feed one table). Guard check 9 forbids app-side reintroduction (declaration,
 usage, old-mapper calls) with 7 new mutation cases; scripts/test_check_ui_module.py
 28 tests green (27 mutation + clean).
+
+## Slice 3 — ring/service/remote/sms seams prerequisite (commits 94ac6065..c7719e5b)
+
+Audit gate: the settings-sheet package edges classified (a) moved byte-identical
+into :ui; (b) seamable edges got small provider interfaces in
+`:ui` package `org.evensteven.phone.ui.seam` with app-side impls in
+`app/src/main/java/org/evensteven/phone/appseam` (app keeps construction and
+ownership; composition root injects); (c) ownership edges stay app-side with
+documented blockers. Screens stay app-side until the remaining blockers move.
+
+| Package edge | Class | Resolution (commit) |
+|---|---|---|
+| ring `AccountRingSettings`/`RingTone`/`RingAccountKeys`/`customToneLabel`/`RingPolicy` (KDoc) | (a) | byte-identical move into :ui `org.evensteven.phone.ui.ring` 94ac6065; `LabRingExpansion` stays app-side; app consumers rewired; test moved with code |
+| service `SipForegroundService.start(context)` settings sites | (c) symbol | seam `ForegroundServiceStarter.startSipForegroundService(context)` 108668b9, impl `AppSeamForegroundServiceStarter`, call sites rewired c7719e5b |
+| service `canUseFullScreenIntentCompat(context)` | (b) | seam `CanUseFullScreenIntent.canUse(context)` 108668b9 impl `AppSeamCanUseFullScreenIntent` |
+| service `shouldShowFsiExplainer` | (a) | byte-identical move into :ui `ui.seam` 108668b9 (android.os.Build constant only, MainPermissionDecisions precedent) |
+| service `moonshineEngineBundled()` | (b) | seam `MoonshineBundledFlag` 108668b9, flavor impls `AppSeamMoonshineStub` (stub=false/full=true source-set twins) |
+| service `CallPlacementResult` | (a) | extracted own file `ui/CallPlacementResult.kt` 108668b9, public |
+| service `CallActionReceiver` consts `ACTION_ANSWER(_WITH_VIDEO)` | (b) | seam `CallActionKeys` 108668b9 impl `AppSeamCallActionKeys`; receiver class stays app-side (manifest ownership); incall activity call sites stay app-side documented |
+| service `notificationTarget` pure parser + `NotificationTarget` | (a)+(b) | `NotificationTarget` + pure `notificationTarget(id,transport,data)` moved public into :ui `ui.seam` 108668b9; `Intent.notificationTarget()` ext stays app-side behind seam `NotificationTargetSeam` impl `AppSeamNotificationTarget` |
+| service `SipCallTransitions.isAudioOnlyProviderDomain` FQ (MessageServerRow) | (a) rewire | rewired to pure `org.evensteven.phone.model.AudioOnlyProviderPolicy.isAudioOnlyProviderDomain` c7719e5b (same policy, typealias home) |
+| service `SipEngineSettingsState` | blocker | STAYS: drags sip-api enums outside allowlist; sip slice or typealias prerequisite next |
+| remote `RemoteControlIntegration` kill-switch FQ sites | (c) glue | seam `RemoteControlKillSwitch.optIn/optOut` 5f30b248 impl `AppSeamRemoteControlKillSwitch` (runCatching kept inside impl), call sites rewired c7719e5b |
+| remote `app.remoteControlSessionManager` settings sites | EvenStevenApp edge | seam `RemoteControlSessionSeam.indicatorState/enable/stopAll` 5f30b248 impl `AppSeamRemoteControlSession`, call sites rewired c7719e5b; remaining `app.remoteControlKeyStore.listKeys()` :599 stays EvenStevenApp blocker |
+| remote `RegisterRemoteControlHost` composable | (c) | STAYS app-side blocker #489 host registration (activity/window ownership) all five sites documented |
+| remote `RemoteControlIndicatorBanner`, `RemoteControlKeyLoader.isEnabled` chrome sites | (c) | chrome stays app-side by acceptance; direct app-package calls allowed app-side, documented |
+| sms `SmsRoleAction` enum | (a) | byte-identical move into :ui `org.evensteven.phone.ui.sms` add4f2d6, imports/FQ rewired; `SmsRoleSupportHolder.decide` stays app-side (tests only) |
+| sms `SmsRoleSupportHolder` screen sites | EvenStevenApp/launcher edge | STAYS blocker chrome (EvenStevenApp provider + launcher ownership slice next) |
+| sms `CarrierSmsHistoryHolder` members | blocker | STAYS messages-slice blocker (19-member gateway deferred) |
+| diagnostics `EvenStevenEvents.text` sites | blocker | STAYS sink-seam slice next (order per docs) |
+| `EvenStevenApp.instance` ~20 app.* calls | blocker | STAYS EvenStevenApp provider seam slice next |
+
+Boundary guard: checks 10-12 added (app-only FQ token ban comment-stripped,
+seam/moved-decl anti-resurrection app-side incl. `fun interface` DECL_RE fix,
+exact-FQ seam-symbol allowlist `SEAM_ALLOWED_IMPORTS`, `SEAM_PROJECTS =
+:core-model/:feature-api/:telecom-sim`), commit b0b27ebf;
+scripts/test_check_ui_module.py 45 tests green (44 mutation cases + clean);
+stale counts in the guard paragraph above corrected here (34 before this
+slice, docstring check list renumbered 1..12). Residuals: prefix-collision
+allowlist gaps (`phone.modelX`/`phone.uix`) untouched, `ui/src/test` sources
+unscanned, name-based shadow copies (docs residual stands).
 

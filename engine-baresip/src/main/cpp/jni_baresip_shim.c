@@ -47,6 +47,7 @@
 #define DEBUG_LEVEL 7
 #include <re_dbg.h>
 #include <baresip.h>
+#include "account_uri.h"
 #include "menc_classify.h"
 #include "pcm_tap_ring.h"
 
@@ -1230,8 +1231,22 @@ static int shim_init(const char *user_agent, const char *data_dir)
     err = bevent_register(on_bevent, NULL);
     if (err)
         goto fail_all;
+    /* Issue #882: module_load(NULL, ...) is undefined behaviour in libre
+     * 4.14: pl_set_str() is a no-op for a NULL string (re/src/fmt/pl.c), so
+     * load_module() formats an uninitialised struct pl for any module that
+     * is not in the static table. On x86_64 the stack garbage produced
+     * "module g722.so: Out of memory [12]" (measured, #882) where arm64
+     * logged the honest "No such file or directory [2]". Pass the
+     * configured module path - the same shape baresip's module_preload()
+     * uses; the compiled static table is still tried first, so modules that
+     * are present are unaffected. This removes the UB and the misleading
+     * ENOMEM; it does not change REGISTER handling (RFC 3261 section 10). */
+    char module_path[512];
+    if (conf_get_str(conf_cur(), "module_path", module_path,
+                     sizeof(module_path)))
+        snprintf(module_path, sizeof(module_path), ".");
     for (size_t i = 0; i < sizeof(k_modules) / sizeof(k_modules[0]); i++) {
-        int merr = module_load(NULL, k_modules[i]);
+        int merr = module_load(module_path, k_modules[i]);
         if (merr == 0 || merr == EALREADY || merr == EEXIST) {
             if (strcmp(k_modules[i], "srtp") == 0)
                 g_mod_srtp = 1;
@@ -1363,12 +1378,8 @@ static int create_account(struct account_entry **out, const char *id,
         if (tlower[i] >= 'A' && tlower[i] <= 'Z')
             tlower[i] = (char)(tlower[i] - 'A' + 'a');
 
-    if (strchr(uri, ':') && strstr(uri, ";transport=") == NULL && port > 0)
-        snprintf(aor, sizeof(aor), "%s:%d;transport=%s", uri, port, tlower);
-    else if (port > 0)
-        snprintf(aor, sizeof(aor), "%s:%d;transport=%s", uri, port, tlower);
-    else
-        snprintf(aor, sizeof(aor), "%s;transport=%s", uri, tlower);
+    if (account_uri_format(aor, sizeof(aor), uri, port, tlower))
+        return EOVERFLOW;
 
     struct ua *ua = NULL;
     int err = ua_alloc(&ua, aor);
@@ -1382,10 +1393,10 @@ static int create_account(struct account_entry **out, const char *id,
         account_set_auth_pass(acc, password);
     if (outbound && outbound[0]) {
         char ob[256];
-        if (strstr(outbound, "sip:") == outbound || strstr(outbound, "sips:") == outbound)
-            snprintf(ob, sizeof(ob), "%s", outbound);
-        else
-            snprintf(ob, sizeof(ob), "sip:%s", outbound);
+        if (outbound_uri_format(ob, sizeof(ob), outbound, tlower)) {
+            mem_deref(ua);
+            return EOVERFLOW;
+        }
         account_set_outbound(acc, ob, 0);
     }
     if (reg_expiry > 0)
