@@ -1,5 +1,9 @@
 package org.evensteven.phone
 
+import org.evensteven.phone.service.IncomingCallUiVisibility
+import org.evensteven.phone.service.CallNotices
+import kotlinx.coroutines.MainScope
+import android.widget.Toast
 import android.app.Application
 import android.os.Build
 import android.content.BroadcastReceiver
@@ -573,6 +577,16 @@ class EvenStevenApp : Application() {
              */
             sipEngineFactories = discoverSipEngineFactories(),
         )
+
+        // #750: refused and failed calls show once, whichever screen asked.
+        MainScope().launch {
+            CallNotices.relay(
+                errors = callCoordinator.lastCallError,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                consume = callCoordinator::consumeCallError,
+                show = { Toast.makeText(this@EvenStevenApp, it, Toast.LENGTH_LONG).show() },
+            )
+        }
 
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->

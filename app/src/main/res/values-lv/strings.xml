@@ -69,14 +69,12 @@
     <string name="call_via_line">Caur %1$s</string>
     <string name="emergency_override_hint">Ārkārtas numurs — tiks zvanīts caur mobilo tīklu</string>
 
-    <string name="route_error_title">Zvans bloķēts (Stingrais režīms)</string>
     <string name="route_err_empty_number">Ievadiet tālruņa numuru vai SIP adresi.</string>
     <string name="route_err_no_line">Nav izvēlēta zvana līnija. Vispirms izvēlieties SIM vai SIP.</string>
     <string name="route_err_sim_unavailable">Izvēlētā SIM «%1$s» nav pieejama. Zvans atcelts bez līnijas maiņas.</string>
     <string name="messages_sim_unavailable">SIM «%1$s» nav pieejama vai ir noņemta. Jūsu teksts netika nosūtīts un tiks NEsūtīts uz citu SIM vai SIP.</string>
     <string name="route_err_sim_permission">Trūkst CALL_PHONE atļaujas SIM zvaniem.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio maršruts liegts: trūkst BLUETOOTH_CONNECT atļaujas.</string>
-    <string name="route_error_title_bluetooth">Bluetooth audio nav savienots</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio maršruts netika piemērots (%1$s). Zvans turpinās bez Bluetooth.</string>
     <string name="route_err_sip_missing">Izvēlētais SIP konts vairs neeksistē. Pārslēgšanās uz SIM ir bloķēta.</string>
     <string name="route_err_sip_disabled">SIP konts «%1$s» ir atspējots. Pārslēgšanās uz SIM ir bloķēta.</string>
@@ -95,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
+    <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
+    <string name="dialpad_sim_no_service">%1$s nav pakalpojuma</string>
+    <string name="dialpad_sim_airplane">%1$s: ieslēgts lidmašīnas režīms</string>
+    <string name="dialpad_sim_absent">%1$s nav pieejams</string>
+    <string name="dialpad_call_failed_offline">Nevarēja sākt zvanu: %1$s kļuva bezsaistē</string>
 
     <string name="decline">Noraidīt</string>
     <string name="answer">Atbildēt</string>
@@ -140,7 +143,7 @@
     <string name="provider_custom_name">Cits SIP</string>
 
     <string name="settings_title">Līnijas un iestatījumi</string>
-    <string name="settings_subtitle">SIM kartes, SIP konti, stingrā maršrutēšana, tēma</string>
+    <string name="settings_subtitle">SIM kartes, SIP konti, tēma</string>
     <string name="sim_rename_title">Pārdēvēt SIM karti</string>
     <string name="sim_rename_hint">Pielāgots nosaukums (piem. Personīgā / Darba)</string>
     <string name="sim_none_detected">Nav aktīvu SIM līniju</string>

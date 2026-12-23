@@ -180,35 +180,6 @@
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:58-62"
     },
     {
-      "id": "settings_sim_allow",
-      "parent": "settings_sheet",
-      "kind": "button",
-      "role": "text button",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.allow",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [],
-      "actions": [
-        "click -> onAllowAccess() -> onAllowSimAccess (permission request, or App info when Android will not ask again)"
-      ],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:135",
-      "dataSource": "SimInventory.status via simEmptyReason(status)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:450",
-      "enginePaths": {
-        "baresip": "none (shared UI; no engine call)",
-        "linphone": "none (shared UI; no engine call)",
-        "parity": "engine-neutral",
-        "parityNote": "n/a"
-      },
-      "conditions": "visible only when no SIM lines are listed and the reason is PERMISSION_REQUIRED",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:119",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1581"
-    },
-    {
       "id": "settings_sim_card",
       "parent": "settings_sim_section",
       "kind": "card",
@@ -532,7 +503,7 @@
         "click -> onEditClick(acc) -> editingSip = acc; isCreatingSip = true (opens xref_sip_account_editor_dialog)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:384",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:385",
       "dataSource": "SipAccount",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:397",
       "enginePaths": {
@@ -563,7 +534,7 @@
         "click -> onDeleteClick(acc.id) -> onDeleteSipAccount(id)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:451",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:452",
       "dataSource": "SipAccount.id",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:130",
       "enginePaths": {
@@ -4566,7 +4537,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:509",
       "dataSource": "recordings: List<RecordingFileEntry> (listed off main thread)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4597,7 +4568,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:684",
       "dataSource": "selected RecordingFileEntry row",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4630,7 +4601,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:701",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -4660,7 +4631,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:707",
       "dataSource": "pendingDelete RecordingFileEntry",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1225",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1224",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7739,9 +7710,9 @@
         "onDismissRequest -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1958",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1989",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1958",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1989",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7749,7 +7720,7 @@
         "parityNote": "n/a"
       },
       "conditions": "opted in, crash or freeze recorded, no call",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1958"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1989"
     },
     {
       "id": "crash_prompt_body",
@@ -7765,9 +7736,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1959",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1990",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1959",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1990",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7775,7 +7746,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1959"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1990"
     },
     {
       "id": "crash_prompt_review",
@@ -7793,9 +7764,9 @@
         "click -> report dialog, review step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1966",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1997",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1966",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1997",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7803,7 +7774,7 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1966"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1997"
     },
     {
       "id": "crash_prompt_not_now",
@@ -7821,9 +7792,9 @@
         "click -> discards the record"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1974",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2005",
       "dataSource": "static",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1974",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2005",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -7831,7 +7802,36 @@
         "parityNote": "n/a"
       },
       "conditions": "inside crash_prompt",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1974"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2005"
+    },
+    {
+      "id": "settings_sim_allow",
+      "parent": "settings_sheet",
+      "kind": "button",
+      "role": "text button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.allow",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> onAllowAccess() -> onAllowSimAccess (permission request, or App info when Android will not ask again)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:135",
+      "dataSource": "SimInventory.status via simEmptyReason(status)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:450",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "visible only when no SIM lines are listed and the reason is PERMISSION_REQUIRED",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:119",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1616"
     }
   ]
 }
