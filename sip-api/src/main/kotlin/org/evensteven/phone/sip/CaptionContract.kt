@@ -38,4 +38,11 @@ interface CaptionSink {
 
     /** Category-only discontinuity marker; the UI shows `[gap]`. */
     fun onGap(key: CaptionKey, category: String)
+
+    /**
+     * The decoder of [direction] stopped decoding because the phone cannot keep
+     * up ([paused] true), or decodes again (false). The other side is not
+     * affected. It is decoder state, not a caption, so it has no generation.
+     */
+    fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) {}
 }

@@ -24,7 +24,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:46",
       "dataSource": "UnifiedCallLogRepository.callLogs (merged system CallLog + local sip_call_logs), filtered by RecentsFilter and global search; MainNavigationState for filter/selection",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:58",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:59",
       "enginePaths": {
         "baresip": "shared Compose UI; SIP rows recorded by UnifiedCallCoordinator for baresip calls",
         "linphone": "shared Compose UI; same coordinator path for linphone calls",
@@ -53,7 +53,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:63",
       "dataSource": "UnifiedCallLogRepository.favorites (local favorites table), search-filtered; AvailableLinesSnapshot for pinned line labels",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:62",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:63",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
@@ -614,7 +614,7 @@
       },
       "conditions": "direction == CallDirection.OUTGOING",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:26",
-      "stringRef": "app/src/main/res/values/strings.xml:359 (history_outgoing)"
+      "stringRef": "app/src/main/res/values/strings.xml:360 (history_outgoing)"
     },
     {
       "id": "recents_row_direction_missed",
@@ -640,7 +640,7 @@
       },
       "conditions": "direction == CallDirection.MISSED",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:30",
-      "stringRef": "app/src/main/res/values/strings.xml:360 (history_missed)"
+      "stringRef": "app/src/main/res/values/strings.xml:361 (history_missed)"
     },
     {
       "id": "recents_row_direction_rejected",
@@ -666,7 +666,7 @@
       },
       "conditions": "direction == CallDirection.REJECTED; CallEnd icon amber (#846)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:35",
-      "stringRef": "app/src/main/res/values/strings.xml:361 (history_declined)"
+      "stringRef": "app/src/main/res/values/strings.xml:362 (history_declined)"
     },
     {
       "id": "recents_row_direction_blocked",
@@ -692,7 +692,7 @@
       },
       "conditions": "direction == CallDirection.BLOCKED",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:36",
-      "stringRef": "app/src/main/res/values/strings.xml:362 (history_blocked)"
+      "stringRef": "app/src/main/res/values/strings.xml:363 (history_blocked)"
     },
     {
       "id": "recents_row_direction_answered_elsewhere",
@@ -718,7 +718,7 @@
       },
       "conditions": "direction == CallDirection.ANSWERED_ELSEWHERE",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:37",
-      "stringRef": "app/src/main/res/values/strings.xml:363 (history_elsewhere)"
+      "stringRef": "app/src/main/res/values/strings.xml:364 (history_elsewhere)"
     },
     {
       "id": "recents_row_direction_voicemail",
@@ -744,7 +744,7 @@
       },
       "conditions": "direction == CallDirection.VOICEMAIL",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:38",
-      "stringRef": "app/src/main/res/values/strings.xml:364 (history_voicemail)"
+      "stringRef": "app/src/main/res/values/strings.xml:365 (history_voicemail)"
     },
     {
       "id": "recents_row_direction_unknown",
@@ -770,7 +770,7 @@
       },
       "conditions": "direction == CallDirection.UNKNOWN",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallHistoryIndicator.kt:39",
-      "stringRef": "app/src/main/res/values/strings.xml:365 (history_unknown)"
+      "stringRef": "app/src/main/res/values/strings.xml:366 (history_unknown)"
     },
     {
       "id": "favorites_speed_dial_title",
@@ -1225,7 +1225,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:257",
       "dataSource": "FavoriteContact(name, number, pinnedLineKey)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:60",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:61",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -1281,7 +1281,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt:291",
       "dataSource": "UnifiedCallLogRepository.deleteCallRecord",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:259",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:258",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",

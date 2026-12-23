@@ -35,6 +35,10 @@ data class CaptionsUiState(
     val paused: Boolean,
     val stale: Boolean,
     val lines: List<CaptionLine>,
+    /** No speech engine can run: the region says so instead of staying empty. */
+    val unavailable: Boolean = false,
+    /** The one side without captions because the phone cannot keep up; both sides: [paused]. */
+    val pausedSide: CaptionDirection? = null,
 )
 
 object InCallCaptionsLogic {
@@ -50,7 +54,9 @@ object InCallCaptionsLogic {
             // Privacy mask: placeholder only, never the content underneath.
             return CaptionsUiState(visible = true, locked = true, paused = false, stale = false, lines = emptyList())
         }
-        val paused = captions.state != CaptionsState.LIVE
+        val live = captions.state == CaptionsState.LIVE
+        val allPaused = captions.state == CaptionsState.PAUSED_CANT_KEEP_UP ||
+            (live && !captions.decoding)
         val lines = ArrayList<CaptionLine>()
         val window = captions.segments.takeLast(WINDOW)
         for (segment in window) {
@@ -84,7 +90,7 @@ object InCallCaptionsLogic {
                 )
             }
         }
-        if (!paused) {
+        if (live) {
             // At most one partial per direction, NEAR then FAR, after the finals.
             for (direction in listOf(CaptionDirection.NEAR, CaptionDirection.FAR)) {
                 val partial = captions.partials[direction] ?: continue
@@ -103,9 +109,11 @@ object InCallCaptionsLogic {
         return CaptionsUiState(
             visible = true,
             locked = false,
-            paused = paused,
-            stale = paused,
+            paused = allPaused,
+            stale = !live,
             lines = lines,
+            unavailable = captions.state == CaptionsState.UNAVAILABLE,
+            pausedSide = if (allPaused || !live) null else captions.pausedSides.singleOrNull(),
         )
     }
 

@@ -2,6 +2,7 @@ package org.evensteven.phone.service
 
 import android.content.Context
 import java.io.File
+import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 import org.evensteven.phone.service.moonshine.MoonshineModelManifest
 import org.evensteven.phone.service.moonshine.MoonshineModelStager
 
@@ -13,7 +14,7 @@ import org.evensteven.phone.service.moonshine.MoonshineModelStager
  * filesDir location.
  *
  * No network path exists here: a model that is neither bundled nor staged is
- * simply unavailable.
+ * unavailable until the user downloads it (MoonshineModelProvisioner).
  */
 internal class MoonshineModelFiles(private val context: Context) {
 
@@ -29,8 +30,7 @@ internal class MoonshineModelFiles(private val context: Context) {
         "moonshine/${MoonshineModelManifest.MODEL_DIR_NAME}/$name"
 
     /** Where the ORT session reads the 8 files from. */
-    val modelDir: File =
-        File(context.filesDir, "models/moonshine/${MoonshineModelManifest.MODEL_DIR_NAME}")
+    val modelDir: File = MoonshineModelProvisioner.modelDir(context)
 
     /** True when filesDir holds a verified staging (sentinel + recorded sizes). */
     fun isStaged(): Boolean = stager.isStaged(modelDir)
