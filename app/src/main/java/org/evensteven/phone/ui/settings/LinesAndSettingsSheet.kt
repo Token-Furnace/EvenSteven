@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -191,6 +192,7 @@ fun LinesAndSettingsSheet(
     var showSipLogs by remember { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
     var showPrivacyNotice by remember { mutableStateOf(false) }
+    var showReportProblem by rememberSaveable { mutableStateOf(false) }
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
@@ -501,6 +503,7 @@ fun LinesAndSettingsSheet(
                 MessageServerRow(acc)
                 VoipMsTokenRow(acc)
                 VoipMsDidRow(acc)
+                MailboxRow(acc)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -608,6 +611,7 @@ fun LinesAndSettingsSheet(
                     onDeleteRecording = onDeleteRecording,
                     onShowFaq = { showFaq = true },
                     onShowPrivacyNotice = { showPrivacyNotice = true },
+                    onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs }
                 )
@@ -854,6 +858,10 @@ fun LinesAndSettingsSheet(
             },
             onDismiss = { ringEditing = null }
         )
+    }
+
+    if (showReportProblem) {
+        ReportProblemDialog(onDismiss = { showReportProblem = false })
     }
 }
 

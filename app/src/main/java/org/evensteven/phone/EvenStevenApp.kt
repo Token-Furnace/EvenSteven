@@ -1,6 +1,12 @@
 package org.evensteven.phone
 
+import org.evensteven.phone.service.IncomingCallUiVisibility
+import org.evensteven.phone.service.CallNotices
+import org.evensteven.phone.service.MainScreenVisibility
+import kotlinx.coroutines.MainScope
+import android.widget.Toast
 import android.app.Application
+import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -34,12 +40,10 @@ import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
 import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
-import org.evensteven.phone.messaging.VoipMsDirectConfig
-import org.evensteven.phone.messaging.VoipMsDirectPort
-import org.evensteven.phone.messaging.VoipMsDualPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -74,7 +78,10 @@ import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
+import org.evensteven.phone.report.CrashReportingOptIn
+import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
 
@@ -361,6 +368,15 @@ class EvenStevenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Issue #828: does nothing until the user opted in. Synchronous so the
+        // prompt is ready before MainActivity.onStart asks for it.
+        runCatching {
+            if (isMainProcess()) {
+                CrashReportingOptIn.start(this)
+                // Creating the list deletes drafts older than a week.
+                thread(name = "report-expiry") { runCatching { ReportDraftStore.of(this).list() } }
+            }
+        }
         // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
         ContextCompat.registerReceiver(
             this,
@@ -448,31 +464,18 @@ class EvenStevenApp : Application() {
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
         }
+        val linePorts = LinePorts(
+            tokens = sipAccountRepository::getVoipMsTokens,
+            relays = sipAccountRepository::getMessageRelays,
+            topics = sipAccountRepository::getNtfyTopicUrls,
+            didOf = sipAccountRepository::getVoipMsDid,
+            accountOf = sipAccountRepository::getAccount,
+        )
         providerMessages = ProviderMessageService(
             repository = voipMessageRepository,
             media = ProviderMediaStore(File(filesDir, "provider_media")),
-            accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
-            portOf = { id ->
-                val account = sipAccountRepository.getAccount(id)
-                val token = sipAccountRepository.getVoipMsTokens()[id]
-                    ?.takeIf { account?.enabled == true }
-                val relay = sipAccountRepository.getMessageRelays()[id]
-                    ?.takeIf { it.isUsable && account?.enabled == true }
-                when {
-                    token != null && relay != null -> {
-                        val config = VoipMsDirectConfig(
-                            token,
-                            from = sipAccountRepository.getVoipMsDid(id),
-                        )
-                        VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
-                    }
-                    token != null -> VoipMsDirectPort(
-                        VoipMsDirectConfig(token, from = sipAccountRepository.getVoipMsDid(id)),
-                    )
-                    relay != null -> RelayMessagePort(relay)
-                    else -> null
-                }
-            },
+            accounts = linePorts::accounts,
+            portOf = linePorts::portOf,
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
             relayOf = { id ->
@@ -480,7 +483,11 @@ class EvenStevenApp : Application() {
                     ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
                     ?.let(::RelayMessagePort)
             },
+            mailboxOf = linePorts::mailboxBesideRelay,
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
+            unreadableNotice = {
+                getString(R.string.messages_unreadable_sender) to getString(R.string.messages_unreadable_body)
+            },
             onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
             log = { line -> Log.i(TAG, line) },
         )
@@ -586,6 +593,41 @@ class EvenStevenApp : Application() {
             sipEngineFactories = discoverSipEngineFactories(),
         )
 
+        // #750: refused and failed calls show once, whichever screen asked.
+        MainScope().launch {
+            CallNotices.relay(
+                errors = callCoordinator.lastCallError,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                consume = callCoordinator::consumeCallError,
+                show = { Toast.makeText(this@EvenStevenApp, it, Toast.LENGTH_LONG).show() },
+            )
+        }
+        // #833: a call placed from another app may fail with no screen of ours up.
+        MainScope().launch {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            val notifications = getSystemService(android.app.NotificationManager::class.java)
+            CallNotices.relayFailures(
+                failures = callCoordinator.lastCallFailure,
+                mainScreens = MainScreenVisibility.started,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                callLive = { callCoordinator.callState.value.primaryCall != null },
+                // Android drops a background toast on a dark or locked display,
+                // and when the app's notifications are off.
+                canShow = {
+                    power.isInteractive && !keyguard.isKeyguardLocked && notifications.areNotificationsEnabled()
+                },
+                consume = callCoordinator::consumeLastCallFailure,
+                show = { chain ->
+                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
+                    // A toast has two lines: the code goes before the reason, so it is never cut off.
+                    val code = verdict.exactCode.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                    val text = getString(R.string.call_fail_title_failed) + code + ": " + verdict.plainMessage
+                    Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
+                },
+            )
+        }
+
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
             sipDiagnostics.tunnel(connected, "vpn-monitor")
@@ -660,6 +702,16 @@ class EvenStevenApp : Application() {
         val gone = voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).map { it.id }
         voipMessageRepository.deleteThread(threadKey)
         providerMessages.forget(gone)
+    }
+
+    /** True when this process is the app's main process (single-writer guard). */
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            applicationInfo.processName
+        }
+        return name == packageName
     }
 
     companion object {

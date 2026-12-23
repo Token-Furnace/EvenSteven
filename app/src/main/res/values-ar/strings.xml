@@ -59,6 +59,7 @@
     <string name="select_line">اختر الخط</string>
     <string name="choose_line_title">اختر خط الاتصال</string>
     <string name="choose_line_for_number">الاتصال بـ %1$s عبر:</string>
+    <string name="choose_line">اختر خط</string>
     <string name="no_lines_available">لا توجد شرائح SIM أو حسابات SIP متاحة</string>
     <string name="section_sim_cards">شرائح SIM</string>
     <string name="section_sip_accounts">حسابات SIP</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
 
-    <string name="route_error_title">تم حظر المكالمة (الوضع الصارم)</string>
     <string name="route_err_empty_number">أدخل رقم هاتف أو عنوان SIP.</string>
     <string name="route_err_no_line">لم يتم اختيار خط اتصال. اختر SIM أو SIP أولاً.</string>
     <string name="route_err_sim_unavailable">شريحة SIM «%1$s» غير متاحة. تم إلغاء المكالمة دون تبديل الخط.</string>
+    <string name="messages_sim_unavailable">شريحة SIM «%1$s» غير متاحة أو تمت إزالتها. لم يتم إرسال نصك ولن يتم التبديل إلى شريحة SIM أو SIP أخرى.</string>
     <string name="route_err_sim_permission">إذن CALL_PHONE غير ممنوح لمكالمات SIM.</string>
     <string name="route_err_bluetooth_permission">تم رفض مسار صوت Bluetooth: إذن BLUETOOTH_CONNECT غير ممنوح.</string>
-    <string name="route_error_title_bluetooth">صوت البلوتوث غير متصل</string>
     <string name="route_err_bluetooth_not_connected">لم يتم تطبيق مسار صوت البلوتوث (%1$s). تستمر المكالمة بدون بلوتوث.</string>
     <string name="route_err_sip_missing">حساب SIP المختار لم يعد موجوداً. لن يتم التحويل إلى SIM.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» معطّل. لن يتم التحويل إلى SIM.</string>
@@ -92,7 +92,13 @@
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">تم رفض المكالمة من %1$s: يتطلب هذا الخط التشفير ولم يعرضه المتصل.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
+    <string name="call_fail_title_failed">فشل الاتصال</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
+    <string name="dialpad_line_offline">%1$s غير متصل</string>
+    <string name="dialpad_sim_no_service">%1$s لا يوجد به خدمة</string>
+    <string name="dialpad_sim_airplane">%1$s: وضع الطيران مفعّل</string>
+    <string name="dialpad_sim_absent">%1$s غير متاح</string>
+    <string name="dialpad_call_failed_offline">تعذّر بدء المكالمة: %1$s أصبح غير متصل</string>
 
     <string name="decline">رفض</string>
     <string name="answer">رد</string>
@@ -141,7 +147,7 @@
     <string name="provider_custom_name">SIP مخصص</string>
 
     <string name="settings_title">الخطوط والإعدادات</string>
-    <string name="settings_subtitle">شرائح SIM، حسابات SIP، التوجيه الصارم، المظهر</string>
+    <string name="settings_subtitle">شرائح SIM، حسابات SIP، المظهر</string>
     <string name="sim_rename_title">إعادة تسمية شريحة SIM</string>
     <string name="sim_rename_hint">اسم مخصص (مثل: شخصي / عمل)</string>
     <string name="sim_none_detected">لا توجد خطوط SIM نشطة</string>
@@ -220,7 +226,7 @@
     <string name="faq_q1">ما الخدمات التي تعالج مكالماتي؟</string>
     <string name="faq_a1">يعالج Android وشركة الاتصالات الخاصة بك المكالمات الجوالة. أما مكالمات الإنترنت فتستخدم موفر SIP الخاص بك وقد تتصل بخدمات شبكة أخرى. ولإشارات الاتصال ووسائطه إعدادات تشفير منفصلة. وتسمح بعض الإعدادات بإجراء مكالمات غير مشفرة.</string>
     <string name="faq_q2">كيف يمنع التوجيه الصارم الاتصال بالخط الخطأ؟</string>
-    <string name="faq_a2">يعمل CallRouter بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
+    <string name="faq_a2">يعمل موجه المكالمات بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
     <string name="faq_q3">كيف تُحفظ كلمات مرور SIP؟</string>
     <string name="faq_a3">يشفر EvenSteven حسابات SIP المحفوظة على جهازك باستخدام Android Keystore. ويقوم موفر SIP الخاص بك بمصادقة حسابك. ولا تؤدي إزالة الحساب إلى حذف رسائلك أو سجل مكالماتك.</string>
     <string name="faq_q4">كيف يعمل SIM و SIP معاً؟</string>
@@ -329,6 +335,8 @@
     <string name="msgserver_confirm">هل تريد استقبال الصور والرسائل الطويلة للرقم %1$s عبر %2$s؟</string>
     <string name="msgserver_bad">هذا ليس رمز اقتران</string>
     <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
+    <string name="mailbox_no_number">لا يمكن أن تصل رسائل إلى هنا بعد: أدخل رقم هاتف هذا الخط المكون من 10 أرقام (DID) أعلاه.</string>
+    <string name="mailbox_other_number">وصلت رسائل موجهة إلى رقم آخر ولم تُعرض. تحقق من رقم الهاتف المكون من 10 أرقام (DID) أعلاه.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -471,6 +479,8 @@
     <string name="history_elsewhere">تم الرد على جهاز آخر</string>
     <string name="history_voicemail">البريد الصوتي</string>
     <string name="history_unknown">غير معروفة</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">How calls wake this phone</string>
     <string name="push_wake_choice_always_on">Always connected</string>
     <string name="push_wake_choice_always_on_req">No extra app or server. The SIP connection stays open all the time, so battery use is highest.</string>
@@ -496,6 +506,22 @@
     <string name="push_wake_configure">Set up</string>
     <string name="history_name_source_contact">جهة اتصال</string>
     <string name="history_name_source_cached">اسم مخزّن</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">إضافة تسمية</string>
     <string name="caller_label_edit_title">تعديل التسمية</string>
     <string name="caller_label_hint">تسمية شخصية</string>
@@ -682,6 +708,8 @@
     <string name="messages_mms_group_reply_sender_only">رسالة جماعية، لكن رقمك غير معروف. يصل الرد إلى المرسِل فقط.</string>
     <string name="messages_mms_picture_unavailable">الصورة غير متاحة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>
+    <string name="messages_unreadable_sender">مرسل غير معروف</string>
+    <string name="messages_unreadable_body">وصلت رسالة نصية لكن تعذرت قراءتها. قد تجدها على موقع مزود الخدمة.</string>
     <string name="messages_mms_picture_not_downloaded">لم يتم تنزيل رسالة الصورة</string>
     <string name="messages_mms_picture_description">صورة %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">مرفق</string>
@@ -783,7 +811,7 @@
     <string name="restore_write_failed">تعذّر حفظ الإعدادات المستعادة. لم يتم تغيير أي شيء. وفّر بعض مساحة التخزين وحاول مرة أخرى.</string>
     <string name="ts_restored_signin_invalid">لم يعد تسجيل الدخول من نسختك الاحتياطية صالحًا. يُرجى تسجيل الدخول مرة أخرى.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">للاختبار فقط: يحفظ ملف صوت منفصلاً لكل طرف من أطراف المكالمة أثناء نشاط المكالمة.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">التسميات التوضيحية المباشرة</string>
@@ -869,4 +897,30 @@
     <string name="spam_list_add_failed">تعذّر تنزيل القائمة، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_add_too_large">القائمة كبيرة جدًا، لذلك لم يتم تثبيت أي شيء.</string>
     <string name="spam_list_back">رجوع</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">الإبلاغ عن مشكلة</string>
+    <string name="report_desc_label">ماذا حدث</string>
+    <string name="report_steps_label">خطوات إعادة المشكلة</string>
+    <string name="report_expected_label">ما الذي توقعته</string>
+    <string name="report_intro">لن يُرسل أي شيء حتى تراجع التقرير وتختار طريقة إرساله.</string>
+    <string name="report_include_crash">تضمين تفاصيل آخر تعطل أو تجمّد</string>
+    <string name="report_names_warning">تحقق من عدم وجود أسماء أو تفاصيل خاصة أخرى. لا يمكن إزالتها كلها تلقائيًا.</string>
+    <string name="report_opt_in_title">عرض إرسال تقرير بعد التعطل أو التجمّد</string>
+    <string name="report_opt_in_body">متوقف ما لم تشغّله. تبقى التفاصيل على هذا الهاتف حتى ترسلها.</string>
+    <string name="report_review">مراجعة التقرير</string>
+    <string name="report_share">مشاركة</string>
+    <string name="report_github">فتح على GitHub (علني)</string>
+    <string name="report_github_note">يفتح متصفحك GitHub مع تعبئة التقرير. بعد أن ترسله هناك يمكن لأي شخص قراءته.</string>
+    <string name="report_github_too_long">هذا التقرير طويل جدًا بالنسبة إلى GitHub. استخدم المشاركة بدلاً من ذلك.</string>
+    <string name="report_handed_over">تم تسليمه إلى التطبيق الآخر. لا يستطيع EvenSteven معرفة ما إذا كان قد أُرسل.</string>
+    <string name="report_no_app">لا يوجد تطبيق على هذا الهاتف يمكنه فتح هذا.</string>
+    <string name="report_save_draft">حفظ المسودة</string>
+    <string name="report_delete_draft">حذف المسودة</string>
+    <string name="report_drafts_title">المسودات المحفوظة</string>
+    <string name="report_load_draft">تحميل المسودة</string>
+    <string name="report_preview_title">هذا هو النص الذي ستتم مشاركته بالضبط</string>
+    <string name="report_sanitized_warning">أُزيلت بعض التفاصيل التي أدخلتها حفاظًا على الخصوصية.</string>
+    <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
+    <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
+    <string name="exit_prompt_not_now">ليس الآن</string>
 </resources>

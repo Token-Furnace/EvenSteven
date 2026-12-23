@@ -59,6 +59,7 @@
     <string name="select_line">Vali liin</string>
     <string name="choose_line_title">Vali helistamise liin</string>
     <string name="choose_line_for_number">Helista %1$s kaudu:</string>
+    <string name="choose_line">Vali liin</string>
     <string name="no_lines_available">Saadaolevaid SIM-kaarte ega SIP-kontosid pole</string>
     <string name="section_sim_cards">SIM-kaardid</string>
     <string name="section_sip_accounts">SIP-kontod</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">Kaudu: %1$s</string>
     <string name="emergency_override_hint">Hädaabinumber — valitakse mobiilivõrgu kaudu</string>
 
-    <string name="route_error_title">Kõne blokeeritud (Range režiim)</string>
     <string name="route_err_empty_number">Sisesta telefoninumber või SIP-aadress.</string>
     <string name="route_err_no_line">Kõneliini pole valitud. Vali esmalt SIM või SIP.</string>
     <string name="route_err_sim_unavailable">Valitud SIM „%1$s“ pole saadaval. Kõne katkestati ilma liini vahetamata.</string>
+    <string name="messages_sim_unavailable">SIM „%1$s“ pole saadaval või on eemaldatud. Teie teksti ei saadetud ja seda EI suunata teisele SIM-le ega SIP-le.</string>
     <string name="route_err_sim_permission">SIM-kõnedeks puudub CALL_PHONE luba.</string>
     <string name="route_err_bluetooth_permission">Bluetooth heliroute keelatud: BLUETOOTH_CONNECT luba puudub.</string>
-    <string name="route_error_title_bluetooth">Bluetooth-heli pole ühendatud</string>
     <string name="route_err_bluetooth_not_connected">Bluetoothi helimarsruuti ei rakendatud (%1$s). Kõne jätkub ilma Bluetoothita.</string>
     <string name="route_err_sip_missing">Valitud SIP-konto on kustutatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_disabled">SIP-konto „%1$s“ on keelatud. SIM-ile ei lülituta ümber.</string>
@@ -92,7 +92,13 @@
     <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Kõne numbrilt %1$s lükati tagasi: see liin nõuab krüpteerimist, kuid helistaja seda ei pakkunud.</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
+    <string name="call_fail_title_failed">Kõne ebaõnnestus</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
+    <string name="dialpad_line_offline">%1$s pole võrgus</string>
+    <string name="dialpad_sim_no_service">%1$s-l puudub võrk</string>
+    <string name="dialpad_sim_airplane">%1$s: lennurežiim on sees</string>
+    <string name="dialpad_sim_absent">%1$s pole saadaval</string>
+    <string name="dialpad_call_failed_offline">Kõnet ei saanud alustada: %1$s läks võrgust välja</string>
 
     <string name="decline">Keeldu</string>
     <string name="answer">Vasta</string>
@@ -137,7 +143,7 @@
     <string name="provider_custom_name">Kohandatud SIP</string>
 
     <string name="settings_title">Liinid ja seaded</string>
-    <string name="settings_subtitle">SIM-kaardid, SIP-kontod, range marsruutimine, teema</string>
+    <string name="settings_subtitle">SIM-kaardid, SIP-kontod, teema</string>
     <string name="sim_rename_title">Nimeta SIM-kaart ümber</string>
     <string name="sim_rename_hint">Kohandatud nimi (nt Isiklik / Töö)</string>
     <string name="sim_none_detected">Aktiivseid SIM-liine pole</string>
@@ -208,7 +214,7 @@
     <string name="faq_q1">Millised teenused töötlevad minu kõnesid?</string>
     <string name="faq_a1">Android ja teie operaator töötlevad mobiilikõnesid. Internetikõned kasutavad teie SIP-pakkujat ja võivad võtta ühendust teiste võrguteenustega. Signalisatsioonil ja meedial on eraldi krüptimise sätted. Mõned sätted lubavad krüpteerimata kõnesid.</string>
     <string name="faq_q2">Kuidas range marsruutimine väldib vale liini kõnesid?</string>
-    <string name="faq_a2">Fail-closed CallRouter ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
+    <string name="faq_a2">Fail-closed kõnerouteerimine ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
     <string name="faq_q3">Kuidas SIP-paroole salvestatakse?</string>
     <string name="faq_a3">EvenSteven krüpteerib teie seadmes salvestatud SIP-kontod Android Keystore abil. Teie SIP-pakkuja autentib teie konto. Konto eemaldamine ei kustuta teie sõnumeid ega kõneajalugu.</string>
     <string name="faq_q4">Kuidas SIM ja SIP koos töötavad?</string>
@@ -309,6 +315,8 @@
     <string name="msgserver_confirm">Kas tuua numbri %1$s pildid ja pikad sõnumid serveri %2$s kaudu?</string>
     <string name="msgserver_bad">See ei ole sidumiskood</string>
     <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
+    <string name="mailbox_no_number">Siia ei saa veel sõnumeid saabuda: sisesta üleval selle liini 10-kohaline telefoninumber (DID).</string>
+    <string name="mailbox_other_number">Saabus sõnumeid teisele numbrile ja neid ei kuvatud. Kontrolli üleval 10-kohalist telefoninumbrit (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -443,6 +451,8 @@
     <string name="history_elsewhere">Vastatud mujal</string>
     <string name="history_voicemail">Kõnepost</string>
     <string name="history_unknown">Teadmata</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Kuidas kõned seda telefoni äratab</string>
     <string name="push_wake_choice_always_on">Alati ühendatud</string>
     <string name="push_wake_choice_always_on_req">Lisarakendust ega serverit pole vaja. SIP-ühendus jääb kogu aeg avatuks, seega on aku kasutus kõige suurem.</string>
@@ -468,6 +478,22 @@
     <string name="push_wake_configure">Seadista</string>
     <string name="history_name_source_contact">Kontakt</string>
     <string name="history_name_source_cached">Vahemälu nimi</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Lisa silt</string>
     <string name="caller_label_edit_title">Muuda silti</string>
     <string name="caller_label_hint">Isiklik silt</string>
@@ -642,6 +668,8 @@
     <string name="messages_mms_group_reply_sender_only">Rühmasõnum, kuid sinu enda number pole teada. Vastus läheb ainult saatjale.</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
+    <string name="messages_unreadable_sender">Tundmatu saatja</string>
+    <string name="messages_unreadable_body">Saabus tekstsõnum, kuid seda ei saanud lugeda. See võib olla veel näha teenusepakkuja veebisaidil.</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
     <string name="messages_mms_picture_description">Pilt %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Manus</string>
@@ -743,7 +771,7 @@
     <string name="restore_write_failed">Taastatud seadeid ei saanud salvestada. Midagi ei muudetud. Vabasta salvestusruumi ja proovi uuesti.</string>
     <string name="ts_restored_signin_invalid">Sinu varukoopia sisselogimine ei kehti enam. Palun logi uuesti sisse.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Ainult testimiseks: salvestab aktiivse kõne ajal iga kõnepoole kohta eraldi helifaili.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Reaalajas subtiitrid</string>
@@ -829,4 +857,30 @@
     <string name="spam_list_add_failed">Loendit ei saanud alla laadida, seega ei paigaldatud midagi.</string>
     <string name="spam_list_add_too_large">Loend on liiga suur, seega ei paigaldatud midagi.</string>
     <string name="spam_list_back">Tagasi</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Teata probleemist</string>
+    <string name="report_desc_label">Mis juhtus</string>
+    <string name="report_steps_label">Kuidas seda korrata</string>
+    <string name="report_expected_label">Mida ootasid</string>
+    <string name="report_intro">Midagi ei saadeta enne, kui vaatad aruande üle ja valid saatmisviisi.</string>
+    <string name="report_include_crash">Lisa viimase krahhi või hangumise andmed</string>
+    <string name="report_names_warning">Kontrolli, et poleks nimesid ega muid privaatseid andmeid. Kõiki ei saa automaatselt eemaldada.</string>
+    <string name="report_opt_in_title">Paku pärast krahhi või hangumist aruannet</string>
+    <string name="report_opt_in_body">Väljas, kuni selle sisse lülitad. Andmed jäävad sellesse telefoni, kuni need saadad.</string>
+    <string name="report_review">Vaata aruanne üle</string>
+    <string name="report_share">Jaga</string>
+    <string name="report_github">Ava GitHubis (avalik)</string>
+    <string name="report_github_note">Brauser avab GitHubi täidetud aruandega. Kui selle seal esitad, saavad kõik seda lugeda.</string>
+    <string name="report_github_too_long">See aruanne on GitHubi jaoks liiga pikk. Kasuta jagamist.</string>
+    <string name="report_handed_over">Teisele rakendusele üle antud. EvenSteven ei tea, kas see saadeti.</string>
+    <string name="report_no_app">Ükski rakendus selles telefonis ei saa seda avada.</string>
+    <string name="report_save_draft">Salvesta mustand</string>
+    <string name="report_delete_draft">Kustuta mustand</string>
+    <string name="report_drafts_title">Salvestatud mustandid</string>
+    <string name="report_load_draft">Laadi mustand</string>
+    <string name="report_preview_title">Täpselt seda teksti jagatakse</string>
+    <string name="report_sanitized_warning">Mõned sisestatud andmed eemaldati privaatsuse huvides.</string>
+    <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
+    <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
+    <string name="exit_prompt_not_now">Mitte praegu</string>
 </resources>

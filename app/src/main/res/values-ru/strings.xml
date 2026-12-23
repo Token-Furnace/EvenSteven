@@ -64,6 +64,7 @@
     <string name="select_line">Выберите линию</string>
     <string name="choose_line_title">Выберите линию для вызова</string>
     <string name="choose_line_for_number">Позвонить %1$s через:</string>
+    <string name="choose_line">Выбрать линию</string>
     <string name="no_lines_available">Нет доступных SIM-карт и SIP-аккаунтов</string>
     <string name="section_sim_cards">SIM-карты</string>
     <string name="section_sip_accounts">SIP-аккаунты</string>
@@ -74,13 +75,12 @@
     <string name="emergency_override_hint">Экстренный номер — вызов пойдёт через сотовую сеть</string>
 
     <!-- Строгие ошибки маршрутизации -->
-    <string name="route_error_title">Вызов отменён (строгий режим)</string>
     <string name="route_err_empty_number">Введите номер телефона или SIP-адрес.</string>
     <string name="route_err_no_line">Не выбрана линия вызова. Сначала выберите SIM-карту или SIP-аккаунт.</string>
     <string name="route_err_sim_unavailable">Выбранная SIM «%1$s» недоступна или извлечена. Вызов отменён — автопереключения на другую линию нет.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» недоступна или извлечена. Ваш текст не был отправлен и НЕ будет переключен на другую SIM или SIP.</string>
     <string name="route_err_sim_permission">Нет разрешения на совершение звонков через SIM (CALL_PHONE).</string>
     <string name="route_err_bluetooth_permission">Маршрут Bluetooth-аудио отклонён: нет разрешения BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">Аудио Bluetooth не подключено</string>
     <string name="route_err_bluetooth_not_connected">Маршрут аудио Bluetooth не был применён (%1$s). Вызов продолжается без Bluetooth.</string>
     <string name="route_err_sip_missing">Выбранный SIP-аккаунт удалён. Вызов отменён и НЕ переключится на SIM.</string>
     <string name="route_err_sip_disabled">SIP-аккаунт «%1$s» отключён. Вызов отменён и НЕ переключится на SIM.</string>
@@ -98,7 +98,13 @@
     <string name="sip_call_rejected">Вызов отклонён: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Вызов от %1$s отклонён: эта линия требует шифрования, а вызывающий его не предложил.</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
+    <string name="call_fail_title_failed">Вызов не удался</string>
     <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
+    <string name="dialpad_line_offline">%1$s не в сети</string>
+    <string name="dialpad_sim_no_service">%1$s: нет сети</string>
+    <string name="dialpad_sim_airplane">%1$s: включён режим полёта</string>
+    <string name="dialpad_sim_absent">%1$s недоступен</string>
+    <string name="dialpad_call_failed_offline">Не удалось начать вызов: %1$s отключился</string>
 
     <!-- Экран вызова -->
     <string name="decline">Отклонить</string>
@@ -150,7 +156,7 @@
 
     <!-- Линии и настройки -->
     <string name="settings_title">Линии и настройки</string>
-    <string name="settings_subtitle">SIM-карты, SIP-аккаунты, строгая маршрутизация, тема</string>
+    <string name="settings_subtitle">SIM-карты, SIP-аккаунты, тема</string>
     <string name="sim_rename_title">Переименовать SIM-карту</string>
     <string name="sim_rename_hint">Своё название (напр. Личная / Рабочая)</string>
     <string name="sim_none_detected">Нет активных SIM-линий</string>
@@ -227,13 +233,13 @@
     <string name="faq_q1">Какие службы обрабатывают мои звонки?</string>
     <string name="faq_a1">Android и ваш оператор обрабатывают мобильные звонки. Интернет-звонки используют вашего провайдера SIP и могут обращаться к другим сетевым службам. У сигнализации и медиа — отдельные настройки шифрования. Некоторые настройки допускают незашифрованные звонки.</string>
     <string name="faq_q2">Как строгая маршрутизация защищает от звонка не с той линии?</string>
-    <string name="faq_a2">EvenSteven использует fail-closed маршрутизатор CallRouter: он никогда не делает молчаливого фолбэка с SIP на SIM или с одной SIM на другую. Если выбранный SIP-аккаунт не в сети или SIM извлечена — вызов строго отменяется с объяснением причины.</string>
+    <string name="faq_a2">EvenSteven использует fail-closed маршрутизатор вызовов: он никогда не делает молчаливого фолбэка с SIP на SIM или с одной SIM на другую. Если выбранный SIP-аккаунт не в сети или SIM извлечена — вызов строго отменяется с объяснением причины.</string>
     <string name="faq_q3">Как хранятся пароли от SIP-аккаунтов?</string>
     <string name="faq_a3">EvenSteven шифрует сохранённые SIP-аккаунты на вашем устройстве с помощью Android Keystore. Ваш провайдер SIP аутентифицирует ваш аккаунт. Удаление аккаунта не удаляет ваши сообщения и историю звонков.</string>
     <string name="faq_q4">Как работают вместе SIM и SIP?</string>
     <string name="faq_a4">EvenSteven выступает системным телефоном (InCallService) для GSM/VoLTE/VoWiFi/CDMA и параллельно запускает изолированный Self-Managed ConnectionService + движок Linphone для SIP.</string>
     <string name="faq_q5">Как работают свои гудки, Nothing Glyph и OLED Чёрная тема?</string>
-    <string name="faq_a5">Свои гудки проигрывают выбранный локальный аудиофайл во время дозвона (USAGE_VOICE_COMMUNICATION). Nothing Glyph запускает фирменные паттерны на Nothing Phone без сторонних SDK. Тема OLED Pitch Black использует истинный #000000 с сохранением акцентов Material You.</string>
+    <string name="faq_a5">Свои гудки проигрывают выбранный локальный аудиофайл во время дозвона. Nothing Glyph запускает фирменные паттерны на Nothing Phone без сторонних SDK. Тема OLED Pitch Black использует истинный #000000 с сохранением акцентов Material You.</string>
     <string name="faq_q6">Какие технологии и открытые компоненты используются в EvenSteven?</string>
     <string name="faq_a6">EvenSteven использует Kotlin, Jetpack Compose, Android Telecom и Linphone для интернет-звонков. Его дизайн опирается на Fossify Phone и LibreDial.</string>
     <plurals name="recents_selected_count">
@@ -332,6 +338,8 @@
     <string name="msgserver_confirm">Получать изображения и длинные сообщения номера %1$s через %2$s?</string>
     <string name="msgserver_bad">Это не код сопряжения</string>
     <string name="msgserver_failed">Не удалось выполнить сопряжение. Покажите новый код и попробуйте ещё раз.</string>
+    <string name="mailbox_no_number">Сюда пока не могут приходить сообщения: введите выше 10-значный номер телефона (DID) этой линии.</string>
+    <string name="mailbox_other_number">Пришли сообщения для другого номера, они не показаны. Проверьте 10-значный номер телефона (DID) выше.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -470,6 +478,8 @@
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
     <string name="history_unknown">Неизвестно</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">Как звонки будят этот телефон</string>
     <string name="push_wake_choice_always_on">Всегда подключён</string>
     <string name="push_wake_choice_always_on_req">Никаких дополнительных приложений или серверов. SIP-соединение остаётся открытым всё время, поэтому расход батареи максимальный.</string>
@@ -495,6 +505,22 @@
     <string name="push_wake_configure">Настроить</string>
     <string name="history_name_source_contact">Контакт</string>
     <string name="history_name_source_cached">Кэшированное имя</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Добавить метку</string>
     <string name="caller_label_edit_title">Изменить метку</string>
     <string name="caller_label_hint">Личная метка</string>
@@ -675,6 +701,8 @@
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
+    <string name="messages_unreadable_sender">Неизвестный отправитель</string>
+    <string name="messages_unreadable_body">Пришло текстовое сообщение, но его не удалось прочитать. Возможно, оно ещё есть на сайте вашего оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>
     <string name="messages_mms_picture_description">Фото %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Вложение</string>
@@ -776,7 +804,7 @@
     <string name="restore_write_failed">Не удалось сохранить восстановленные настройки. Ничего не изменено. Освободите место в хранилище и попробуйте снова.</string>
     <string name="ts_restored_signin_invalid">Вход из вашей копии больше не действителен. Войдите снова.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Только для тестирования: сохраняет отдельный аудиофайл для каждой стороны вызова, пока вызов активен.</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Живые субтитры</string>
@@ -862,4 +890,30 @@
     <string name="spam_list_add_failed">Не удалось скачать список, поэтому ничего не установлено.</string>
     <string name="spam_list_add_too_large">Список слишком большой, поэтому ничего не установлено.</string>
     <string name="spam_list_back">Назад</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Сообщить о проблеме</string>
+    <string name="report_desc_label">Что произошло</string>
+    <string name="report_steps_label">Как воспроизвести</string>
+    <string name="report_expected_label">Чего вы ожидали</string>
+    <string name="report_intro">Ничего не отправляется, пока вы не проверите отчёт и не выберете способ отправки.</string>
+    <string name="report_include_crash">Добавить сведения о последнем сбое или зависании</string>
+    <string name="report_names_warning">Проверьте, нет ли имён и других личных данных. Удалить всё автоматически невозможно.</string>
+    <string name="report_opt_in_title">Предлагать отчёт после сбоя или зависания</string>
+    <string name="report_opt_in_body">Выключено, пока вы не включите. Сведения остаются на этом телефоне, пока вы их не отправите.</string>
+    <string name="report_review">Проверить отчёт</string>
+    <string name="report_share">Поделиться</string>
+    <string name="report_github">Открыть на GitHub (публично)</string>
+    <string name="report_github_note">Браузер откроет GitHub с заполненным отчётом. После отправки там его сможет прочитать любой.</string>
+    <string name="report_github_too_long">Отчёт слишком длинный для GitHub. Используйте «Поделиться».</string>
+    <string name="report_handed_over">Передано другому приложению. EvenSteven не знает, был ли отчёт отправлен.</string>
+    <string name="report_no_app">На этом телефоне нет приложения, которое может это открыть.</string>
+    <string name="report_save_draft">Сохранить черновик</string>
+    <string name="report_delete_draft">Удалить черновик</string>
+    <string name="report_drafts_title">Сохранённые черновики</string>
+    <string name="report_load_draft">Загрузить черновик</string>
+    <string name="report_preview_title">Будет передан именно этот текст</string>
+    <string name="report_sanitized_warning">Некоторые введённые сведения удалены ради конфиденциальности.</string>
+    <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
+    <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
+    <string name="exit_prompt_not_now">Не сейчас</string>
 </resources>
