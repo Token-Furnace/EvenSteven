@@ -551,6 +551,8 @@
     <string name="spam_list_blocks">Звонящие из списка блокируются</string>
     <string name="spam_list_warns">Звонки из списка проходят с предупреждением. Включите, чтобы блокировать их</string>
     <string name="spam_list_accepted">Условия приняты %1$s</string>
+    <string name="spam_list_ranges">Содержит диапазоны номеров: соответствует телефонным номерам в количестве до %1$s</string>
+    <string name="spam_list_not_downloaded">Ещё не загружен, поэтому ни один абонент не совпадает. Нажмите «Обновить сейчас»</string>
     <string name="spam_list_update">Обновить сейчас</string>
     <string name="spam_list_remove">Удалить</string>
     <string name="spam_list_error_download">Последняя загрузка не удалась. Прежняя копия, если она есть, по-прежнему используется.</string>
@@ -713,6 +715,7 @@
     <string name="restore_offer_no">Не сейчас</string>
     <string name="backup_tailscale_note">В файле также сохраняется вход в Tailscale с этого телефона. Если вы восстановите его на другом телефоне, не используйте оба телефона одновременно: они будут конфликтовать.</string>
     <string name="backup_plain_no_tailscale">Без парольной фразы вход в Tailscale не включается.</string>
+    <string name="backup_plain_no_typed_lists">Введённые вами адреса списков спама не сохраняются, так как в них может быть закрытый ключ. Без адреса список нельзя загрузить снова.</string>
     <string name="restore_clash_title">Восстановить вход в Tailscale?</string>
     <string name="restore_clash_body">Этот телефон получит вход в Tailscale и адрес телефона, на котором создана эта копия. Если тот телефон ещё используется, сначала выключите на нём встроенный Tailscale. При одновременном использовании они будут конфликтовать.</string>
     <string name="restore_replace_body">Телефонные линии и настройки на этом телефоне будут заменены данными из резервной копии.</string>

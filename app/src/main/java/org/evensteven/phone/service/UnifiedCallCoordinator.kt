@@ -3459,6 +3459,8 @@ class UnifiedCallCoordinator(
         // The user's own block list applies even while screening is off.
         val config = settingsRepository.current.screeningConfig
         if (!config.enabled && config.explicitDeny.isEmpty()) return null
+        // The call may have started the app: a short wait for the spam lists, then ring anyway.
+        if (config.enabled) EvenStevenApp.instance.spamLists.awaitLoaded(SIP_LIST_WAIT_MS)
         val lookups = LookupBudget()
         return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
             SipCaller.incomingCall(
@@ -4453,6 +4455,8 @@ class UnifiedCallCoordinator(
     }
 
     private companion object {
+        /** Short: this holds up ringing. */
+        private const val SIP_LIST_WAIT_MS = 500L
         const val TAG = "UnifiedCallCoordinator"
 
         /** #844: owner-token prefix for the SIP incoming ring. */

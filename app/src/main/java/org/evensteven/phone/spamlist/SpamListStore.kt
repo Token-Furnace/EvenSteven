@@ -39,6 +39,10 @@ internal data class SubscribedSpamList(
     val scopeCountries: Set<String> = emptySet(),
     /** Rows the last installed snapshot left out as unreadable. */
     val skipped: Int = 0,
+    /** Numbers the last installed snapshot matches ([SpamList.coveredCount]); over [count] when it holds ranges. */
+    val coveredCount: Long = 0,
+    /** False while this phone has no readable copy, so no caller is matched. Not stored. */
+    val hasCopy: Boolean = true,
 )
 
 /** A validated but not yet installed snapshot for a new list (#958). */
@@ -124,7 +128,87 @@ internal class SpamListStore(
             val text = runCatching { copyOf(list.id).readText() }.getOrNull() ?: return@mapNotNull null
             (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.let { list.id to it.list }
         }.toMap()
+        _lists.value = lists.map { list ->
+            val copy = numbers[list.id]
+            list.copy(hasCopy = copy != null, coveredCount = copy?.coveredCount ?: list.coveredCount)
+        }
+    }
+
+    /** Downloads the lists that have no copy here: lost from disk, or just restored from a backup. */
+    fun refreshMissing() = _lists.value.filterNot { it.hasCopy }.forEach { refresh(it.id) }
+
+    /**
+     * For the settings backup: which lists and what the user chose, never the numbers.
+     * An address the user typed may hold an access key, so only [includePrivate] takes it,
+     * like the other secrets that need a passphrase.
+     */
+    @Synchronized
+    fun exportBackup(includePrivate: Boolean): JSONArray {
+        if (loaded.count > 0) load()
+        return JSONArray(_lists.value.filter { includePrivate || !isPrivate(it.offer.url) }.map {
+            JSONObject()
+                .put("url", it.offer.url).putOpt("countryCode", it.offer.countryCode)
+                .put("termsAcceptedMs", it.termsAcceptedMs).put("block", it.block)
+                .put("count", it.count).put("coveredCount", it.coveredCount)
+        })
+    }
+
+    fun canRestoreBackup(saved: JSONArray): Boolean =
+        (0 until saved.length()).all { saved.optJSONObject(it)?.opt("url") is String }
+
+    /** Puts the lists as they are now back, copies included. */
+    @Synchronized
+    fun checkpoint(): () -> Unit {
+        if (loaded.count > 0) load()
+        val lists = _lists.value
+        val copies = numbers
+        return {
+            synchronized(this) {
+                numbers = copies
+                copies.forEach { (id, list) -> runCatching { replace(copyOf(id), list.toText()) } }
+                save(lists)
+            }
+        }
+    }
+
+    /**
+     * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
+     * without a passphrase carries no typed addresses and is not authenticated: with
+     * [withPrivate] false such entries are ignored and this phone's own typed lists stay.
+     * False when nothing could be written.
+     */
+    @Synchronized
+    fun restoreBackup(saved: JSONArray, withPrivate: Boolean): Boolean {
+        if (loaded.count > 0) load()
+        val before = _lists.value
+        val restored = (0 until saved.length()).mapNotNull { i ->
+            val o = saved.getJSONObject(i)
+            val url = o.getString("url")
+            val code = if (o.has("countryCode")) o.getString("countryCode") else null
+            val offer = SpamListCatalog.offers.firstOrNull { it.url == url }
+                ?: SpamListCatalog.fromAddress(url, code)?.takeIf { withPrivate }
+                ?: return@mapNotNull null
+            val block = o.optBoolean("block")
+            val accepted = o.optLong("termsAcceptedMs")
+            before.firstOrNull { it.offer.url == offer.url }?.copy(block = block, termsAcceptedMs = accepted)
+                ?: SubscribedSpamList(
+                    UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted, block = block,
+                    count = o.optInt("count"), coveredCount = o.optLong("coveredCount"),
+                    scopeCountries = offer.scopeCountries, hasCopy = false,
+                )
+        }
+        val kept = if (withPrivate) emptyList() else before.filter { isPrivate(it.offer.url) }
+        val lists = (restored + kept).distinctBy { it.offer.url }.take(MAX_LISTS)
+        try {
+            replace(index(), JSONArray(lists.map(::toJson)).toString())
+        } catch (e: IOException) {
+            return false
+        }
         _lists.value = lists
+        val ids = lists.map { it.id }.toSet()
+        before.filterNot { it.id in ids }.forEach { copyOf(it.id).delete() }
+        numbers = numbers.filterKeys { it in ids }
+        return true
     }
 
     /** Called only after the user accepted the publisher's terms. Null when [refusal] applies. */
@@ -133,7 +217,7 @@ internal class SpamListStore(
         // Saving before the saved lists were read would overwrite them.
         if (loaded.count > 0) load()
         if (refusal(_lists.value, offer) != null) return null
-        return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs(), scopeCountries = offer.scopeCountries)
+        return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs(), scopeCountries = offer.scopeCountries, hasCopy = false)
             .also { save(_lists.value + it) }
     }
 
@@ -261,6 +345,7 @@ internal class SpamListStore(
             offer = offer,
             termsAcceptedMs = nowMs(),
             count = parsed.size,
+            coveredCount = parsed.coveredCount,
             updatedMs = nowMs(),
             etag = etag,
             lastModified = lastModified,
@@ -330,14 +415,14 @@ internal class SpamListStore(
     }
 
     /**
-     * True when [fresh] is over twice the old span AND over [GREW_MIN_MORE] numbers bigger.
-     * Only the row count is known of a copy that was lost, so then rows are compared.
+     * True when [fresh] matches over twice as many numbers AND over [GREW_MIN_MORE] more.
+     * The old span is stored, so a lost copy does not hide the jump; nothing was
+     * installed yet when it is 0.
      */
     private fun grew(old: SubscribedSpamList, fresh: SpamList): Boolean {
-        val copy = numbers[old.id]
-        val before = copy?.coveredCount ?: old.count.toLong()
-        val after = if (copy != null) fresh.coveredCount else fresh.size.toLong()
-        return after > before * 2 && after - before > GREW_MIN_MORE
+        val before = old.coveredCount
+        val after = fresh.coveredCount
+        return before > 0 && after > before * 2 && after - before > GREW_MIN_MORE
     }
 
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
@@ -376,7 +461,7 @@ internal class SpamListStore(
         numbers = numbers + (id to parsed)
         update(id) {
             it.copy(
-                count = parsed.size, updatedMs = nowMs(), error = null,
+                count = parsed.size, coveredCount = parsed.coveredCount, hasCopy = true, updatedMs = nowMs(), error = null,
                 etag = response.etag, lastModified = response.lastModified,
                 skipped = skipped,
             )
@@ -417,7 +502,7 @@ internal class SpamListStore(
         .put("block", l.block).put("count", l.count).put("updatedMs", l.updatedMs)
         .putOpt("etag", l.etag).putOpt("lastModified", l.lastModified).putOpt("error", l.error?.name)
         .put("scopeCountries", l.scopeCountries.joinToString(","))
-        .put("skipped", l.skipped)
+        .put("skipped", l.skipped).put("coveredCount", l.coveredCount)
 
     private fun fromJson(o: JSONObject): SubscribedSpamList {
         fun text(key: String) = if (o.has(key)) o.getString(key) else null
@@ -437,6 +522,8 @@ internal class SpamListStore(
             scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
                 ?: catalogScope(o.getString("url")),
             skipped = if (o.has("skipped")) o.getInt("skipped") else 0,
+            // An older index has only the row count.
+            coveredCount = o.optLong("coveredCount", o.getInt("count").toLong()),
         )
     }
 
@@ -447,6 +534,9 @@ internal class SpamListStore(
         private const val DOWNLOAD_LIMIT_MS = 120_000L
         /** A refresh must gain more than this many numbers (and double) to look implausible. */
         private const val GREW_MIN_MORE = 1_000L
+
+        /** Not one of the suggested addresses, so the user typed it. */
+        fun isPrivate(url: String) = SpamListCatalog.offers.none { it.url == url }
 
         fun refusal(lists: List<SubscribedSpamList>, offer: SpamListOffer): SpamListRefusal? = when {
             lists.any { it.offer.url == offer.url } -> SpamListRefusal.DUPLICATE

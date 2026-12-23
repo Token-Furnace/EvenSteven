@@ -538,6 +538,8 @@
     <string name="spam_list_blocks">מתקשרים שברשימה נחסמים</string>
     <string name="spam_list_warns">מתקשרים שברשימה מצלצלים עם אזהרה. יש להפעיל כדי לחסום אותם</string>
     <string name="spam_list_accepted">התנאים אושרו: %1$s</string>
+    <string name="spam_list_ranges">כולל טווחי מספרים: תואם לעד %1$s מספרי טלפון</string>
+    <string name="spam_list_not_downloaded">עדיין לא הורד, ולכן אף מתקשר לא מזוהה. יש להקיש על \"עדכון עכשיו\"</string>
     <string name="spam_list_update">עדכון עכשיו</string>
     <string name="spam_list_remove">הסרה</string>
     <string name="spam_list_error_download">ההורדה האחרונה נכשלה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
@@ -700,6 +702,7 @@
     <string name="restore_offer_no">לא עכשיו</string>
     <string name="backup_tailscale_note">הקובץ שומר גם את הכניסה ל-Tailscale של הטלפון הזה. אם תשחזר אותו בטלפון אחר, אל תשתמש בשני הטלפונים בו-זמנית: הם יתנגשו זה בזה.</string>
     <string name="backup_plain_no_tailscale">ללא ביטוי סיסמה, הכניסה ל-Tailscale לא נכללת.</string>
+    <string name="backup_plain_no_typed_lists">כתובות של רשימות ספאם שהקלדת אינן נכללות, כי הן עשויות להכיל מפתח פרטי. בלי הכתובת אי אפשר להוריד את הרשימה שוב.</string>
     <string name="restore_clash_title">לשחזר את הכניסה ל-Tailscale?</string>
     <string name="restore_clash_body">הטלפון הזה יקבל את הכניסה ל-Tailscale ואת הכתובת של הטלפון שיצר את הגיבוי הזה. אם הטלפון ההוא עדיין בשימוש, כבה בו קודם את Tailscale המובנה. שימוש בשניהם בו-זמנית גורם להם להתנגש.</string>
     <string name="restore_replace_body">קווי הטלפון וההגדרות בטלפון הזה יוחלפו באלה שבגיבוי.</string>

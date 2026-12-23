@@ -526,6 +526,8 @@
     <string name="spam_list_blocks">Anrufer auf der Liste werden blockiert</string>
     <string name="spam_list_warns">Anrufer auf der Liste klingeln mit einer Warnung. Einschalten, um sie zu blockieren</string>
     <string name="spam_list_accepted">Bedingungen akzeptiert: %1$s</string>
+    <string name="spam_list_ranges">Enthält Nummernbereiche: trifft auf bis zu %1$s Telefonnummern zu</string>
+    <string name="spam_list_not_downloaded">Noch nicht heruntergeladen, daher wird kein Anrufer erkannt. Tippe auf „Jetzt aktualisieren“</string>
     <string name="spam_list_update">Jetzt aktualisieren</string>
     <string name="spam_list_remove">Entfernen</string>
     <string name="spam_list_error_download">Der letzte Download ist fehlgeschlagen. Eine frühere Kopie wird weiterhin verwendet.</string>
@@ -684,6 +686,7 @@
     <string name="restore_offer_no">Nicht jetzt</string>
     <string name="backup_tailscale_note">Die Datei enthält auch die Tailscale-Anmeldung dieses Telefons. Wenn du sie auf einem anderen Telefon wiederherstellst, verwende nicht beide Telefone gleichzeitig: Sie würden sich gegenseitig stören.</string>
     <string name="backup_plain_no_tailscale">Ohne Passphrase wird die Tailscale-Anmeldung ausgelassen.</string>
+    <string name="backup_plain_no_typed_lists">Selbst eingegebene Adressen von Spamlisten werden weggelassen, weil sie einen privaten Schlüssel enthalten können. Ohne die Adresse kann eine Liste nicht erneut heruntergeladen werden.</string>
     <string name="restore_clash_title">Tailscale-Anmeldung wiederherstellen?</string>
     <string name="restore_clash_body">Dieses Telefon übernimmt die Tailscale-Anmeldung und die Adresse des Telefons, auf dem diese Sicherung erstellt wurde. Wenn jenes Telefon noch benutzt wird, schalte dort zuerst das integrierte Tailscale aus. Bei gleichzeitiger Verwendung stören sie sich gegenseitig.</string>
     <string name="restore_replace_body">Die Telefonleitungen und Einstellungen auf diesem Telefon werden durch die aus der Sicherung ersetzt.</string>

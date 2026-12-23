@@ -431,6 +431,7 @@ class EvenStevenApp : Application() {
         kotlin.concurrent.thread(name = "spam-list-load") {
             spamLists.load()
             org.evensteven.phone.spamlist.SpamListRefreshJob.schedule(this, spamLists.lists.value.isNotEmpty())
+            spamLists.refreshMissing()
         }
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)

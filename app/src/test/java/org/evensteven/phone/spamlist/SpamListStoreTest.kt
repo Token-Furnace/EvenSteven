@@ -67,10 +67,9 @@ class SpamListStoreTest {
 
     @Test fun unreadableCopyIsDownloadedAgainInFull() {
         val id = open().run { add(offer)!!.id.also { refresh(it) } }
-        // The new list holds a range, but only the row count of the lost copy is known.
         answer = {
             if (asked?.etag != null) SpamListResponse(304, null, null, null)
-            else ok("$number\n+12025550144\n+1416555*\n")
+            else ok("$number\n+12025550144\n+12025550146\n")
         }
         for (damage in listOf<(java.io.File) -> Unit>({ it.delete() }, { it.writeText("broken") })) {
             damage(folder.root.resolve("$id.txt"))
@@ -176,6 +175,87 @@ class SpamListStoreTest {
         val another = offer.copy(url = "https://example.org/more")
         assertNull(store.add(another))
         assertEquals(SpamListRefusal.FULL, SpamListStore.refusal(store.lists.value, another))
+    }
+
+    @Test fun rangesAreCountedForTheSettingsNote() {
+        val store = open()
+        answer = { ok("+57300*\n") }
+        store.beginAdd(offer)
+        val list = open().lists.value.single()
+        assertEquals(1, list.count)
+        assertEquals(10_000_000L, list.coveredCount)
+    }
+
+    @Test fun lostCopyStillGuardsAgainstAWideRangeAndSaysItMatchesNobody() {
+        val store = open()
+        val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
+        folder.root.resolve("$id.txt").delete()
+        val reopened = open()
+        assertEquals(false, reopened.lists.value.single().hasCopy)
+        answer = { ok("$number\n+1416555*\n") }
+        reopened.refreshMissing()
+        assertEquals(SpamListError.GREW, reopened.lists.value.single().error)
+        assertEquals(false, reopened.lists.value.single().hasCopy)
+        assertNull(reopened.find(number, null))
+        reopened.refresh(id, userAsked = true)
+        assertTrue(reopened.lists.value.single().hasCopy)
+    }
+
+    @Test fun onlyListsWithoutACopyAreDownloadedAfterLoading() {
+        val store = open()
+        store.beginAdd(offer)
+        asked = null
+        open().refreshMissing()
+        assertNull(asked)
+    }
+
+    private val suggested = SpamListCatalog.offers.first()
+    private fun elsewhere() =
+        SpamListStore(folder.newFolder(), { asked = it; answer() }, { 2_000L }).apply { load() }
+
+    /** A store with one suggested list that blocks and one typed list. */
+    private fun twoLists() = open().apply {
+        answer = { ok("$number\n") }
+        setBlock((beginAdd(suggested) as AddOutcome.Installed).list.id, true)
+        beginAdd(offer)
+    }
+
+    @Test fun backupCarriesChoicesNotNumbersAndTypedAddressesOnlyWhenProtected() {
+        val store = twoLists()
+        val plain = store.exportBackup(includePrivate = false).toString()
+        assertTrue("example.org" !in plain)
+        val full = store.exportBackup(includePrivate = true)
+        assertTrue("example.org" in full.toString())
+        assertTrue(number.drop(1) !in full.toString())
+
+        val other = elsewhere()
+        assertTrue(other.restoreBackup(full, withPrivate = true))
+        assertEquals(listOf(suggested.url, offer.url), other.lists.value.map { it.offer.url })
+        assertEquals(listOf(true, false), other.lists.value.map { it.block })
+        assertEquals(listOf(false, false), other.lists.value.map { it.hasCopy })
+        assertNull(other.find(number, null))
+        other.refreshMissing()
+        assertEquals(true, other.find(number, null)?.block)
+        assertTrue(other.lists.value.all { it.hasCopy && it.error == null })
+    }
+
+    @Test fun plainBackupBringsNoTypedAddressAndKeepsTheOnesOnThisPhone() {
+        val full = twoLists().exportBackup(includePrivate = true)
+        val other = elsewhere()
+        val own = offer.copy(url = "https://example.org/own.txt")
+        other.add(own)
+        assertTrue(other.restoreBackup(full, withPrivate = false))
+        assertEquals(listOf(suggested.url, own.url), other.lists.value.map { it.offer.url })
+    }
+
+    @Test fun undoneRestoreBringsListsAndCopiesBack() {
+        val store = twoLists()
+        val undo = store.checkpoint()
+        store.restoreBackup(org.json.JSONArray(), withPrivate = true)
+        assertNull(store.find(number, null))
+        undo()
+        assertEquals(2, open().lists.value.size)
+        assertEquals(true, open().find(number, null)?.block)
     }
 
     @Test fun addressesAreCheckedAndGitHubPagesBecomeFiles() {

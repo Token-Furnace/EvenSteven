@@ -564,6 +564,8 @@
     <string name="spam_list_dont_install">Don’t install</string>
     <string name="spam_list_zero_valid">No valid numbers were found in this list, so nothing was installed.</string>
     <string name="spam_list_accepted">Terms accepted %1$s</string>
+    <string name="spam_list_ranges">Includes number ranges: matches up to %1$s phone numbers</string>
+    <string name="spam_list_not_downloaded">Not downloaded yet, so no caller is matched. Tap Update now</string>
     <string name="spam_list_update">Update now</string>
     <string name="spam_list_remove">Remove</string>
     <string name="spam_list_error_download">The last download failed. Any earlier copy is still used.</string>
@@ -716,6 +718,7 @@
     <string name="restore_offer_no">Not now</string>
     <string name="backup_tailscale_note">The file also keeps this phone\'s Tailscale sign-in. If you restore it on another phone, do not use both phones at the same time: they would clash.</string>
     <string name="backup_plain_no_tailscale">Without a passphrase, the Tailscale sign-in is left out.</string>
+    <string name="backup_plain_no_typed_lists">Spam list addresses you typed are left out, because they can hold a private key. Without the address, a list cannot be downloaded again.</string>
     <string name="restore_clash_title">Restore the Tailscale sign-in?</string>
     <string name="restore_clash_body">This phone will take over the Tailscale sign-in and address of the phone that made this backup. If that phone is still in use, turn off Built-in Tailscale there first. Using both at the same time makes them clash.</string>
     <string name="restore_replace_body">The phone lines and settings on this phone will be replaced with those from the backup.</string>

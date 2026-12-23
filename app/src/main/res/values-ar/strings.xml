@@ -550,6 +550,8 @@
     <string name="spam_list_blocks">المتصلون المدرجون في القائمة محظورون</string>
     <string name="spam_list_warns">المتصلون المدرجون في القائمة يرنّون مع تحذير. فعّل الخيار لحظرهم</string>
     <string name="spam_list_accepted">تم قبول الشروط في %1$s</string>
+    <string name="spam_list_ranges">يتضمّن نطاقات أرقام: يطابق ما يصل إلى %1$s من أرقام الهواتف</string>
+    <string name="spam_list_not_downloaded">لم تُنزَّل بعد، لذا لا تتم مطابقة أي متصل. اضغط على «تحديث الآن»</string>
     <string name="spam_list_update">التحديث الآن</string>
     <string name="spam_list_remove">إزالة</string>
     <string name="spam_list_error_download">فشل آخر تنزيل. لا تزال أي نسخة سابقة مستخدمة.</string>
@@ -716,6 +718,7 @@
     <string name="restore_offer_no">ليس الآن</string>
     <string name="backup_tailscale_note">يحتفظ الملف أيضًا بتسجيل دخول هذا الهاتف إلى Tailscale. إذا استعدته على هاتف آخر، فلا تستخدم الهاتفين في الوقت نفسه، لأنهما سيتعارضان.</string>
     <string name="backup_plain_no_tailscale">بدون عبارة مرور، لا يُضمَّن تسجيل الدخول إلى Tailscale.</string>
+    <string name="backup_plain_no_typed_lists">لا تُحفظ عناوين قوائم الرسائل المزعجة التي كتبتها لأنها قد تحتوي على مفتاح خاص. ولا يمكن تنزيل القائمة مرة أخرى من دون العنوان.</string>
     <string name="restore_clash_title">هل تريد استعادة تسجيل الدخول إلى Tailscale؟</string>
     <string name="restore_clash_body">سيأخذ هذا الهاتف تسجيل الدخول إلى Tailscale والعنوان من الهاتف الذي أنشأ هذه النسخة الاحتياطية. إذا كان ذلك الهاتف لا يزال قيد الاستخدام، فأوقف Tailscale المدمج عليه أولًا. استخدام الهاتفين في الوقت نفسه يجعلهما يتعارضان.</string>
     <string name="restore_replace_body">سيتم استبدال خطوط الهاتف والإعدادات على هذا الهاتف بتلك الموجودة في النسخة الاحتياطية.</string>

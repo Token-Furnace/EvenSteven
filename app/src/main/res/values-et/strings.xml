@@ -526,6 +526,8 @@
     <string name="spam_list_blocks">Loendis olevad helistajad blokeeritakse</string>
     <string name="spam_list_warns">Loendis olevad helistajad helisevad hoiatusega. Lülita sisse, et neid blokeerida</string>
     <string name="spam_list_accepted">Tingimustega nõustutud: %1$s</string>
+    <string name="spam_list_ranges">Sisaldab numbrivahemikke: vastab kuni %1$s telefoninumbrile</string>
+    <string name="spam_list_not_downloaded">Pole veel alla laaditud, seega ühtegi helistajat ei tuvastata. Puudutage „Värskenda kohe“</string>
     <string name="spam_list_update">Uuenda kohe</string>
     <string name="spam_list_remove">Eemalda</string>
     <string name="spam_list_error_download">Viimane allalaadimine ebaõnnestus. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
@@ -684,6 +686,7 @@
     <string name="restore_offer_no">Mitte praegu</string>
     <string name="backup_tailscale_note">Fail sisaldab ka selle telefoni Tailscale\'i sisselogimist. Kui taastad selle teises telefonis, ära kasuta mõlemat telefoni korraga: need läheksid omavahel konflikti.</string>
     <string name="backup_plain_no_tailscale">Ilma paroolfraasita jäetakse Tailscale\'i sisselogimine välja.</string>
+    <string name="backup_plain_no_typed_lists">Teie sisestatud rämpsnumbrite loendite aadressid jäetakse välja, sest need võivad sisaldada privaatvõtit. Ilma aadressita ei saa loendit uuesti alla laadida.</string>
     <string name="restore_clash_title">Kas taastada Tailscale\'i sisselogimine?</string>
     <string name="restore_clash_body">See telefon võtab üle selle varukoopia teinud telefoni Tailscale\'i sisselogimise ja aadressi. Kui see teine telefon on veel kasutusel, lülita seal esmalt sisseehitatud Tailscale välja. Mõlema korraga kasutamisel lähevad need omavahel konflikti.</string>
     <string name="restore_replace_body">Selle telefoni liinid ja seaded asendatakse varukoopias olevatega.</string>

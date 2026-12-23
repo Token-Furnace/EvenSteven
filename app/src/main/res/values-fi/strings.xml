@@ -526,6 +526,8 @@
     <string name="spam_list_blocks">Listalla olevat soittajat estetään</string>
     <string name="spam_list_warns">Listalla olevat soittajat soivat varoituksen kanssa. Ota käyttöön estääksesi heidät</string>
     <string name="spam_list_accepted">Ehdot hyväksytty: %1$s</string>
+    <string name="spam_list_ranges">Sisältää numeroalueita: vastaa enintään %1$s puhelinnumeroa</string>
+    <string name="spam_list_not_downloaded">Ei vielä ladattu, joten yhtään soittajaa ei tunnisteta. Napauta Päivitä nyt</string>
     <string name="spam_list_update">Päivitä nyt</string>
     <string name="spam_list_remove">Poista</string>
     <string name="spam_list_error_download">Viimeisin lataus epäonnistui. Mahdollista aiempaa kopiota käytetään edelleen.</string>
@@ -684,6 +686,7 @@
     <string name="restore_offer_no">Ei nyt</string>
     <string name="backup_tailscale_note">Tiedosto sisältää myös tämän puhelimen Tailscale-kirjautumisen. Jos palautat sen toiseen puhelimeen, älä käytä molempia puhelimia yhtä aikaa: ne häiritsisivät toisiaan.</string>
     <string name="backup_plain_no_tailscale">Ilman salalausetta Tailscale-kirjautuminen jätetään pois.</string>
+    <string name="backup_plain_no_typed_lists">Itse kirjoittamasi roskapuhelulistojen osoitteet jätetään pois, koska ne voivat sisältää yksityisen avaimen. Listaa ei voi ladata uudelleen ilman osoitetta.</string>
     <string name="restore_clash_title">Palautetaanko Tailscale-kirjautuminen?</string>
     <string name="restore_clash_body">Tämä puhelin ottaa käyttöönsä varmuuskopion tehneen puhelimen Tailscale-kirjautumisen ja osoitteen. Jos kyseinen puhelin on vielä käytössä, poista siitä ensin sisäinen Tailscale käytöstä. Jos käytät molempia yhtä aikaa, ne häiritsevät toisiaan.</string>
     <string name="restore_replace_body">Tämän puhelimen linjat ja asetukset korvataan varmuuskopion linjoilla ja asetuksilla.</string>

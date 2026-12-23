@@ -30,6 +30,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -376,6 +377,7 @@ private fun SubscribedList(
             // With call screening off a listed caller just rings, whatever this switch says.
             subtitle = when {
                 !screeningOn -> "${stringResource(R.string.screening_section_title)}: ${stringResource(R.string.access_state_off)}"
+                !list.hasCopy -> stringResource(R.string.spam_list_not_downloaded)
                 list.block -> stringResource(R.string.spam_list_blocks)
                 else -> stringResource(R.string.spam_list_warns)
             },
@@ -383,12 +385,17 @@ private fun SubscribedList(
             onCheckedChange = { onSetBlock(list.id, it) },
             testTag = "spam_list_block",
         )
+        // A range stands for many numbers, so say how many before the user turns blocking on.
+        if (list.coveredCount > list.count) {
+            Note(stringResource(R.string.spam_list_ranges, NumberFormat.getIntegerInstance().format(list.coveredCount)))
+        }
         Note(list.offer.url)
-        if (list.updatedMs > 0) {
+        if (list.hasCopy && list.updatedMs > 0) {
             val checked = DateUtils.getRelativeTimeSpanString(list.updatedMs).toString()
             Note(pluralStringResource(R.plurals.spam_list_status, list.count, list.count, checked))
         }
-        list.error?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
+        // With no copy, "the earlier copy is still used" would be untrue for a size guard.
+        list.error?.takeUnless { !list.hasCopy && (it == SpamListError.SHRANK || it == SpamListError.GREW) }?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
         if (list.skipped > 0) Note(pluralStringResource(R.plurals.spam_list_skipped, list.skipped, list.skipped))
         val accepted = DateUtils.getRelativeTimeSpanString(list.termsAcceptedMs).toString()
         Note(stringResource(R.string.spam_list_accepted, accepted))

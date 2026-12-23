@@ -526,6 +526,8 @@
     <string name="spam_list_blocks">تماس‌گیرندگان موجود در فهرست مسدود می‌شوند</string>
     <string name="spam_list_warns">تماس‌گیرندگان موجود در فهرست با هشدار زنگ می‌خورند. برای مسدود کردنشان روشن کنید</string>
     <string name="spam_list_accepted">شرایط پذیرفته شد: %1$s</string>
+    <string name="spam_list_ranges">شامل بازه‌های شماره است: با حداکثر %1$s شماره تلفن مطابقت دارد</string>
+    <string name="spam_list_not_downloaded">هنوز بارگیری نشده است، بنابراین هیچ تماس‌گیرنده‌ای تطبیق داده نمی‌شود. روی «اکنون به‌روزرسانی شود» بزنید</string>
     <string name="spam_list_update">اکنون به‌روزرسانی شود</string>
     <string name="spam_list_remove">حذف</string>
     <string name="spam_list_error_download">آخرین بارگیری ناموفق بود. نسخهٔ قبلی، در صورت وجود، همچنان استفاده می‌شود.</string>
@@ -684,6 +686,7 @@
     <string name="restore_offer_no">الان نه</string>
     <string name="backup_tailscale_note">این فایل ورود این تلفن به Tailscale را هم نگه می‌دارد. اگر آن را روی تلفن دیگری بازیابی کردید، از هر دو تلفن هم‌زمان استفاده نکنید، چون با هم تداخل پیدا می‌کنند.</string>
     <string name="backup_plain_no_tailscale">بدون عبارت عبور، ورود به Tailscale کنار گذاشته می‌شود.</string>
+    <string name="backup_plain_no_typed_lists">نشانی فهرست‌های هرزتماسی که خودتان وارد کرده‌اید کنار گذاشته می‌شود، چون ممکن است کلید خصوصی داشته باشد. بدون نشانی نمی‌توان فهرست را دوباره بارگیری کرد.</string>
     <string name="restore_clash_title">ورود به Tailscale بازیابی شود؟</string>
     <string name="restore_clash_body">این تلفن، ورود به Tailscale و نشانی تلفنی را که این پشتیبان را ساخته است در اختیار می‌گیرد. اگر آن تلفن هنوز استفاده می‌شود، ابتدا Tailscale داخلی را در آن خاموش کنید. استفاده هم‌زمان از هر دو باعث تداخل آن‌ها می‌شود.</string>
     <string name="restore_replace_body">خطوط تلفن و تنظیمات این گوشی با موارد موجود در نسخهٔ پشتیبان جایگزین می‌شوند.</string>

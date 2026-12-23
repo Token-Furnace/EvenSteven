@@ -41,6 +41,7 @@ import org.evensteven.phone.data.backup.BackupFailure
 import org.evensteven.phone.data.backup.RestoreSummary
 import org.evensteven.phone.data.backup.SettingsBackupCodec
 import org.evensteven.phone.data.backup.SettingsBackupManager
+import org.evensteven.phone.spamlist.SpamListStore
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -223,6 +224,7 @@ class BackupRestoreController internal constructor(
             Stage.Idle -> Unit
             Stage.Working -> WorkingDialog()
             Stage.AskBackup -> BackupPassphraseDialog(
+                hasTypedSpamLists = hasTypedSpamLists(),
                 onCancel = { stage = Stage.Idle },
                 onSave = { pass ->
                     pendingPassphrase = pass
@@ -238,6 +240,7 @@ class BackupRestoreController internal constructor(
                 lines = buildList {
                     add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
                     if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_tailscale))
+                    if (!s.withPasswords && hasTypedSpamLists()) add(stringResource(R.string.backup_plain_no_typed_lists))
                 },
                 onDone = { stage = Stage.Idle },
             )
@@ -373,6 +376,7 @@ private fun BackupPassphraseDialog(
     onCancel: () -> Unit,
     onSave: (CharArray) -> Unit,
     onSaveWithoutPasswords: () -> Unit,
+    hasTypedSpamLists: Boolean = false,
 ) {
     var pass by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
@@ -419,6 +423,9 @@ private fun BackupPassphraseDialog(
                     Text(stringResource(R.string.backup_without_passwords))
                 }
                 Text(stringResource(R.string.backup_plain_no_tailscale), style = MaterialTheme.typography.bodySmall)
+                if (hasTypedSpamLists) {
+                    Text(stringResource(R.string.backup_plain_no_typed_lists), style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
@@ -507,3 +514,7 @@ private fun java.io.InputStream.readBounded(max: Int): ByteArray {
     }
     return out.toByteArray()
 }
+
+/** A backup without a passphrase leaves out list addresses the user typed. */
+private fun hasTypedSpamLists() =
+    EvenStevenApp.instance.spamLists.lists.value.any { SpamListStore.isPrivate(it.offer.url) }

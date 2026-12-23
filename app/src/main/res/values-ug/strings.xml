@@ -526,6 +526,8 @@
     <string name="spam_list_blocks">تىزىملىكتىكى چاقىرغۇچىلار توسۇلىدۇ</string>
     <string name="spam_list_warns">تىزىملىكتىكى چاقىرغۇچىلار ئاگاھلاندۇرۇش بىلەن جىرىڭلايدۇ. ئۇلارنى توسۇش ئۈچۈن ئېچىڭ</string>
     <string name="spam_list_accepted">شەرتلەر قوبۇل قىلىنغان: %1$s</string>
+    <string name="spam_list_ranges">نومۇر دائىرىلىرىنى ئۆز ئىچىگە ئالىدۇ: ئەڭ كۆپ %1$s تېلېفون نومۇرىغا ماس كېلىدۇ</string>
+    <string name="spam_list_not_downloaded">تېخى چۈشۈرۈلمىدى، شۇڭا ھېچقانداق چاقىرغۇچى ماسلاشتۇرۇلمايدۇ. «ھازىر يېڭىلا» نى چېكىڭ</string>
     <string name="spam_list_update">ھازىر يېڭىلاش</string>
     <string name="spam_list_remove">چىقىرىۋېتىش</string>
     <string name="spam_list_error_download">ئاخىرقى چۈشۈرۈش مەغلۇپ بولدى. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
@@ -684,6 +686,7 @@
     <string name="restore_offer_no">ھازىر ئەمەس</string>
     <string name="backup_tailscale_note">بۇ ھۆججەت مۇشۇ تېلېفوننىڭ Tailscale كىرىشىنىمۇ ساقلايدۇ. ئۇنى باشقا تېلېفوندا ئەسلىگە قايتۇرسىڭىز، ئىككى تېلېفوننى بىرلا ۋاقىتتا ئىشلەتمەڭ: ئۇلار توقۇنۇشۇپ قالىدۇ.</string>
     <string name="backup_plain_no_tailscale">پارول ئىبارىسى بولمىسا، Tailscale كىرىشى كىرگۈزۈلمەيدۇ.</string>
+    <string name="backup_plain_no_typed_lists">سىز كىرگۈزگەن ئەخلەت تىزىملىك ئادرېسلىرى ساقلانمايدۇ، چۈنكى ئۇلاردا شەخسىي ئاچقۇچ بولۇشى مۇمكىن. ئادرېس بولمىسا تىزىملىكنى قايتا چۈشۈرگىلى بولمايدۇ.</string>
     <string name="restore_clash_title">Tailscale كىرىشىنى ئەسلىگە قايتۇرامسىز؟</string>
     <string name="restore_clash_body">بۇ تېلېفون مۇشۇ زاپاسنى ھاسىل قىلغان تېلېفوننىڭ Tailscale كىرىشى ۋە ئادرېسىنى ئۆتكۈزۈۋالىدۇ. ئۇ تېلېفون يەنىلا ئىشلىتىلىۋاتقان بولسا، ئاۋۋال ئۇنىڭدا ئىچكى Tailscale نى تاقاڭ. ئىككىسىنى بىرلا ۋاقىتتا ئىشلەتسىڭىز توقۇنۇشۇپ قالىدۇ.</string>
     <string name="restore_replace_body">بۇ تېلېفوندىكى تېلېفون لىنىيەلىرى ۋە تەڭشەكلەر زاپاستىكىلەرگە ئالماشتۇرۇلىدۇ.</string>

@@ -538,6 +538,8 @@
     <string name="spam_list_blocks">Sąraše esantys skambintojai blokuojami</string>
     <string name="spam_list_warns">Sąraše esantys skambintojai skamba su įspėjimu. Įjunkite, kad juos blokuotumėte</string>
     <string name="spam_list_accepted">Su sąlygomis sutikta: %1$s</string>
+    <string name="spam_list_ranges">Yra numerių intervalų: atitinka iki %1$s telefono numerių</string>
+    <string name="spam_list_not_downloaded">Dar neatsisiųsta, todėl joks skambintojas neatpažįstamas. Palieskite „Atnaujinti dabar“</string>
     <string name="spam_list_update">Atnaujinti dabar</string>
     <string name="spam_list_remove">Šalinti</string>
     <string name="spam_list_error_download">Paskutinis atsisiuntimas nepavyko. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
@@ -700,6 +702,7 @@
     <string name="restore_offer_no">Ne dabar</string>
     <string name="backup_tailscale_note">Faile taip pat išsaugomas šio telefono Tailscale prisijungimas. Jei atkursite jį kitame telefone, nenaudokite abiejų telefonų vienu metu: jie konfliktuotų.</string>
     <string name="backup_plain_no_tailscale">Be slaptafrazės Tailscale prisijungimas neįtraukiamas.</string>
+    <string name="backup_plain_no_typed_lists">Jūsų įvesti šlamšto sąrašų adresai neįtraukiami, nes juose gali būti privatus raktas. Be adreso sąrašo atsisiųsti iš naujo nebus galima.</string>
     <string name="restore_clash_title">Atkurti Tailscale prisijungimą?</string>
     <string name="restore_clash_body">Šis telefonas perims telefono, kuriame sukurta ši kopija, Tailscale prisijungimą ir adresą. Jei tas telefonas vis dar naudojamas, pirmiausia jame išjunkite integruotą Tailscale. Naudojami vienu metu jie konfliktuoja.</string>
     <string name="restore_replace_body">Šio telefono linijos ir nustatymai bus pakeisti esančiais atsarginėje kopijoje.</string>

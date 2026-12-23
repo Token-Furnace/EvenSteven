@@ -520,6 +520,8 @@
     <string name="spam_list_blocks">リストにある発信者はブロックされます</string>
     <string name="spam_list_warns">リストにある発信者は警告付きで着信します。ブロックするにはオンにしてください</string>
     <string name="spam_list_accepted">規約への同意日: %1$s</string>
+    <string name="spam_list_ranges">番号の範囲を含みます: 最大 %1$s 件の電話番号に一致します</string>
+    <string name="spam_list_not_downloaded">まだダウンロードされていないため、どの発信者も照合されません。[今すぐ更新] をタップしてください</string>
     <string name="spam_list_update">今すぐ更新</string>
     <string name="spam_list_remove">削除</string>
     <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
@@ -676,6 +678,7 @@
     <string name="restore_offer_no">今はしない</string>
     <string name="backup_tailscale_note">このファイルには、このスマートフォンの Tailscale のサインインも保存されます。別のスマートフォンに復元した場合は、2 台を同時に使わないでください。競合します。</string>
     <string name="backup_plain_no_tailscale">パスフレーズがない場合、Tailscale のサインインは含まれません。</string>
+    <string name="backup_plain_no_typed_lists">入力した迷惑電話リストのアドレスは、秘密キーが含まれる可能性があるため保存されません。アドレスがないとリストを再ダウンロードできません。</string>
     <string name="restore_clash_title">Tailscale のサインインを復元しますか？</string>
     <string name="restore_clash_body">このスマートフォンは、このバックアップを作成したスマートフォンの Tailscale のサインインとアドレスを引き継ぎます。そのスマートフォンをまだ使っている場合は、先にそちらで内蔵 Tailscale をオフにしてください。2 台を同時に使うと競合します。</string>
     <string name="restore_replace_body">このスマートフォンの電話回線と設定は、バックアップの内容に置き換えられます。</string>

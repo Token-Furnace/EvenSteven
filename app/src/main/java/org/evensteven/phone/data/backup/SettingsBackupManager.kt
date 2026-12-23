@@ -10,8 +10,12 @@ import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.NodeStateWriteException
 import org.evensteven.phone.network.TailscaleNodeState
 import org.evensteven.phone.service.SipForegroundService
+import org.evensteven.phone.spamlist.SpamListRefreshJob
+import org.evensteven.phone.spamlist.SpamListStore
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Base64
+import kotlin.concurrent.thread
 
 /** What a restore brought back, shown to the user afterwards. */
 data class RestoreSummary(
@@ -38,12 +42,13 @@ data class RestoreInspection(
  * sign-in. Without a passphrase the file is plain: no credentials and no node state.
  * Credentials are re-encrypted under this install's Keystore key on restore.
  */
-class SettingsBackupManager(
+class SettingsBackupManager internal constructor(
     private val settings: SettingsRepository,
     private val sip: SipAccountRepository,
     private val ring: RingSettingsRepository,
     private val sims: SimRepository,
     private val tailscale: EmbeddedTailscaleManager,
+    private val spamLists: SpamListStore,
 ) {
     /**
      * Builds the file bytes. A non-empty [passphrase] encrypts everything including credentials
@@ -59,6 +64,7 @@ class SettingsBackupManager(
             .put("prefs", settings.exportPrefs())
             .put("sip", sip.exportSnapshot(includeCredentials = withCredentials))
             .put("ring", ring.exportBackup(includeSimHandles = withCredentials))
+            .put("spamLists", spamLists.exportBackup(includePrivate = withCredentials))
         if (withCredentials) payload.put("simNames", sims.exportCustomNames())
         var nodeState: ByteArray? = null
         try {
@@ -81,6 +87,7 @@ class SettingsBackupManager(
         val sipPart: JSONObject,
         val ringPart: JSONObject?,
         val simNames: JSONObject?,
+        val spamPart: JSONArray?,
         /** Decoded node state when the payload carries one; caller wipes it. */
         val nodeState: ByteArray?,
     )
@@ -117,7 +124,11 @@ class SettingsBackupManager(
             if (ringPart?.let(ring::canRestoreBackup) == false || simNames?.let(sims::canRestoreCustomNames) == false) {
                 throw BackupException(BackupFailure.DAMAGED)
             }
-            return ValidatedParts(prefs, sipPart, ringPart, simNames, nodeState)
+            val spamPart = payload.optJSONArray("spamLists")
+            if (payload.has("spamLists") && spamPart?.let(spamLists::canRestoreBackup) != true) {
+                throw BackupException(BackupFailure.DAMAGED)
+            }
+            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState)
         } catch (e: Exception) {
             nodeState?.fill(0)
             throw e
@@ -155,6 +166,9 @@ class SettingsBackupManager(
                         ring.restoreBackup(it, keepSimEntries = parts.sipPart.optJSONObject("credentials") == null)
                     } },
                     parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
+                    parts.spamPart?.let { RestoreTransaction.Step(spamLists::checkpoint) {
+                        spamLists.restoreBackup(it, withPrivate = parts.sipPart.optJSONObject("credentials") != null)
+                    } },
                 ))
             }
             if (parts.nodeState == null) {
@@ -199,7 +213,7 @@ class SettingsBackupManager(
     companion object {
         fun forApp(app: EvenStevenApp) = SettingsBackupManager(
             app.settingsRepository, app.sipAccountRepository, app.ringSettingsRepository, app.simRepository,
-            app.embeddedTailscaleManager)
+            app.embeddedTailscaleManager, app.spamLists)
 
         /**
          * Restarts SIP registration and Built-in Tailscale from the restored state.
@@ -213,6 +227,9 @@ class SettingsBackupManager(
             }
             if (restartTailscale) app.embeddedTailscaleManager.restartIfEnabled()
             app.callCoordinator.syncSipAccounts(accounts)
+            SpamListRefreshJob.schedule(context, app.spamLists.lists.value.isNotEmpty())
+            // Restored lists carry no numbers.
+            thread(name = "spam-list-restore") { app.spamLists.refreshMissing() }
         }
     }
 }
