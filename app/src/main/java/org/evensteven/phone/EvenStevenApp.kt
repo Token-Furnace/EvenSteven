@@ -4,6 +4,7 @@ import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.CallNotices
 import org.evensteven.phone.service.MainScreenVisibility
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.map
 import android.widget.Toast
 import android.app.Application
 import android.os.Build
@@ -603,7 +604,8 @@ class EvenStevenApp : Application() {
                 failures = callCoordinator.lastCallFailure,
                 mainScreens = MainScreenVisibility.started,
                 callScreenVisible = IncomingCallUiVisibility.visible,
-                callLive = { callCoordinator.callState.value.primaryCall != null },
+                callLive = callCoordinator.callState.map { it.hasActiveCall },
+                callScreenBanner = IncomingCallUiVisibility.failureBanner,
                 // Android drops a background toast on a dark or locked display,
                 // and when the app's notifications are off.
                 canShow = {
@@ -612,9 +614,7 @@ class EvenStevenApp : Application() {
                 consume = callCoordinator::consumeLastCallFailure,
                 show = { chain ->
                     val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
-                    // A toast has two lines: the code goes before the reason, so it is never cut off.
-                    val code = verdict.exactCode.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-                    val text = getString(R.string.call_fail_title_failed) + code + ": " + verdict.plainMessage
+                    val text = org.evensteven.phone.ui.components.callFailureLine(this@EvenStevenApp, verdict)
                     Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
                 },
             )

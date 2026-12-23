@@ -20,8 +20,8 @@ import java.io.File
  *    and consumeLastCallFailure() nulls _lastCallFailure.value = null;
  *  - MainShellPlan.showCallFailure wired from failurePresent;
  *  - MainActivity openDialogs adds call_failure_dialog when failurePresent (failure-class only, never any-chain);
- *  - InCallActivity is NOT wired to lastCallFailure/consumeLastCallFailure
- *    (teardown cannot eat the failure slot before MainActivity shows it).
+ *  - InCallActivity shows the failure as a banner only; just its Close button
+ *    consumes the slot, so MainActivity still opens the dialog after the call.
  *
  * No Android Framework or emulator required: pure file reads + string asserts.
  */
@@ -147,33 +147,17 @@ class CallFailureSurfaceWiringTest {
     }
 
     @Test
-    fun incallActivity_wiresFailureSlotNextToNoticeBannerOutsideGuard() {
+    fun incallActivity_showsTheFailureAsBannerNeverAsDialog() {
         val incall = read("app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt")
-        val setContent = incall.substringAfter("setContent {").substringBefore("override fun onNewIntent")
-        assertTrue(
-            "InCallActivity must collect lastCallFailure inside setContent",
-            setContent.contains("app.callCoordinator.lastCallFailure.collectAsState()")
-        )
-        assertTrue(
-            "InCallActivity must render CallFailureDialog",
-            incall.contains("CallFailureDialog(")
-        )
-        assertTrue(
-            "dialog dismiss must consume the failure slot like the notice",
-            incall.contains("onDismiss = { app.callCoordinator.consumeLastCallFailure() }")
-        )
-        assertTrue(
-            "failure dialog gated failure-class only",
-            incall.contains("isFailureClass(callFailure)")
-        )
-        assertTrue(
-            "verdict composition reused",
-            incall.contains("chainToFailureVerdict(chain)")
-        )
-        val afterStrict = incall.substringAfter("InCallNoticeBanner(", "")
-        assertTrue(
-            "failure dialog block sits after the call notice banner",
-            afterStrict.contains("CallFailureDialog(")
-        )
+        assertTrue(incall.contains("app.callCoordinator.lastCallFailure.collectAsState()"))
+        assertTrue("a dialog would cover Answer/Decline", !incall.contains("CallFailureDialog("))
+        assertTrue(incall.contains("room && InCallLogic.showsFailureBanner(it, callState)"))
+        assertTrue(incall.contains("onDismiss = { app.callCoordinator.consumeLastCallFailure() }"))
+    }
+
+    @Test
+    fun mainActivity_holdsTheDialogWhileAnyCallIsUp() {
+        val main = read("app/src/main/java/org/evensteven/phone/ui/MainActivity.kt")
+        assertTrue(main.contains("val failurePresent = isFailureClass(callFailure) && !callState.hasActiveCall"))
     }
 }

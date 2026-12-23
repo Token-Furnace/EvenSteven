@@ -47,6 +47,7 @@
 #define DEBUG_LEVEL 7
 #include <re_dbg.h>
 #include <baresip.h>
+#include "account_uri.h"
 #include "menc_classify.h"
 #include "pcm_tap_ring.h"
 
@@ -1377,12 +1378,8 @@ static int create_account(struct account_entry **out, const char *id,
         if (tlower[i] >= 'A' && tlower[i] <= 'Z')
             tlower[i] = (char)(tlower[i] - 'A' + 'a');
 
-    if (strchr(uri, ':') && strstr(uri, ";transport=") == NULL && port > 0)
-        snprintf(aor, sizeof(aor), "%s:%d;transport=%s", uri, port, tlower);
-    else if (port > 0)
-        snprintf(aor, sizeof(aor), "%s:%d;transport=%s", uri, port, tlower);
-    else
-        snprintf(aor, sizeof(aor), "%s;transport=%s", uri, tlower);
+    if (account_uri_format(aor, sizeof(aor), uri, port, tlower))
+        return EOVERFLOW;
 
     struct ua *ua = NULL;
     int err = ua_alloc(&ua, aor);
@@ -1396,10 +1393,10 @@ static int create_account(struct account_entry **out, const char *id,
         account_set_auth_pass(acc, password);
     if (outbound && outbound[0]) {
         char ob[256];
-        if (strstr(outbound, "sip:") == outbound || strstr(outbound, "sips:") == outbound)
-            snprintf(ob, sizeof(ob), "%s", outbound);
-        else
-            snprintf(ob, sizeof(ob), "sip:%s", outbound);
+        if (outbound_uri_format(ob, sizeof(ob), outbound, tlower)) {
+            mem_deref(ua);
+            return EOVERFLOW;
+        }
         account_set_outbound(acc, ob, 0);
     }
     if (reg_expiry > 0)
