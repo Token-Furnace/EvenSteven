@@ -119,7 +119,10 @@
       },
       "conditions": "rendered only inside recents_selection_bar",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:IconButton|onClick=onClearSelection`",
-      "stringRef": "app/src/main/res/values/strings.xml#`add_to_favorites` (cancel)"
+      "stringRef": "app/src/main/res/values/strings.xml#`add_to_favorites` (cancel)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:IconButton|onClick=onClearSelection`"
+      ]
     },
     {
       "id": "recents_selection_count",
@@ -180,7 +183,10 @@
       },
       "conditions": "rendered only inside recents_selection_bar",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:IconButton|onClick=onSelectAll`",
-      "stringRef": "app/src/main/res/values/strings.xml#`notif_partial_online` (select_all)"
+      "stringRef": "app/src/main/res/values/strings.xml#`notif_partial_online` (select_all)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:IconButton|onClick=onSelectAll`"
+      ]
     },
     {
       "id": "recents_selection_delete_button",
@@ -210,7 +216,10 @@
       },
       "conditions": "rendered only inside recents_selection_bar; destructive action has no confirmation dialog in this file",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:IconButton|onClick=onDeleteSelected`",
-      "stringRef": "app/src/main/res/values/strings.xml#`contacts_empty` (delete)"
+      "stringRef": "app/src/main/res/values/strings.xml#`contacts_empty` (delete)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:IconButton|onClick=onDeleteSelected`"
+      ]
     },
     {
       "id": "recents_filter_row",
@@ -464,7 +473,10 @@
         "parityNote": "identical record model and rendering"
       },
       "conditions": "rendered once per record, LazyColumn key = uniqueKey; combinedClickable host is the outer Column; row single TalkBack description via semantics(mergeDescendants=true)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentRowItem|mod:combinedClickable|onClick={if(inSelectionMode)onToggleSelec},onLongClick={view.performHapticFeedback(Hapti}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentRowItem|mod:combinedClickable|onClick={if(inSelectionMode)onToggleSelec},onLongClick={view.performHapticFeedback(Hapti}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentRowItem|mod:combinedClickable|onClick={if(inSelectionMode)onToggleSelec},onLongClick={view.performHapticFeedback(Hapti}`"
+      ]
     },
     {
       "id": "recents_row_title",
@@ -1289,7 +1301,10 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_block",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:OutlinedButton|onClick={onSetBlocked(!it)}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:OutlinedButton|onClick={onSetBlocked(!it)}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:FilledTonalButton|onClick=viewTranscript`"
+      ]
     },
     {
       "id": "recents_call_card_delete",

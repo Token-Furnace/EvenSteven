@@ -110,6 +110,8 @@ import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.spamlist.spamListHit
+import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.telecom.homeCountry
 import org.evensteven.phone.telecom.screeningIdentity
 import org.evensteven.phone.routing.AndroidEmergencyDetector
@@ -3595,6 +3597,7 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             detailBadge = accountSnapshot?.transportLabel ?: account?.transport?.label ?: "SIP",
+            spamListName = spamWarning(appContext, SipCaller.phoneNumber(number)),
             // #50: seed negotiated-unknown (NONE), never desired config
             // (the #49 snapshot carries the pinned DESIRED mode for policy;
             // this field is negotiated state, overwritten only on Forward).
@@ -3692,6 +3695,8 @@ class UnifiedCallCoordinator(
         // The user's own block list applies even while screening is off.
         val config = settingsRepository.current.screeningConfig
         if (!config.enabled && config.explicitDeny.isEmpty()) return null
+        // The call may have started the app: a short wait for the spam lists, then ring anyway.
+        if (config.enabled) EvenStevenApp.instance.spamLists.awaitLoaded(SIP_LIST_WAIT_MS)
         val lookups = LookupBudget()
         return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
             SipCaller.incomingCall(
@@ -3710,7 +3715,7 @@ class UnifiedCallCoordinator(
                 recentlyDialled = {
                     config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
                 },
-            )
+            ).let { it.copy(onBlockingSpamList = spamListHit(appContext, it.number)?.block == true) }
         )
     }
 
@@ -4808,6 +4813,8 @@ class UnifiedCallCoordinator(
     }
 
     private companion object {
+        /** Short: this holds up ringing. */
+        private const val SIP_LIST_WAIT_MS = 500L
         const val TAG = "UnifiedCallCoordinator"
 
         /** Raw lines under a text's error when there is no account state to quote (#864). */
