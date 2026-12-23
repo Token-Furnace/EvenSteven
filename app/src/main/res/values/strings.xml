@@ -899,7 +899,7 @@
     <string name="write_up_cancel">Cancel and delete recording</string>
     <string name="write_up_cancel_title">Delete the recording?</string>
     <string name="write_up_cancel_body">That side of this call will get no text. This cannot be undone.</string>
-    <string name="write_up_keep">Keep recording</string>
+    <string name="write_up_keep">Keep the recording</string>
     <string name="transcript_failed_mine">Your side could not be turned into text.</string>
     <string name="transcript_failed_theirs">The other person’s side could not be turned into text.</string>
     <string name="write_up_failed_no_model">The speech model was not available.</string>

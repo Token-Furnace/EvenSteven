@@ -125,8 +125,11 @@ class NearWriteUps(
      * oldest waiting audio turns too old. Reschedule while entries remain.
      */
     internal fun scheduleExpiry() {
-        val oldestCreatedMs = queue.pending()?.minOfOrNull { it.createdMs } ?: return
-        val latency = NearWriteUpRunner.expiryLatencyMs(oldestCreatedMs, System.currentTimeMillis())
+        val pending = queue.pending()
+        if (pending?.isEmpty() == true) return
+        // History not readable right now: audio may still wait, so ask again soon.
+        val latency = pending?.minOf { it.createdMs }
+            ?.let { NearWriteUpRunner.expiryLatencyMs(it, System.currentTimeMillis()) } ?: RETRY_MS
         val job = JobInfo.Builder(EXPIRY_JOB_ID, ComponentName(appContext, NearWriteUpJobService::class.java))
             .setMinimumLatency(latency)
             .setBackoffCriteria(RETRY_MS, JobInfo.BACKOFF_POLICY_LINEAR)
@@ -138,7 +141,7 @@ class NearWriteUps(
     /** Expiry job entry point: expire, then ask again while anything still waits. */
     internal fun expireAndReschedule() {
         runner.expireOld()
-        if (!queue.pending().isNullOrEmpty()) scheduleExpiry()
+        scheduleExpiry()
     }
 
     private var heatCheckedMs = 0L

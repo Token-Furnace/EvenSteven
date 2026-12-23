@@ -362,7 +362,7 @@ class NearWriteUpRunnerTest {
             NearWriteUpRunner.MAX_AGE_MS - 5,
             NearWriteUpRunner.expiryLatencyMs(1_000L, 1_005L),
         )
-        assertEquals(24L * 60 * 60 * 1000, NearWriteUpRunner.MAX_AGE_MS)
+        assertTrue("promised: 24 hours, with room for Doze", NearWriteUpRunner.MAX_AGE_MS <= 18L * 60 * 60 * 1000)
     }
 
     @Test

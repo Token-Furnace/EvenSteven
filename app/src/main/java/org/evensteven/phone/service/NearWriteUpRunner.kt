@@ -229,7 +229,8 @@ internal class NearWriteUpRunner(
         const val MAX_ATTEMPTS = 5
 
         /** A recording must not stay for ever because the phone is always hot or busy. */
-        const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+        // The user is promised 24 hours. Doze can delay the expiry job by hours, so it is due earlier.
+        const val MAX_AGE_MS = 18L * 60 * 60 * 1000
 
         const val PART_FRAMES = 120
         const val CUT_CHOICES = 15
