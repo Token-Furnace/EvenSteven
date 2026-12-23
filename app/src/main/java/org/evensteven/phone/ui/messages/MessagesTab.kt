@@ -567,8 +567,9 @@ fun MessageThreadSheet(
                                     val success = res is VoipMessageSendResult.Dispatched
                                     simLossLatch = reduceSimLossLatch(simLossLatch, SimLossLatchEvent.OnSendDispatched(success))
                                     val plain = if (res is VoipMessageSendResult.Failed) {
+                                        val labelSub = (simLossLatch.chosenLineId ?: conversation.accountId).removePrefix("carrier:").toIntOrNull()
                                         val label = simInventory.bindings
-                                            .firstOrNull { it.subscriptionId == conversation.accountId.removePrefix("carrier:").toIntOrNull() }
+                                            .firstOrNull { it.subscriptionId == labelSub }
                                             ?.descriptor?.effectiveLabel
                                         mapCategory(res.reason, label)?.plain(context)
                                     } else null
@@ -643,7 +644,7 @@ fun MessageThreadSheet(
                         when (gate) {
                             is Sendable -> {
                                 val words = effectiveState.draftForSendOrNull().orEmpty()
-                                val sub = conversation.accountId.removePrefix("carrier:").toIntOrNull() ?: -1
+                                val sub = (simLossLatch.chosenLineId ?: conversation.accountId).removePrefix("carrier:").toIntOrNull() ?: -1
                                 Thread {
                                     val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
                                         context, sub, conversation.remoteAddress, picked, words,
@@ -1087,7 +1088,11 @@ fun NewSipMessageDialog(
                                     when (res) {
                                         is VoipMessageSendResult.Dispatched -> dismissWithClear()
                                         is VoipMessageSendResult.Failed -> {
-                                            val plain = mapCategory(res.reason, null)?.plain(dialogContext)
+                                            val labelSub = payload.accountId.removePrefix("carrier:").toIntOrNull()
+                                            val label = labelSub?.let { sub ->
+                                                simInventory.bindings.firstOrNull { it.subscriptionId == sub }?.descriptor?.effectiveLabel
+                                            }
+                                            val plain = mapCategory(res.reason, label)?.plain(dialogContext)
                                             uiState = reduceNewMessageUiState(
                                                 uiState,
                                                 NewMessageUiEvent.SendFailed(plain ?: res.reason)

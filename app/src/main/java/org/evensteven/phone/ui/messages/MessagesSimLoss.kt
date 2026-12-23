@@ -276,7 +276,9 @@ fun reduceSimLossLatch(state: SimLossLatch, event: SimLossLatchEvent): SimLossLa
         sendableAfterChoice = false,
     )
     is SimLossLatchEvent.OnSendDispatched -> if (event.success) {
-        state.copy(blocked = false, reason = null, sendableAfterChoice = true)
+        // Centralize the clear: a stale chosenLineId must never survive a
+        // successful send into the next compose (ccpump #892 seat-B L1).
+        state.copy(blocked = false, reason = null, chosenLineId = null, sendableAfterChoice = true)
     } else {
         state.copy(sendableAfterChoice = false)
     }

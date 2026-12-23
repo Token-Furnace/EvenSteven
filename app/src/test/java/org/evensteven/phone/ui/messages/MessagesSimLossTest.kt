@@ -343,6 +343,9 @@ class MessagesSimLossTest {
         assertFalse("success clears the block", latch.blocked)
         assertNull(latch.reason)
         assertTrue(latch.sendableAfterChoice)
+        // Centralized clear (seat-B L1): a stale chosen line must never
+        // survive a successful send into the next compose.
+        assertNull(latch.chosenLineId)
     }
 
     @Test
