@@ -11,7 +11,7 @@ class CallProtectionTest {
         phase: CallPhase = CallPhase.ACTIVE,
     ) = UnifiedCallInfo(
         callId = "c", transportType = CallTransportType.SIP, lineId = null, lineLabel = "",
-        remoteNumber = "", remoteName = "", phase = phase,
+        remoteNumber = "", remoteName = "", isIncoming = false, phase = phase,
         signalingEncrypted = tls, mediaEncryption = media,
     )
 
@@ -33,7 +33,7 @@ class CallProtectionTest {
     }
 
     @Test fun unknownCountsAsUnencrypted() {
-        val call = UnifiedCallInfo("c", CallTransportType.SIP, null, "", "", "")
+        val call = UnifiedCallInfo("c", CallTransportType.SIP, null, "", "", "", isIncoming = false)
         assertEquals(CallProtection.SIP_AND_CALL_UNENCRYPTED, call.protection)
     }
 
@@ -91,6 +91,6 @@ class CallProtectionTest {
     }
 
     @Test fun simCallHasNoBanner() {
-        assertNull(UnifiedCallInfo("c", CallTransportType.CELLULAR, null, "", "", "").protection)
+        assertNull(UnifiedCallInfo("c", CallTransportType.CELLULAR, null, "", "", "", isIncoming = false).protection)
     }
 }
