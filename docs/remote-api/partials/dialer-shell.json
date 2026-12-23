@@ -92,7 +92,7 @@
         "tap"
       ],
       "codePath": "Surface clickable { showSettingsSheet = true } → LinesAndSettingsSheet",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:954",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:969",
       "dataSource": "statusDotColor (sipStatuses × sims), badgeLabel (sims × enabled SIP accounts)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:788",
       "enginePaths": {
@@ -101,7 +101,7 @@
         "parity": "identical"
       },
       "conditions": "Top app bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:955"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:969"
     },
     {
       "id": "main_lines_badge_text",
@@ -136,6 +136,35 @@
       },
       "conditions": "!compactSearch (hidden when maxWidth < 308.dp or fontScale >= 1.2f)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:942"
+    },
+    {
+      "id": "main_search_clear",
+      "parent": "main_shell",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.clear_search",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_search_query_non_empty"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "IconButton onClick = { searchQuery = \"\" }",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:953",
+      "dataSource": "searchQuery",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:383",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Search field shown (!compactSearch) and query non-empty; clears the query",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:953"
     },
     {
       "id": "main_lines_status_dot",
@@ -444,7 +473,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1239",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:285",
       "enginePaths": {
@@ -453,7 +482,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1205"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1239"
     },
     {
       "id": "main_messages_unread_badge",
