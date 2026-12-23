@@ -24,7 +24,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptions.kt#`CaptionList|call:TextButton|onClick={pinned=true}`",
       "dataSource": "InCallCaptionsLogic.showJumpToLive (app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptionsLogic.kt#`pinAfterNewFinal`)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptionsLogic.kt#`pinAfterNewFinal`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallCaptionsLogic.kt#`showJumpToLive`",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",

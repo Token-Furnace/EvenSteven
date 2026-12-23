@@ -958,6 +958,23 @@ class LinphoneEngine(
         }
     }
 
+    /** The SDK's own no-RTP limits in seconds (running, on hold), kept while they are off. */
+    private var sdkSilenceLimits: Pair<Int, Int>? = null
+
+    override fun setHangUpOnSilence(enabled: Boolean) {
+        if (closedFlag) return
+        val saved = sdkSilenceLimits
+        if (enabled && saved != null) {
+            core.nortpTimeout = saved.first
+            core.nortpOnholdTimeout = saved.second
+            sdkSilenceLimits = null
+        } else if (!enabled && saved == null) {
+            sdkSilenceLimits = core.nortpTimeout to core.nortpOnholdTimeout
+            core.nortpTimeout = NO_SILENCE_HANGUP_SEC
+            core.nortpOnholdTimeout = NO_SILENCE_HANGUP_SEC
+        }
+    }
+
     private fun isMatchingSocksTurnCall(callKey: String, relayKey: String): Boolean {
         val (accountId, binding) = callSocksTurnBindingByKey[callKey] ?: return false
         return SocksTurnRelayPolicy.matchesRelayKey(
@@ -1628,6 +1645,7 @@ class LinphoneEngine(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
+                resetMicForNewCall(key)
                 attachCallListener(key, it)
                 requiredMode?.let { required -> requiredByKey[key] = required }
                 socksTurnBindings[accountId]?.let { binding ->
@@ -1702,6 +1720,7 @@ class LinphoneEngine(
             log("Answer failed: mandatory encryption pin mismatch")
             return
         }
+        resetMicForNewCall(key)
         runCatching {
             // Issue #49 residual: mode and mandatory bit both come from the
             // INVITE-time pin, never from current account meta. requiredByKey
@@ -2440,7 +2459,31 @@ class LinphoneEngine(
         }.getOrNull()
     }
 
+    // Keys for which mute was deliberately requested while they were live.
+    // Prevents answer() from discarding a pre-answer mute for the same call,
+    // while still allowing reset for a genuinely new call after a muted one ended.
+    private val muteRequestedForKeys = HashSet<String>()
+
+    /**
+     * `core.setMicEnabled` is core-wide and outlives the call it was set for,
+     * while the app starts every call unmuted. Without this, the call after a
+     * muted one sends silence although the screen says unmuted (#845).
+     * Skipped while another call exists, so its mute is never undone.
+     */
+    private fun resetMicForNewCall(key: String) {
+        val liveKeys = calls.keys.filterNot { it in endedKeys }.toSet()
+        if (!shouldResetMicForNewCall(key, liveKeys, core.isMicEnabled, muteRequestedForKeys)) return
+        log("mic re-enabled for a new call")
+        setMute(false)
+    }
+
     override fun setMute(muted: Boolean) {
+        if (muted) {
+            muteRequestedForKeys.clear()
+            muteRequestedForKeys.addAll(calls.keys.filterNot { it in endedKeys })
+        } else {
+            muteRequestedForKeys.clear()
+        }
         core.setMicEnabled(!muted)
         // #834 defence in depth: the NEAR tap copies nothing while muted
         // (the app-side queue gates again before its ring).
@@ -4168,6 +4211,8 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        /** A week: the SDK has no documented "off" value for its no-RTP limits. */
+        private const val NO_SILENCE_HANGUP_SEC = 604_800
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L

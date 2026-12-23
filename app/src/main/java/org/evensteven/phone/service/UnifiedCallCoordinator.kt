@@ -174,22 +174,24 @@ import java.util.concurrent.atomic.AtomicLong
  * emergency number is refused, while the same number dialed by touch keeps
  * the existing emergency handling (cellular emergency routing).
  *
- * [number] is normalized exactly like
- * [org.evensteven.phone.routing.RoutingPolicyEngine.route]: strip invisible
- * bidi marks, trim, extract the dialable emergency candidate, then ask the
- * platform [isEmergency] detector. A blank candidate is never emergency.
+ * Every number the dial string can reach is put to the platform [isEmergency]
+ * detector (see [CallRouter.reachesEmergencyNumber]). A blank string is never
+ * emergency.
  * Pure so it is unit-testable without the Android framework.
  */
 internal fun shouldRefuseRemoteEmergency(
     number: String,
     remoteOriginated: Boolean,
     isEmergency: (String) -> Boolean
-): Boolean {
-    if (!remoteOriginated) return false
-    val cleaned = CallRouter.stripInvisibleBidi(number).trim()
-    val candidate = CallRouter.extractEmergencyCandidate(cleaned)
-    return candidate.isNotEmpty() && isEmergency(candidate)
-}
+): Boolean = remoteOriginated && CallRouter.reachesEmergencyNumber(number, isEmergency)
+
+/**
+ * The app may end a call by itself only when it is not an emergency call.
+ * Silence proves nothing there: the caller may be unable to speak, and the
+ * other side may still hear them. Only the user or the far end hangs up.
+ */
+internal fun mayAppEndCall(info: UnifiedCallInfo, isEmergency: (String) -> Boolean): Boolean =
+    !CallRouter.reachesEmergencyNumber(info.remoteNumber, isEmergency)
 
 /**
  * Central coordinator uniting Cellular (GSM/VoLTE/VoWiFi/CDMA via InCallService)
@@ -877,7 +879,7 @@ class UnifiedCallCoordinator(
             return CallPlacementResult.Blocked(msg)
         }
         // Any line counts, a PBX included: its emergency centre calls back too.
-        if (shouldRefuseRemoteEmergency(rawNumber, true) { emergencyDetector.isEmergencyNumber(it) }) {
+        if (CallRouter.reachesEmergencyNumber(rawNumber) { emergencyDetector.isEmergencyNumber(it) }) {
             settingsRepository.noteEmergencyCall()
         }
 
@@ -2156,6 +2158,12 @@ class UnifiedCallCoordinator(
         } else {
             ""
         }
+        if (listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value).any { !mayAppEndCall(it) }) {
+            // The call stays up without a direct media path; a relay that
+            // comes back refreshes it (onSocksTurnRelayRebound).
+            onSipLog("SOCKS+TURN media relay lost — call kept$reasonSuffix")
+            return
+        }
         onSipLog("SOCKS+TURN media relay lost — terminating affected calls (fail-closed)$reasonSuffix")
         engine?.terminateRelayCallsOnFailure(relayKey, reason)
     }
@@ -2374,6 +2382,7 @@ class UnifiedCallCoordinator(
         val canVideo = withVideo &&
             !SipCallTransitions.isAudioOnlyProviderDomain(account.domain) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        updateEngineSilenceHangup(eng, dialing = number)
         val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
             // #833 item 2: INVITE start stamp for the timeout class wait duration.
             noteInviteStart(id)
@@ -2665,6 +2674,7 @@ class UnifiedCallCoordinator(
     private fun startMediaWatchdog(callKey: String) {
         if (mediaWatchdogKey == callKey && mediaWatchdogJob?.isActive == true) return
         stopMediaWatchdog()
+        engine?.let { updateEngineSilenceHangup(it) }
         mediaWatchdogKey = callKey
         mediaWatchdogPaused = false
         mediaWatchdogUnsupportedLogged = false
@@ -2728,10 +2738,32 @@ class UnifiedCallCoordinator(
                 mediaWatchdogUnsupportedSamples < 3
             }
             MediaHealthState.CONFIRMED_CONNECTION_LOSS -> {
-                onSipMediaConnectionLost(info)
-                false
+                if (mayAppEndCall(info)) {
+                    onSipMediaConnectionLost(info)
+                    false
+                } else {
+                    onSipLog("sip_media_lost_call_kept")
+                    mediaHealth = MediaHealthMonitor()
+                    mediaHealth.start(nowMs)
+                    true
+                }
             }
         }
+    }
+
+    private fun mayAppEndCall(info: UnifiedCallInfo): Boolean =
+        mayAppEndCall(info) { emergencyDetector.isEmergencyNumber(it) }
+
+    /**
+     * The engine has its own no-audio hangup. It is one setting for all calls,
+     * so it stays off while any live call, or the one about to start
+     * ([dialing]), must not be ended by the app.
+     */
+    private fun updateEngineSilenceHangup(eng: SipEngine, dialing: String? = null) {
+        val live = listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)
+        val dialingEmergency = dialing != null &&
+            CallRouter.reachesEmergencyNumber(dialing) { emergencyDetector.isEmergencyNumber(it) }
+        eng.setHangUpOnSilence(!dialingEmergency && live.all { mayAppEndCall(it) })
     }
 
     private fun onSipMediaConnectionLost(info: UnifiedCallInfo) {
@@ -3082,12 +3114,12 @@ class UnifiedCallCoordinator(
                     val active = _sipActiveCall.value
                     val secondary = _sipSecondaryLeg.value
                     var hungUpPrimary = false
-                    if (active != null && active.callId != action.baselineSipCallId) {
+                    if (active != null && active.callId != action.baselineSipCallId && mayAppEndCall(active)) {
                         onSipLog("cross_transport_cancel_sip_outgoing sip=${active.callId} cellular_hold_unconfirmed")
                         hangupSipCall(active.callId)
                         hungUpPrimary = true
                     }
-                    if (secondary != null && secondary.callId != action.baselineSipCallId) {
+                    if (secondary != null && secondary.callId != action.baselineSipCallId && mayAppEndCall(secondary)) {
                         onSipLog("cross_transport_cancel_sip_outgoing sip=${secondary.callId} cellular_hold_unconfirmed")
                         hangupSipCall(secondary.callId)
                     }
@@ -3979,6 +4011,9 @@ class UnifiedCallCoordinator(
         if (isSecondary) {
             _sipSecondaryLeg.value = updated
             // Keep primary notification/state authoritative; secondary is surfaced via composer only.
+            // The engine silence timer is global: a connecting secondary can be
+            // the emergency leg (or stop being one), so recompute it here too.
+            engine?.let { updateEngineSilenceHangup(it) }
         } else {
             _sipActiveCall.value = updated
             SipForegroundService.showOngoingCallNotification(appContext, updated)
@@ -4727,6 +4762,9 @@ class UnifiedCallCoordinator(
         if (secondary?.callId == callKey) {
             _sipSecondaryLeg.value = null
             onSipLog("sip_merge_secondary_cleared")
+            // The cleared leg may have been the emergency one holding the
+            // engine silence timer off; recompute for what remains.
+            engine?.let { updateEngineSilenceHangup(it) }
             // Do not touch primary call state or shared primary notification.
             if (_sipActiveCall.value == null) {
                 SipForegroundService.clearCallNotification(appContext)
@@ -4751,6 +4789,15 @@ class UnifiedCallCoordinator(
             if (promoted != null) {
                 _sipSecondaryLeg.value = null
                 SipForegroundService.showOngoingCallNotification(appContext, promoted)
+                // The ended primary held the engine silence timer (and the
+                // media watchdog, stopped above); recompute both for the
+                // promoted leg or an ordinary survivor loses no-audio
+                // protection and a connected one loses its watchdog.
+                if (promoted.phase == CallPhase.ACTIVE) {
+                    startMediaWatchdog(promoted.callId)
+                } else {
+                    engine?.let { updateEngineSilenceHangup(it) }
+                }
                 return
             }
             // #449: no SIP leg survives; resume a cellular leg left held by a swap.
@@ -4763,6 +4810,8 @@ class UnifiedCallCoordinator(
                 cellularCallManager.toggleHold()
             }
         }
+        // No SIP leg survives: restore the engine silence timer default.
+        engine?.let { updateEngineSilenceHangup(it) }
         SipForegroundService.clearCallNotification(appContext)
     }
 
