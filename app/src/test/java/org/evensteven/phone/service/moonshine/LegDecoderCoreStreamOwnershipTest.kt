@@ -89,10 +89,12 @@ class LegDecoderCoreStreamOwnershipTest {
     private class FailingStartDecoder : MoonshineDecoder {
         var created = 0
         var freed = 0
+        var starts = 0
 
         override fun setEventListener(listener: (MoonshineEvent) -> Unit) {}
         override fun createStream(): Int = ++created
         override fun startStream(handle: Int) {
+            starts++
             throw IllegalStateException("start failed")
         }
         override fun stopStream(handle: Int) {}
@@ -103,6 +105,11 @@ class LegDecoderCoreStreamOwnershipTest {
         override fun isReady(): Boolean = true
     }
 
+    /**
+     * Codex's core opened a new stream for every chunk. Ours starts the same
+     * stream again, and after a few failures it frees it, pauses and tries a new
+     * one only at the next probe. No handle may leak and no idle step may try.
+     */
     @Test
     fun failedStartsReleaseAllHandlesAndDoNotSpinOnAnEmptyQueue() {
         val decoder = FailingStartDecoder()
@@ -112,9 +119,35 @@ class LegDecoderCoreStreamOwnershipTest {
             core.pushPcm(chunks.chunk())
             core.step()
         }
-        assertEquals(5, decoder.created)
+        assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
+        assertEquals(1, decoder.created)
         assertEquals(decoder.created, decoder.freed)
+        val starts = decoder.starts
         repeat(5) { core.step() }
-        assertEquals(5, decoder.created)
+        assertEquals(1, decoder.created)
+        assertEquals(starts, decoder.starts)
+
+        clock.advance(core.probeWaitMs())
+        repeat(MoonshineConfig().probeChunks) {
+            core.pushPcm(chunks.chunk())
+            core.step()
+        }
+        assertEquals("the probe tries a new stream", 2, decoder.created)
+        assertEquals(decoder.created, decoder.freed)
+    }
+
+    @Test
+    fun aStreamThatFailedToStartOnceIsFreedAtTheEndAndNotRetriedWhileIdle() {
+        val decoder = FailingStartDecoder()
+        val core = newCore(decoder = decoder)
+        core.start()
+        core.pushPcm(chunks.chunk())
+        core.step()
+        val starts = decoder.starts
+        repeat(5) { core.step() }
+        assertEquals(1, decoder.created)
+        assertEquals(starts, decoder.starts)
+        core.finishOnDecoderThread()
+        assertEquals(decoder.created, decoder.freed)
     }
 }

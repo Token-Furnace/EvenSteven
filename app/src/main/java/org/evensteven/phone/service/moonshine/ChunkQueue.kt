@@ -27,7 +27,16 @@ class ChunkQueue(
     private val isSpeech: (ShortArray) -> Boolean = { true },
 ) {
 
-    class Chunk(val pcm: ShortArray, val capturedAtMs: Long, val generation: Long)
+    class Chunk(
+        val pcm: ShortArray,
+        val capturedAtMs: Long,
+        val generation: Long,
+        /** Position in everything offered so far: a step of more than one means chunks were lost. */
+        val ordinal: Long = 0L,
+    )
+
+    /** Producer only. */
+    private var nextOrdinal = 0L
 
     private val queue = ConcurrentLinkedQueue<Chunk>()
     private val count = AtomicInteger(0)
@@ -45,7 +54,7 @@ class ChunkQueue(
             droppedSamples.addAndGet(evicted.pcm.size.toLong())
             if (isSpeech(evicted.pcm)) speechOverflowEvents.incrementAndGet()
         }
-        queue.offer(Chunk(pcm, capturedAtMs, generation))
+        queue.offer(Chunk(pcm, capturedAtMs, generation, nextOrdinal++))
         count.incrementAndGet()
     }
 

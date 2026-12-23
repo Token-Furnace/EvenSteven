@@ -231,6 +231,28 @@ class LegDecoderCoreProbeEvidenceTest {
         )
     }
 
+    /** Dropped good probes are no sign of a slow phone, but the grown wait is not forgotten either. */
+    @Test
+    fun aCaptureJumpNeitherUsesUpNorForgetsTheGrownWait() {
+        val h = Harness()
+        h.pauseByOverload()
+        h.decoder.costPerFeedMs = 160
+        h.goodProbe() // too slow: wait 6 s
+        h.goodProbe() // too slow: wait 12 s
+        assertEquals(12_000L, h.core.probeWaitMs())
+        h.decoder.costPerFeedMs = 20
+        h.goodProbe()
+
+        h.chunks.capturedAtMs += 500
+        h.push(1)
+        h.step()
+        assertEquals(config.probeIntervalMs, h.core.probeWaitMs())
+
+        h.decoder.costPerFeedMs = 160
+        h.goodProbe()
+        assertEquals(24_000L, h.core.probeWaitMs())
+    }
+
     // ------------------------------------------------------------------
     // 3. Probe analysis fails partway through
     // ------------------------------------------------------------------
@@ -378,26 +400,54 @@ class LegDecoderCoreProbeEvidenceTest {
         )
     }
 
+    @Test
+    fun assemblyIsNotSplicedAcrossABackwardJump() {
+        val h = Harness()
+        h.core.start()
+        h.push(1, amplitude = 1_111, samples = 640)
+        h.chunks.capturedAtMs -= 500
+        h.push(2, amplitude = 2_222, samples = 640)
+        h.step(2)
+        assertEquals(listOf(640, 1280), h.decoder.fedChunks.map { it.size })
+        assertTrue(h.decoder.fedChunks.all { c -> c.all { it == c[0] } })
+    }
+
     // ------------------------------------------------------------------
     // 6. A transient stream-open failure recovers when the decoder is healthy
     // ------------------------------------------------------------------
 
+    /**
+     * Codex's core tried once per chunk; ours tries again in the same step
+     * before giving up the chunk, so it takes two failures to lose one.
+     */
     @Test
     fun transientCreateStreamFailureRecoversWhenDecoderBecomesHealthy() {
         val h = Harness()
         h.decoder.ready = true
-        h.decoder.failCreateStreamTimes = 1
+        h.decoder.failCreateStreamTimes = 2
         h.decoder.costPerFeedMs = 20
         h.core.start()
         h.push(2)
 
         assertTrue("first step discards while createStream fails", h.core.step())
         assertEquals(0, h.decoder.feeds)
-        assertEquals(1, h.decoder.createAttempts)
+        assertEquals(2, h.decoder.createAttempts)
 
         assertTrue("next step retries and decodes when healthy", h.core.step())
         assertEquals(1, h.decoder.feeds)
+        assertEquals(3, h.decoder.createAttempts)
+    }
+
+    @Test
+    fun aSingleCreateStreamFailureLosesNoAudio() {
+        val h = Harness()
+        h.decoder.failCreateStreamTimes = 1
+        h.core.start()
+        h.push(2)
+        h.step(2)
+        assertEquals(2, h.decoder.feeds)
         assertEquals(2, h.decoder.createAttempts)
+        assertTrue(h.sink.gaps.isEmpty())
     }
 
     // ------------------------------------------------------------------
