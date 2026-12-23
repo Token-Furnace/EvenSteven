@@ -27,8 +27,8 @@ object SipMessageOutcomePolicy {
 
         /**
          * The server answered the MESSAGE with a final non-2xx response, so it
-         * refused the text; [detail] is its reason phrase as received, or
-         * the status code when it sent no phrase. RFC 3428 section 7: "A 4xx or 5xx response indicates that
+         * refused the text; [detail] is its status code and reason
+         * phrase as received. RFC 3428 section 7: "A 4xx or 5xx response indicates that
          * the message was not delivered successfully. A 6xx response means it
          * was delivered successfully, but refused."
          */
