@@ -151,6 +151,14 @@ class NtfyMailboxPortTest {
     }
 
     @Test
+    fun `a relay cursor left from an earlier source is not sent to the mailbox`() {
+        val server = server()
+        // Relay cursors are "epoch-seq"; ntfy answers 400 to such a `since` and nothing would arrive again.
+        NtfyMailboxPort(server.topicUrl, line).fetch("ab12cd-42")
+        assertEquals(listOf("/topic/json?poll=1&since=all"), server.requests)
+    }
+
+    @Test
     fun `open and keepalive lines are ignored and do not move the cursor`() {
         val server = server()
         server.page = pageOf(
