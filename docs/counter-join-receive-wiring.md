@@ -14,7 +14,7 @@ this page stays true when files move.
 | Offer plain characters when that saves pieces | `UnifiedCallCoordinator.counterJoinOffer`, `CounterJoinOfferDialog` |
 | Store ONE row with the whole text (id prefix `cj:`) before the first piece leaves | `UnifiedCallCoordinator.sendCounterJoinPieces` |
 | Send the pieces one at a time | `CounterJoinSender`, around the pure `CounterJoinSequencer` |
-| Show "k of m sent" in that row | `UnifiedCallCoordinator.recordCounterJoinProgress` |
+| Store "k of m sent" in that row; the bubble shows it only after a stop | `UnifiedCallCoordinator.recordCounterJoinProgress` |
 
 Rules `CounterJoinSender` keeps:
 
@@ -34,7 +34,7 @@ What the row shows:
 
 | Situation | Status |
 |---|---|
-| Pieces still to be sent | QUEUED, "k of m sent" |
+| Pieces still to be sent | QUEUED; the bubble shows "Sending" |
 | Last piece handed to the engine | SENDING |
 | Every piece accepted by the server | SENT |
 | A piece refused, failed or unanswered, later pieces not sent | FAILED, "k of m sent" and the reason |
