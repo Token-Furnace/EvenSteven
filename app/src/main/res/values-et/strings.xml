@@ -672,6 +672,7 @@
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Tundmatu saatja</string>
     <string name="messages_unreadable_body">Saabus tekstsõnum, kuid seda ei saanud lugeda. See võib olla veel näha teenusepakkuja veebisaidil.</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>

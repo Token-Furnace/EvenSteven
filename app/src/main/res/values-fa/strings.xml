@@ -672,6 +672,7 @@
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">فرستنده ناشناس</string>
     <string name="messages_unreadable_body">یک پیامک رسید اما خوانده نشد. شاید هنوز در وب‌سایت ارائه‌دهنده شما دیده شود.</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>

@@ -672,6 +672,7 @@
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Unbekannter Absender</string>
     <string name="messages_unreadable_body">Eine Textnachricht ist eingegangen, konnte aber nicht gelesen werden. Vielleicht ist sie noch auf der Website deines Anbieters zu sehen.</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>

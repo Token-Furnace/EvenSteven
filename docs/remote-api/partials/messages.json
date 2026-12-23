@@ -768,7 +768,8 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceCannotShow": "R.string.messages_sip_cannot_show"
+        "stringResourceCannotShow": "R.string.messages_sip_cannot_show",
+        "stringResourcePartLost": "R.string.messages_sip_part_lost"
       },
       "states": [
         "incoming_start_aligned",
