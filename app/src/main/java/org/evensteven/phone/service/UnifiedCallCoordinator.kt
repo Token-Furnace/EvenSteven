@@ -4005,6 +4005,9 @@ class UnifiedCallCoordinator(
         if (isSecondary) {
             _sipSecondaryLeg.value = updated
             // Keep primary notification/state authoritative; secondary is surfaced via composer only.
+            // The engine silence timer is global: a connecting secondary can be
+            // the emergency leg (or stop being one), so recompute it here too.
+            engine?.let { updateEngineSilenceHangup(it) }
         } else {
             _sipActiveCall.value = updated
             SipForegroundService.showOngoingCallNotification(appContext, updated)
@@ -4736,6 +4739,9 @@ class UnifiedCallCoordinator(
         if (secondary?.callId == callKey) {
             _sipSecondaryLeg.value = null
             onSipLog("sip_merge_secondary_cleared")
+            // The cleared leg may have been the emergency one holding the
+            // engine silence timer off; recompute for what remains.
+            engine?.let { updateEngineSilenceHangup(it) }
             // Do not touch primary call state or shared primary notification.
             if (_sipActiveCall.value == null) {
                 SipForegroundService.clearCallNotification(appContext)
@@ -4760,6 +4766,15 @@ class UnifiedCallCoordinator(
             if (promoted != null) {
                 _sipSecondaryLeg.value = null
                 SipForegroundService.showOngoingCallNotification(appContext, promoted)
+                // The ended primary held the engine silence timer (and the
+                // media watchdog, stopped above); recompute both for the
+                // promoted leg or an ordinary survivor loses no-audio
+                // protection and a connected one loses its watchdog.
+                if (promoted.phase == CallPhase.ACTIVE) {
+                    startMediaWatchdog(promoted.callId)
+                } else {
+                    engine?.let { updateEngineSilenceHangup(it) }
+                }
                 return
             }
             // #449: no SIP leg survives; resume a cellular leg left held by a swap.
@@ -4772,6 +4787,8 @@ class UnifiedCallCoordinator(
                 cellularCallManager.toggleHold()
             }
         }
+        // No SIP leg survives: restore the engine silence timer default.
+        engine?.let { updateEngineSilenceHangup(it) }
         SipForegroundService.clearCallNotification(appContext)
     }
 

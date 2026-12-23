@@ -39,7 +39,7 @@ class EmergencyCallNeverAutoEndedTest {
 
     @Test
     fun ordinaryCallsStillEndWhenTheConnectionIsLost() {
-        for (number in listOf("sip:200@pbx.example", "+14165550100", "sip:alice@pbx.example", "")) {
+        for (number in listOf("sip:200@pbx.example", "+14165550100", "sip:alice@pbx.example", "", "sip:office911@pbx.example")) {
             assertTrue(number, mayAppEndCall(call(number), detector))
         }
     }
@@ -65,5 +65,13 @@ class EmergencyCallNeverAutoEndedTest {
                 .contains("updateEngineSilenceHangup(eng, dialing = number)")
         )
         assertTrue(body("private fun startMediaWatchdog(", "scope.launch").contains("updateEngineSilenceHangup(it)"))
+        // The global timer is recomputed when legs connect, clear, or promote:
+        // an emergency leg ending must not leave it off for an ordinary survivor.
+        val connected = body("override fun onSipCallConnected(", "publishNoFinalResponseClass(")
+        assertTrue(connected.contains("_sipSecondaryLeg.value = updated"))
+        assertTrue(connected.contains("updateEngineSilenceHangup(it)"))
+        val cleared = body("private fun clearSipActiveCall(", "// #834 captions: one pipeline per call")
+        assertTrue(Regex("updateEngineSilenceHangup\\(it\\)").findAll(cleared).count() >= 3)
+        assertTrue(cleared.contains("startMediaWatchdog(promoted.callId)"))
     }
 }
