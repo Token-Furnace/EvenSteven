@@ -99,6 +99,7 @@
     <string name="sip_video_not_supported_line">This line has no video</string>
     <string name="sip_video_not_available">Video not available</string>
     <string name="sip_call_rejected">Call rejected: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Call from %1$s refused: this line requires encryption and the caller did not offer it.</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
     <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
 
@@ -443,6 +444,10 @@
     <string name="privacy_policy">Privacy policy</string>
     <string name="privacy_unavailable">No browser could open the privacy policy.</string>
     <string name="sip_account_store_unreadable">Could not read saved lines, so changes were not saved and existing lines were left unchanged.</string>
+    <string name="lines_store_closed">Your SIP lines cannot be opened. They are still on this phone. Changes are not saved.</string>
+    <string name="lines_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
+    <string name="lines_store_start_fresh">Start fresh, keep the old data</string>
+    <string name="lines_store_fresh_warning">The app starts with no lines at all, not even those from before an update. Their data is kept on this phone, but nobody can read it if its key is really gone. You can enter your lines again, or restore them if you have a backup.</string>
     <string name="history_outgoing">Outgoing call</string>
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>

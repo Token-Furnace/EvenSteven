@@ -90,6 +90,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="sip_call_rejected">تم رفض المكالمة: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">تم رفض المكالمة من %1$s: يتطلب هذا الخط التشفير ولم يعرضه المتصل.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
 
@@ -458,6 +459,10 @@
     <string name="privacy_policy">سياسة الخصوصية</string>
     <string name="privacy_unavailable">تعذر على أي متصفح فتح سياسة الخصوصية.</string>
     <string name="sip_account_store_unreadable">تعذر قراءة الخطوط المحفوظة، لذا لم تُحفظ التغييرات وبقيت الخطوط الموجودة دون تغيير.</string>
+    <string name="lines_store_closed">تعذر فتح خطوط SIP. ما زالت موجودة على هذا الهاتف. لا يتم حفظ التغييرات.</string>
+    <string name="lines_store_restart_hint">إذا لم تنجح إعادة المحاولة، فأعد تشغيل هاتفك وحاول مرة أخرى.</string>
+    <string name="lines_store_start_fresh">البدء من جديد والاحتفاظ بالبيانات القديمة</string>
+    <string name="lines_store_fresh_warning">يبدأ التطبيق بدون أي خطوط، ولا حتى الخطوط التي كانت موجودة قبل التحديث. تبقى بياناتها على هذا الهاتف، لكن لا يمكن لأحد قراءتها إذا كان مفتاحها مفقودًا فعلًا. يمكنك إدخال خطوطك مرة أخرى أو استعادتها إذا كانت لديك نسخة احتياطية.</string>
     <string name="history_outgoing">مكالمة صادرة</string>
     <string name="history_missed">مكالمة فائتة</string>
     <string name="history_declined">مرفوضة</string>

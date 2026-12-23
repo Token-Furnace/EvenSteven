@@ -1512,15 +1512,26 @@ class LinphoneEngine(
         params.isVideoEnabled = withVideo
         params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
 
+        // Issue #50: after a 488 to an RTP/SAVP offer liblinphone sends the
+        // INVITE again by itself with RTP/AVP (MediaSessionPrivate::failure).
+        // It reads this switch when the 488 arrives, so it stays off while any
+        // call that requires encryption is alive. Lines with optional
+        // encryption keep the fallback.
+        val requiredMode = EncryptionGuard.requiredEncryption(
+            meta.mediaEncryption, meta.mediaEncryptionMandatory,
+        )
+        core.config.setInt(
+            "sip", "retry_invite_after_offeranswer_failure",
+            if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1,
+        )
+
         val key = UUID.randomUUID().toString()
         val call = invite.start(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
                 attachCallListener(key, it)
-                EncryptionGuard.requiredEncryption(
-                    meta.mediaEncryption, meta.mediaEncryptionMandatory,
-                )?.let { required -> requiredByKey[key] = required }
+                requiredMode?.let { required -> requiredByKey[key] = required }
                 socksTurnBindings[accountId]?.let { binding ->
                     callSocksTurnBindingByKey[key] = accountId to binding
                 }
@@ -1780,6 +1791,19 @@ class LinphoneEngine(
         MediaEncryption.DTLS -> SipMediaEncryption.DTLS
         MediaEncryption.ZRTP -> SipMediaEncryption.ZRTP
         else -> SipMediaEncryption.NONE
+    }
+
+    /**
+     * Issue #50: the encryption mode in the caller's SDP offer, or null when it
+     * is unknown. liblinphone's remote params only report SRTP or None: None
+     * can also be a DTLS or ZRTP offer, so it is conclusive only for a line
+     * that requires SRTP. An INVITE without SDP has no audio stream here.
+     */
+    private fun offeredEncryption(call: Call, required: SipMediaEncryption?): SipMediaEncryption? {
+        val offer = runCatching { call.remoteParams }.getOrNull() ?: return null
+        if (!offer.isAudioEnabled) return null
+        val offered = fromLinphoneEncryption(offer.mediaEncryption)
+        return offered.takeIf { it != SipMediaEncryption.NONE || required == SipMediaEncryption.SRTP }
     }
 
     /**
@@ -3133,6 +3157,23 @@ class LinphoneEngine(
                     return
                 }
                 val accountId = resolved.accountId
+                // Issue #50: refuse an unencrypted offer here, before the
+                // phone rings. Checking after the answer is too late: the
+                // 200 OK opens the stream and plain RTP leaves the phone.
+                val requiredMode = accountMeta[accountId]?.let { meta ->
+                    EncryptionGuard.requiredEncryption(
+                        meta.mediaEncryption, meta.mediaEncryptionMandatory,
+                    )
+                }
+                if (EncryptionGuard.refusesOffer(requiredMode, offeredEncryption(call, requiredMode))) {
+                    log("Incoming SIP rejected: encryption required, unencrypted media offered (488)")
+                    listener.onIncomingRejected(
+                        key, number, name, EncryptionGuard.REJECTED_UNPROTECTED_OFFER, candidates = 0
+                    )
+                    // RFC 3261 section 21.4.26: 488 Not Acceptable Here.
+                    runCatching { call.decline(Reason.NotAcceptable) }
+                    return
+                }
                 // #49: capture the resolved meta ONCE and derive every pin
                 // (encryption, required-by-key, relay, snapshot incl. the
                 // audio-only verdict) from that single value, so a concurrent
