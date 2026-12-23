@@ -557,6 +557,55 @@
     <string name="screening_reason_scam">Bloqueada: código de estafa de un tono</string>
     <string name="screening_reason_number">Bloqueada: en tu lista de bloqueo</string>
     <string name="screening_reason_contacts">Bloqueada: no está en contactos</string>
+    <string name="spam_list_covers_callshield">CallShield de SysAdminDoc combina reclamaciones de la FTC/FCC de EE. UU. con informes de la comunidad. Incluye números gratuitos compartidos por EE. UU. y Canadá.</string>
+    <string name="spam_list_covers_colombia">OpenCallShield de jhonsu01 usa envíos de la comunidad</string>
+    <string name="spam_list_covers_chile">SpamChile de racuna (desde 2024) se centra en llamadas de spam mayoritariamente chilenas</string>
+    <string name="spam_list_covers_paraguay">Lista Hũ de Marcelo Elizeche Landó recopila informes de la comunidad en Paraguay</string>
+    <string name="spam_lists_title">Listas de números de spam</string>
+    <string name="spam_lists_intro">Tu teléfono descarga de sus editores las listas que elijas y comprueba las llamadas en el propio teléfono. Los contactos y los números permitidos siempre suenan.</string>
+    <string name="spam_list_add">Añadir</string>
+    <string name="spam_list_address">Dirección de la lista (https)</string>
+    <string name="spam_list_add_address">Añadir esta dirección</string>
+    <string name="spam_list_terms_explained">Esta lista pertenece a su editor, no a EvenSteven. Lee sus condiciones en su sitio web; al aceptar, la lista se instala y se descarga.</string>
+    <string name="spam_list_license">Licencia: %1$s</string>
+    <string name="spam_list_open_terms">Abrir sus condiciones</string>
+    <string name="spam_list_terms_attest">Al tocar «Aceptar e instalar», confirmas que has visitado el sitio web del editor y que aceptas sus condiciones. EvenSteven descargará la lista en este teléfono.</string>
+    <string name="spam_list_accept">Aceptar e instalar</string>
+    <string name="spam_list_blocks">Las llamadas de números de la lista se bloquean</string>
+    <string name="spam_list_warns">Las llamadas de números de la lista suenan con una advertencia. Activa para bloquearlas</string>
+    <string name="spam_list_needs_contacts">No se comprueba a quienes llaman de la lista hasta que EvenSteven pueda leer tus contactos</string>
+    <string name="spam_list_accepted">Condiciones aceptadas: %1$s</string>
+    <string name="spam_list_ranges">Incluye rangos de números: coincide con hasta %1$s números de teléfono</string>
+    <string name="spam_list_not_downloaded">Aún no se ha descargado, así que no se identifica a ningún llamante. Toca «Actualizar ahora»</string>
+    <string name="spam_list_update">Actualizar ahora</string>
+    <string name="spam_list_remove">Eliminar</string>
+    <string name="spam_list_error_download">La última descarga falló. Se sigue usando la copia anterior, si la hay.</string>
+    <string name="spam_list_error_large">La lista es demasiado grande. Se sigue usando la copia anterior, si la hay.</string>
+    <string name="spam_list_error_unreadable">La descarga no era una lista de números legible. Se sigue usando la copia anterior, si la hay.</string>
+    <string name="spam_list_error_shrank">La nueva lista tiene menos de la mitad del tamaño, así que se sigue usando la copia anterior. Toca «Actualizar ahora» para aceptarla.</string>
+    <string name="spam_list_error_grew">La nueva lista es mucho más grande que la anterior, así que se sigue usando la copia anterior. Toca «Actualizar ahora» para aceptarla.</string>
+    <string name="spam_list_error_unsupported">La lista nueva no tiene números de un país admitido (US, CA, CL, CO, PY). Se sigue usando la copia anterior, si la hay.</string>
+    <string name="spam_list_error_save">Este teléfono no pudo guardar la lista. Comprueba el espacio libre e inténtalo de nuevo.</string>
+    <string name="screening_reason_spam_list">Bloqueada: en una lista de spam</string>
+    <string name="spam_warning">Posible spam: en la lista %1$s</string>
+    <string name="spam_list_duplicate">Esta lista ya está añadida.</string>
+    <string name="spam_list_full">Has alcanzado el límite de listas (%1$d). Elimina una para añadir otra.</string>
+    <string name="channel_spam_warnings">Avisos de spam</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d número canadiense cuando lo comprobamos</item>
+        <item quantity="many">%1$d de números canadienses cuando lo comprobamos</item>
+        <item quantity="other">%1$d números canadienses cuando lo comprobamos</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d entrada, comprobada %2$s</item>
+        <item quantity="many">%1$d de entradas, comprobadas %2$s</item>
+        <item quantity="other">%1$d entradas, comprobadas %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">Filas ilegibles omitidas: %1$d</item>
+        <item quantity="many">Filas ilegibles omitidas: %1$d</item>
+        <item quantity="other">Filas ilegibles omitidas: %1$d</item>
+    </plurals>
 
     <string name="sms_screening_section_title">Filtrado de SMS</string>
     <string name="sms_screening_enable_title">Filtrar SMS entrantes</string>
@@ -687,6 +736,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: ajustes e inicio de sesión restaurados</string>
     <string name="restore_done_tailscale_settings">Tailscale: ajustes restaurados. Es posible que tengas que iniciar sesión de nuevo.</string>
     <string name="restore_done_prefs">Preferencias restauradas: %1$d</string>
+    <string name="restore_done_spam_lists">Listas de spam: %1$d, que bloquean: %2$d</string>
+    <string name="restore_done_spam_unblocked">Las listas nuevas en este teléfono solo avisan. Activa su bloqueo en las listas de números de spam.</string>
     <string name="restore_done_no_passwords">Esta copia no tiene contraseñas. Vuelve a introducirlas en cada línea.</string>
     <string name="restore_offer_title">¿Restaurar desde una copia de seguridad?</string>
     <string name="restore_offer_body">Si guardaste una copia de tus ajustes, ahora puedes recuperar tus líneas telefónicas y preferencias.</string>
@@ -694,6 +745,7 @@
     <string name="restore_offer_no">Ahora no</string>
     <string name="backup_tailscale_note">El archivo también guarda el inicio de sesión de Tailscale de este teléfono. Si lo restauras en otro teléfono, no uses los dos a la vez: entrarían en conflicto.</string>
     <string name="backup_plain_no_tailscale">Sin una frase de contraseña, el inicio de sesión de Tailscale no se incluye.</string>
+    <string name="backup_plain_no_typed_lists">Las direcciones de listas de spam que escribiste no se incluyen porque pueden contener una clave privada. Sin la dirección, no se puede volver a descargar la lista.</string>
     <string name="restore_clash_title">¿Restaurar el inicio de sesión de Tailscale?</string>
     <string name="restore_clash_body">Este teléfono asumirá el inicio de sesión y la dirección de Tailscale del teléfono que creó esta copia. Si ese teléfono sigue en uso, desactiva primero en él Tailscale integrado. Si usas los dos a la vez, entrarán en conflicto.</string>
     <string name="restore_replace_body">Las líneas telefónicas y los ajustes de este teléfono se reemplazarán por los de la copia de seguridad.</string>
@@ -771,4 +823,20 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="spam_list_license_callshield">Código MIT; las reglas de los datos de origen varían según la fuente — consulta el README del editor</string>
+    <string name="spam_list_license_opencallshield">Proyecto MIT; conserva el aviso al compartir</string>
+    <string name="spam_list_license_spamchile">GPL-2.0 para la lista; conserva los avisos y comparte los cambios bajo la GPL</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: atribuye a Marcelo Elizeche Landó, uso no comercial, compartir igual</string>
+    <string name="spam_list_freshness">Actualización verificada al %1$s</string>
+    <string name="spam_list_terms_govern">Los términos del editor en su sitio web rigen para esta lista.</string>
+    <string name="spam_list_us_limited_ca">Lista de Estados Unidos con cobertura limitada en Canadá</string>
+    <string name="spam_list_choice_title">Se rechazaron algunos números</string>
+    <string name="spam_list_choice_counts">Números válidos únicos: %1$d\nRechazados: %2$d\nDuplicados eliminados: %3$d</string>
+    <string name="spam_list_install_valid">Instalar solo números válidos</string>
+    <string name="spam_list_dont_install">No instalar</string>
+    <string name="spam_list_zero_valid">No se encontraron números válidos en esta lista, así que no se instaló nada.</string>
+    <string name="spam_list_unsupported_countries">No se encontraron en esta lista números de un país admitido, así que no se instaló nada. Solo se admiten números de US, CA, CL, CO, PY.</string>
+    <string name="spam_list_add_failed">No se pudo descargar la lista, así que no se instaló nada.</string>
+    <string name="spam_list_add_too_large">La lista es demasiado grande, así que no se instaló nada.</string>
+    <string name="spam_list_back">Atrás</string>
 </resources>

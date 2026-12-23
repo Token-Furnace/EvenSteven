@@ -550,6 +550,49 @@
     <string name="screening_reason_scam">ブロック: ワン切り詐欺の番号</string>
     <string name="screening_reason_number">ブロック: ブロックリストの番号</string>
     <string name="screening_reason_contacts">ブロック: 連絡先にない番号</string>
+    <string name="spam_list_covers_callshield">SysAdminDocのCallShieldは、米国FTC/FCCの苦情とコミュニティの報告を統合します。米国とカナダで共通のフリーダイヤル番号も含みます。</string>
+    <string name="spam_list_covers_colombia">jhonsu01のOpenCallShieldはコミュニティからの投稿を使用します</string>
+    <string name="spam_list_covers_chile">racunaのSpamChile（2024年以降）は、主にチリの迷惑電話に焦点を当てています</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche LandóのLista Hũは、パラグアイのコミュニティ報告を収集します</string>
+    <string name="spam_lists_title">迷惑電話番号リスト</string>
+    <string name="spam_lists_intro">選択したリストをスマートフォンが発行元からダウンロードし、発信者を端末上で照合します。連絡先と許可した番号は常に着信音が鳴ります。</string>
+    <string name="spam_list_add">追加</string>
+    <string name="spam_list_address">リストのアドレス（https）</string>
+    <string name="spam_list_add_address">このアドレスを追加</string>
+    <string name="spam_list_terms_explained">このリストはEvenStevenではなく発行元のものです。発行元のウェブサイトで利用規約をお読みください。同意すると、リストがインストールされダウンロードされます。</string>
+    <string name="spam_list_license">ライセンス: %1$s</string>
+    <string name="spam_list_open_terms">発行元の利用規約を開く</string>
+    <string name="spam_list_terms_attest">「同意してインストール」をタップすると、発行元のウェブサイトを確認し、その利用規約に同意したことになります。EvenStevenはこのリストをこのスマートフォンにダウンロードします。</string>
+    <string name="spam_list_accept">同意してインストール</string>
+    <string name="spam_list_blocks">リストにある発信者はブロックされます</string>
+    <string name="spam_list_warns">リストにある発信者は警告付きで着信します。ブロックするにはオンにしてください</string>
+    <string name="spam_list_needs_contacts">EvenSteven に連絡先の読み取りを許可するまで、リストの番号は確認されません</string>
+    <string name="spam_list_accepted">規約への同意日: %1$s</string>
+    <string name="spam_list_ranges">番号の範囲を含みます: 最大 %1$s 件の電話番号に一致します</string>
+    <string name="spam_list_not_downloaded">まだダウンロードされていないため、どの発信者も照合されません。[今すぐ更新] をタップしてください</string>
+    <string name="spam_list_update">今すぐ更新</string>
+    <string name="spam_list_remove">削除</string>
+    <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
+    <string name="spam_list_error_large">リストが大きすぎます。以前のコピーがある場合は引き続き使用されます。</string>
+    <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
+    <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
+    <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
+    <string name="spam_list_error_unsupported">新しいリストには対応している国（US, CA, CL, CO, PY）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
+    <string name="spam_list_error_save">この端末にリストを保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
+    <string name="screening_reason_spam_list">ブロック: 迷惑電話リストの番号</string>
+    <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
+    <string name="spam_list_duplicate">このリストは追加済みです。</string>
+    <string name="spam_list_full">リスト数が上限（%1$d）に達しました。追加するにはいずれかを削除してください。</string>
+    <string name="channel_spam_warnings">迷惑電話の警告</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="other">確認時点でカナダの番号%1$d件</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="other">%1$d件、%2$sに確認</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">読み取れない行を %1$d 行スキップしました</item>
+    </plurals>
 
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>
@@ -680,6 +723,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: 設定とサインインを復元しました</string>
     <string name="restore_done_tailscale_settings">Tailscale: 設定を復元しました。もう一度サインインが必要な場合があります。</string>
     <string name="restore_done_prefs">環境設定を復元しました: %1$d</string>
+    <string name="restore_done_spam_lists">迷惑電話リスト: %1$d、ブロックするリスト: %2$d</string>
+    <string name="restore_done_spam_unblocked">この端末に新しく追加されたリストは警告のみです。ブロックは迷惑番号リストでオンにしてください。</string>
     <string name="restore_done_no_passwords">このバックアップにはパスワードがありません。各回線で再入力してください。</string>
     <string name="restore_offer_title">バックアップから復元しますか？</string>
     <string name="restore_offer_body">設定のバックアップを保存してある場合は、電話回線と環境設定を今すぐ戻せます。</string>
@@ -687,6 +732,7 @@
     <string name="restore_offer_no">今はしない</string>
     <string name="backup_tailscale_note">このファイルには、このスマートフォンの Tailscale のサインインも保存されます。別のスマートフォンに復元した場合は、2 台を同時に使わないでください。競合します。</string>
     <string name="backup_plain_no_tailscale">パスフレーズがない場合、Tailscale のサインインは含まれません。</string>
+    <string name="backup_plain_no_typed_lists">入力した迷惑電話リストのアドレスは、秘密キーが含まれる可能性があるため保存されません。アドレスがないとリストを再ダウンロードできません。</string>
     <string name="restore_clash_title">Tailscale のサインインを復元しますか？</string>
     <string name="restore_clash_body">このスマートフォンは、このバックアップを作成したスマートフォンの Tailscale のサインインとアドレスを引き継ぎます。そのスマートフォンをまだ使っている場合は、先にそちらで内蔵 Tailscale をオフにしてください。2 台を同時に使うと競合します。</string>
     <string name="restore_replace_body">このスマートフォンの電話回線と設定は、バックアップの内容に置き換えられます。</string>
@@ -764,4 +810,20 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="spam_list_license_callshield">コードはMIT。上流データのルールは提供元によって異なります — 発行元のREADMEを参照してください</string>
+    <string name="spam_list_license_opencallshield">プロジェクトはMIT。共有時には通知を保持してください</string>
+    <string name="spam_list_license_spamchile">リストはGPL-2.0。通知を保持し、変更はGPLの下で共有してください</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: Marcelo Elizeche Landóの表示、非営利利用、同一条件での共有</string>
+    <string name="spam_list_freshness">%1$s時点の検証済み更新</string>
+    <string name="spam_list_terms_govern">このリストには、発行元のウェブサイト上の規約が適用されます。</string>
+    <string name="spam_list_us_limited_ca">米国のリスト（カナダの対応範囲は限定的）</string>
+    <string name="spam_list_choice_title">一部の番号は拒否されました</string>
+    <string name="spam_list_choice_counts">有効な一意の番号: %1$d\n拒否: %2$d\n重複を削除: %3$d</string>
+    <string name="spam_list_install_valid">有効な番号のみインストール</string>
+    <string name="spam_list_dont_install">インストールしない</string>
+    <string name="spam_list_zero_valid">このリストに有効な番号が見つからなかったため、何もインストールされませんでした。</string>
+    <string name="spam_list_unsupported_countries">このリストには対応している国の番号がなかったため、何もインストールされませんでした。対応しているのは US, CA, CL, CO, PY の番号のみです。</string>
+    <string name="spam_list_add_failed">リストをダウンロードできなかったため、何もインストールされませんでした。</string>
+    <string name="spam_list_add_too_large">リストが大きすぎるため、何もインストールされませんでした。</string>
+    <string name="spam_list_back">戻る</string>
 </resources>
