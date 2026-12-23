@@ -181,6 +181,72 @@ class SyntheticPeersLoopbackTest(unittest.TestCase):
         finally:
             sip.stop()
 
+    def test_echo_answers_odd_offers_and_counts_only_call_media(self) -> None:
+        sip = SyntheticSipEchoServer("127.0.0.1", 0).start()
+        key = secrets.token_bytes(30)
+
+        def sdp(proto: str = "RTP/AVP", extra: str = "", media: str = "audio") -> str:
+            return f"v=0\r\ns=-\r\nt=0 0\r\nm={media} 4000 {proto} 0\r\n{extra}"
+
+        def crypto(k: bytes) -> str:
+            return f"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:{base64.b64encode(k).decode()}\r\n"
+
+        def rtp(seq: int, payload: bytes = b"\x80voice") -> bytes:
+            return struct.pack("!BBHII", 0x80, 0, seq, 160, 7) + payload
+
+        with socket.create_connection(("127.0.0.1", sip.port), 2) as s, \
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            s.settimeout(2)
+
+            def send(method: str, body: str = "") -> str:
+                s.sendall((
+                    f"{method} sip:600@127.0.0.1 SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1\r\nFrom: <sip:a@127.0.0.1>;tag=1\r\n"
+                    f"To: <sip:600@127.0.0.1>\r\nCall-ID: h1\r\nCSeq: 1 {method}\r\nContent-Length: {len(body)}\r\n\r\n{body}"
+                ).encode())
+                return s.recv(8192).decode()
+
+            def echo(pkt: bytes) -> bytes | None:
+                udp.settimeout(0.3)
+                udp.sendto(pkt, ("127.0.0.1", sip.rtp_port))
+                try:
+                    return udp.recv(2048)
+                except socket.timeout:
+                    return None
+
+            try:
+                # Keys that cannot be used: 488, and the connection goes on.
+                for bad in ("a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:AAA\r\n", crypto(key[:29]), crypto(key + b"x")):
+                    self.assertTrue(send("INVITE", sdp("RTP/SAVP", bad)).startswith("SIP/2.0 488 "))
+                self.assertIn("a=crypto:1 ", send("INVITE", sdp("RTP/SAVP", crypto(key[:29]) + crypto(key))))
+                up = SrtpStream(key, 10)
+                self.assertIsNotNone(echo(up.protect(rtp(1))))
+                self.assertGreater(sip.stats["rtp_rx_peak"], 0)
+                # A refused re-INVITE leaves the call as it was.
+                self.assertTrue(send("INVITE", sdp("RTP/SAVP")).startswith("SIP/2.0 488 "))
+                self.assertIsNotNone(echo(up.protect(rtp(2))))
+                # Hold: the answer mirrors the direction and nothing comes back.
+                for offered, answered in (("sendonly", "recvonly"), ("inactive", "inactive"), ("recvonly", "sendonly")):
+                    self.assertIn(f"a={answered}\r\n", send("INVITE", sdp("RTP/SAVP", crypto(key) + f"a={offered}\r\n")))
+                    self.assertIsNone(echo(up.protect(rtp(3))))
+                self.assertEqual(sip.stats["srtp_calls"], 1)
+                # A re-INVITE without crypto makes the call plain.
+                self.assertNotIn("a=crypto", send("INVITE", sdp()))
+                self.assertEqual(echo(rtp(4)), rtp(4))
+                self.assertEqual(sip.stats["srtp_auth_fail"], 0)
+                seen = sip.stats["rtp_rx_packets"]
+                self.assertIsNone(echo(b"NOT-RTP-GARBAGE!!"))
+                # Video only: refused, no audio line is made up.
+                ans = send("INVITE", sdp(media="video"))
+                self.assertIn("m=video 0 RTP/AVP 0\r\n", ans)
+                self.assertNotIn("m=audio", ans)
+                send("INVITE", sdp())
+                send("BYE")
+                self.assertIsNone(echo(rtp(5)))
+                self.assertEqual(sip.stats["rtp_rx_packets"], seen)
+                self.assertEqual(sip.stats["rtp_invalid"], 2)
+            finally:
+                sip.stop()
+
     def test_tls_wrapped_socks5_proxy_carries_sip_register(self) -> None:
         sip = SyntheticSipEchoServer("127.0.0.1", 0).start()
         socks = Socks5Server("127.0.0.1", 0, username="u1", password=self.pw, tls_context=self.srv_ctx).start()

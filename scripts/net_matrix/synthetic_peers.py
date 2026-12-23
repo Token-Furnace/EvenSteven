@@ -786,8 +786,15 @@ class SrtpStream:
 
 
 @dataclass
-class _EchoSrtpCall:
-    crypto_tag: str
+class _EchoCall:
+    """Accepted audio of one Call-ID."""
+
+    echo: bool  # False while the offer is on hold or does not want to receive
+    srtp: _EchoSrtp | None = None
+
+
+@dataclass
+class _EchoSrtp:
     suite: str
     rx: SrtpStream  # keyed by the offer
     tx: SrtpStream  # keyed by our answer
@@ -813,9 +820,10 @@ class SyntheticSipEchoServer:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self.stats = {"registers": 0, "invites": 0, "reinvites": 0, "byes": 0, "rtp_rx_packets": 0, "rtp_tx_packets": 0,
-                      "srtp_calls": 0, "srtp_auth_fail": 0, "rtcp_ignored": 0, "rtp_rx_peak": 0}
-        self._srtp: dict[str, _EchoSrtpCall] = {}
+                      "srtp_calls": 0, "srtp_auth_fail": 0, "rtp_invalid": 0, "rtcp_ignored": 0, "rtp_rx_peak": 0}
+        self._calls: dict[str, _EchoCall] = {}
         self._seen_calls: set[str] = set()
+        self._srtp_calls: set[str] = set()
         self._t_sip = threading.Thread(target=self._serve_sip, daemon=True)
         self._t_rtp = threading.Thread(target=self._serve_rtp, daemon=True)
 
@@ -860,56 +868,91 @@ class SyntheticSipEchoServer:
                 self.stats["rtcp_ignored"] += 1
             return None
         with self._lock:
-            calls = list(self._srtp.values())
-            if not calls:
-                self.stats["rtp_rx_packets"] += 1
-                return data
-            for call in calls:
-                plain = call.rx.unprotect(data)
+            try:
+                _rtp_header_len(data)
+            except ValueError:
+                self.stats["rtp_invalid"] += 1
+                return None
+            secured = [(c, c.srtp) for c in self._calls.values() if c.srtp is not None]
+            for call, srtp in secured:
+                plain = srtp.rx.unprotect(data)
                 if plain is None:
                     continue
-                self.stats["rtp_rx_packets"] += 1
-                if plain[1] & 0x7F == 0:  # PCMU: remember the loudest sample seen
-                    peak = max((_ulaw_abs(b) for b in plain[_rtp_header_len(plain):]), default=0)
-                    self.stats["rtp_rx_peak"] = max(self.stats["rtp_rx_peak"], peak)
-                return call.tx.protect(plain[:8] + struct.pack("!I", call.ssrc) + plain[12:])
-            self.stats["srtp_auth_fail"] += 1
-            return None
+                self._count_rx(plain)
+                if not call.echo:
+                    return None
+                return srtp.tx.protect(plain[:8] + struct.pack("!I", srtp.ssrc) + plain[12:])
+            if secured:
+                self.stats["srtp_auth_fail"] += 1
+                return None
+            if not self._calls:  # late packets after BYE are not media of a call
+                self.stats["rtp_invalid"] += 1
+                return None
+            self._count_rx(data)
+            return data if any(c.echo for c in self._calls.values()) else None
+
+    def _count_rx(self, plain: bytes) -> None:
+        self.stats["rtp_rx_packets"] += 1
+        if plain[1] & 0x7F == 0:  # PCMU: remember the loudest sample seen
+            peak = max((_ulaw_abs(b) for b in plain[_rtp_header_len(plain):]), default=0)
+            self.stats["rtp_rx_peak"] = max(self.stats["rtp_rx_peak"], peak)
 
     def _answer_sdp(self, cid: str, offer: str) -> str | None:
-        """SDP answer for the offer (RFC 3264); None when its SRTP cannot be answered."""
+        """SDP answer for the offer (RFC 3264); None when it cannot be answered. Caller holds the lock.
+
+        A refused re-INVITE leaves the call as it was (RFC 3261 section 14.1).
+        """
         head = f"v=0\r\no=- 1 1 IN IP4 {self.host}\r\ns=echo\r\nc=IN IP4 {self.host}\r\nt=0 0\r\n"
-        out, audio_done = "", False
-        for sec in re.split(r"(?m)^(?=m=)", offer.replace("\r\n", "\n"))[1:]:
-            kind, _port, proto, *pts = sec.split("\n", 1)[0][2:].split()
-            if kind != "audio" or audio_done or not pts:
+        parts = re.split(r"(?m)^(?=m=)", offer.replace("\r\n", "\n"))
+        old = self._calls.get(cid)
+        out, call = "", None
+        for sec in parts[1:]:
+            fields = sec.split("\n", 1)[0][2:].split()
+            if len(fields) < 4:
+                return None
+            kind, port, proto, *pts = fields
+            if kind != "audio" or call is not None or port == "0":
                 # RFC 3264 section 6: a refused stream keeps its m= line, with port zero.
                 out += f"m={kind} 0 {proto} {' '.join(pts)}\r\n"
                 continue
-            audio_done = True
+            # RFC 3264 section 6.1: sendonly is answered with recvonly and the reverse, inactive with inactive.
+            # The attribute of the stream overrides the one of the session (RFC 4566 section 6).
+            wish = next((m.group(1) for m in (re.search(r"(?m)^a=(sendrecv|sendonly|recvonly|inactive)\s*$", x)
+                                              for x in (sec, parts[0])) if m), "sendrecv")
+            direction = {"sendonly": "recvonly", "recvonly": "sendonly"}.get(wish, wish)
+            call = _EchoCall(echo=wish == "sendrecv")
             pt = "0" if "0" in pts else pts[0]
-            rtpmap = re.search(rf"(?m)^a=rtpmap:{pt} .+$", sec)
-            line = f"m=audio {self.rtp_port} {proto} {pt}\r\n"
-            line += (rtpmap.group(0).strip() if rtpmap else "a=rtpmap:0 PCMU/8000") + "\r\n"
-            crypto = next((m for m in re.finditer(r"(?m)^a=crypto:(\d+) (\S+) inline:([A-Za-z0-9+/=]+)", sec)
-                           if m.group(2) in SRTP_SUITES), None)
-            if crypto is not None:
-                tag, suite, key = crypto.groups()
-                call = self._srtp.get(cid)
-                offered = base64.b64decode(key)
-                if call is None or call.rx.master != offered or call.suite != suite:
+            rtpmap = re.search(rf"(?m)^a=rtpmap:{re.escape(pt)} .+$", sec)
+            out += f"m=audio {self.rtp_port} {proto} {pt}\r\n"
+            out += (rtpmap.group(0).strip() if rtpmap else "a=rtpmap:0 PCMU/8000") + "\r\n"
+            for tag, suite, key in re.findall(r"(?m)^a=crypto:(\d+) (\S+) inline:([A-Za-z0-9+/=]+)", sec):
+                try:
+                    offered = base64.b64decode(key, validate=True)
+                    if suite not in SRTP_SUITES or len(offered) != 30:
+                        continue
+                except ValueError:
+                    continue  # an unusable key: try the next crypto line
+                if old and old.srtp and old.srtp.rx.master == offered and old.srtp.suite == suite:
+                    call.srtp = old.srtp  # same key: the packet counters go on
+                else:
                     n = SRTP_SUITES[suite]
-                    call = _EchoSrtpCall(tag, suite, SrtpStream(offered, n), SrtpStream(secrets.token_bytes(30), n))
-                    with self._lock:
-                        self.stats["srtp_calls"] += cid not in self._srtp
-                        self._srtp[cid] = call
+                    call.srtp = _EchoSrtp(suite, SrtpStream(offered, n), SrtpStream(secrets.token_bytes(30), n))
                 # RFC 4568 section 5.1.2: the answer repeats the accepted tag and suite with our own key.
-                line += f"a=crypto:{tag} {suite} inline:{base64.b64encode(call.tx.master).decode()}\r\n"
-            elif "SAVP" in proto:
+                out += f"a=crypto:{tag} {suite} inline:{base64.b64encode(call.srtp.tx.master).decode()}\r\n"
+                break
+            if call.srtp is None and "SAVP" in proto:
                 return None
-            out += line + "a=sendrecv\r\n"
-        if not audio_done:  # INVITE without an offer: the 200 carries ours
-            out = f"m=audio {self.rtp_port} RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n"
+            out += f"a={direction}\r\n"
+        if len(parts) == 1:  # INVITE without an offer: the 200 carries ours
+            call = _EchoCall(echo=True)
+            out = f"m=audio {self.rtp_port} RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=sendrecv\r\n"
+        if call is None:
+            self._calls.pop(cid, None)
+        else:
+            self._calls[cid] = call
+            if call.srtp and cid not in self._srtp_calls:
+                self._srtp_calls.add(cid)
+                self.stats["srtp_calls"] += 1
         return head + out
 
     def _serve_sip(self) -> None:
@@ -951,7 +994,7 @@ class SyntheticSipEchoServer:
                         else:
                             self._seen_calls.add(cid)
                             self.stats["invites"] += 1
-                    answer = self._answer_sdp(cid, text.partition("\r\n\r\n")[2])
+                        answer = self._answer_sdp(cid, text.partition("\r\n\r\n")[2])
                     if answer is None:
                         status = "488 Not Acceptable Here"
                     else:
@@ -959,7 +1002,7 @@ class SyntheticSipEchoServer:
                 elif method == "BYE":
                     with self._lock:
                         self.stats["byes"] += 1
-                        self._srtp.pop(cid, None)
+                        self._calls.pop(cid, None)
                 elif method == "ACK":
                     continue
                 hdrs = [f"SIP/2.0 {status}", *via]
