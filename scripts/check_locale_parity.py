@@ -277,6 +277,15 @@ def read_lines(path, rel):
         raise CheckerIOError(f"unreadable file: {rel}: {e}") from e
 
 
+# values-v33 and the like select by API level, not by language.
+API_LEVEL_DIR_RE = re.compile(r"values-v\d+$")
+
+
+def is_locale_dir(path):
+    return (path.is_dir() and path.name.startswith("values-")
+            and not API_LEVEL_DIR_RE.match(path.name))
+
+
 def canonical_locale(token, from_dir=False):
     t = token.strip()
     if t.startswith("b+"):
@@ -566,7 +575,8 @@ def check_parity(root, res_dirs, strict, findings, stats):
                 base_keys = {e["key"] for e in entries}
                 base_plurals = plurals_entries
 
-        locale_names = [n for n in qualifiers if n != "values"]
+        locale_names = [n for n in qualifiers
+                        if n != "values" and not API_LEVEL_DIR_RE.match(n)]
         severity_extra = "fail" if strict else "warn"
         for qual in sorted(locale_names):
             info = qualifiers[qual]
@@ -762,7 +772,7 @@ def check_parity(root, res_dirs, strict, findings, stats):
                 if k.rsplit("}", 1)[-1] == "name" and v
             }
             for vdir in sorted(shell_ui_res.iterdir()):
-                if not (vdir.is_dir() and vdir.name.startswith("values-")):
+                if not is_locale_dir(vdir):
                     continue
                 canon = canonical_locale(vdir.name[len("values-"):], from_dir=True)
                 if canon not in advertised:
@@ -933,7 +943,7 @@ def check_manifests(root, manifests, findings):
         supports_rtl = "true" in attr_local.get("supportsRtl", set())
         res_dir = mf.parent / "res"
         has_values_star = res_dir.is_dir() and any(
-            d.is_dir() and d.name.startswith("values-")
+            is_locale_dir(d)
             for d in res_dir.iterdir()
         )
         reasons = []

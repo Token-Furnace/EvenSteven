@@ -29,12 +29,16 @@ concurrency:
 #     Play manifest/push/base-inventory checks, release upload, dist preserve,
 #     lint-report retention                              -> apks
 #   engine-free release splits + verifiers               -> enginefree
+#   published-release flags (#834 captions), R8 + 16K   -> captionsrelease
 #   fresh install + update launch of the release APK      -> launch-smoke
 #   dist/ assembly (SHA256SUMS) + unsigned-distribution   -> assemble-dist
 #   proof (push-to-main only): a successful merge_group run of this workflow
 #     for the same SHA/tree => parts are skipped on the push duplicate and
 #     restore-proven re-uploads that run's artifacts under this run's names,
 #     so verify-release-16k / release-evidence keep grading real bytes.
+#   Build jobs use !cancelled(), not always(): always() ignores cancellation, so
+#     superseded runs kept holding runners. The two required checks keep
+#     always(): a cancelled part makes build-and-test red, never skipped.
 #   build-and-test: collecting required check (see its script: any part
 #     failed/cancelled/unexpectedly-skipped turns it red).
 
@@ -85,7 +89,7 @@ jobs:
   bridge:
     name: Build Tailscale bridge (.aar) + Go tests
     needs: proof
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -147,10 +151,55 @@ jobs:
           path: toolchain.json
           if-no-files-found: error
 
+  captionsrelease:
+    name: Build and verify captions release splits (16 KiB)
+    needs: [proof, bridge]
+    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download bridge library
+        uses: actions/download-artifact@v8
+        with:
+          name: tailscale-bridge-aar
+          path: app/libs
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.9'
+
+      - name: "Build and verify the published-release flags (R8, issue #834)"
+        # The build command of docs/RELEASING.md section 4. Own runner: it
+        # writes the same output paths as the default-flag build, which the
+        # apks job keeps proving on its own.
+        run: |
+          gradle :app:assembleRelease -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
+          export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
+          test -n "$ZIPALIGN"
+          for abi in universal arm64-v8a; do
+            python3 scripts/verify-16k-apk.py --abi arm64-v8a \
+              --require-lib libgojni.so --require-lib libmsamr.so \
+              --require-lib libmoonshine.so --require-lib libmoonshine-jni.so \
+              --require-lib libonnxruntime.so --require-lib libevensteven_tap.so \
+              --require-zipalign "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
+          done
+
   apks:
     name: Build debug & release APKs + bundle verifies
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -296,7 +345,7 @@ jobs:
   enginefree:
     name: Build and verify engine-free release splits (16 KiB)
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -374,7 +423,7 @@ jobs:
   fdroid-sms:
     name: F-Droid + SMS proof variants
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -515,7 +564,7 @@ jobs:
   unit:
     name: Unit tests + script checks
     needs: [proof, bridge]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -629,7 +678,7 @@ jobs:
   launch-smoke:
     name: Fresh install + update launch on an emulator
     needs: [proof, apks]
-    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.apks.result == 'success' }}
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.apks.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -684,7 +733,7 @@ jobs:
   assemble-dist:
     name: Assemble unsigned distribution (dist/)
     needs: [proof, bridge, apks, fdroid-sms]
-    if: ${{ always() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs['fdroid-sms'].result == 'success' }}
+    if: ${{ !cancelled() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs['fdroid-sms'].result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -785,7 +834,7 @@ jobs:
 
   build-and-test:
     name: build-and-test
-    needs: [proof, bridge, apks, launch-smoke, enginefree, fdroid-sms, unit, assemble-dist, restore-proven]
+    needs: [proof, bridge, apks, launch-smoke, enginefree, captionsrelease, fdroid-sms, unit, assemble-dist, restore-proven]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -796,6 +845,7 @@ jobs:
       R_LAUNCH: ${{ needs['launch-smoke'].result }}
       R_ENGINEFREE: ${{ needs.enginefree.result }}
       R_FDROID: ${{ needs['fdroid-sms'].result }}
+      R_CAPTIONS: ${{ needs.captionsrelease.result }}
       R_UNIT: ${{ needs.unit.result }}
       R_ASSEMBLE: ${{ needs.assemble-dist.result }}
       R_RESTORE: ${{ needs.restore-proven.result }}
@@ -820,6 +870,7 @@ jobs:
           check apks "$R_APKS"
           check launch-smoke "$R_LAUNCH"
           check enginefree "$R_ENGINEFREE"
+          check captionsrelease "$R_CAPTIONS"
           check fdroid-sms "$R_FDROID"
           check unit "$R_UNIT"
           check assemble-dist "$R_ASSEMBLE"
@@ -971,7 +1022,7 @@ jobs:
   release-evidence:
     name: Assemble release evidence
     needs: [build-and-test, verify-release-16k]
-    if: ${{ always() && needs.build-and-test.result == 'success' && needs.verify-release-16k.result == 'success' }}
+    if: ${{ !cancelled() && needs.build-and-test.result == 'success' && needs.verify-release-16k.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
