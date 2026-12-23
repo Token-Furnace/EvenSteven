@@ -9,85 +9,90 @@ import org.evensteven.phone.model.AudioRoute
  * Telecom then answers "Bluetooth audio already on", loses that old link a moment
  * later and falls back to the phone. It does not ask for the headset again (S20,
  * Android 13), so the call stays on the phone although the user chose Bluetooth.
- * This class decides when the app repeats the user's request: once per tap.
+ * This state machine decides when the app repeats the user's request: once per tap.
+ *
+ * Normal path: [State.Idle] -> tap Phone -> [State.Left] -> tap Bluetooth ->
+ * [State.Asked] -> Telecom reports the phone -> [State.Planned] -> repeat -> Idle.
  *
  * It only covers that short window. Android does not say why it reports the phone,
- * so once the new link was up, a report of the phone is always obeyed.
+ * so once the new link was up, a report of the phone is always obeyed. Known limit:
+ * the phone chosen in the system's own picker BEFORE the new link is up looks the
+ * same as the fallback and gets one repeat.
  *
  * Times are elapsed-realtime milliseconds. Not thread safe: main thread only.
  */
 class BluetoothQuickReturn {
 
-    private var callId: String? = null
-    private var leftAtMs: Long? = null
-    private var requestedAtMs: Long? = null
+    sealed interface State {
+        data object Idle : State
 
-    /** A repeat is planned and nothing has cancelled it. */
-    var repeatPending: Boolean = false
+        /** The user left the headset for [route]; its link may still be closing. */
+        data class Left(val callId: String, val route: AudioRoute, val atMs: Long) : State
+
+        /**
+         * Bluetooth was chosen after [left].
+         * [linkKept]: before the headset was released, so no old link is closing and
+         * a report of the phone can only be a choice made elsewhere.
+         * [answered]: Telecom has reported Bluetooth or the phone since. Until then a
+         * report of the route just left is the late echo of the earlier tap.
+         */
+        data class Asked(
+            val left: Left,
+            val atMs: Long,
+            val linkKept: Boolean,
+            val answered: Boolean = false
+        ) : State
+
+        /** Telecom fell back to the phone; the repeat is due after [REPEAT_DELAY_MS]. */
+        data class Planned(val asked: Asked) : State
+    }
+
+    sealed interface Event {
+        /** The user (or the app on its own account) chose [route] in the app. */
+        data class Chosen(
+            val callId: String,
+            val route: AudioRoute,
+            val atMs: Long,
+            val linkKept: Boolean = false
+        ) : Event
+
+        /** The app refused the Bluetooth request and told the user. */
+        data object Refused : Event
+
+        /** Telecom reported [route]. [linkUp]: with a live headset link. */
+        data class Reported(
+            val callId: String,
+            val route: AudioRoute,
+            val headsetAvailable: Boolean,
+            val linkUp: Boolean,
+            val atMs: Long
+        ) : Event
+
+        /** The delay is over. [callActive]: not held and not ended. */
+        data class RepeatDue(val callId: String?, val callActive: Boolean) : Event
+    }
+
+    /** What the caller must do. [KEEP]: leave a running delay alone. */
+    enum class Action { KEEP, START_DELAY, STOP_DELAY, REPEAT }
+
+    var state: State = State.Idle
         private set
 
-    /**
-     * The user (or the app on its own account) chose [route]. Ends any planned repeat.
-     * [linkKept]: Bluetooth was chosen before the headset was released, so no old link
-     * is closing and a report of the phone can only be a choice made elsewhere.
-     */
-    fun onRouteChosen(callId: String, route: AudioRoute, nowMs: Long, linkKept: Boolean = false) {
-        if (this.callId != callId) reset()
-        this.callId = callId
-        repeatPending = false
-        if (route != AudioRoute.BLUETOOTH) {
-            leftAtMs = nowMs
-            requestedAtMs = null
-            return
+    fun on(event: Event): Action {
+        val before = state
+        val after = next(before, event)
+        state = after
+        return when {
+            event is Event.RepeatDue ->
+                if (before is State.Planned && event.callActive && event.callId == before.asked.left.callId) {
+                    Action.REPEAT
+                } else {
+                    Action.STOP_DELAY
+                }
+            after !is State.Planned -> Action.STOP_DELAY
+            before is State.Planned -> Action.KEEP
+            else -> Action.START_DELAY
         }
-        val left = leftAtMs
-        requestedAtMs = nowMs.takeIf { !linkKept && left != null && nowMs - left <= OLD_LINK_WINDOW_MS }
-    }
-
-    /**
-     * Telecom reported [route]. True when the caller must plan the repeat,
-     * [REPEAT_DELAY_MS] from now. [linkUp] means that Android has a live headset link.
-     */
-    fun onRouteReported(
-        callId: String,
-        route: AudioRoute,
-        headsetAvailable: Boolean,
-        linkUp: Boolean,
-        nowMs: Long
-    ): Boolean {
-        val requested = requestedAtMs ?: return false
-        if (this.callId != callId) return false
-        // The fallback goes to the phone. Any other route is somebody's choice.
-        val otherChoice = route != AudioRoute.BLUETOOTH && route != AudioRoute.EARPIECE
-        if (!headsetAvailable || otherChoice || (route == AudioRoute.BLUETOOTH && linkUp)) {
-            cancel()
-            return false
-        }
-        if (route == AudioRoute.BLUETOOTH) {
-            repeatPending = false // the report of the phone was an old one
-            return false
-        }
-        if (repeatPending || nowMs - requested > FALLBACK_WINDOW_MS) return false
-        repeatPending = true
-        return true
-    }
-
-    /** The delay is over. True at most once per tap, and never for a held or ended call. */
-    fun takeRepeat(callId: String?, callActive: Boolean): Boolean {
-        val repeat = repeatPending && callActive && callId != null && this.callId == callId
-        cancel()
-        return repeat
-    }
-
-    private fun cancel() {
-        requestedAtMs = null
-        repeatPending = false
-    }
-
-    private fun reset() {
-        cancel()
-        callId = null
-        leftAtMs = null
     }
 
     companion object {
@@ -99,5 +104,53 @@ class BluetoothQuickReturn {
 
         /** Lets the old link finish closing (S20: 0.1 s after the fallback). */
         const val REPEAT_DELAY_MS = 300L
+
+        /** The whole machine: no side effects, every state and event covered. */
+        fun next(state: State, event: Event): State = when (event) {
+            is Event.Chosen -> chosen(state, event)
+            Event.Refused -> when (state) {
+                // The user was told; nothing is asked again on their behalf.
+                is State.Asked -> state.left
+                is State.Planned -> state.asked.left
+                State.Idle, is State.Left -> state
+            }
+            is Event.Reported -> when (state) {
+                is State.Asked -> reported(state, planned = false, event)
+                is State.Planned -> reported(state.asked, planned = true, event)
+                State.Idle, is State.Left -> state
+            }
+            is Event.RepeatDue -> if (state is State.Planned) State.Idle else state
+        }
+
+        private fun chosen(state: State, event: Event.Chosen): State {
+            if (event.route != AudioRoute.BLUETOOTH) return State.Left(event.callId, event.route, event.atMs)
+            val left = when (state) {
+                State.Idle -> null
+                is State.Left -> state
+                is State.Asked -> state.left
+                is State.Planned -> state.asked.left
+            }
+            if (left == null || left.callId != event.callId) return State.Idle
+            if (event.atMs - left.atMs > OLD_LINK_WINDOW_MS) return State.Idle
+            return State.Asked(left, event.atMs, event.linkKept)
+        }
+
+        private fun reported(asked: State.Asked, planned: Boolean, event: Event.Reported): State {
+            val unchanged = if (planned) State.Planned(asked) else asked
+            if (event.callId != asked.left.callId) return unchanged
+            if (!event.headsetAvailable) return State.Idle
+            return when (event.route) {
+                // Without a link, an earlier report of the phone was an old one.
+                AudioRoute.BLUETOOTH -> if (event.linkUp) State.Idle else asked.copy(answered = true)
+                AudioRoute.EARPIECE -> when {
+                    planned -> unchanged
+                    asked.linkKept || event.atMs - asked.atMs > FALLBACK_WINDOW_MS -> State.Idle
+                    else -> State.Planned(asked.copy(answered = true))
+                }
+                // The fallback goes to the phone. Any other route is somebody's choice,
+                // unless it is the late report of the route the user just left.
+                else -> if (!asked.answered && event.route == asked.left.route) unchanged else State.Idle
+            }
+        }
     }
 }

@@ -3098,9 +3098,11 @@ class UnifiedCallCoordinator(
         bluetoothRepeatJob?.cancel()
         if (route == AudioRoute.BLUETOOTH) {
             // Noted before the apply: it can block this thread for up to a second.
-            bluetoothQuickReturn.onRouteChosen(
-                callId, route, SystemClock.elapsedRealtime(),
-                linkKept = bluetoothLeaveJob?.isActive == true
+            bluetoothQuickReturn.on(
+                BluetoothQuickReturn.Event.Chosen(
+                    callId, route, SystemClock.elapsedRealtime(),
+                    linkKept = bluetoothLeaveJob?.isActive == true
+                )
             )
             applySipAudioRoute(route) // ends a pending leave unless it is refused
             return
@@ -3111,7 +3113,9 @@ class UnifiedCallCoordinator(
         bluetoothLeaveJob = null
         val playerMoved = engine?.movePlayerOffBluetooth(callId, route) == true
         // Noted after the move, which blocks as well: the old link closes only from here.
-        bluetoothQuickReturn.onRouteChosen(callId, route, SystemClock.elapsedRealtime())
+        bluetoothQuickReturn.on(
+            BluetoothQuickReturn.Event.Chosen(callId, route, SystemClock.elapsedRealtime())
+        )
         if (!playerMoved && !leaving) {
             applySipAudioRoute(route)
             return
@@ -3214,6 +3218,8 @@ class UnifiedCallCoordinator(
      * reports the exception type. The call itself continues unchanged.
      */
     private fun refuseBluetoothRoute(refusal: BluetoothRouteRefusal, rawCategory: String? = null) {
+        // #831: the user is told below; the request is not repeated for them.
+        bluetoothQuickReturn.on(BluetoothQuickReturn.Event.Refused)
         val (message, logReason) = when (refusal) {
             BluetoothRouteRefusal.PERMISSION_DENIED -> appContext.getString(
                 R.string.route_err_bluetooth_permission
@@ -3268,23 +3274,30 @@ class UnifiedCallCoordinator(
      * headset link took the user's new Bluetooth request down with it, the request
      * is repeated once; see [BluetoothQuickReturn].
      */
-    fun repeatBluetoothAfterQuickReturn(current: AudioRoute, headsetAvailable: Boolean, headsetActive: Boolean) {
+    fun repeatBluetoothAfterQuickReturn(current: AudioRoute, headsetAvailable: Boolean, linkUp: Boolean?) {
         val callId = _sipActiveCall.value?.callId ?: return
-        val plan = bluetoothQuickReturn.onRouteReported(
-            callId, current, headsetAvailable,
-            linkUp = headsetActive && bluetoothCommDeviceActiveNow(),
-            nowMs = SystemClock.elapsedRealtime()
+        val action = bluetoothQuickReturn.on(
+            BluetoothQuickReturn.Event.Reported(
+                callId, current, headsetAvailable,
+                linkUp = linkUp ?: bluetoothCommDeviceActiveNow(),
+                atMs = SystemClock.elapsedRealtime()
+            )
         )
-        if (!plan) {
-            if (!bluetoothQuickReturn.repeatPending) bluetoothRepeatJob?.cancel()
-            return
+        when (action) {
+            BluetoothQuickReturn.Action.START_DELAY -> startBluetoothRepeatDelay()
+            BluetoothQuickReturn.Action.STOP_DELAY -> bluetoothRepeatJob?.cancel()
+            BluetoothQuickReturn.Action.KEEP, BluetoothQuickReturn.Action.REPEAT -> Unit
         }
+    }
+
+    private fun startBluetoothRepeatDelay() {
         bluetoothRepeatJob?.cancel()
         bluetoothRepeatJob = scope.launch {
             delay(BluetoothQuickReturn.REPEAT_DELAY_MS)
             val call = _sipActiveCall.value
             val active = call?.phase == CallPhase.ACTIVE && !call.isOnHold
-            if (!bluetoothQuickReturn.takeRepeat(call?.callId, active)) return@launch
+            val action = bluetoothQuickReturn.on(BluetoothQuickReturn.Event.RepeatDue(call?.callId, active))
+            if (action != BluetoothQuickReturn.Action.REPEAT) return@launch
             Log.i(TAG, "bluetooth requested again: the old headset link ended after the request")
             applySipAudioRoute(AudioRoute.BLUETOOTH)
         }

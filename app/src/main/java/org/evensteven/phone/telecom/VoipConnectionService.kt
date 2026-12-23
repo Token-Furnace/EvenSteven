@@ -203,7 +203,8 @@ class VoipConnection(
         repeatBluetoothAfterQuickReturn(
             currentRoute,
             headsetAvailable = AudioRoute.BLUETOOTH in available,
-            headsetActive = Build.VERSION.SDK_INT < Build.VERSION_CODES.P || state.activeBluetoothDevice != null,
+            // Telecom's own word on the link; Android's communication device lags behind it.
+            linkUp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) state.activeBluetoothDevice != null else null,
         )
         // #599: forward Telecom mute (headset/car/system) to engine + UI.
         // withOwner already scoped this to the owning connection's call id.
