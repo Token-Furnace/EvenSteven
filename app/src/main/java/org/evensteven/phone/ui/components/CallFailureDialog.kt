@@ -90,3 +90,9 @@ fun CallFailureDialog(
         }
     )
 }
+
+/** The same message in one line, for a toast or banner. The code goes before the reason, so it is never cut off. */
+fun callFailureLine(context: android.content.Context, verdict: FailureVerdict): String {
+    val code = verdict.exactCode.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+    return context.getString(R.string.call_fail_title_failed) + code + ": " + verdict.plainMessage
+}
