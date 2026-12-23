@@ -22,6 +22,13 @@ internal class NativeMoonshineDecoder(
         this.listener = listener
     }
 
+    /**
+     * Non-blocking readiness (#834): the shared model may still be loading;
+     * the leg keeps its pre-roll backlog until it is loaded instead of
+     * blocking the decoder thread in [createStream].
+     */
+    override fun isReady(): Boolean = engine.transcriberOrNull() != null
+
     override fun createStream(): Int {
         val transcriber = engine.awaitLoaded()
             ?: throw IllegalStateException("moonshine model not loaded")

@@ -31,6 +31,14 @@ class FakeMoonshineDecoder(
     var feeds = 0
     var fedSamples = 0L
 
+    /** Controllable model readiness (#834 slow-load tests): false = still loading. */
+    var ready: Boolean = true
+
+    /** First sample of every fed chunk, in feed order (order-preservation asserts). */
+    val fedFirstValues = mutableListOf<Int>()
+
+    override fun isReady(): Boolean = ready
+
     /** Fake wall cost of one feed; the clock advances by it (RTF driver). */
     var costPerFeedMs: Long = 0L
 
@@ -63,6 +71,7 @@ class FakeMoonshineDecoder(
     override fun addAudio(handle: Int, pcm16: ShortArray, sampleRateHz: Int) {
         feeds++
         fedSamples += pcm16.size
+        fedFirstValues.add(pcm16.firstOrNull()?.toInt() ?: Int.MIN_VALUE)
         if (costPerFeedMs > 0) clock.advance(costPerFeedMs)
         script(this, pcm16)
     }

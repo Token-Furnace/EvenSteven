@@ -28,8 +28,8 @@
         "linphone": "No engine call in this composable; it renders repository data and hosts the thread sheet.",
         "parity": "engine-neutral"
       },
-      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1186). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1225"
+      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1230"
     },
     {
       "id": "messages_thread_list",
@@ -1122,7 +1122,7 @@
       },
       "conditions": "Enabled = canSend; tint primary when enabled, 40% onSurfaceVariant when disabled. Send trims the draft and no-ops when it trims empty.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:181",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1524"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1529"
     },
     {
       "id": "messages_action_dialog",
@@ -1172,7 +1172,7 @@
         "tap: copy body to clipboard, show copied toast, dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:379",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:381",
       "dataSource": "MessageItemUi.body",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:100",
       "enginePaths": {
@@ -1229,7 +1229,7 @@
         "tap: delete single message and dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:400",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:402",
       "dataSource": "MessageItemUi.id -> VoipMessageRepository.deleteMessage",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:152",
       "enginePaths": {
@@ -1258,7 +1258,7 @@
         "tap: dismiss dialog without side effects"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:433",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:435",
       "dataSource": "ThreadUiEvent.ActionDismissed",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:257",
       "enginePaths": {
@@ -1267,7 +1267,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "dismissButton of the AlertDialog; confirmButton is empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:433"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:435"
     },
     {
       "id": "messages_new_message_dialog",

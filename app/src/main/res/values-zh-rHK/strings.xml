@@ -528,6 +528,7 @@
     <string name="messages_mms_add_picture">加入圖片</string>
     <string name="messages_mms_tap_to_retry">按一下重新下載圖片</string>
     <string name="messages_mms_picture_not_sent">圖片傳送失敗</string>
+    <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件人。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
     <string name="messages_mms_picture_not_downloaded">圖片訊息未下載</string>
@@ -576,7 +577,7 @@
     <string name="remote_control_banner_subtitle">透過 %1$s 控制</string>
     <string name="remote_control_banner_tap_to_end">輕按結束工作階段</string>
     <string name="remote_control_banner_cd">遠端控制已啟用。輕按以結束工作階段。</string>
-    <string name="remote_control_settings_title">遠端控制 (#489)</string>
+    <string name="remote_control_settings_title">遠端控制</string>
     <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
     <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

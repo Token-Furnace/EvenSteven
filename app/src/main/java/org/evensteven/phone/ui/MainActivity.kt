@@ -11,6 +11,8 @@ import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import androidx.compose.ui.unit.Density
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.ComponentActivity
 import android.os.Handler
 import android.os.Looper
@@ -393,7 +395,7 @@ private fun EvenStevenMainScreen(
     // #9: String? is Bundle-saveable, so the open thread survives recreation.
     // The draft text itself (MessagesTab threadState) is still lost; deferred.
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var showNewMessageDialog by remember { mutableStateOf(false) }
+    var showNewMessageDialog by rememberSaveable { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {
@@ -410,6 +412,8 @@ private fun EvenStevenMainScreen(
     // Hoisted scroll states preserve smooth scroll position across tab switches
     val favoritesGridState = rememberLazyGridState()
     val recentsListState = rememberLazyListState()
+    // Lives as long as recentsListState, so a call that arrives on another tab is noticed (#837)
+    val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
 
@@ -541,7 +545,13 @@ private fun EvenStevenMainScreen(
     ) { granted ->
         val action = pendingCameraAction
         pendingCameraAction = null
-        if (granted) action?.invoke()
+        if (granted) {
+            action?.invoke()
+        } else if (action != null) {
+            // #970: after two denials Android answers without a dialog, so a
+            // silent return leaves the Video button looking dead.
+            Toast.makeText(context, R.string.in_call_camera_permission_denied, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
@@ -579,11 +589,15 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #982: ask once per task, not again each time the activity is recreated.
+    var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && !startupPermissionsAsked) {
+            startupPermissionsAsked = true
             permissionsLauncher.launch(missing.toTypedArray())
         }
         if (MainPermissionDecisions.shouldStartSipForegroundService(
@@ -1176,36 +1190,32 @@ private fun EvenStevenMainScreen(
             }
         },
         bottomBar = {
-            // Compact nav (#8 slice 6, same <340dp threshold as slice 5):
-            // labels may wrap to 2 lines instead of ellipsizing at narrow
-            // widths; bar grows ~10dp only when a label actually wraps.
-            // Slice 9: fontScale >= 1.2f also compacts (360dp/1.3 "Messages"
-            // ellipsized); 1.15-1.19 residual accepted.
-            BoxWithConstraints {
-                val compactNav = maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.2f
-                val labelMaxLines = if (compactNav) 2 else 1
-                NavLabelFontScale {
+            // #983: cap the label scale so each tab name stays on one line.
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, navLabelFontScale(density.fontScale))
+            ) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         modifier = Modifier.testTag("main_tab_favorites"),
                         icon = { Icon(Icons.Rounded.Star, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_favorites), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
+                        label = { Text(stringResource(R.string.tab_favorites), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         modifier = Modifier.testTag("main_tab_recents"),
                         icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_recents), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
+                        label = { Text(stringResource(R.string.tab_recents), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
                         modifier = Modifier.testTag("main_tab_contacts"),
                         icon = { Icon(Icons.Rounded.People, contentDescription = null) },
-                        label = { Text(stringResource(R.string.tab_contacts), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
+                        label = { Text(stringResource(R.string.tab_contacts), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 3,
@@ -1222,9 +1232,8 @@ private fun EvenStevenMainScreen(
                                 Icon(Icons.Rounded.ChatBubble, contentDescription = null)
                             }
                         },
-                        label = { Text(stringResource(R.string.tab_messages), maxLines = labelMaxLines, overflow = TextOverflow.Ellipsis) }
+                        label = { Text(stringResource(R.string.tab_messages), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
-                }
                 }
             }
         }
@@ -1257,6 +1266,7 @@ private fun EvenStevenMainScreen(
                     logs = filteredLogs,
                     hasVisibleSipLogs = hasVisibleSipLogs,
                     listState = recentsListState,
+                    previousNewestKey = recentsPreviousNewestKey,
                     filter = recentsFilter,
                     selectedKeys = selectedRecentKeys,
                     multiLine = availableLines.sims.size + availableLines.enabledSips.size > 1,
@@ -1853,3 +1863,5 @@ private fun EvenStevenMainScreen(
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+/** #983: largest font scale at which four tab labels fit a 360 dp screen. */
+internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
