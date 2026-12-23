@@ -163,6 +163,14 @@ interface Transcriber {
     fun pushPcm(chunk: PcmChunk)
 
     /**
+     * Stops ([on] false) or starts decoding one side in the middle of a call.
+     * While off the backend spends no model time on it and reports neither
+     * text nor gaps for it. Own-side audio from before the switch that will
+     * never be decoded is one gap. Any thread; may come before [start].
+     */
+    fun setDecoding(direction: PcmTapDirection, on: Boolean) {}
+
+    /**
      * Optional RTF telemetry (#834): the call-to-date measurement at the
      * moment of the read. Default null = this backend does not measure RTF
      * (ML Kit has no RTF concept; spike stubs report nothing) - honest, never

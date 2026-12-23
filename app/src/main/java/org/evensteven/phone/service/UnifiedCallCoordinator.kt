@@ -86,6 +86,8 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.CaptionPlan
+import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
@@ -212,7 +214,10 @@ class UnifiedCallCoordinator(
      * falls back to another engine kind or reroutes to a cellular line.
      * An empty map means no provider: likewise fail-closed.
      */
-    sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap()
+    sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap(),
+    /** #834: where the own side is saved on slow phones; null saves nothing. */
+    private val nearAudioStore: () -> NearAudioStore? = { null },
+    private val captionSpeeds: () -> CaptionSpeeds? = { null },
 ) : VoipEngineListener {
 
     private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
@@ -288,6 +293,13 @@ class UnifiedCallCoordinator(
     // #834: bounded end-of-call drain completion per call, consumed by the
     // call-history row write so the row lands with its finished transcript.
     private val captionFinalizeFutures = ConcurrentHashMap<String, CompletableFuture<ClosedTranscript?>>()
+
+    // #834 slow phones: how each live call is captioned, and its saved audio.
+    private val slowPhoneCalls = SlowPhoneCalls(
+        choice = { settingsRepository.slowPhoneCaptions() },
+        openAudio = { callKey -> nearAudioStore()?.open(callKey) },
+    )
+    val captionPlans: StateFlow<Map<String, CaptionPlan>> get() = slowPhoneCalls.plans
 
     // NPU-transcript spike debug WAV sink above the port; inert unless the dev
     // toggle is on (no file I/O while disabled). Kept as a separate debug-WAV
@@ -639,6 +651,17 @@ class UnifiedCallCoordinator(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { applyCaptionsSettings() }
+        }
+        // #834: the answer to the slow-phone question counts for this call too.
+        scope.launch {
+            settingsRepository.settings
+                .map { it.slowPhoneCaptions }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    slowPhoneCalls.onChoiceChanged()
+                    slowPhoneCalls.callKeys.forEach(::applyCaptionPlan)
+                }
         }
         // #56: actual audio-device sampling follows SIP call publication.
         // It starts when the first leg appears (the same _sipActiveCall /
@@ -1868,6 +1891,13 @@ class UnifiedCallCoordinator(
         if (callKey != null && wanted && connected && captionPipelines[callKey] == null) {
             startCaptionPipeline(callKey)
         }
+        // The other call too: it must not go on saving with captions off.
+        captionPipelines.forEach { (key, other) ->
+            if (key != callKey) {
+                other.setGeneration(captionGeneration.incrementAndGet())
+                other.setCaptionsOn(captionsOn)
+            }
+        }
         val pipeline = callKey?.let { captionPipelines[it] }
         if (callKey != null && pipeline != null) {
             // Bump on every switch: a resumed pipeline never accepts a key
@@ -2143,7 +2173,13 @@ class UnifiedCallCoordinator(
         // #834: service teardown closes every captions pipeline (per-call end
         // hooks may not run on abrupt teardown).
         captionPipelines.keys.toList().forEach { stopCaptionPipeline(it) }
+        val unclaimed = slowPhoneCalls.unclaimedAudio()
         engine?.removeAll()
+        // The ends of these calls may still write their rows; what no row took is deleted.
+        scope.launch(Dispatchers.IO) {
+            delay(NEAR_AUDIO_CLAIM_MS)
+            slowPhoneCalls.discardUnclaimed(unclaimed)
+        }
         _accountStatuses.value = emptyMap()
     }
 
@@ -3141,7 +3177,7 @@ class UnifiedCallCoordinator(
                 // #834: hold/resume is a captions pause boundary and a
                 // generation boundary (DESIGN-C 5.2/5.4).
                 captionPipelines[callKey]?.let { pipeline ->
-                    pipeline.setPaused(signal.hold)
+                    pipeline.setPaused(SlowPhoneCalls.paused(signal.hold, sipCallById(callKey)))
                     pipeline.setGeneration(captionGeneration.incrementAndGet())
                     // The notification marker follows the phase, not "a call exists".
                     if (signal.hold) _captionsActive.value = false
@@ -4038,6 +4074,7 @@ class UnifiedCallCoordinator(
         // call-history row written below.
         val transcriptFuture = stopCaptionPipeline(callKey)
         captionFinalizeFutures.remove(callKey)
+        val nearAudio = slowPhoneCalls.takeAudio(callKey)
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
@@ -4201,6 +4238,7 @@ class UnifiedCallCoordinator(
                 durationSec = ended.durationSec,
                 nameSource = secondaryInfo.nameSource,
                 transcriptFuture = transcriptFuture,
+                nearAudio = nearAudio,
                 causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
             )
             clearSipActiveCall(callKey)
@@ -4236,6 +4274,8 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) {
             clearProvisional(callKey)
+            // No call row, so nothing may own the saved audio.
+            if (nearAudio != null) scope.launch(Dispatchers.IO) { nearAudio.discard() }
             return
         }
         stopCustomRingbackIfCellularIdle()
@@ -4293,6 +4333,7 @@ class UnifiedCallCoordinator(
             durationSec = ended.durationSec,
             nameSource = info.nameSource,
             transcriptFuture = transcriptFuture,
+            nearAudio = nearAudio,
             blockReason = info.silencedReason(ended.direction),
             causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
         )
@@ -4390,11 +4431,11 @@ class UnifiedCallCoordinator(
         if (onHold) stopRecordingForHold(callKey)
         // #834: remote hold/resume pauses/resumes captions on the same terms
         // as a local hold (generation boundary included).
-        captionPipelines[callKey]?.let { pipeline ->
-            pipeline.setPaused(onHold)
-            pipeline.setGeneration(captionGeneration.incrementAndGet())
-        }
+        val pipeline = captionPipelines[callKey]
+        if (onHold) pipeline?.setPaused(true)
         updateSipCallById(callKey) { current -> SipCallTransitions.remoteHold(current, callKey, onHold) }
+        if (!onHold) pipeline?.setPaused(SlowPhoneCalls.paused(false, sipCallById(callKey)))
+        pipeline?.setGeneration(captionGeneration.incrementAndGet())
         // After the phase: a late pause notice must see ON_HOLD, or it turns the marker on again.
         if (onHold && captionPipelines[callKey] != null) _captionsActive.value = false
     }
@@ -4708,6 +4749,12 @@ class UnifiedCallCoordinator(
     // connect, stopped at call end. Nothing is created on the default-off path.
     private fun ensureCaptionPipeline(callKey: String): CaptionPipeline? {
         captionPipelines[callKey]?.let { return it }
+        // Captions of this call ended with a conference merge and stay ended: the
+        // legs then carry other people's voices, which would be saved and shown
+        // as the user's own. A second pipeline would also lose the transcript.
+        if (captionFinalizeFutures.containsKey(callKey)) return null
+        // The same for captions that are first switched on in a conference.
+        if (!SlowPhoneCalls.mayStart(callKey, _sipActiveCall.value)) return null
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         // Product captions decide persistence and the notification marker; the
         // debug WAV tap alone must never write a transcript or claim a marker.
@@ -4719,6 +4766,8 @@ class UnifiedCallCoordinator(
         // repository then attaches the transcript to the call-history row.
         val finalized = CompletableFuture<ClosedTranscript?>()
         captionFinalizeFutures[callKey] = finalized
+        val speed = captionSpeed()
+        val nearAudio = slowPhoneCalls.begin(callKey, speed)
         val pipeline = CaptionPipeline(
             callKey = callKey,
             connectElapsedMs = SystemClock.elapsedRealtime(),
@@ -4741,7 +4790,7 @@ class UnifiedCallCoordinator(
                 val isPrimaryCall = _sipActiveCall.value?.callId == callKey
                 // #834 K19: the switch is read at event time, not captured, so
                 // a mid-call change applies to this pipeline immediately.
-                if (isPrimaryCall && settingsRepository.isCaptionsEnabled()) {
+                if (isPrimaryCall && settingsRepository.isCaptionsEnabled() && captionPlans.value[callKey]?.far != false) {
                     _liveCaptions.value = live
                     // A pause notice can still arrive while the call is on hold.
                     _captionsActive.value = live.decoding &&
@@ -4777,9 +4826,47 @@ class UnifiedCallCoordinator(
                 captionGeneration.incrementAndGet()
                 finalized.complete(transcript)
             },
+            initialPlan = CaptionPlan.of(speed, settingsRepository.slowPhoneCaptions()),
+            nearAudio = nearAudio,
+            onNearSaving = { saving ->
+                scope.launch(Dispatchers.Main) {
+                    slowPhoneCalls.onNearSaving(callKey, saving)
+                }
+            },
+            onFallingBehind = { scope.launch(Dispatchers.Main) { onCaptionsFellBehind(callKey) } },
         )
         captionPipelines[callKey] = pipeline
         return pipeline
+    }
+
+    private fun captionSpeed(): CaptionSpeed =
+        if (settingsRepository.captionsEngine() in CaptionSpeeds.ENGINES) {
+            captionSpeeds()?.speed() ?: CaptionSpeed.UNKNOWN
+        } else {
+            CaptionSpeed.UNKNOWN
+        }
+
+    /** Main thread. */
+    private fun onCaptionsFellBehind(callKey: String) {
+        if (captionPipelines[callKey] == null) return
+        if (slowPhoneCalls.onFellBehind(callKey)) captionSpeeds()?.fellBehind()
+        applyCaptionPlan(callKey)
+    }
+
+    private fun applyCaptionPlan(callKey: String) {
+        val pipeline = captionPipelines[callKey] ?: return
+        val plan = slowPhoneCalls.wanted(callKey) ?: return
+        pipeline.setPlan(plan)
+        if (!plan.far && _sipActiveCall.value?.callId == callKey) {
+            _liveCaptions.value = null
+            _captionsActive.value = false
+        }
+    }
+
+    /** The user deleted the saved audio: the calls of this moment save nothing more. */
+    fun stopSavingNearAudio() {
+        slowPhoneCalls.stopSaving()
+        slowPhoneCalls.callKeys.forEach(::applyCaptionPlan)
     }
 
     /**
@@ -4801,12 +4888,18 @@ class UnifiedCallCoordinator(
     private fun startCaptionPipeline(callKey: String) {
         if (!settingsRepository.isCaptionsEnabled() && !settingsRepository.isTranscriptTapEnabled()) return
         val pipeline = ensureCaptionPipeline(callKey) ?: return
+        // Captions switched on in a call that is already muted or on hold.
+        val call = listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value).firstOrNull { it.callId == callKey }
         // #834 K5: the pipeline was created at ringing for prepare(); the
         // caption clock origin is CONNECT, so re-anchor before the first frame.
         pipeline.reanchorConnect(SystemClock.elapsedRealtime())
+        // A push can start the app with the call: the stored speed may have loaded since the ringing.
+        if (captionSpeed() == CaptionSpeed.SLOW && slowPhoneCalls.onSlow(callKey)) applyCaptionPlan(callKey)
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         if (debugWav) transcriptTap.tapStarted(callKey)
         pipeline.start()
+        if (call?.isMuted == true) pipeline.setNearMuted(true)
+        if (call?.isOnHold == true) pipeline.setPaused(true)
         // #834 G: hand the pipeline to the engine that owns this call; the
         // engine adapter pulls decoded NEAR/FAR frames into the queue. A
         // default-off engine ignores this (SipEngine default no-op), so the
@@ -4824,6 +4917,12 @@ class UnifiedCallCoordinator(
      */
     private fun stopCaptionPipeline(callKey: String): CompletableFuture<ClosedTranscript?>? {
         val pipeline = captionPipelines.remove(callKey)
+        if (slowPhoneCalls.bothLive(callKey)) {
+            captionFinalizeFutures[callKey]?.thenAccept {
+                if (SlowPhoneCalls.showsKeptUp(it)) captionSpeeds()?.keptUp()
+            }
+        }
+        slowPhoneCalls.end(callKey)
         if (pipeline != null) {
             // Detach the engine first so no frame arrives after the stop
             // request; the pipeline's bounded drain still runs on its own
@@ -4961,6 +5060,9 @@ class UnifiedCallCoordinator(
         /** Short: this holds up ringing. */
         private const val SIP_LIST_WAIT_MS = 500L
         const val TAG = "UnifiedCallCoordinator"
+
+        /** #834: how long a call that ended in a teardown has to write its row. */
+        const val NEAR_AUDIO_CLAIM_MS = 10_000L
 
         /** Raw lines under a text's error when there is no account state to quote (#864). */
         const val RAW_ACCOUNT_MISSING = "SIP_ACCOUNT_MISSING"
