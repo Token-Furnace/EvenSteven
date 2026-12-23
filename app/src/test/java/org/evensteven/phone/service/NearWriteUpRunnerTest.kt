@@ -246,11 +246,11 @@ class NearWriteUpRunnerTest {
     @Test
     fun `the same part is saved only once`() = with(fixture) {
         val id = savedCall(1, 2)
-        val entry = tables.pending(id)!!
+        val entry = tables.pending().single()
         val near = listOf(CaptionSegment(0, CaptionDirection.NEAR, CaptionKind.FINAL, "w1", 0))
         assertTrue(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, near = near, last = false))
         assertFalse(tables.addPart(entry, nextFrame = 1, resumeMs = 1000, near = near, last = false))
         assertEquals(listOf("NEAR 0 w1"), lines(id))
-        assertEquals(1, tables.pending(id)!!.nextFrame)
+        assertEquals(1, tables.pending().single().nextFrame)
     }
 }
