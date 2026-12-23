@@ -53,14 +53,16 @@ import org.evensteven.shell.ui.R as ShellR
 import org.evensteven.phone.data.CaptionsEngineAvailability
 import org.evensteven.phone.data.CaptionsEngineFacts
 import org.evensteven.phone.data.CaptionsEngineVerdict
+import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import org.evensteven.phone.service.MlKitModeAvailability
 import org.evensteven.phone.service.mlKitModeAvailability
-import org.evensteven.phone.service.moonshineEngineBundled
 import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 import org.evensteven.phone.service.moonshineModelPresent
 
@@ -227,7 +229,13 @@ internal fun AppearanceSettingsSection(
     simLabels: List<String> = emptyList(), // #834: shown as "not available" under captions
     captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
+    captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
+    slowPhoneCaptions: SlowPhoneCaptions = SlowPhoneCaptions.ASK,
+    pendingNearAudio: Int = 0,
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
+    onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
+    onDeleteSavedNearAudio: () -> Unit = {},
+    onCheckCaptionSpeed: (() -> Unit)? = null,
     engineFree: Boolean = BuildConfig.ENGINE_FREE,
     mlkitEngine: Boolean = BuildConfig.MLKIT_ENGINE,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {},
@@ -237,7 +245,8 @@ internal fun AppearanceSettingsSection(
     onShowPrivacyNotice: () -> Unit,
     onShowReportProblem: () -> Unit = {},
     showSipLogs: Boolean,
-    onToggleSipLogs: () -> Unit
+    onToggleSipLogs: () -> Unit,
+    moonshineFlag: MoonshineBundledFlag
 ) {
     var showCaptionsEnginePicker by remember { mutableStateOf(false) }
 
@@ -259,7 +268,7 @@ internal fun AppearanceSettingsSection(
         }
     }
     val engineFacts =
-        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent)
+        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent, moonshineFlag)
     // Captions cannot run yet and Moonshine only misses its model.
     val captionsNeedDownload = when (captionsEngine) {
         CaptionsEngine.AUTO ->
@@ -428,12 +437,29 @@ internal fun AppearanceSettingsSection(
         onCheckedChange = { on -> if (on) showCaptionsConsent = true else onSetCaptionsEnabled(false) },
         testTag = "settings_captions_switch"
     )
+    Text(
+        text = stringResource(R.string.captions_experimental),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("settings_captions_experimental")
+    )
     CaptionsDownloadStatus(
         state = modelDownload,
         onCancel = MoonshineModelProvisioner::cancel,
         onRetry = { MoonshineModelProvisioner.start(context) },
     )
     CaptionsSimLineRows(simLabels)
+    // Waiting audio stays deletable after captions are switched off.
+    if (captionsEnabled || pendingNearAudio > 0) {
+        SlowPhoneCaptionsSettings(
+            speed = captionSpeed,
+            choice = slowPhoneCaptions,
+            pendingAudio = pendingNearAudio,
+            onChoose = onSetSlowPhoneCaptions,
+            onDeleteSavedAudio = onDeleteSavedNearAudio,
+            onCheckAgain = onCheckCaptionSpeed,
+        )
+    }
 
     Row(
         modifier = Modifier
@@ -917,10 +943,11 @@ private fun captionsEngineFacts(
     mlkitEngine: Boolean,
     mlkitRuntime: MlKitModeAvailability?,
     moonshineRuntimePresent: Boolean?,
+    moonshineFlag: MoonshineBundledFlag,
 ): CaptionsEngineFacts {
     val legacy = CaptionsEngineAvailability.facts(
         engineFree = engineFree,
-        moonshineBundled = moonshineEngineBundled(),
+        moonshineBundled = moonshineFlag.moonshineEngineBundled(),
         mlkitBundled = mlkitEngine,
     )
     return legacy.copy(

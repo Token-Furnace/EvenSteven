@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,6 +37,7 @@ import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
+import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.ui.incall.formatDuration
 import java.text.SimpleDateFormat
@@ -62,6 +65,8 @@ private data class TranscriptLoad(
 fun CallTranscriptSheet(
     record: UnifiedCallRecord,
     onDismiss: () -> Unit,
+    /** Write-up of the user's own side; a change reads the transcript again. */
+    nearWriteUp: NearWriteUp = NearWriteUp.NONE,
     loadTranscript: (Long) -> ClosedTranscript?,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -70,6 +75,7 @@ fun CallTranscriptSheet(
     val loaded by produceState<TranscriptLoad>(
         initialValue = TranscriptLoad(done = false, transcript = null),
         key1 = localDbId,
+        key2 = nearWriteUp,
     ) {
         value = TranscriptLoad(
             done = true,
@@ -121,9 +127,12 @@ fun CallTranscriptSheet(
             Spacer(Modifier.height(10.dp))
 
             val transcript = loaded.transcript
+            NearWriteUpStatus(nearWriteUp)
+            if (transcript != null) TranscriptBody(transcript)
             when {
-                transcript != null -> TranscriptBody(transcript)
-                loaded.done -> Text(
+                transcript?.segments?.isNotEmpty() == true -> Unit
+                // "No transcript" would contradict "still being written up".
+                loaded.done && nearWriteUp != NearWriteUp.PENDING -> Text(
                     text = stringResource(R.string.transcript_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -136,7 +145,29 @@ fun CallTranscriptSheet(
 }
 
 @Composable
+private fun NearWriteUpStatus(nearWriteUp: NearWriteUp) {
+    val text = when (nearWriteUp) {
+        NearWriteUp.PENDING -> stringResource(R.string.transcript_near_pending)
+        NearWriteUp.FAILED -> stringResource(R.string.transcript_near_failed)
+        NearWriteUp.NONE, NearWriteUp.DONE -> return
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (nearWriteUp == NearWriteUp.FAILED) MaterialTheme.colorScheme.error
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 8.dp).testTag("transcript_near_write_up"),
+    )
+}
+
+@Composable
 private fun TranscriptBody(transcript: ClosedTranscript) {
+    Text(
+        text = stringResource(R.string.captions_experimental),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("transcript_experimental"),
+    )
     Text(
         text = engineLine(transcript),
         style = MaterialTheme.typography.labelMedium,
@@ -165,6 +196,11 @@ private fun TranscriptRow(segment: CaptionSegment) {
         else R.string.captions_speaker_far
     )
     if (segment.kind == CaptionKind.GAP) {
+        val gapDescription = stringResource(
+            R.string.captions_speaker_line,
+            speaker,
+            stringResource(R.string.captions_gap_description),
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -183,7 +219,9 @@ private fun TranscriptRow(segment: CaptionSegment) {
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.testTag("transcript_gap"),
+                modifier = Modifier
+                    .semantics { contentDescription = gapDescription }
+                    .testTag("transcript_gap"),
             )
             HorizontalDivider(Modifier.weight(1f))
         }
@@ -218,7 +256,8 @@ private fun engineLine(transcript: ClosedTranscript): String {
     val requested = meta.requested
     return when {
         actual == null -> stringResource(R.string.captions_engine_unavailable)
-        requested != null && requested != actual -> stringResource(
+        // AUTO names no engine, so any engine is what was asked for.
+        requested != null && requested != "AUTO" && requested != actual -> stringResource(
             R.string.transcript_engine_fallback_line,
             actual,
             requested,

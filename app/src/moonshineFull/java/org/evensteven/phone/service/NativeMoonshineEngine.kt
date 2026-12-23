@@ -142,6 +142,9 @@ internal class NativeMoonshineEngine(
 
     fun transcriberOrNull(): NativeTranscriber? = synchronized(lock) { transcriber }
 
+    /** True when the model will never load in this instance. */
+    fun loadFailed(): Boolean = synchronized(lock) { state == LoadState.FAILED }
+
     fun awaitLoaded(timeoutMs: Long = LOAD_TIMEOUT_MS): NativeTranscriber? {
         transcriberOrNull()?.let { return it }
         synchronized(lock) {

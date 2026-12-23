@@ -63,9 +63,15 @@ data class MoonshineConfig(
     /** Overflow clear: no overflow for this long. */
     val overflowClearMs: Long = 3_000,
 
-    // ---- Pause / probe / anti-flap (DESIGN-B 6.3) - ASSUMPTIONS ----
-    /** Probe cadence while paused. */
+    // ---- Pause / probe (DESIGN-B 6.3) - ASSUMPTIONS ----
+    /** First wait between probes while paused; doubles while restarts fail. */
     val probeIntervalMs: Long = 3_000,
+    /** Longest wait between probes: a paused leg never stops trying. */
+    val probeIntervalMaxMs: Long = 30_000,
+    /** A restart that lasted this long worked: the next pause starts with short waits again. */
+    val stableRunMs: Long = 30_000,
+    /** Failed engine calls without a working pass between them before the leg pauses. */
+    val engineErrorsToPause: Int = 3,
     /** Probe length in 80 ms chunks (0.5 s: at or above the 200 ms analysis floor). */
     val probeChunks: Int = 8,
     /** Probe RTF below this counts as a good probe. */
@@ -78,8 +84,6 @@ data class MoonshineConfig(
      * always slow, so judging a single pass made every resume fail.
      */
     val resumeViolationMs: Long = 3_000,
-    /** Two detections within this window lock the leg to user-only resume. */
-    val antiFlapWindowMs: Long = 10_000,
 
     // ---- Partial coalescing (DESIGN-B 6.2) - PROPOSED ----
     /** At most one partial per utterance per this interval (text changed only). */
