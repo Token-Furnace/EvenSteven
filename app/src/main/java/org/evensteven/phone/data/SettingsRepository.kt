@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
+import org.evensteven.phone.model.CaptionSpeedRecord
 import org.evensteven.phone.model.CaptionsEngine
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -429,6 +431,32 @@ class SettingsRepository(context: Context) {
     }
 
     fun captionsEngine(): CaptionsEngine = _settings.value.captionsEngine
+
+    fun setSlowPhoneCaptions(choice: SlowPhoneCaptions) {
+        prefs.edit().putString(KEY_SLOW_PHONE_CAPTIONS, choice.name).apply()
+        _settings.value = _settings.value.copy(slowPhoneCaptions = choice)
+    }
+
+    fun slowPhoneCaptions(): SlowPhoneCaptions = _settings.value.slowPhoneCaptions
+
+    /** Keeps what is known with the engine/version ([engineKey], opaque) that produced it. */
+    fun setCaptionSpeed(record: CaptionSpeedRecord, engineKey: String) {
+        prefs.edit()
+            .putString(KEY_CAPTION_SPEED, record.speed.name)
+            .putString(KEY_CAPTION_SPEED_KEY, engineKey)
+            .putInt(KEY_CAPTION_CALLS_BEHIND, record.callsBehind)
+            .apply()
+        _settings.value = _settings.value.copy(
+            captionSpeed = record.speed,
+            captionSpeedKey = engineKey,
+            captionCallsBehind = record.callsBehind,
+        )
+    }
+
+    /** Empty when it came from another engine or version: check again. */
+    fun captionSpeed(engineKey: String): CaptionSpeedRecord = _settings.value.let {
+        if (it.captionSpeedKey == engineKey) CaptionSpeedRecord(it.captionSpeed, it.captionCallsBehind) else CaptionSpeedRecord()
+    }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
@@ -1028,6 +1056,10 @@ class SettingsRepository(context: Context) {
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
         private const val KEY_CAPTIONS = SettingsSnapshotMapper.KEY_CAPTIONS
         private const val KEY_CAPTIONS_ENGINE = SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE
+        private const val KEY_SLOW_PHONE_CAPTIONS = SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS
+        private const val KEY_CAPTION_SPEED = SettingsSnapshotMapper.KEY_CAPTION_SPEED
+        private const val KEY_CAPTION_SPEED_KEY = SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY
+        private const val KEY_CAPTION_CALLS_BEHIND = SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND
         private const val KEY_TRANSCRIPT_TAP = SettingsSnapshotMapper.KEY_TRANSCRIPT_TAP
         private const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
         private const val KEY_FSI_EXPLAINER_DISMISSED = SettingsSnapshotMapper.KEY_FSI_EXPLAINER_DISMISSED
@@ -1037,6 +1069,12 @@ class SettingsRepository(context: Context) {
         private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
         /** Not exported and kept across a restore: they describe this install, not the user's choices. */
         private val DEVICE_ONLY_KEYS = setOf(
+            // Speed is measured on this phone, and agreeing to store audio is
+            // agreeing on this phone: a backup must carry neither to another one.
+            KEY_SLOW_PHONE_CAPTIONS,
+            KEY_CAPTION_SPEED,
+            KEY_CAPTION_SPEED_KEY,
+            KEY_CAPTION_CALLS_BEHIND,
             KEY_PUSH_UP_TOKEN,
             KEY_RINGBACK_ENABLED,
             KEY_RINGBACK_PATH,

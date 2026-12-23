@@ -35,6 +35,8 @@ A passing CI run alone cannot authorize publication.
   recognition, stored call text, the one-time model download from
   `download.moonshine.ai` (IP address and Android User-Agent reach that host)
   and reading captions over remote control; verify the in-app consent dialog.
+  Also cover the encrypted audio of the user's own side that is stored until it
+  is written up (slow phones, only after the user chooses it).
   Do not ship captions enabled by default in a release build.
 - [ ] Verify distinctive user value, independent branding and icon, screenshots,
   locale text, licensing, source availability and accurate store claims. Keep
