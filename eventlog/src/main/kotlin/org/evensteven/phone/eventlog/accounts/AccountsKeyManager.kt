@@ -151,7 +151,10 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
     }
 
     /** Returns null on ANY failure - the caller quarantines, it never recreates. */
-    private fun tryUnwrap(blob: String): ByteArray? = try {
+    private fun tryUnwrap(blob: String): ByteArray? {
+        // Block body (not expression body): the missing-key branch below
+        // returns early, which Kotlin forbids in expression-body functions.
+        return try {
         val packed = Base64.decode(blob, Base64.NO_WRAP)
         require(packed.size > 1 + 12)
         val ivLength = packed[0].toInt() and 0xFF
@@ -179,6 +182,7 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         null
     } catch (e: KeyPermanentlyInvalidatedException) {
         null
+    }
     }
 
     companion object {
