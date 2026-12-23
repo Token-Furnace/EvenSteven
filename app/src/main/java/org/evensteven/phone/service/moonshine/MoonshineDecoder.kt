@@ -27,6 +27,7 @@ interface MoonshineDecoder {
      */
     fun setEventListener(listener: (MoonshineEvent) -> Unit)
 
+    /** Throws when the engine cannot open a stream; never returns an error code. */
     fun createStream(): Int
     fun startStream(handle: Int)
     fun stopStream(handle: Int)
