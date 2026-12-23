@@ -1945,6 +1945,11 @@ class LinphoneEngine(
                 // Connected-distinct-from-confirmed (#50): no protected
                 // forward and no encryption-confirmed event while held.
                 log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
+                // Plain media is never shown as protected, not even for the
+                // short wait before the call is ended.
+                if (enc == SipMediaEncryption.NONE) {
+                    listener.onCallEncryptionChanged(key, SipMediaEncryption.NONE, false, "")
+                }
                 scheduleEncryptionSettle(key, call)
                 return false
             }

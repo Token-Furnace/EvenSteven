@@ -589,7 +589,7 @@ class UnifiedCallCoordinator(
                 composed.copy(secondaryCall = UnifiedCallComposer.sipAsSecondary(sipSecondary))
             } else {
                 composed
-            }
+            }.withMergedLegProtection(sipSecondary)
         // Issue #59 Bug A: nothing ever set canMerge=true for SIP, so the
         // merge tile was unreachable. Publish it exactly when the planner
         // says MERGE_READY for the live primary/secondary pair AND the
