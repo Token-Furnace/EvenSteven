@@ -210,7 +210,7 @@
     <string name="faq_q1">¿Qué servicios gestionan mis llamadas?</string>
     <string name="faq_a1">Android y su operador gestionan las llamadas móviles. Las llamadas por internet usan su proveedor SIP y pueden contactar otros servicios de red. La señalización y los medios tienen ajustes de cifrado separados. Algunos ajustes permiten llamadas sin cifrar.</string>
     <string name="faq_q2">¿Cómo evita el modo estricto llamar por la línea equivocada?</string>
-    <string name="faq_a2">CallRouter funciona en modo fail-closed: nunca desvía en silencio de SIP a SIM ni entre tarjetas SIM.</string>
+    <string name="faq_a2">El enrutador de llamadas funciona en modo fail-closed: nunca desvía en silencio de SIP a SIM ni entre tarjetas SIM.</string>
     <string name="faq_q3">¿Cómo se guardan las contraseñas SIP?</string>
     <string name="faq_a3">EvenSteven cifra las cuentas SIP guardadas en su dispositivo con Android Keystore. Su proveedor SIP autentica su cuenta. Eliminar la cuenta no borra sus mensajes ni su historial de llamadas.</string>
     <string name="faq_q4">¿Cómo conviven SIM y SIP?</string>

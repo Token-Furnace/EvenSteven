@@ -216,7 +216,7 @@
     <string name="faq_q1">אילו שירותים מטפלים בשיחות שלי?</string>
     <string name="faq_a1">Android והספק הסלולרי שלך מטפלים בשיחות נייד. שיחות אינטרנט משתמשות בספק ה-SIP שלך ועלולות ליצור קשר עם שירותי רשת אחרים. לאיתות ולמדיה יש הגדרות הצפנה נפרדות. הגדרות מסוימות מאפשרות שיחות לא מוצפנות.</string>
     <string name="faq_q2">כיצד ניתוב קפדני מונע שיחה מהקו השגוי?</string>
-    <string name="faq_a2">נתב ה-CallRouter עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
+    <string name="faq_a2">נתב השיחות עובד במצב Fail-Closed ולעולם אינו עובר בשקט מ-SIP ל-SIM או בין כרטיסי SIM.</string>
     <string name="faq_q3">כיצד נשמרות סיסמאות ה-SIP?</string>
     <string name="faq_a3">EvenSteven מצפין חשבונות SIP שמורים במכשיר שלך באמצעות Android Keystore. ספק ה-SIP שלך מאמת את החשבון שלך. הסרת החשבון אינה מוחקת את ההודעות או היסטוריית השיחות שלך.</string>
     <string name="faq_q4">כיצד SIM ו-SIP עובדים יחד?</string>

@@ -213,7 +213,7 @@
     <string name="faq_q1">Kādi pakalpojumi apstrādā manus zvanus?</string>
     <string name="faq_a1">Android un jūsu operators apstrādā mobilos zvanus. Interneta zvani izmanto jūsu SIP pakalpojumu sniedzēju un var sazināties ar citiem tīkla pakalpojumiem. Signalizācijai un multividei ir atsevišķi šifrēšanas iestatījumi. Daži iestatījumi ļauj nešifrētus zvanus.</string>
     <string name="faq_q2">Kā stingrā maršrutēšana novērš nepareizas līnijas zvanus?</string>
-    <string name="faq_a2">Fail-closed CallRouter nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
+    <string name="faq_a2">Fail-closed zvanu maršrutēšana nekad klusībā nepārslēdzas no SIP uz SIM vai starp SIM kartēm.</string>
     <string name="faq_q3">Kā tiek glabātas SIP paroles?</string>
     <string name="faq_a3">EvenSteven šifrē jūsu ierīcē saglabātos SIP kontus, izmantojot Android Keystore. Jūsu SIP pakalpojumu sniedzējs autentificē jūsu kontu. Konta noņemšana neizdzēš jūsu ziņojumus un zvanu vēsturi.</string>
     <string name="faq_q4">Kā kopā darbojas SIM un SIP?</string>

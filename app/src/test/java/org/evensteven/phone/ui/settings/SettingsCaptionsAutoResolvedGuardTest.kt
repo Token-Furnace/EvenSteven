@@ -21,7 +21,7 @@ class SettingsCaptionsAutoResolvedGuardTest {
 
     @Test
     fun autoResolvedBranchNeverSuffixesTheAutomaticLabel() {
-        val branch = source.substringAfter("CaptionsEngineVerdict.Available ->")
+        val branch = source.substringAfter("private fun captionsEngineStatusText(").substringAfter("CaptionsEngineVerdict.Available ->")
         val beforeSuffix = branch.substringBefore("R.string.captions_engine_auto_resolved")
         assertTrue(
             "AUTO resolution must show the plain label before any ': <engine>' suffix",

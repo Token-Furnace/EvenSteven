@@ -226,7 +226,7 @@
     <string name="faq_q1">Which services handle my calls?</string>
     <string name="faq_a1">Android and your carrier handle mobile calls. Internet calls use your SIP provider and may contact other network services. Signaling and media have separate encryption settings. Some settings allow unencrypted calls.</string>
     <string name="faq_q2">How does strict line routing prevent wrong-line calls?</string>
-    <string name="faq_a2">EvenSteven uses a fail-closed CallRouter: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
+    <string name="faq_a2">EvenSteven uses a fail-closed call router: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
     <string name="faq_q3">How are SIP passwords stored?</string>
     <string name="faq_a3">EvenSteven encrypts saved SIP accounts on your device using Android Keystore. Your SIP provider authenticates your account. Removing the account does not delete your messages or call history.</string>
     <string name="faq_q4">How do SIM + SIP calls coexist?</string>

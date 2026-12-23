@@ -210,7 +210,7 @@
     <string name="faq_q1">Millised teenused töötlevad minu kõnesid?</string>
     <string name="faq_a1">Android ja teie operaator töötlevad mobiilikõnesid. Internetikõned kasutavad teie SIP-pakkujat ja võivad võtta ühendust teiste võrguteenustega. Signalisatsioonil ja meedial on eraldi krüptimise sätted. Mõned sätted lubavad krüpteerimata kõnesid.</string>
     <string name="faq_q2">Kuidas range marsruutimine väldib vale liini kõnesid?</string>
-    <string name="faq_a2">Fail-closed CallRouter ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
+    <string name="faq_a2">Fail-closed kõnerouteerimine ei lülitu kunagi vaikselt SIP-ilt SIM-ile ega SIM-kaartide vahel.</string>
     <string name="faq_q3">Kuidas SIP-paroole salvestatakse?</string>
     <string name="faq_a3">EvenSteven krüpteerib teie seadmes salvestatud SIP-kontod Android Keystore abil. Teie SIP-pakkuja autentib teie konto. Konto eemaldamine ei kustuta teie sõnumeid ega kõneajalugu.</string>
     <string name="faq_q4">Kuidas SIM ja SIP koos töötavad?</string>

@@ -222,7 +222,7 @@
     <string name="faq_q1">ما الخدمات التي تعالج مكالماتي؟</string>
     <string name="faq_a1">يعالج Android وشركة الاتصالات الخاصة بك المكالمات الجوالة. أما مكالمات الإنترنت فتستخدم موفر SIP الخاص بك وقد تتصل بخدمات شبكة أخرى. ولإشارات الاتصال ووسائطه إعدادات تشفير منفصلة. وتسمح بعض الإعدادات بإجراء مكالمات غير مشفرة.</string>
     <string name="faq_q2">كيف يمنع التوجيه الصارم الاتصال بالخط الخطأ؟</string>
-    <string name="faq_a2">يعمل CallRouter بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
+    <string name="faq_a2">يعمل موجه المكالمات بنظام Fail-Closed ولا يحول أبداً بصمت من SIP إلى SIM أو بين الشرائح.</string>
     <string name="faq_q3">كيف تُحفظ كلمات مرور SIP؟</string>
     <string name="faq_a3">يشفر EvenSteven حسابات SIP المحفوظة على جهازك باستخدام Android Keystore. ويقوم موفر SIP الخاص بك بمصادقة حسابك. ولا تؤدي إزالة الحساب إلى حذف رسائلك أو سجل مكالماتك.</string>
     <string name="faq_q4">كيف يعمل SIM و SIP معاً؟</string>

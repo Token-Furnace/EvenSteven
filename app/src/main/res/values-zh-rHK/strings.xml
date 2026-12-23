@@ -207,7 +207,7 @@
     <string name="faq_q1">哪些服務處理我的通話？</string>
     <string name="faq_a1">Android 和你的電訊商處理流動通話。網絡通話使用你的 SIP 服務供應商，並可能聯絡其他網絡服務。信號和媒體設有獨立的加密設定。某些設定允許未加密的通話。</string>
     <string name="faq_q2">嚴格路由如何避免打錯線路？</string>
-    <string name="faq_a2">Fail-closed 設計的 CallRouter 絕不會靜靜由 SIP 轉去 SIM 或改用另一張 SIM。</string>
+    <string name="faq_a2">Fail-closed 設計的通話路由 絕不會靜靜由 SIP 轉去 SIM 或改用另一張 SIM。</string>
     <string name="faq_q3">SIP 密碼如何保存？</string>
     <string name="faq_a3">EvenSteven 使用 Android Keystore 加密你裝置上保存的 SIP 帳戶。你的 SIP 服務供應商會驗證你的帳戶身分。移除帳戶不會刪除你的訊息或通話記錄。</string>
     <string name="faq_q4">SIM 與 SIP 如何並存？</string>

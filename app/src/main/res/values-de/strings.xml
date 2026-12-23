@@ -210,7 +210,7 @@
     <string name="faq_q1">Welche Dienste behandeln meine Anrufe?</string>
     <string name="faq_a1">Android und Ihr Mobilfunkanbieter behandeln Mobilfunkanrufe. Internetanrufe nutzen Ihren SIP-Anbieter und können andere Netzdienste kontaktieren. Signalisierung und Medien haben getrennte Verschlüsselungseinstellungen. Manche Einstellungen erlauben unverschlüsselte Anrufe.</string>
     <string name="faq_q2">Wie verhindert striktes Routing falsche Leitungen?</string>
-    <string name="faq_a2">Der Fail-Closed CallRouter macht niemals einen stillen Fallback von SIP auf SIM oder zwischen SIM-Karten.</string>
+    <string name="faq_a2">Fail-Closed-Anrufweiterleitung macht niemals einen stillen Fallback von SIP auf SIM oder zwischen SIM-Karten.</string>
     <string name="faq_q3">Wie werden SIP-Passwörter gespeichert?</string>
     <string name="faq_a3">EvenSteven verschlüsselt gespeicherte SIP-Konten auf Ihrem Gerät mithilfe von Android Keystore. Ihr SIP-Anbieter authentifiziert Ihr Konto. Das Entfernen des Kontos löscht weder Ihre Nachrichten noch Ihren Anrufverlauf.</string>
     <string name="faq_q4">Wie arbeiten SIM und SIP zusammen?</string>

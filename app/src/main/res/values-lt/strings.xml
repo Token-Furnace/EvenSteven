@@ -216,7 +216,7 @@
     <string name="faq_q1">Kokios paslaugos tvarko mano skambučius?</string>
     <string name="faq_a1">Android ir jūsų operatorius tvarko mobiliuosius skambučius. Interneto skambučiai naudoja jūsų SIP teikėją ir gali kreiptis į kitas tinklo paslaugas. Signalizacija ir medija turi atskirus šifravimo nustatymus. Kai kurie nustatymai leidžia neužšifruotus skambučius.</string>
     <string name="faq_q2">Kaip griežtas maršrutizavimas apsaugo nuo klaidingos linijos?</string>
-    <string name="faq_a2">Fail-closed CallRouter niekada tyliai neperjungia iš SIP į SIM ar tarp SIM kortelių.</string>
+    <string name="faq_a2">Fail-closed skambučių maršrutizavimas niekada tyliai neperjungia iš SIP į SIM ar tarp SIM kortelių.</string>
     <string name="faq_q3">Kaip saugomi SIP slaptažodžiai?</string>
     <string name="faq_a3">EvenSteven šifruoja įrenginyje išsaugotas SIP paskyras naudodamas Android Keystore. Jūsų SIP teikėjas autentifikuoja jūsų paskyrą. Pašalinus paskyrą, jūsų žinutės ir skambučių istorija nepašalinamos.</string>
     <string name="faq_q4">Kaip kartu veikia SIM ir SIP?</string>
