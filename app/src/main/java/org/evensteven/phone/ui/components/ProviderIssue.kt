@@ -179,19 +179,32 @@ private val KNOWN_TEMPLATE_KEYS = setOf(
  * still gates the info button. The sheet keeps the provider's exact words.
  */
 fun refusalWordsShown(issue: ProviderIssue, shown: String): Boolean {
-    val shownNorm = normaliseRefusalText(shown)
+    val shownNorm = collapseRefusalText(shown)
     return issue.exactWords.isNotEmpty() && issue.exactWords.all { raw ->
-        val words = normaliseRefusalText(raw)
+        val words = collapseRefusalText(raw)
         val code = words.substringBefore(' ')
-        val phrase = words.substringAfter(' ', "")
-        words in shownNorm || (code.length == 3 && code.all(Char::isDigit) &&
+        val phrase = boundedRefusalPhrase(raw)
+        val boundedWords = if (phrase.isEmpty()) code else "$code $phrase"
+        boundedWords in shownNorm || (code.length == 3 && code.all(Char::isDigit) &&
             Regex("\\bSIP $code\\b").containsMatchIn(shownNorm) && phrase.isNotEmpty() && phrase in shownNorm)
     }
 }
 
-/** Collapse whitespace/control chars and bound to 120 code points, like SipCallTransitions.boundedSipText. */
-private fun normaliseRefusalText(text: String): String {
-    val clean = text.replace(Regex("""[\p{Cntrl}\s\u2028\u2029\u202A-\u202E\u2066-\u2069]+"""), " ").trim()
+/** Collapse whitespace/control runs to single spaces and trim. No length bound: callers pass prefixed banners. */
+private fun collapseRefusalText(text: String): String =
+    text.replace(Regex("""[\p{Cntrl}\s\u2028\u2029\u202A-\u202E\u2066-\u2069]+"""), " ").trim()
+
+/**
+ * The phrase of [raw] as the call surfaces show it: bounded exactly like
+ * SipCallTransitions.boundedSipText (unsafe chars to spaces, trim, cut at
+ * 120 code points), then whitespace-collapsed for comparison. Bounding the
+ * phrase itself (not the prefixed shown string) keeps long phrases matching.
+ */
+private fun boundedRefusalPhrase(raw: String): String =
+    collapseRefusalText(boundedSipTextLike(Regex("""(?s)^\S+\s+(.*)$""").find(raw.trim())?.groupValues?.get(1).orEmpty()))
+
+private fun boundedSipTextLike(text: String): String {
+    val clean = text.replace(Regex("""[\p{Cntrl}\u2028\u2029\u202A-\u202E\u2066-\u2069]"""), " ").trim()
     if (clean.codePointCount(0, clean.length) <= 120) return clean
     return clean.substring(0, clean.offsetByCodePoints(0, 120))
 }

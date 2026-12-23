@@ -129,6 +129,14 @@ class ProviderIssueModelTest {
         assertTrue(refusalWordsShown(padded, "SIP 488 Not Acceptable Here"))
         val withTab = providerIssueById(issues, "call_refused")!!.copy(exactWords = listOf("488 Not\tAcceptable\nHere"))
         assertTrue(refusalWordsShown(withTab, "SIP 488 Not Acceptable Here"))
+        // A phrase longer than the 120-point display bound: the shown copy is the
+        // bounded phrase behind a prefix, the exact words keep the whole phrase.
+        val longPhrase = "Not Acceptable Here " + "y".repeat(130)
+        val longRefused = providerIssueById(issues, "call_refused")!!.copy(exactWords = listOf("488 $longPhrase"))
+        val boundedShown = longPhrase.take(120)
+        assertTrue(refusalWordsShown(longRefused, "SIP 488 $boundedShown"))
+        assertTrue(refusalWordsShown(longRefused, "Call failed (SIP 488): $boundedShown"))
+        assertFalse(refusalWordsShown(longRefused, "SIP 488 ${longPhrase.take(119)}z"))
     }
 
     @Test
