@@ -571,7 +571,13 @@ private fun EvenStevenMainScreen(
     ) { granted ->
         val action = pendingCameraAction
         pendingCameraAction = null
-        if (granted) action?.invoke()
+        if (granted) {
+            action?.invoke()
+        } else if (action != null) {
+            // #970: after two denials Android answers without a dialog, so a
+            // silent return leaves the Video button looking dead.
+            Toast.makeText(context, R.string.in_call_camera_permission_denied, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
@@ -609,11 +615,15 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #982: ask once per task, not again each time the activity is recreated.
+    var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && !startupPermissionsAsked) {
+            startupPermissionsAsked = true
             permissionsLauncher.launch(missing.toTypedArray())
         }
         if (MainPermissionDecisions.shouldStartSipForegroundService(
