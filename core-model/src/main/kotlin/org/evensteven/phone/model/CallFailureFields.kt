@@ -2,7 +2,7 @@ package org.evensteven.phone.model
 
 /**
  * Pure-primitives snapshot of a call-end cause, mirroring svc-e's
- * [org.evensteven.phone.sip.CauseChain] field-for-field at the repository
+ * the sip-api CauseChain field-for-field at the repository
  * boundary so svc-e and the core-model map 1:1.
  *
  * Intentionally contains NO android.* and NO sip-api types: every field is a
