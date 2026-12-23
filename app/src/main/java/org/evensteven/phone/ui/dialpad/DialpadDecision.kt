@@ -357,8 +357,8 @@ fun decideDualSipCall(input: DialpadActionInput, withVideo: Boolean): DialAction
  * Dual-mode "Call via SIM" decision, precedence preserved exactly: blank → None;
  * emergency-forced → place via the validated selected SIM id or null; a single SIM
  * → place via it; a selected SIM places the call when the tap behaviour is not
- * `ALWAYS_ASK` or a line was picked this session; any SIMs → ask via SIM;
- * otherwise None.
+ * `ALWAYS_ASK` or a line was picked this session; any SIMs → ask via SIM; an
+ * emergency number with no SIM → router with no line; otherwise None.
  */
 fun decideDualSimCall(input: DialpadActionInput): DialAction {
     val trimmed = input.rawNumber.trim()
@@ -391,6 +391,14 @@ fun decideDualSimCall(input: DialpadActionInput): DialAction {
             number = trimmed,
             displayName = displayName,
             filterKind = LineTransportKind.SIM,
+            withVideo = false
+        )
+        // The button is never greyed for an emergency number, so the tap must act:
+        // the router refuses with a visible reason ("no line"), never silently.
+        input.isEmergencyNumber -> DialAction.PlaceCall(
+            number = trimmed,
+            lineId = null,
+            displayName = displayName,
             withVideo = false
         )
         else -> DialAction.None
