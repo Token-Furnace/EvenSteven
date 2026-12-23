@@ -393,7 +393,9 @@ class SpamListStoreTest {
         val id = store.lists.value.first().id
         for (local in listOf(false, true)) {
             store.setBlock(id, local)
+            val other = if (local) CallAction.OFF else CallAction.REJECT
             backup.getJSONObject(0).put("block", !local)
+                .put("actions", org.json.JSONObject().put(ScreeningActions.ALL_LINES, other.key))
             assertTrue(store.restoreBackup(backup, withPrivate = false))
             assertEquals(local, store.lists.value.first().block)
         }
