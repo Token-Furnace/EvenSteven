@@ -2,7 +2,8 @@ package org.evensteven.phone.report
 
 /**
  * Issue #828: the optional contact e-mail a private report can carry. The
- * server keeps it in its own column, answers with it and never echoes it back.
+ * server keeps it in its own column, uses it to answer the report and never
+ * echoes it back in a response.
  */
 object ReportEmail {
 

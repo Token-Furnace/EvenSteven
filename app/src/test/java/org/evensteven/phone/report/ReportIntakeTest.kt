@@ -61,7 +61,7 @@ class ReportIntakeTest {
         assertEquals(setOf("submissionId", "text"), json.keys().asSequence().toSet())
         // The server accepts only this form. The value must stay the same in later versions of the app.
         assertTrue(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}").matches(json.getString("submissionId")))
-        assertEquals(java.util.UUID.nameUUIDFromBytes(text.toByteArray()).toString(), json.getString("submissionId"))
+        assertEquals(java.util.UUID.nameUUIDFromBytes("0\n$text".toByteArray()).toString(), json.getString("submissionId"))
         assertEquals(text, json.getString("text"))
 
         assertEquals(setOf("Content-Type", "X-ES-Key", "X-ES-Challenge", "X-ES-Signature"), second.headers.keys)
@@ -146,7 +146,7 @@ class ReportIntakeTest {
         assertEquals(setOf("submissionId", "text", "email"), json.keys().asSequence().toSet())
         assertEquals(email, json.getString("email"))
         assertEquals(text, json.getString("text"))
-        assertEquals(java.util.UUID.nameUUIDFromBytes("$text\n$email".toByteArray()).toString(), json.getString("submissionId"))
+        assertEquals(java.util.UUID.nameUUIDFromBytes("1\n$text\n$email".toByteArray()).toString(), json.getString("submissionId"))
     }
 
     @Test
@@ -156,7 +156,17 @@ class ReportIntakeTest {
 
         val json = JSONObject(String(requests.last().body))
         assertEquals(setOf("submissionId", "text"), json.keys().asSequence().toSet())
-        assertEquals(java.util.UUID.nameUUIDFromBytes(text.toByteArray()).toString(), json.getString("submissionId"))
+        assertEquals(java.util.UUID.nameUUIDFromBytes("0\n$text".toByteArray()).toString(), json.getString("submissionId"))
+    }
+
+    @Test
+    fun aTextEndingInAnAddressDoesNotCollideWithThatAddressAsEmail() {
+        val email = "a@b.co"
+        intake { ReportAnswer(201, accepted) }.send("text\n$email")
+        intake { ReportAnswer(201, accepted) }.send("text", email)
+        val ids = requests.filter { it.path == "/v1/reports" }.map { JSONObject(String(it.body)).getString("submissionId") }
+        assertEquals(2, ids.size)
+        assertTrue(ids[0] != ids[1])
     }
 
     @Test

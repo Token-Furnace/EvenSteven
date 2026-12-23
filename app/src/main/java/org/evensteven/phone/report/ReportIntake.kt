@@ -140,9 +140,15 @@ class ReportIntake(private val transport: ReportTransport, private val signer: R
             return json.toString().toByteArray()
         }
 
-        /** Same report, same ID: with an e-mail the text alone is not enough. */
+        /**
+         * Same report, same ID: with an e-mail the text alone is not enough.
+         * The leading "0"/"1" keeps the two forms apart: without it, a report
+         * whose text ends in "\n<address>" would get the same ID as the
+         * shorter text sent with that address as its e-mail.
+         */
         private fun submissionId(text: String, email: String?): UUID {
-            val seed = email?.takeIf { it.isNotBlank() }?.let { "$text\n$it" } ?: text
+            val address = email?.takeIf { it.isNotBlank() }
+            val seed = if (address != null) "1\n$text\n$address" else "0\n$text"
             return UUID.nameUUIDFromBytes(seed.toByteArray())
         }
 
