@@ -8,17 +8,16 @@ import org.evensteven.phone.report.ReportOutcome.Reason.NO_CONNECTION
 import org.evensteven.phone.report.ReportOutcome.Reason.REFUSED
 import org.evensteven.phone.report.ReportOutcome.Unknown
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReportSendingTest {
 
     private val sending = ReportSending(CoroutineScope(Dispatchers.Unconfined))
-    private val ids = mutableListOf<String>()
+    private val sent = mutableListOf<String>()
 
     private fun send(text: String, outcome: ReportOutcome, earlier: ReportAttempt? = sending.attempt.value): ReportOutcome? {
-        sending.send(text, earlier) { id, _ -> ids += id; outcome }
+        sending.send(text, earlier) { sent += it; outcome }
         return sending.attempt.value?.outcome
     }
 
@@ -26,18 +25,15 @@ class ReportSendingTest {
     fun nothingHappensBeforeTheFirstTap() = assertNull(sending.attempt.value)
 
     @Test
-    fun aRetryKeepsTheIdAndAChangedTextGetsANewOne() {
-        send("a", Unknown(NO_CONNECTION))
-        send("a", Failed(REFUSED))
-        send("b", Accepted("ES-00000000"))
-        assertEquals(ids[0], ids[1])
-        assertNotEquals(ids[1], ids[2])
+    fun anAnswerLostWithTheProcessStaysUnknownWhenTheRetryFails() {
+        assertEquals(Unknown(REFUSED), send("a", Failed(REFUSED), ReportAttempt("a", Unknown(NO_CONNECTION))))
     }
 
     @Test
-    fun theIdRestoredAfterALostProcessIsUsedAgain() {
-        send("a", Accepted("ES-00000000"), ReportAttempt("saved-id", "a", Unknown(NO_CONNECTION)))
-        assertEquals(listOf("saved-id"), ids)
+    fun anotherReportInBetweenDoesNotMakeAnUnknownOneNotStored() {
+        send("a", Unknown(NO_CONNECTION))
+        send("b", Accepted("ES-00000000"))
+        assertEquals(Unknown(REFUSED), send("a", Failed(REFUSED)))
     }
 
     @Test
@@ -50,20 +46,20 @@ class ReportSendingTest {
 
     @Test
     fun tapsWhileSendingAndAfterTheReceiptDoNothing() {
-        sending.send("a", null) { id, _ ->
-            ids += id
+        sending.send("a", null) {
+            sent += it
             assertNull(send("a", Failed(REFUSED)))
             assertNull(send("b", Failed(REFUSED)))
             Accepted("ES-00000000")
         }
         send("a", Failed(REFUSED))
-        assertEquals(1, ids.size)
+        assertEquals(1, sent.size)
         assertEquals(Accepted("ES-00000000"), sending.attempt.value?.outcome)
     }
 
     @Test
     fun anUnexpectedErrorEndsAsUnknown() {
-        sending.send("a", null) { _, _ -> error("bug") }
+        sending.send("a", null) { error("bug") }
         assertEquals(Unknown(REFUSED), sending.attempt.value?.outcome)
     }
 }

@@ -90,7 +90,6 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
     var includeCrash by rememberSaveable { mutableStateOf(true) }
     var reviewing by rememberSaveable { mutableStateOf(startWithReview) }
     // The last report sent, in case Android ends the app's process before the answer is seen.
-    var sentId by rememberSaveable { mutableStateOf("") }
     var sentText by rememberSaveable { mutableStateOf("") }
 
     fun fill(draft: ReportDraft?) {
@@ -126,12 +125,9 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
                             crash.takeIf { includeCrash },
                         ),
                         // After a lost process nobody knows how the attempt ended.
-                        restored = ReportAttempt(sentId, sentText, ReportOutcome.Unknown(ReportOutcome.Reason.NO_CONNECTION))
-                            .takeIf { sentId.isNotEmpty() },
-                        onSent = {
-                            sentId = it.submissionId
-                            sentText = it.text
-                        },
+                        restored = ReportAttempt(sentText, ReportOutcome.Unknown(ReportOutcome.Reason.NO_CONNECTION))
+                            .takeIf { sentText.isNotEmpty() },
+                        onSent = { sentText = it.text },
                         onEdit = { reviewing = false },
                         onClose = onDismiss,
                     )

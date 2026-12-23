@@ -33,7 +33,6 @@ class ReportIntakeTest {
         override fun sign(message: ByteArray): ByteArray =
             Signature.getInstance("SHA256withECDSA").run { initSign(keys.private); update(message); sign() }
     }
-    private val id = "0f8fad5b-d9cb-469f-a165-70867728950e"
     private val challenge = ReportAnswer(200, """{"challenge":"abc.def","expiresAt":1}""")
     private val accepted = """{"receipt":"ES-0A1B2C3D","status":"accepted","expiresAt":1}"""
 
@@ -45,12 +44,12 @@ class ReportIntakeTest {
         signer,
     )
 
-    private fun answer(status: Int, body: String = "") = intake { ReportAnswer(status, body) }.send(id, "text")
+    private fun answer(status: Int, body: String = "") = intake { ReportAnswer(status, body) }.send("text")
 
     @Test
     fun sendsTheExactTextWithASignedChallenge() {
         val text = "### Description\n\"50%\" / \\ größer \uD83D\uDE00\ttab"
-        assertEquals(Accepted("ES-0A1B2C3D"), intake { ReportAnswer(201, accepted) }.send(id, text))
+        assertEquals(Accepted("ES-0A1B2C3D"), intake { ReportAnswer(201, accepted) }.send(text))
 
         val (first, second) = requests
         assertEquals("/v1/challenge", first.path)
@@ -60,7 +59,9 @@ class ReportIntakeTest {
         assertEquals("/v1/reports", second.path)
         val json = JSONObject(String(second.body))
         assertEquals(setOf("submissionId", "text"), json.keySet())
-        assertEquals(id, json.getString("submissionId"))
+        // The server accepts only this form. The value must stay the same in later versions of the app.
+        assertTrue(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}").matches(json.getString("submissionId")))
+        assertEquals(java.util.UUID.nameUUIDFromBytes(text.toByteArray()).toString(), json.getString("submissionId"))
         assertEquals(text, json.getString("text"))
 
         assertEquals(setOf("Content-Type", "X-ES-Key", "X-ES-Challenge", "X-ES-Signature"), second.headers.keys)
@@ -98,27 +99,29 @@ class ReportIntakeTest {
     @Test
     fun withoutAChallengeTheReportStaysOnThePhone() {
         for (status in listOf(302, 403, 429, 500, 503)) {
-            assertEquals("$status", Failed(REFUSED), intake({ ReportAnswer(status, "") }) { error("sent") }.send(id, "text"))
+            assertEquals("$status", Failed(REFUSED), intake({ ReportAnswer(status, "") }) { error("sent") }.send("text"))
         }
-        assertEquals(Failed(REFUSED), intake({ ReportAnswer(200, "<html>") }) { error("sent") }.send(id, "text"))
-        assertEquals(Failed(NO_CONNECTION), intake({ throw IOException() }) { error("sent") }.send(id, "text"))
+        assertEquals(Failed(REFUSED), intake({ ReportAnswer(200, "<html>") }) { error("sent") }.send("text"))
+        assertEquals(Failed(NO_CONNECTION), intake({ throw IOException() }) { error("sent") }.send("text"))
         assertTrue(requests.all { it.path == "/v1/challenge" && it.body.isEmpty() })
     }
 
     @Test
     fun aLostAnswerIsUnknownButALostConnectionIsNot() {
-        assertEquals(Unknown(NO_CONNECTION), intake { throw java.net.SocketTimeoutException() }.send(id, "text"))
-        assertEquals(Failed(NO_CONNECTION), intake { throw NotConnectedException(IOException()) }.send(id, "text"))
+        assertEquals(Unknown(NO_CONNECTION), intake { throw java.net.SocketTimeoutException() }.send("text"))
+        assertEquals(Failed(NO_CONNECTION), intake { throw NotConnectedException(IOException()) }.send("text"))
     }
 
     @Test
     fun keystoreFailureSendsNothing() {
-        val broken = object : ReportSigner {
-            override fun publicKey(): ByteArray = throw ProviderException()
-            override fun sign(message: ByteArray) = ByteArray(0)
+        for (problem in listOf(ProviderException(), IllegalStateException(), java.security.KeyStoreException())) {
+            val broken = object : ReportSigner {
+                override fun publicKey(): ByteArray = throw problem
+                override fun sign(message: ByteArray) = ByteArray(0)
+            }
+            val intake = ReportIntake({ path, _, _ -> if (path == "/v1/challenge") challenge else error("sent") }, broken)
+            assertEquals(Failed(REFUSED), intake.send("text"))
         }
-        val intake = ReportIntake({ path, _, _ -> if (path == "/v1/challenge") challenge else error("sent") }, broken)
-        assertEquals(Failed(REFUSED), intake.send(id, "text"))
     }
 
     @Test
@@ -126,7 +129,7 @@ class ReportIntakeTest {
         assertTrue(ReportIntake.fits("x".repeat(16_000)))
         assertTrue(ReportIntake.fits("ß".repeat(8_000)))
         assertFalse(ReportIntake.fits("ß".repeat(8_000) + "x"))
-        assertEquals(Failed(TOO_LONG), intake { error("sent") }.send(id, "x".repeat(16_001)))
+        assertEquals(Failed(TOO_LONG), intake { error("sent") }.send("x".repeat(16_001)))
         assertTrue(requests.isEmpty())
     }
 }

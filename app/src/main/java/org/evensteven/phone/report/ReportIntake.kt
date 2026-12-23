@@ -5,8 +5,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.GeneralSecurityException
 import java.security.MessageDigest
-import java.security.ProviderException
 import java.util.Base64
+import java.util.UUID
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -52,9 +52,13 @@ interface ReportSigner {
  */
 class ReportIntake(private val transport: ReportTransport, private val signer: ReportSigner) {
 
-    /** A repeat of the same report needs the same [submissionId]; then it is never stored twice. */
-    fun send(submissionId: String, text: String): ReportOutcome {
+    /**
+     * The submission ID is made from the text. So the same text from this install always has the
+     * same ID, also after a restart, and the intake answers a repeat with the first receipt.
+     */
+    fun send(text: String): ReportOutcome {
         if (!fits(text)) return ReportOutcome.Failed(ReportOutcome.Reason.TOO_LONG)
+        val submissionId = UUID.nameUUIDFromBytes(text.toByteArray()).toString()
         val body = JSONObject().put("submissionId", submissionId).put("text", text).toString().toByteArray()
 
         // Up to here the report has not left the phone, so every problem means "failed".
@@ -68,7 +72,7 @@ class ReportIntake(private val transport: ReportTransport, private val signer: R
             return ReportOutcome.Failed(ReportOutcome.Reason.REFUSED)
         } catch (_: GeneralSecurityException) {
             return ReportOutcome.Failed(ReportOutcome.Reason.REFUSED)
-        } catch (_: ProviderException) { // how Android Keystore reports its own failures
+        } catch (_: RuntimeException) { // Android Keystore reports some failures this way
             return ReportOutcome.Failed(ReportOutcome.Reason.REFUSED)
         }
 
