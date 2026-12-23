@@ -1,4 +1,5 @@
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -123,6 +124,27 @@ if (moonshineEngine && moonshineModelsDir != null) {
             "-PmoonshineModelsDir '$moonshineModelsDir' is missing ${missing.joinToString()} " +
                 "(the 8-file Medium Streaming EN model set)"
         )
+    }
+}
+
+// Issue #834, lab only: Nemotron captions for both call sides on the CPU.
+// -PnemotronSherpaAar=/path/to/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+// (GitHub release of k2-fsa/sherpa-onnx, Apache-2.0) turns it on. The model is not
+// packaged: see NemotronModelFiles. Not together with Moonshine, because a ringing
+// call loads every bundled model.
+val nemotronSherpaAar = providers.gradleProperty("nemotronSherpaAar").orNull
+    ?.trim()?.takeIf { it.isNotEmpty() }?.let { rootProject.file(it) }
+val nemotronEngine = nemotronSherpaAar != null
+if (nemotronSherpaAar != null) {
+    if (engineFree || fdroidWithoutAmr || moonshineEngine) {
+        throw org.gradle.api.GradleException(
+            "-PnemotronSherpaAar is incompatible with -PengineFree, -PfdroidWithoutAmr=true and -PmoonshineEngine"
+        )
+    }
+    val sha256 = MessageDigest.getInstance("SHA-256")
+        .digest(nemotronSherpaAar.readBytes()).joinToString("") { "%02x".format(it) }
+    if (sha256 != "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087") {
+        throw org.gradle.api.GradleException("-PnemotronSherpaAar is not the pinned sherpa-onnx 2.0.4 AAR")
     }
 }
 
@@ -260,6 +282,7 @@ android {
         if (versionSuffixEnabled) {
             versionNameSuffix = buildCommitSuffix
         }
+        if (nemotronEngine) versionNameSuffix = (versionNameSuffix ?: "") + "-nemo"
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
         // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
         // builds differ at runtime, not only at build time. Boolean fields.
@@ -390,6 +413,7 @@ android {
             } else {
                 java.srcDir("src/moonshineStub/java")
             }
+            java.srcDir(if (nemotronEngine) "src/nemotronFull/java" else "src/nemotronStub/java")
             // Issue #834: exactly one ML Kit catalog is on the source path.
             // Full: real PULL backend over the ML Kit AAR. Stub: same
             // functions, empty list, no Google import - so the default and
@@ -671,6 +695,7 @@ dependencies {
             exclude(group = "com.google.android.material", module = "material")
         }
     }
+    nemotronSherpaAar?.let { implementation(files(it)) }
     if (mlkitEngine) {
         // Issue #834: ML Kit GenAI speech recognition (Basic + Advanced share
         // this one BETA artifact). Only this guarded block may name it; the

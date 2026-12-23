@@ -4876,7 +4876,7 @@ class UnifiedCallCoordinator(
      */
     private fun captionBackends(sink: CaptionSink): List<Transcriber> =
         listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
-            moonshineBackends(appContext, sink)
+            moonshineBackends(appContext, sink) + nemotronBackends(appContext, sink)
 
     /** Preloads the caption model on a background thread while the call rings. */
     private fun prepareCaptionPipeline(callKey: String) {

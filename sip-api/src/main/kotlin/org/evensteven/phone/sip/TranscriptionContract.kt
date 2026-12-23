@@ -22,6 +22,9 @@ enum class TranscriptionBackendId {
     MOONSHINE,
     MLKIT_BASIC,
     MLKIT_ADVANCED,
+
+    // Lab engine (#834), in no published build.
+    NEMOTRON,
 }
 
 /**
