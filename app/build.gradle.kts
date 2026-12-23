@@ -770,6 +770,13 @@ androidComponents.onVariants { variant ->
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
             }
+            // Issue #5: every engine build ships liblinphone.so; engine-free
+            // drops Linphone by design, so require it only for engine builds.
+            // The ABI-qualified name keeps a lab-only x86_64 ABI from
+            // demanding an arm64 library.
+            if (!engineFree && "arm64-v8a" in shipped64) {
+                command += listOf("--require-lib", "arm64-v8a/liblinphone.so")
+            }
             command += nativeInputs.files.map { it.absolutePath }
             command += jniLibDirs.map { it.absolutePath }
             commandLine(command)

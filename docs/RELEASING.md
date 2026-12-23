@@ -244,14 +244,14 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
 
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
       `armeabi-v7a`) and, for SMS, the name in SMS-NONPLAY-RELEASE.md.
-- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
+- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
       on the signed universal and arm64 APKs of the standard release
       (CI: "Build and verify captions release splits"). `-PmoonshineEngine`
       and `-PlinphoneTapNative` add live captions (issue #834); without
       both, captions cannot work in the published app.
 - [ ] The same command without the four `libmoonshine*`, `libonnxruntime`
       and `libevensteven_tap` requirements (engine-free: also without
-      `libevensteven_codecs`) for, when built, the non-Play
+      `libevensteven_codecs` and `liblinphone.so`) for, when built, the non-Play
       SMS ship splits (CI: "Verify non-Play SMS ship splits (16 KiB)") and
       the engine-free release splits (CI: "Build and verify engine-free
       release splits"). Those builds do not carry captions.
