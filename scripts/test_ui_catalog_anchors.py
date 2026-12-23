@@ -109,6 +109,12 @@ class AnchorTest(unittest.TestCase):
         self.assertEqual(self.partial.read_text(), converted)
 
     def test_convert_finishes_a_conflicted_merge(self):
+        self.check_conflicted_merge(into="feature")
+
+    def test_convert_merges_line_refs_into_an_anchored_branch(self):
+        self.check_conflicted_merge(into="main")
+
+    def check_conflicted_merge(self, into):
         def git(*args):
             subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t",
                             "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
@@ -130,8 +136,8 @@ class AnchorTest(unittest.TestCase):
         theirs["dataSource"] = None
         self.write(theirs, entry("pick", PICK))
         git("commit", "-qam", "anchors")
-        git("checkout", "-q", "feature")
-        git("merge", "main")
+        git("checkout", "-q", into)
+        git("merge", "main" if into == "feature" else "feature")
         self.assertIn("<<<<<<<", self.partial.read_text())
         rc, out = self.run_tool("--convert")
         self.assertEqual(rc, 0, out)

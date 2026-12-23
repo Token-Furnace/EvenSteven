@@ -447,23 +447,28 @@ def convert(root, partials):
     problems = []
     merged = {}
     if conflicted:
-        # This branch's refs point into its own commit, not the merged tree.
-        ours_tree = Tree(root, "HEAD")
-        names = git(root, "ls-tree", "-r", "--name-only", "HEAD",
-                    "docs/remote-api/partials").split()
-        ours = {n: json.loads(git(root, "show", f"HEAD:{n}")) for n in names}
-        problems += convert_data(ours_tree, list(ours.values()))
+        # Either side may still have line refs (whichever branch predates
+        # anchors). They point into that commit, not into the merged tree.
+        def side(rev):
+            names = git(root, "ls-tree", "-r", "--name-only", rev,
+                        "docs/remote-api/partials").split()
+            raws = {n: git(root, "show", f"{rev}:{n}") for n in names}
+            datas = {n: json.loads(r) for n, r in raws.items()}
+            if any(LINE_REF_RE.search(r) for r in raws.values()):
+                problems.extend(convert_data(Tree(root, rev), list(datas.values())))
+            return raws, datas
+
+        (_, ours), (their_raws, theirs_all) = side("HEAD"), side("MERGE_HEAD")
         # Not stage 1: with several merge bases it holds conflict markers.
         fork = (git(root, "merge-base", "HEAD", "MERGE_HEAD") or "").strip()
         for name in conflicted:
             base = git(root, "show", f"{fork}:{name}") if fork else None
-            theirs = git(root, "show", f":3:{name}")
-            if name not in ours or theirs is None:
+            if name not in ours or name not in theirs_all:
                 problems.append(f"{name}: deleted on one side; resolve by hand")
                 continue
             merged[name] = merge_partial(tree, json.loads(base) if base else {},
-                                         ours[name], json.loads(theirs))
-            write_partial(root / name, merged[name], theirs)
+                                         ours[name], theirs_all[name])
+            write_partial(root / name, merged[name], their_raws[name])
         print(f"merged {len(merged)} conflicted partial(s); check them, then git add")
     rest = [p for p in partials if p.relative_to(root).as_posix() not in conflicted]
     raws = [p.read_text() for p in rest]
