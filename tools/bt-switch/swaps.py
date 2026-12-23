@@ -1,21 +1,26 @@
 """Both phones in a lab PBX call: move the headset audio N times and prove who is heard each time. See README.md.
 
-  swaps.py N OUTDIR --probe SPEECH.wav [--via app|phone|laptop]
+  swaps.py N OUTDIR --probe SPEECH.wav [--via app|phone|laptop] [--who NAME[,NAME]]
 
 One call must play tones and the other speech, so the headset recording shows which call is on. Quiet speech goes into the
 winner's Bluetooth microphone only; the PBX records both legs, so the winner must have it and the loser must not.
 No loudspeaker: both earpieces are at level 1, and a phone that shows the Speaker route is hung up at once.
+Only calls started here are ever hung up: a phone that is already in a call is refused, and each call is ended by its own id.
 Environment, besides ES_SWITCH_PHONES:
   ES_SWAP_CALLS  "NAME=EXTENSION,SIP-URI,tones NAME=EXTENSION,SIP-URI,speech"   lab PBX destinations only
   ES_SWAP_PBX    a command of yours that reaches the PBX:
                    calls                       lists channels, one PJSIP/EXTENSION-id per leg
                    record start CHANNEL TAG    prints the name of the recording, ending in -in.wav
-                   record stop EXTENSION
+                   record stop CHANNEL
+                   hangup CHANNEL              ends that one leg
                    rec-get NAME                writes that WAV (what the phone sent) to stdout
 """
 import argparse, array, contextlib, json, math, os, re, subprocess, sys, time, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import es_audio_switch as S
+
+class Stop(S.Failed): """Ends the whole run, not just this switch."""
+
 
 CALLS = {}   # name -> (extension, SIP URI, "tones" or "speech"), filled by configure()
 PBX = os.environ.get("ES_SWAP_PBX", "")
@@ -34,6 +39,11 @@ def quiet_run(*a, timeout=45):
     return p.stdout + p.stderr
 
 
+def pbx(*a, timeout=30):
+    """The PBX command's output. No answer is an error, never "no calls"."""
+    return S.cmd(PBX, *a, timeout=timeout)
+
+
 def configure():
     S.configure()
     for item in os.environ.get("ES_SWAP_CALLS", "").split():
@@ -50,7 +60,7 @@ def laptop_quiet():
     ours, macs = False, "|".join(m.replace(":", "_") for m in S.MAC.values())
     for l in S.cmd("pw-link", "-l").splitlines():
         if not l.startswith(" "): ours = re.match(rf"bluez_input\.({macs})", l)
-        elif ours and "|->" in l and not re.match(PROBE_LINKS, l.split()[1]): raise S.Refused("call audio is linked to " + l.split()[1])
+        elif ours and "|->" in l and not re.match(PROBE_LINKS, l.split()[1]): raise Stop("call audio is linked to " + l.split()[1])
 
 
 def level(x, f):
@@ -73,16 +83,56 @@ def windows(x, n=RATE // 10): return [x[i:i + n] for i in range(0, len(x) - n + 
 def health(phone, s):
     d = S.adb(s, "dumpsys battery")
     t, l = (int(re.search(rf"^  {k}: (\d+)", d, re.M)[1]) for k in ("temperature", "level"))
-    if t >= 370 or l < 30: raise S.Failed(f"{phone}: {t / 10} C, {l} %")
+    if t >= 370 or l < 30: raise Stop(f"{phone}: {t / 10} C, {l} %")
     return f"{phone} {t / 10}C {l}%"
 
 
 def channel(ext):
-    m = re.search(rf"PJSIP/{ext}-[0-9a-f]+", quiet_run(PBX, "calls"))
+    m = re.search(rf"PJSIP/{ext}-[0-9a-f]+", pbx("calls"))
     return m and m[0]
 
 
-def dial(phone, s):
+def current(dump):
+    """Ids of the calls that exist now, in any state."""
+    a, b = dump.find("mCallAudioManager"), dump.find("CallAudioModeStateMachine")
+    if not 0 <= a < b: raise S.Failed("cannot read the call list from dumpsys telecom")
+    return set(re.findall(r"Call id=([^,\]\s]+)", dump[a:b]))
+
+
+def placed(dump): return set(re.findall(r"PLACE_OUTGOING_CALL \(call=\[Call id=([^,\]\s]+)", dump))
+
+
+def check_idle(phone, s):
+    """Refuse a phone that has any call, seen by Telecom, the modem or the PBX. Returns the ids of its earlier outgoing calls."""
+    dump = S.adb(s, "dumpsys telecom")
+    modem = re.findall(r"mCallState=(\d+)", S.adb(s, "dumpsys telephony.registry"))
+    if current(dump) or not modem or set(modem) != {"0"} or channel(CALLS[phone][0]):
+        raise S.Refused(f"{phone} is already in a call; it was left alone")
+    return placed(dump)
+
+
+class Leg:
+    """One call this run started. `before`: outgoing calls the phone had logged earlier, so they are never taken for ours."""
+    def __init__(self, phone, s, before): self.phone, self.s, self.before, self.channel, self.recorded = phone, s, before, None, False
+
+    def ids(self):
+        """(ids of our call, ids of calls that are not ours)"""
+        dump = S.adb(self.s, "dumpsys telecom")
+        ours = placed(dump) - self.before
+        return current(dump) & ours, current(dump) - ours
+
+    def end(self):
+        """End this call and no other. The phone's end-call key could hit another call, so then only the PBX leg is ended."""
+        with contextlib.suppress(S.Failed):       # phone not readable: the PBX can still end the leg
+            ours, others = self.ids()
+            if ours and not others:
+                S.adb(self.s, "input keyevent KEYCODE_ENDCALL")
+                if S.wait(lambda: not self.ids()[0], 5, 0.5): return
+        if self.channel and self.channel in pbx("calls"): pbx("hangup", self.channel)
+        if not S.wait(lambda: not self.ids()[0], 5, 0.5): raise S.Failed(f"{self.phone}: our call is still up")
+
+
+def dial(phone, s, legs):
     ext, uri, _ = CALLS[phone]
     S.adb(s, "input keyevent KEYCODE_WAKEUP")   # the phone must have no lock screen, or be unlocked
     S.adb(s, f"am start -a android.intent.action.VIEW -d {uri} -p org.evensteven.phone")
@@ -93,11 +143,15 @@ def dial(phone, s):
         if m: break
     else: raise S.Failed(f"{phone}: no SIP call button")
     a, b, c, d = map(int, m.groups())
+    leg = Leg(phone, s, check_idle(phone, s))   # again, just before the tap: a call may have come in since
+    legs[phone] = leg
     S.adb(s, f"input tap {(a + c) // 2} {(b + d) // 2}")
     if not S.wait(lambda: telecom(s)[0], 20, 0.5): raise S.Failed(f"{phone}: call not active")
-    ch = channel(ext)
-    if not ch: raise S.Failed(f"{phone}: no PBX leg")
-    return ch
+    ours, others = leg.ids()
+    if len(ours) != 1 or others: raise S.Failed(f"{phone}: another call came in")
+    leg.channel = channel(ext)
+    if not leg.channel: raise S.Failed(f"{phone}: no PBX leg")
+    return leg
 
 
 def telecom(s):
@@ -108,18 +162,13 @@ def telecom(s):
     return "state=ACTIVE" in now, "".join(route[-1]).upper() if route else "?"
 
 
-def hangup(s):
-    with contextlib.suppress(Exception):
-        if "Call id=" in S.adb(s, "dumpsys telecom | sed -n '/mCallAudioManager/,/CallAudioModeStateMachine/p'"): S.adb(s, "input keyevent KEYCODE_ENDCALL")
-
-
-def no_speaker(serials):
+def no_speaker(legs):
     routes = {}
-    for p, s in serials.items():
-        active, route = telecom(s)
+    for p, leg in legs.items():
+        active, route = telecom(leg.s)
         if "SPEAKER" in route:
-            hangup(s)
-            raise S.Failed(f"{p} went to the loudspeaker; hung up")
+            leg.end()
+            raise Stop(f"{p} went to the loudspeaker; hung up")
         routes[p] = f"{'active' if active else 'none'}/{route}"
     return routes
 
@@ -146,6 +195,7 @@ def tone(path):
 
 def listen(phone, path, tonefile):
     """2.2 s from the headset while the tone goes into its microphone. The player ends before anything is switched."""
+    laptop_quiet()   # the sound server may link a call to the speakers whenever a voice link opens
     out = S.node(phone, "output")
     if not out: raise S.Failed(f"{phone}: no headset microphone node")
     start = time.time()
@@ -156,6 +206,7 @@ def listen(phone, path, tonefile):
         dead = player.poll()
     finally:
         player.terminate(); player.wait()
+    laptop_quiet()
     if dead is not None: say("tone player ended early:", player.returncode, player.stdout.read()[-160:])
     w = wave.open(path, "wb"); w.setparams((1, 2, RATE, 0, "NONE", "")); w.writeframes(raw); w.close()
     return array.array("h", raw[:len(raw) // 2 * 2]), start, time.time()
@@ -203,17 +254,34 @@ def uplink(rows, out, files, began):
             r["mic_ok"] = good(r["target"]) and not good(other)
 
 
+def clean_up(legs, serials, ringer):
+    """Every step runs, whatever fails before it. Returns what could not be done."""
+    bad = []
+    def step(what, f, *a, **k):
+        try: f(*a, **k)
+        except Exception as e: bad.append(f"{what}: {e}")
+    for p, leg in legs.items():
+        if leg.recorded: step(f"{p} stop recording", pbx, "record", "stop", leg.channel, timeout=20)
+        step(f"{p} hang up", leg.end)
+    for p in ringer:
+        step(f"{p} allow audio", lambda: [S.reject(path, False) for q, (path, _) in S.gateways().items() if q == p])
+        step(f"{p} ringer", S.adb, serials[p], f"cmd audio set-ringer-mode {ringer[p]}")
+    for b in bad: say("NOT CLEANED UP:", b)
+    return bad
+
+
 def main(n, out, via="app"):
     os.makedirs(out, exist_ok=True)
     serials = {p: S.serial(p) for p in S.MAC}
     first, second = serials
     say(*(health(p, s) for p, s in serials.items()))
     laptop_quiet()
+    for p, s in serials.items(): check_idle(p, s)         # both, before anything is touched
     tone(f"{out}/tone.wav")
-    rows, files, began = [], {}, {}
+    rows, files, began, legs, ringer, bad = [], {}, {}, {}, {}, []
     try:
         for p, s in serials.items():
-            if channel(CALLS[p][0]) or "mCallState=0" not in S.adb(s, "dumpsys telephony.registry"): raise S.Failed(f"{p}: call up")
+            ringer[p] = {"0": "SILENT", "1": "VIBRATE"}.get(S.adb(s, "settings get global mode_ringer").strip(), "NORMAL")
             S.adb(s, "cmd audio set-ringer-mode SILENT")
             quiet_run("busctl", "call", "org.bluez", DEV + S.MAC[p].replace(":", "_"), "org.bluez.Device1", "Disconnect")
             time.sleep(2)
@@ -223,12 +291,15 @@ def main(n, out, via="app"):
         for p, s in serials.items():
             S.quiet_earpiece(s)
             S.reject(S.gateways()[p][0], p != first)      # the first call may open the headset, the second may not
-            ch = dial(p, s)
-            m = re.search(r"[^ /]*-in\.wav", quiet_run(PBX, "record", "start", ch, f"swap-{p}"))
+            leg = dial(p, s, legs)
+            laptop_quiet()
+            leg.recorded = True                           # before the request: it may start even if the answer is lost
+            m = re.search(r"[^ /]*-in\.wav", pbx("record", "start", leg.channel, f"swap-{p}"))
             began[p] = time.time()
             if not m: raise S.Failed(f"{p}: PBX recording did not start")
             files[p] = m[0]
-            say(p, "in call", ch, "links", S.links(), no_speaker(serials))
+            say(p, "in call", leg.channel, "links", S.links(), no_speaker(legs))
+        laptop_quiet()
         for i in range(n):
             target = second if S.links() == [first] else first
             row = dict(i=i, target=target)
@@ -237,33 +308,33 @@ def main(n, out, via="app"):
                 if i % 5 == 0: say(*(health(p, s) for p, s in serials.items()))
                 row["result"] = S.switch(target, via)
                 x, row["from"], row["to"] = listen(target, f"{out}/{i:02d}-{target}.wav", f"{out}/tone.wav")
-                row.update(heard(target, x), links=S.links(), routes=no_speaker(serials))
+                row.update(heard(target, x), links=S.links(), routes=no_speaker(legs))
                 row["ok"] = row["right_call"] and row["links"] == [target] and all(v.startswith("active") for v in row["routes"].values())
-            except S.Refused as e: row["error"] = str(e); say(row); break
+            except (S.Refused, Stop) as e: row["error"] = str(e); say(row); break
             except S.Failed as e:
                 row["error"] = str(e)
-                if "loudspeaker" in str(e) or " C, " in str(e): say(row); break
+                try: laptop_quiet(); no_speaker(legs)     # a failed switch can leave a phone on another output
+                except S.Failed as e: row["error"] += f"; {e}"; say(row); break
             say(json.dumps(row))
     finally:
-        for p in files: quiet_run(PBX, "record", "stop", CALLS[p][0])
-        for s in serials.values(): hangup(s)
-        time.sleep(1)
-        for p, s in serials.items():
-            with contextlib.suppress(Exception): S.reject(S.gateways()[p][0], False)
-            with contextlib.suppress(Exception): S.adb(s, "cmd audio set-ringer-mode NORMAL")
-        say("links left", S.links(), "PBX legs left", [channel(c[0]) for c in CALLS.values()])
+        bad = clean_up(legs, serials, ringer)
     try: uplink(rows, out, files, began)
-    finally: json.dump(rows, open(f"{out}/rows.json", "w"), indent=1)
+    finally:
+        with open(f"{out}/rows.json", "w") as f: json.dump(rows, f, indent=1)
     say(f"RIGHT CALL HEARD {sum(bool(r.get('ok')) for r in rows)} of {len(rows)}; MICROPHONE RIGHT {sum(bool(r.get('mic_ok')) for r in rows)} of {len(rows)}")
+    if bad: raise S.Failed("not cleaned up: " + "; ".join(bad))
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("n", type=int); ap.add_argument("out")
     ap.add_argument("--probe", required=True); ap.add_argument("--via", choices=["app", "phone", "laptop"], default="app")
+    ap.add_argument("--who", default="", help="names under which the caller already holds the phone lock files")
     a = ap.parse_args()
     SPEECH = a.probe
     try:
         configure()
-        with S.locked(S.LOCK, "a scored recording or another switch is running"): main(a.n, a.out, a.via)
+        who, (one, two) = [w for w in a.who.split(",") if w], sorted(S.MAC)
+        with S.locked(S.LOCK, "a scored recording or another switch is running"), S.phone_lease(one, who), S.phone_lease(two, who):
+            main(a.n, a.out, a.via)
     except (S.Refused, S.Failed) as e: sys.exit(f"{type(e).__name__.upper()}: {e}")

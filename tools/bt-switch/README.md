@@ -28,12 +28,15 @@ python3 es_audio_switch.py switch s25                # EvenSteven's debug comman
 python3 es_audio_switch.py switch s25 --via laptop   # the laptop closes and opens the link
 python3 es_audio_switch.py switch none
 python3 swaps.py 20 OUTDIR --probe SPEECH.wav        # both phones in a lab PBX call, 20 switches, scored
-python3 test_es_audio_switch.py                      # offline tests, no phone needed
+python3 -m unittest discover                         # offline tests, no phone needed
 ```
 
 `swaps.py` also needs `ES_SWAP_CALLS` and `ES_SWAP_PBX`; the top of the file describes them. Use your own lab PBX, never a
 public number. `SPEECH.wav` is a 16 kHz mono recording of someone talking (4 s are used); none is included. Tones do not
 work as a microphone test: the S25 removes them as noise.
+
+`swaps.py` refuses to start when either phone is already in a call, and hangs up only the calls it started. It stops when call
+audio is linked to anything but its recorder. Cleaning up continues when one step fails, and says what was left.
 
 ## One voice link at a time
 
