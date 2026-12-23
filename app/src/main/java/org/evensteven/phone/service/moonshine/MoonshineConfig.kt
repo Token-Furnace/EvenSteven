@@ -101,10 +101,11 @@ data class MoonshineConfig(
 
     /**
      * Bound for the tail drain on call end: after this the remaining queued
-     * audio is dropped and the open utterance flushed. Keeps call teardown
-     * bounded when the decoder is slower than real time.
+     * audio is dropped with a `[gap]` and the open utterance flushed. As long
+     * as the queue, so a leg that keeps up decodes all of it. It runs on the
+     * caption threads: hanging up never waits for it.
      */
-    val stopDrainBoundMs: Long = 1_000,
+    val stopDrainBoundMs: Long = 4_000,
 ) {
     /** 80 ms in whole milliseconds. */
     val chunkMs: Long get() = chunkSamples * 1000L / sampleRateHz

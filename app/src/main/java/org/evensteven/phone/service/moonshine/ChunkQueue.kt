@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Overflow: the producer evicts the OLDEST queued chunk before offering the
  * new one. A full queue always means the decoder is behind - it is the
  * detector's primary signal - and the lag stays bounded at
- * capacity + one chunk (1.44 s + 80 ms). Counters are per evicted chunk so
+ * capacity + one chunk (4 s + 80 ms). Counters are per evicted chunk so
  * "5 events = 400 ms lost" is exact.
  *
  * `size()` is an approximation under concurrent offer/poll (the count is a

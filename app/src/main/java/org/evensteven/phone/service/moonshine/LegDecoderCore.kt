@@ -50,8 +50,9 @@ class LegDecoderCore(
     @Volatile private var started = false
     private var stopping = false
     private var stopDeadlineMs = Long.MAX_VALUE
-    private var currentGeneration = Long.MIN_VALUE
-    private var currentCapturedAtMs = 0L
+    // Volatile: markAbandoned() reads both from the stopping thread.
+    @Volatile private var currentGeneration = Long.MIN_VALUE
+    @Volatile private var currentCapturedAtMs = 0L
     private var lastCapturedAtMs = -1L
     private var lastChunkSamples = 0
     private var pendingAudioSec = 0.0
@@ -198,7 +199,9 @@ class LegDecoderCore(
     fun shouldContinue(): Boolean {
         if (!started) return false
         if (!stopping) return true
-        return nowMs() < stopDeadlineMs && (queue.size() > 0 || assemblyCount > 0)
+        // A partial assembly block is left to finishOnDecoderThread: step()
+        // cannot consume it, so waiting for it would only use up the bound.
+        return nowMs() < stopDeadlineMs && queue.size() > 0
     }
 
     /**
@@ -252,9 +255,10 @@ class LegDecoderCore(
         )
         detector.onOccupancy(queue.occupancy())
         if (stopping) {
-            // Bounded tail: keep current pause semantics, just drain.
-            if (pauseState == PauseState.RUNNING) decode(chunk)
-            else chunksDiscarded++
+            // Bounded tail: a leg that shows captions (RUNNING or RESUMING)
+            // decodes it, a paused leg discards it under its pause gap.
+            if (pauseState == PauseState.PAUSED) chunksDiscarded++
+            else decode(chunk)
             if (startupBacklog > 0) startupBacklog--
             return true
         }
@@ -274,6 +278,7 @@ class LegDecoderCore(
      */
     fun finishOnDecoderThread() {
         val handle = streamHandle
+        val lostSpeech = handle != null && dropUndecodedTail()
         // Flush the trailing partial assembly block (if any) before closing:
         // it is real audio and would otherwise be dropped without a marker.
         if (handle != null && assemblyCount > 0) {
@@ -287,11 +292,50 @@ class LegDecoderCore(
             runCatching { decoder.stopStream(handle) }
         }
         flushFinals()
+        if (lostSpeech) emitGap("stop_truncated")
         if (handle != null) {
             runCatching { decoder.freeStream(handle) }
         }
         streamHandle = null
         started = false
+    }
+
+    /**
+     * Drops what the bounded stop drain left undecoded. Returns true when that
+     * was speech the user has not been told about: a paused leg already has its
+     * gap, and silence is no loss.
+     */
+    private fun dropUndecodedTail(): Boolean {
+        var speech = false
+        var dropped = false
+        while (true) {
+            val chunk = queue.poll() ?: break
+            dropped = true
+            chunksDiscarded++
+            if (gate.isOpen(chunk.pcm)) speech = true
+        }
+        // Never splice the newest block onto audio from before the loss.
+        if (dropped) assemblyCount = 0
+        return speech && pauseState != PauseState.PAUSED
+    }
+
+    /**
+     * The backend gave up waiting for this leg's decoder thread, which is stuck
+     * in a native pass. Called from the stopping thread before the store
+     * closes, because the leg's own final flush will come too late.
+     */
+    fun markAbandoned() {
+        if (currentGeneration == Long.MIN_VALUE) return
+        sink.onGap(
+            CaptionKey(
+                callGeneration = currentGeneration,
+                direction = direction,
+                engineUtteranceId = 0L,
+                revision = 0,
+                capturedAtMs = currentCapturedAtMs,
+            ),
+            "stop_truncated",
+        )
     }
 
     // ------------------------------------------------------------------
@@ -318,6 +362,7 @@ class LegDecoderCore(
     private fun decode(chunk: ChunkQueue.Chunk) {
         if (!gate.isOpen(chunk.pcm)) {
             chunksGatedOut++
+            resumeViolatedSinceMs = null // silence: the violation is not unbroken
             return
         }
         val audioSec = chunk.pcm.size.toDouble() / config.sampleRateHz
@@ -332,7 +377,9 @@ class LegDecoderCore(
             pendingAudioSec = 0.0
         }
         detector.onOccupancy(queue.occupancy())
-        if (startupBacklog > 0) {
+        if (stopping) {
+            // Nothing new arrives: pausing now would only lose the last words.
+        } else if (startupBacklog > 0) {
             // Draining retained pre-roll: never pause on the backlog itself.
             // The RTF detector governs pausing after it is drained.
         } else if (detector.shouldTrigger()) {
@@ -345,8 +392,8 @@ class LegDecoderCore(
                 // Clear violation: drop back to PAUSED without counting as a
                 // detection (the backlog is discarded). A new gap only if this
                 // resume showed captions: otherwise the first gap still covers it.
-                if (partialsEmitted + finalsEmitted > captionsAtResume) emitGap("keep_up")
                 flushFinals()
+                if (partialsEmitted + finalsEmitted > captionsAtResume) emitGap("keep_up")
                 resetStream()
                 pauseState = PauseState.PAUSED
                 lastProbeAtMs = nowMs()
@@ -484,6 +531,7 @@ class LegDecoderCore(
         streamResets++
         openLines.clear()
         gate.reset()
+        resumeViolatedSinceMs = null
     }
 
     private fun emitGap(category: String) {

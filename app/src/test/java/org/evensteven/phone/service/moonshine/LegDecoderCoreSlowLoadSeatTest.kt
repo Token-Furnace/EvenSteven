@@ -97,15 +97,15 @@ class LegDecoderCoreSlowLoadSeatTest {
     fun noSilentLossWhenLoadOutlastsSteadyCapacity() {
         core.start()
         // Arithmetic (defined in the test): steady capacity 50 chunks, pre-roll
-        // preRollCapacityMs = 20 s = 250 chunks on top -> 268 chunks retained.
+        // preRollCapacityMs = 20 s = 250 chunks on top -> 300 chunks retained.
         val steady = config.queueCapacityChunks
         val preRollChunks = (config.preRollCapacityMs / config.chunkMs).toInt()
-        val retainable = steady + preRollChunks // 268
+        val retainable = steady + preRollChunks // 300
         val pushed = 312 // ~25 s of audio, more than steady + pre-roll can hold
         pushTagged(pushed)
 
-        val evictedChunks = pushed - retainable // 44
-        val evictedSamples = evictedChunks.toLong() * 1280 // 56_320 samples
+        val evictedChunks = pushed - retainable // 12
+        val evictedSamples = evictedChunks.toLong() * 1280 // 15_360 samples
         assertEquals(
             "exact evicted sample count kept by the queue counters",
             evictedSamples,
