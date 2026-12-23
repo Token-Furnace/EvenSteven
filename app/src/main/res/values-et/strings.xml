@@ -347,6 +347,18 @@
     <string name="messages_delete_single">Kustuta sõnum</string>
     <string name="messages_delete_conversation_title">Kustuta vestlus?</string>
     <string name="messages_delete_conversation_message">Kustuta vestlus kasutajaga %1$s? Kõik selle sõnumid kustutatakse. Seda ei saa tagasi võtta.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Kustutatakse %1$d sõnum koos selles oleva pildiga.</item>
+        <item quantity="other">Kustutatakse kõik %1$d sõnumit koos nende piltidega.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Kustuta %1$d sõnum</item>
+        <item quantity="other">Kustuta %1$d sõnumit</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Need eemaldatakse sellest telefonist jäädavalt. Sinu teenusepakkuja või teine isik võib siiski koopiaid säilitada.</string>
+    <string name="messages_delete_conversation_sim">Need eemaldatakse selle telefoni ühisest sõnumihoidlast, mistõttu ka teised rakendused kaotavad need. Sinu operaator või teine isik võib siiski koopiaid säilitada.</string>
+    <string name="messages_delete_not_default_title">Neid sõnumeid ei saa kustutada</string>
+    <string name="messages_delete_not_default_message">EvenSteven saab vestlust %1$s-ga kustutada ainult siis, kui see on sinu vaikimisi sõnumirakendus. Midagi ei kustutatud. Saad selle kustutada oma sõnumirakenduses.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Puudub</string>

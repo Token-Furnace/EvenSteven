@@ -357,6 +357,22 @@
     <string name="messages_delete_single">Видалити повідомлення</string>
     <string name="messages_delete_conversation_title">Видалити розмову?</string>
     <string name="messages_delete_conversation_message">Видалити розмову з %1$s? Усі її повідомлення буде видалено. Це не можна скасувати.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Буде видалено %1$d повідомлення разом із будь-яким зображенням у ньому.</item>
+        <item quantity="few">Буде видалено %1$d повідомлення разом із будь-якими зображеннями в них.</item>
+        <item quantity="many">Буде видалено %1$d повідомлень разом із будь-якими зображеннями в них.</item>
+        <item quantity="other">Усі повідомлення (%1$d) буде видалено разом із їхніми зображеннями.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Видалити %1$d повідомлення</item>
+        <item quantity="few">Видалити %1$d повідомлення</item>
+        <item quantity="many">Видалити %1$d повідомлень</item>
+        <item quantity="other">Видалити повідомлення (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Вони назавжди видаляються з цього телефону. Ваш провайдер або співрозмовник можуть досі зберігати копії.</string>
+    <string name="messages_delete_conversation_sim">Вони видаляються із спільного сховища повідомлень цього телефону, тому інші застосунки також їх втратять. Ваш оператор або співрозмовник можуть досі зберігати копії.</string>
+    <string name="messages_delete_not_default_title">Неможливо видалити ці тексти</string>
+    <string name="messages_delete_not_default_message">EvenSteven може видалити розмову з %1$s, лише поки він є вашим застосунком для SMS за замовчуванням. Нічого не видалено. Ви можете видалити її у своєму застосунку для повідомлень.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Немає</string>

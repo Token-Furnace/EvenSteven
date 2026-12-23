@@ -347,6 +347,18 @@
     <string name="messages_delete_single">Eliminar mensaje</string>
     <string name="messages_delete_conversation_title">¿Eliminar conversación?</string>
     <string name="messages_delete_conversation_message">¿Eliminar la conversación con %1$s? Se eliminarán todos sus mensajes. Esto no se puede deshacer.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Se eliminará %1$d mensaje, junto con cualquier imagen que contenga.</item>
+        <item quantity="other">Se eliminarán los %1$d mensajes, junto con sus imágenes.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Eliminar %1$d mensaje</item>
+        <item quantity="other">Eliminar %1$d mensajes</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Se eliminan de este teléfono para siempre. Tu operador o la otra persona aún podrían conservar copias.</string>
+    <string name="messages_delete_conversation_sim">Se eliminan del almacén de mensajes compartido de este teléfono, por lo que otras aplicaciones también los perderán. Tu operador o la otra persona aún podrían conservar copias.</string>
+    <string name="messages_delete_not_default_title">No se pueden eliminar estos mensajes</string>
+    <string name="messages_delete_not_default_message">EvenSteven solo puede eliminar la conversación con %1$s mientras sea tu aplicación de mensajes predeterminada. No se eliminó nada. Puedes eliminarla en tu aplicación de mensajes.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ninguno</string>

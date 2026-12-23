@@ -445,7 +445,9 @@ fun MessageThreadSheet(
     // never reads the latch, so re-derivation cannot see half-restored state).
     fun computeSimLossGateFor(overrideLineId: String?): SimLossGate? {
         if (!isCarrier || isBlockedThread) return null
-        val baseSubId = conversation.accountId.removePrefix("carrier:").toIntOrNull() ?: return null
+        // Unparseable bound SIM id: fail closed like a stale selection.
+        val baseSubId = conversation.accountId.removePrefix("carrier:").toIntOrNull()
+            ?: return Blocked(SimLossReasonKind.SelectionStale, selectedSubscriptionId = null, lineLabel = null)
         // A line chosen through the recovery picker overrides the thread's bound SIM
         // for the next send; the pre-send gate still requires it to be eligible.
         val overrideSubId = overrideLineId?.removePrefix("carrier:")?.toIntOrNull()
@@ -695,8 +697,10 @@ fun MessageThreadSheet(
                     // Refs #41: the SIM is checked when Send is tapped, not when the picture was picked.
                     val gate = computeSimLossGate()
                     if (gate !is Sendable) {
-                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed("")))
-                        if (gate is Blocked) blockSend(gate)
+                        // Unparseable ids fail closed on the Blocked path with a reason.
+                        val block = gate as? Blocked ?: Blocked(SimLossReasonKind.SelectionStale, selectedSubscriptionId = null, lineLabel = null)
+                        threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(block.plain(context))))
+                        blockSend(block)
                         return@attached
                     }
                     val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1

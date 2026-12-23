@@ -285,6 +285,7 @@ fun DeleteConversationConfirmDialog(
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
+                enabled = facts != null,
                 modifier = Modifier.testTag("messages_delete_conversation_confirm_button")
             ) {
                 Text(

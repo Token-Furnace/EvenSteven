@@ -342,6 +342,16 @@
     <string name="messages_delete_single">メッセージを削除</string>
     <string name="messages_delete_conversation_title">会話を削除しますか？</string>
     <string name="messages_delete_conversation_message">%1$s との会話を削除しますか？すべてのメッセージが削除されます。元に戻せません。</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="other">%1$d 件のメッセージが、含まれる写真とともに削除されます。</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="other">%1$d 件のメッセージを削除</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">この端末から完全に削除されます。通信事業者や相手側にはコピーが残っている場合があります。</string>
+    <string name="messages_delete_conversation_sim">この端末の共有メッセージストアから削除されるため、他のアプリからも失われます。通信事業者や相手側にはコピーが残っている場合があります。</string>
+    <string name="messages_delete_not_default_title">これらのテキストは削除できません</string>
+    <string name="messages_delete_not_default_message">%1$s との会話は、EvenStevenが既定のSMSアプリである間のみ削除できます。何も削除されませんでした。SMSアプリで削除してください。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">なし</string>

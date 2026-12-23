@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -48,20 +49,22 @@ class MessagesThreadDeleteConfirmTest {
         var deleteCount = 0
         composeRule.setContent {
             MaterialTheme {
-                ThreadConversation(
-                    title = "Alice",
-                    headerSubtitle = "SIP • alice@pbx.local",
-                    registrationKind = RegistrationKind.REGISTERED,
-                    bannerText = null,
-                    canCall = false,
-                    items = emptyList(),
-                    listState = rememberLazyListState(),
-                    isOnline = true,
-                    onCall = {},
-                    onDeleteThread = { deleteCount++ },
-                    onLongPressMessage = {},
-                    onRetryMessage = {},
-                )
+                Column {
+                    ThreadConversation(
+                        title = "Alice",
+                        headerSubtitle = "SIP • alice@pbx.local",
+                        registrationKind = RegistrationKind.REGISTERED,
+                        bannerText = null,
+                        canCall = false,
+                        items = emptyList(),
+                        listState = rememberLazyListState(),
+                        isOnline = true,
+                        onCall = {},
+                        onDeleteThread = { deleteCount++ },
+                        onLongPressMessage = {},
+                        onRetryMessage = {},
+                    )
+                }
             }
         }
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext

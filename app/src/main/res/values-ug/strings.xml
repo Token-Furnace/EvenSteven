@@ -347,6 +347,18 @@
     <string name="messages_delete_single">ئۇچۇرنى ئۆچۈرۈش</string>
     <string name="messages_delete_conversation_title">سۆھبەت ئۆچۈرۈلسۇن؟</string>
     <string name="messages_delete_conversation_message">%1$s بىلەن بولغان سۆھبەت ئۆچۈرۈلسۇن؟ ئۇنىڭ بارلىق ئۇچۇرلىرى ئۆچۈرۈلىدۇ. بۇنى قايتۇرغىلى بولمايدۇ.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d ئۇچۇر ئىچىدىكى ھەرقانداق رەسىم بىلەن بىرگە ئۆچۈرۈلىدۇ.</item>
+        <item quantity="other">بارلىق %1$d ئۇچۇر رەسىملىرى بىلەن بىرگە ئۆچۈرۈلىدۇ.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">%1$d ئۇچۇرنى ئۆچۈرۈش</item>
+        <item quantity="other">%1$d ئۇچۇرنى ئۆچۈرۈش</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">ئۇلار بۇ تېلېفوندىن پۈتۈنلەي ئۆچۈرۈلىدۇ. تەمىنلىگۈچىڭىز ياكى قارشى تەرەپ يەنىلا كۆچۈرمە نۇسخىلارنى ساقلاپ قېلىشى مۇمكىن.</string>
+    <string name="messages_delete_conversation_sim">ئۇلار بۇ تېلېفوننىڭ ئورتاق ئۇچۇر ساقلاش ئورنىدىن ئۆچۈرۈلىدۇ، شۇڭا باشقا ئەپلەرمۇ ئۇلارنى يوقىتىدۇ. ئوپېراتورىڭىز ياكى قارشى تەرەپ يەنىلا كۆچۈرمە نۇسخىلارنى ساقلاپ قېلىشى مۇمكىن.</string>
+    <string name="messages_delete_not_default_title">بۇ تېكىستلەرنى ئۆچۈرگىلى بولمايدۇ</string>
+    <string name="messages_delete_not_default_message">EvenSteven پەقەت بۇ تېكىست ئەپىڭىز سۈكۈتتىكى بولغاندىلا %1$s بىلەن بولغان سۆھبەتنى ئۆچۈرەلەيدۇ. ھېچنەرسە ئۆچۈرۈلمىدى. ئۇنى تېكىست ئەپىڭىزدە ئۆچۈرەلەيسىز.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">يوق</string>
