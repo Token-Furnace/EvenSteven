@@ -15,7 +15,9 @@ package org.evensteven.phone.sip
  * Guards (never shown when tripped):
  *   - incoming ([CauseChain.isIncoming]) - #833: no message for incoming calls;
  *   - locally ended (telecomCode LOCAL(2) = our hangup, REJECTED(6) = our
- *     decline, per the UCC rule locallyEnded = cause == LOCAL || REJECTED) -
+ *     decline, per the UCC rule locallyEnded = cause == LOCAL || REJECTED;
+ *     CANCELED(4) = outgoing call cancelled on this phone before it was
+ *     placed, AOSP Telephony OUTGOING_CANCELED) -
  *     user-cancelled / own-decline never shows.
  *
  * Clauses:
@@ -36,7 +38,7 @@ package org.evensteven.phone.sip
  *   4. outgoing, never connected ([CauseChain.neverConnected]): the attempt
  *      was placed and ended before connecting without our own hangup, so
  *      ANY remaining telecomCode (UNKNOWN(0), REMOTE(3) remote decline,
- *      CANCELED(4), MISSED(5) no-answer, RESTRICTED(8), OTHER(9)) is a
+ *      MISSED(5) no-answer, RESTRICTED(8), OTHER(9)) is a
  *      failed outgoing call (busy / no answer / declined / unavailable /
  *      refused / unknown). This is the clause review B2 found missing:
  *      before it, only ERROR/BUSY cellular ends ever showed.
@@ -49,7 +51,7 @@ package org.evensteven.phone.sip
  *
  * Never shown, even though a chain may be published:
  *   - normal-end REMOTE(3) after answer (neverConnected == false)
- *   - user-cancel LOCAL(2), user decline REJECTED(6)
+ *   - user-cancel LOCAL(2) / CANCELED(4), user decline REJECTED(6)
  *   - answered-intercept REMOTE NORMAL short-call
  *   - every incoming end (guard above), incl. incoming 603/ERROR
  *
@@ -86,7 +88,7 @@ package org.evensteven.phone.sip
  *
  * (d) locallyEnded - MAPPED, not a field: derived as telecomCode LOCAL(2) or
  *     REJECTED(6) per UnifiedCallCoordinator (locallyEnded = cause == LOCAL
- *     || cause == REJECTED). It is a guard here: it suppresses every clause,
+ *     || cause == REJECTED), plus CANCELED(4) for SIM calls. It is a guard here: it suppresses every clause,
  *     so our own hangup/decline (incl. an incoming decline publishing
  *     REJECTED(6)) shows NO failure message.
  *
@@ -98,6 +100,7 @@ package org.evensteven.phone.sip
 private const val TELECOM_ERROR = 1
 private const val TELECOM_LOCAL = 2
 private const val TELECOM_REMOTE = 3
+private const val TELECOM_CANCELED = 4
 private const val TELECOM_REJECTED = 6
 private const val TELECOM_BUSY = 7
 
@@ -120,8 +123,10 @@ fun isFailureClass(chain: CauseChain?): Boolean {
     // Guards: incoming calls and our own hangup/decline never show (#833).
     if (c.isIncoming) return false
     val telecomCode = c.telecomCode
-    // locally-ended <=> our own hangup/decline (LOCAL / REJECTED) per UCC rule.
-    val locallyEnded = telecomCode == TELECOM_LOCAL || telecomCode == TELECOM_REJECTED
+    // locally-ended <=> our own hangup/decline (LOCAL / REJECTED) per UCC rule,
+    // or a SIM call cancelled before it was placed (CANCELED).
+    val locallyEnded = telecomCode == TELECOM_LOCAL || telecomCode == TELECOM_REJECTED ||
+        telecomCode == TELECOM_CANCELED
     if (locallyEnded) return false
 
     // 1. peer final SIP 3xx-6xx. A Reason-header cause only counts as a SIP

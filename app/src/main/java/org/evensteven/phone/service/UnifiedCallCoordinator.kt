@@ -843,6 +843,9 @@ class UnifiedCallCoordinator(
                 val msg = formatRouteError(result.error)
                 onSipLog("STRICT ROUTE BLOCKED")
                 _lastStrictError.value = StrictErrorState(message = msg)
+                (result.error as? RouteError.SipAccountNotOnline)?.let {
+                    recordLineNotOnline(it, rawNumber, displayName, requestedLine)
+                }
                 CallPlacementResult.Blocked(msg)
             }
 
@@ -855,6 +858,39 @@ class UnifiedCallCoordinator(
                 placedResult
             }
         }
+    }
+
+    /**
+     * #833: a dial refused because the SIP line is not registered never sends
+     * an INVITE, so no call-end path runs. Save the FAILED row here, with the
+     * same line state the dialog shows. There is no SIP status to report.
+     */
+    private fun recordLineNotOnline(
+        error: RouteError.SipAccountNotOnline,
+        rawNumber: String,
+        displayName: String,
+        requestedLine: CallLineId?
+    ) {
+        val now = System.currentTimeMillis()
+        val fields = org.evensteven.phone.model.CallFailureFields(
+            telecomCode = android.telecom.DisconnectCause.ERROR,
+            sipPhrase = SipCallTransitions.boundedSipText(lineStateText(error)),
+            endedAtMs = now,
+            neverConnected = true
+        )
+        callLogRepository.addSipCallRecord(
+            remoteNumber = rawNumber,
+            remoteName = displayName.ifBlank { rawNumber },
+            accountId = (requestedLine as? CallLineId.Sip)?.accountId.orEmpty(),
+            accountLabel = error.accountLabel,
+            direction = CallDirection.FAILED,
+            timestampMs = now,
+            durationSec = 0L,
+            causeJson = failureSnapshotJson(
+                fields,
+                org.evensteven.phone.model.CallFailureDisplay.verbatimRowText(fields, CallTransportType.SIP)
+            )
+        )
     }
 
     @SuppressLint("MissingPermission")
@@ -1085,22 +1121,24 @@ class UnifiedCallCoordinator(
             appContext.getString(R.string.route_err_sip_missing)
         is RouteError.SipAccountDisabled ->
             appContext.getString(R.string.route_err_sip_disabled, error.accountLabel)
-        is RouteError.SipAccountNotOnline -> {
-            val stateLabel = appContext.getString(registrationStateLabelRes(error.state.labelKey))
-            // Issue #625: a date-shaped registration failure detail renders the
-            // localized clock-skew hint with the underlying short error instead
-            // of the bare TLS error; verification stays fully on.
-            val detailSuffix = if (error.detail.isNotBlank()) {
-                if (CertDateClockSkew.isClockSkewText(error.detail)) {
-                    " — ${appContext.getString(R.string.cert_date_wrong)} (${error.detail})"
-                } else {
-                    " — ${error.detail}"
-                }
-            } else ""
-            appContext.getString(R.string.route_err_sip_offline, error.accountLabel, "$stateLabel$detailSuffix")
-        }
+        is RouteError.SipAccountNotOnline ->
+            appContext.getString(R.string.route_err_sip_offline, error.accountLabel, lineStateText(error))
         is RouteError.InvalidSipTarget ->
             appContext.getString(R.string.route_err_invalid_sip_target, error.input)
+    }
+
+    /** Registration state of a line that is not online, plus the reported detail. */
+    private fun lineStateText(error: RouteError.SipAccountNotOnline): String {
+        val stateLabel = appContext.getString(registrationStateLabelRes(error.state.labelKey))
+        // Issue #625: a date-shaped registration failure detail renders the
+        // localized clock-skew hint with the underlying short error instead
+        // of the bare TLS error; verification stays fully on.
+        return when {
+            error.detail.isBlank() -> stateLabel
+            CertDateClockSkew.isClockSkewText(error.detail) ->
+                "$stateLabel — ${appContext.getString(R.string.cert_date_wrong)} (${error.detail})"
+            else -> "$stateLabel — ${error.detail}"
+        }
     }
 
     // ---------------------------------------------------------------- Unified In-Call Actions

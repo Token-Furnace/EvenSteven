@@ -209,7 +209,7 @@ class CauseChainFailureGateTest {
         // B2 clause: placed, never connected, not locally ended = failed
         // outgoing attempt (busy/no-answer/declined/unavailable/refused/
         // unknown), whatever code the platform lands on.
-        for (code in listOf(0, 3, 4, 5, 7, 8, 9)) {
+        for (code in listOf(0, 3, 5, 7, 8, 9)) {
             assertTrue("outgoing neverConnected telecomCode=$code -> show",
                 gate(chain(telecomCode = code, neverConnected = true)))
         }
@@ -219,6 +219,10 @@ class CauseChainFailureGateTest {
         // User-cancelled never-connected attempt stays silent.
         assertFalse("outgoing neverConnected LOCAL (user cancel) -> no dialog",
             gate(chain(telecomCode = 2, neverConnected = true)))
+        // SIM call cancelled before it was placed, also with real Telephony
+        // numbers (AOSP DisconnectCause.OUTGOING_CANCELED = 44).
+        assertFalse("outgoing CANCELED (user cancel) -> no dialog",
+            gate(chain(telecomCode = 4, neverConnected = true, telephonyCause = 44)))
         assertFalse("outgoing neverConnected REJECTED (own decline) -> no dialog",
             gate(chain(telecomCode = 6, neverConnected = true)))
     }

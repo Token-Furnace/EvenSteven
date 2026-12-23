@@ -100,4 +100,16 @@ class B833BusyCarryPinsTest {
         assertTrue("final response code-only SIP <code> label shape",
             sct.contains("SIP " + '$' + "code"))
     }
+
+    @Test
+    fun lineNotOnline_isSavedAsFailedRow_onlyForThatRejection() {
+        val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
+        val rejected = ucc.substringAfter("is RouteResult.Rejected -> {").substringBefore("is RouteResult.Proceed")
+        assertTrue("a not-registered line saves the attempt",
+            Regex("as\\? RouteError\\.SipAccountNotOnline\\)\\?\\.let \\{\\s*recordLineNotOnline\\(").containsMatchIn(rejected))
+        val record = ucc.substringAfter("private fun recordLineNotOnline(").substringBefore("private fun executeDecision(")
+        assertTrue("row is FAILED", record.contains("direction = CallDirection.FAILED"))
+        assertTrue("row carries the line state", record.contains("lineStateText(error)"))
+        assertTrue("row carries the cause", record.contains("causeJson = failureSnapshotJson("))
+    }
 }
