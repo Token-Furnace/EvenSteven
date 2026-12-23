@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.dialpad
 
+import org.evensteven.phone.ui.CappedFontScale
 import android.media.ToneGenerator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -28,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import org.evensteven.phone.ui.KEY_MAX_FONT_SCALE
 import androidx.compose.ui.unit.sp
 import org.evensteven.phone.model.DialpadSkin
 
@@ -79,12 +82,14 @@ internal fun DialpadKeypadRows(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 row.forEach { key ->
-                    DialpadKey(
-                        key = key,
-                        skin = skin,
-                        onTap = { onKeyTap(key) },
-                        onLongPress = { onKeyLongPress(key) }
-                    )
+                    CappedFontScale {
+                        DialpadKey(
+                            key = key,
+                            skin = skin,
+                            onTap = { onKeyTap(key) },
+                            onLongPress = { onKeyLongPress(key) }
+                        )
+                    }
                 }
             }
         }
@@ -105,7 +110,7 @@ private fun RowScope.DialpadKey(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f)
-                    .height(54.dp)
+                    .height(54.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                     .clip(RoundedCornerShape(18.dp))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                     .semantics(mergeDescendants = true) {}
@@ -131,7 +136,7 @@ private fun RowScope.DialpadKey(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
-                        .size(64.dp)
+                        .size(64.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                         .clip(CircleShape)
                         .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                         .semantics(mergeDescendants = true) {}
@@ -161,7 +166,7 @@ private fun RowScope.DialpadKey(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(58.dp)
+                    .height(58.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                     .clip(RoundedCornerShape(20.dp))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                     .semantics(mergeDescendants = true) {}
@@ -188,7 +193,7 @@ private fun RowScope.DialpadKey(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .weight(1f)
-                    .height(60.dp)
+                    .height(60.dp * LocalDensity.current.fontScale.coerceIn(1f, KEY_MAX_FONT_SCALE))
                     .clip(RoundedCornerShape(28.dp))
                     .combinedClickable(onClick = onTap, onLongClick = onLongPress)
                     .semantics(mergeDescendants = true) {}

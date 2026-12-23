@@ -9,15 +9,20 @@ hard-blocked, no redaction over an authenticated session).
 
 | file | what |
 |---|---|
-| `ui-catalog.json` | 571 entries: one per screen/tab/dialog/sheet/menu/notification/control/field/state. Each has the proposed testTag `id`, parent, role, label (with string resource), states, actions, code path + file:line, data source + file:line, and baresip/Linphone parity. |
-| `ui-catalog.md` | generated human-readable index of the same catalog. Do not edit by hand. |
+| `ui-catalog.json` | generated, not committed (see below): one per screen/tab/dialog/sheet/menu/notification/control/field/state. Each has the proposed testTag `id`, parent, role, label (with string resource), states, actions, code path + source anchor, data source + source anchor, and baresip/Linphone parity. |
+| `ui-catalog.md` | generated human-readable index of the same catalog, not committed. Do not edit by hand. |
 | `partials/*.json` | per-area source partials the catalog is merged from (dialer/shell, history, contacts, messages, settings, accounts+network, in-call, notifications/onboarding/screening). |
 | `telemetry-needs.md` | every read our lanes/tests currently make (166 patterns, 515 files mined), mapped to the `seen` field/query that replaces it; 61 gaps become explicit `seen.telemetry.*` fields. |
 | `telemetry-patterns.json` | machine-readable companion of telemetry-needs (pattern, evidence, source files). |
 | `api-schema.json` | JSON Schema (draft 2020-12) for the `seen` tree, `action` requests, wire envelope, and this catalog. |
 | `device-check.md` | S20 + S25 uiautomator comparison against the catalog (redacted). |
 
-Regenerate and verify (both run in CI):
+`ui-catalog.json` and `ui-catalog.md` are build outputs of `partials/*.json`
+and are gitignored. Generate them before reading them (CI does this first).
+A branch that still changes them resolves the merge conflict with
+`git rm --cached docs/remote-api/ui-catalog.json docs/remote-api/ui-catalog.md`.
+
+Generate and verify:
 
 ```
 python3 scripts/build_ui_catalog.py --root .          # merge partials -> json+md, coverage check
@@ -25,8 +30,39 @@ python3 scripts/build_ui_catalog.py --root . --check  # validate only
 python3 scripts/check_testtags.py --root .            # testTag guard (baseline shrinks as tags land)
 ```
 
+### Source anchors
+
+Partials never cite line numbers. A reference is ``path#`anchor```:
+
+| Anchor | Means |
+|---|---|
+| ``#`function\|kind:name\|signature``` | one interactive site: the `check_testtags.py` fingerprint |
+| `` ...~tag=<testTag>`` or `` ...~N`` | suffix when one file has several sites with that fingerprint |
+| ``#`name``` | a declaration, for code that is not a control; never counts as coverage |
+| ``File.xml#`name``` | the element with that `name` / `android:name` |
+
+To get the anchor for a new control, run the check: its error prints the
+string to paste into `codeRef` (or `codeRefAlso`). Changing a control's
+handler changes its anchor; moving code does not.
+
+A branch opened before anchors will conflict in the partials. Merge `main`,
+resolve the code conflicts, leave the partials conflicted, then:
+
+```
+git rm --cached --ignore-unmatch docs/remote-api/ui-catalog.json docs/remote-api/ui-catalog.md
+python3 scripts/build_ui_catalog.py --convert
+git add docs/remote-api/partials
+```
+
+It merges each partial entry by entry (line numbers never count as a change)
+and turns remaining `path:line` refs into anchors. Review the lines it prints
+(`both sides changed`, `deleted on one side`, `attached by proximity`,
+`stale ref`): they name everything that was dropped. Paste the
+anchors named by any `uncovered interactive site` error.
+
 Coverage is script-verified: 100% of interactive sites
-(`onClick`/`.clickable`/`.combinedClickable` in `app/src/main`) and
+(every `check_testtags.py` site plus every other `onClick =` in `app/src/main`,
+each by its own anchor) and
 100% of `R.string.*` referenced from app Kotlin are accounted for by a
 catalog entry. Each area was checked by an independent checker seat
 (all AGREE; concrete fixes applied and re-validated).

@@ -345,7 +345,8 @@ class NativeBaresipPort internal constructor(
             srtp = mask and CAP_SRTP != 0,
             dtls = mask and CAP_DTLS != 0,
             zrtp = mask and CAP_ZRTP != 0,
-            video = mask and CAP_VIDEO != 0,
+            // #834: this engine cannot keep video off the CPU, so never video.
+            video = false,
             messaging = mask and CAP_MESSAGING != 0,
             callStats = mask and CAP_CALL_STATS != 0,
             zrtpSas = mask and CAP_ZRTP_SAS != 0,

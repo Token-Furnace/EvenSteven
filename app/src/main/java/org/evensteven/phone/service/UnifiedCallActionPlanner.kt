@@ -77,8 +77,11 @@ object UnifiedCallActionPlanner {
 
     fun planSwap(
         primaryTransport: CallTransportType?,
-        secondaryTransport: CallTransportType?
+        secondaryTransport: CallTransportType?,
+        secondaryPhase: CallPhase? = null
     ): SwapAction = when {
+        // A ringing call can be answered or declined, not held or resumed.
+        secondaryPhase == CallPhase.INCOMING -> SwapAction.NONE
         primaryTransport == CallTransportType.CELLULAR &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.CELLULAR_SWAP
         primaryTransport == CallTransportType.CELLULAR &&

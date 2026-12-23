@@ -193,6 +193,7 @@ jobs:
               --require-lib libgojni.so --require-lib libmsamr.so \
               --require-lib libmoonshine.so --require-lib libmoonshine-jni.so \
               --require-lib libonnxruntime.so --require-lib libevensteven_tap.so \
+              --require-lib libevensteven_codecs.so \
               --require-zipalign "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
           done
 
@@ -588,6 +589,11 @@ jobs:
       - name: Test release and native alignment checks
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
+      # ui-catalog.json/.md are generated, not committed: build them (with
+      # the coverage check) before anything that reads them.
+      - name: Generate UI catalog and check coverage (#489 slice A)
+        run: python3 scripts/build_ui_catalog.py --root .
+
       - name: Network-free conformance tests (#489 tests 2/3)
         run: cd scripts/conformance && python3 -m unittest -v
 
@@ -636,9 +642,6 @@ jobs:
       - name: Check SIP TLS root bundle freshness (offline)
         run: python3 -I scripts/check_ca_bundle.py
 
-
-      - name: Check UI catalog coverage (#489 slice A)
-        run: python3 scripts/build_ui_catalog.py --root . --check
 
       - name: Check release tag against the Android version
         if: startsWith(github.ref, 'refs/tags/')

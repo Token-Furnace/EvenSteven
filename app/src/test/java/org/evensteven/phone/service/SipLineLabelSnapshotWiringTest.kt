@@ -127,11 +127,18 @@ class SipLineLabelSnapshotWiringTest {
     @Test
     fun everyHistoryWriteIsAccountedFor() {
         // One deliberate exception exists (rejected incoming: no account was
-        // chosen, so a constant is the only possible label). The fourth write
-        // is a call blocked by screening (#957), stored with its line label. The
-        // fifth is a call refused as busy (#1057), labelled the same way. A
-        // sixth write must be examined rather than silently added.
-        assertEquals(5, Regex("addSipCallRecord\\(").findAll(source).count())
+        // chosen, so a constant is the only possible label). Screening (#957)
+        // adds writes for blocked (in onIncomingCall, snapshot label) and
+        // silenced calls, stored with their line label. The refused-line
+        // write (#833) is a dial refused because the line is not registered:
+        // no call and no INVITE snapshot exist, so the label the router
+        // refused with is stored. The busy write (#1057) is labelled the
+        // same way. Primary and secondary end-path writes use the published
+        // snapshot. An eighth write must be examined rather than silently added.
+        assertEquals(7, Regex("addSipCallRecord\\(").findAll(source).count())
+        val refused = section("private fun recordLineNotOnline(", "private fun executeDecision(")
+        assertTrue(refused.contains("accountLabel = error.accountLabel"))
+        assertFalse(refused.contains("sipAccountRepository"))
         val rejected = rejectedIncoming()
         assertTrue(rejected.contains("accountId = \"\""))
         assertTrue(rejected.contains("accountLabel = \"SIP\""))

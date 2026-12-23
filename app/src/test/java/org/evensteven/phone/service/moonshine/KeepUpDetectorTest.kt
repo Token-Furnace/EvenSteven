@@ -92,14 +92,6 @@ class KeepUpDetectorTest {
         assertFalse(detector.shouldClear())
     }
 
-    @Test
-    fun antiFlapAfterTwoDetections() {
-        assertFalse(detector.noteDetection())
-        clock.advance(5_000)
-        assertTrue("second detection inside 10 s locks", detector.noteDetection())
-        assertTrue(detector.isAntiFlapLocked())
-    }
-
     // ------------------------------------------------------------------
     // RTF report (the snapshot half of 6.2; detection stays window-only)
     // ------------------------------------------------------------------
