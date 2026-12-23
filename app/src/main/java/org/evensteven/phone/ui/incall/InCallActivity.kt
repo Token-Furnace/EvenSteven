@@ -16,10 +16,15 @@ import androidx.activity.compose.setContent
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,7 +42,9 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -52,7 +59,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.phone.ui.components.CallFailureDialog
+import org.evensteven.phone.ui.components.callFailureLine
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /**
@@ -247,6 +254,27 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                var spareHeightPx by remember { mutableStateOf(0) }
+                var bannerUp by remember { mutableStateOf(false) }
+                val room = with(androidx.compose.ui.platform.LocalDensity.current) {
+                    InCallLogic.hasRoomForFailureBanner(
+                        spareDp = spareHeightPx.toDp().value,
+                        // InCallNoticeBanner: two text lines or the Close button, and its paddings.
+                        bannerDp = maxOf(
+                            48f, 2 * MaterialTheme.typography.bodyMedium.lineHeight.toDp().value
+                        ) + 28f,
+                        bannerUp = bannerUp,
+                        showKeypad = showKeypad,
+                        otherNotice = callNotice != null
+                    )
+                }
+                val failureBanner = callFailure?.takeIf { room && InCallLogic.showsFailureBanner(it, callState) }
+                androidx.compose.runtime.DisposableEffect(failureBanner) {
+                    IncomingCallUiVisibility.failureBanner.value = failureBanner
+                    onDispose { IncomingCallUiVisibility.failureBanner.value = null }
+                }
+                androidx.compose.runtime.SideEffect { bannerUp = failureBanner != null }
+                NoticesAboveCall(ownSpace = failureBanner != null, screen = {
                 if (primary != null) {
                     PixelInCallScreen(
                         call = primary,
@@ -372,6 +400,7 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
+                        onSpareHeight = { spareHeightPx = it },
                         recordingEnabled = recordingEnabled,
                         recordingActive = sipRecordingActive,
                         onToggleRecording = {
@@ -443,28 +472,28 @@ class InCallActivity : ComponentActivity() {
                     )
                 }
 
+            }, notices = {
             // #532 follow-up + #750: in-call notices surface non-modally as an
             // inline banner instead of a dialog; dismiss still consumes the
             // shared coordinator flow once so no surface re-shows it.
-            callNotice?.let { err ->
-                InCallNoticeBanner(
-                    message = err.message,
-                    onDismiss = { app.callCoordinator.consumeCallError() }
-                )
-            }
-            // b-fix3 disposition correction: the failure dialog surfaces BOTH
-            // surfaces (MainActivity and in-call), outside the render guard,
-            // next to the call notice banner above; same layout
-            // agreement on the in-call screen and the Recents card while the
-            // screen is up. Failure-class gate only (never any-chain).
-            val failurePresent = org.evensteven.phone.sip.isFailureClass(callFailure)
-            if (failurePresent) callFailure?.let { chain ->
-                val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
-                CallFailureDialog(
-                    verdict = verdict,
-                    onDismiss = { app.callCoordinator.consumeLastCallFailure() }
-                )
-            }
+            // #833: a failed call is a banner here too, never the dialog, which
+            // would cover Answer/Decline or the controls of the call on screen.
+            // While a call rings, or without room for it beside the controls, the
+            // failure waits in its slot; if it is not closed here, the main screen opens the full dialog after the call.
+                callNotice?.let { err ->
+                    InCallNoticeBanner(
+                        message = err.message,
+                        onDismiss = { app.callCoordinator.consumeCallError() }
+                    )
+                }
+                failureBanner?.let { chain ->
+                    InCallNoticeBanner(
+                        message = callFailureLine(hostContext, org.evensteven.phone.ui.chainToFailureVerdict(chain)),
+                        onDismiss = { app.callCoordinator.consumeLastCallFailure() },
+                        kind = "failure"
+                    )
+                }
+            })
             }
 
             // Issue #60 consent flow: explicit per-call agreement, declinable.
@@ -604,7 +633,8 @@ class InCallActivity : ComponentActivity() {
 @Composable
 private fun InCallNoticeBanner(
     message: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    kind: String = "notice"
 ) {
     Surface(
         shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
@@ -612,7 +642,7 @@ private fun InCallNoticeBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("in_call_notice_banner")
+            .testTag("in_call_${kind}_banner")
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -622,14 +652,46 @@ private fun InCallNoticeBanner(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
+                // The far end chooses the reason text; it must not fill the screen.
+                maxLines = if (kind == "failure") 2 else 4,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.testTag("in_call_notice_close")
+                modifier = Modifier.testTag("in_call_${kind}_close")
             ) {
                 Text(stringResource(R.string.close))
             }
         }
+    }
+}
+
+/**
+ * #833: with [ownSpace] the notices push the call screen down, so they lie over
+ * none of its buttons. Otherwise they lie on top and leave its size alone.
+ */
+@Composable
+private fun NoticesAboveCall(
+    ownSpace: Boolean,
+    screen: @Composable () -> Unit,
+    notices: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (ownSpace) Modifier.statusBarsPadding() else Modifier)
+    ) {
+        Column(
+            modifier = Modifier
+                .zIndex(1f)
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, if (ownSpace) placeable.height else 0) { placeable.place(0, 0) }
+                }
+                .statusBarsPadding()
+        ) { notices() }
+        Box(modifier = Modifier.weight(1f)) { screen() }
     }
 }

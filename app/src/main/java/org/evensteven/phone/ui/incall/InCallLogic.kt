@@ -7,7 +7,10 @@ import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
 import org.evensteven.phone.model.VideoFailure
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 import java.util.Locale
 
 /**
@@ -1039,6 +1042,31 @@ class StaleCallGuard(
  *   equals only null. Use [callIdMatches] for an explicit id-only check.
  */
 object InCallLogic {
+
+    /**
+     * #833: an unread failed call shows as a banner on the call screen, but not
+     * while any call rings here: then only the caller and Answer/Decline show.
+     */
+    fun showsFailureBanner(failure: CauseChain?, state: UnifiedCallState): Boolean =
+        isFailureClass(failure) && state.hasActiveCall &&
+            state.primaryCall?.phase != CallPhase.INCOMING &&
+            state.secondaryCall?.phase != CallPhase.INCOMING
+
+    /**
+     * #833: the banner takes height from the call screen, and End call is what
+     * gets cut off when that runs out. So it may only use [spareDp], the empty
+     * height the call screen measured in its present state (held call, recording,
+     * captions, font size). A banner that is up has already taken its height; one
+     * that is not needs [bannerDp] and some more, so it does not come and go when
+     * a caption line does.
+     */
+    fun hasRoomForFailureBanner(
+        spareDp: Float,
+        bannerDp: Float,
+        bannerUp: Boolean,
+        showKeypad: Boolean,
+        otherNotice: Boolean
+    ): Boolean = !showKeypad && !otherNotice && spareDp >= if (bannerUp) 8f else bannerDp + 48f
 
     /** Keypad rows, exactly as originally laid out (see InCallKeypadState). */
     val DTMF_ROWS: List<List<Char>> = DTMF_KEYPAD_ROWS
