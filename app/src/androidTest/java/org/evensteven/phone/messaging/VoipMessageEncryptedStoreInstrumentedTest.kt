@@ -316,7 +316,12 @@ class VoipMessageEncryptedStoreInstrumentedTest {
 
     @Test
     fun aLostKeyStartsFreshOnceAndTheOldStoreCanStillBeOpened() {
-        repository().run { storeRow(this, "old text"); close() }
+        repository().run {
+            storeRow(this, "old text")
+            saveProviderCursor("synthetic", "17")
+            markProviderHistoryDone("synthetic")
+            close()
+        }
         hideKey()
         val repo = repository()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -329,6 +334,8 @@ class VoipMessageEncryptedStoreInstrumentedTest {
 
         assertEquals(VoipMessageStoreState.OK, repo.storeState.value)
         assertTrue(repo.conversations.value.isEmpty())
+        assertEquals("the relay must not send the old texts again", "17", repo.providerCursor("synthetic"))
+        assertTrue(repo.providerHistoryDone("synthetic"))
         storeRow(repo, "new text")
         repo.close()
         assertEquals("new text", repository().conversations.value.single().lastMessagePreview)

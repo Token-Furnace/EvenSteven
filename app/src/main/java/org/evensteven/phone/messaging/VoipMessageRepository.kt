@@ -359,10 +359,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             Log.w(TAG, "message store reset failed type=${e.javaClass.simpleName}")
             return
         }
-        // The new store is empty: let the providers send what they still have.
-        providerPrefs.edit().apply {
-            providerPrefs.all.keys.filter { it.startsWith("cursor:") || it.startsWith("history:") }.forEach(::remove)
-        }.apply()
+        // The message list starts empty, as the warning says (#1003). The provider cursors stay, or the
+        // next sync would bring back every text the relay still has, also those deleted here. Texts that
+        // arrived while the store was closed still come: the sync does not run then.
+        // An old plaintext file that was never brought over is not lost, so its texts do come.
         _storeState.value = VoipMessageStoreState.OK
         start(withImport = true)
     }
