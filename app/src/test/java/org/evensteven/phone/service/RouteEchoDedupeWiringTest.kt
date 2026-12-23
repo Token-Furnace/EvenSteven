@@ -73,4 +73,17 @@ class RouteEchoDedupeWiringTest {
             tapFn.contains("shouldSkipFrameworkRouteDispatch")
         )
     }
+
+    // #831: the player leaves the headset before Telecom and the engine release it.
+    @Test
+    fun leavingBluetoothMovesThePlayerBeforeTheHeadsetIsReleased() {
+        val tapFn = source
+            .substringAfter("private fun selectSipAudioRoute(route: AudioRoute) {")
+            .substringBefore("\n    fun sendSipDtmf")
+        val move = tapFn.indexOf("engine?.movePlayerOffBluetooth(callId, route)")
+        val wait = tapFn.indexOf("delay(BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS)")
+        val telecom = tapFn.indexOf("switchAudioRoute(route)")
+        val engine = tapFn.indexOf("setAudioRoute(info.callId, route)")
+        assertTrue("move, wait, Telecom, engine", move in 0 until wait && wait < telecom && telecom < engine)
+    }
 }

@@ -375,4 +375,20 @@ class EncryptionGuardTest {
             )
         }
     }
+
+    @Test
+    fun requiredLineRefusesEveryOfferInAnotherMode() {
+        // RFC 3261 section 13.3.1.3: refuse before answering, not after.
+        assertTrue(EncryptionGuard.refusesOffer(SipMediaEncryption.SRTP, SipMediaEncryption.NONE))
+        assertTrue(EncryptionGuard.refusesOffer(SipMediaEncryption.SRTP, SipMediaEncryption.DTLS))
+        assertFalse(EncryptionGuard.refusesOffer(SipMediaEncryption.SRTP, SipMediaEncryption.SRTP))
+    }
+
+    @Test
+    fun optionalLineAndUnknownOfferAreNotRefused() {
+        for (offered in SipMediaEncryption.entries) {
+            assertFalse("offered=$offered", EncryptionGuard.refusesOffer(null, offered))
+        }
+        assertFalse(EncryptionGuard.refusesOffer(SipMediaEncryption.SRTP, null))
+    }
 }

@@ -46,4 +46,17 @@ class InCallPendingVideoTest {
         assertFalse("no live call means no action", request.canRunFor(null, null))
         assertFalse("a blank call id is never current", request.canRunFor("", CallTransportType.SIP))
     }
+
+    @Test
+    fun deniedCameraAnswersWithAudioOnlyForTheRequestedAnswer() {
+        for (action in PendingVideoAction.entries) {
+            val request = PendingVideoRequest("call-1", CallTransportType.SIP, action)
+            assertEquals(
+                action == PendingVideoAction.ANSWER_WITH_VIDEO,
+                request.answersWithAudioOnDenial("call-1", CallTransportType.SIP)
+            )
+            assertFalse(request.answersWithAudioOnDenial("call-2", CallTransportType.SIP))
+            assertFalse(request.answersWithAudioOnDenial(null, null))
+        }
+    }
 }

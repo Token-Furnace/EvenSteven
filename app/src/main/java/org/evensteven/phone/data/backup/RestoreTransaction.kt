@@ -13,7 +13,12 @@ internal object RestoreTransaction {
     class Step(val checkpoint: () -> (() -> Unit), val apply: () -> Boolean)
 
     fun run(steps: List<Step>) {
-        val undo = steps.map { it.checkpoint() }
+        // A store that cannot be read is a failed restore, not a damaged backup file.
+        val undo = try {
+            steps.map { it.checkpoint() }
+        } catch (_: Exception) {
+            throw BackupException(BackupFailure.WRITE_FAILED)
+        }
         for ((index, step) in steps.withIndex()) {
             val applied = try {
                 step.apply()

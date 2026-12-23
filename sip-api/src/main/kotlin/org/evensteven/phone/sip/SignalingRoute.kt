@@ -72,8 +72,8 @@ data class SignalingRouteInput(
  *   the route-source field, `domain` or `outboundProxy`). Equal values are
  *   fine; embedded-only or field-only yields that port; neither yields a
  *   null [Spec.routePort], which rendering sites render as the transport
- *   default. Refusal (not silent choice) mirrors the SipAccountRecords
- *   unknown-value precedent.
+ *   default. Refusal (not silent choice) mirrors the encrypted accounts
+ *   store's unknown-value precedent.
  * - `requiresRelay` is exactly `useEmbeddedTailscale`. No domain/tailnet
  *   heuristic lives here; Linphone's pre-existing implicit-tailnet relay
  *   probe keeps its current behavior outside this descriptor.

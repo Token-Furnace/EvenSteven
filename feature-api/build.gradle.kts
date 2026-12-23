@@ -20,6 +20,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
     // Test-only JSON parsing for the #489 KAT vector file (runtime stays dependency-free).
     testImplementation("org.json:json:20240303")

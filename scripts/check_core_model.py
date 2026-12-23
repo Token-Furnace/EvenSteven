@@ -92,14 +92,14 @@ PERSISTED_ENUMS = {
     "ListTapBehavior": ["SMART_REMEMBER", "ALWAYS_SELECTED_LINE", "ALWAYS_ASK"],
     "DialpadCallButtonMode": ["SELECTED_LINE", "SIM_AND_SIP"],
     "DialpadSkin": ["MATERIAL_PILLS", "MINIMAL_FLAT", "CLASSIC_CIRCLES", "OUTLINE_OLED"],
-    # Stored by .name in SipAccountRecords (preset via valueOf, encryption likewise).
+    # Stored by .name in the encrypted accounts store (preset via valueOf, encryption likewise).
     "ProviderPreset": [
         "LOCAL_PBX", "TAILSCALE_PBX", "Q_PBX", "LINPHONE", "VOIP_MS", "TELNYX",
         "TWILIO", "ONSIP", "CALLCENTRIC", "SIPGATE", "FRITZBOX", "OVH_TELECOM",
         "ZADARMA", "SIPNET", "MANGO_OFFICE", "BRASTEL", "CUSTOM",
     ],
     "SipMediaEncryption": ["NONE", "SRTP", "DTLS", "ZRTP"],
-    # Stored by .name in SipAccountRecords (signalingProxyType field).
+    # Stored by .name in the encrypted accounts store (signalingProxyType field).
     "SignalingProxyType": ["NONE", "SOCKS5"],
     # Stored by .name in ShellPreferences (KEY_THEME_MODE).
     "ThemeMode": ["SYSTEM", "LIGHT", "DARK", "OLED_BLACK"],

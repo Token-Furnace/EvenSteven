@@ -172,7 +172,7 @@ class CoreModelBoundary(unittest.TestCase):
         self.assert_problem("moved type still declared in app")
 
     def test_provider_preset_entry_rename_fails(self):
-        # ProviderPreset is persisted by .name (SipAccountRecords valueOf);
+        # ProviderPreset is persisted by .name (encrypted accounts store);
         # renaming an entry in core-model must fail the entry-order pin.
         target = self.root / "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt"
         text = target.read_text()

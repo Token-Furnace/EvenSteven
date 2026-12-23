@@ -18,6 +18,7 @@ import org.evensteven.phone.messaging.CarrierSmsSendOutcome
 import org.evensteven.phone.messaging.SubscriptionRef
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.phone.sms.AndroidSmsSender
+import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
 import org.evensteven.smsprovider.InboundMmsHeaders
 import org.evensteven.smsprovider.InboundMmsDescriptorParser
 import org.evensteven.smsprovider.InboundMmsParseResult
@@ -37,6 +38,9 @@ internal enum class EntryRefusal {
     UNIMPLEMENTED,
 }
 
+/** inspect() answer: the refusal plus the gate throwable when the role check itself failed. */
+internal data class EntryRefusalResult(val refusal: EntryRefusal, val gateError: Throwable? = null)
+
 internal enum class SmsRoleEntry(
     private val expectedAction: String,
     private val expectedType: String? = null,
@@ -48,21 +52,35 @@ internal enum class SmsRoleEntry(
     RESPOND(TelephonyManager.ACTION_RESPOND_VIA_MESSAGE, needsMessagingScheme = true);
 
     fun matches(intent: Intent?): Boolean {
-        if (intent?.action != expectedAction || intent.type != expectedType) return false
-        return if (needsMessagingScheme) intent.scheme in MESSAGING_SCHEMES else intent.data == null
+        // Fail-closed getter reads (spec B.5): a throwing getter refuses as a non-match so
+        // the caller takes its wrong-action exit without a crash, mode off included.
+        val action = runCatching { intent?.action }
+        if (action.isFailure || action.getOrDefault(null) != expectedAction) return false
+        val type = runCatching { intent?.type }
+        if (type.isFailure || type.getOrDefault(null) != expectedType) return false
+        return if (needsMessagingScheme) {
+            val scheme = runCatching { intent?.scheme }
+            if (scheme.isFailure) return false
+            val s = scheme.getOrDefault(null)
+            s != null && s in MESSAGING_SCHEMES
+        } else {
+            val data = runCatching { intent?.data }
+            if (data.isFailure) return false
+            data.getOrDefault(null) == null
+        }
     }
 
-    fun inspect(intent: Intent?, role: SmsRoleGate, log: (String) -> Unit = {}): EntryRefusal {
-        if (!matches(intent)) return EntryRefusal.WRONG_INTENT
+    fun inspect(intent: Intent?, role: SmsRoleGate, log: (String) -> Unit = {}): EntryRefusalResult {
+        if (!matches(intent)) return EntryRefusalResult(EntryRefusal.WRONG_INTENT)
         val held = try {
             role.isSmsRoleHeld()
-        } catch (e: RuntimeException) {
+        } catch (e: Throwable) {
             log.logSafely("GATE_EXCEPTION category=role_entry gate=${e.javaClass.simpleName}")
-            return EntryRefusal.ROLE_REQUIRED
+            return EntryRefusalResult(EntryRefusal.ROLE_REQUIRED, e)
         }
-        if (held) return EntryRefusal.UNIMPLEMENTED
+        if (held) return EntryRefusalResult(EntryRefusal.UNIMPLEMENTED)
         log.logSafely("ROLE_LOST category=role_entry")
-        return EntryRefusal.ROLE_REQUIRED
+        return EntryRefusalResult(EntryRefusal.ROLE_REQUIRED)
     }
 
     private companion object {
@@ -76,13 +94,145 @@ private fun Context.inspect(entry: SmsRoleEntry, intent: Intent?) {
 }
 
 class MmsDeliveryEligibilityReceiver : BroadcastReceiver() {
+
     override fun onReceive(context: Context, intent: Intent) {
-        context.inspect(SmsRoleEntry.MMS, intent)
+        val mmsId = FlightSmsRxRecorder.nextMmsId()
+        val deliverMono = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        FlightSmsRxRecorder.bindRxId(mmsId)
+        FlightSmsRxRecorder.bindDeliverMono(deliverMono)
+        FlightSmsRxRecorder.emit(
+            org.evensteven.flightrecorder.MmsRxCode.WAP_PUSH_INTENT,
+            f = FlightSmsRxRecorder.wapPushIntentFields(context, intent),
+            id = mmsId,
+        )
+        val refusal = SmsRoleEntry.MMS.inspect(intent, org.evensteven.phone.sms.AndroidSmsRoleGate(context), smsRoleLogger)
+        when (refusal.refusal) {
+            EntryRefusal.WRONG_INTENT -> {
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.MmsRxCode.EXIT_NOT_WAP_PUSH,
+                    f = mapOf(
+                        "action" to runCatching { intent.action }.getOrDefault(null),
+                        "type" to runCatching { intent.type }.getOrDefault(null),
+                    ),
+                    id = mmsId,
+                )
+                // goAsync() was never taken before the action match: close with
+                // FINISHED via finishPending(null) and return (spec B.5 MMS paragraph).
+                mmsFinishPending(null, intent, mmsId, deliverMono)
+                return
+            }
+            EntryRefusal.ROLE_REQUIRED -> {
+                // One terminal, then exit: no fallthrough into QUEUED/WORKER_START and no
+                // second role check inside MmsLive.arrived for this delivery (spec B.5).
+                val gateError = refusal.gateError
+                if (gateError != null) {
+                    FlightSmsRxRecorder.emit(
+                        org.evensteven.flightrecorder.MmsRxCode.EXIT_GATE_EXCEPTION,
+                        f = FlightSmsRxRecorder.exceptionFields(gateError).plus("category" to "role_entry"),
+                        id = mmsId,
+                    )
+                } else {
+                    FlightSmsRxRecorder.emit(
+                        org.evensteven.flightrecorder.MmsRxCode.EXIT_ROLE_LOST,
+                        f = mapOf("category" to "role_entry"),
+                        id = mmsId,
+                    )
+                }
+                // Same gate exit as WRONG_INTENT: no goAsync() before the role gate, so
+                // close with FINISHED via finishPending(null) and return (spec B.5 MMS).
+                mmsFinishPending(null, intent, mmsId, deliverMono)
+                return
+            }
+            EntryRefusal.UNIMPLEMENTED -> Unit
+        }
+        // goAsync() only after the action match and the role gate, per the B.5 MMS
+        // paragraph ("same idea, smaller"): every exit before it closes with FINISHED
+        // via mmsFinishPending(null) before return, so the broadcast window never
+        // extends past the gates (ordering as the SMS receiver, spec B.5 table).
+        val pending = runCatching { goAsync() }.getOrDefault(null)
         context.logMmsDescriptorOutcome(intent)
         val app = context.applicationContext
-        val pending = goAsync()
-        Thread { try { MmsLive.arrived(app, intent) } catch (e: Exception) { MmsLive.log("PUSH category=${e.javaClass.simpleName}") } finally { pending.finish() } }.start()
+        // Measured, after the delivery is actually queued (spec B.5 QUEUED row).
+        val queued = mmsInFlight.incrementAndGet()
+        FlightSmsRxRecorder.emit(
+            org.evensteven.flightrecorder.MmsRxCode.QUEUED,
+            f = mapOf("queue_length" to queued),
+            id = mmsId,
+        )
+        val mmsThread = Thread {
+            FlightSmsRxRecorder.bindRxId(mmsId)
+            FlightSmsRxRecorder.bindDeliverMono(deliverMono)
+            val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.MmsRxCode.WORKER_START,
+                f = mapOf("wait_in_queue_ms" to waitMs),
+                id = mmsId,
+            )
+            try { MmsLive.arrived(app, intent) } catch (e: Throwable) {
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.MmsRxCode.EXIT_EXCEPTION,
+                    f = FlightSmsRxRecorder.exceptionFields(e),
+                    id = mmsId,
+                )
+                MmsLive.log("PUSH category=${e.javaClass.simpleName}")
+            } finally {
+                mmsInFlight.decrementAndGet()
+                val totalMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.MmsRxCode.FINISHED,
+                    f = mapOf(
+                        "total_ms" to totalMs,
+                        "flag_receiver_foreground" to FlightSmsRxRecorder.foregroundFlag(intent),
+                    ),
+                    id = mmsId,
+                )
+                FlightSmsRxRecorder.clearRxId()
+                FlightSmsRxRecorder.clearDeliverMono()
+                pending?.finish()
+            }
+        }
+        try {
+            mmsThread.start()
+        } catch (e: Throwable) {
+            // Thread.start failure: QUEUED is already on file, so close this delivery with a
+            // terminal, the FINISHED record and the in-flight cleanup (spec B.5 one terminal).
+            FlightSmsRxRecorder.emit(
+                org.evensteven.flightrecorder.MmsRxCode.EXIT_EXCEPTION,
+                f = FlightSmsRxRecorder.exceptionFields(e),
+                id = mmsId,
+            )
+            mmsInFlight.decrementAndGet()
+            mmsFinishPending(pending, intent, mmsId, deliverMono)
+        }
+        // This thread's delivery bookkeeping is done; clear so the next main-thread
+        // delivery cannot inherit this id (spec B.5).
+        FlightSmsRxRecorder.clearRxId()
+        FlightSmsRxRecorder.clearDeliverMono()
     }
+
+    companion object {
+        val mmsInFlight = java.util.concurrent.atomic.AtomicInteger(0)
+    }
+}
+
+private fun mmsFinishPending(
+    pending: android.content.BroadcastReceiver.PendingResult?,
+    intent: Intent,
+    mmsId: String,
+    deliverMono: Long,
+) {
+    val totalMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono
+    FlightSmsRxRecorder.emit(
+        org.evensteven.flightrecorder.MmsRxCode.FINISHED,
+        f = mapOf(
+            "total_ms" to totalMs,
+            "flag_receiver_foreground" to FlightSmsRxRecorder.foregroundFlag(intent),
+        ),
+        id = mmsId,
+    )
+    FlightSmsRxRecorder.clearRxId()
+    FlightSmsRxRecorder.clearDeliverMono()
+    pending?.finish()
 }
 
 /**

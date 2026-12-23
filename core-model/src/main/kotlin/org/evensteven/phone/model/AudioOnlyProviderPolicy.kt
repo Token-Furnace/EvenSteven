@@ -6,8 +6,8 @@ package org.evensteven.phone.model
  * the stored account domain (scheme/port/brackets stripped). Pure and total.
  *
  * This is the SINGLE classifier implementation. It lives in :core-model so
- * every consumer can reach it without a module cycle: :data's
- * `SipAccountRecords` (legacy `videoEnabled` default on read), :sip-api's
+ * every consumer can reach it without a module cycle: the encrypted
+ * accounts store's `videoEnabled` mapping, :sip-api's
  * `VideoCapabilityPolicy` and compatibility alias, both SIP engines at
  * INVITE time, and the app's `SipCallTransitions.isAudioOnlyProviderDomain`
  * (which delegates here). Engines pin the verdict into

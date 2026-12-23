@@ -70,9 +70,7 @@ class SipLineLabelSnapshotInstrumentedTest {
     private lateinit var coordinator: UnifiedCallCoordinator
     private lateinit var account: SipAccount
     private var fake: FakeEngine? = null
-    private var prefsBackup: Map<String, String?> = emptyMap()
 
-    private val sipPrefsName = "evensteven_sip_accounts"
     private val callKey = "legb49-call-1"
 
     /** Shared fake factory: exactly one engine is created per coordinator. */
@@ -83,11 +81,6 @@ class SipLineLabelSnapshotInstrumentedTest {
     @Before
     fun setUp() {
         context = instrumentation.targetContext.applicationContext
-        // Byte-identical restore of the encrypted account blob on teardown:
-        // the test must never disturb real/fixture lines on the emulator.
-        val prefs = context.getSharedPreferences(sipPrefsName, Context.MODE_PRIVATE)
-        prefsBackup = prefs.all.mapValues { (it.value as? String) }
-
         sipRepository = SipAccountRepository(context)
         val simRepository = SimRepository(context)
         callLogRepository = UnifiedCallLogRepository(context, simRepository, sipRepository)
@@ -141,13 +134,9 @@ class SipLineLabelSnapshotInstrumentedTest {
         }
         // Deliberately not closing the helper: addSipCallRecord's IO refresh may
         // still be running, and closing under it would crash the test process.
+        // The one synthetic line is removed again; the encrypted store keeps
+        // every other line untouched (no blob backup/restore any more).
         runCatching { sipRepository.deleteAccount(ACCOUNT_ID) }
-        val prefs = context.getSharedPreferences(sipPrefsName, Context.MODE_PRIVATE)
-        prefs.edit().apply {
-            prefsBackup.forEach { (key, value) ->
-                if (value == null) remove(key) else putString(key, value)
-            }
-        }.commit()
     }
 
     @Test

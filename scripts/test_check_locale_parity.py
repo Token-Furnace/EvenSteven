@@ -169,6 +169,14 @@ class ParityTests(Case):
         self.assertNotIn("parity-stale-locale", r.stdout)
 
 
+    def test_api_level_dir_is_not_a_locale(self):
+        self.write_strings("values-v33", [])
+        self.write_locales_config(("en", "de", "he", "zh-CN"))
+        r = run_checker(self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("values-v33", r.stdout)
+
+
 class CrossModuleLocaleTests(Case):
     def write_module_strings(self, module, qual, pairs):
         body = "".join(

@@ -1,11 +1,33 @@
 """Source guardrails. Release review also requires merged artifacts and device tests."""
 from pathlib import Path
+import re
 import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 SRC = APP / "src/main/java/org/evensteven/phone"
+
+
+# Carrier SMS access under any spelling (#744): the plain names, the platform's
+# literal values for them, and reflective or assembled access to the same thing.
+# If this fails, move the code to the smsRoleProof source set; do not respell it.
+SMS_ACCESS = (
+    r'ROLE_SMS', r'Telephony\.Sms', r'SmsManager',
+    r'android\.app\.role\.SMS', r'provider\.Telephony', r'getDefaultSmsPackage',
+    r'android\.provider\.(?:action|extra)\.\w*SMS', r'content://(?:sms|mms-sms)\b',
+    # A class loaded by name must be one plain literal, so this check can read it.
+    r'\b(?:forName|loadClass)\((?!\s*"(?:[^"$\\]|\\\$)+"\s*[,)])',
+    # Role calls take the platform constant, never a string value.
+    r'\b(?:isRoleHeld|isRoleAvailable|createRequestRoleIntent)\(\s*"',
+)
+
+
+def sms_access(source):
+    """Patterns of SMS_ACCESS found in source, also after joining split strings."""
+    joined = re.sub(r'\$\{\s*"([^"]*)"\s*\}', r'\1', source)
+    joined = re.sub(r'"\s*\+\s*"', '', joined)
+    return [p for p in SMS_ACCESS if re.search(p, source) or re.search(p, joined)]
 
 
 class PlayPolicy(unittest.TestCase):
@@ -56,15 +78,39 @@ class PlayPolicy(unittest.TestCase):
             gradle)
         # Main source set: no SMS role request and no carrier provider access.
         main_java = APP / "src/main/java"
-        for forbidden in ("ROLE_SMS", "Telephony.Sms", "SmsManager"):
-            hits = [str(p.relative_to(ROOT)) for p in main_java.rglob("*.kt")
-                    if forbidden in p.read_text(errors="ignore")]
-            self.assertEqual([], hits, f"{forbidden} leaked into release sources: {hits}")
+        hits = {str(p.relative_to(ROOT)): found
+                for p in sorted(main_java.rglob("*")) if p.suffix in (".kt", ".java")
+                if (found := sms_access(p.read_text(errors="ignore")))}
+        self.assertEqual({}, hits, f"carrier SMS access in release sources: {hits}")
         # Release manifest declares no carrier SMS/MMS delivery components.
         manifest_text = (APP / "src/main/AndroidManifest.xml").read_text()
         self.assertNotIn("SMS_DELIVER", manifest_text)
         self.assertNotIn("WAP_PUSH_DELIVER", manifest_text)
         self.assertNotIn("RESPOND_VIA_MESSAGE", manifest_text)
+
+    def test_disguised_sms_access_is_caught(self):
+        for disguised in (
+                'rm.isRoleHeld("android.app.role.SMS")',
+                'rm.isRoleHeld("android.app.role." + suffix)',
+                'Class.forName("android.provider.Telephony." + "Sms")',
+                'Class.forName("android.provider.Telephony\\$Sms")',
+                'Class.forName(prefix + "Sms")',
+                'Class.forName("android.telephony.${name}")',
+                'loader.loadClass(name)',
+                'val n = "android.telephony.Sms" +\n    "Manager"',
+                'val n = "android.telephony.Sms${"Manager"}"',
+                'import android.provider.Telephony as T',
+                'cls.getMethod("getDefaultSmsPackage", Context::class.java)',
+                'Uri.parse("content://sms/raw")',
+                'IntentFilter("android.provider.action.DEFAULT_SMS_PACKAGE_CHANGED")'):
+            self.assertTrue(sms_access(disguised), disguised)
+        for legitimate in (
+                'Class.forName("android.telecom.ImsReasonInfo")',
+                'Class.forName("com.nothing.ketchum.GlyphFrame\\$Builder")',
+                'cause.javaClass.getMethod("getCode").invoke(cause)',
+                'rm.isRoleHeld(RoleManager.ROLE_DIALER)',
+                'SubscriptionManager.getDefaultSmsSubscriptionId()'):
+            self.assertEqual([], sms_access(legitimate), legitimate)
 
     def test_role_checks(self):
         main = (SRC / "ui/MainActivity.kt").read_text()
