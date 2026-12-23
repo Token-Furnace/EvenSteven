@@ -29,6 +29,7 @@ concurrency:
 #     Play manifest/push/base-inventory checks, release upload, dist preserve,
 #     lint-report retention                              -> apks
 #   engine-free release splits + verifiers               -> enginefree
+#   fresh install + update launch of the release APK      -> launch-smoke
 #   dist/ assembly (SHA256SUMS) + unsigned-distribution   -> assemble-dist
 #   proof (push-to-main only): a successful merge_group run of this workflow
 #     for the same SHA/tree => parts are skipped on the push duplicate and
@@ -623,6 +624,63 @@ jobs:
             **/build/test-results/test/*.xml
           if-no-files-found: error
 
+  # Opens the real (minified) release APK the way a new user does. Unit tests
+  # never run Application.onCreate on a device, so a crash there once reached main.
+  launch-smoke:
+    name: Fresh install + update launch on an emulator
+    needs: [proof, apks]
+    if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.apks.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download release APK
+        uses: actions/download-artifact@v8
+        with:
+          name: EvenSteven-release-apk
+          path: smoke/candidate
+
+      # Nothing is tagged yet, so "previous" is the last green main build.
+      - name: Download last green main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list -R "$GITHUB_REPOSITORY" -w android-ci.yml -b main -e push -s success -L 1 --json databaseId -q '.[].databaseId') || id=
+          if [ -z "$id" ] || ! gh run download "$id" -R "$GITHUB_REPOSITORY" -n EvenSteven-release-apk -D smoke/baseline; then
+            echo "::warning::no main build to update from; only the fresh install is tested"
+          fi
+
+      - name: Sign both with one throwaway key
+        run: |
+          keytool -genkeypair -keystore smoke/key.jks -storepass throwaway -alias smoke -keyalg RSA -validity 2 -dname CN=smoke
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for d in smoke/candidate smoke/baseline; do
+            [ -f "$d/app-release-unsigned.apk" ] || continue
+            "$signer" sign --ks smoke/key.jks --ks-pass pass:throwaway --out "$d.apk" "$d/app-release-unsigned.apk"
+          done
+
+      - name: Allow KVM
+        run: sudo chmod 666 /dev/kvm
+
+      # The google_apis image also runs our ARM-only APK (built-in translation).
+      - name: Install, open, watch for crashes
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 scripts/launch_smoke.py smoke/candidate.apk $([ -f smoke/baseline.apk ] && echo --baseline smoke/baseline.apk)
+
   assemble-dist:
     name: Assemble unsigned distribution (dist/)
     needs: [proof, bridge, apks, fdroid-sms]
@@ -727,7 +785,7 @@ jobs:
 
   build-and-test:
     name: build-and-test
-    needs: [proof, bridge, apks, enginefree, fdroid-sms, unit, assemble-dist, restore-proven]
+    needs: [proof, bridge, apks, launch-smoke, enginefree, fdroid-sms, unit, assemble-dist, restore-proven]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -735,6 +793,7 @@ jobs:
       PROVEN: ${{ needs.proof.outputs.proven }}
       R_BRIDGE: ${{ needs.bridge.result }}
       R_APKS: ${{ needs.apks.result }}
+      R_LAUNCH: ${{ needs['launch-smoke'].result }}
       R_ENGINEFREE: ${{ needs.enginefree.result }}
       R_FDROID: ${{ needs['fdroid-sms'].result }}
       R_UNIT: ${{ needs.unit.result }}
@@ -759,6 +818,7 @@ jobs:
           }
           check bridge "$R_BRIDGE"
           check apks "$R_APKS"
+          check launch-smoke "$R_LAUNCH"
           check enginefree "$R_ENGINEFREE"
           check fdroid-sms "$R_FDROID"
           check unit "$R_UNIT"
