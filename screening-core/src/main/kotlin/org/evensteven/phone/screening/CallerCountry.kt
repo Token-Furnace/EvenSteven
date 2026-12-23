@@ -150,7 +150,7 @@ object CallerCountry {
             digits.startsWith("1") && iso == "CA" -> CA_TYPE.matches(digits.drop(1))
             digits.startsWith("1") -> false // other NANP territories: no type pattern encoded
             iso == "CL" -> CL_GENERAL.matches(digits.drop(2)) &&
-                (CL_FIXED.matches(digits.drop(2)) || CL_MOBILE.matches(digits.drop(2)))
+                listOf(CL_FIXED, CL_MOBILE, CL_VOIP).any { it.matches(digits.drop(2)) }
             iso == "CO" -> CO_GENERAL.matches(digits.drop(2)) &&
                 (CO_FIXED.matches(digits.drop(2)) || CO_MOBILE.matches(digits.drop(2)))
             iso == "PY" -> PY_GENERAL.matches(digits.drop(3)) &&
@@ -173,14 +173,12 @@ object CallerCountry {
                 witnessedNanp(digits, US_TYPE, "2015550123")
             digits.startsWith("1") && iso == "CA" ->
                 witnessedNanp(digits, CA_TYPE, "5062345678")
-            iso == "CL" -> witnessedByExample(digits.drop(2), CL_GENERAL, cliqueFix(CL_FIXED, CL_MOBILE), CL_EXAMPLES)
-            iso == "CO" -> witnessedByExample(digits.drop(2), CO_GENERAL, cliqueFix(CO_FIXED, CO_MOBILE), CO_EXAMPLES)
-            iso == "PY" -> witnessedByExample(digits.drop(3), PY_GENERAL, cliqueFix(PY_FIXED, PY_MOBILE), PY_EXAMPLES)
+            iso == "CL" -> witnessedByExample(digits.drop(2), CL_GENERAL, listOf(CL_FIXED, CL_MOBILE, CL_VOIP), CL_EXAMPLES)
+            iso == "CO" -> witnessedByExample(digits.drop(2), CO_GENERAL, listOf(CO_FIXED, CO_MOBILE), CO_EXAMPLES)
+            iso == "PY" -> witnessedByExample(digits.drop(3), PY_GENERAL, listOf(PY_FIXED, PY_MOBILE), PY_EXAMPLES)
             else -> false
         }
     }
-
-    private fun cliqueFix(a: Regex, b: Regex): List<Regex> = listOf(a, b)
 
     /**
      * NANP range witness: the fixed prefix (with its assigned area code)
@@ -229,7 +227,9 @@ object CallerCountry {
     private val CL_GENERAL = Regex("12300\\d{6}|6\\d{9,10}|[2-9]\\d{8}")
     private val CL_FIXED = Regex("2(?:1982[0-6]|3314[05-9])\\d{3}|(?:2(?:1(?:160|962)|3(?:(?:[24]\\d|50)\\d|3(?:[0346-9]\\d|1[0-35-9]|2[1-9]|5[0-24-9])|600)|646[59])|(?:600|80[1-9])\\d\\d|9(?:(?:10[0-2]|7[1-9]\\d)\\d|3(?:[0-57-9]\\d\\d|6(?:0[02-9]|[1-9]\\d))|6(?:[0-8]\\d\\d|9(?:[02-79]\\d|1[05-9]))|9(?:[03-9]\\d\\d|1(?:[0235-9]\\d|4[0-24-9])|2(?:[0-79]\\d|8[0-46-9]))))\\d{4}|(?:22|3[2-5]|[47][1-35]|5[1-3578]|6[13-57]|8[1-9]|9[2458])\\d{7}")
     private val CL_MOBILE = Regex("2(?:1982[0-6]|3314[05-9])\\d{3}|(?:2(?:1(?:160|962)|3(?:(?:[24]\\d|50)\\d|3(?:[0346-9]\\d|1[0-35-9]|2[1-9]|5[0-24-9])|600)|646[59])|80[1-8]\\d\\d|9(?:(?:10[0-2]|7[1-9]\\d)\\d|3(?:[0-57-9]\\d\\d|6(?:0[02-9]|[1-9]\\d))|6(?:[0-8]\\d\\d|9(?:[02-79]\\d|1[05-9]))|9(?:[03-9]\\d\\d|1(?:[0235-9]\\d|4[0-24-9])|2(?:[0-79]\\d|8[0-46-9]))))\\d{4}|(?:22|3[2-5]|[47][1-35]|5[1-3578]|6[13-57]|8[1-9]|9[2458])\\d{7}")
-    private val CL_EXAMPLES = listOf("600123456", "221234567")
+    /** Chile numbers internet telephony under 44; most reported Chilean spam comes from there. */
+    private val CL_VOIP = Regex("44\\d{7}")
+    private val CL_EXAMPLES = listOf("600123456", "221234567", "441234567")
     private val CO_GENERAL = Regex("(?:46|60\\d\\d)\\d{6}|(?:1\\d|[39])\\d{9}")
     private val CO_FIXED = Regex("601055(?:[0-4]\\d|50)\\d\\d|6010(?:[0-4]\\d|5[0-4])\\d{4}|(?:46|60(?:[18][1-9]|[24-7][2-9]))\\d{6}")
     private val CO_MOBILE = Regex("333301[0-5]\\d{3}|3333(?:00|2[5-9]|[3-9]\\d)\\d{4}|(?:3(?:24[1-9]|3(?:00|3[0-24-9]))|9408)\\d{6}|3(?:0[0-5]|1\\d|2[0-3]|5[01]|70)\\d{7}")

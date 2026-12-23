@@ -50,6 +50,12 @@ class SpamListStrictValidationTest {
         assertEquals(2, bad.rejectedCount)
     }
 
+    @Test fun chileInternetTelephonyNumbersAndRangesAreValid() {
+        val ok = accepted("+56444210220\n+564433255.*\n+5644421022\n", setOf("CL"))
+        assertEquals(2, ok.validCount)
+        assertEquals(1, ok.rejectedCount) // one digit short
+    }
+
     @Test fun colombiaShape() {
         val ok = accepted("+573001234567\n+576015551234\n", setOf("CO"))
         assertEquals(2, ok.validCount)
