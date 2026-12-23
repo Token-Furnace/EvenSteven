@@ -3987,6 +3987,13 @@ class UnifiedCallCoordinator(
                 accountKey = account?.let { RingAccountKeys.sip(it.id) }
             )
         }
+        // #950: only now; a stop before this line announces the text again.
+        voipMessageRepository?.markAnnounced(saved.id)
+    }
+
+    /** #950: texts a previous process stored but did not announce. */
+    fun announceUnannouncedMessages() {
+        voipMessageRepository?.unannouncedMessages()?.forEach(::announceIncomingMessage)
     }
 
     override fun onSipMessageStateChanged(

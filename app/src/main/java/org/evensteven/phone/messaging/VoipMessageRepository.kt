@@ -49,7 +49,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val pendingStatusUpdates = HashMap<String, Pair<VoipMessageStatus, String>>()
 
     init {
-        ensureSendAttemptColumn()
+        ensureColumn("send_attempt_started", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn(PendingAnnouncements.COLUMN, PendingAnnouncements.COLUMN_DEFINITION)
         reconcileInterruptedSipSends()
         refreshConversations()
     }
@@ -75,7 +76,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             isRead = isRead,
             newId = { UUID.randomUUID().toString() }
         )
-        insertOrReplace(msg)
+        insertOrReplace(msg, announcePending = PendingAnnouncements.isOwed(transport, isRead))
         refreshConversations()
         return msg
     }
@@ -269,16 +270,25 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
-    private fun ensureSendAttemptColumn() {
+    private fun ensureColumn(column: String, definition: String) {
         val db = dbHelper.writableDatabase
         val columns = mutableListOf<String>()
         db.rawQuery("PRAGMA table_info($TABLE_MESSAGES)", null).use { c ->
             val idx = c.getColumnIndex("name")
             while (c.moveToNext()) columns += c.getString(idx)
         }
-        if ("send_attempt_started" !in columns) {
-            db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN send_attempt_started INTEGER NOT NULL DEFAULT 0")
+        if (column !in columns) {
+            db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN $column $definition")
         }
+    }
+
+    /** #950: unread texts whose notification was never posted, oldest first. */
+    fun unannouncedMessages(): List<VoipMessage> =
+        queryMessages(PendingAnnouncements.WHERE, emptyArray(), Int.MAX_VALUE).asReversed()
+
+    fun markAnnounced(messageId: String) {
+        val values = ContentValues().apply { put(PendingAnnouncements.COLUMN, 0) }
+        dbHelper.writableDatabase.update(TABLE_MESSAGES, values, "id = ?", arrayOf(messageId))
     }
 
     override fun markThreadRead(threadKey: String) {
@@ -543,8 +553,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         return seqs
     }
 
-    private fun insertOrReplace(msg: VoipMessage) {
+    private fun insertOrReplace(msg: VoipMessage, announcePending: Boolean = false) {
         val values = toContentValues(VoipMessageRecordMapper.toRecord(msg))
+        // #950: written by the same statement as the row, so there is no gap.
+        if (announcePending) values.put(PendingAnnouncements.COLUMN, 1)
         // NETLOSS-5: consume a status held before the row existed, in the
         // same lock that updateStatus uses for "query then hold", so a
         // terminal engine event can never be stranded between the two.

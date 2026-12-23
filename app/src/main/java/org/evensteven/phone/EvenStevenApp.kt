@@ -571,6 +571,7 @@ class EvenStevenApp : Application() {
              */
             sipEngineFactories = discoverSipEngineFactories(),
         )
+        callCoordinator.announceUnannouncedMessages()
 
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
