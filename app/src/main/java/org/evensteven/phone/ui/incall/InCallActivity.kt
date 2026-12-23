@@ -438,6 +438,12 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        captionPlan = liveCaptions?.takeIf { it.callKey == primary.callId }?.let {
+                            org.evensteven.phone.model.CaptionPlan.of(
+                                settings.captionSpeed, settings.slowPhoneCaptions
+                            )
+                        },
+                        onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId }
                     )
