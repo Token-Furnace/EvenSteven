@@ -69,14 +69,12 @@
     <string name="call_via_line">Vía %1$s</string>
     <string name="emergency_override_hint">Número de emergencia — se marcará por red móvil</string>
 
-    <string name="route_error_title">Llamada bloqueada (Modo estricto)</string>
     <string name="route_err_empty_number">Introduce un número o dirección SIP.</string>
     <string name="route_err_no_line">No hay línea seleccionada. Elige una SIM o cuenta SIP primero.</string>
     <string name="route_err_sim_unavailable">La SIM «%1$s» no está disponible. Llamada cancelada sin cambiar de línea.</string>
     <string name="messages_sim_unavailable">La SIM «%1$s» no está disponible o se ha quitado. Su texto no se envió y NO se cambiará a otra SIM ni SIP.</string>
     <string name="route_err_sim_permission">Falta el permiso CALL_PHONE para llamadas SIM.</string>
     <string name="route_err_bluetooth_permission">Ruta de audio Bluetooth rechazada: falta el permiso BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">Audio Bluetooth no conectado</string>
     <string name="route_err_bluetooth_not_connected">La ruta de audio Bluetooth no se aplicó (%1$s). La llamada continúa sin Bluetooth.</string>
     <string name="route_err_sip_missing">La cuenta SIP seleccionada ya no existe. Sin desvío a SIM.</string>
     <string name="route_err_sip_disabled">La cuenta SIP «%1$s» está desactivada. Sin desvío a SIM.</string>
@@ -96,6 +94,11 @@
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
     <string name="call_fail_title_failed">Llamada fallida</string>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
+    <string name="dialpad_line_offline">%1$s no está en línea</string>
+    <string name="dialpad_sim_no_service">%1$s no tiene servicio</string>
+    <string name="dialpad_sim_airplane">%1$s: el modo avión está activado</string>
+    <string name="dialpad_sim_absent">%1$s no está disponible</string>
+    <string name="dialpad_call_failed_offline">No se pudo iniciar la llamada: %1$s se quedó sin conexión</string>
 
     <string name="decline">Rechazar</string>
     <string name="answer">Contestar</string>
@@ -140,7 +143,7 @@
     <string name="provider_custom_name">SIP personalizado</string>
 
     <string name="settings_title">Líneas y ajustes</string>
-    <string name="settings_subtitle">SIM, cuentas SIP, enrutamiento estricto, tema</string>
+    <string name="settings_subtitle">SIM, cuentas SIP, tema</string>
     <string name="sim_rename_title">Renombrar tarjeta SIM</string>
     <string name="sim_rename_hint">Nombre personalizado (ej. Personal / Trabajo)</string>
     <string name="sim_none_detected">Sin líneas SIM activas</string>

@@ -78,35 +78,33 @@ class CallFailureDialogTest {
     // ---- dialog strings: title per blame, body main line, code small line, close always ----
 
     @Test
-    fun title_farEnd_neutralTitle_neverLocalWording_noMainDuplicate() {
+    fun title_farEnd_neutralTitle_noMainDuplicate() {
         val msg = "603 Decline"
         setDialog(failure(message = msg, blame = FailureBlame.farEnd))
         composeRule.onNodeWithText(msg).assertIsDisplayed()
-        assertEquals(0, nodeCount(str(R.string.route_error_title)))
         assertEquals("title must not duplicate the main line", 1, nodeCount(msg))
         composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
-    fun title_network_neutralTitle_neverLocalWording_noMainDuplicate() {
+    fun title_network_neutralTitle_noMainDuplicate() {
         val msg = "Service Unavailable"
         setDialog(failure(message = msg, blame = FailureBlame.network))
         composeRule.onNodeWithText(msg).assertIsDisplayed()
-        assertEquals(0, nodeCount(str(R.string.route_error_title)))
         assertEquals("title must not duplicate the main line", 1, nodeCount(msg))
         composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
-    fun title_phone_keepsStrictRoutingWording() {
+    fun title_phone_neutralTitle() {
         setDialog(failure(blame = FailureBlame.phone))
-        composeRule.onNodeWithText(str(R.string.route_error_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
-    fun title_app_keepsStrictRoutingWording() {
+    fun title_app_neutralTitle() {
         setDialog(failure(blame = FailureBlame.app))
-        composeRule.onNodeWithText(str(R.string.route_error_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
@@ -157,7 +155,6 @@ class CallFailureDialogTest {
         composeRule.onNodeWithText(msg).assertIsDisplayed()
         assertEquals("code must appear exactly once", 1, nodeCount(code))
         assertEquals("reason must not duplicate into title", 1, nodeCount(msg))
-        assertEquals("remote class never local strict-routing wording", 0, nodeCount(str(R.string.route_error_title)))
         composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 

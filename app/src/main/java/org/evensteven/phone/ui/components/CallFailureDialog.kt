@@ -13,13 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 
-import org.evensteven.phone.calls.FailureBlame
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.R
 
 /**
- * #833 slice b-fix3: call-failure dialog extending the StrictRouteErrorDialog shape
- * (LinePickerDialog.kt:271) with the failure verdict.
+ * #833 slice b-fix3: call-failure dialog showing the failure verdict.
  *
  * Agreed Steve+Shri layout (apply now, confirm in slice result): main line =
  * reason text EXACTLY as reported (verbatim main line from the capture chain);
@@ -38,14 +36,9 @@ import org.evensteven.phone.R
  * ruling; Close only. NEVER auto-redial/auto-retry: Close/back invoke onDismiss
  * only.
  *
- * Title remote-vs-local (#816, b-fix3 s20 retest defect 1): blame-driven
- * labels, never invented wording - the title must NOT duplicate the main
- * line; remote class (farEnd/network) keeps the never-empty neutral fallback
- * wording (accurate remote class, never local strict-routing wording) unless
- * the block is actually local strict-routing (phone/app keep
- * R.string.route_error_title wording per #784). Never tell the user the phone
- * blocked a call the far end declined; never assert invalid/blocked or
- * carrier-said attribution in the refused case.
+ * Title (#816, b-fix3 s20 retest defect 1): one neutral title for every
+ * blame. It never duplicates the main line and never says that the phone
+ * blocked a call the far end declined (#750 removed the strict-routing title).
  *
  * Wording strings PENDING-SHRI-RULING: consume Shri rulings before PR wording
  * finalizes; plumbing/contract/code-exact display stay working.
@@ -65,24 +58,11 @@ fun CallFailureDialog(
             )
         },
         title = {
-            // #816 blame-driven title (b-fix3 s20 retest defect 1): the title
-            // must NOT duplicate the main line. Remote class (farEnd/network)
-            // keeps the never-empty neutral fallback wording - accurate remote
-            // class, never local strict-routing wording unless the block is
-            // actually local (phone/app keep the strict-routing wording per
-            // #784 coordination note); none keeps the neutral fallback. Never
-            // assert invalid/blocked or carrier-said attribution (refused-case).
-            when (verdict.blame) {
-                FailureBlame.farEnd, FailureBlame.network ->
-                    Text(
-                        stringResource(R.string.call_fail_title_failed),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                FailureBlame.phone, FailureBlame.app ->
-                    Text(stringResource(R.string.route_error_title))
-                FailureBlame.none ->
-                    Text(stringResource(R.string.call_fail_title_failed))
-            }
+            // #816: neutral, so it never blames the phone for a remote decline.
+            Text(
+                stringResource(R.string.call_fail_title_failed),
+                style = MaterialTheme.typography.titleMedium
+            )
         },
         text = {
             Column {

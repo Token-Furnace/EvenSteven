@@ -69,14 +69,12 @@
     <string name="call_via_line">דרך %1$s</string>
     <string name="emergency_override_hint">מספר חירום — יחויג דרך הרשת הסלולרית</string>
 
-    <string name="route_error_title">השיחה נחסמה (מצב קפדני)</string>
     <string name="route_err_empty_number">הזן מספר טלפון או כתובת SIP.</string>
     <string name="route_err_no_line">לא נבחר קו חיוג. בחר תחילה SIM או SIP.</string>
     <string name="route_err_sim_unavailable">כרטיס ה-SIM ”%1$s“ אינו זמין. השיחה בוטלה ללא החלפת קו.</string>
     <string name="messages_sim_unavailable">כרטיס ה-SIM ”%1$s” אינו זמין או הוסר. הטקסט שלך לא נשלח ולא יועבר לכרטיס SIM או SIP אחר.</string>
     <string name="route_err_sim_permission">חסרה הרשאת CALL_PHONE לשיחות SIM.</string>
     <string name="route_err_bluetooth_permission">נתב השמע Bluetooth נדחה: חסרה הרשאת BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">שמע Bluetooth אינו מחובר</string>
     <string name="route_err_bluetooth_not_connected">נתיב שמע Bluetooth לא הוחל (%1$s). השיחה ממשיכה ללא Bluetooth.</string>
     <string name="route_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. לא יתבצע מעבר ל-SIM.</string>
@@ -96,6 +94,11 @@
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
     <string name="call_fail_title_failed">השיחה נכשלה</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
+    <string name="dialpad_line_offline">%1$s לא מקוון</string>
+    <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>
+    <string name="dialpad_sim_airplane">%1$s: מצב טיסה פעיל</string>
+    <string name="dialpad_sim_absent">%1$s אינו זמין</string>
+    <string name="dialpad_call_failed_offline">לא ניתן היה להתחיל את השיחה: %1$s נותק</string>
 
     <string name="decline">דחה</string>
     <string name="answer">ענה</string>
@@ -142,7 +145,7 @@
     <string name="provider_custom_name">SIP מותאם אישית</string>
 
     <string name="settings_title">קווים והגדרות</string>
-    <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, ניתוב קפדני, עיצוב</string>
+    <string name="settings_subtitle">כרטיסי SIM, חשבונות SIP, עיצוב</string>
     <string name="sim_rename_title">שנה שם לכרטיס SIM</string>
     <string name="sim_rename_hint">שם מותאם (למשל אישי / עבודה)</string>
     <string name="sim_none_detected">אין קווי SIM פעילים</string>

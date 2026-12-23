@@ -142,12 +142,12 @@ class CallFailureSurfaceWiringTest {
         val window = ucc.substring(start, start + 1600)
         assertTrue("rejection still logged codes-only",
             window.contains("onSipLog(\"sip_invite_rejected code="))
-        assertTrue("old strict-routing dialog must NOT be set for outgoing SIP final rejections",
-            !window.contains("_lastStrictError.value = StrictErrorState("))
+        assertTrue("no call notice may be set for outgoing SIP final rejections",
+            !window.contains("_lastCallError.value = StrictErrorState("))
     }
 
     @Test
-    fun incallActivity_wiresFailureSlotMirroringStrictDialogOutsideGuard() {
+    fun incallActivity_wiresFailureSlotNextToNoticeBannerOutsideGuard() {
         val incall = read("app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt")
         val setContent = incall.substringAfter("setContent {").substringBefore("override fun onNewIntent")
         assertTrue(
@@ -159,7 +159,7 @@ class CallFailureSurfaceWiringTest {
             incall.contains("CallFailureDialog(")
         )
         assertTrue(
-            "dialog dismiss must consume the failure slot mirroring strict",
+            "dialog dismiss must consume the failure slot like the notice",
             incall.contains("onDismiss = { app.callCoordinator.consumeLastCallFailure() }")
         )
         assertTrue(
@@ -170,9 +170,9 @@ class CallFailureSurfaceWiringTest {
             "verdict composition reused",
             incall.contains("chainToFailureVerdict(chain)")
         )
-        val afterStrict = incall.substringAfter("StrictRouteErrorDialog(")
+        val afterStrict = incall.substringAfter("InCallNoticeBanner(", "")
         assertTrue(
-            "failure dialog block sits after the strict dialog block",
+            "failure dialog block sits after the call notice banner",
             afterStrict.contains("CallFailureDialog(")
         )
     }
