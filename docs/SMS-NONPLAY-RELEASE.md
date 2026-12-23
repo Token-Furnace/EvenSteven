@@ -101,6 +101,9 @@ above is the first non-Play channel.
   for each part; one refused part makes the text failed) and #933 (texting
   relay status) merged. S25 proof still owed for a refused text and for a
   multi-part text with a failed part.
+- [ ] **Texting matrix:** every OPEN and FAIL row of
+  [TEXTING-MATRIX.md](TEXTING-MATRIX.md) is passed, or accepted by the owner
+  and named in the release notes (#41, #42, #450, #747).
 - [ ] **Composer (#973, #974):** #980 merged; Send stays visible above the
   keyboard and a picture waits for Send.
 - [ ] **Deleting a conversation (#962):** #986 merged. Deleting a SIM
