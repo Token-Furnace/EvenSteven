@@ -273,7 +273,6 @@ class UnifiedCallLogRepository(
     private fun attachTranscript(callId: Long, transcript: ClosedTranscript) {
         ioScope.launch {
             historyWriteMutex.withLock {
-                if (!store.isReady) return@withLock
                 val db = writableDatabase
                 db.beginTransaction()
                 try {
