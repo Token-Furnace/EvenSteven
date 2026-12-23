@@ -406,7 +406,7 @@ class SpamListStoreTest {
         val before = store.lists.value
         assertTrue(store.restoreBackup(org.json.JSONArray(), withPrivate = false))
         assertEquals(before, store.lists.value)
-        assertEquals(true, store.find(number, null)?.block)
+        assertEquals(true, store.find(number, null).any { it.block })
     }
 
     @Test fun plainRestoreIntoAFullPhoneKeepsItsSuggestedList() {
