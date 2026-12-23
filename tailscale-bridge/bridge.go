@@ -769,14 +769,20 @@ func relayTLSDateFailureCode(err error) int {
 // turnAllocFailureReason maps a TURN allocation failure to the relay
 // media-failure reason code (issue #625 TURN leg): certificate-date
 // dial failures name the date cause so the app log can distinguish a
-// skewed device clock from a dead TURN server; anything else keeps
-// the caller's generic reason. Classification only.
+// skewed device clock from a dead TURN server; credential/nonce
+// rejections (401 Unauthorized / 438 Stale Nonce) name turn-auth-failed
+// so auth failure is distinguishable from transport loss; anything else
+// keeps the caller's generic reason. 403 quota/permission refusals
+// deliberately stay generic. Classification only.
 func turnAllocFailureReason(err error, generic string) string {
 	switch relayTLSDateFailureCode(err) {
 	case -2:
 		return "tls-cert-date-expired"
 	case -3:
 		return "tls-cert-date-not-yet-valid"
+	}
+	if isTurnAuthError(err) {
+		return "turn-auth-failed"
 	}
 	return generic
 }
