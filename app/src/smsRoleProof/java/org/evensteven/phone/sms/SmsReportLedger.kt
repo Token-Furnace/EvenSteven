@@ -256,6 +256,12 @@ internal object SmsReports {
 
     /** Says "not sent" in the shade, as for a text whose send call failed. */
     private fun announceFailure(c: Context, row: Long) {
+        // Provider read is role-gated (AUDIT Q7); without the role the row cannot
+        // be read, and we must not touch the provider.
+        if (!org.evensteven.phone.sms.AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            smsRoleLogger("SMS_REPORT category=role_lost")
+            return
+        }
         runCatching {
             c.contentResolver.query(
                 ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, row),
@@ -278,6 +284,13 @@ internal object SmsReports {
         "${Telephony.Sms.MESSAGE_TYPE_SENT}, ${Telephony.Sms.MESSAGE_TYPE_FAILED})"
 
     private fun writeRow(c: Context, row: Long, state: TextRowState): Boolean {
+        // Provider access stops at once when the SMS role is lost (AUDIT Q7).
+        // The in-memory ledger was already updated by the caller; the row in the
+        // app's own store keeps its honest state without touching the provider.
+        if (!org.evensteven.phone.sms.AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            smsRoleLogger("SMS_REPORT category=role_lost")
+            return false
+        }
         val values = ContentValues().apply {
             val failed = state == TextRowState.FAILED || state == TextRowState.UNCONFIRMED
             put(Telephony.Sms.TYPE, if (failed) Telephony.Sms.MESSAGE_TYPE_FAILED else Telephony.Sms.MESSAGE_TYPE_SENT)
@@ -303,6 +316,11 @@ internal object SmsReports {
  */
 class SmsReportReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Carrier report about a text we sent: no provider access when the SMS
+        // role is lost (AUDIT Q7). The in-memory sender still gets the report so a
+        // waiting send call can finish; provider row writes are gated below.
+        val roleHeld = org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
+        if (!roleHeld) smsRoleLogger("SMS_REPORT category=role_lost")
         val part = intent.getStringExtra(AndroidSmsSender.EXTRA_PART_ID)?.let(AndroidSmsSender::parsePartKey) ?: return
         val report = when (intent.action) {
             AndroidSmsSender.SENT_ACTION ->
@@ -319,6 +337,7 @@ class SmsReportReceiver : BroadcastReceiver() {
         if (report == PartReport.REFUSED) smsRoleLogger("SMS_REPORT category=refused part=${part.partIndex} result_code=$resultCode")
         AndroidSmsSender.routeToLiveSender(part, report)
         val row = intent.getLongExtra(AndroidSmsSender.EXTRA_ROW, -1L).takeIf { it >= 0 } ?: return
+        if (!roleHeld) return
         val app = context.applicationContext
         val pending = goAsync()
         worker.execute {

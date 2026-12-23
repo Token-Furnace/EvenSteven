@@ -376,11 +376,18 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // Registration starts a fresh observation window: drop any cache
         // left stale while no observer was registered (dispose window).
         cache = null; blockedCache = null
+        // Provider observers are role-gated (AUDIT Q7): do not watch the SMS/MMS
+        // provider when we are not the default SMS app.
+        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
+            return AutoCloseable { }
+        }
         val observer = object : android.database.ContentObserver(
             android.os.Handler(android.os.Looper.getMainLooper()),
         ) {
             override fun onChange(selfChange: Boolean) {
                 cache = null; blockedCache = null
+                // Drop observation at once when the role is lost.
+                if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return
                 onChange()
             }
         }

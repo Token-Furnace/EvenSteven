@@ -68,20 +68,26 @@ internal object MmsLive {
         val manager = AndroidSmsSender.smsManagerFor(c, sub)
         if (manager == null || !to.all(MmsRules::canReceive)) {
             log("SEND category=not_possible manager=${manager != null}")
-            if (image == null) store(c, sub, Telephony.Mms.MESSAGE_BOX_FAILED, 128, tid, null, null, to, listOfNotNull(wordsPart))
+            // Store the failed text only while we still hold the role (AUDIT Q7).
+            if (image == null && AndroidSmsRoleGate(c).isSmsRoleHeld()) store(c, sub, Telephony.Mms.MESSAGE_BOX_FAILED, 128, tid, null, null, to, listOfNotNull(wordsPart))
             return false
         }
         val cap = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
         // Text and headers share the limit with the picture.
         val room = cap - 20_000 - (wordsPart?.data?.size ?: 0)
         val jpeg = image?.let { shrink(c, it, room) ?: run { log("SEND category=unreadable_picture"); return false } }
+        // Role check right before the provider write and before network hand-over (AUDIT Q7).
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return false }
         val row = synchronized(rowLock) {
-            store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
-                listOfNotNull(jpeg?.let { MmsWire.Part("image/jpeg", "image.jpg", null, it) }, wordsPart))
-                .also { if (it >= 0) outbox.started(it) }
+            if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) -1L else
+                store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
+                    listOfNotNull(jpeg?.let { MmsWire.Part("image/jpeg", "image.jpg", null, it) }, wordsPart))
+                    .also { if (it >= 0) outbox.started(it) }
         }
         // Without a row a later failure would have nowhere to show.
-        if (row < 0) return false
+        if (row < 0) { if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) log("SEND category=role_lost"); return false }
+        // Re-check before handing the message to the platform (AUDIT Q7).
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return false }
         return transmit(c, manager, sub, row, tid, to, words, jpeg)
     }
 
@@ -89,12 +95,19 @@ internal object MmsLive {
 
     /** Hand one stored row to the platform; every failure leaves the row FAILED. */
     private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, jpeg: ByteArray?): Boolean {
+        // Do not hand a message to the network after role loss (AUDIT Q7).
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return false }
         val f = file(c)
         return runCatching {
             f.writeBytes(MmsWire.sendReq(tid, to, text, jpeg))
             log("SEND category=start bytes=${f.length()} to=${to.size}")
             manager.sendMultimediaMessage(c, uri(c, f), null, null, pending(c, "SENT", f, row, sub)); true
-        }.getOrElse { log("SEND category=${it.javaClass.simpleName}"); f.delete(); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); false }
+        }.getOrElse {
+            log("SEND category=${it.javaClass.simpleName}"); f.delete()
+            // Write the failure only while we still hold the role (AUDIT Q7).
+            if (AndroidSmsRoleGate(c).isSmsRoleHeld()) settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+            false
+        }
     }
 
     /**
@@ -107,6 +120,8 @@ internal object MmsLive {
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
         val tid = newTid()
         val sub = outbox.claim(sentRows(c, tid), row) ?: return false
+        // Re-check before reading the row and before the network hand-over (AUDIT Q7).
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("RESEND category=role_lost"); return false }
         val manager = runCatching { AndroidSmsSender.smsManagerFor(c, sub) }.getOrNull()
         val to = addresses(c, row).filter { it.second == 151 }.map { it.first }
         var words: String? = null; var picture: ByteArray? = null
@@ -119,7 +134,9 @@ internal object MmsLive {
             }
         }.onFailure { log("RESEND category=${it.javaClass.simpleName}") }.isSuccess
         if (manager == null || to.isEmpty() || !to.all(MmsRules::canReceive) || !readable || (words == null && picture == null)) {
-            log("RESEND category=not_possible"); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); return false
+            log("RESEND category=not_possible")
+            if (AndroidSmsRoleGate(c).isSmsRoleHeld()) settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+            return false
         }
         return transmit(c, manager, sub, row, tid, to, words, picture)
     }
@@ -340,6 +357,9 @@ internal object MmsLive {
         val http = i.getIntExtra("android.telephony.extra.MMS_HTTP_STATUS", 0); val ok = code == Activity.RESULT_OK
         try { when (i.action) {
             "org.evensteven.phone.MMS_SENT" -> {
+                // Role-gated before each provider write (AUDIT Q7). The temp file is
+                // still removed in finally; the in-app row state is not touched.
+                if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return }
                 val st = MmsWire.sendStatus(i.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA))
                 val outcome = MmsWire.sendOutcome(ok, st, code)
                 val category = when (outcome) {
@@ -375,14 +395,16 @@ internal object MmsLive {
                         ?.use { q -> buildList { while (q.moveToNext()) add(MmsRules.Stored(q.getString(0).orEmpty(), q.getString(1)?.takeIf(String::isNotBlank))) } }
                     // Android hides waiting rows from an app that is no longer the default SMS app:
                     // then a missing row proves no deletion. Asked after the queries it judges.
+                    // Role-gated before provider writes (AUDIT Q7).
                     val roleHeld = AndroidSmsRoleGate(c).isSmsRoleHeld()
                     deleted = roleHeld && MmsRules.deletedMeanwhile(row, rowGone, have, r.messageId)
                     repeated = MmsRules.isRepeat(have.orEmpty(), waiting, r.messageId)
                     owed = !deleted && (!repeated || MmsRules.alertStillOwed(have.orEmpty(), waiting))
                     // What a killed process left half written is replaced now.
-                    if (loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
+                    if (roleHeld && loc.isNotBlank()) c.contentResolver.delete(MMS, "m_type=132 AND ct_l=?", arrayOf(MmsRules.INCOMPLETE + loc))
                     val made = if (repeated || deleted) 0L else if (!roleHeld) -1L else store(c, sub, Telephony.Mms.MESSAGE_BOX_INBOX, 132, (waiting ?: r.transactionId).orEmpty(), loc.ifBlank { null }, from, r.to, r.parts.filter { it.type != "application/smil" }, r.cc, people, r.messageId)
-                    if (made >= 0) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
+                    // Delete the placeholder row only when we still hold the role.
+                    if (made >= 0 && roleHeld) c.contentResolver.delete(ContentUris.withAppendedId(MMS, row), null, null)
                     made
                 }
                 val tid = waiting ?: r.transactionId
@@ -396,7 +418,9 @@ internal object MmsLive {
                     val a = file(c)
                     try {
                         a.writeBytes(MmsWire.retrieved(tid))
-                        val ackManager = AndroidSmsSender.smsManagerFor(c, sub)
+                        // Role-gated before handing the download ack to the network
+                        // (AUDIT Q7).
+                        val ackManager = if (AndroidSmsRoleGate(c).isSmsRoleHeld()) AndroidSmsSender.smsManagerFor(c, sub) else null
                         if (ackManager == null) {
                             a.delete()
                         } else {
