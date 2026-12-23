@@ -278,6 +278,41 @@ class BluetoothPreselectWiringTest {
     }
 
     @Test
+    fun holdWanted_pre31UsesProfileConnectedNotUnconditionalTrue() {
+        // #831-followup (Codex review): pre-API31 bluetoothScoDeviceAvailable
+        // returns true unconditionally (no comm-device listing exists),
+        // which armed a pointless 1.5s hold on headset-less API 26-30
+        // calls. Hold-wanted must use the profile-connected signal
+        // pre-31 instead; the dial/assert paths keep their behaviour.
+        assertTrue(
+            "the hold-available helper must exist",
+            engine.contains("private fun scoDeviceAvailableForHold(): Boolean")
+        )
+        assertTrue(
+            "pre-31 hold-wanted must read headset-profile connected devices",
+            engine.contains("proxy.connectedDevices.isNotEmpty()")
+        )
+        val makeCallFn = body(
+            engine,
+            "override fun makeCall(",
+            "\n    private fun Call.State.isTerminal()"
+        )
+        assertTrue(
+            "dial hold-wanted must use the hold-specific availability signal",
+            makeCallFn.contains("scoDeviceAvailable = scoDeviceAvailableForHold()")
+        )
+        val answerFn = body(
+            engine,
+            "override fun answer(key: String, withVideo: Boolean) {",
+            "\n    override fun setVideoWindows("
+        )
+        assertTrue(
+            "answer hold-wanted must use the hold-specific availability signal",
+            answerFn.contains("scoDeviceAvailable = scoDeviceAvailableForHold()")
+        )
+    }
+
+    @Test
     fun audioGate_incomingWantedSampledBeforePreselect() {
         // #831 defect 3 (incoming): if "wanted" is read after preselect,
         // a comm device preselect flipped to Bluetooth (before SCO

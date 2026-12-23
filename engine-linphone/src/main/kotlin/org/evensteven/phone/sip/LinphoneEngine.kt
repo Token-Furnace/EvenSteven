@@ -1577,7 +1577,7 @@ class LinphoneEngine(
         val btWantedForDial = LabAudioRegistry.configFor(accountId) == null &&
             BluetoothAudioRoutePolicy.bluetoothWantedForHold(
                 permissionGranted = bluetoothConnectGrantedForReassert(),
-                scoDeviceAvailable = bluetoothScoDeviceAvailable()
+                scoDeviceAvailable = scoDeviceAvailableForHold()
             )
         // Audio stays in the offer (normal SDP, RFC 3264): the hold below
         // is local-only (mic + playback gain), no re-INVITE is needed to
@@ -1718,7 +1718,7 @@ class LinphoneEngine(
             val btWantedAtAnswer = LabAudioRegistry.configFor(accountId) == null &&
                 BluetoothAudioRoutePolicy.bluetoothWantedForHold(
                     permissionGranted = bluetoothConnectGrantedForReassert(),
-                    scoDeviceAvailable = bluetoothScoDeviceAvailable()
+                    scoDeviceAvailable = scoDeviceAvailableForHold()
                 )
             // #831 preselect: choose Bluetooth before accept opens the
             // streams, so they open once on the headset (see
@@ -2874,8 +2874,59 @@ class LinphoneEngine(
     @SuppressLint("MissingPermission")
     private fun bluetoothAudioConnectedNow(): Boolean = runCatching {
         if (!bluetoothConnectGrantedForReassert()) return false
+        val proxy = bluetoothHeadsetProxyOrNull() ?: return false
+        proxy.connectedDevices.any { device ->
+            runCatching { proxy.isAudioConnected(device) }.getOrDefault(false)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * #831 defect 3: true when the headset PROFILE is connected (any
+     * device), regardless of SCO audio state. Used only pre-API31 for
+     * hold-wanted: availableCommunicationDevices does not exist there
+     * and bluetoothScoDeviceAvailable() returns true unconditionally,
+     * which armed a pointless 1.5s hold on headset-less API 26-30
+     * devices (Codex review of #891). Callers gate on
+     * bluetoothConnectGrantedForReassert() first.
+     */
+    // MissingPermission: same wrapper-guard justification as
+    // bluetoothAudioConnectedNow (lint does not track the wrapper).
+    @SuppressLint("MissingPermission")
+    private fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
+        if (!bluetoothConnectGrantedForReassert()) return false
+        val proxy = bluetoothHeadsetProxyOrNull() ?: return false
+        proxy.connectedDevices.isNotEmpty()
+    }.getOrDefault(false)
+
+    /**
+     * #831 defect 3: SCO/BLE availability specifically for the
+     * audio-hold WANTED decision. API 31+: the
+     * availableCommunicationDevices listing (same signal the dial
+     * assert uses). Pre-API31 that listing does not exist and
+     * bluetoothScoDeviceAvailable() returns true unconditionally — for
+     * the hold that meant wanted=true on every headset-less API 26-30
+     * call (Codex review). Pre-31 the headset profile's connected
+     * devices are the honest wanted signal. The dial/assert paths
+     * keep their existing pre-31 behaviour untouched.
+     */
+    private fun scoDeviceAvailableForHold(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            bluetoothScoDeviceAvailable()
+        } else {
+            bluetoothHeadsetProfileConnected()
+        }
+
+    /**
+     * #831 defect 3: the cached BluetoothHeadset profile proxy,
+     * requested lazily on first use. Callers must pass the
+     * bluetoothConnectGrantedForReassert() gate first (both current
+     * callers do); lint therefore needs the suppression here too.
+     */
+    // MissingPermission: see bluetoothAudioConnectedNow justification.
+    @SuppressLint("MissingPermission")
+    private fun bluetoothHeadsetProxyOrNull(): BluetoothHeadset? {
         val adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
-            ?.adapter ?: return false
+            ?.adapter ?: return null
         if (bluetoothHeadsetProxy == null && !bluetoothHeadsetProxyRequested) {
             // Requested flag comes from the return value (s20-coord):
             // getProfileProxy returns false on error (e.g. Bluetooth
@@ -2900,11 +2951,8 @@ class LinphoneEngine(
                 BluetoothProfile.HEADSET
             )
         }
-        val proxy = bluetoothHeadsetProxy ?: return false
-        proxy.connectedDevices.any { device ->
-            runCatching { proxy.isAudioConnected(device) }.getOrDefault(false)
-        }
-    }.getOrDefault(false)
+        return bluetoothHeadsetProxy
+    }
 
 
     private fun applyAudioRoute(key: String?, route: AudioRoute, mayRetry: Boolean) {
