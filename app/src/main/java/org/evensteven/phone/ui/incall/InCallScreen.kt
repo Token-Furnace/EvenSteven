@@ -133,6 +133,7 @@ import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
 
@@ -443,7 +444,7 @@ internal fun PixelInCallScreen(
                 selfViewCorner = selfViewCorner,
                 recordingEnabled = recordingEnabled,
                 recordingActive = recordingActive,
-                canSwap = InCallLogic.showsSecondaryBanner(secondary),
+                canSwap = secondary?.let(::canSwapWith) == true,
                 onMoreOpen = { videoMoreOpen = it },
                 onSelfViewCorner = { selfViewCorner = it },
                 onPreviewView = { previewTextureView = it },
@@ -715,6 +716,23 @@ internal fun PixelInCallScreen(
 
             // Secondary / Held Call Banner (Swap / Merge)
             SecondaryCallBanner(secondary, onSwap)
+
+            LocalContext.current.screeningNotice(call)?.let { notice ->
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.testTag("in_call_screening_notice")
+                ) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+            }
 
             Spacer(Modifier.height(if (keypadVisible || compactIncoming) 8.dp else 28.dp))
 
@@ -1614,7 +1632,7 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .testTag(InCallTags.SECONDARY_BANNER)
-                .clickable {
+                .clickable(enabled = canSwapWith(secondaryInfo)) {
                     EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                     onSwap()
                 }

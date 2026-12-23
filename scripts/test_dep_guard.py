@@ -356,8 +356,8 @@ class DepGuardTests(unittest.TestCase):
         def mutate(t):
             p = Path(t) / "settings.gradle.kts"
             p.write_text(p.read_text().replace(
-                'include(":shell", ":shell-ui", ":shell-settings", ":core-model", ":ui")',
-                'include(":shell", ":shell-ui", ":shell-settings", ":core-model", ":ui")\n'
+                'include(":shell", ":shell-ui", ":shell-settings", ":core-model")',
+                'include(":shell", ":shell-ui", ":shell-settings", ":core-model")\n'
                 'project(":shell").projectDir = file("elsewhere")'))
         result = self.run_guard(self.make_tree(mutate))
         self.assertEqual(result.returncode, 2,
