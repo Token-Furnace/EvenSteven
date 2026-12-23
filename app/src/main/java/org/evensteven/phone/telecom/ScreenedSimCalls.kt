@@ -1,5 +1,6 @@
 package org.evensteven.phone.telecom
 
+import android.telecom.DisconnectCause
 import org.evensteven.phone.model.ScreeningNote
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallMatch
@@ -109,6 +110,18 @@ internal class ScreenedRinging<C : Any> {
     /** No tone, vibration, glyph or screen for this call. */
     fun isQuiet(call: C): Boolean =
         isHidden(call) || (decisions[call] as? ScreeningDecision.Apply)?.action?.isSilent == true
+
+    /** The calls that may be primary: a quiet one only when there is no other. */
+    fun foreground(calls: List<C>): List<C> = calls.filterNot(::isQuiet).ifEmpty { calls }
+
+    /**
+     * True when the user declined a quiet call outside the app (watch, headset).
+     * Android reports that as REJECTED and a caller who gave up as MISSED. A call
+     * refused by screening is also REJECTED, but keeps its reason.
+     */
+    fun wasDeclined(call: C, disconnectCode: Int?): Boolean =
+        disconnectCode == DisconnectCause.REJECTED &&
+            (decisions[call] as? ScreeningDecision.Apply)?.action?.isSilent == true
 
     fun note(call: C): ScreeningNote? = decisions[call]?.note
 

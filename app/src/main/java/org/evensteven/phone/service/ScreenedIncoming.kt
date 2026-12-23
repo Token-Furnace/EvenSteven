@@ -19,11 +19,15 @@ internal sealed interface SipIncomingStep {
     data class Refuse(val reason: RejectReason) : SipIncomingStep
 }
 
-internal fun sipIncomingStep(decision: ScreeningDecision): SipIncomingStep = when (decision) {
+/** [quietCallRings]: a silenced SIP call rings already; only one unanswered SIP call is held. */
+internal fun sipIncomingStep(
+    decision: ScreeningDecision,
+    quietCallRings: Boolean = false,
+): SipIncomingStep = when (decision) {
     is ScreeningDecision.Reject -> SipIncomingStep.Refuse(decision.reason)
     is ScreeningDecision.SilentReject -> SipIncomingStep.Refuse(decision.reason)
     is ScreeningDecision.Apply ->
-        if (decision.action == CallAction.SILENT) {
+        if (decision.action == CallAction.SILENT || quietCallRings && decision.action.isSilent) {
             SipIncomingStep.LeaveUnanswered(decision.reason)
         } else {
             SipIncomingStep.Publish(decision.note)
@@ -39,6 +43,10 @@ private val UnifiedCallInfo.ringingAction: CallAction?
 
 /** Rings without tone, vibration, glyph or full screen; only the notification shows it. */
 internal val UnifiedCallInfo.ringsQuietly: Boolean get() = ringingAction?.isSilent == true
+
+/** Rings for the user to hear. */
+internal val UnifiedCallInfo.ringsAloud: Boolean
+    get() = isIncoming && phase == CallPhase.INCOMING && !ringsQuietly
 
 internal val UnifiedCallInfo.usesScreeningTone: Boolean get() = ringingAction == CallAction.TONE
 

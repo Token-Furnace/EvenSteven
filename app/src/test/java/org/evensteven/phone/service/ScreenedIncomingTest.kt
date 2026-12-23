@@ -74,4 +74,23 @@ class ScreenedIncomingTest {
         assertEquals(R.string.screening_blocked, screenedRowFormatRes(CallDirection.REJECTED))
         assertTrue(R.string.screening_silenced != R.string.screening_blocked)
     }
+
+    @Test fun `beside a quiet ringing call only a call that rings aloud is shown`() {
+        fun beside(decision: ScreeningDecision) = sipIncomingStep(decision, quietCallRings = true)
+        for (action in listOf(CallAction.SILENT_NOTIFY, CallAction.SILENT)) {
+            assertEquals(SipIncomingStep.LeaveUnanswered(reason), beside(ScreeningDecision.Apply(action, reason)))
+        }
+        for (action in listOf(CallAction.WARN, CallAction.TONE)) {
+            assertEquals(step(action), beside(ScreeningDecision.Apply(action, reason)))
+        }
+        assertEquals(SipIncomingStep.Publish(null), beside(ScreeningDecision.AllowRing))
+        assertEquals(SipIncomingStep.Refuse(reason), beside(ScreeningDecision.Reject(reason)))
+    }
+
+    @Test fun `only an unanswered call that is not quiet rings aloud`() {
+        assertTrue(call(null).ringsAloud)
+        assertTrue(call(CallAction.TONE).ringsAloud)
+        assertFalse(call(CallAction.SILENT_NOTIFY).ringsAloud)
+        assertFalse(call(null, CallPhase.ACTIVE).ringsAloud)
+    }
 }

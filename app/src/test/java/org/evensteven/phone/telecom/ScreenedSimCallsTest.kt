@@ -1,5 +1,6 @@
 package org.evensteven.phone.telecom
 
+import android.telecom.DisconnectCause
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallMatch
 import org.evensteven.phone.screening.CallRule
@@ -105,5 +106,28 @@ class ScreenedSimCallsTest {
         assertEquals(listOf("warn", "tone"), ringing.visible(listOf("refused", "warn", "tone")))
         assertFalse(ringing.isQuiet("warn") || ringing.isQuiet("tone"))
         assertEquals("tone", ringing.note("tone")?.action)
+    }
+
+    @Test fun `a quiet call is primary only when there is no other`() {
+        val ringing = ScreenedRinging<String>()
+        ringing.add("quiet", apply(CallAction.SILENT_NOTIFY))
+        assertEquals(listOf("active"), ringing.foreground(listOf("active", "quiet")))
+        assertEquals(listOf("quiet"), ringing.foreground(listOf("quiet")))
+    }
+
+    @Test fun `only a decline of a quiet call forgets its reason`() {
+        val ringing = ScreenedRinging<String>()
+        ringing.add("silent", apply(CallAction.SILENT))
+        ringing.add("notify", apply(CallAction.SILENT_NOTIFY))
+        ringing.add("warn", apply(CallAction.WARN))
+        ringing.add("refused", ScreeningDecision.Reject(reason))
+        assertTrue(ringing.wasDeclined("silent", DisconnectCause.REJECTED))
+        assertTrue(ringing.wasDeclined("notify", DisconnectCause.REJECTED))
+        assertFalse("the caller gave up", ringing.wasDeclined("notify", DisconnectCause.MISSED))
+        assertFalse(ringing.wasDeclined("notify", null))
+        assertFalse(ringing.wasDeclined("warn", DisconnectCause.REJECTED))
+        assertFalse("screening refused it", ringing.wasDeclined("refused", DisconnectCause.REJECTED))
+        ringing.onAnswered("notify")
+        assertFalse(ringing.wasDeclined("notify", DisconnectCause.REJECTED))
     }
 }

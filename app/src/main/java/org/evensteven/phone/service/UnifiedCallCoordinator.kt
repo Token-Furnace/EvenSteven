@@ -104,6 +104,7 @@ import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
+import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.telecom.homeCountry
@@ -229,6 +230,7 @@ class UnifiedCallCoordinator(
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
+        sipRings = { _sipActiveCall.value?.ringsAloud == true },
         screeningOf = { createdMs, line ->
             val app = EvenStevenApp.instance
             app.screenedSimCalls.screeningOf(createdMs, line, app.screeningCoordinator::decideForSim)
@@ -3351,9 +3353,12 @@ class UnifiedCallCoordinator(
         }
         // #59 fix-4: incoming second call stays busy-declined (byte-identical behavior).
         // #449: a live cellular leg also makes SIP busy (never two active transports).
+        // A silenced call that still rings unheard does not make the line busy.
+        val quietSip = _sipActiveCall.value?.takeIf { it.ringsQuietly && it.callId != callKey }
         if (SipCallGuards.isBusyForIncoming(
-                sipActiveExists = _sipActiveCall.value != null || _sipSecondaryLeg.value != null,
-                crossTransportActiveExists = cellularCallManager.snapshot.value.primary != null
+                sipActiveExists = _sipActiveCall.value != quietSip || _sipSecondaryLeg.value != null,
+                crossTransportActiveExists =
+                    cellularCallManager.snapshot.value.primary?.ringsQuietly == false
             )
         ) {
             onSipLog("Incoming SIP declined: busy (another call present)")
@@ -3373,7 +3378,7 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP rejected: account not usable")
             return
         }
-        val step = sipIncomingStep(screenSipCall(number, name, accountId))
+        val step = sipIncomingStep(screenSipCall(number, name, accountId), quietSip != null)
         if (step is SipIncomingStep.LeaveUnanswered) {
             // The engine has already answered 180 Ringing and ends the call itself when
             // nobody answers, so the caller hears ringing and voicemail works.
@@ -3381,15 +3386,12 @@ class UnifiedCallCoordinator(
             // immediately, it can choose to indicate some kind of progress to the UAC".
             // Never published: the line stays free, and onCallEnded ignores the unknown key.
             onSipLog("Incoming SIP silenced by screening: ${step.reason}")
-            callLogRepository.addSipCallRecord(
+            recordSilencedSipCall(
                 remoteNumber = number,
                 remoteName = name.ifBlank { number },
                 accountId = accountId,
                 accountLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel.orEmpty(),
-                direction = CallDirection.MISSED,
-                timestampMs = System.currentTimeMillis(),
-                durationSec = 0L,
-                blockReason = step.reason,
+                reason = step.reason,
             )
             return
         }
@@ -3446,6 +3448,7 @@ class UnifiedCallCoordinator(
             pinnedAudioOnlyProvider = SipCallTransitions.incomingPinnedAudioOnlyProvider(accountSnapshot),
             screening = (step as? SipIncomingStep.Publish)?.note
         )
+        if (quietSip != null) leaveQuietSipCall(quietSip)
         _sipActiveCall.value = callInfo
         if (!SipForegroundService.start(appContext)) {
             Log.w(TAG, "fgs_start_denied state=incoming")
@@ -3469,6 +3472,65 @@ class UnifiedCallCoordinator(
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
+    }
+
+    /**
+     * Gives up the silenced [quiet] call so that a wanted one can ring. It is not
+     * declined: the engine keeps it ringing unanswered, so voicemail still works.
+     * RFC 3261 section 13.3.1.1: "If the UAS is not able to answer the invitation
+     * immediately, it can choose to indicate some kind of progress to the UAC".
+     */
+    private fun leaveQuietSipCall(quiet: UnifiedCallInfo) {
+        val key = quiet.callId
+        sipConnections.remove(key)?.markDisconnected(DisconnectCause.MISSED)
+        SipForegroundService.clearCallNotification(appContext)
+        incomingSipUiShownForCallId = null
+        val accountId = (quiet.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+        SipForegroundService.showMissedCallNotification(
+            appContext,
+            quiet.lineLabel,
+            quiet.remoteName.ifBlank { quiet.remoteNumber },
+            accountKey = accountId.takeIf { it.isNotBlank() }?.let(RingAccountKeys::sip),
+            quiet = true
+        )
+        val timestampMs = System.currentTimeMillis()
+        withTranscript(key, stopCaptionPipeline(key)) { transcript ->
+            recordSilencedSipCall(
+                remoteNumber = quiet.remoteNumber,
+                remoteName = quiet.remoteName,
+                accountId = accountId,
+                accountLabel = quiet.lineLabel,
+                reason = quiet.silencedReason(CallDirection.MISSED),
+                timestampMs = timestampMs,
+                nameSource = quiet.nameSource,
+                transcript = transcript,
+            )
+        }
+    }
+
+    /** The Recents row of a call that screening silenced and the app no longer shows. */
+    private fun recordSilencedSipCall(
+        remoteNumber: String,
+        remoteName: String,
+        accountId: String,
+        accountLabel: String,
+        reason: RejectReason?,
+        timestampMs: Long = System.currentTimeMillis(),
+        nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
+        transcript: ClosedTranscript? = null,
+    ) {
+        callLogRepository.addSipCallRecord(
+            remoteNumber = remoteNumber,
+            remoteName = remoteName,
+            accountId = accountId,
+            accountLabel = accountLabel,
+            direction = CallDirection.MISSED,
+            timestampMs = timestampMs,
+            durationSec = 0L,
+            nameSource = nameSource,
+            transcript = transcript,
+            blockReason = reason,
+        )
     }
 
     /**

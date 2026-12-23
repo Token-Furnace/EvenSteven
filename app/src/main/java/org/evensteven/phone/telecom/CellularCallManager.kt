@@ -93,6 +93,8 @@ class CellularCallManager(
     // Defaulted so existing constructions keep compiling unchanged.
     private val onMergeRefused: () -> Unit = {},
     // Screening of a ringing call by creation time and line (null: SIM unknown).
+    /** A SIP call is ringing for the user to hear. */
+    private val sipRings: () -> Boolean = { false },
     private val screeningOf: (Long, String?) -> SimCallScreening = { _, _ -> SimCallScreening() },
     // Stores why a call was refused or silenced, for Recents.
     private val onScreened: (Long, RejectReason) -> Unit = { _, _ -> },
@@ -324,7 +326,7 @@ class CellularCallManager(
             else -> Unit
         }
         // Not while another call rings: the request would silence that one too.
-        val otherCallRings = calls.any {
+        val otherCallRings = sipRings() || calls.any {
             it !== call && it.stateCompat() == Call.STATE_RINGING && !screened.isQuiet(it)
         }
         if (screened.isQuiet(call) && !result.ringerSilenced && !otherCallRings) {
@@ -635,7 +637,7 @@ class CellularCallManager(
         if (calls.isEmpty()) {
             isMuted = false
             CustomRingbackManager.stop()
-            glyphManager.stop()
+            stopGlyphUnlessSipRings()
             cancelCellularNotification()
         }
 
@@ -725,7 +727,7 @@ class CellularCallManager(
         CustomRingbackManager.stop()
         // #844: no incoming call survives service teardown.
         onSilenceRingerRequested()
-        glyphManager.stop()
+        stopGlyphUnlessSipRings()
         cancelCellularNotification()
         _snapshot.value = CellularCallsSnapshot()
     }
@@ -876,6 +878,10 @@ class CellularCallManager(
         // early and leak them (issue #66).
         val retired = calls.filter { it === removed || it.stateCompat() == Call.STATE_DISCONNECTED }
         for (call in retired) {
+            val details = call.details
+            if (details != null && screened.wasDeclined(call, details.disconnectCause?.code)) {
+                onScreenedDeclined(details.creationTimeMillis)
+            }
             contacts.forget(call)
             // #833 svc-e defensive capture: Telecom may retire a call without a
             // prior onStateChanged/onDetailsChanged DISCONNECTED callback (the
@@ -979,16 +985,22 @@ class CellularCallManager(
         if (state == Call.STATE_ACTIVE) {
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
         } else if (state != Call.STATE_RINGING) {
-            glyphManager.stop()
+            stopGlyphUnlessSipRings()
         }
+    }
+
+    /** A hidden or ended SIM call must not stop the glyph of a ringing SIP call. */
+    private fun stopGlyphUnlessSipRings() {
+        if (!sipRings()) glyphManager.stop()
     }
 
     private fun topLevelCalls(): List<Call> = screened.visible(calls.filter { it.parent == null })
 
     private fun selectPrimaryCall(topLevel: List<Call>): Call? {
         // Priority: incoming ringing -> dialing/connecting -> active -> holding -> first
-        val index = selectPrimaryCallIndex(topLevel.map { it.stateCompat() })
-        return if (index < 0) null else topLevel[index]
+        val candidates = screened.foreground(topLevel)
+        val index = selectPrimaryCallIndex(candidates.map { it.stateCompat() })
+        return if (index < 0) null else candidates[index]
     }
 
     private fun primaryCallObject(): Call? = selectPrimaryCall(topLevelCalls())
