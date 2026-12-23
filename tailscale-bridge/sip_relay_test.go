@@ -161,6 +161,50 @@ func TestTurnAllocFailureReason(t *testing.T) {
 	}
 }
 
+// TestTurnAuthFailureReasonClassification pins the credential/nonce
+// rejection mapping (issue #598 TURN auth diagnosability): 401 and 438
+// name turn-auth-failed through the allocation-failure mapper and the
+// refresh-drop mapper; 403 quota/permission stays generic; wrapped and
+// non-TURN errors keep passthrough behavior.
+func TestTurnAuthFailureReasonClassification(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		auth bool
+	}{
+		{"401 allocate", &turnError{op: "allocate", code: 401}, true},
+		{"438 refresh", &turnError{op: "refresh", code: 438}, true},
+		{"438 channel-bind exhausted", &turnError{op: "channel-bind", code: 438}, true},
+		{"438 create-permission exhausted", &turnError{op: "create-permission", code: 438}, true},
+		{"403 quota stays generic", &turnError{op: "allocate", code: 403}, false},
+		{"403 permission stays generic", &turnError{op: "refresh", code: 403}, false},
+		{"wrapped 401", fmt.Errorf("refresh: %w", &turnError{op: "refresh", code: 401}), true},
+		{"wrapped 438", fmt.Errorf("bind: %w", &turnError{op: "channel-bind", code: 438}), true},
+		{"auth-missing stays generic", &turnError{op: "auth-missing"}, false},
+		{"nil passthrough", nil, false},
+		{"non-TURN error passthrough", errors.New("connection refused"), false},
+	}
+	for _, tc := range cases {
+		want := "turn-allocate-failed"
+		if tc.auth {
+			want = "turn-auth-failed"
+		}
+		if got := turnAllocFailureReason(tc.err, "turn-allocate-failed"); got != want {
+			t.Fatalf("%s: turnAllocFailureReason = %q, want %q", tc.name, got, want)
+		}
+		wantDrop := "turn-refresh-failed"
+		if tc.auth {
+			wantDrop = "turn-auth-failed"
+		}
+		if got := turnDropReason(tc.err, "turn-refresh-failed"); got != wantDrop {
+			t.Fatalf("%s: turnDropReason = %q, want %q", tc.name, got, wantDrop)
+		}
+		if got := isTurnAuthError(tc.err); got != tc.auth {
+			t.Fatalf("%s: isTurnAuthError = %v, want %v", tc.name, got, tc.auth)
+		}
+	}
+}
+
 // TestDialSocksRemoteCertDateCode drives a real setup dial against
 // TLS registrars with expired / not-yet-valid leaves (issue #625 Go
 // leg): the handshake failure must classify to -2 / -3 so Ensure*

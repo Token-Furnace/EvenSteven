@@ -59,6 +59,7 @@
     <string name="select_line">選擇線路</string>
     <string name="choose_line_title">選擇撥出線路</string>
     <string name="choose_line_for_number">透過以下線路致電 %1$s：</string>
+    <string name="choose_line">選擇線路</string>
     <string name="no_lines_available">沒有可用的 SIM 卡或 SIP 帳戶</string>
     <string name="section_sim_cards">SIM 卡</string>
     <string name="section_sip_accounts">SIP 帳戶</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">經 %1$s</string>
     <string name="emergency_override_hint">緊急號碼 — 將經流動網絡撥出</string>
 
-    <string name="route_error_title">已攔截通話（嚴格模式）</string>
     <string name="route_err_empty_number">請輸入電話號碼或 SIP 地址。</string>
     <string name="route_err_no_line">未選擇通話線路。請先選擇 SIM 卡或 SIP 帳戶。</string>
     <string name="route_err_sim_unavailable">所選 SIM「%1$s」不可用或已移除。已取消通話，不會切換線路。</string>
+    <string name="messages_sim_unavailable">SIM「%1$s」不可用或已移除。您的文字未發送，且不會回退到另一張 SIM 或 SIP。</string>
     <string name="route_err_sim_permission">缺少 SIM 通話所需的 CALL_PHONE 權限。</string>
     <string name="route_err_bluetooth_permission">藍牙音訊路線被拒絕：缺少 BLUETOOTH_CONNECT 權限。</string>
-    <string name="route_error_title_bluetooth">藍牙音訊未連線</string>
     <string name="route_err_bluetooth_not_connected">藍牙音訊路由未套用（%1$s）。通話將繼續進行，不使用藍牙。</string>
     <string name="route_err_sip_missing">所選 SIP 帳戶已不存在。已取消通話，不會轉用 SIM。</string>
     <string name="route_err_sip_disabled">SIP 帳戶「%1$s」已停用。已取消通話，不會轉用 SIM。</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">經 Android Telecom 撥打 SIM 電話失敗。</string>
     <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
+    <string name="dialpad_line_offline">%1$s 已離線</string>
+    <string name="dialpad_sim_no_service">%1$s 沒有服務</string>
+    <string name="dialpad_sim_airplane">%1$s：飛航模式已開啟</string>
+    <string name="dialpad_sim_absent">%1$s 無法使用</string>
+    <string name="dialpad_call_failed_offline">無法發起通話：%1$s 已離線</string>
 
     <string name="decline">拒接</string>
     <string name="answer">接聽</string>
@@ -136,7 +141,7 @@
     <string name="provider_custom_name">自訂 SIP</string>
 
     <string name="settings_title">線路與設定</string>
-    <string name="settings_subtitle">SIM 卡、SIP 帳戶、嚴格路由、外觀</string>
+    <string name="settings_subtitle">SIM 卡、SIP 帳戶、外觀</string>
     <string name="sim_rename_title">重新命名 SIM 卡</string>
     <string name="sim_rename_hint">自訂名稱（例如：私人 / 公司）</string>
     <string name="sim_none_detected">沒有有效的 SIM 線路</string>
@@ -304,6 +309,8 @@
     <string name="msgserver_confirm">經 %2$s 接收 %1$s 的圖片和長短訊？</string>
     <string name="msgserver_bad">這不是配對代碼</string>
     <string name="msgserver_failed">配對失敗。請顯示新代碼後再試一次。</string>
+    <string name="mailbox_no_number">目前無法在此接收短訊：請在上方輸入此線路的 10 位數電話號碼 (DID)。</string>
+    <string name="mailbox_other_number">收到傳給其他號碼的短訊，未予顯示。請檢查上方的 10 位數電話號碼 (DID)。</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -568,6 +575,8 @@
     <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件人。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
+    <string name="messages_unreadable_sender">未知寄件人</string>
+    <string name="messages_unreadable_body">收到一則短訊，但無法讀取。您或可在服務供應商網站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">圖片訊息未下載</string>
     <string name="messages_mms_picture_description">圖片 %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">附件</string>

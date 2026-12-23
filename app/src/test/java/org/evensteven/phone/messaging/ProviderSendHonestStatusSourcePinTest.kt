@@ -18,14 +18,8 @@ import org.junit.Test
  *    SENDING forever. (J4b fix; fails on origin/main.)
  *  - Steve case 4 scoping: the provider inbound id stored by the
  *    service is account-scoped (`relay-in:<accountId>:<providerId>`).
- *  - SIP-MESSAGE intake (RED by design): UnifiedCallCoordinator
- *    .onSipMessageReceived currently records with the bare SIP
- *    message id as the row id and announces unconditionally, so a
- *    redelivered SIP MESSAGE (same messageId) updates one row but
- *    posts a second notification, and the same messageId on another
- *    account collides with the first account's row. The pin below
- *    encodes the required behaviour and is expected to FAIL until
- *    that intake is guarded/scoped; see FINDINGS.md defect D-SIP.
+ *  - SIP-MESSAGE intake: account-scoped row id, and nothing announced for
+ *    a text that is already stored. Behaviour: SipMessageIntakeTest.
  */
 class ProviderSendHonestStatusSourcePinTest {
 
@@ -77,4 +71,20 @@ class ProviderSendHonestStatusSourcePinTest {
         )
     }
 
+    @Test
+    fun sipIntakeScopesTheRowIdToTheAccountAndAnnouncesOnce() {
+        val source = readSource("UnifiedCallCoordinator.kt")
+        val intake = source
+            .substringAfter("override fun onSipMessageReceived(")
+            .substringBefore("override fun onSipMessageStateChanged(")
+
+        assertFalse(
+            "SIP intake must not use the bare, unscoped SIP message id as the row id",
+            intake.contains("externalId = messageId"),
+        )
+        assertTrue(
+            "SIP intake must recognise an already-stored messageId before announcing again",
+            intake.contains("getMessage("),
+        )
+    }
 }

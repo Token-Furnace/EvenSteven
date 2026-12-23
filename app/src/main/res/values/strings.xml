@@ -72,6 +72,7 @@
     <string name="select_line">Select line</string>
     <string name="choose_line_title">Choose line to call</string>
     <string name="choose_line_for_number">Call %1$s via:</string>
+    <string name="choose_line">Choose line</string>
     <string name="no_lines_available">No SIM cards or SIP accounts available</string>
     <string name="section_sim_cards">SIM Cards</string>
     <string name="section_sip_accounts">SIP Accounts</string>
@@ -82,13 +83,12 @@
     <string name="emergency_override_hint">Emergency number — will dial via cellular</string>
 
     <!-- Strict Routing Errors -->
-    <string name="route_error_title">Call blocked (Strict routing)</string>
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
+    <string name="messages_sim_unavailable">SIM “%1$s” is unavailable or removed. Your text was not sent and will NOT fall back to another SIM or SIP.</string>
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
-    <string name="route_error_title_bluetooth">Bluetooth audio not connected</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio route was not applied (%1$s). The call continues without Bluetooth.</string>
     <string name="route_err_sip_missing">Selected SIP account no longer exists. Call was cancelled instead of falling back to SIM.</string>
     <string name="route_err_sip_disabled">SIP account “%1$s” is disabled. Call was cancelled instead of falling back to SIM.</string>
@@ -102,6 +102,11 @@
     <string name="sip_incoming_unencrypted_refused">Call from %1$s refused: this line requires encryption and the caller did not offer it.</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
     <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
+    <string name="dialpad_line_offline">%1$s is offline</string>
+    <string name="dialpad_sim_no_service">%1$s has no service</string>
+    <string name="dialpad_sim_airplane">%1$s: airplane mode is on</string>
+    <string name="dialpad_sim_absent">%1$s is unavailable</string>
+    <string name="dialpad_call_failed_offline">Couldn\'t start the call: %1$s went offline</string>
 
     <!-- InCall -->
     <string name="decline">Decline</string>
@@ -151,7 +156,7 @@
 
     <!-- Lines & Settings Sheet -->
     <string name="settings_title">Lines &amp; Settings</string>
-    <string name="settings_subtitle">SIM cards, SIP accounts, strict routing, appearance</string>
+    <string name="settings_subtitle">SIM cards, SIP accounts, appearance</string>
     <string name="sim_rename_title">Rename SIM card</string>
     <string name="sim_rename_hint">Custom name (e.g. Personal / Work)</string>
     <string name="sim_none_detected">No active SIM lines</string>
@@ -331,6 +336,8 @@
     <string name="msgserver_confirm">Get the pictures and long texts of %1$s through %2$s?</string>
     <string name="msgserver_bad">This is not a pairing code</string>
     <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
+    <string name="mailbox_no_number">No texts can arrive here yet: enter this line\'s 10-digit phone number (DID) above.</string>
+    <string name="mailbox_other_number">Texts for another number arrived and were not shown. Check the 10-digit phone number (DID) above.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -593,6 +600,8 @@
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
+    <string name="messages_unreadable_sender">Unknown sender</string>
+    <string name="messages_unreadable_body">A text message arrived but could not be read. Your provider\'s website may still show it.</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
     <string name="messages_mms_picture_description">Picture %1$dx%2$d</string>
     <string name="retry_button">Retry</string>

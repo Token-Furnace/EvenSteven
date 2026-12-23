@@ -59,6 +59,7 @@
     <string name="select_line">Valitse linja</string>
     <string name="choose_line_title">Valitse soitettava linja</string>
     <string name="choose_line_for_number">Soita %1$s linjalla:</string>
+    <string name="choose_line">Valitse linja</string>
     <string name="no_lines_available">Ei käytettävissä olevia SIM-kortteja tai SIP-tilejä</string>
     <string name="section_sim_cards">SIM-kortit</string>
     <string name="section_sip_accounts">SIP-tilit</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">Linjalla %1$s</string>
     <string name="emergency_override_hint">Hätänumero — soitetaan matkapuhelinverkon kautta</string>
 
-    <string name="route_error_title">Puhelu estetty (Tiukka tila)</string>
     <string name="route_err_empty_number">Syötä puhelinnumero tai SIP-osoite.</string>
     <string name="route_err_no_line">Linjaa ei ole valittu. Valitse ensin SIM tai SIP.</string>
     <string name="route_err_sim_unavailable">Valittu SIM ”%1$s” ei ole käytettävissä. Puhelu peruttiin vaihtamatta linjaa.</string>
+    <string name="messages_sim_unavailable">SIM ”%1$s” ei ole käytettävissä tai se on poistettu. Viestiäsi ei lähetetty, eikä siihen siirrytä toiseen SIM-korttiin eikä SIP:ään.</string>
     <string name="route_err_sim_permission">SIM-puheluilta puuttuu CALL_PHONE-oikeus.</string>
     <string name="route_err_bluetooth_permission">Bluetooth-äänireitti evätty: BLUETOOTH_CONNECT-oikeus puuttuu.</string>
-    <string name="route_error_title_bluetooth">Bluetooth-ääni ei ole yhdistetty</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth-äärireittiä ei käytetty (%1$s). Puhelu jatkuu ilman Bluetoothia.</string>
     <string name="route_err_sip_missing">Valittua SIP-tiliä ei enää ole. SIM-varareittiä ei käytetä.</string>
     <string name="route_err_sip_disabled">SIP-tili ”%1$s” on poistettu käytöstä. SIM-varareittiä ei käytetä.</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">Puhelu (%1$s) hylättiin: tämä linja vaatii salauksen, eikä soittaja tarjonnut sitä.</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
+    <string name="dialpad_line_offline">%1$s ei ole verkossa</string>
+    <string name="dialpad_sim_no_service">%1$s: ei verkkoyhteyttä</string>
+    <string name="dialpad_sim_airplane">%1$s: lentotila on päällä</string>
+    <string name="dialpad_sim_absent">%1$s ei ole saatavilla</string>
+    <string name="dialpad_call_failed_offline">Puhelun aloitus epäonnistui: %1$s meni offline-tilaan</string>
 
     <string name="decline">Hylkää</string>
     <string name="answer">Vastaa</string>
@@ -137,7 +142,7 @@
     <string name="provider_custom_name">Mukautettu SIP</string>
 
     <string name="settings_title">Linjat ja asetukset</string>
-    <string name="settings_subtitle">SIM-kortit, SIP-tilit, tiukka reititys, ulkoasu</string>
+    <string name="settings_subtitle">SIM-kortit, SIP-tilit, ulkoasu</string>
     <string name="sim_rename_title">Nimeä SIM-kortti uudelleen</string>
     <string name="sim_rename_hint">Mukautettu nimi (esim. Henkilökohtainen / Työ)</string>
     <string name="sim_none_detected">Ei aktiivisia SIM-linjoja</string>
@@ -309,6 +314,8 @@
     <string name="msgserver_confirm">Haetaanko numeron %1$s kuvat ja pitkät viestit palvelimelta %2$s?</string>
     <string name="msgserver_bad">Tämä ei ole parituskoodi</string>
     <string name="msgserver_failed">Paritus epäonnistui. Näytä uusi koodi ja yritä uudelleen.</string>
+    <string name="mailbox_no_number">Tänne ei voi vielä saapua viestejä: anna yllä tämän linjan 10-numeroinen puhelinnumero (DID).</string>
+    <string name="mailbox_other_number">Toiseen numeroon osoitettuja viestejä saapui, eikä niitä näytetty. Tarkista yllä oleva 10-numeroinen puhelinnumero (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -575,6 +582,8 @@
     <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>
+    <string name="messages_unreadable_sender">Tuntematon lähettäjä</string>
+    <string name="messages_unreadable_body">Tekstiviesti saapui, mutta sitä ei voitu lukea. Se saattaa vielä näkyä palveluntarjoajan verkkosivustolla.</string>
     <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
     <string name="messages_mms_picture_description">Kuva %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Liite</string>

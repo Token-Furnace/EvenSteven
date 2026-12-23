@@ -59,6 +59,7 @@
     <string name="select_line">لىنىيە تاللاڭ</string>
     <string name="choose_line_title">تېلېفون لىنىيەسىنى تاللاڭ</string>
     <string name="choose_line_for_number">%1$s غا تۆۋەندىكى لىنىيەدىن ئۇرۇش:</string>
+    <string name="choose_line">لىنىيە تاللاڭ</string>
     <string name="no_lines_available">ئىشلىتىشكە بولىدىغان SIM كارتا ياكى SIP ھېساباتى يوق</string>
     <string name="section_sim_cards">SIM كارتىلار</string>
     <string name="section_sip_accounts">SIP ھېساباتلىرى</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">%1$s ئارقىلىق</string>
     <string name="emergency_override_hint">جىددىي نومۇر — كۆچمە تور ئارقىلىق ئۇلىنىدۇ</string>
 
-    <string name="route_error_title">تېلېفون توسۇلدى (قاتتىق ھالەت)</string>
     <string name="route_err_empty_number">تېلېفون نومۇرى ياكى SIP ئادرېسى كىرگۈزۈڭ.</string>
     <string name="route_err_no_line">لىنىيە تاللانمىدى. ئاۋۋال SIM ياكى SIP تاللاڭ.</string>
     <string name="route_err_sim_unavailable">تاللانغان SIM «%1$s» ئىشلىمەيدۇ. باشقا لىنىيەگە ئالماشتۇرماي بىكار قىلىندى.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» ئىشلىمەيدۇ ياكى ئۆچۈرۈلگەن. سىزنىڭ تېكىستڭىز يولانمىدى، بۇ يەنە بىر SIM ياكى SIP-گە ئالماشتۇرۇلمەيدۇ.</string>
     <string name="route_err_sim_permission">SIM تېلېفونى ئۈچۈن CALL_PHONE ئىجازىتى يوق.</string>
     <string name="route_err_bluetooth_permission">Bluetooth ئاۋاز يولى رەت قىلىندى: BLUETOOTH_CONNECT ئىجازىتى يوق.</string>
-    <string name="route_error_title_bluetooth">Bluetooth ئاۋازى ئۇلانمىغان</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth ئاۋاز يۆنىلىشى قوللىنىلمىدى (%1$s). چاقىرىق Bluetoothسىز داۋاملىشىدۇ.</string>
     <string name="route_err_sip_missing">تاللانغان SIP ھېساباتى مەۋجۇت ئەمەس. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_disabled">SIP ھېساباتى «%1$s» تاقالغان. SIM غا ئالماشتۇرۇلمايدۇ.</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">%1$s نىڭ چاقىرىقى رەت قىلىندى: بۇ لىنىيە شىفىرلاشنى تەلەپ قىلىدۇ، چاقىرغۇچى ئۇنى تەمىنلىمىدى.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
+    <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>
+    <string name="dialpad_sim_no_service">%1$s دا مۇلازىمەت يوق</string>
+    <string name="dialpad_sim_airplane">%1$s: ئايروپىلان ئۇچۇش ھالىتى ئوچۇق</string>
+    <string name="dialpad_sim_absent">%1$s ئىشلەتكىلى بولمايدۇ</string>
+    <string name="dialpad_call_failed_offline">قوڭغۇراقنى باشلىغىلى بولمىدى: %1$s ئۆچتى</string>
 
     <string name="decline">رەت قىلىش</string>
     <string name="answer">قوبۇل قىلىش</string>
@@ -137,7 +142,7 @@
     <string name="provider_custom_name">باشقا SIP</string>
 
     <string name="settings_title">لىنىيە ۋە تەڭشەكلەر</string>
-    <string name="settings_subtitle">SIM كارتىلار، SIP ھېساباتلىرى، قاتتىق يۆنىلىش، كۆرۈنۈش</string>
+    <string name="settings_subtitle">SIM كارتىلار، SIP ھېساباتلىرى، كۆرۈنۈش</string>
     <string name="sim_rename_title">SIM كارتا نامىنى ئۆزگەرتىش</string>
     <string name="sim_rename_hint">خاس نام (مەسىلەن: شەخسىي / خىزمەت)</string>
     <string name="sim_none_detected">ئاكتىپ SIM لىنىيە يوق</string>
@@ -309,6 +314,8 @@
     <string name="msgserver_confirm">%1$s نىڭ رەسىم ۋە ئۇزۇن ئۇچۇرلىرى %2$s ئارقىلىق ئېلىنسۇنمۇ؟</string>
     <string name="msgserver_bad">بۇ جۈپلەش كودى ئەمەس</string>
     <string name="msgserver_failed">جۈپلەش مەغلۇپ بولدى. يېڭى كود كۆرسىتىپ قايتا سىناڭ.</string>
+    <string name="mailbox_no_number">بۇ يەرگە تېخى ئۇچۇر كېلەلمەيدۇ: يۇقىرىغا بۇ لىنىيەنىڭ 10 خانىلىق تېلېفون نومۇرىنى (DID) كىرگۈزۈڭ.</string>
+    <string name="mailbox_other_number">باشقا نومۇرغا ئەۋەتىلگەن ئۇچۇرلار كەلدى، ئۇلار كۆرسىتىلمىدى. يۇقىرىدىكى 10 خانىلىق تېلېفون نومۇرىنى (DID) تەكشۈرۈڭ.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -575,6 +582,8 @@
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
+    <string name="messages_unreadable_sender">نامەلۇم ئەۋەتكۈچى</string>
+    <string name="messages_unreadable_body">بىر تېكىست ئۇچۇر كەلدى، لېكىن ئوقۇغىلى بولمىدى. ئۇ مۇلازىمەت تەمىنلىگۈچىنىڭ تور بېكىتىدە بولۇشى مۇمكىن.</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>
     <string name="messages_mms_picture_description">رەسىم %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">قوشۇمچە</string>

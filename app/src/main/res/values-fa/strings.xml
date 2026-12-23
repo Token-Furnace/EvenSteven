@@ -59,6 +59,7 @@
     <string name="select_line">انتخاب خط</string>
     <string name="choose_line_title">انتخاب خط تماس</string>
     <string name="choose_line_for_number">تماس با %1$s از طریق:</string>
+    <string name="choose_line">انتخاب خط</string>
     <string name="no_lines_available">هیچ سیم‌کارت یا حساب SIP در دسترس نیست</string>
     <string name="section_sim_cards">سیم‌کارت‌ها</string>
     <string name="section_sip_accounts">حساب‌های SIP</string>
@@ -68,13 +69,12 @@
     <string name="call_via_line">از طریق %1$s</string>
     <string name="emergency_override_hint">شماره اضطراری — از طریق شبکه موبایل گرفته می‌شود</string>
 
-    <string name="route_error_title">تماس مسدود شد (حالت سخت‌گیرانه)</string>
     <string name="route_err_empty_number">لطفاً شماره تلفن یا نشانی SIP وارد کنید.</string>
     <string name="route_err_no_line">هیچ خطی انتخاب نشده است. ابتدا سیم‌کارت یا SIP انتخاب کنید.</string>
     <string name="route_err_sim_unavailable">سیم‌کارت «%1$s» در دسترس نیست. تماس بدون تغییر خط لغو شد.</string>
+    <string name="messages_sim_unavailable">سیم‌کارت «%1$s» در دسترس نیست یا حذف شده است. متن شما ارسال نشد و به هیچ SIM یا SIP دیگری انتقال داده نخواهد شد.</string>
     <string name="route_err_sim_permission">مجوز CALL_PHONE برای تماس سیم‌کارت وجود ندارد.</string>
     <string name="route_err_bluetooth_permission">مسیر صوتی Bluetooth رد شد: مجوز BLUETOOTH_CONNECT وجود ندارد.</string>
-    <string name="route_error_title_bluetooth">صدای بلوتوث وصل نیست</string>
     <string name="route_err_bluetooth_not_connected">مسیر صوتی بلوتوث اعمال نشد (%1$s). تماس بدون بلوتوث ادامه می‌یابد.</string>
     <string name="route_err_sip_missing">حساب SIP انتخاب‌شده دیگر وجود ندارد. به سیم‌کارت تغییر نمی‌یابد.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» غیرفعال است. به سیم‌کارت تغییر نمی‌یابد.</string>
@@ -93,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">تماس از %1$s رد شد: این خط به رمزنگاری نیاز دارد و تماس‌گیرنده آن را ارائه نکرد.</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
     <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
+    <string name="dialpad_line_offline">%1$s آفلاین است</string>
+    <string name="dialpad_sim_no_service">%1$s سرویس ندارد</string>
+    <string name="dialpad_sim_airplane">%1$s: حالت هواپیما روشن است</string>
+    <string name="dialpad_sim_absent">%1$s در دسترس نیست</string>
+    <string name="dialpad_call_failed_offline">شروع تماس ممکن نشد: %1$s آفلاین شد</string>
 
     <string name="decline">رد تماس</string>
     <string name="answer">پاسخ</string>
@@ -137,7 +142,7 @@
     <string name="provider_custom_name">SIP سفارشی</string>
 
     <string name="settings_title">خطوط و تنظیمات</string>
-    <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، مسیریابی سخت‌گیرانه، پوسته</string>
+    <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، پوسته</string>
     <string name="sim_rename_title">تغییر نام سیم‌کارت</string>
     <string name="sim_rename_hint">نام دلخواه (مثلاً شخصی / کاری)</string>
     <string name="sim_none_detected">خط سیم فعالی نیست</string>
@@ -309,6 +314,8 @@
     <string name="msgserver_confirm">تصویرها و پیام‌های بلند %1$s از طریق %2$s دریافت شود؟</string>
     <string name="msgserver_bad">این کد جفت‌سازی نیست</string>
     <string name="msgserver_failed">جفت‌سازی ناموفق بود. کد تازه‌ای نشان دهید و دوباره تلاش کنید.</string>
+    <string name="mailbox_no_number">هنوز پیامی نمی‌تواند به اینجا برسد: شماره تلفن ۱۰ رقمی (DID) این خط را در بالا وارد کنید.</string>
+    <string name="mailbox_other_number">پیام‌هایی برای شماره دیگری رسید و نمایش داده نشد. شماره تلفن ۱۰ رقمی (DID) بالا را بررسی کنید.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -575,6 +582,8 @@
     <string name="messages_mms_group_reply_sender_only">پیام گروهی است، اما شماره خود شما مشخص نیست. پاسخ فقط به فرستنده می‌رسد.</string>
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
+    <string name="messages_unreadable_sender">فرستنده ناشناس</string>
+    <string name="messages_unreadable_body">یک پیامک رسید اما خوانده نشد. شاید هنوز در وب‌سایت ارائه‌دهنده شما دیده شود.</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>
     <string name="messages_mms_picture_description">تصویر %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">پیوست</string>

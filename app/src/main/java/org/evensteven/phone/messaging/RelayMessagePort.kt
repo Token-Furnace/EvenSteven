@@ -69,7 +69,9 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED) else try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
-            200 -> ProviderSendOutcome.Answered(RelayMessageJson.status(JSONObject(String(answer.body)).getString("status")))
+            200 -> JSONObject(String(answer.body)).let {
+                ProviderSendOutcome.Answered(RelayMessageJson.status(it.getString("status")), RelayMessageJson.reason(it))
+            }
             // The relay looked at it and did not take it: nothing was sent.
             400, 409, 413, 422 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
             // Definitively refused before the message was looked at (bad or
@@ -182,7 +184,7 @@ internal object RelayMessageJson {
                     media = m.getJSONArray("media").objects().map { ProviderMediaRef(it.getString("ref"), it.getString("type")) },
                 )
             },
-            statuses = root.getJSONArray("statuses").objects().map { ProviderStatusChange(it.getString("ref"), status(it.getString("status"))) },
+            statuses = root.getJSONArray("statuses").objects().map { ProviderStatusChange(it.getString("ref"), status(it.getString("status")), reason(it)) },
             cursor = root.getString("cursor"),
             more = root.getBoolean("more"),
         )
@@ -192,6 +194,7 @@ internal object RelayMessageJson {
         .put("ref", message.clientRef)
         .put("to", message.peer)
         .put("text", message.text)
+        .apply { if (message.retry) put("retry", true) }
         .put(
             "media",
             JSONArray(
@@ -201,6 +204,9 @@ internal object RelayMessageJson {
             ),
         )
         .toString()
+
+    /** The carrier's words, or its error name ("limit_reached") made readable. */
+    fun reason(answer: JSONObject): String = answer.optString("reason").replace('_', ' ').trim().take(120)
 
     fun status(name: String): ProviderStatus = when (name) {
         "accepted" -> ProviderStatus.ACCEPTED
