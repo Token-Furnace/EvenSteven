@@ -294,6 +294,7 @@ class BackupRestoreController internal constructor(
         else if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
         else if (s.tailscaleSettings) add(stringResource(R.string.restore_done_tailscale_settings))
         add(stringResource(R.string.restore_done_prefs, s.preferences))
+        add(stringResource(R.string.restore_done_lookups_off))
         s.spamLists?.let {
             add(stringResource(R.string.restore_done_spam_lists, it.lists, it.blocking))
             if (it.addedWithoutBlocking) add(stringResource(R.string.restore_done_spam_unblocked))

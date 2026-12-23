@@ -403,6 +403,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">編輯常用聯絡人</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -615,7 +620,26 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">已略過 %1$d 行無法讀取的內容</item>
     </plurals>
+    <string name="scam_call_check_headline">疑似垃圾來電</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="other">%1$d 條社群報告</item>
+    </plurals>
+    <string name="scam_call_check_attribution">由 ScamCallCheck 提供</string>
+    <string name="scam_call_check_notification">疑似垃圾來電：ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">短訊篩選</string>
     <string name="sms_screening_enable_title">篩選收到的短訊</string>
     <string name="sms_screening_enable_subtitle">幫助決定哪些收到的短訊會被送達。</string>
@@ -745,6 +769,7 @@
     <string name="restore_done_tailscale_signin">Tailscale：設定和登入已恢復</string>
     <string name="restore_done_tailscale_settings">Tailscale：設定已恢復。你可能需要重新登入。</string>
     <string name="restore_done_prefs">偏好設定已恢復：%1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">滋擾號碼清單：%1$d，其中封鎖：%2$d</string>
     <string name="restore_done_spam_unblocked">本機新增的清單只會發出警告。可在滋擾號碼清單中開啟封鎖。</string>
     <string name="restore_done_no_passwords">此備份沒有密碼。請在每條線路上重新輸入。</string>

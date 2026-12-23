@@ -1,0 +1,135 @@
+{
+ "area": "consent-lookup",
+ "base": "d0162483f",
+ "entries": [
+  {
+   "id": "consent_lookup_surface",
+  "parent": "settings_sheet",
+  "kind": "settings_block",
+  "role": "consent controls for the ScamCallCheck caller-number lookup",
+  "label": {
+   "text": null,
+   "stringResource": "R.string.consent_lookup_title; R.string.consent_lookup_subtitle; R.string.consent_lookup_terms; R.string.consent_master_off_note",
+   "contentDescriptionResource": null,
+   "contentDescriptionText": null
+  },
+  "states": [
+   "masterScreeningEnabled hides the choice rows and shows consent_master_off_note",
+   "all-lines row radios consent_all_off / consent_all_warn",
+   "per-line rows with consent_set_per_line opening the per-line editor"
+  ],
+  "actions": [
+   "all-lines Off/Warn -> onAllLinesChoice -> persist actions.with(ALL_LINES, lookup:scamcallcheck, OFF|WARN)",
+   "per-line editor Off/Warn/Same-as-all-lines -> onLineChoice -> actions.with(line, lookup:scamcallcheck, action|null)"
+  ],
+  "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt",
+  "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:60",
+  "dataSource": "ScreeningActions from AppSettings.screeningActions (store prefs screening_actions); controllable lines from consentLookupLines(simInventory, sipAccounts)",
+  "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:60",
+  "enginePaths": {
+   "baresip": "shared UI; consent cells read by the engine store seam",
+   "linphone": "shared UI; consent cells read by the engine store seam",
+   "parity": "engine-neutral",
+   "parityNote": "n/a"
+  },
+  "conditions": "rendered inside LinesAndSettingsSheet item consent_lookup while the settings sheet is open",
+  "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:60",
+  "stringRef": "app/src/main/res/values/strings.xml consent_lookup_*"
+ },
+ {
+  "id": "consent_all_lines_row",
+  "parent": "consent_lookup_surface",
+  "kind": "settings_row",
+  "role": "all-lines ScamCallCheck lookup choice",
+  "label": {
+   "text": null,
+   "stringResource": "R.string.consent_all_lines; R.string.consent_choice_off; R.string.consent_choice_warn",
+   "contentDescriptionResource": null,
+   "contentDescriptionText": null
+  },
+  "states": [
+   "radios consent_all_off selected when not WARN, consent_all_warn selected when WARN"
+  ],
+  "actions": [
+   "Off radio -> onAllLinesChoice(OFF); Warn radio -> onAllLinesChoice(WARN)"
+  ],
+  "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt",
+  "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:105",
+  "dataSource": "allLinesLookupChoice(actions)",
+  "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:105",
+  "enginePaths": {
+   "baresip": "shared",
+   "linphone": "shared",
+   "parity": "identical",
+   "parityNote": "same"
+  },
+  "conditions": "only while masterScreeningEnabled",
+  "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:105",
+  "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:110; app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:118"
+ },
+ {
+  "id": "consent_set_per_line_row",
+  "parent": "consent_lookup_surface",
+  "kind": "settings_row",
+  "role": "one line's ScamCallCheck lookup override row",
+  "label": {
+   "text": null,
+   "stringResource": "R.string.consent_set_per_line",
+   "contentDescriptionResource": null,
+   "contentDescriptionText": null
+  },
+  "states": [
+   "summary text lineLookupSummary(...).res() Off/Warn/Same as all lines"
+  ],
+  "actions": [
+   "consent_set_per_line button opens the per-line editor for that line"
+  ],
+  "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt",
+  "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:144",
+  "dataSource": "lineLookupOverride(actions, line.key)",
+  "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:144",
+  "enginePaths": {
+   "baresip": "shared",
+   "linphone": "shared",
+   "parity": "identical",
+   "parityNote": "same"
+  },
+  "conditions": "one row per controllable line; unknown or malformed line keys get no row",
+  "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:144",
+  "dataRefAlso": "consentLookupLines"
+ },
+ {
+  "id": "consent_line_editor_dialog",
+  "parent": "consent_lookup_surface",
+  "kind": "dialog",
+  "role": "per-line ScamCallCheck lookup editor with line selector",
+  "label": {
+   "text": null,
+   "stringResource": "R.string.consent_line_dialog_title; R.string.consent_choice_off; R.string.consent_choice_warn; R.string.consent_same_as_all; R.string.consent_line_prev; R.string.consent_line_next",
+   "contentDescriptionResource": null,
+   "contentDescriptionText": null
+  },
+  "states": [
+   "radios consent_line_off consent_line_warn consent_line_inherit reflect editorChoiceFor",
+   "prev/next consent_line_prev consent_line_next move the line selector without closing"
+  ],
+  "actions": [
+   "Off -> onLineChoice(line, OFF); Warn -> onLineChoice(line, WARN); Same as all lines -> onLineChoice(line, null) unsets the cell",
+   "consent_line_close dismisses"
+  ],
+  "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt",
+  "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:188",
+  "dataSource": "editorChoiceFor(actions, line.key)",
+  "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:188",
+  "enginePaths": {
+   "baresip": "shared",
+   "linphone": "shared",
+   "parity": "identical",
+   "parityNote": "same"
+  },
+  "conditions": "opened by consent_set_per_line; choices apply on tap",
+  "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:188",
+  "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:203; app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:213; app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:226; app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:240; app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:261; app/src/main/java/org/evensteven/phone/ui/settings/ConsentLookupSurface.kt:282"
+ }
+]
+}
