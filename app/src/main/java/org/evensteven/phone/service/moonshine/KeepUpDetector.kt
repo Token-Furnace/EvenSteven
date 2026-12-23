@@ -77,6 +77,12 @@ class KeepUpDetector(
         }
     }
 
+    /** Takes counters from before decoding began as the zero point: loss during the model load is not overload. */
+    fun baselineOverflow(totalEvents: Long, totalDroppedSamples: Long) {
+        lastOverflowEvents = totalEvents
+        lastOverflowDroppedSamples = totalDroppedSamples
+    }
+
     private var lastOverflowEvents = 0L
     private var lastOverflowDroppedSamples = 0L
 

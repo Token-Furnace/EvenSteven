@@ -70,6 +70,16 @@ class LegDecoderCore(
      */
     private var startupBacklog = 0
 
+    /**
+     * True from start until the leg has caught up with live audio after the
+     * model load. Live audio keeps arriving while the retained pre-roll is
+     * decoded, so the larger bound must outlive the load itself: shrinking it
+     * at once evicts retained speech and looks like an overload on a phone
+     * that is fast enough. Written by the decoder thread, read by the drain
+     * thread.
+     */
+    @Volatile private var catchingUp = true
+
     /** Overflow events present when the model first became ready (surfaced once). */
     private var startupOverflowEvents = 0L
 
@@ -134,16 +144,13 @@ class LegDecoderCore(
     }
 
     /**
-     * Input-queue capacity for the CURRENT phase: while the model is still
-     * loading the pre-roll allowance is added on top of the steady capacity so
-     * the first seconds of speech survive the load; after that the retained
-     * backlog is never evicted merely because the steady bound is smaller.
+     * Input-queue capacity for the CURRENT phase: while the model is loading
+     * and until the leg has caught up, the pre-roll allowance is added on top of
+     * the steady capacity so the first seconds of speech survive the load.
      */
     private fun offerCapacityChunks(): Int {
-        if (streamHandle == null && !streamFailed) {
-            return config.queueCapacityChunks + preRollChunks()
-        }
-        return maxOf(config.queueCapacityChunks, queue.size())
+        if (catchingUp) return config.queueCapacityChunks + preRollChunks()
+        return config.queueCapacityChunks
     }
 
     private fun preRollChunks(): Int =
@@ -199,6 +206,7 @@ class LegDecoderCore(
         if (!ready) {
             if (!streamFailed) return false // loading: keep the backlog
             // Model load failed: keep the queue bounded by discarding.
+            catchingUp = false
             val chunk = queue.poll() ?: return false
             chunksDiscarded++
             return true
@@ -211,12 +219,12 @@ class LegDecoderCore(
             overflowBaselineSet = true
             startupOverflowEvents = queue.overflowEventCount()
             startupBacklog = queue.size()
-            detector.onOverflowSnapshot(
+            detector.baselineOverflow(
                 totalEvents = queue.overflowEventCount(),
                 totalDroppedSamples = queue.droppedSampleCount(),
-                sampleRateHz = config.sampleRateHz,
             )
         }
+        if (catchingUp && queue.occupancy() < config.occupancyClear) catchingUp = false
         val chunk = queue.poll() ?: return false
         currentCapturedAtMs = chunk.capturedAtMs
         onGenerationBoundary(chunk)
@@ -344,6 +352,7 @@ class LegDecoderCore(
     private fun enterPause() {
         emitGap("keep_up")
         flushFinals()
+        catchingUp = false
         queue.clear()
         resetStream()
         pauseState = PauseState.PAUSED
@@ -397,7 +406,10 @@ class LegDecoderCore(
         resetStream()
         probesRun++
         lastProbeAtMs = nowMs()
-        val rtf = if (audioSec > 0.0) wallSec / audioSec else Double.MAX_VALUE
+        // Silence (or too little speech for one analysis pass) measured
+        // nothing: it is no evidence that the phone is slow, so keep the streak.
+        if (audioSec <= 0.0) return
+        val rtf = wallSec / audioSec
         if (rtf < config.probeRtfResume) goodProbeStreak++ else goodProbeStreak = 0
         if (goodProbeStreak >= config.probeGoodStreak && detector.overflowQuiet()) {
             pauseState = PauseState.RESUMING

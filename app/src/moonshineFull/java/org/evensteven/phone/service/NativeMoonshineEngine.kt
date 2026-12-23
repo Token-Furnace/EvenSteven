@@ -107,6 +107,7 @@ internal class NativeMoonshineEngine(
     private fun doLoad() {
         var loaded: NativeTranscriber? = null
         var reason: String? = null
+        val startedNs = System.nanoTime()
         try {
             val t = NativeTranscriber()
             t.setUpdateInterval(UPDATE_INTERVAL_SEC)
@@ -134,6 +135,7 @@ internal class NativeMoonshineEngine(
                 }
             }
         }
+        log("model load ok=${loaded != null} ms=${(System.nanoTime() - startedNs) / 1_000_000}")
         toClose?.let { runCatching { it.close() } }
         loadLatch.countDown()
     }
