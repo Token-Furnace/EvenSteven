@@ -448,6 +448,7 @@
     <string name="history_declined">Hylätty</string>
     <string name="history_blocked">Estetty</string>
     <string name="messages_blocked_folder_no_reply">Vastaukset on pois käytöstä estetyissä</string>
+    <string name="messages_delete_failed">Kaikkea ei voitu poistaa. Osa viesteistä voi olla yhä tässä puhelimessa.</string>
     <string name="history_elsewhere">Vastattu muualla</string>
     <string name="history_voicemail">Vastaaja</string>
     <string name="history_unknown">Tuntematon</string>

@@ -1128,7 +1128,7 @@
       },
       "conditions": "Enabled = canSend; tint primary when enabled, 40% onSurfaceVariant when disabled. Send trims the draft and no-ops when it trims empty.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:581",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1670"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1672"
     },
     {
       "id": "messages_action_dialog",
@@ -1226,7 +1226,8 @@
         "text": null,
         "stringResource": "R.string.messages_delete_single",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
       },
       "states": [
         "always_enabled"
@@ -2026,7 +2027,8 @@
         "text": null,
         "stringResource": "R.string.delete",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
       },
       "states": [
         "error colored text"

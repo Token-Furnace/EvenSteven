@@ -475,6 +475,7 @@
     <string name="history_declined">Отклонён</string>
     <string name="history_blocked">Заблокирован</string>
     <string name="messages_blocked_folder_no_reply">Ответы отключены в папке заблокированных</string>
+    <string name="messages_delete_failed">Не всё удалось удалить. Некоторые сообщения могли остаться на этом телефоне.</string>
     <string name="history_elsewhere">Ответ на другом устройстве</string>
     <string name="history_voicemail">Голосовая почта</string>
     <string name="history_unknown">Неизвестно</string>

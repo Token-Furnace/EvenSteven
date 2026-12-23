@@ -448,6 +448,7 @@
     <string name="history_declined">رد شده</string>
     <string name="history_blocked">مسدود شده</string>
     <string name="messages_blocked_folder_no_reply">پاسخ‌ها در پوشه مسدودشده غیرفعال هستند</string>
+    <string name="messages_delete_failed">همه‌چیز حذف نشد. ممکن است برخی پیام‌ها هنوز در این تلفن باشند.</string>
     <string name="history_elsewhere">پاسخ در دستگاه دیگر</string>
     <string name="history_voicemail">پست صوتی</string>
     <string name="history_unknown">نامشخص</string>
