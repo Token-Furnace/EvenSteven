@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -127,7 +128,7 @@ class VideoCallScreenTest {
     private fun show(
         aid: Boolean, landscape: Boolean = false, font: Float = 1f, captions: LiveCaptions? = null,
         secondary: SecondaryCallInfo? = null, width: Dp = Dp.Unspecified,
-        offer: RotateOfferState? = null,
+        height: Dp = Dp.Unspecified, offer: RotateOfferState? = null,
     ) {
         offerState = offer
         if (landscape) {
@@ -138,7 +139,7 @@ class VideoCallScreenTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
                 MaterialTheme(darkColorScheme()) {
-                    Box(Modifier.width(width)) { PixelInCallScreen(
+                    Box(Modifier.width(width).height(height)) { PixelInCallScreen(
                         call = call, secondary = secondary, isOled = false, showKeypad = keypad,
                         onToggleKeypad = { keypad = !keypad }, onAnswer = {}, onAnswerVideo = {}, onDecline = {},
                         onHangup = { hangups++ }, onToggleMute = { call = call.copy(isMuted = !call.isMuted) },
@@ -488,5 +489,33 @@ class VideoCallScreenTest {
         val mute = rule.onNodeWithTag("incall_mute").getBoundsInRoot()
         assertTrue("popup $popup overlaps End call $end", popup.right <= end.left)
         assertTrue("popup $popup overlaps the bar $mute", popup.right <= mute.left)
+    }
+
+    /** The smallest window we support with the largest font: nothing may reach End call. */
+    @Test
+    fun smallWindowAt200PercentFontKeepsEndCallClear() {
+        show(aid = true, font = 2f, width = 320.dp, height = 470.dp, captions = captions, offer = popupOffer())
+        shot("v2-small-font200-popup")
+        val end = rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("End call $end is cut", end.right - end.left >= 59.dp && end.bottom <= 470.dp && end.right <= 320.dp)
+        val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("popup $popup covers End call $end", popup.bottom <= end.top)
+        rule.onNodeWithTag("incall_rotate_yes").performScrollTo().assertIsDisplayed()
+        for (tag in listOf("incall_mute", "incall_audio_route", "incall_video", "incall_video_more")) {
+            assertTrue(tag, rule.onNodeWithTag(tag).assertIsDisplayed().getBoundsInRoot().right <= end.left)
+        }
+        rule.runOnUiThread { offerState = buttonOffer() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("incall_rotate_popup").fetchSemanticsNodes().isEmpty() }
+        val button = rule.onNodeWithTag("incall_rotate_button").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("button $button covers End call $end", button.bottom <= end.top)
+        shot("v2-small-font200-button")
+    }
+
+    @Test
+    fun narrowLandscapeWindowKeepsThePopupLeftOfTheBar() {
+        show(aid = true, font = 2f, width = 360.dp, height = 300.dp, offer = popupOffer())
+        val end = rule.onNodeWithTag("incall_hangup_button").assertIsDisplayed().getBoundsInRoot()
+        val popup = rule.onNodeWithTag("incall_rotate_popup").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("popup $popup covers End call $end", popup.right <= end.left)
     }
 }

@@ -90,6 +90,31 @@ class VideoRotateLogicTest {
     }
 
     @Test
+    fun shownForDisplayRotation_keepsOneCycleOrderForBothNaturalOrientations() {
+        // Increasing the display rotation by 90 degrees always advances one
+        // step in the same cyclic order, whatever the natural orientation.
+        // This is what makes the natural-landscape table a shift of the
+        // portrait one (the AOSP DisplayRotation portrait/landscape tables
+        // cannot reverse the cycle): swapping only the natural-landscape
+        // 90/270 entries would reverse it and contradict the portrait table.
+        val next = mapOf(
+            VideoShownOrientation.PORTRAIT to VideoShownOrientation.LANDSCAPE,
+            VideoShownOrientation.LANDSCAPE to VideoShownOrientation.REVERSE_PORTRAIT,
+            VideoShownOrientation.REVERSE_PORTRAIT to VideoShownOrientation.REVERSE_LANDSCAPE,
+            VideoShownOrientation.REVERSE_LANDSCAPE to VideoShownOrientation.PORTRAIT,
+        )
+        for (naturalLandscape in listOf(false, true)) {
+            for (rotation in listOf(0, 90, 180, 270)) {
+                assertEquals(
+                    "rotation $rotation naturalLandscape=$naturalLandscape",
+                    next.getValue(VideoRotateLogic.shownForDisplayRotation(rotation, naturalLandscape)),
+                    VideoRotateLogic.shownForDisplayRotation((rotation + 90) % 360, naturalLandscape),
+                )
+            }
+        }
+    }
+
+    @Test
     fun naturalLandscape_fromConfigurationAxisAndDisplayRotation() {
         // Natural axis shows in the configuration at rotation 0/180 and is
         // swapped in it at 90/270.

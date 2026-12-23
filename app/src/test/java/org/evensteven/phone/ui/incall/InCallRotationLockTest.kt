@@ -11,7 +11,7 @@ import org.junit.Test
  * A JVM source/manifest pin is used because `InCallActivity` needs an Android
  * runtime and this module only ships JUnit for host tests (precedent:
  * CrossTransportCoordinatorOrderingTest, InCallStrictErrorSurfaceTest). The
- * fix itself is manifest-only, so the pins prove the shipped lock is gone and
+ * base policy is manifest-only, so the pins prove the shipped lock is gone and
  * the no-recreate contract holds:
  *  - `screenOrientation="fullUser"`: all four orientations, but only as far as
  *    the user's own auto-rotate setting allows - a rotation lock is respected;
@@ -21,7 +21,12 @@ import org.junit.Test
  *    and screenSize for API 13+), so no mid-call recreate can unbind the video
  *    windows or reset in-call state;
  *  - InCallActivity never re-locks orientation at runtime
- *    (`setRequestedOrientation`), so the manifest value is the single policy.
+ *    (`setRequestedOrientation`), so the manifest value is the base policy;
+ *  - the video rotate offer (VideoRotateOffer.kt) is the one runtime writer:
+ *    it only holds with `SCREEN_ORIENTATION_LOCKED` while the system
+ *    auto-rotate switch (`ACCELEROMETER_ROTATION`, observed for changes) is on,
+ *    and restores `fullUser` afterwards. With the user's rotation lock on it
+ *    offers nothing and touches no orientation.
  */
 class InCallRotationLockTest {
 
@@ -33,6 +38,11 @@ class InCallRotationLockTest {
     private val incall: String = listOf(
         File("src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt"),
         File("app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt")
+    ).first { it.exists() }.readText()
+
+    private val rotateOffer: String = listOf(
+        File("src/main/java/org/evensteven/phone/ui/incall/VideoRotateOffer.kt"),
+        File("app/src/main/java/org/evensteven/phone/ui/incall/VideoRotateOffer.kt")
     ).first { it.exists() }.readText()
 
     private val incallActivityBlock: String =
@@ -83,6 +93,50 @@ class InCallRotationLockTest {
         assertTrue(
             "InCallActivity must not carry a second orientation lock",
             !incall.contains("SCREEN_ORIENTATION_PORTRAIT")
+        )
+    }
+
+    @Test
+    fun rotateOffer_respectsTheSystemRotationLock() {
+        assertTrue(
+            "the rotate offer must read the system auto-rotate switch",
+            rotateOffer.contains("Settings.System.ACCELEROMETER_ROTATION")
+        )
+        assertTrue(
+            "the rotate offer must observe rotation-lock changes",
+            rotateOffer.contains("registerContentObserver")
+        )
+        assertTrue(
+            "the rotate offer must gate on the auto-rotate value",
+            rotateOffer.contains("autoRotate")
+        )
+    }
+
+    @Test
+    fun rotateOffer_holdsWithLockedAndRestoresTheManifestValue() {
+        assertTrue(
+            "holding the shown orientation needs no rotation table: use SCREEN_ORIENTATION_LOCKED",
+            rotateOffer.contains("ActivityInfo.SCREEN_ORIENTATION_LOCKED")
+        )
+        assertTrue(
+            "the rotate offer must restore the manifest fullUser policy",
+            rotateOffer.contains("ActivityInfo.SCREEN_ORIENTATION_FULL_USER")
+        )
+    }
+
+    @Test
+    fun rotateOffer_releasesTheLockWhenTheActivityStops() {
+        assertTrue(
+            "the rotate offer must follow the activity lifecycle",
+            rotateOffer.contains("LifecycleEventObserver")
+        )
+        assertTrue(
+            "the rotate offer must release on stop",
+            rotateOffer.contains("Lifecycle.Event.ON_STOP")
+        )
+        assertTrue(
+            "the rotate offer must re-apply on start",
+            rotateOffer.contains("Lifecycle.Event.ON_START")
         )
     }
 }

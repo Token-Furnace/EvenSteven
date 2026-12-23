@@ -523,7 +523,7 @@ internal fun VideoCallOverlay(
                     right = if (offerOnLeft) 0.dp else 12.dp,
                 )
         ) {
-            RotateOfferButton(onRotateButtonTap)
+            RotateOfferButton(onTap = onRotateButtonTap, enabled = rotateOffer.buttonVisible)
         }
         AnimatedVisibility(
             visible = rotateOffer.popupVisible,
@@ -533,24 +533,27 @@ internal fun VideoCallOverlay(
                 .align(if (sideBar) AbsoluteAlignment.CenterLeft else Alignment.Center)
                 .absolutePadding(
                     left = if (sideBar) 12.dp else 16.dp,
-                    right = if (sideBar) 12.dp else 16.dp,
+                    right = if (sideBar) BAR_CLEARANCE else 16.dp,
+                    // Equal, so it stays centred; a tall popup scrolls instead of covering End call.
+                    top = if (sideBar) 8.dp else BAR_CLEARANCE,
+                    bottom = if (sideBar) 8.dp else BAR_CLEARANCE,
                 )
         ) {
-            RotateOfferPopup(onYes = onRotateYes, onNo = onRotateNo)
+            RotateOfferPopup(onYes = onRotateYes, onNo = onRotateNo, enabled = rotateOffer.popupVisible)
         }
     }
 }
 
 /** The floating rotate button: one clear icon, a full-size touch target. */
 @Composable
-private fun RotateOfferButton(onTap: () -> Unit) {
+private fun RotateOfferButton(onTap: () -> Unit, enabled: Boolean) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(56.dp)
             .clip(CircleShape)
             .background(OVERLAY)
-            .clickable {
+            .clickable(enabled = enabled) {
                 EvenStevenEvents.press(InCallTags.ROTATE_BUTTON)
                 onTap()
             }
@@ -567,14 +570,14 @@ private fun RotateOfferButton(onTap: () -> Unit) {
 
 /** The brief "Would you like to rotate?" popup, with Yes and No. */
 @Composable
-private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit) {
+private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit, enabled: Boolean) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.widthIn(max = 320.dp).testTag(InCallTags.ROTATE_POPUP)
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
                 text = stringResource(R.string.incall_rotate_question),
                 style = MaterialTheme.typography.titleMedium,
@@ -589,6 +592,7 @@ private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit) {
                         EvenStevenEvents.press(InCallTags.ROTATE_NO)
                         onNo()
                     },
+                    enabled = enabled,
                     modifier = Modifier.testTag(InCallTags.ROTATE_NO)
                 ) {
                     Text(stringResource(R.string.incall_rotate_no))
@@ -598,6 +602,7 @@ private fun RotateOfferPopup(onYes: () -> Unit, onNo: () -> Unit) {
                         EvenStevenEvents.press(InCallTags.ROTATE_YES)
                         onYes()
                     },
+                    enabled = enabled,
                     modifier = Modifier.testTag(InCallTags.ROTATE_YES)
                 ) {
                     Text(stringResource(R.string.incall_rotate_yes))

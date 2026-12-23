@@ -1,12 +1,17 @@
 package org.evensteven.phone.ui.incall
 
 import android.app.Activity
+import android.content.ContentResolver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.hardware.SensorManager
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.WindowManager
@@ -14,10 +19,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 
 /**
@@ -67,6 +77,13 @@ internal fun currentShownOrientation(context: Context): VideoShownOrientation =
         naturalLandscape = naturalLandscapeNow(context),
     )
 
+/**
+ * Whether the user lets the system rotate at all: `ACCELEROMETER_ROTATION` is
+ * 0 while the rotation lock is on. Missing means the platform default (on).
+ */
+internal fun autoRotateEnabled(resolver: ContentResolver): Boolean =
+    Settings.System.getInt(resolver, Settings.System.ACCELEROMETER_ROTATION, 1) != 0
+
 /** What the video stage renders for the offer, plus its three answers. */
 internal class VideoRotateOfferHandle(
     val state: RotateOfferState,
@@ -76,11 +93,16 @@ internal class VideoRotateOfferHandle(
 )
 
 /**
- * Runs the offer while [enabled] (the video stage is shown):
+ * Runs the offer while [enabled] (the video stage is shown) *and* the system
+ * auto-rotate switch is on:
  *
- * - locks the activity to the exact currently shown orientation, so the
- *   screen does not rotate by itself, and restores the manifest value
- *   (`fullUser`) when the stage ends;
+ * - holds the current window orientation with
+ *   [ActivityInfo.SCREEN_ORIENTATION_LOCKED] on the exact orientation already
+ *   shown (no rotation table needed to hold it), and restores the manifest
+ *   value (`fullUser`) when the stage ends, the activity stops, or the user
+ *   turns the rotation lock on;
+ * - with the user's rotation lock on it neither offers anything nor touches
+ *   `requestedOrientation` (the setting is observed live);
  * - feeds [OrientationEventListener] degrees (hysteresis applied) into the
  *   machine as candidates, unregistering the listener when disabled;
  * - ticks the machine every 100 ms so debounce and timeouts fire even when
@@ -89,17 +111,60 @@ internal class VideoRotateOfferHandle(
  * Accepting the offer (button or Yes) requests the confirmed physical
  * orientation and tells the machine the shown orientation is now that value;
  * the configuration sync below corrects it if the system lands elsewhere.
+ *
+ * The machine is remembered per [callId], so a second call in the same
+ * activity starts from a clean state (no inherited suppression/candidate).
  */
 @Composable
 internal fun rememberVideoRotateOffer(
+    callId: String,
     enabled: Boolean,
     accessibilityAid: Boolean,
 ): VideoRotateOfferHandle {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    val machineState: MutableState<RotateOfferState> = remember(context) {
+    val machineState: MutableState<RotateOfferState> = remember(context, callId) {
         mutableStateOf(RotateOfferState(shown = currentShownOrientation(context)))
     }
+
+    // The user's rotation lock wins: observe the system switch while the
+    // offer is around, and re-read it when it changes (or on registration).
+    val resolver = context.contentResolver
+    var autoRotate by remember(resolver) { mutableStateOf(autoRotateEnabled(resolver)) }
+    DisposableEffect(resolver) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                autoRotate = autoRotateEnabled(resolver)
+            }
+        }
+        resolver.registerContentObserver(
+            Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
+            false,
+            observer,
+        )
+        autoRotate = autoRotateEnabled(resolver)
+        onDispose { resolver.unregisterContentObserver(observer) }
+    }
+
+    // The window is not ours while the activity is stopped (screen off, Home):
+    // release the lock, the sensor and the ticker, and re-apply on start.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var started by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> started = true
+                Lifecycle.Event.ON_STOP -> started = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val active = enabled && autoRotate && started
 
     val listener = remember(context, machineState) {
         object : OrientationEventListener(context, SensorManager.SENSOR_DELAY_NORMAL) {
@@ -120,22 +185,21 @@ internal fun rememberVideoRotateOffer(
         }
     }
 
-    DisposableEffect(enabled, activity) {
-        if (enabled && activity != null) {
+    DisposableEffect(active, activity, callId) {
+        val act = activity
+        if (active && act != null) {
             val shownNow = currentShownOrientation(context)
             val now = SystemClock.elapsedRealtime()
             val synced = VideoRotateLogic.onShownChanged(machineState.value, shownNow, now)
             if (synced != machineState.value) machineState.value = synced
-            activity.requestedOrientation = shownNow.toActivityOrientation()
+            // Hold exactly what is on screen: no orientation table involved.
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
             listener.enable()
         }
         onDispose {
-            if (enabled) {
+            if (active && act != null) {
                 listener.disable()
-                val act = activity
-                if (act != null) {
-                    act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-                }
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
             }
         }
     }
@@ -143,8 +207,8 @@ internal fun rememberVideoRotateOffer(
     // A rotation the user accepted lands here as a configuration change: keep
     // the machine's shown orientation describing the window as it is.
     val configuration = LocalConfiguration.current
-    LaunchedEffect(enabled, configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp) {
-        if (!enabled) return@LaunchedEffect
+    LaunchedEffect(active, callId, configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp) {
+        if (!active) return@LaunchedEffect
         val shownNow = currentShownOrientation(context)
         val current = machineState.value
         if (shownNow != current.shown) {
@@ -156,8 +220,8 @@ internal fun rememberVideoRotateOffer(
         }
     }
 
-    LaunchedEffect(enabled, accessibilityAid) {
-        if (!enabled) return@LaunchedEffect
+    LaunchedEffect(active, callId, accessibilityAid) {
+        if (!active) return@LaunchedEffect
         while (true) {
             val current = machineState.value
             val ticked = VideoRotateLogic.tick(
@@ -171,6 +235,7 @@ internal fun rememberVideoRotateOffer(
     }
 
     fun acceptOffer() {
+        if (!active) return
         val current = machineState.value
         val target = current.physical
         var next = VideoRotateLogic.onButtonTap(current)
@@ -182,12 +247,17 @@ internal fun rememberVideoRotateOffer(
         machineState.value = next
     }
 
+    // While the offer is not allowed (rotation lock, stopped activity) show
+    // nothing: the faded-out exit animation still runs, but no stale phase
+    // can keep an offer on screen or accept a tap.
+    val state = if (active) machineState.value else machineState.value.copy(phase = RotateOfferPhase.NONE)
+
     return VideoRotateOfferHandle(
-        state = machineState.value,
+        state = state,
         onButtonTap = { acceptOffer() },
         onYes = { acceptOffer() },
         onNo = {
-            machineState.value = VideoRotateLogic.onNo(machineState.value)
+            if (active) machineState.value = VideoRotateLogic.onNo(machineState.value)
         },
     )
 }
