@@ -3089,10 +3089,16 @@ class UnifiedCallCoordinator(
      * [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS].
      */
     private fun selectSipAudioRoute(route: AudioRoute) {
+        val callId = _sipActiveCall.value?.callId ?: return
+        if (route == AudioRoute.BLUETOOTH) {
+            applySipAudioRoute(route) // ends a pending leave unless it is refused
+            return
+        }
+        // A second tap while the player is still leaving must wait as well.
+        val leaving = bluetoothLeaveJob?.isActive == true
         bluetoothLeaveJob?.cancel()
         bluetoothLeaveJob = null
-        val callId = _sipActiveCall.value?.callId ?: return
-        if (engine?.movePlayerOffBluetooth(callId, route) != true) {
+        if (engine?.movePlayerOffBluetooth(callId, route) != true && !leaving) {
             applySipAudioRoute(route)
             return
         }
@@ -3125,6 +3131,7 @@ class UnifiedCallCoordinator(
             refuseBluetoothRoute(BluetoothRouteRefusal.TELECOM_NOT_APPLIED)
             return
         }
+        if (route == AudioRoute.BLUETOOTH) bluetoothLeaveJob?.cancel()
         // #831 D2: every refusal above returned before any Telecom/engine
         // dispatch, so reaching here means the request left for Telecom (and
         // the engine below); stamp it as the newest request dispatch.

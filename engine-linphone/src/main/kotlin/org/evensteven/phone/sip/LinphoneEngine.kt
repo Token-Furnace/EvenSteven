@@ -2532,6 +2532,7 @@ class LinphoneEngine(
         val output = selectAudioDevices(route, current.id).output ?: return false
         if (toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH) return false
         cancelBluetoothRetry()
+        if (pendingBluetoothLink?.first == key) cancelBluetoothLinkWait()
         cancelPlayerRebuild()
         playerMovedOffBluetoothKey = key
         // The link may drop as soon as the player leaves it. That is wanted now:
@@ -2594,7 +2595,8 @@ class LinphoneEngine(
         val linkWaitDone = bluetoothLinkWaitDone
         bluetoothLinkWaitDone = false
         if (route != AudioRoute.BLUETOOTH) {
-            cancelBluetoothLinkWait()
+            // Another call's wait stays: that call still wants the headset.
+            if (key == null || pendingBluetoothLink?.first == key) cancelBluetoothLinkWait()
         } else if (key != null && pendingBluetoothLink?.first == key) {
             return // already requested; the end of the wait applies it
         }
@@ -2827,12 +2829,11 @@ class LinphoneEngine(
      * [BluetoothAudioRoutePolicy.BLUETOOTH_LINK_TIMEOUT_MS].
      */
     private fun waitForBluetoothLink(key: String, call: Call, mayRetry: Boolean) {
-        cancelBluetoothLinkWait()
+        finishBluetoothLinkWait() // of another call
         val task = Runnable {
             pendingBluetoothLink = null
-            if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call ||
-                core.currentCall?.let(::keyOf) != key
-            ) return@Runnable
+            // A call held meanwhile still gets its device, or it resumes on the wrong one.
+            if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call) return@Runnable
             log("bluetooth link wait ended: confirmed=${bluetoothCommDeviceActive()}")
             bluetoothLinkWaitDone = true
             applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry)
@@ -3174,6 +3175,12 @@ class LinphoneEngine(
             val key = keyOf(call) ?: return@Runnable
             if (closedFlag || shutdownInProgress || calls[key] !== call) return@Runnable
             if (call.state != Call.State.StreamsRunning) return@Runnable
+            // The player is about to move to the headset: a rebuild now would take
+            // the headset request back.
+            if (pendingBluetoothLink?.first == key) {
+                schedulePlayerRebuild(call, waitsLeft)
+                return@Runnable
+            }
             val output = call.outputAudioDevice ?: return@Runnable
             val onBluetooth = toAudioDeviceKind(output.type) == AudioDeviceKind.BLUETOOTH
             // Until Android has followed the switch, the old tracks are not freed
