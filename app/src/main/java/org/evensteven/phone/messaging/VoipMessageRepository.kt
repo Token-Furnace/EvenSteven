@@ -287,12 +287,20 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
-    /** Durable "attempt started" mark for a provider send (see SendAttemptLog). */
-    fun markSendAttemptStarted(clientRef: String) {
+    /**
+     * Durable "attempt started" mark for a provider send (see SendAttemptLog).
+     * Stored values: 0 = no mark, 1 = attempt on a route that must not repeat
+     * after no answer, 2 = attempt on a retry-safe route (same reference may
+     * repeat there). Marks written before the kind was recorded stay 1 and
+     * fail closed.
+     */
+    fun markSendAttemptStarted(clientRef: String, retriesNoAnswer: Boolean = false) {
         val db = dbHelper.writableDatabase
         db.beginTransaction()
         try {
-            val values = ContentValues().apply { put("send_attempt_started", 1) }
+            val values = ContentValues().apply {
+                put("send_attempt_started", if (retriesNoAnswer) 2 else 1)
+            }
             db.update(TABLE_MESSAGES, values, "id = ?", arrayOf(clientRef))
             db.setTransactionSuccessful()
         } finally {
@@ -300,7 +308,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         }
     }
 
-    fun isSendAttemptStarted(clientRef: String): Boolean {
+    fun isSendAttemptStarted(clientRef: String): Boolean = sendAttemptStartedValue(clientRef) != 0
+
+    /** True when the marked attempt was made on a retry-safe route (value 2). */
+    fun sendAttemptStartedOnRetrySafeRoute(clientRef: String): Boolean =
+        sendAttemptStartedValue(clientRef) == 2
+
+    private fun sendAttemptStartedValue(clientRef: String): Int {
         dbHelper.readableDatabase.query(
             TABLE_MESSAGES,
             arrayOf("send_attempt_started"),
@@ -310,8 +324,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             null,
             null
         ).use { c ->
-            if (!c.moveToFirst()) return false
-            return c.getInt(0) != 0
+            if (!c.moveToFirst()) return 0
+            return c.getInt(0)
         }
     }
 
