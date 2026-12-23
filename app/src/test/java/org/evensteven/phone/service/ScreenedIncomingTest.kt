@@ -127,7 +127,8 @@ class ScreenedIncomingTest {
 
     @Test fun `no swap with a call that still rings`() {
         for (primary in CallTransportType.entries) for (secondary in CallTransportType.entries) {
-            fun plan(phase: CallPhase?) = UnifiedCallActionPlanner.planSwap(primary, secondary, phase)
+            fun plan(phase: CallPhase?) =
+                UnifiedCallActionPlanner.planSwap(primary, secondary, secondaryPhase = phase)
             assertEquals(UnifiedCallActionPlanner.SwapAction.NONE, plan(CallPhase.INCOMING))
             assertEquals(plan(null), plan(CallPhase.ON_HOLD))
         }
