@@ -97,6 +97,7 @@ import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.ring.LineOccupancy
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingTransport
@@ -222,7 +223,7 @@ class UnifiedCallCoordinator(
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
         onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
-        isSipCallLive = { RingPolicy.isLiveCall(_sipActiveCall.value?.phase) },
+        sipOccupancy = { sipOccupancy() },
         onMergeRefused = {
             val transportName = CallTransportType.CELLULAR.name
             onSipLog("mergeConference refused: transport=" + transportName)
@@ -577,11 +578,14 @@ class UnifiedCallCoordinator(
         // with the same controller.
         scope.launch {
             var ringOwner: String? = null
-            var sipLive = false
+            var occupancy = LineOccupancy.FREE
             _sipActiveCall.collect { call ->
-                if (RingPolicy.isLiveCall(call?.phase) != sipLive) {
-                    sipLive = !sipLive
-                    cellularCallManager.onSipCallLiveChanged()
+                val now = sipOccupancy()
+                if (now != occupancy) {
+                    occupancy = now
+                    // Before the stop below: a SIP call just answered must turn a
+                    // ringing SIM call into a waiting one, not hand it the ring.
+                    cellularCallManager.onSipOccupancyChanged()
                 }
                 if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
                     val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
@@ -600,6 +604,11 @@ class UnifiedCallCoordinator(
                     ringOwner = null
                 }
             }
+        }
+        // The second SIP leg can be the one the user talks on.
+        scope.launch {
+            _sipSecondaryLeg.map { sipOccupancy() }.distinctUntilChanged()
+                .collect { cellularCallManager.onSipOccupancyChanged() }
         }
         // #845/#844: while the lab WAV engine's file mode is active
         // (Core.useFiles is process-global) it is the single ring owner. The
@@ -3085,6 +3094,12 @@ class UnifiedCallCoordinator(
             _sipActiveCall.value = info
         }
     }
+
+    /** #844: what the SIP legs mean for a SIM call that comes in now. */
+    private fun sipOccupancy(): LineOccupancy =
+        listOf(_sipActiveCall.value, _sipSecondaryLeg.value).maxOf { call ->
+            RingPolicy.occupancy(call?.phase, heldHere = call?.localHold == LocalHoldState.HELD)
+        }
 
     private fun pauseActiveSipCallIfAny() {
         val sip = _sipActiveCall.value ?: return

@@ -59,7 +59,9 @@ import org.evensteven.phone.service.shouldLaunchDirectActivity
 import org.evensteven.phone.service.CustomRingbackManager
 import org.evensteven.phone.service.IncomingRingController
 import org.evensteven.phone.service.NothingGlyphManager
+import org.evensteven.phone.ring.LineOccupancy
 import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingPolicy
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
@@ -90,7 +92,7 @@ class CellularCallManager(
     // category-only line. Defaulted so existing constructions keep compiling.
     private val onCellularCallFailure: (CauseChain) -> Unit = {},
     // #844: a SIM call ringing during a live SIP call gets the call-waiting tone.
-    private val isSipCallLive: () -> Boolean = { false }
+    private val sipOccupancy: () -> LineOccupancy = { LineOccupancy.FREE }
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -189,6 +191,9 @@ class CellularCallManager(
     // #844: owner token of the app-owned ring while a SIM call is ringing.
     private var cellRingOwner: String? = null
 
+    /** #844: the ringing call that found the user on another call, see [RingPolicy.isCallWaiting]. */
+    private var waitingCallId: String? = null
+
     /**
      * #606: monotonic connect stamp per Telecom call, taken once when the call
      * connects. Every rebuild (Telecom state/details, audio, contacts, mute)
@@ -281,6 +286,8 @@ class CellularCallManager(
 
         val isIncoming = call.stateCompat() == Call.STATE_RINGING
         if (isIncoming) {
+            // Read first: the next line may put an active SIP call on hold at once.
+            if (othersOccupancy(call) == LineOccupancy.ENGAGED) waitingCallId = callId
             onCellularIncomingWhileSipActive()
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
@@ -885,6 +892,11 @@ class CellularCallManager(
             val owner = CELL_RING_OWNER_PREFIX + primary.callId
             cellRingOwner = owner
             val ringing = calls.firstOrNull { callIds[it] == primary.callId }
+            val waiting = RingPolicy.isCallWaiting(
+                others = othersOccupancy(ringing),
+                wasWaiting = waitingCallId == primary.callId,
+            )
+            waitingCallId = primary.callId.takeIf { waiting }
             incomingRing.start(
                 callOwner = owner,
                 transport = RingTransport.CELLULAR,
@@ -892,13 +904,29 @@ class CellularCallManager(
                 lineLabel = primary.lineLabel,
                 callerUri = ringing?.details?.handle,
                 suppressedByDnd = ringing?.let(::suppressedByDnd),
-                callWaiting = isSipCallLive() ||
-                    topLevelCalls().any { it !== ringing && it.stateCompat() in LIVE_CALL_STATES },
+                callWaiting = waiting,
             )
         } else {
-            cellRingOwner?.let { incomingRing.stop(it) }
+            cellRingOwner?.let { owner ->
+                val answered = primary != null && owner == CELL_RING_OWNER_PREFIX + primary.callId &&
+                    RingPolicy.occupancy(primary.phase, heldHere = true) != LineOccupancy.FREE
+                // Answered (also from a headset or the system UI): a SIP call that
+                // still rings must not start its ringtone at the user's ear.
+                if (answered) incomingRing.silence(owner) else incomingRing.stop(owner)
+            }
             cellRingOwner = null
         }
+    }
+
+    /** #844: what the user's other calls, SIP and SIM, mean for the [ringing] one. */
+    private fun othersOccupancy(ringing: Call?): LineOccupancy {
+        val sims = topLevelCalls().filter { it !== ringing }.map { it.stateCompat() }
+        val sim = when {
+            sims.any { it in ENGAGED_CALL_STATES } -> LineOccupancy.ENGAGED
+            Call.STATE_HOLDING in sims -> LineOccupancy.PARKED
+            else -> LineOccupancy.FREE
+        }
+        return maxOf(sim, sipOccupancy())
     }
 
     /**
@@ -930,8 +958,8 @@ class CellularCallManager(
         )
     }
 
-    /** #844: a SIP call began or ended; a waiting SIM call may now ring in full. */
-    fun onSipCallLiveChanged() = syncIncomingRing()
+    /** #844: a SIP call began, was held or ended; a waiting SIM call may now ring in full. */
+    fun onSipOccupancyChanged() = syncIncomingRing()
 
     /** #844: the platform asked to silence the ringer (volume-down/system UI). */
     fun onSilenceRingerRequested() {
@@ -1550,8 +1578,8 @@ class CellularCallManager(
         private const val CELLULAR_NOTIFICATION_ID = 2001
         private const val CONTACTS_CHANGE_COALESCE_MS = 180L
         /** States of another call that turn an incoming ring into a call-waiting tone. */
-        private val LIVE_CALL_STATES =
-            setOf(Call.STATE_ACTIVE, Call.STATE_HOLDING, Call.STATE_DIALING, Call.STATE_CONNECTING)
+        private val ENGAGED_CALL_STATES =
+            setOf(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING)
 
         /** #844: owner-token prefix for the SIM incoming ring. */
         private const val CELL_RING_OWNER_PREFIX = "cell:"

@@ -339,13 +339,31 @@ class RingSettingsTest {
     }
 
     @Test
-    fun onlyAnOccupiedLineMakesAnotherCallWait() {
-        val live = CallPhase.entries.filter { RingPolicy.isLiveCall(it) }.toSet()
-        val expected = setOf(
-            CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE, CallPhase.ON_HOLD,
-        )
-        assertEquals(expected, live)
-        assertFalse(RingPolicy.isLiveCall(null))
+    fun aCallEngagesTheUserUnlessThisPhoneParkedIt() {
+        val engaged = setOf(CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE)
+        CallPhase.entries.forEach { phase ->
+            val expected = when (phase) {
+                in engaged -> LineOccupancy.ENGAGED
+                CallPhase.ON_HOLD -> LineOccupancy.PARKED
+                else -> LineOccupancy.FREE
+            }
+            assertEquals(phase.name, expected, RingPolicy.occupancy(phase, heldHere = true))
+        }
+        assertEquals(LineOccupancy.FREE, RingPolicy.occupancy(null, heldHere = false))
+        // Held by the far end only: the user is still listening.
+        assertEquals(LineOccupancy.ENGAGED, RingPolicy.occupancy(CallPhase.ON_HOLD, heldHere = false))
+    }
+
+    @Test
+    fun aParkedCallLetsANewSimCallRingInFull() {
+        assertFalse(RingPolicy.isCallWaiting(LineOccupancy.PARKED, wasWaiting = false))
+        assertFalse(RingPolicy.isCallWaiting(LineOccupancy.FREE, wasWaiting = true))
+        assertTrue(RingPolicy.isCallWaiting(LineOccupancy.ENGAGED, wasWaiting = false))
+    }
+
+    @Test
+    fun aSipCallParkedByTheArrivingSimCallKeepsItWaiting() {
+        assertTrue(RingPolicy.isCallWaiting(LineOccupancy.PARKED, wasWaiting = true))
     }
 
     @Test

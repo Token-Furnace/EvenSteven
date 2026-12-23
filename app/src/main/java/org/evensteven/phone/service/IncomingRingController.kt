@@ -27,6 +27,7 @@ import org.evensteven.phone.ring.RingDecision
 import org.evensteven.phone.ring.RingEnvironment
 import org.evensteven.phone.ring.RingMode
 import org.evensteven.phone.ring.RingPolicy
+import org.evensteven.phone.ring.RingRequests
 import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ring.RingSilenceRetries
 import org.evensteven.phone.ring.RingTone
@@ -48,7 +49,8 @@ import java.util.concurrent.Executors
  * because OEMs (Samsung, S25 evidence) can start their own player anyway the
  * silence request is retried on a bounded schedule while the call rings. One
  * owner token at a time: a new incoming call stops the previous alert, so the
- * two transports can never ring over each other.
+ * two transports can never ring over each other. When the ringing one ends and
+ * the other transport's call still rings, that one takes over (RingRequests).
  *
  * All methods run on the main thread (Telecom/coordinator callbacks) and are
  * synchronized defensively.
@@ -79,9 +81,10 @@ class IncomingRingController(
     private var vibrationToken: String? = null
     private var vibrationWanted = false
 
-    // #844: the last owner silenced by the user/platform. Latched so a later
-    // snapshot emission for the same still-ringing call cannot re-arm the tone.
-    private var silencedOwner: String? = null
+    // #844: who still wants to ring, and which owners the user/platform
+    // silenced. The latter is latched so a later snapshot emission for the same
+    // still-ringing call cannot re-arm the tone.
+    private val requests = RingRequests()
 
     // #844 lab hook (see setLabWavRingEngineActive): while true the lab WAV
     // ring engine owns the ring and this controller starts nothing.
@@ -125,6 +128,12 @@ class IncomingRingController(
         callWaiting: Boolean = false,
     ) {
         if (owner == callOwner && accountKey == ringAccountKey && ownerIsWaiting == callWaiting) return
+        val silenced = requests.isSilenced(callOwner)
+        // A silenced call must not take the ring away from another one.
+        if (silenced && owner != null && owner != callOwner) return
+        requests.put(transport, callOwner) {
+            start(callOwner, transport, ringAccountKey, lineLabel, callerUri, suppressedByDnd, callWaiting)
+        }
         stopLocked()
         ownerIsWaiting = callWaiting
 
@@ -133,7 +142,7 @@ class IncomingRingController(
         // vibration and ask Telecom to silence nothing.
         val suppression = when {
             labWavRingEngineActive -> "lab_wav_engine"
-            callOwner == silencedOwner -> "silenced"
+            silenced -> "silenced"
             else -> null
         }
         if (suppression != null) {
@@ -242,12 +251,20 @@ class IncomingRingController(
 
     /**
      * Stops ringing. With a non-null [callOwner] only that owner is stopped, so
-     * a stale end callback for an old call can never kill a newer alert.
+     * a stale end callback for an old call can never kill a newer alert. If
+     * the other transport's call is still ringing, it rings from here on.
      */
     @Synchronized
     fun stop(callOwner: String? = null) {
-        if (callOwner != null && callOwner != owner) return
+        if (callOwner == null) {
+            requests.clear()
+            stopLocked()
+            return
+        }
+        requests.remove(callOwner)
+        if (callOwner != owner) return
         stopLocked()
+        requests.next()?.invoke()
     }
 
     /**
@@ -274,14 +291,14 @@ class IncomingRingController(
      * #844: the user or the platform asked for silence. Stops the alert and
      * latches the owner so a later snapshot emission for the same ringing call
      * cannot start it again. With a non-null [callOwner] only that owner is
-     * affected, so a stale silence callback can never kill a newer alert.
+     * affected, so a stale silence callback can never kill a newer alert. No
+     * other call takes over: the user just asked for quiet, or answered.
      */
     @Synchronized
     fun silence(callOwner: String? = null) {
-        if (callOwner != null && callOwner != owner) return
-        val current = owner ?: return
-        silencedOwner = current
-        stopLocked()
+        val target = callOwner ?: owner ?: return
+        requests.silence(target)
+        if (target == owner) stopLocked()
     }
 
     /**
@@ -412,7 +429,7 @@ class IncomingRingController(
         if (!VibrationReassert.canVibrate(
                 scheduledOwner = callOwner,
                 owner = owner,
-                silencedOwner = silencedOwner,
+                silencedOwner = callOwner.takeIf(requests::isSilenced),
                 labWavRingEngineActive = labWavRingEngineActive,
                 policyWantsVibration = vibrationWanted,
             )

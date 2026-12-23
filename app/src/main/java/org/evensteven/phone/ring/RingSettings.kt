@@ -220,10 +220,72 @@ object RingPolicy {
     fun playsCallWaitingTone(settings: AccountRingSettings): Boolean =
         !settings.silent && !settings.vibrateOnly
 
-    /** True when a call in [phase] occupies the user, so another call is "waiting". */
-    fun isLiveCall(phase: CallPhase?): Boolean = when (phase) {
-        CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE, CallPhase.ON_HOLD -> true
-        null, CallPhase.IDLE, CallPhase.INCOMING, CallPhase.DISCONNECTING, CallPhase.ENDED -> false
+    /**
+     * What one call means for a new incoming one. [heldHere] is true when this
+     * phone put it on hold; when only the far end did, the user is still
+     * listening to that call.
+     */
+    fun occupancy(phase: CallPhase?, heldHere: Boolean): LineOccupancy = when (phase) {
+        CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE -> LineOccupancy.ENGAGED
+        CallPhase.ON_HOLD -> if (heldHere) LineOccupancy.PARKED else LineOccupancy.ENGAGED
+        null, CallPhase.IDLE, CallPhase.INCOMING, CallPhase.DISCONNECTING, CallPhase.ENDED -> LineOccupancy.FREE
+    }
+
+    /**
+     * True when an incoming SIM call gets the call-waiting tone instead of the
+     * full ring. A call that was already parked leaves the phone free to ring:
+     * the user may have put it down. But an active SIP call is parked by the
+     * app because the SIM call arrives, and that user still has the phone at
+     * the ear, so a call that [wasWaiting] keeps waiting.
+     */
+    fun isCallWaiting(others: LineOccupancy, wasWaiting: Boolean): Boolean = when (others) {
+        LineOccupancy.ENGAGED -> true
+        LineOccupancy.PARKED -> wasWaiting
+        LineOccupancy.FREE -> false
+    }
+}
+
+/** How the other calls occupy the user while one rings, least to most. */
+enum class LineOccupancy { FREE, PARKED, ENGAGED }
+
+/**
+ * The calls that still want to ring, at most one per transport, and the ones
+ * already silenced. Only one of them sounds at a time; when it ends, [next] is
+ * the other transport's call, which would otherwise stay silent (#844).
+ */
+class RingRequests {
+    private class Request(val owner: String, val start: () -> Unit)
+
+    private val waiting = LinkedHashMap<RingTransport, Request>()
+    private val silenced = LinkedHashSet<String>()
+
+    /** [owner] now rings on [transport], in place of that transport's earlier call. */
+    fun put(transport: RingTransport, owner: String, start: () -> Unit) {
+        waiting.remove(transport)
+        if (!isSilenced(owner)) waiting[transport] = Request(owner, start)
+    }
+
+    fun remove(owner: String) {
+        waiting.values.removeAll { it.owner == owner }
+    }
+
+    fun clear() = waiting.clear()
+
+    /** Starts the ring that was asked for last and has not ended, or null. */
+    fun next(): (() -> Unit)? = waiting.values.lastOrNull()?.start
+
+    /** [owner] was silenced, answered or declined: it never rings again. */
+    fun silence(owner: String) {
+        remove(owner)
+        silenced += owner
+        if (silenced.size > MAX_SILENCED) silenced.remove(silenced.first())
+    }
+
+    fun isSilenced(owner: String): Boolean = owner in silenced
+
+    private companion object {
+        /** Far more than calls that can ring at once; older ones have ended. */
+        const val MAX_SILENCED = 16
     }
 }
 
