@@ -314,6 +314,8 @@
     <string name="msgserver_confirm">Bilder und lange Texte von %1$s über %2$s holen?</string>
     <string name="msgserver_bad">Das ist kein Kopplungscode</string>
     <string name="msgserver_failed">Kopplung fehlgeschlagen. Zeige einen neuen Code und versuche es noch einmal.</string>
+    <string name="mailbox_no_number">Hier können noch keine Texte ankommen: Trage oben die 10-stellige Rufnummer (DID) dieser Leitung ein.</string>
+    <string name="mailbox_other_number">Texte für eine andere Nummer sind eingegangen und wurden nicht angezeigt. Prüfe oben die 10-stellige Rufnummer (DID).</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -580,6 +582,8 @@
     <string name="messages_mms_group_reply_sender_only">Gruppennachricht, aber deine eigene Nummer ist unbekannt. Eine Antwort geht nur an den Absender.</string>
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
+    <string name="messages_unreadable_sender">Unbekannter Absender</string>
+    <string name="messages_unreadable_body">Eine Textnachricht ist eingegangen, konnte aber nicht gelesen werden. Vielleicht ist sie noch auf der Website deines Anbieters zu sehen.</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>
     <string name="messages_mms_picture_description">Bild %1$dx%2$d</string>
     <string name="messages_mms_attachment_placeholder">Anhang</string>
