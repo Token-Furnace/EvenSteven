@@ -10,6 +10,10 @@ import java.util.UUID
  * and the outcome reaches the screen the user sees; without it the same text
  * could go out twice.
  *
+ * A reported outcome stays known for a while: when the app is in the
+ * background, the system still holds the saved state from before the outcome
+ * and may bring the dialog back from it.
+ *
  * Main thread only.
  */
 internal class NewMessageSends {
@@ -19,7 +23,7 @@ internal class NewMessageSends {
         var outcome: VoipMessageSendResult? = null,
     )
 
-    private val sends = HashMap<String, Send>()
+    private val sends = LinkedHashMap<String, Send>()
 
     /** A send starts; the returned token survives in the dialog's saved state. */
     fun begin(
@@ -33,7 +37,7 @@ internal class NewMessageSends {
     }
 
     /**
-     * A recreated dialog takes over; an outcome that came in between is
+     * A recreated dialog takes over; an outcome that is already known is
      * delivered at once. False when this process does not know the send.
      */
     fun attach(token: String, listener: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean): Boolean {
@@ -42,7 +46,6 @@ internal class NewMessageSends {
         if (outcome == null) {
             send.listener = listener
         } else {
-            sends.remove(token)
             listener(send.payload, outcome)
         }
         return true
@@ -61,16 +64,21 @@ internal class NewMessageSends {
     /** The outcome is known. False when no dialog shows it, so the caller must tell the user. */
     fun settle(token: String, result: VoipMessageSendResult): Boolean {
         val send = sends[token] ?: return false
+        if (send.outcome != null) return false
+        send.outcome = result
         val listener = send.listener
-        if (listener == null) {
-            send.outcome = result
-            return false
-        }
-        sends.remove(token)
-        return listener(send.payload, result)
+        send.listener = null
+        dropOldOutcomes()
+        return listener != null && listener(send.payload, result)
+    }
+
+    private fun dropOldOutcomes() {
+        val settled = sends.filterValues { it.outcome != null }.keys
+        settled.take(maxOf(0, settled.size - KEPT_OUTCOMES)).forEach(sends::remove)
     }
 
     companion object {
         val shared = NewMessageSends()
+        const val KEPT_OUTCOMES = 8
     }
 }
