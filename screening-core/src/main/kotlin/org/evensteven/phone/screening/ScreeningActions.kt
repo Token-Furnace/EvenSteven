@@ -160,25 +160,31 @@ data class ScreeningActions(
      * These choices with only the lookups that are safe to carry in a backup. `sim:1` can be
      * another SIM on another phone, so a lookup turned on for a SIM number or slot is left out.
      * The same SIM can have another name there, and would then follow [ALL_LINES]. So a lookup
-     * that any SIM has off, here or in [onThisPhone], is not on for all lines either.
+     * that any SIM has off is not on for all lines either. What [onThisPhone] has off for a SIM or
+     * for all lines stays off, and stays stored: the same backup may be restored again.
      */
     fun withPortableLookups(onThisPhone: ScreeningActions = ScreeningActions()): ScreeningActions {
-        fun offOnASim(rule: CallRule) = listOf(this, onThisPhone).any { it.choices.any { (line, row) -> isSim(line) && isOff(row[rule]) } }
-        return ScreeningActions(
-            choices.mapValues { (line, row) ->
-                row.filter { (rule, action) ->
-                    when {
-                        !rule.isLookup || isOff(action) || !(isSim(line) || line == ALL_LINES) -> true
-                        line == ALL_LINES -> !offOnASim(rule)
-                        else -> line.startsWith("sim-handle:") && !isOff(onThisPhone.choices[line]?.get(rule))
-                    }
+        fun off(from: ScreeningActions) = from.choices.filterKeys { isSim(it) || it == ALL_LINES }
+            .mapValues { (_, row) -> row.filter { (rule, action) -> rule.isLookup && isOff(action) }.keys }
+        val offHere = off(onThisPhone)
+        val offAnywhere = (off(this).values + offHere.values).flatten().toSet()
+        val portable = choices.mapValues { (line, row) ->
+            row.filter { (rule, action) ->
+                when {
+                    !rule.isLookup || isOff(action) -> true
+                    line == ALL_LINES -> rule !in offAnywhere
+                    isSim(line) -> line.startsWith("sim-handle:")
+                    else -> true
                 }
-            }.filterValues { it.isNotEmpty() },
-        )
+            }
+        }.filterValues { it.isNotEmpty() }
+        return offHere.entries.fold(ScreeningActions(portable)) { kept, (line, rules) ->
+            rules.fold(kept) { all, rule -> all.with(line, rule, CallAction.OFF) }
+        }
     }
 
     private fun isSim(line: String) = line.startsWith("sim")
 
-    /** Whether [action] was chosen and does not allow a lookup. */
-    private fun isOff(action: CallAction?) = action != null && action != CallAction.WARN
+    /** Whether [action], chosen for a lookup, does not allow it. */
+    private fun isOff(action: CallAction) = action != CallAction.WARN
 }

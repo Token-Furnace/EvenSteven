@@ -50,9 +50,18 @@ class ScreeningBackupTest {
     @Test fun `a restore does not turn on a lookup that a SIM on this phone has off`() {
         val file = stored(ScreeningActions().with(all, lookup, CallAction.WARN).with(handle, lookup, CallAction.WARN))
         for (sim in sims) for (keep in listOf(true, false)) {
-            val restored = restore(file, ScreeningActions().with(sim, lookup, CallAction.OFF), keep)
-            assertFalse("$sim $keep", restored.mayLookUp(sim, lookup))
+            val once = restore(file, ScreeningActions().with(sim, lookup, CallAction.OFF), keep)
+            val twice = restore(file, once, keep)
+            for (restored in listOf(once, twice, twice.with(all, lookup, CallAction.WARN))) {
+                assertFalse("$sim $keep", restored.mayLookUp(sim, lookup))
+            }
         }
+    }
+
+    @Test fun `a restore does not turn on a lookup that is off for all lines here`() {
+        val file = stored(ScreeningActions().with(all, lookup, CallAction.WARN))
+        val once = restore(file, ScreeningActions().with(all, lookup, CallAction.OFF), true)
+        for (restored in listOf(once, restore(file, once, true))) assertFalse(restored.mayLookUp("sim:1", lookup))
     }
 
     @Test fun `lookups survive a backup when no SIM has them off`() {
