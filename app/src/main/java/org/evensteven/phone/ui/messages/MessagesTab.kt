@@ -208,6 +208,18 @@ fun MessageThreadSheet(
                         app.providerMessages.retry(item.id)
                         return@retry
                     }
+                    if (isCarrier && item.id.startsWith("mms:")) {
+                        Thread {
+                            if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = notSent)
+                                }
+                            }
+                        }.start()
+                        return@retry
+                    }
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
