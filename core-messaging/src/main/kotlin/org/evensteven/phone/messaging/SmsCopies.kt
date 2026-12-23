@@ -28,8 +28,13 @@ class SmsCopies(private val rows: Rows) {
         fun pair(rowId: String, copyId: String)
     }
 
-    /** True: this text is already stored from the other way; the pair is now recorded and nothing is to be stored or announced. */
-    fun isSecondCopy(accountId: String, way: Way, id: String, peer: String, text: String, timeMs: Long): Boolean {
+    /**
+     * True: this text is already stored from the other way; the pair is now recorded and nothing is to be
+     * stored or announced. With [record] false nothing is written and the answer may change until it is.
+     */
+    fun isSecondCopy(
+        accountId: String, way: Way, id: String, peer: String, text: String, timeMs: Long, record: Boolean = true,
+    ): Boolean {
         // SIP comes after voip.ms got the text, never before: only the phone's clock may be somewhat behind.
         val (other, times) = when (way) {
             Way.SIP -> Way.MAILBOX to timeMs - MAX_SIP_DELAY_MS..timeMs + CLOCK_DIFFERENCE_MS
@@ -39,7 +44,7 @@ class SmsCopies(private val rows: Rows) {
         // The same second copy again. An engine may use a SIP id again for a later text, so everything else must fit too.
         if (rows.pairedWith(accountId, id)?.let(::fits) == true) return true
         val first = rows.unpaired(accountId, other, times.first, times.last).firstOrNull(::fits) ?: return false
-        rows.pair(first.id, id)
+        if (record) rows.pair(first.id, id)
         return true
     }
 

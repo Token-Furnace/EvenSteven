@@ -310,6 +310,13 @@
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
+    <string name="msg_err_store_unavailable">Повідомлення не надіслано: сховище повідомлень недоступне</string>
+    <string name="msg_not_saved">Не збережено: сховище повідомлень недоступне</string>
+    <string name="msg_store_closed">Не вдається відкрити ваші повідомлення. Вони досі на цьому телефоні. Нові повідомлення не зберігаються.</string>
+    <string name="msg_store_old_pending">Старіші повідомлення поки не вдалося завантажити. Вони досі на цьому телефоні.</string>
+    <string name="msg_store_start_fresh">Почати заново, зберегти старий файл</string>
+    <string name="msg_store_restart_hint">Якщо повторна спроба не допомагає, перезапустіть телефон і спробуйте ще раз.</string>
+    <string name="msg_store_fresh_warning">Застосунок почне з порожнього списку повідомлень. Старі повідомлення залишаться на цьому телефоні в окремому файлі, але ніхто не зможе їх прочитати, якщо їхній ключ справді втрачено.</string>
     <string name="msg_err_account_missing">Повідомлення не надіслано. SIP-акаунт більше не існує.\n%1$s</string>
     <string name="msg_err_account_disabled">Повідомлення не надіслано. SIP-акаунт «%1$s» вимкнено.\n%2$s</string>
     <string name="msg_err_account_offline">Повідомлення не надіслано. SIP-акаунт «%1$s» не в мережі.\n%2$s</string>

@@ -126,20 +126,29 @@ class ProviderMessageService(
         worker.execute(::syncAll)
     }
 
-    /** Stores the message as SENDING and returns at once; its status follows from the port's answer. */
-    fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage {
+    /**
+     * Stores the message as SENDING and returns at once; its status follows from the port's answer.
+     * Null: it could not be stored (full disk), so it is not sent.
+     */
+    fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage? {
         val id = OUTGOING + UUID.randomUUID()
-        media.addOutgoing(id, accountId, pictures)
         attempts.queued(id)
-        val stored = repository.recordOutgoing(
-            accountId = accountId,
-            remoteAddress = canonicalRemote,
-            remoteDisplayName = displayName,
-            body = text,
-            status = VoipMessageStatus.SENDING,
-            transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
-            externalId = id,
-        )
+        val stored = runCatching {
+            media.addOutgoing(id, accountId, pictures)
+            repository.recordBeforeSending(
+                accountId = accountId,
+                remoteAddress = canonicalRemote,
+                remoteDisplayName = displayName,
+                body = text,
+                transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
+                externalId = id,
+            )
+        }.onFailure { log("provider send refused category=${it.javaClass.simpleName}") }.getOrNull()
+        if (stored == null) {
+            attempts.dropped(id)
+            media.delete(id)
+            return null
+        }
         worker.execute {
             attempts.run(id) { handOver -> deliver(stored, handOver) }
                 .onFailure { log("provider send failed category=${it.javaClass.simpleName}") }
@@ -149,9 +158,9 @@ class ProviderMessageService(
 
     /** Same message, same reference: it goes out again only if the provider refused it. */
     fun retry(messageId: String) {
-        worker.execute {
-            val message = repository.getMessage(messageId) ?: return@execute
-            if (!isOutgoing(messageId) || (message.status != VoipMessageStatus.FAILED && message.status != VoipMessageStatus.REJECTED)) return@execute
+        onWorker {
+            val message = repository.getMessage(messageId) ?: return@onWorker
+            if (!isOutgoing(messageId) || (message.status != VoipMessageStatus.FAILED && message.status != VoipMessageStatus.REJECTED)) return@onWorker
             // A user resend is a fresh attempt: drop any durable mark first.
             sendAttemptLog.finished(messageId)
             // A cached port answers a repeat clientRef from its outcomes cache
@@ -164,6 +173,13 @@ class ProviderMessageService(
         }
     }
 
+    /** A full disk must end the task, not the app. */
+    private fun onWorker(task: () -> Unit) {
+        worker.execute {
+            runCatching(task).onFailure { log("provider task failed category=${it.javaClass.simpleName}") }
+        }
+    }
+
     /** Deleted messages take their pictures with them. */
     fun forget(messageIds: List<String>) = messageIds.filter(::hasMedia).forEach(media::delete)
 
@@ -171,8 +187,8 @@ class ProviderMessageService(
 
     /** "Tap to retry" on a picture, whatever its age. */
     fun retryPictures(messageId: String) {
-        worker.execute {
-            val message = repository.getMessage(messageId) ?: return@execute
+        onWorker {
+            val message = repository.getMessage(messageId) ?: return@onWorker
             val ports = listOfNotNull(cachedPortOf(message.accountId), cachedMailboxOf(message.accountId))
             media.items(messageId).filterNot { it.isReady }.forEach { item ->
                 ports.firstNotNullOfOrNull { port -> port.media(item.ref)?.takeIf { it.isNotEmpty() } }?.let { savePicture(message.accountId, item.ref, it) }
@@ -233,6 +249,9 @@ class ProviderMessageService(
     }
 
     private fun syncAll() {
+        repository.awaitFirstImport()
+        // Nothing can be kept: leave the texts and the cursor at the server until it can.
+        if (!repository.isWritable) return
         runCatching { endSendsWithoutSource() }
             .onFailure { log("provider send check failed: ${it.javaClass.simpleName}") }
         for (accountId in accounts()) {
@@ -311,6 +330,8 @@ class ProviderMessageService(
                 timestampMs = message.timestampMs,
                 isRead = firstSync && !message.unreadable,
             )
+            // A dropped write must end the pass before the cursor moves past this text.
+            check(repository.getMessage(id) != null) { "incoming message was not stored" }
             if (message.maybeAlsoBySip) repository.expectSipCopy(id)
             true
         }

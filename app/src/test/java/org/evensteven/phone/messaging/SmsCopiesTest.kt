@@ -2,6 +2,8 @@ package org.evensteven.phone.messaging
 
 import java.sql.Connection
 import java.sql.DriverManager
+import org.evensteven.phone.eventlog.messages.VoipMessageRow
+import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,7 +13,7 @@ import org.junit.Test
 
 /**
  * One short text that comes by SIP and through the voip.ms mailbox. The rows
- * are in a real SQLite table, asked with the repository's own conditions; the
+ * are in a real SQLite table, asked with the store's own SQL; the
  * repository itself needs Android ([VoipMessageOrdering609Test] says why).
  */
 class SmsCopiesTest {
@@ -27,7 +29,7 @@ class SmsCopiesTest {
             "CREATE TABLE voip_messages (id TEXT PRIMARY KEY, account_id TEXT, remote_address TEXT, body TEXT," +
                 " direction TEXT, transport TEXT, timestamp_ms INTEGER)",
         )
-        execute(VoipMessageRepository.ADD_COPY_COLUMN)
+        execute(VoipMessagesDatabase.ADD_COPY_ID_SQL)
     }
 
     @After
@@ -41,24 +43,24 @@ class SmsCopiesTest {
     }
 
     private val rows = object : SmsCopies.Rows {
-        // Android's query() binds every argument as text, so this does too.
-        private fun select(where: String, vararg args: String): List<SmsCopies.Row> =
-            db.prepareStatement("SELECT id, remote_address, body, timestamp_ms FROM voip_messages WHERE $where ORDER BY rowid").use { s ->
-                args.forEachIndexed { i, a -> s.setString(i + 1, a) }
+        private fun select(query: String, vararg args: Pair<String, String>): List<SmsCopies.Row> =
+            db.prepareStatement(VoipMessageDaoSql.bind(VoipMessageDaoSql.of(query), args.toMap())).use { s ->
                 val r = s.executeQuery()
-                generateSequence { if (r.next()) SmsCopies.Row(r.getString(1), r.getString(2), r.getString(3), r.getLong(4)) else null }.toList()
+                generateSequence {
+                    if (r.next()) SmsCopies.Row(r.getString("id"), r.getString("remote_address"), r.getString("body"), r.getLong("timestamp_ms")) else null
+                }.toList()
             }
 
         override fun unpaired(accountId: String, way: SmsCopies.Way, fromMs: Long, toMs: Long) = select(
-            if (way == SmsCopies.Way.SIP) VoipMessageRepository.UNPAIRED_SIP else VoipMessageRepository.UNPAIRED_MAILBOX,
-            accountId, fromMs.toString(), toMs.toString(),
-        )
+            if (way == SmsCopies.Way.SIP) "unpairedSip" else "unpairedMailbox",
+            "accountId" to "'$accountId'", "fromMs" to "$fromMs", "toMs" to "$toMs",
+        ).asReversed()
 
         override fun pairedWith(accountId: String, copyId: String) =
-            select(VoipMessageRepository.PAIRED_WITH, accountId, copyId).firstOrNull()
+            select("pairedWith", "accountId" to "'$accountId'", "copyId" to "'$copyId'").firstOrNull()
 
         override fun pair(rowId: String, copyId: String) =
-            execute("UPDATE voip_messages SET copy_id = ? WHERE id = ?", copyId, rowId)
+            execute(VoipMessageDaoSql.bind(VoipMessageDaoSql.of("setCopyId"), mapOf("copyId" to "'$copyId'", "id" to "'$rowId'")))
     }
 
     /** A new [SmsCopies] each time: nothing may depend on memory, the app can be restarted between the copies. */
@@ -71,7 +73,7 @@ class SmsCopiesTest {
         execute(
             "INSERT INTO voip_messages VALUES (?, ?, ?, ?, 'INCOMING', ?, CAST(? AS INTEGER), ?)",
             id, account, from, text, if (sip) "SIP_SIMPLE" else "VOIP_SMS_GATEWAY", timeMs.toString(),
-            if (sip || !short) null else VoipMessageRepository.COPY_EXPECTED,
+            if (sip || !short) null else VoipMessageRow.COPY_EXPECTED,
         )
         return true
     }
@@ -149,5 +151,19 @@ class SmsCopiesTest {
         assertTrue("same words on another day", mailbox("m2", "ok", noon + 86_400_000))
         execute("DELETE FROM voip_messages WHERE id IN ('7', 'm2')")
         assertTrue(sip("7", "ok", noon + 86_400_000))
+    }
+
+    @Test
+    fun `asking without recording leaves the pair to be made`() {
+        assertTrue(mailbox("m1", "ok", noon))
+        assertTrue(SmsCopies(rows).isSecondCopy(line, SmsCopies.Way.SIP, "s1", peer, "ok", noon, record = false))
+        assertFalse("still free for the one that is stored first", sip("s2", "ok", noon))
+        assertTrue(sip("s1", "ok", noon))
+    }
+
+    @Test
+    fun `an empty id is no copy`() {
+        assertTrue(mailbox("m1", "ok", noon))
+        assertEquals(null, rows.pairedWith(line, ""))
     }
 }

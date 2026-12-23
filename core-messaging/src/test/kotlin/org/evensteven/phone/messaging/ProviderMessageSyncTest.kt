@@ -69,6 +69,17 @@ class ProviderMessageSyncTest {
     private val sync = ProviderMessageSync(port, store)
 
     @Test
+    fun aTextThatCannotBeStoredDoesNotAdvanceTheCursor() {
+        val kept = FakeStore()
+        val refusing = object : ProviderMessageStore by kept {
+            override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean = error("not stored")
+        }
+        port.pages += page("c1", incoming("m1"))
+        assertTrue(runCatching { ProviderMessageSync(port, refusing).run() }.isFailure)
+        assertEquals("c0", kept.cursor())
+    }
+
+    @Test
     fun `a stored text is announced even when the pass breaks off after it`() {
         val broken = object : FakePort() {
             override fun fetch(cursor: String): ProviderFetch = if (cursor == "c1") error("gone") else super.fetch(cursor)

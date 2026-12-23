@@ -323,6 +323,13 @@
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
+    <string name="msg_err_store_unavailable">Message not sent: message storage is unavailable</string>
+    <string name="msg_not_saved">Not saved: message storage is unavailable</string>
+    <string name="msg_store_closed">Your texts cannot be opened. They are still on this phone. New texts are not saved.</string>
+    <string name="msg_store_old_pending">Older texts could not be loaded yet. They are still on this phone.</string>
+    <string name="msg_store_start_fresh">Start fresh, keep the old file</string>
+    <string name="msg_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
+    <string name="msg_store_fresh_warning">The app starts with an empty message list. Your old texts are kept on this phone in a separate file, but nobody can read them if their key is really gone.</string>
     <string name="msg_err_account_missing">Text not sent. The SIP account no longer exists.\n%1$s</string>
     <string name="msg_err_account_disabled">Text not sent. SIP account “%1$s” is disabled.\n%2$s</string>
     <string name="msg_err_account_offline">Text not sent. SIP account “%1$s” is not online.\n%2$s</string>
