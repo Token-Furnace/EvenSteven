@@ -1294,7 +1294,7 @@ Entries: 771
 | id (testTag) | kind/role | label | actions | engine parity |
 |---|---|---|---|---|
 | `settings_sip_account_video_info_close` | button/Button | R.string.close | tap | engine-neutral |
-| `settings_sip_account_video_info_copy` | button/Button | R.string.copy | tap | engine-neutral |
+| `settings_sip_account_video_info_copy` | button/Button | android.R.string.copy | tap | engine-neutral |
 
 ## settings_sip_card
 
