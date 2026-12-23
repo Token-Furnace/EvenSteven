@@ -27,7 +27,8 @@
 #   APK                  optional APK whose sha256 the installed build must match
 #   CALLS TALK THRESHOLD  defaults 10, 6, 0.5
 #   VERIFY               lab-wav-verify.sh (default scripts/lab-wav-verify.sh)
-#   SEATSSH KH_ROOT      defaults below (mobileTux lab helper paths)
+#   SEATSSH              seat ssh helper (default: seatssh on PATH)
+#   KH_ROOT              folder of per-VM known-hosts folders (required with EMU_VM)
 #
 # Every case prints one greppable line:
 #   PASS|FAIL|SKIP <CASE> :: <facts>
@@ -47,8 +48,8 @@ APK="${APK:-}"
 CALLS="${CALLS:-10}"
 TALK="${TALK:-6}"
 THRESHOLD="${THRESHOLD:-0.5}"
-SEATSSH="${SEATSSH:-/home/worf/development/tmp/claude-shared-e3441408576828f6d98b9d9e/merge-helper/seatssh}"
-KH_ROOT="${KH_ROOT:-/home/worf/development/tmp/claude-shared-e3441408576828f6d98b9d9e/merge-helper/kh}"
+SEATSSH="${SEATSSH:-seatssh}"
+KH_ROOT="${KH_ROOT:-}"
 MODE="${1:-all}"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/lab-wav-hardening.XXXXXX")"
@@ -82,6 +83,7 @@ crash_window() {
 [ -f "$VERIFY" ] || { echo "wav-hardening: no $VERIFY (run from the #845 branch)" >&2; exit 2; }
 
 if [ -n "$EMU_VM" ]; then
+  [ -n "$KH_ROOT" ] || { echo "wav-hardening: KH_ROOT is required with EMU_VM" >&2; exit 2; }
   WRAPPER="$WORK/adb-vm$EMU_VM"
   {
     echo '#!/usr/bin/env bash'
