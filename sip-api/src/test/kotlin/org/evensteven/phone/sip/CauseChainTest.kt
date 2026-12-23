@@ -31,6 +31,8 @@ class CauseChainTest {
         assertNull(chain.sipReasonProtocol)
         assertNull(chain.sipReasonCause)
         assertNull(chain.sipReasonText)
+        assertEquals(false, chain.isIncoming)
+        assertEquals(false, chain.neverConnected)
     }
 
     @Test

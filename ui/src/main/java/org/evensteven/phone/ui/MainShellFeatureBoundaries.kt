@@ -9,7 +9,8 @@ data class MainShellPlan(
     val showLinePicker: Boolean,
     val showMessageThread: Boolean,
     val showNewMessageDialog: Boolean,
-    val showFavoriteEditor: Boolean
+    val showFavoriteEditor: Boolean,
+    val showCallFailure: Boolean
 )
 
 object MainShellFeatureBoundaries {
@@ -20,7 +21,8 @@ object MainShellFeatureBoundaries {
         hasConversationForActiveThread: Boolean,
         showNewMessageDialog: Boolean,
         showAddFavoriteDialog: Boolean,
-        hasEditingFavorite: Boolean
+        hasEditingFavorite: Boolean,
+        failurePresent: Boolean = false
     ): MainShellPlan = MainShellPlan(
         tab = state.tab,
         fabAction = state.fabAction(),
@@ -30,6 +32,7 @@ object MainShellFeatureBoundaries {
         showLinePicker = state.pendingLinePick != null,
         showMessageThread = state.activeMessageThreadKey != null && hasConversationForActiveThread,
         showNewMessageDialog = showNewMessageDialog,
-        showFavoriteEditor = showAddFavoriteDialog || hasEditingFavorite
+        showFavoriteEditor = showAddFavoriteDialog || hasEditingFavorite,
+        showCallFailure = failurePresent
     )
 }

@@ -2,9 +2,12 @@ package org.evensteven.phone
 
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.CallNotices
+import org.evensteven.phone.service.MainScreenVisibility
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.map
 import android.widget.Toast
 import android.app.Application
+import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -76,7 +79,10 @@ import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
 import org.evensteven.phone.feature.createAppFeatureManager
+import org.evensteven.phone.report.CrashReportingOptIn
+import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
+import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
 
@@ -118,6 +124,7 @@ class EvenStevenApp : Application() {
         private set
     lateinit var screeningCoordinator: ScreeningCoordinator
         private set
+    internal val spamLists by lazy { org.evensteven.phone.spamlist.SpamListStore(java.io.File(filesDir, "spam-lists")) }
     lateinit var featureManager: FeatureManager
         private set
 
@@ -354,6 +361,15 @@ class EvenStevenApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // Issue #828: does nothing until the user opted in. Synchronous so the
+        // prompt is ready before MainActivity.onStart asks for it.
+        runCatching {
+            if (isMainProcess()) {
+                CrashReportingOptIn.start(this)
+                // Creating the list deletes drafts older than a week.
+                thread(name = "report-expiry") { runCatching { ReportDraftStore.of(this).list() } }
+            }
+        }
         // Issue #755 REDIRECT: screen-off is one of the 7.6 idle dimensions.
         ContextCompat.registerReceiver(
             this,
@@ -429,6 +445,11 @@ class EvenStevenApp : Application() {
             configProvider = { settingsRepository.current.screeningConfig },
             clockMs = { SystemClock.elapsedRealtime() },
         )
+        kotlin.concurrent.thread(name = "spam-list-load") {
+            spamLists.load()
+            org.evensteven.phone.spamlist.SpamListRefreshJob.schedule(this, spamLists.lists.value.isNotEmpty())
+            spamLists.refreshMissing()
+        }
         simRepository = SimRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
@@ -574,6 +595,30 @@ class EvenStevenApp : Application() {
                 show = { Toast.makeText(this@EvenStevenApp, it, Toast.LENGTH_LONG).show() },
             )
         }
+        // #833: a call placed from another app may fail with no screen of ours up.
+        MainScope().launch {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            val notifications = getSystemService(android.app.NotificationManager::class.java)
+            CallNotices.relayFailures(
+                failures = callCoordinator.lastCallFailure,
+                mainScreens = MainScreenVisibility.started,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                callLive = callCoordinator.callState.map { it.hasActiveCall },
+                callScreenBanner = IncomingCallUiVisibility.failureBanner,
+                // Android drops a background toast on a dark or locked display,
+                // and when the app's notifications are off.
+                canShow = {
+                    power.isInteractive && !keyguard.isKeyguardLocked && notifications.areNotificationsEnabled()
+                },
+                consume = callCoordinator::consumeLastCallFailure,
+                show = { chain ->
+                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
+                    val text = org.evensteven.phone.ui.components.callFailureLine(this@EvenStevenApp, verdict)
+                    Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
+                },
+            )
+        }
 
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
@@ -649,6 +694,16 @@ class EvenStevenApp : Application() {
         val gone = voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).map { it.id }
         voipMessageRepository.deleteThread(threadKey)
         providerMessages.forget(gone)
+    }
+
+    /** True when this process is the app's main process (single-writer guard). */
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            applicationInfo.processName
+        }
+        return name == packageName
     }
 
     companion object {
