@@ -129,6 +129,7 @@ fun ThreadList(
     pendingDelete?.let { pending ->
         DeleteConversationConfirmDialog(
             conversationTitle = pending.title,
+            threadKey = pending.threadKey,
             onConfirm = {
                 pendingDelete = null
                 onDeleteConversation(pending.threadKey)

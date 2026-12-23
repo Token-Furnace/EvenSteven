@@ -2,10 +2,15 @@ package org.evensteven.phone.service
 
 import android.util.Log
 import org.evensteven.phone.data.TranscriptSanitizer
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.CaptionPlan
+import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.sip.ActualModeEvidenceProvider
 import org.evensteven.phone.sip.CaptionKey
@@ -105,7 +110,42 @@ class CaptionPipeline(
      * in tests and for callers that do not want the stream.
      */
     private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
+    /** Which sides are captioned, and whether the own side is saved; see [setPlan]. */
+    initialPlan: CaptionPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK),
+    /** Where the own side goes under SAVE_FOR_LATER. Its owner commits or discards it. */
+    private val nearAudio: NearAudioLeg? = null,
+    /** On a drain thread: whether the own side is really being saved now. */
+    private val onNearSaving: (Boolean) -> Unit = {},
+    /** Both sides at once are too slow here. On a decoder thread, at most once. */
+    private val onFallingBehind: () -> Unit = {},
 ) : PcmTapSink {
+
+    @Volatile
+    private var plan: CaptionPlan = initialPlan
+
+    /** Audio from before the user agreed can still be in the ring: it is not saved. */
+    @Volatile
+    private var saveFromMs: Long = nowMs()
+
+    /**
+     * When captions fell behind and the own side went off, until the NEAR drain
+     * thread has handed the engine everything captured before that; else null.
+     * Written under [nearOffLock].
+     */
+    @Volatile
+    private var nearOffAtMs: Long? = null
+    private val nearOffLock = Any()
+
+    /** Own speech that no text will come from, until the transcript says so; see [NearSpeechSpans]. */
+    private val nearLost = NearSpeechSpans()
+
+    /** Counts plan changes, so that the drain thread also notices a quick there and back. */
+    private val planVersion = AtomicInteger(0)
+
+    private fun decodes(direction: PcmTapDirection): Boolean = when (direction) {
+        PcmTapDirection.FAR -> plan.far
+        PcmTapDirection.NEAR -> plan.near == NearCaptions.LIVE
+    }
 
     private val generation = AtomicLong(initialGeneration)
     private val running = AtomicBoolean(false)
@@ -263,7 +303,7 @@ class CaptionPipeline(
     // Explicit type: the listener above refers back to this engine, so
     // inference alone is recursive (the probe callback closes the loop).
     private val engine: TranscriptionEngine = TranscriptionEngine(
-        backendFactory(CaptionBackendContext(store, listener, { generation.get() })),
+        backendFactory(CaptionBackendContext(backendSink(), listener, { generation.get() })),
         listener,
         requested,
     )
@@ -272,6 +312,111 @@ class CaptionPipeline(
         // #834 K19: a call that begins with captions off (debug WAV tap only)
         // starts with the store gate closed; setCaptionsOn opens it.
         if (!initialCaptionsOn) store.setAccepting(false)
+        PcmTapDirection.entries.forEach { engine.setDecoding(it, decodes(it)) }
+    }
+
+    /** The store, plus the pipeline's own interest in how fast the decoder is. */
+    private fun backendSink(): CaptionSink = object : CaptionSink by store {
+        override fun onKeepUpPause(direction: PcmTapDirection, paused: Boolean) {
+            // A side that was just switched off is not paused.
+            store.onKeepUpPause(direction, paused && decodes(direction))
+        }
+
+        override fun onFallingBehind() = this@CaptionPipeline.onFallingBehind()
+    }
+
+    /**
+     * Changes how this call is captioned from now on. Any thread. The drain
+     * thread opens and deletes the saved audio, because both use the disk.
+     *
+     * The own side leaves LIVE only because the phone fell behind. Its audio
+     * from before now can still be in the ring: the engine gets that first and
+     * is switched off after it, so all undecoded words are under its one gap
+     * and saving starts where the gap ends.
+     */
+    fun setPlan(value: CaptionPlan) {
+        if (value == plan) return
+        val atMs = nowMs()
+        synchronized(nearOffLock) {
+            // Before the plan: the drain thread must not see the new plan with the old time.
+            if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
+            if (value.near == NearCaptions.LIVE) nearOffAtMs = null
+            else if (plan.near == NearCaptions.LIVE) nearOffAtMs = atMs
+            plan = value
+            planVersion.incrementAndGet()
+            for (direction in PcmTapDirection.entries) {
+                val on = decodes(direction)
+                if (direction == PcmTapDirection.FAR || nearOffAtMs == null) engine.setDecoding(direction, on)
+                if (!on) store.onKeepUpPause(direction, false)
+            }
+        }
+        if (value.near != NearCaptions.LIVE) store.clearPartial(CaptionDirection.NEAR)
+        if (!value.far) store.clearPartial(CaptionDirection.FAR)
+    }
+
+    /**
+     * The transcript says where own words are missing. Not when the user chose
+     * to have no own side: then its absence is what was asked for.
+     */
+    private fun markNearLost() {
+        if (plan.near == NearCaptions.NONE && !plan.ask) return
+        for (span in nearLost.take()) {
+            store.onLateGap(
+                CaptionKey(
+                    callGeneration = generation.get(),
+                    direction = PcmTapDirection.NEAR,
+                    engineUtteranceId = 0L,
+                    revision = 0,
+                    capturedAtMs = span.first,
+                ),
+                category = "near_off",
+                spanMs = span.last - span.first,
+            )
+        }
+    }
+
+    /** NEAR drain thread: the ring has nothing more from before the switch. */
+    private fun finishNearOff() {
+        if (nearOffAtMs == null) return
+        synchronized(nearOffLock) {
+            if (nearOffAtMs == null) return
+            nearOffAtMs = null
+            engine.setDecoding(PcmTapDirection.NEAR, false)
+        }
+    }
+
+    /**
+     * NEAR drain thread: follows the plan. One try per change of plan, so a
+     * phone without room is not asked again every few milliseconds.
+     */
+    private inner class NearSaver(private val audio: NearAudioLeg) {
+        private var seenVersion = -1
+        private var saving = false
+        private val saved = NearSpeechSpans()
+
+        fun followPlan() {
+            val version = planVersion.get()
+            if (version == seenVersion) return
+            val wanted = plan.near == NearCaptions.SAVE_FOR_LATER
+            // Captions off: nothing is opened, but what was saved before stays.
+            if (wanted && !captionsOn.get()) return
+            seenVersion = version
+            val before = saving
+            if (before) {
+                audio.stopSaving()
+                nearLost.addAll(saved.take())
+            }
+            saving = wanted && audio.startSaving()
+            if (wanted || before) onNearSaving(saving)
+        }
+
+        /** Whether [chunk] was saved. */
+        fun onChunk(chunk: PcmChunk): Boolean {
+            if (!saving || plan.near != NearCaptions.SAVE_FOR_LATER || chunk.capturedAtMs < saveFromMs) return false
+            audio.append(store.callMs(chunk.capturedAtMs), chunk.samples)
+            saved.add(chunk)
+            return true
+        }
     }
 
     private val threads = ArrayList<Thread>(2)
@@ -412,6 +557,8 @@ class CaptionPipeline(
      * new generation - callers bump it before re-enabling.
      */
     fun setCaptionsOn(on: Boolean) {
+        if (on && !captionsOn.get()) saveFromMs = nowMs()
+        if (!on) markNearLost() // the store takes nothing after this
         captionsOn.set(on)
         if (on) captionsEverOn.set(true)
         store.setAccepting(on)
@@ -464,18 +611,31 @@ class CaptionPipeline(
 
     private fun drainLeg(direction: PcmTapDirection) {
         val stream = queue.leg(direction)
+        val saver = nearAudio?.takeIf { direction == PcmTapDirection.NEAR }?.let(::NearSaver)
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
-            if (captionsOn.get()) {
+            val saved = captionsOn.get() && saver?.onChunk(chunk) == true
+            val offAtMs = if (direction == PcmTapDirection.NEAR) nearOffAtMs else null
+            val beforeOff = offAtMs != null && chunk.capturedAtMs < offAtMs
+            if (offAtMs != null && !beforeOff) finishNearOff()
+            if (captionsOn.get() && (decodes(direction) || beforeOff)) {
                 // #834 health detector: same chunks the backend gets, before
                 // the backend sees them, so a slow decoder cannot hide speech.
                 health.onAudio(chunk.direction, chunk.samples, chunk.capturedAtMs)
                 engine.pushPcm(chunk)
+                if (direction == PcmTapDirection.NEAR) markNearLost()
+            } else if (saved) {
+                markNearLost()
+            } else if (captionsOn.get() && direction == PcmTapDirection.NEAR) {
+                nearLost.add(chunk)
             }
         }
         stream.setGapListener { gap ->
             onGap(gap)
-            if (captionsOn.get()) {
+            // A side that is neither captioned nor saved loses no words.
+            val inTranscript = decodes(direction) ||
+                (saver != null && plan.near == NearCaptions.SAVE_FOR_LATER)
+            if (captionsOn.get() && inTranscript) {
                 store.onGap(
                     CaptionKey(
                         callGeneration = generation.get(),
@@ -496,7 +656,8 @@ class CaptionPipeline(
                 // chance with its cached verdict before draining this pass.
                 engine.retryPending()
                 val stopping = !running.get()
-                val captionsLive = captionsOn.get()
+                saver?.followPlan()
+                val captionsLive = captionsOn.get() && decodes(direction)
                 if (!captionsLive && writer != null) {
                     // Off mid-call: EOF the PULL session so no collector thread
                     // keeps decoding already-written audio; a fresh session
@@ -516,9 +677,11 @@ class CaptionPipeline(
                 } else {
                     null
                 }
+                // Read before draining: an empty ring must be from after the switch.
+                val nearGoesOff = direction == PcmTapDirection.NEAR && nearOffAtMs != null
                 val result = if (current != null) {
                     stream.drainToWriter(current, maxSamples = 2048)
-                } else if (engine.activeBackend() is PullTranscriber) {
+                } else if (captionsLive && engine.activeBackend() is PullTranscriber) {
                     // A PULL backend is bound but its leg writer is not ready:
                     // never drain the ring into a push no-op (that is silent
                     // loss). The audio stays in the ring; a ring overflow is
@@ -527,6 +690,7 @@ class CaptionPipeline(
                 } else {
                     stream.drainToCallback(sink, maxChunks = 2)
                 }
+                if (nearGoesOff && result.samplesDrained == 0 && result.gapsDelivered == 0) finishNearOff()
                 if (result.gapsDelivered > 0) {
                     // The gap closed the writer's stream (EOF for the reader);
                     // a fresh writer/pipe is opened for post-gap audio.
@@ -555,6 +719,7 @@ class CaptionPipeline(
             }
         } finally {
             runCatching { writer?.closeForCallEnd() }
+            if (direction == PcmTapDirection.NEAR) runCatching { markNearLost() }
             if (legsRunning.decrementAndGet() == 0) finishCall()
         }
     }

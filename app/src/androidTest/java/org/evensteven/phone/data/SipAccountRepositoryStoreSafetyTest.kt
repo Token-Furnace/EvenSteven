@@ -1,272 +1,358 @@
 package org.evensteven.phone.data
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.evensteven.phone.R
+import org.evensteven.phone.eventlog.accounts.AccountsKeyManager
+import org.evensteven.phone.eventlog.accounts.SipAccountsStore
+import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.nio.charset.StandardCharsets
+import java.io.File
+import java.io.RandomAccessFile
 import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Issue #591 instrumented regression: one bad row must never drop the
- * good saved lines, a whole-store failure must refuse writes with the
- * blob byte-identical, and the healthy path must stay identical.
+ * #851 step 3 instrumented regression for the encrypted SIP-accounts store:
+ * round-trip CRUD, key-loss quarantine (never a silent wipe), write refusal,
+ * explicit reset, per-line secret cascade, field fidelity and no plaintext at
+ * rest. Synthetic accounts only (`*.example.invalid`, fixture passwords).
  *
- * Synthetic accounts only (`*.example.invalid`, synthetic passwords).
- * Runs against the test app's own prefs/Keystore alias and clears both
- * in [setUp]/[tearDown]; it never touches a real line.
- *
- * The refusal Toast itself is shown by MainActivity when a repository
- * write returns false; driving the full settings editor UI from here
- * would be fragile (see SemanticsRegressionTest's note on hosting
- * MainActivity), so these tests pin the repository contract that the
- * Toast hangs off (false return + the localized message resource) and
- * the blob-untouched guarantee.
+ * OWED-RUN: phones are off limits and no emulator is claimed for this PR;
+ * this suite compiles here but is honestly not executed yet.
  */
 @RunWith(AndroidJUnit4::class)
 class SipAccountRepositoryStoreSafetyTest {
-
-    // Mirrors SipAccountRepository's private on-disk names (stable keys).
-    private val prefsName = "evensteven_sip_accounts"
-    private val accountsKey = "accounts_enc"
-    private val quarantineKey = "accounts_quarantine_enc"
-    private val keyAlias = "evensteven_sip_key_v1"
 
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
-        prefs().edit().clear().commit()
-        deleteKeyAlias()
+        wipe()
     }
 
     @After
     fun tearDown() {
-        prefs().edit().clear().commit()
-        deleteKeyAlias()
+        wipe()
     }
 
-    private fun prefs() = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+    /** Mirrors the store's on-disk names (stable contract, like the old prefs pins). */
+    private fun accountsDir(): File = File(context.noBackupFilesDir, "accounts")
 
-    private fun deleteKeyAlias() {
-        runCatching {
-            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(keyAlias)
-        }
-    }
+    private fun databaseFile(): File = File(accountsDir(), "accounts.db")
 
-    private fun repositoryKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(keyAlias, null) as? SecretKey)?.let { return it }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        val spec = KeyGenParameterSpec.Builder(
-            keyAlias,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        generator.init(spec)
-        return generator.generateKey()
-    }
-
-    private fun encryptPlain(plainText: String): String {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, repositoryKey())
-        val iv = cipher.iv
-        val cipherBytes = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
-        val combined = ByteArray(1 + iv.size + cipherBytes.size)
-        combined[0] = iv.size.toByte()
-        System.arraycopy(iv, 0, combined, 1, iv.size)
-        System.arraycopy(cipherBytes, 0, combined, 1 + iv.size, cipherBytes.size)
-        return Base64.encodeToString(combined, Base64.NO_WRAP)
-    }
-
-    private fun decryptPlain(encoded: String): String {
-        val combined = Base64.decode(encoded, Base64.NO_WRAP)
-        val ivLen = combined[0].toInt() and 0xFF
-        val iv = combined.copyOfRange(1, 1 + ivLen)
-        val cipherBytes = combined.copyOfRange(1 + ivLen, combined.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, repositoryKey(), GCMParameterSpec(128, iv))
-        return String(cipher.doFinal(cipherBytes), StandardCharsets.UTF_8)
-    }
-
-    private fun storedAccountsBlob(): String? = prefs().getString(accountsKey, null)
-
-    private fun putAccountsPlainJson(json: String) {
-        assertTrue(
-            prefs().edit().putString(accountsKey, encryptPlain(json)).commit()
-        )
+    private fun wipe() {
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(AccountsKeyManager.KEY_ALIAS) }
+        context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+        accountsDir().listFiles()?.forEach { it.delete() }
+        context.getSharedPreferences(LegacySipAccountImport.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun synthetic(id: String) = SipAccount(
         id = id,
         displayName = "Synthetic $id",
+        callerIdName = "  Caller \"$id\"  ",
         username = "user-$id",
-        password = "synthetic-$id",
-        domain = "pbx.example.invalid"
+        password = "synthetic-password-$id",
+        domain = "pbx.example.invalid",
+        signalingProxyType = org.evensteven.phone.model.SignalingProxyType.SOCKS5,
+        signalingProxyHost = "socks.example.invalid",
+        signalingProxyPort = 1080,
+        signalingProxyUsername = "synthetic-socks-user",
+        signalingProxyPassword = "synthetic-socks-pass-$id",
+        signalingProxyAuthRequired = true,
+        turnRelayHost = "turn.example.invalid",
+        turnRelayPort = 5349,
+        turnRelayUsername = "synthetic-turn-user",
+        turnRelayPassword = "synthetic-turn-pass-$id",
+        enabled = true,
     )
 
-    /** Seeds 1001/1002/1003 through the real repository and returns it. */
-    private fun seedThree(): SipAccountRepository {
+    @Test
+    fun freshStoreIsEmptyAndWritable() {
         val repo = SipAccountRepository(context)
         assertFalse(repo.isStoreUnreadable)
+        assertTrue(repo.getAccounts().isEmpty())
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        assertEquals(listOf("1001"), repo.getAccounts().map { it.id })
+    }
+
+    /** Settings backup (#783) reads and writes the encrypted store, and can be undone. */
+    @Test
+    fun backupRestoresLinesAndSecretsAndCanBeUndone() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        repo.setVoipMsToken("1001", "synthetic-token")
+        repo.setNtfyAuthToken("synthetic-ntfy")
+        val backup = repo.exportSnapshot(includeCredentials = true)
+        assertTrue(repo.deleteAccount("1001"))
+        assertTrue(repo.saveAccount(synthetic("1002")))
+        repo.setNtfyAuthToken("synthetic-ntfy-later")
+        val undo = repo.checkpoint()
+
+        assertTrue(repo.restoreSnapshot(backup))
+        assertEquals(listOf("1001"), SipAccountRepository(context).getAccounts().map { it.id })
+        assertEquals("synthetic-token", repo.getVoipMsTokens()["1001"])
+        assertEquals("synthetic-ntfy", repo.getNtfyAuthToken())
+
+        undo()
+        assertEquals(listOf("1002"), SipAccountRepository(context).getAccounts().map { it.id })
+        assertTrue(repo.getVoipMsTokens().isEmpty())
+        assertEquals("synthetic-ntfy-later", repo.getNtfyAuthToken())
+    }
+
+    @Test
+    fun roundTripAcrossReopen() {
+        val repo = SipAccountRepository(context)
         assertTrue(repo.saveAccount(synthetic("1001")))
         assertTrue(repo.saveAccount(synthetic("1002")))
-        assertTrue(repo.saveAccount(synthetic("1003")))
-        assertEquals(listOf("1001", "1002", "1003"), repo.getAccounts().map { it.id })
-        assertNotNull(storedAccountsBlob())
-        return repo
-    }
-
-    private fun seededRowsPlain(): JSONArray =
-        JSONArray(decryptPlain(requireNotNull(storedAccountsBlob())))
-
-    @Test
-    fun malformedRowGoodRowsSurviveAnySaveAndBadRawIsKept() {
-        seedThree()
-        val rows = seededRowsPlain()
-        val bad = JSONObject()
-            .put("id", "1002-malformed")
-            .put("username", "user-1002")
-            .put("domain", "pbx.example.invalid")
-            .put("quarantineMarker", "BAD_ROW_SENTINEL_591")
-        // No "password": readAccount fails on this row (the #591 repro).
-        putAccountsPlainJson(JSONArray().put(rows.getJSONObject(0)).put(bad).put(rows.getJSONObject(2)).toString())
-
-        val repo = SipAccountRepository(context)
-        assertFalse("store with one bad row is readable", repo.isStoreUnreadable)
-        assertEquals(listOf("1001", "1003"), repo.getAccounts().map { it.id })
-        assertEquals(1, repo.quarantinedRowTexts.size)
-        assertTrue(repo.quarantinedRowTexts.single().contains("BAD_ROW_SENTINEL_591"))
-
-        // The exact wipe sequence from #591: toggle/save after the bad load.
-        assertTrue(repo.saveAccount(repo.getAccount("1001")!!.copy(enabled = false)))
-        assertTrue(repo.saveAccount(synthetic("1004")))
-
         val reopened = SipAccountRepository(context)
         assertFalse(reopened.isStoreUnreadable)
-        assertEquals(listOf("1001", "1003", "1004"), reopened.getAccounts().map { it.id })
-        assertFalse(reopened.getAccount("1001")!!.enabled)
-        assertTrue(
-            "bad raw text must survive the saves",
-            reopened.quarantinedRowTexts.any { it.contains("BAD_ROW_SENTINEL_591") }
-        )
-
-        // Main blob holds only the good rows; the bad raw text is in the
-        // separate encrypted quarantine blob.
-        val mainRows = seededRowsPlain()
-        assertEquals(3, mainRows.length())
-        assertEquals(
-            setOf("1001", "1003", "1004"),
-            (0 until mainRows.length()).map { mainRows.getJSONObject(it).getString("id") }.toSet()
-        )
-        val quarantineBlob = prefs().getString(quarantineKey, null)
-        assertNotNull("quarantine blob must be persisted", quarantineBlob)
-        val quarantined = JSONArray(decryptPlain(requireNotNull(quarantineBlob)))
-        assertTrue(
-            (0 until quarantined.length()).any {
-                quarantined.getString(it).contains("BAD_ROW_SENTINEL_591")
-            }
-        )
+        assertEquals(listOf("1001", "1002"), reopened.getAccounts().map { it.id })
+        val account = reopened.getAccount("1001")!!
+        assertEquals("Caller 1001", account.callerIdName)
+        assertEquals("synthetic-password-1001", account.password)
+        assertEquals("synthetic-socks-pass-1001", account.signalingProxyPassword)
+        assertEquals("synthetic-turn-pass-1001", account.turnRelayPassword)
+        assertEquals(1080, account.signalingProxyPort)
+        assertEquals(5349, account.turnRelayPort)
     }
 
     @Test
-    fun nonObjectElementsAreQuarantinedAndGoodRowsSurvive() {
-        seedThree()
-        val rows = seededRowsPlain()
-        putAccountsPlainJson(
-            JSONArray().put(rows.getJSONObject(0)).put("junk-sentinel-591").put(42)
-                .put(rows.getJSONObject(2)).toString()
-        )
-
+    fun keyLossQuarantinesAndRefusesWritesWithoutWiping() {
+        assumeTrue("before API 31 a missing key may be a passing error", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         val repo = SipAccountRepository(context)
-        assertFalse(repo.isStoreUnreadable)
-        assertEquals(listOf("1001", "1003"), repo.getAccounts().map { it.id })
-        assertEquals(listOf("junk-sentinel-591", "42"), repo.quarantinedRowTexts)
-
-        assertTrue(repo.saveAccount(repo.getAccount("1003")!!.copy(displayName = "Renamed")))
-        val reopened = SipAccountRepository(context)
-        assertEquals(listOf("1001", "1003"), reopened.getAccounts().map { it.id })
-        assertEquals(listOf("junk-sentinel-591", "42"), reopened.quarantinedRowTexts)
-    }
-
-    @Test
-    fun truncatedPlaintextRefusesWritesAndLeavesBlobByteIdentical() {
-        seedThree()
-        val plain = decryptPlain(requireNotNull(storedAccountsBlob()))
-        putAccountsPlainJson(plain.dropLast(10))
-        val blobBefore = storedAccountsBlob()
-
-        val repo = SipAccountRepository(context)
-        assertTrue(repo.isStoreUnreadable)
-        assertFalse(repo.saveAccount(synthetic("1004")))
-        assertFalse(repo.saveAccount(repo.getAccounts().firstOrNull()?.copy(enabled = false) ?: synthetic("1001")))
-        assertFalse(repo.deleteAccount("1001"))
-        assertEquals("blob must be byte-identical after refused writes", blobBefore, storedAccountsBlob())
-        // The visible message MainActivity shows on a refused write.
-        assertTrue(context.getString(R.string.sip_account_store_unreadable).isNotBlank())
-    }
-
-    @Test
-    fun truncatedBlobRefusesWritesAndLeavesBlobByteIdentical() {
-        seedThree()
-        val truncated = requireNotNull(storedAccountsBlob()).dropLast(8)
-        assertTrue(prefs().edit().putString(accountsKey, truncated).commit())
-        val blobBefore = storedAccountsBlob()
-
-        val repo = SipAccountRepository(context)
-        assertTrue(repo.isStoreUnreadable)
-        assertFalse(repo.saveAccount(synthetic("1004")))
-        assertFalse(repo.deleteAccount("1001"))
-        assertEquals(blobBefore, storedAccountsBlob())
-    }
-
-    @Test
-    fun keystoreAliasRemovalRefusesWritesAndLeavesBlobByteIdentical() {
-        seedThree()
-        deleteKeyAlias()
-        val blobBefore = storedAccountsBlob()
-        assertNotNull(blobBefore)
-
-        val repo = SipAccountRepository(context)
-        assertTrue("alias loss must mark the store unreadable", repo.isStoreUnreadable)
-        assertFalse(repo.saveAccount(synthetic("1004")))
-        assertFalse(repo.deleteAccount("1001"))
-        assertEquals("blob must be byte-identical after refused writes", blobBefore, storedAccountsBlob())
-    }
-
-    @Test
-    fun controlNormalToggleAndSaveKeepAllRows() {
-        val repo = seedThree()
-        assertTrue(repo.saveAccount(repo.getAccount("1002")!!.copy(enabled = false)))
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        assertTrue(repo.setNtfyTopicUrl("1001", "https://ntfy.example/kept"))
+        val dbBefore = databaseFile().length()
+        assertTrue(dbBefore > 0)
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .deleteEntry(AccountsKeyManager.KEY_ALIAS)
 
         val reopened = SipAccountRepository(context)
+        assertTrue("alias loss must quarantine", reopened.isStoreUnreadable)
+        assertTrue(reopened.getAccounts().isEmpty())
+        assertFalse(reopened.saveAccount(synthetic("1004")))
+        assertFalse(reopened.deleteAccount("1001"))
+        assertFalse(reopened.setNtfyTopicUrl("1001", "https://ntfy.example/refused"))
+        assertTrue(reopened.getNtfyTopicUrls().isEmpty())
+        // The old database was set aside, not deleted.
+        val setAside = accountsDir().listFiles()!!
+            .filter { it.name.contains(".quarantine-") }
+        assertTrue("set-aside copy must exist", setAside.isNotEmpty())
+        assertTrue(setAside.sumOf { it.length() } > 0)
+    }
+
+    @Test
+    fun explicitResetStartsEmptyAndWritable() {
+        assumeTrue("before API 31 a missing key may be a passing error", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .deleteEntry(AccountsKeyManager.KEY_ALIAS)
+        val reopened = SipAccountRepository(context)
+        assertTrue(reopened.isStoreUnreadable)
+        assertTrue(reopened.startFresh())
         assertFalse(reopened.isStoreUnreadable)
-        assertEquals(listOf("1001", "1002", "1003"), reopened.getAccounts().map { it.id })
-        assertFalse(reopened.getAccount("1002")!!.enabled)
-        assertTrue(reopened.getAccount("1001")!!.enabled)
-        assertTrue(reopened.quarantinedRowTexts.isEmpty())
-        assertEquals(null, prefs().getString(quarantineKey, null))
+        assertTrue(reopened.getAccounts().isEmpty())
+        assertTrue(reopened.saveAccount(synthetic("2001")))
+        assertEquals(listOf("2001"), SipAccountRepository(context).getAccounts().map { it.id })
     }
+
+    /** SQLite opens an empty file as a new database without any error. */
+    @Test
+    fun anEmptiedFileIsReportedAsALoss() {
+        assertTrue(SipAccountRepository(context).saveAccount(synthetic("1001")))
+        accountsDir().listFiles()!!.filter { it != databaseFile() }.forEach { it.delete() }
+        databaseFile().writeBytes(ByteArray(0))
+
+        val repo = SipAccountRepository(context)
+
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+        assertFalse(repo.retry())
+        assertTrue(repo.startFresh())
+        assertTrue(repo.saveAccount(synthetic("new")))
+    }
+
+    @Test
+    fun damageInsideTheFileIsReportedAndOffersAFreshStart() {
+        val store = SipAccountsStore.open(context)
+        repeat(80) { assertTrue(store.saveAccount(synthetic("line-$it"))) }
+        store.close()
+        RandomAccessFile(databaseFile(), "rw").use { file ->
+            val from = file.length() / 2 / 4096 * 4096
+            file.seek(from)
+            file.write(ByteArray((file.length() - from).toInt()) { 0x42 })
+        }
+
+        val repo = SipAccountRepository(context)
+
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+        assertFalse(repo.saveAccount(synthetic("new")))
+        assertTrue(repo.startFresh())
+        assertTrue(repo.saveAccount(synthetic("new")))
+        assertEquals(listOf("new"), SipAccountRepository(context).getAccounts().map { it.id })
+        assertTrue(accountsDir().listFiles()!!.any { it.name.contains(".quarantine-") && it.length() > 0 })
+    }
+
+    private val keyPrefs get() = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** The Keystore then answers null for the key, as for a passing error or a lost key. */
+    private fun hideKey() = keyPrefs.edit().putString(AccountsKeyManager.PREF_KEY_ALIAS, "synthetic_missing_alias").commit()
+
+    private fun pretendPhoneRestart() {
+        val first = keyPrefs.getInt(AccountsKeyManager.PREF_KEY_MISSING, -1)
+        assertTrue("the first failure is recorded", first > 0)
+        keyPrefs.edit().putInt(AccountsKeyManager.PREF_KEY_MISSING, first - 1).commit()
+    }
+
+    @Test
+    fun aPassingKeystoreErrorIsRepairedByRetryAndNothingIsReset() {
+        assumeTrue("from API 31 a null key is certain", Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+        assertTrue(SipAccountRepository(context).saveAccount(synthetic("1001")))
+        hideKey()
+        val repo = SipAccountRepository(context)
+        assertEquals(LineStoreState.UNAVAILABLE, repo.storeState.value)
+        assertFalse(repo.retry())
+        assertFalse("no fresh start before a restart", repo.startFresh())
+        pretendPhoneRestart()
+        assertFalse(repo.retry())
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+
+        keyPrefs.edit().remove(AccountsKeyManager.PREF_KEY_ALIAS).commit()
+        assertTrue(repo.startFresh())
+
+        assertEquals(LineStoreState.OK, repo.storeState.value)
+        assertEquals("the key came back, so the line stays", listOf("1001"), repo.accounts.value.map { it.id })
+        assertEquals("the first failure is forgotten", -1, keyPrefs.getInt(AccountsKeyManager.PREF_KEY_MISSING, -1))
+    }
+
+    @Test
+    fun aLostKeyStartsFreshAndTheOldLinesCanStillBeOpened() {
+        assertTrue(SipAccountRepository(context).saveAccount(synthetic("1001")))
+        hideKey()
+        val repo = SipAccountRepository(context)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            pretendPhoneRestart()
+            assertFalse(repo.retry())
+        }
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+
+        assertTrue(repo.startFresh())
+
+        assertTrue(repo.accounts.value.isEmpty())
+        assertTrue(repo.saveAccount(synthetic("2001")))
+        assertEquals(listOf("2001"), SipAccountRepository(context).getAccounts().map { it.id })
+        val database = accountsDir().listFiles()!!
+            .single { it.name.contains(".quarantine-") && !it.name.endsWith("-wal") && !it.name.endsWith("-shm") }
+        val blob = keyPrefs.all.entries.single { it.key.startsWith(AccountsKeyManager.PREF_KEPT_KEY) }.value as String
+        assertTrue(keyPrefs.getString(AccountsKeyManager.PREF_KEY_ALIAS, null)!!.startsWith(AccountsKeyManager.KEY_ALIAS + "_"))
+
+        // The old key comes back: the kept file opens with the kept wrapped key and the first alias.
+        listOf("", "-wal", "-shm").forEach {
+            File(databaseFile().path + it).delete()
+            File(database.path + it).renameTo(File(databaseFile().path + it))
+        }
+        keyPrefs.edit().putString(AccountsKeyManager.PREF_WRAPPED_KEY, blob).remove(AccountsKeyManager.PREF_KEY_ALIAS).commit()
+        assertEquals("synthetic-password-1001", SipAccountRepository(context).getAccount("1001")?.password)
+    }
+
+    @Test
+    fun deleteCascadesToRelayTokenAndDid() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        repo.setMessageRelay("1001", MessageRelayConfig("https://relay.example.invalid", "fixture-relay-token"))
+        repo.setVoipMsToken("1001", "fixture-voipms-token")
+        repo.setVoipMsDid("1001", "5551234567")
+        assertEquals("fixture-relay-token", repo.getMessageRelays()["1001"]!!.token)
+        assertTrue(repo.deleteAccount("1001"))
+        val reopened = SipAccountRepository(context)
+        assertTrue(reopened.getAccounts().isEmpty())
+        assertNull(reopened.getMessageRelays()["1001"])
+        assertNull(reopened.getVoipMsTokens()["1001"])
+        assertNull(reopened.getVoipMsDids()["1001"])
+    }
+
+    @Test
+    fun mailboxAddressesSurviveBackupAndRestore() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        assertTrue(repo.setNtfyTopicUrl("1001", " https://ntfy.example/synthetic "))
+        val backup = repo.exportSnapshot(includeCredentials = true)
+        assertFalse(repo.exportSnapshot(includeCredentials = false).toString().contains("ntfy.example"))
+        assertTrue(repo.setNtfyTopicUrl("1001", null))
+        assertTrue(repo.setNtfyTopicUrl("1002", "https://ntfy.example/not-in-the-backup"))
+        assertTrue(repo.restoreSnapshot(backup))
+        val restored = mapOf("1001" to "https://ntfy.example/synthetic")
+        assertEquals(restored, repo.getNtfyTopicUrls())
+        assertEquals(restored, SipAccountRepository(context).getNtfyTopicUrls())
+
+        // A backup without credentials leaves the stored addresses alone.
+        assertTrue(repo.restoreSnapshot(repo.exportSnapshot(includeCredentials = false)))
+        assertEquals(restored, repo.getNtfyTopicUrls())
+
+        val undo = repo.checkpoint()
+        assertTrue(repo.setNtfyTopicUrl("1001", null))
+        undo()
+        assertEquals(restored, repo.getNtfyTopicUrls())
+        assertFalse(databaseFile().readBytes().toString(Charsets.ISO_8859_1).contains("ntfy.example"))
+    }
+
+    @Test
+    fun deletingALineDeletesOnlyItsMailboxAddress() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        assertTrue(repo.saveAccount(synthetic("1002")))
+        assertTrue(repo.setNtfyTopicUrl("1001", "https://ntfy.example/one"))
+        assertTrue(repo.setNtfyTopicUrl("1002", "https://ntfy.example/two"))
+        assertTrue(repo.deleteAccount("1001"))
+        assertNull(repo.getNtfyTopicUrl("1001"))
+        assertEquals(mapOf("1002" to "https://ntfy.example/two"), SipAccountRepository(context).getNtfyTopicUrls())
+    }
+
+    @Test
+    fun accountAdjacentSecretsRoundTripAndAreNeverPlaintextOnDisk() {
+        val repo = SipAccountRepository(context)
+        assertTrue(repo.saveAccount(synthetic("1001")))
+        repo.setTailscaleAuthKey("fixture-ts-auth-key")
+        repo.setNtfyAuthToken("fixture-ntfy-token")
+        repo.setMessageRelay("1001", MessageRelayConfig("https://relay.example.invalid", "fixture-relay-token"))
+        repo.setVoipMsToken("1001", "fixture-voipms-token")
+        repo.setVoipMsDid("1001", "5551234567")
+        val keys = repo.getOrCreateWebPushKeys()
+
+        val reopened = SipAccountRepository(context)
+        assertEquals("fixture-ts-auth-key", reopened.getTailscaleAuthKey())
+        assertEquals("fixture-ntfy-token", reopened.getNtfyAuthToken())
+        assertEquals("fixture-relay-token", reopened.getMessageRelays()["1001"]!!.token)
+        assertEquals("fixture-voipms-token", reopened.getVoipMsTokens()["1001"])
+        assertEquals("5551234567", reopened.getVoipMsDid("1001"))
+        val rereadKeys = reopened.getOrCreateWebPushKeys()
+        assertEquals(keys.privateKeyPkcs8.toList(), rereadKeys.privateKeyPkcs8.toList())
+
+        val file = databaseFile()
+        val bytes = file.readBytes().toString(Charsets.ISO_8859_1)
+        for (secret in listOf(
+            "fixture-ts-auth-key", "fixture-ntfy-token", "fixture-relay-token",
+            "fixture-voipms-token", "synthetic-password-1001",
+            "synthetic-socks-pass-1001", "synthetic-turn-pass-1001",
+        )) {
+            assertFalse("plaintext '$secret' at rest", bytes.contains(secret))
+        }
+    }
+
+    // Row-level quarantine (a stored enum text no longer known) is covered by
+    // the host-JVM SipAccountRowTest mapping test; driving it here would need
+    // Room types on the app test classpath, which :eventlog deliberately does
+    // not expose. The DAO-level instrumented case is OWED with the rest.
 }

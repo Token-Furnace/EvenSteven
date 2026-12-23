@@ -90,6 +90,12 @@ class KeepUpDetector(
         }
     }
 
+    /** Takes counters from before decoding began as the zero point: loss during the model load is not overload. */
+    fun baselineOverflow(totalEvents: Long, totalDroppedSamples: Long) {
+        lastOverflowEvents = totalEvents
+        lastOverflowDroppedSamples = totalDroppedSamples
+    }
+
     private var lastOverflowEvents = 0L
     private var lastOverflowDroppedSamples = 0L
 
@@ -155,24 +161,12 @@ class KeepUpDetector(
             (rtf && occupancy > config.occupancyTrigger)
     }
 
-    /**
-     * Records a detection and resets the trigger state. Returns true when this
-     * is a re-detection within the anti-flap window (2 detections in 10 s ->
-     * the leg stays paused for the rest of the call, user-only resume).
-     */
-    fun noteDetection(): Boolean {
-        val now = nowMs()
-        detectionTimes.addLast(now)
-        while (detectionTimes.isNotEmpty() && now - detectionTimes.first() > config.antiFlapWindowMs) {
-            detectionTimes.removeFirst()
-        }
+    /** Records a detection: resets the trigger state for the next episode. */
+    fun noteDetection() {
         rtfHighSinceMs = null
         clearSinceMs = null
         passes.clear()
-        return detectionTimes.size >= 2
     }
-
-    private val detectionTimes = ArrayDeque<Long>()
 
     /**
      * Clear conditions without the hold: RTF below the clear threshold,
@@ -211,18 +205,17 @@ class KeepUpDetector(
             (lastOverflowAtMs == Long.MIN_VALUE || now - lastOverflowAtMs >= config.overflowClearMs)
     }
 
-    /** Leaves the paused episode: clears detection state (keeps the anti-flap record). */
+    /** Forgets everything measured except the call report: the leg starts again as if fresh. */
+    fun reset() {
+        noteDetection()
+        overflows.clear()
+        lastOverflowAtMs = Long.MIN_VALUE
+        occupancy = 0.0
+    }
+
+    /** Leaves the paused episode: clears detection state. */
     fun noteResumed() {
         rtfHighSinceMs = null
         clearSinceMs = null
-    }
-
-    /** True once the anti-flap window holds 2 detections. */
-    fun isAntiFlapLocked(): Boolean {
-        val now = nowMs()
-        while (detectionTimes.isNotEmpty() && now - detectionTimes.first() > config.antiFlapWindowMs) {
-            detectionTimes.removeFirst()
-        }
-        return detectionTimes.size >= 2
     }
 }

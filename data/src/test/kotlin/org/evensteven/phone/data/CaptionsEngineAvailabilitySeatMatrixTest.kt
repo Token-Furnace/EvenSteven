@@ -288,14 +288,14 @@ class CaptionsEngineAvailabilitySeatMatrixTest {
     // -- Moonshine verdicts ----------------------------------------------------
 
     @Test
-    fun moonshineBundledButModelAbsentIsUnavailable() {
+    fun moonshineBundledButModelAbsentNeedsTheDownload() {
         val facts = matrixFacts(
             CaptionsEngineStatus.AVAILABLE,
             CaptionsEngineStatus.AVAILABLE,
             moonshineModelPresent = false,
         )
         assertEquals(
-            CaptionsEngineVerdict.Unavailable("model files not bundled or provisioned"),
+            CaptionsEngineVerdict.NeedsProvisioning,
             CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, facts),
         )
     }
@@ -365,11 +365,11 @@ class CaptionsEngineAvailabilitySeatMatrixTest {
             CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, facts),
         )
 
-        // Moonshine absent stays Unavailable even though ML Kit is available.
+        // Moonshine without its model asks for the download even though ML Kit is available.
         val moonshineAbsent = facts.copy(moonshineModelPresent = false)
         assertTrue(
             CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, moonshineAbsent)
-                is CaptionsEngineVerdict.Unavailable
+                is CaptionsEngineVerdict.NeedsProvisioning
         )
         assertEquals(
             CaptionsEngineVerdict.Available,

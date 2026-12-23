@@ -96,7 +96,7 @@ class MoonshineTranscriber(
         try {
             val verdict = isAvailable()
             if (!verdict.available && !verdict.pending) return verdict
-            when (val staged = modelFiles.stage()) {
+            when (val staged = stageMoonshineModel(modelFiles)) {
                 is MoonshineModelStager.Outcome.Failed ->
                     return BackendAvailability(id, false, "model staging failed: ${staged.reason}")
                 is MoonshineModelStager.Outcome.Ready -> Unit
@@ -118,7 +118,7 @@ class MoonshineTranscriber(
         // outgoing call), the model is not staged yet. Stage first on the
         // load thread - disk I/O, never the caller - then load.
         native.startLoadAfter {
-            when (val staged = modelFiles.stage()) {
+            when (val staged = stageMoonshineModel(modelFiles)) {
                 is MoonshineModelStager.Outcome.Failed -> staged.reason
                 is MoonshineModelStager.Outcome.Ready -> null
             }
@@ -166,10 +166,10 @@ class MoonshineTranscriber(
         core.requestStop()
         native.requestClose()
         val deadline = nowMs() + config.stopDrainBoundMs + STOP_JOIN_SLACK_MS
-        for (thread in threads) {
+        for ((direction, thread) in PcmTapDirection.entries.zip(threads)) {
             val remaining = deadline - nowMs()
-            if (remaining <= 0L) break
-            runCatching { thread.join(remaining) }
+            if (remaining > 0L) runCatching { thread.join(remaining) }
+            if (thread.isAlive) core.leg(direction).markAbandoned()
         }
         threads.clear()
     }
@@ -177,6 +177,8 @@ class MoonshineTranscriber(
     override fun pushPcm(chunk: PcmChunk) {
         core.pushPcm(chunk)
     }
+
+    override fun setDecoding(direction: PcmTapDirection, on: Boolean) = core.setDecoding(direction, on)
 
     /**
      * #834 RTF telemetry: the pure-JVM core's call-to-date per-leg measurement
@@ -191,7 +193,7 @@ class MoonshineTranscriber(
     private companion object {
         const val TAG = "MoonshineBackend"
 
-        /** Extra wait over the tail-drain bound before giving up on a decoder join. */
-        const val STOP_JOIN_SLACK_MS = 500L
+        /** Extra wait over the tail-drain bound: one native pass (up to 3.7 s measured on a Galaxy S20) may still be running. */
+        const val STOP_JOIN_SLACK_MS = 4_000L
     }
 }

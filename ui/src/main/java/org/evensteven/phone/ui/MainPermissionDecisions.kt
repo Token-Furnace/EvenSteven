@@ -3,6 +3,18 @@ package org.evensteven.phone.ui
 import android.Manifest
 
 object MainPermissionDecisions {
+
+    /**
+     * #981: true when a permission request came back denied without Android
+     * showing a dialog (no rationale before or after), so only App info can
+     * still grant it.
+     */
+    fun shouldOpenAppInfo(
+        denied: Set<String>,
+        rationaleBefore: Set<String>,
+        rationaleAfter: Set<String>
+    ): Boolean = denied.isNotEmpty() &&
+        denied.none { it in rationaleBefore || it in rationaleAfter }
     fun startupPermissions(sdkInt: Int): List<String> = buildList {
         add(Manifest.permission.RECORD_AUDIO)
         add(Manifest.permission.READ_CONTACTS)

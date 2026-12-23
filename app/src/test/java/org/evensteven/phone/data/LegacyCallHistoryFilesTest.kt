@@ -10,8 +10,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * #851 no-backcompat: the old plaintext call-history files are never read, and
- * are deleted only after the encrypted store has opened. Pure JVM policy test.
+ * Deletion policy for the old plaintext call-history files. Pure JVM.
  */
 class LegacyCallHistoryFilesTest {
 
@@ -44,6 +43,24 @@ class LegacyCallHistoryFilesTest {
 
         assertTrue(LegacyCallHistoryFiles.files(dir).isEmpty())
         assertTrue("unrelated file must survive", other.exists())
+    }
+
+    @Test
+    fun plainDatabasesOfEveryOldVersionAreRemoved() {
+        // Released builds left version 5; early screening lab builds 6 (no
+        // `cause`) or 7 (with a plain screened_calls table).
+        Class.forName("org.sqlite.JDBC")
+        for (version in listOf(5, 6, 7)) {
+            val file = File(dir, "evensteven.db")
+            java.sql.DriverManager.getConnection("jdbc:sqlite:$file").use { connection ->
+                connection.createStatement().use {
+                    it.execute("CREATE TABLE screened_calls (reason TEXT)")
+                    it.execute("PRAGMA user_version = $version")
+                }
+            }
+            assertEquals(listOf("evensteven.db"), LegacyCallHistoryFiles.delete(dir))
+            assertFalse(file.exists())
+        }
     }
 
     @Test

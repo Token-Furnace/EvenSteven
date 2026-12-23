@@ -7,6 +7,12 @@
 > `feature-api` is consumed by the proof flavour's snapshot gate only
 > (§5); nothing in the release build consumes it.
 
+> **Historical (noted 2026-12-22).** The "as-is" columns below describe the
+> first proof. The `smsRoleProof` build now requests the role, sends SIM texts,
+> stores and shows MMS, and sends "Reply with a text" replies. For what ships,
+> see [SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md). The standard build
+> still has no SMS access.
+
 Every row below cites `file:line` in the tree this document was written
 against. "Duty" means what the platform expects of the default SMS app;
 "as-is" means what the current (proof-only) code actually does.

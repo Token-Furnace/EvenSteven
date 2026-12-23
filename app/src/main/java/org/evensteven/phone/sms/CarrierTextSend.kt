@@ -6,13 +6,14 @@ import org.evensteven.smsprovider.OutgoingSmsPartState
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Whether a settled carrier message may have reached the network, at least in
- * part. Android reports the outcome of each part of a concatenated message
- * (3GPP TS 23.040, 9.2.3.24.1) on its own, so one part with anything but a
- * definite refusal makes a verbatim resend a possible duplicate.
+ * Whether a carrier message is "not confirmed" rather than failed. Android
+ * reports each part of a concatenated message (3GPP TS 23.040, 9.2.3.24.1) on
+ * its own. One definitely refused part settles it: the reader cannot assemble
+ * the text, so it failed and the user may retry by hand. Without a refusal,
+ * any part that was handed over and has no answer may have arrived.
  */
 fun carrierPartsMayHaveLeft(parts: List<OutgoingSmsPart>): Boolean =
-    parts.any { it.state != OutgoingSmsPartState.FAILED && it.state != OutgoingSmsPartState.QUEUED }
+    parts.none { it.state == OutgoingSmsPartState.FAILED } && parts.any { it.state != OutgoingSmsPartState.QUEUED }
 
 /**
  * Runs one carrier send so that it always has an outcome. [attempt] calls its
