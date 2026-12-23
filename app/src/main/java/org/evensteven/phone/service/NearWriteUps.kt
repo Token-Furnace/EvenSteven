@@ -7,8 +7,6 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
-import android.os.Build
-import android.os.PowerManager
 import android.os.SystemClock
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,7 +29,7 @@ class NearWriteUps(
 ) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
-    private val powerManager = appContext.getSystemService(PowerManager::class.java)
+    private val heat = PhoneHeat(appContext)
     private val jobs = appContext.getSystemService(JobScheduler::class.java)
     private val queue = callLog.nearWriteUpQueue
 
@@ -101,11 +99,10 @@ class NearWriteUps(
 
     /** Asked for every bit of audio, so the system is asked only every other second. */
     private fun hot(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val now = SystemClock.elapsedRealtime()
         if (heatCheckedMs == 0L || now - heatCheckedMs >= HEAT_CHECK_MS) {
             heatCheckedMs = now
-            wasHot = powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+            wasHot = heat.hot()
         }
         return wasHot
     }

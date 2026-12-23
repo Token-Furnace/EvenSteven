@@ -1,9 +1,7 @@
 package org.evensteven.phone.service
 
 import android.content.Context
-import android.os.Build
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import ai.moonshine.voice.JNI
@@ -43,6 +41,7 @@ private class MoonshineWriteUpEngine(private val context: Context) : NearWriteUp
  * words, so the whole model runs; it does not cover noise or other accents.
  */
 private class MoonshineCaptionSpeedCheck(private val context: Context) : CaptionSpeedCheck {
+    private val heat = PhoneHeat(context)
 
     override val cacheKey: String?
         get() = runCatching {
@@ -53,7 +52,7 @@ private class MoonshineCaptionSpeedCheck(private val context: Context) : Caption
     override fun run(cancelled: () -> Boolean): CaptionSpeed {
         check(Looper.myLooper() != Looper.getMainLooper()) { "speed check on the main thread" }
         // Before the model load, which alone takes seconds.
-        if (tooHot() || cancelled()) return CaptionSpeed.UNKNOWN
+        if (heat.hot() || cancelled()) return CaptionSpeed.UNKNOWN
         val endsAtMs = SystemClock.elapsedRealtime() + TIMEOUT_MS
         val speech = runCatching(::readSpeech).getOrNull() ?: return CaptionSpeed.UNKNOWN
         val native = loadMoonshine(context, TIMEOUT_MS, cancelled) ?: return CaptionSpeed.UNKNOWN
@@ -64,7 +63,7 @@ private class MoonshineCaptionSpeedCheck(private val context: Context) : Caption
                 speech = speech,
                 decoders = { direction -> NativeMoonshineDecoder(native, direction) },
                 nowMs = SystemClock::elapsedRealtime,
-                tooHot = ::tooHot,
+                tooHot = heat::hot,
                 onSideDone = native::decoderExited,
             ).run(endsAtMs - SystemClock.elapsedRealtime(), cancelled).also { Log.i(TAG, "caption speed check: $it") }
         } finally {
@@ -78,9 +77,6 @@ private class MoonshineCaptionSpeedCheck(private val context: Context) : Caption
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(once)
         return once + once
     }
-
-    private fun tooHot(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-        context.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
 
     private companion object {
         const val TAG = "CaptionSpeed"
