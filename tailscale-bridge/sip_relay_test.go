@@ -342,6 +342,12 @@ func TestStartTlsTunnelCertDateProbe(t *testing.T) {
 				if inst.localPort <= 0 {
 					t.Fatalf("localPort = %d, want > 0", inst.localPort)
 				}
+				// Accept loop is live: a loopback dial connects.
+				conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second)
+				if derr != nil {
+					t.Fatalf("loopback dial after successful start = %v, want success", derr)
+				}
+				_ = conn.Close()
 				return
 			}
 			if err == nil {
@@ -349,6 +355,12 @@ func TestStartTlsTunnelCertDateProbe(t *testing.T) {
 			}
 			if got := relayTLSDateFailureCode(err); got != tc.want {
 				t.Fatalf("startTlsTunnel error code = %d (err %v), want %d", got, err, tc.want)
+			}
+			// The probe failure closed the listener: no accept loop
+			// survives a date-failed creation.
+			if conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second); derr == nil {
+				_ = conn.Close()
+				t.Fatal("loopback dial after date-failed start succeeded, want listener closed")
 			}
 		})
 	}

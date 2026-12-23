@@ -1800,9 +1800,9 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 		probeTLS, probeErr = dialSipRemoteTLS(probeCtx, probePlain, s.remoteHost, s.tlsRootCAs)
 		if probeErr == nil {
 			_ = probeTLS.Close()
-		} else {
-			_ = probePlain.Close()
 		}
+		// On handshake error dialRemoteTLSLegacy has already closed
+		// probePlain — do not close it twice.
 	}
 	probeCancel()
 	if probeErr != nil {

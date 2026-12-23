@@ -559,7 +559,12 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	}
 	key := fmt.Sprintf("%s:%d:%s", strings.ToLower(strings.TrimSpace(remoteHost)), remotePort, t)
 
+	// Double-checked insertion, mirroring EnsureSocksRelay: capture
+	// the run/stop generations before creation (which now includes
+	// the startTlsTunnel eager probe dial, widening the race window)
+	// and re-check them under mu at insertion below.
 	mu.Lock()
+	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		port := existing.localPort
 		mu.Unlock()
@@ -585,10 +590,17 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	}
 
 	mu.Lock()
-	if server == nil {
+	if runGen != capturedRunGen || relayStopGen != capturedStopGen || server == nil {
+		// Stop/StopAllRelays raced creation: do not resurrect.
 		mu.Unlock()
 		inst.close()
 		return -1
+	}
+	if existing, ok := relays[key]; ok {
+		port := existing.localPort
+		mu.Unlock()
+		inst.close()
+		return port
 	}
 	relays[key] = inst
 	port := inst.localPort
