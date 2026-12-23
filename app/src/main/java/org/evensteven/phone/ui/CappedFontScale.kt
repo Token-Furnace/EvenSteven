@@ -13,10 +13,14 @@ const val KEY_MAX_FONT_SCALE = 1.3f
  * stops growing at [KEY_MAX_FONT_SCALE] instead of being cut off.
  */
 @Composable
-fun CappedFontScale(content: @Composable () -> Unit) {
+fun CappedFontScale(enabled: Boolean = true, content: @Composable () -> Unit) {
     val density = LocalDensity.current
     CompositionLocalProvider(
-        LocalDensity provides Density(density.density, minOf(density.fontScale, KEY_MAX_FONT_SCALE)),
+        LocalDensity provides if (enabled) {
+            Density(density.density, minOf(density.fontScale, KEY_MAX_FONT_SCALE))
+        } else {
+            density
+        },
         content = content
     )
 }

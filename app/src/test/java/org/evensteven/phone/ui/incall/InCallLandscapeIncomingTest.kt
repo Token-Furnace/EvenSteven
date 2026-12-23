@@ -98,7 +98,7 @@ class InCallLandscapeIncomingTest {
     @Test
     fun compactSitesAreWired() {
         assertTrue(screen.contains("if (keypadVisible || compactIncoming) 8.dp else 28.dp"))
-        assertTrue(screen.contains("maxLines = if (keypadVisible || compactIncoming) 1 else 2,"))
+        assertTrue(screen.contains("maxLines = if (keypadVisible || compactIncoming || compactHeader) 1 else 2,"))
         assertTrue(screen.contains("!compactIncoming && call.remoteNumber.isNotBlank()"))
         assertTrue(screen.contains("!compactIncoming && call.detailBadge.isNotBlank()"))
         assertTrue(screen.contains("height(if (compactIncoming) 52.dp else 64.dp)"))

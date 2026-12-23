@@ -448,6 +448,10 @@ internal fun PixelInCallScreen(
                 onHold = call.isOnHold
             )
             val contentScroll = rememberScrollState()
+            // #966: a phone held sideways has little height above the controls.
+            // Keep number and timer on screen: tighter header, no avatar.
+            val compactHeader = landscapeWindow && maxHeight < 480.dp &&
+                call.phase != CallPhase.INCOMING
             // Reveal: the stage tap (and entering hold) brings the deck into
             // view. maxValue is a layout state, so the effect restarts once the
             // scrollable content has been measured.
@@ -460,13 +464,14 @@ internal fun PixelInCallScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = if (compactHeader) 4.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // #966: a Column measures unweighted children first, so the call buttons
             // below always get their height and this part gives way (large font).
             // #714: held landscape scrolls; every vertical weight spacer below is
             // gated by `!heldLandscape` so no weighted child is measured unbounded.
+            CappedFontScale(enabled = compactHeader) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -764,7 +769,11 @@ internal fun PixelInCallScreen(
                 }
             }
 
-            Spacer(Modifier.height(if (keypadVisible || compactIncoming) 8.dp else 28.dp))
+            Spacer(
+                Modifier.height(
+                    if (compactHeader) 2.dp else if (keypadVisible || compactIncoming) 8.dp else 28.dp
+                )
+            )
 
             // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
             val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
@@ -776,10 +785,10 @@ internal fun PixelInCallScreen(
                 ) {
                     Text(
                         text = call.remoteName.ifBlank { call.remoteNumber },
-                        style = if (keypadVisible) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                        style = if (keypadVisible || compactHeader) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Normal,
                         textAlign = TextAlign.Center,
-                        maxLines = if (keypadVisible || compactIncoming) 1 else 2,
+                        maxLines = if (keypadVisible || compactIncoming || compactHeader) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                         color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f, fill = false)
@@ -913,7 +922,7 @@ internal fun PixelInCallScreen(
                 }
             }
 
-            Spacer(Modifier.height(if (keypadVisible) 4.dp else 8.dp))
+            Spacer(Modifier.height(if (compactHeader) 0.dp else if (keypadVisible) 4.dp else 8.dp))
 
             // Isolated timer composable so 500ms ticks don't recompose avatar/controls
             IdentityScrim(onVideo = onVideoScrim) {
@@ -927,7 +936,7 @@ internal fun PixelInCallScreen(
             }
 
             if (!keypadVisible) {
-                if (compactIncoming) {
+                if (compactIncoming || (compactHeader && !(showVideoStage && remoteVideoLive))) {
                     // #678 landscape incoming: drop the pulsing avatar (the same
                     // weight-only placeholder the live-video stage uses) so the
                     // full-screen Answer/Decline controls below stay on-screen.
@@ -1043,6 +1052,7 @@ internal fun PixelInCallScreen(
             // vertical flow, after the keypad block and before the controls.
             // Composes nothing when captions are off for this call.
             InCallCaptions(captions = captions)
+            }
             }
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
