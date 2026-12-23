@@ -14,6 +14,7 @@ import org.evensteven.phone.data.MergedSeqOrdering
 import org.evensteven.phone.eventlog.KeyLoad
 import org.evensteven.phone.eventlog.messages.ConversationSeqRow
 import org.evensteven.phone.eventlog.messages.LegacyMessagesImport
+import org.evensteven.phone.eventlog.messages.ThreadAddressRow
 import org.evensteven.phone.eventlog.messages.VoipMessageDao
 import org.evensteven.phone.eventlog.messages.VoipMessagesDatabase
 import org.evensteven.phone.eventlog.messages.VoipMessagesKeyManager
@@ -890,18 +891,15 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     private fun migrateThreads(dao: VoipMessageDao, accountId: String, cleanDomain: String) {
-        val updates = mutableListOf<Triple<String, String, String>>()
-        dao.threadAddresses(accountId).forEach { row ->
-            val canonical = VoipMessageThreading.canonicalizeRemoteAddress(row.remoteAddress, cleanDomain)
-            val newKey = VoipMessageThreading.threadKeyOf(accountId, canonical, cleanDomain)
-            if (newKey != row.threadKey || canonical != row.remoteAddress) {
-                updates.add(Triple(row.id, canonical, newKey))
-            }
+        val moves = dao.threadAddresses(accountId).mapNotNull { old ->
+            val canonical = VoipMessageThreading.canonicalizeRemoteAddress(old.remoteAddress, cleanDomain)
+            val new = ThreadAddressRow(canonical, VoipMessageThreading.threadKeyOf(accountId, canonical, cleanDomain))
+            if (new == old) null else old to new
         }
-        if (updates.isEmpty()) return
+        if (moves.isEmpty()) return
         statusLock.withLock { database }?.runInTransaction {
-            updates.forEach { (id, canonical, newKey) ->
-                dao.updateThreadIdentity(id, canonical, newKey)
+            moves.forEach { (old, new) ->
+                dao.updateThreadIdentity(accountId, old.remoteAddress, old.threadKey, new.remoteAddress, new.threadKey)
             }
         }
         refreshConversations()

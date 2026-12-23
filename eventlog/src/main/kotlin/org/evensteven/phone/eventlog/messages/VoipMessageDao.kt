@@ -14,9 +14,8 @@ data class IdStatus(
     @ColumnInfo(name = "timestamp_ms") val timestampMs: Long,
 )
 
-/** Storage identity of one message row, read by the account-domain thread migration. */
+/** An address and the thread its texts are in, read by the account-domain thread migration. */
 data class ThreadAddressRow(
-    @ColumnInfo(name = "id") val id: String,
     @ColumnInfo(name = "remote_address") val remoteAddress: String,
     @ColumnInfo(name = "thread_key") val threadKey: String,
 )
@@ -106,11 +105,15 @@ interface VoipMessageDao {
     @Query("SELECT id, status, timestamp_ms FROM voip_messages WHERE transport = :transport AND status IN (:statuses)")
     fun rowsWithStatus(transport: String, statuses: List<String>): List<IdStatus>
 
-    @Query("SELECT id, remote_address, thread_key FROM voip_messages WHERE account_id = :accountId")
+    /** Each address and thread once, not every text: this runs in Application.onCreate. */
+    @Query("SELECT DISTINCT remote_address, thread_key FROM voip_messages NOT INDEXED WHERE account_id = :accountId")
     fun threadAddresses(accountId: String): List<ThreadAddressRow>
 
-    @Query("UPDATE voip_messages SET remote_address = :remoteAddress, thread_key = :threadKey WHERE id = :id")
-    fun updateThreadIdentity(id: String, remoteAddress: String, threadKey: String)
+    @Query(
+        "UPDATE voip_messages SET remote_address = :newAddress, thread_key = :newKey " +
+            "WHERE account_id = :accountId AND remote_address = :oldAddress AND thread_key = :oldKey"
+    )
+    fun updateThreadIdentity(accountId: String, oldAddress: String, oldKey: String, newAddress: String, newKey: String)
 
     /**
      * Conversation snapshot; same result as the legacy refresh query. One pass over the

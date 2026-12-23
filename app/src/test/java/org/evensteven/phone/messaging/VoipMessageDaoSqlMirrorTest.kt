@@ -202,6 +202,32 @@ class VoipMessageDaoSqlMirrorTest {
         assertEquals(0, (execute(sqlOf("conversations")).single()[7] as Number).toInt())
     }
 
+    /** The thread merge at every start reads an address once, and moves all its texts of that line, no others. */
+    @Test
+    fun threadMergeReadsEachAddressOnceAndMovesOnlyItsTexts() {
+        insert("m1", "old", 1000, account = "acc")
+        insert("m2", "old", 2000, account = "acc")
+        insert("m3", "keep", 3000, account = "acc")
+        insert("m4", "old", 4000, account = "other")
+        val rows = execute(bind(sqlOf("threadAddresses"), mapOf("accountId" to "'acc'")))
+        assertEquals(2, rows.size)
+        val old = rows.single { it[1] == "old" }
+        val moved = update(
+            bind(
+                sqlOf("updateThreadIdentity"),
+                mapOf(
+                    "accountId" to "'acc'", "oldAddress" to "'${old[0]}'", "oldKey" to "'old'",
+                    "newAddress" to "'100@pbx.example'", "newKey" to "'new'"
+                )
+            )
+        )
+        assertEquals(2, moved)
+        assertEquals(
+            listOf("new", "new", "keep", "old"),
+            execute("SELECT thread_key FROM voip_messages ORDER BY id").map { it[0] }
+        )
+    }
+
     @Test
     fun markThreadReadOnlyFlipsUnreadRows() {
         insert("u1", "t1", 1000, isRead = 0)
