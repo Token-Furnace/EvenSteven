@@ -10,6 +10,7 @@ import org.evensteven.phone.service.CrossTransportHoldTracker.ActionKind
 import org.evensteven.phone.service.CrossTransportHoldTracker.Kind
 import org.evensteven.phone.service.UnifiedCallActionPlanner.SipSwap
 import org.evensteven.phone.service.UnifiedCallActionPlanner.SipSwapPolicy
+import org.evensteven.phone.telecom.TelecomMuteChange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -90,6 +91,27 @@ class SipSwapTest {
         assertFalse(SipSwapPolicy.mayResumeBeside(call("b", LocalHoldState.PENDING_HOLD)))
         assertFalse(SipSwapPolicy.mayResumeBeside(call("b", LocalHoldState.PENDING_RESUME)))
         assertFalse(SipSwapPolicy.mayResumeBeside(call("b", phase = CallPhase.CONNECTING)))
+    }
+
+    @Test
+    fun `an unconfirmed hold or resume still lets the user reach and end either call`() {
+        val uncertain = call("b", LocalHoldState.UNCERTAIN, CallPhase.ON_HOLD)
+        assertNull(SipSwapPolicy.plan(call("a", held), uncertain))
+        assertTrue(SipSwapPolicy.switchesFrontOnly(call("a", held), uncertain))
+        assertTrue(SipSwapPolicy.switchesFrontOnly(uncertain, call("a", held)))
+        assertFalse(SipSwapPolicy.switchesFrontOnly(call("a", held), call("b", held)))
+        assertFalse(SipSwapPolicy.switchesFrontOnly(call("a"), uncertain))
+        assertFalse(SipSwapPolicy.switchesFrontOnly(call("a", LocalHoldState.PENDING_HOLD), uncertain))
+    }
+
+    @Test
+    fun `Telecom repeating not muted does not undo the mute, a headset mute still counts`() {
+        val telecom = TelecomMuteChange()
+        assertFalse(telecom.changed(false))
+        assertFalse(telecom.changed(false))
+        assertTrue(telecom.changed(true))
+        assertFalse(telecom.changed(true))
+        assertTrue(telecom.changed(false))
     }
 
     private fun registerSwap() = tracker.register(

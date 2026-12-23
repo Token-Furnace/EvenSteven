@@ -1302,7 +1302,13 @@ class UnifiedCallCoordinator(
         val plan = UnifiedCallActionPlanner.SipSwapPolicy.plan(front, other)
         if (plan == null) {
             onSipLog("sip_swap_skipped front=${front.localHold} other=${other.localHold}")
-            return false
+            if (resumeOnly != null ||
+                !UnifiedCallActionPlanner.SipSwapPolicy.switchesFrontOnly(front, other)
+            ) {
+                return false
+            }
+            bringSipCallToFront(other.callId)
+            return true
         }
         if (resumeOnly != null && plan.resumeCallId != resumeOnly) return false
         // The user now decides who is on hold: no automatic resume for a failed merge.
@@ -1335,7 +1341,7 @@ class UnifiedCallCoordinator(
 
     /**
      * Mute, keypad, audio route, recording and hang-up act on [_sipActiveCall], so
-     * the call the user talks on has to be that one. Both calls are held here.
+     * the call the user talks on has to be that one. No call is known to talk here.
      */
     private fun bringSipCallToFront(callId: String) {
         val front = _sipActiveCall.value ?: return

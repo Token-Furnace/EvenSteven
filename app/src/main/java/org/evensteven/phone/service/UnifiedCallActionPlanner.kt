@@ -108,6 +108,17 @@ object UnifiedCallActionPlanner {
         }
 
         /**
+         * A hold or resume that was never confirmed (UNCERTAIN) blocks the swap. Swap then
+         * only changes which call is in front, so the user can still end either of them.
+         */
+        fun switchesFrontOnly(front: UnifiedCallInfo, other: UnifiedCallInfo): Boolean {
+            val calls = listOf(front, other)
+            return calls.none { it.isConference } &&
+                calls.all { it.localHold == LocalHoldState.HELD || it.localHold == LocalHoldState.UNCERTAIN } &&
+                calls.any { it.localHold == LocalHoldState.UNCERTAIN }
+        }
+
+        /**
          * May the front call be resumed by itself, beside [other]? Not while the
          * other call talks, is still being set up, or waits for a hold or resume to
          * be confirmed. A hold that was never confirmed (UNCERTAIN) is no hold: that
