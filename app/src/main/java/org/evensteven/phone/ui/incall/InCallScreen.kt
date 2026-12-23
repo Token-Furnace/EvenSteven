@@ -1098,12 +1098,10 @@ internal fun PixelInCallScreen(
                 // Composes nothing when captions are off for this call.
                 if (askSlowPhone) {
                     // #834 slow-phone question: inside the scrolling part, so it
-                    // can never push hang-up or mute off the screen. The cap is
-                    // needed because the card scrolls its own text.
+                    // can never push hang-up or mute off the screen.
                     SlowPhoneCaptionsCard(
                         onChoose = onSlowPhoneCaptions,
                         onDismiss = { SlowPhonePrompt.dismiss(call.callId) },
-                        modifier = Modifier.heightIn(max = maxOf(infoHeight, 240.dp)),
                     )
                 } else if (!transcript) {
                     InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)

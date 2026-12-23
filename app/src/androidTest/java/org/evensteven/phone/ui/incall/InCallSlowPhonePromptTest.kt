@@ -1,6 +1,10 @@
 package org.evensteven.phone.ui.incall
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -30,7 +34,9 @@ class InCallSlowPhonePromptTest {
         val calls = mutableListOf<String>()
         composeRule.setContent {
             MaterialTheme {
-                SlowPhoneCaptionsCard(onChoose = { calls += it.name }, onDismiss = { calls += "dismiss" })
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    SlowPhoneCaptionsCard(onChoose = { calls += it.name }, onDismiss = { calls += "dismiss" })
+                }
             }
         }
         composeRule.onNodeWithText(context.getString(R.string.slow_captions_later_body), substring = true)
@@ -77,5 +83,13 @@ class InCallSlowPhonePromptTest {
     fun paused_saysThatCaptionsRestart() {
         live(NearCaptions.LIVE, CaptionsState.PAUSED_CANT_KEEP_UP)
         composeRule.onNodeWithText(context.getString(R.string.captions_restart)).assertIsDisplayed()
+    }
+
+    /** Without an engine nothing is captioned, so only that is said (#833 needs the height). */
+    @Test
+    fun noEngine_doesNotSpeakOfMissedWords() {
+        live(NearCaptions.LIVE, CaptionsState.UNAVAILABLE)
+        composeRule.onNodeWithTag("incall_captions_unavailable").assertIsDisplayed()
+        composeRule.onNodeWithTag("incall_captions_experimental").assertDoesNotExist()
     }
 }

@@ -5,9 +5,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -61,8 +59,8 @@ object SlowPhonePrompt {
 
 /**
  * The slow-phone question as a card in the call screen's own flow, not a dialog:
- * hang-up, mute and an incoming call stay visible and usable. The caller limits
- * the height; the text scrolls. No option is preselected.
+ * hang-up, mute and an incoming call stay visible and usable. It has its full
+ * height; the caller's scroll reaches all of it. No option is preselected.
  */
 @Composable
 internal fun SlowPhoneCaptionsCard(
@@ -84,11 +82,7 @@ internal fun SlowPhoneCaptionsCard(
             .padding(vertical = 4.dp)
             .testTag("incall_slow_captions"),
     ) {
-        Column(
-            Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(
                 stringResource(R.string.slow_captions_title),
                 style = MaterialTheme.typography.titleSmall,
