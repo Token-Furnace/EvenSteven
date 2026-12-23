@@ -4608,6 +4608,8 @@ class UnifiedCallCoordinator(
         // legs then carry other people's voices, which would be saved and shown
         // as the user's own. A second pipeline would also lose the transcript.
         if (captionFinalizeFutures.containsKey(callKey)) return null
+        // The same for captions that are first switched on in a conference.
+        if (!SlowPhoneCalls.mayStart(callKey, _sipActiveCall.value)) return null
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         // Product captions decide persistence and the notification marker; the
         // debug WAV tap alone must never write a transcript or claim a marker.

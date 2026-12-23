@@ -134,6 +134,14 @@ class SlowPhoneCalls(
                 }
 
         /**
+         * Whether captions may start for [callKey] while [active] is the call on
+         * the screen. In a conference the legs carry other people's voices, which
+         * would be saved and shown as the user's own.
+         */
+        fun mayStart(callKey: String, active: UnifiedCallInfo?): Boolean = active == null || !active.isConference ||
+            (active.callId != callKey && active.conferenceLegs.none { it.callId == callKey })
+
+        /**
          * Whether captions, and with them saving, pause after a hold signal.
          * Either side can hold: a resume from one does not end the other's hold.
          */

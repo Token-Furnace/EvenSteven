@@ -8,6 +8,7 @@ import org.evensteven.phone.model.CaptionKind
 import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.ClosedTranscript
+import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.NearCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
@@ -156,19 +157,32 @@ class SlowPhoneCallsTest {
 
     @Test
     fun `a resume from one side does not end the hold of the other`() {
-        val call = UnifiedCallInfo(
-            callId = "a",
-            transportType = CallTransportType.SIP,
-            lineId = null,
-            lineLabel = "",
-            remoteNumber = "",
-            remoteName = "",
-            isIncoming = false,
-            phase = CallPhase.ON_HOLD,
-        )
+        val call = call(CallPhase.ON_HOLD)
         assertTrue(SlowPhoneCalls.paused(false, call.copy(localHold = LocalHoldState.HELD)))
         assertTrue(SlowPhoneCalls.paused(false, call.copy(remoteHold = true)))
         assertTrue(SlowPhoneCalls.paused(true, call.copy(phase = CallPhase.ACTIVE)))
         assertFalse(SlowPhoneCalls.paused(false, call.copy(phase = CallPhase.ACTIVE)))
     }
+
+    @Test
+    fun `captions, and with them saving, never start in a conference`() {
+        val call = call(CallPhase.ACTIVE)
+        assertTrue(SlowPhoneCalls.mayStart("a", call))
+        assertTrue(SlowPhoneCalls.mayStart("a", null))
+        val conference = call.copy(isConference = true, conferenceLegs = listOf(ConferenceLeg("b")))
+        assertFalse(SlowPhoneCalls.mayStart("a", conference))
+        assertFalse(SlowPhoneCalls.mayStart("b", conference))
+        assertTrue("another call that rings", SlowPhoneCalls.mayStart("c", conference))
+    }
+
+    private fun call(phase: CallPhase) = UnifiedCallInfo(
+        callId = "a",
+        transportType = CallTransportType.SIP,
+        lineId = null,
+        lineLabel = "",
+        remoteNumber = "",
+        remoteName = "",
+        isIncoming = false,
+        phase = phase,
+    )
 }
