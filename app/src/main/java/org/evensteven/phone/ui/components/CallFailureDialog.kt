@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
@@ -11,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.R
@@ -61,7 +63,15 @@ fun CallFailureDialog(
         // Two lines only (Shri): the reason is the title, the code is under it.
         title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium) },
         text = verdict.exactCode.takeIf { it.isNotBlank() }?.let { code ->
-            { Text(code, style = MaterialTheme.typography.labelMedium) }
+            {
+                // Centred like the title above it.
+                Text(
+                    code,
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         },
         confirmButton = {
             if (onCallAgain != null) {
