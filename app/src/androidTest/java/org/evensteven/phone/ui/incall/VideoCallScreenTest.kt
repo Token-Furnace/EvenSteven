@@ -23,6 +23,8 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -165,6 +167,10 @@ class VideoCallScreenTest {
         }
         rule.waitForIdle()
     }
+
+    /** The video stage itself; the Video button in the bar has the same description. */
+    private fun tapStage() =
+        rule.onNode(hasContentDescription("Video") and !hasTestTag("incall_video")).performClick()
 
     private fun shot(name: String) {
         if (InstrumentationRegistry.getArguments().getString("shots") == null) return
@@ -371,12 +377,12 @@ class VideoCallScreenTest {
         rule.onNodeWithTag("incall_video_status").assertIsDisplayed()
         // A tap on empty video while shown only restarts the timer: the
         // controls must not vanish abruptly.
-        rule.onNodeWithContentDescription("Video").performClick()
+        tapStage()
         Thread.sleep(600)
         rule.onNodeWithTag("incall_mute").assertIsDisplayed()
         // And after fading again, an empty-video tap restores them.
         waitGone("incall_mute")
-        rule.onNodeWithContentDescription("Video").performClick()
+        tapStage()
         rule.onNodeWithTag("incall_mute").assertIsDisplayed()
     }
 
