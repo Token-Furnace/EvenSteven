@@ -1012,6 +1012,43 @@ class ReportedRouteDisplayTest {
     }
 
     @Test
+    fun `switch failed suppressed inside confirm grace, fires after it`() {
+        // #831-followup (Codex review): during the normal pending
+        // interval (fresh Bluetooth request, actual still earpiece,
+        // engine unavailable while SCO settles) the failure text must
+        // not flag; once the request ages past the confirm grace on
+        // the same stamps it must.
+        val pending = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = 100L,
+            requestedAtMs = 1_000L,
+            actualAtMs = 1_100L,
+            engineReportUnavailable = true
+        )
+        assertFalse(pending.switchFailed)
+        assertTrue(pending.pending)
+
+        val aged = reportedRouteDisplay(
+            requested = AudioRoute.BLUETOOTH,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = 2_500L,
+            requestedAtMs = 0L,
+            actualAtMs = 1_000L,
+            engineReportUnavailable = true
+        )
+        assertTrue(aged.switchFailed)
+    }
+
+    @Test
     fun `switch failed reads raw actual even when expired`() {
         // Raw (pre-expiry) actual counts for switchFailed even after the
         // settle window nulls the effective actual (Q2 pattern).

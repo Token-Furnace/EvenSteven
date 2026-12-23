@@ -575,8 +575,22 @@ fun reportedRouteDisplay(
     // #831 acceptance 1.2 (user-visible failure): report unavailable and
     // Android's RAW actual playback (pre-expiry, per the Q2 pattern) is
     // a different route than wanted — the switch did not take.
+    // #831-followup (Codex review): the same raw mismatch also holds
+    // during the NORMAL pending interval (a fresh request still
+    // settling, e.g. the Bluetooth audio hold awaiting SCO up to its
+    // limit), when flagging failure contradicts the pending display.
+    // Suppress while the request is younger than the confirm grace,
+    // measured on the elapsedRealtime stamps (now ~= actualAtMs +
+    // actualAgeMs, same clock base as requestedAtMs); stamp-less
+    // legacy calls keep the immediate flag byte-identical.
+    val requestAgeMs = if (requestedAtMs != null && actualAtMs != null && actualAgeMs != null) {
+        (actualAtMs + actualAgeMs) - requestedAtMs
+    } else {
+        null
+    }
     val switchFailed = reportUnavailable && requested != null &&
-        actualPlayback != null && actualPlayback != requested
+        actualPlayback != null && actualPlayback != requested &&
+        (requestAgeMs == null || requestAgeMs > ACTUAL_ROUTE_CONFIRM_GRACE_MS)
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
     if (playback == null && capture == null) {
