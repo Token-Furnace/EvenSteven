@@ -654,7 +654,7 @@
     <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"מנוע כתוביות\" בהגדרות.</string>
     <string name="captions_download_size">הורדה חד-פעמית של %1$d MB מ-moonshine.ai. אנגלית בלבד.</string>
     <string name="captions_download_progress">מוריד מודל דיבור: %1$d%% מתוך %2$d MB</string>
-    <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. היא תמשיך מהמקום שבו נעצרה.</string>
+    <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. נסו שוב כדי להמשיך מהמקום שבו נעצרה.</string>
     <string name="captions_download_failed_space">אין מספיק שטח אחסון פנוי למודל הדיבור.</string>
     <string name="captions_download_failed_file">לא ניתן היה לשמור את מודל הדיבור. נסו שוב.</string>
     <string name="captions_delete_model">מחיקת מודל הדיבור</string>

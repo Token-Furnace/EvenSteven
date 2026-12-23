@@ -164,6 +164,15 @@ class MoonshineModelDownloaderTest {
     }
 
     @Test
+    fun `a connection closed by cancel is a cancel, not a network failure`() {
+        val broken = Open { name, _ -> Body(BreaksAfter(files.getValue(name), 0), resumed = false) }
+        var asked = 0
+        // Not cancelled when the read starts, cancelled when it fails.
+        val outcome = downloader(broken).download(dir, isCancelled = { asked++ > 0 })
+        assertEquals(Outcome.Cancelled, outcome)
+    }
+
+    @Test
     fun `an unreachable server is a network failure`() {
         val offline = Open { _, _ -> throw IOException("offline") }
         assertEquals(Outcome.Failed(Reason.NETWORK), downloader(offline).download(dir))

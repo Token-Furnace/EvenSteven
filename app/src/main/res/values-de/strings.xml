@@ -642,7 +642,7 @@
     <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Untertitel-Engine“ in den Einstellungen.</string>
     <string name="captions_download_size">Einmaliger Download von %1$d MB von moonshine.ai. Nur Englisch.</string>
     <string name="captions_download_progress">Sprachmodell wird heruntergeladen: %1$d%% von %2$d MB</string>
-    <string name="captions_download_failed_network">Download angehalten: keine Verbindung. Er wird dort fortgesetzt, wo er angehalten hat.</string>
+    <string name="captions_download_failed_network">Download angehalten: keine Verbindung. Versuche es noch einmal, um dort weiterzumachen, wo er angehalten hat.</string>
     <string name="captions_download_failed_space">Nicht genug freier Speicher für das Sprachmodell.</string>
     <string name="captions_download_failed_file">Das Sprachmodell konnte nicht gespeichert werden. Versuche es noch einmal.</string>
     <string name="captions_delete_model">Sprachmodell löschen</string>

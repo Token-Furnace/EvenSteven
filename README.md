@@ -281,7 +281,7 @@ gradle assembleRelease
 
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
-- Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). Full notices ship in the APK: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
+- Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). The library also contains Silero VAD (MIT) and data from pyannote speaker-diarization-community-1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to C++). Notices for these and the other third-party components we identified ship in APKs built with the engine: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.
 

@@ -642,7 +642,7 @@
     <string name="captions_no_engine">No hay subtítulos en directo: el motor de voz no está listo. Revisa \"Motor de subtítulos\" en Ajustes.</string>
     <string name="captions_download_size">Descarga única de %1$d MB desde moonshine.ai. Solo en inglés.</string>
     <string name="captions_download_progress">Descargando el modelo de voz: %1$d%% de %2$d MB</string>
-    <string name="captions_download_failed_network">Descarga detenida: no hay conexión. Continuará donde se detuvo.</string>
+    <string name="captions_download_failed_network">Descarga detenida: no hay conexión. Inténtalo de nuevo para continuar donde se detuvo.</string>
     <string name="captions_download_failed_space">No hay suficiente almacenamiento libre para el modelo de voz.</string>
     <string name="captions_download_failed_file">No se pudo guardar el modelo de voz. Inténtalo de nuevo.</string>
     <string name="captions_delete_model">Eliminar el modelo de voz</string>

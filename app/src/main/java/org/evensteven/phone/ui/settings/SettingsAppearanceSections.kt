@@ -244,6 +244,7 @@ internal fun AppearanceSettingsSection(
     var mlkitRuntime by remember { mutableStateOf<MlKitModeAvailability?>(null) }
     var moonshineRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
     var showCaptionsConsent by remember { mutableStateOf(false) }
+    var downloadFromPicker by remember { mutableStateOf(false) }
     val modelDownload by MoonshineModelProvisioner.state.collectAsState()
     // The model can arrive or be deleted while settings is open.
     LaunchedEffect(modelDownload is MoonshineModelProvisioner.State.Running) {
@@ -528,13 +529,17 @@ internal fun AppearanceSettingsSection(
 
     if (showCaptionsConsent) {
         CaptionsConsentDialog(
-            downloadNeeded = captionsNeedDownload,
+            downloadNeeded = captionsNeedDownload || downloadFromPicker,
             onConfirm = {
-                showCaptionsConsent = false
                 onSetCaptionsEnabled(true)
-                if (captionsNeedDownload) MoonshineModelProvisioner.start(context)
+                if (captionsNeedDownload || downloadFromPicker) MoonshineModelProvisioner.start(context)
+                showCaptionsConsent = false
+                downloadFromPicker = false
             },
-            onDismiss = { showCaptionsConsent = false },
+            onDismiss = {
+                showCaptionsConsent = false
+                downloadFromPicker = false
+            },
         )
     }
 
@@ -549,7 +554,10 @@ internal fun AppearanceSettingsSection(
             onDismiss = { showCaptionsEnginePicker = false },
             onProvisionEngine = { engine ->
                 if (engine == CaptionsEngine.MOONSHINE) {
-                    MoonshineModelProvisioner.start(context)
+                    // Captions may be on from a build without an engine, so the
+                    // model never arrives without the consent dialog.
+                    downloadFromPicker = true
+                    showCaptionsConsent = true
                     showCaptionsEnginePicker = false
                 }
             },
@@ -758,15 +766,14 @@ private fun CaptionsEnginePickerDialog(
                                     ) {
                                         Text(stringResource(R.string.captions_engine_download_model))
                                     }
+                                    // A cancelled download leaves files behind too.
+                                    if (engine == CaptionsEngine.MOONSHINE && modelDeletable) {
+                                        DeleteCaptionsModelButton(onDeleteModel)
+                                    }
                                 }
                                 CaptionsEngineVerdict.Available ->
                                     if (engine == CaptionsEngine.MOONSHINE && modelDeletable) {
-                                        TextButton(
-                                            onClick = onDeleteModel,
-                                            modifier = Modifier.testTag("settings_captions_delete_model")
-                                        ) {
-                                            Text(stringResource(R.string.captions_delete_model))
-                                        }
+                                        DeleteCaptionsModelButton(onDeleteModel)
                                     }
                             }
                         }

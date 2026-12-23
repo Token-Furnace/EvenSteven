@@ -642,7 +642,7 @@
     <string name="captions_no_engine">Ei reaaliaikaisia tekstityksiä: puheentunnistusmoottori ei ole valmis. Tarkista asetuksista ”Tekstitysmoottori”.</string>
     <string name="captions_download_size">Kertaluonteinen %1$d MB:n lataus osoitteesta moonshine.ai. Vain englanti.</string>
     <string name="captions_download_progress">Puhemallia ladataan: %1$d%% / %2$d MB</string>
-    <string name="captions_download_failed_network">Lataus keskeytyi: ei yhteyttä. Se jatkuu siitä, mihin se jäi.</string>
+    <string name="captions_download_failed_network">Lataus keskeytyi: ei yhteyttä. Yritä uudelleen jatkaaksesi siitä, mihin se jäi.</string>
     <string name="captions_download_failed_space">Vapaata tallennustilaa ei ole tarpeeksi puhemallille.</string>
     <string name="captions_download_failed_file">Puhemallia ei voitu tallentaa. Yritä uudelleen.</string>
     <string name="captions_delete_model">Poista puhemalli</string>

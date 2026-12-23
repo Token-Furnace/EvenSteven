@@ -642,7 +642,7 @@
     <string name="captions_no_engine">نەق مەيدان خەت ئاستى يوق: ئاۋاز ماتورى تەييار ئەمەس. تەڭشەكلەردىن «خەت ئاستى ماتورى» نى تەكشۈرۈڭ.</string>
     <string name="captions_download_size">moonshine.ai دىن %1$d MB بىر قېتىملىق چۈشۈرۈش. پەقەت ئىنگلىزچە.</string>
     <string name="captions_download_progress">ئاۋاز مودېلى چۈشۈرۈلۈۋاتىدۇ: %1$d%% / %2$d MB</string>
-    <string name="captions_download_failed_network">چۈشۈرۈش توختاپ قالدى: ئۇلىنىش يوق. توختىغان يېرىدىن داۋاملىشىدۇ.</string>
+    <string name="captions_download_failed_network">چۈشۈرۈش توختاپ قالدى: ئۇلىنىش يوق. توختىغان يېرىدىن داۋاملاشتۇرۇش ئۈچۈن قايتا سىناڭ.</string>
     <string name="captions_download_failed_space">ئاۋاز مودېلى ئۈچۈن يېتەرلىك بوش ساقلاش بوشلۇقى يوق.</string>
     <string name="captions_download_failed_file">ئاۋاز مودېلىنى ساقلىغىلى بولمىدى. قايتا سىناڭ.</string>
     <string name="captions_delete_model">ئاۋاز مودېلىنى ئۆچۈرۈش</string>

@@ -642,7 +642,7 @@
     <string name="captions_no_engine">Reaalajas subtiitreid pole: kõnemootor pole valmis. Kontrolli seadetes valikut „Subtiitrimootor“.</string>
     <string name="captions_download_size">Ühekordne %1$d MB allalaadimine saidilt moonshine.ai. Ainult inglise keel.</string>
     <string name="captions_download_progress">Kõnemudeli allalaadimine: %1$d%% / %2$d MB</string>
-    <string name="captions_download_failed_network">Allalaadimine peatus: ühendus puudub. See jätkub sealt, kus pooleli jäi.</string>
+    <string name="captions_download_failed_network">Allalaadimine peatus: ühendus puudub. Proovi uuesti, et jätkata sealt, kus pooleli jäi.</string>
     <string name="captions_download_failed_space">Kõnemudeli jaoks pole piisavalt vaba salvestusruumi.</string>
     <string name="captions_download_failed_file">Kõnemudelit ei õnnestunud salvestada. Proovi uuesti.</string>
     <string name="captions_delete_model">Kustuta kõnemudel</string>

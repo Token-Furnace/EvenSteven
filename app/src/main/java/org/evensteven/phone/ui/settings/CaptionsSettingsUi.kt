@@ -124,6 +124,14 @@ internal fun CaptionsDownloadStatus(state: State, onCancel: () -> Unit, onRetry:
     }
 }
 
+@Composable
+internal fun DeleteCaptionsModelButton(onDelete: () -> Unit) {
+    TextButton(
+        onClick = onDelete,
+        modifier = Modifier.testTag("settings_captions_delete_model"),
+    ) { Text(stringResource(R.string.captions_delete_model)) }
+}
+
 /**
  * The SIM lines, shown with captions switched off for good and an "i" that says
  * why (#834).

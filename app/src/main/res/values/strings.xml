@@ -660,7 +660,7 @@
     <string name="captions_no_engine">No live captions: the speech engine is not ready. Check Caption engine in Settings.</string>
     <string name="captions_download_size">One-time download of %1$d MB from moonshine.ai. English only.</string>
     <string name="captions_download_progress">Downloading speech model: %1$d%% of %2$d MB</string>
-    <string name="captions_download_failed_network">Download stopped: no connection. It will continue where it stopped.</string>
+    <string name="captions_download_failed_network">Download stopped: no connection. Try again to continue where it stopped.</string>
     <string name="captions_download_failed_space">Not enough free storage for the speech model.</string>
     <string name="captions_download_failed_file">The speech model could not be saved. Try again.</string>
     <string name="captions_delete_model">Delete speech model</string>

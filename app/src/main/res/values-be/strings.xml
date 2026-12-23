@@ -654,7 +654,7 @@
     <string name="captions_no_engine">Жывых субцітраў няма: рухавік распазнавання маўлення не гатовы. Праверце «Рухавік субцітраў» у наладах.</string>
     <string name="captions_download_size">Аднаразовая спампоўка %1$d MB з moonshine.ai. Толькі англійская мова.</string>
     <string name="captions_download_progress">Спампоўка маўленчай мадэлі: %1$d%% з %2$d MB</string>
-    <string name="captions_download_failed_network">Спампоўка спынілася: няма злучэння. Яна працягнецца з таго месца, дзе спынілася.</string>
+    <string name="captions_download_failed_network">Спампоўка спынілася: няма злучэння. Паспрабуйце яшчэ раз, каб працягнуць з таго месца, дзе яна спынілася.</string>
     <string name="captions_download_failed_space">Недастаткова вольнага месца для маўленчай мадэлі.</string>
     <string name="captions_download_failed_file">Не ўдалося захаваць маўленчую мадэль. Паспрабуйце яшчэ раз.</string>
     <string name="captions_delete_model">Выдаліць маўленчую мадэль</string>

@@ -636,7 +636,7 @@
     <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「字幕エンジン」を確認してください。</string>
     <string name="captions_download_size">moonshine.aiから%1$d MBを一度だけダウンロードします。英語のみです。</string>
     <string name="captions_download_progress">音声モデルをダウンロード中：%2$d MB中%1$d%%</string>
-    <string name="captions_download_failed_network">ダウンロードが停止しました：接続がありません。停止したところから再開します。</string>
+    <string name="captions_download_failed_network">ダウンロードが停止しました：接続がありません。もう一度試すと、停止したところから再開します。</string>
     <string name="captions_download_failed_space">音声モデルを保存する空き容量が足りません。</string>
     <string name="captions_download_failed_file">音声モデルを保存できませんでした。もう一度お試しください。</string>
     <string name="captions_delete_model">音声モデルを削除</string>

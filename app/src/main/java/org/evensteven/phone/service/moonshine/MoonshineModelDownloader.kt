@@ -86,7 +86,7 @@ class MoonshineModelDownloader(
             val body = try {
                 open.open(name, part.length())
             } catch (_: IOException) {
-                return Outcome.Failed(Reason.NETWORK)
+                return stopped(isCancelled)
             }
             body.stream.use { input ->
                 var written = if (body.resumed) part.length() else 0L
@@ -102,7 +102,7 @@ class MoonshineModelDownloader(
                         val n = try {
                             input.read(buf)
                         } catch (_: IOException) {
-                            return Outcome.Failed(Reason.NETWORK)
+                            return stopped(isCancelled)
                         }
                         if (n < 0) break
                         written += n
@@ -131,6 +131,10 @@ class MoonshineModelDownloader(
         target.delete()
         return if (part.renameTo(target)) null else Outcome.Failed(Reason.STORAGE)
     }
+
+    /** Cancel closes the connection, so the error it causes is not a network failure. */
+    private fun stopped(isCancelled: () -> Boolean): Outcome =
+        if (isCancelled()) Outcome.Cancelled else Outcome.Failed(Reason.NETWORK)
 
     private fun missingOrBad(dir: File): List<String> =
         hashes.keys.filter { name ->

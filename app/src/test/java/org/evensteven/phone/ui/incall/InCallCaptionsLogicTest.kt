@@ -41,7 +41,7 @@ class InCallCaptionsLogicTest {
     @Test
     fun `no engine is said as unavailable, not as paused`() {
         val ui = InCallCaptionsLogic.reduce(
-            LiveCaptions(callKey = "call-1", state = CaptionsState.UNAVAILABLE),
+            snapshot(state = CaptionsState.UNAVAILABLE),
             locked = false,
         )
 

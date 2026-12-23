@@ -642,7 +642,7 @@
     <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «موتور زیرنویس» را در تنظیمات بررسی کنید.</string>
     <string name="captions_download_size">بارگیری یک‌باره %1$d MB از moonshine.ai. فقط انگلیسی.</string>
     <string name="captions_download_progress">در حال بارگیری مدل گفتار: %1$d%% از %2$d MB</string>
-    <string name="captions_download_failed_network">بارگیری متوقف شد: اتصال برقرار نیست. از همان جایی که متوقف شد ادامه می‌یابد.</string>
+    <string name="captions_download_failed_network">بارگیری متوقف شد: اتصال برقرار نیست. دوباره تلاش کنید تا از همان جایی که متوقف شد ادامه یابد.</string>
     <string name="captions_download_failed_space">فضای خالی کافی برای مدل گفتار وجود ندارد.</string>
     <string name="captions_download_failed_file">مدل گفتار ذخیره نشد. دوباره تلاش کنید.</string>
     <string name="captions_delete_model">حذف مدل گفتار</string>

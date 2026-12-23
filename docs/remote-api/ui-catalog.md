@@ -841,7 +841,7 @@ Entries: 778
 | `settings_captions_download_error` | text/download_error | R.string.captions_download_failed_network | display | engine-neutral |
 | `settings_captions_download_error_file` | text/download_error_file | R.string.captions_download_failed_file | display | engine-neutral |
 | `settings_captions_download_error_space` | text/download_error_space | R.string.captions_download_failed_space | display | engine-neutral |
-| `settings_captions_download_model_captions_v2` | button/download_model_button | R.string.captions_engine_download_model | tap triggers engine model download | engine-neutral |
+| `settings_captions_download_model_captions_v2` | button/download_model_button | R.string.captions_engine_download_model | tap opens the captions consent dialog; the download starts only on confirm | engine-neutral |
 | `settings_captions_download_progress` | text/download_progress | R.string.captions_download_progress | display | engine-neutral |
 | `settings_captions_download_retry` | button/download_retry | R.string.captions_engine_download_model | tap resumes the download | engine-neutral |
 | `settings_captions_engine_disabled` | radiobutton/captions_engine_radio | engineLabelText = captionsEngineLabel(engine) (641, shown at 662); the RadioButton itself has no text or contentDescription | tap (disabled) | engine-neutral |

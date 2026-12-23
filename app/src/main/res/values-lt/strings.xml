@@ -654,7 +654,7 @@
     <string name="captions_no_engine">Tiesioginių subtitrų nėra: kalbos variklis neparuoštas. Patikrinkite „Subtitrų variklis“ nustatymuose.</string>
     <string name="captions_download_size">Vienkartinis %1$d MB atsisiuntimas iš moonshine.ai. Tik anglų kalba.</string>
     <string name="captions_download_progress">Atsisiunčiamas kalbos modelis: %1$d%% iš %2$d MB</string>
-    <string name="captions_download_failed_network">Atsisiuntimas sustojo: nėra ryšio. Jis bus tęsiamas nuo tos vietos, kur sustojo.</string>
+    <string name="captions_download_failed_network">Atsisiuntimas sustojo: nėra ryšio. Bandykite dar kartą, kad tęstumėte nuo tos vietos, kur sustojo.</string>
     <string name="captions_download_failed_space">Nepakanka laisvos vietos kalbos modeliui.</string>
     <string name="captions_download_failed_file">Nepavyko išsaugoti kalbos modelio. Bandykite dar kartą.</string>
     <string name="captions_delete_model">Ištrinti kalbos modelį</string>

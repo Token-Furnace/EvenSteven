@@ -31,6 +31,9 @@ object MoonshineModelProvisioner {
     @Volatile
     private var cancelled = false
 
+    @Volatile
+    private var connection: HttpURLConnection? = null
+
     fun modelDir(context: Context): File =
         File(context.filesDir, "models/moonshine/${MoonshineModelManifest.MODEL_DIR_NAME}")
 
@@ -63,12 +66,17 @@ object MoonshineModelProvisioner {
                 MoonshineModelDownloader.Outcome.Cancelled -> State.Idle
                 is MoonshineModelDownloader.Outcome.Failed -> State.Failed(outcome.reason)
             }
+            connection = null
             running.set(false)
         }, "moonshine-model-download").apply { isDaemon = true }.start()
     }
 
     fun cancel() {
         cancelled = true
+        // A stalled read would otherwise hold the download for up to TIMEOUT_MS.
+        // Closing a TLS socket can write to it, so not on the caller's UI thread.
+        val open = connection ?: return
+        Thread({ open.disconnect() }, "moonshine-model-cancel").start()
     }
 
     /** Frees the storage. A call that is using the model keeps its open files. */
@@ -81,6 +89,7 @@ object MoonshineModelProvisioner {
     private fun openHttp(name: String, offset: Long): MoonshineModelDownloader.Body {
         val connection =
             URL("${MoonshineModelManifest.BASE_URL}/$name").openConnection() as HttpURLConnection
+        this.connection = connection
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
         // RFC 9110 section 14.2: "Range" asks for the rest of the file; a server

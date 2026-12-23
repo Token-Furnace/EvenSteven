@@ -648,7 +648,7 @@
     <string name="captions_no_engine">Tiešraides subtitru nav: runas dzinējs nav gatavs. Pārbaudiet iestatījumos „Subtitru dzinējs”.</string>
     <string name="captions_download_size">Vienreizēja %1$d MB lejupielāde no moonshine.ai. Tikai angļu valodā.</string>
     <string name="captions_download_progress">Notiek runas modeļa lejupielāde: %1$d%% no %2$d MB</string>
-    <string name="captions_download_failed_network">Lejupielāde apstājās: nav savienojuma. Tā turpināsies no vietas, kur apstājās.</string>
+    <string name="captions_download_failed_network">Lejupielāde apstājās: nav savienojuma. Mēģiniet vēlreiz, lai turpinātu no vietas, kur tā apstājās.</string>
     <string name="captions_download_failed_space">Runas modelim nepietiek brīvas vietas krātuvē.</string>
     <string name="captions_download_failed_file">Runas modeli neizdevās saglabāt. Mēģiniet vēlreiz.</string>
     <string name="captions_delete_model">Dzēst runas modeli</string>

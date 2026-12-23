@@ -636,7 +636,7 @@
     <string name="captions_no_engine">无法显示实时字幕：语音引擎尚未就绪。请在设置中检查“字幕引擎”。</string>
     <string name="captions_download_size">一次性从 moonshine.ai 下载 %1$d MB。仅支持英语。</string>
     <string name="captions_download_progress">正在下载语音模型：%1$d%%，共 %2$d MB</string>
-    <string name="captions_download_failed_network">下载已停止：没有网络连接。将从停止处继续下载。</string>
+    <string name="captions_download_failed_network">下载已停止：没有网络连接。请重试，从停止处继续下载。</string>
     <string name="captions_download_failed_space">可用存储空间不足，无法容纳语音模型。</string>
     <string name="captions_download_failed_file">无法保存语音模型。请重试。</string>
     <string name="captions_delete_model">删除语音模型</string>

@@ -654,7 +654,7 @@
     <string name="captions_no_engine">Живих субтитрів немає: мовленнєвий рушій не готовий. Перевірте «Рушій субтитрів» у налаштуваннях.</string>
     <string name="captions_download_size">Одноразове завантаження %1$d MB з moonshine.ai. Лише англійська мова.</string>
     <string name="captions_download_progress">Завантаження мовленнєвої моделі: %1$d%% з %2$d MB</string>
-    <string name="captions_download_failed_network">Завантаження зупинено: немає з’єднання. Воно продовжиться з того місця, де зупинилося.</string>
+    <string name="captions_download_failed_network">Завантаження зупинено: немає з’єднання. Спробуйте ще раз, щоб продовжити з того місця, де воно зупинилося.</string>
     <string name="captions_download_failed_space">Недостатньо вільного місця для мовленнєвої моделі.</string>
     <string name="captions_download_failed_file">Не вдалося зберегти мовленнєву модель. Спробуйте ще раз.</string>
     <string name="captions_delete_model">Видалити мовленнєву модель</string>

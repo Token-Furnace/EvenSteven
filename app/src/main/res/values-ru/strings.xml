@@ -667,7 +667,7 @@
     <string name="captions_no_engine">Живых субтитров нет: речевой движок не готов. Проверьте «Движок субтитров» в настройках.</string>
     <string name="captions_download_size">Однократная загрузка %1$d MB с moonshine.ai. Только английский язык.</string>
     <string name="captions_download_progress">Загрузка речевой модели: %1$d%% из %2$d MB</string>
-    <string name="captions_download_failed_network">Загрузка остановлена: нет соединения. Она продолжится с того места, где остановилась.</string>
+    <string name="captions_download_failed_network">Загрузка остановлена: нет соединения. Повторите попытку, чтобы продолжить с того места, где она остановилась.</string>
     <string name="captions_download_failed_space">Недостаточно свободного места для речевой модели.</string>
     <string name="captions_download_failed_file">Не удалось сохранить речевую модель. Повторите попытку.</string>
     <string name="captions_delete_model">Удалить речевую модель</string>
