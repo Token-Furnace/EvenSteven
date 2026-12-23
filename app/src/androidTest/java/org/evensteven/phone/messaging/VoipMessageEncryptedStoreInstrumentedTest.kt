@@ -27,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -728,7 +729,11 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         repo.oneCopyAtATime { repo.isSecondCopy("acc", SmsCopies.Way.MAILBOX, id, "100@pbx.example", body, timeMs) }
 
     /** A short text as the provider sync stores it. */
-    private fun storeFromMailbox(repo: VoipMessageRepository, id: String, text: IncomingSipText) = repo.oneCopyAtATime {
+    private fun storeFromMailbox(repo: VoipMessageRepository, id: String, text: IncomingSipText) =
+        repo.oneCopyAtATime { insertFromMailbox(repo, id, text) }
+
+    /** The insert alone, for a caller that is inside [VoipMessageRepository.oneCopyAtATime] already: entering it stores held texts. */
+    private fun insertFromMailbox(repo: VoipMessageRepository, id: String, text: IncomingSipText) {
         repo.recordIncoming(
             text.accountId, text.remoteAddress, "", text.body, VoipMessageTransport.VOIP_SMS_GATEWAY, id, text.receivedAtMs, false,
         )
@@ -834,24 +839,33 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         val announced = java.util.Collections.synchronizedList(mutableListOf<String>())
         val busy = java.util.concurrent.CountDownLatch(1)
         val asked = java.util.concurrent.CountDownLatch(1)
+        // As ProviderMessageService.addIncoming: the look for a second copy comes before SIP brings the text, the insert after it.
+        var second: Boolean? = null
         val mailbox = thread {
             repo.oneCopyAtATime {
+                second = repo.isSecondCopy("acc", SmsCopies.Way.MAILBOX, "mailbox-1", text.remoteAddress, text.body, text.receivedAtMs)
                 busy.countDown()
-                asked.await()
-                storeFromMailbox(repo, "mailbox-1", text)
+                asked.await(10, TimeUnit.SECONDS)
+                insertFromMailbox(repo, "mailbox-1", text)
             }
         }
-        busy.await()
+        assertTrue(busy.await(10, TimeUnit.SECONDS))
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             repo.receiveSipText(text) { message, _ -> announced += message.id }
         }
         assertEquals("safe on the disk before the callback returned", 1, heldFiles().size)
         asked.countDown()
-        mailbox.join()
+        mailbox.join(10_000)
+        assertFalse("the mailbox thread must have ended", mailbox.isAlive)
+        assertEquals("no copy was there yet", false, second)
+        // The queued decision alone must settle it; oneCopyAtATime comes only after the file is gone, to wait for a notice it may still give.
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        while (heldFiles().isNotEmpty() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(20)
+        assertTrue("settled without another caller", heldFiles().isEmpty())
         repo.oneCopyAtATime { }
         assertTrue("announced $announced", announced.isEmpty())
         assertEquals(null, repo.getMessage("sip-in:acc:1"))
-        assertTrue(heldFiles().isEmpty())
+        assertEquals(text.body, repo.getMessage("mailbox-1")?.body)
     }
 
     @Test
