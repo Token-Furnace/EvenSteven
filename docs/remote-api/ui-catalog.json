@@ -1646,7 +1646,7 @@
       "conditions": "Action is decided by decideScreeningRoleAction (unsupported first, held before availability). Request re-reads the role at tap time and the launcher callback only re-reads role state; it never requests call-log permissions or changes dialer defaults.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:242",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:281",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; app/src/main/java/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-66; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:429-437,556-572; app/src/main/res/values/strings.xml:421-424",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:173-290,223,242,243,266,281,282; telecom-sim/src/main/kotlin/org/evensteven/phone/telecom/ScreeningRoleAction.kt:12-59; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:54-105; app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:429-437,556-572; app/src/main/res/values/strings.xml:421-424",
       "dataRefAlso": "supported (SDK >= 29), roleAvailable, roleHeld",
       "area": "notifications-onboarding-screening"
     },
@@ -16212,7 +16212,7 @@
       },
       "conditions": "Headless activity: renders no UI, places the call or opens MainActivity with EXTRA_INITIAL_NUMBER / EXTRA_OPEN_LINE_PICKER, then finishes.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:24",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:25-129",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:25-125",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/CallIntentActivity.kt:33-117",
       "area": "incall-incoming"
     },
