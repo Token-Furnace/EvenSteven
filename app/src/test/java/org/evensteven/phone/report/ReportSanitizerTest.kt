@@ -128,6 +128,8 @@ class ReportSanitizerTest {
         assertRemoved("\u670D\u52A1\u566810.0.0.5\u5931\u8D25", "10.0.0.5")
         assertRemoved("\u670D\u52A1\u56682001:db8::1\u5931\u8D25", "2001", "db8")
         assertRemoved("\u670D\u52A1\u5668pbx.example.com\u5931\u8D25", "pbx")
+        assertRemoved("server m\u00FCller.de is down", "m\u00FCller", "ller")
+        assertRemoved("server \u043F\u0440\u0438\u043C\u0435\u0440.com is down", "\u043F\u0440\u0438\u043C\u0435\u0440")
         assertRemoved("\u8BF7\u62E8ext 6109", "6109")
     }
 

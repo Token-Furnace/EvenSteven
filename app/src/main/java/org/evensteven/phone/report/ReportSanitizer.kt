@@ -37,6 +37,9 @@ object ReportSanitizer {
     private const val START = "(?<![0-9A-Za-z_])"
     private const val END = "(?![0-9A-Za-z_])"
 
+    // Latin with accents, and Cyrillic.
+    private const val HOST_LETTER = "[a-z0-9\\u00C0-\\u024F\\u0400-\\u052F]"
+
     private fun rule(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
     private val patterns: List<Regex> = listOf(
@@ -56,8 +59,8 @@ object ReportSanitizer {
         // A colon may stand right before or after it, as in "server:2001:db8::1:".
         rule("$START\\[?(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?:%[0-9a-z_]+)?\\]?$END"),
         rule("$START\\[?[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,}(?:%[0-9a-z_]+)?\\]?$END"),
-        // Host names such as pbx.example.com.
-        rule("$START(?:[a-z0-9](?:[a-z0-9\\-]*[a-z0-9])?\\.)+[a-z]{2,}$END(?::[0-9]+)?"),
+        // Host names such as pbx.example.com or müller.example.
+        rule("$START(?:$HOST_LETTER(?:-*$HOST_LETTER)*\\.)+[a-z]{2,}$END(?::[0-9]+)?"),
         // Host names in other scripts, only with a known ending: a full stop
         // without a space is ordinary punctuation in some languages.
         rule("[\\p{L}\\p{Nd}.\\-]+\\.(?:рф|укр|бел|қаз|中国|中國|香港|台灣|台湾|新加坡|ישראל|ایران|السعودية|امارات|مصر)(?::[0-9]+)?"),
