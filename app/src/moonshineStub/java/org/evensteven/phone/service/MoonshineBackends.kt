@@ -20,3 +20,6 @@ fun moonshineBackends(context: Context, sink: CaptionSink): List<Transcriber> = 
  * availability). Always false in the stub build.
  */
 fun moonshineEngineBundled(): Boolean = false
+
+/** No Moonshine model can be present in a build without the engine. */
+fun moonshineModelPresent(context: Context): Boolean = false
