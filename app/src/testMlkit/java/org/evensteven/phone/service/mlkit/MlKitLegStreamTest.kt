@@ -176,6 +176,42 @@ class MlKitLegStreamTest {
     }
 
     @Test
+    fun busyErrorDuringTheCallWaitsForTheRequestedDelay() {
+        val sessionFactory = FakeRecognitionSessionFactory()
+        val harness = stream(
+            sessionFactory = sessionFactory,
+            backoff = MlKitBackoffPolicy(maxRetries = 2, baseDelayMs = 1, maxDelayMs = 600),
+        )
+        val chunk = ShortArray(320) { 1 }
+        fun writeUntilSessions(count: Int) {
+            val deadline = System.currentTimeMillis() + 5_000
+            while (sessionFactory.sessions.size < count && System.currentTimeMillis() < deadline) {
+                harness.stream.write(chunk, 0, chunk.size)
+                Thread.sleep(5)
+            }
+            assertEquals(count, sessionFactory.sessions.size)
+        }
+        try {
+            writeUntilSessions(1)
+            val busyAt = System.nanoTime()
+            sessionFactory.sessions[0].emit(
+                RecognitionEvent.Error(
+                    category = "BUSY",
+                    errorCode = 3,
+                    message = "busy",
+                    retryDelayMs = 600,
+                    retryable = true,
+                ),
+            )
+            writeUntilSessions(2)
+            val waitedMs = (System.nanoTime() - busyAt) / 1_000_000
+            assertTrue("retried after $waitedMs ms", waitedMs >= 550)
+        } finally {
+            harness.stream.closeForCallEnd()
+        }
+    }
+
+    @Test
     fun queueOverflowMarksOneGap() {
         val gate = CountDownLatch(1)
         val pipeFactory = FakeLegPipeFactory(gate = gate)

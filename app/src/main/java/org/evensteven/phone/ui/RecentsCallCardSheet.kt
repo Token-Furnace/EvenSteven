@@ -385,7 +385,8 @@ private fun addEditContact(
             )
         ) as? ContactEditAction.AddNew
         Intent(Intent.ACTION_INSERT_OR_EDIT).apply {
-            type = ContactsContract.Contacts.CONTENT_TYPE
+            // Insert-or-edit is only offered for the item type (Android docs).
+            type = ContactsContract.Contacts.CONTENT_ITEM_TYPE
             putExtra(ContactsContract.Intents.Insert.PHONE, action?.phone ?: record.remoteNumber)
             action?.name?.let { putExtra(ContactsContract.Intents.Insert.NAME, it) }
         }
