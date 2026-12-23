@@ -56,6 +56,9 @@ import org.evensteven.phone.data.CaptionsEngineVerdict
 import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.SlowPhoneCaptions
+import org.evensteven.phone.model.CaptionDirection
+import org.evensteven.phone.model.WriteUpWait
+import org.evensteven.phone.ui.captions.SlowPhoneCaptionsSettings
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -231,7 +234,8 @@ internal fun AppearanceSettingsSection(
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
     captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
     slowPhoneCaptions: SlowPhoneCaptions = SlowPhoneCaptions.ASK,
-    pendingNearAudio: Int = 0,
+    pendingWriteUps: List<CaptionDirection> = emptyList(),
+    writeUpWait: () -> WriteUpWait = { WriteUpWait.NONE },
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
     onDeleteSavedNearAudio: () -> Unit = {},
@@ -449,17 +453,16 @@ internal fun AppearanceSettingsSection(
         onRetry = { MoonshineModelProvisioner.start(context) },
     )
     CaptionsSimLineRows(simLabels)
-    // Waiting audio stays deletable after captions are switched off.
-    if (captionsEnabled || pendingNearAudio > 0) {
-        SlowPhoneCaptionsSettings(
-            speed = captionSpeed,
-            choice = slowPhoneCaptions,
-            pendingAudio = pendingNearAudio,
-            onChoose = onSetSlowPhoneCaptions,
-            onDeleteSavedAudio = onDeleteSavedNearAudio,
-            onCheckAgain = onCheckCaptionSpeed,
-        )
-    }
+    SlowPhoneCaptionsSettings(
+        captionsEnabled = captionsEnabled,
+        speed = captionSpeed,
+        choice = slowPhoneCaptions,
+        pending = pendingWriteUps,
+        onChoose = onSetSlowPhoneCaptions,
+        onDeleteSavedAudio = onDeleteSavedNearAudio,
+        onCheckAgain = onCheckCaptionSpeed,
+        waitReason = writeUpWait,
+    )
 
     Row(
         modifier = Modifier

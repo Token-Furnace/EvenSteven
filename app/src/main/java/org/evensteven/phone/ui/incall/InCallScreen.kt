@@ -1092,7 +1092,11 @@ internal fun PixelInCallScreen(
                     else Modifier.weight(8f, fill = false),
                 )
             } else {
-                InCallCaptions(captions = captions, near = captionPlan?.near ?: SideCaptions.LIVE)
+                InCallCaptions(
+                    captions = captions,
+                    near = captionPlan?.near ?: SideCaptions.LIVE,
+                    far = captionPlan?.far ?: SideCaptions.LIVE,
+                )
             }
 
             // ================= BOTTOM CONTROLS (PIXEL MATERIAL YOU) =================
