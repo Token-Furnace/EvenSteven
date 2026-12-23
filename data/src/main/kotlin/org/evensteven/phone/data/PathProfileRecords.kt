@@ -23,6 +23,7 @@ object PathProfileRecords {
                     .put("turnUsername", p.turnUsername)
                     .put("turnPassword", if (secrets) p.turnPassword else "")
                     .put("turnRealm", p.turnRealm).put("turnTransport", p.turnTransport.name)
+                    .put("directAudio", p.directAudio)
             )
         }
     }
@@ -45,6 +46,7 @@ object PathProfileRecords {
             turnPassword = o.getString("turnPassword"),
             turnRealm = o.getString("turnRealm"),
             turnTransport = TurnRelayTransport.valueOf(o.getString("turnTransport")),
+            directAudio = o.getBoolean("directAudio"),
         )
     }.also { all ->
         require(all.none { it.id.isBlank() || it.isBuiltIn } && all.distinctBy { it.id }.size == all.size)

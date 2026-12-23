@@ -121,6 +121,8 @@ class SipAccountRepository(context: Context) {
         val current = store.readAccounts() ?: return false
         val paths = readPaths() ?: return false
         if (!paths.isNameFree(profile.name, exceptId = profile.id)) return false
+        // Only a line from an older version may have audio outside the path, never a new profile.
+        if (profile.directAudio && paths.byId(profile.id)?.directAudio != true) return false
         val clean = profile.copy(name = profile.name.trim())
         val saved = if (paths.byId(clean.id) == null) paths.saved + clean
         else paths.saved.map { if (it.id == clean.id) clean else it }

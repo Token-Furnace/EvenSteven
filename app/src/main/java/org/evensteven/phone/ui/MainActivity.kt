@@ -152,6 +152,7 @@ import org.evensteven.phone.data.sortMergedConversations
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.PathProfiles
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
@@ -1685,7 +1686,11 @@ private fun EvenStevenMainScreen(
                 }
             },
             onToggleSipAccount = { acc, enabled ->
-                if (!app.sipAccountRepository.saveAccount(acc.copy(enabled = enabled))) {
+                val other = PathProfiles.conflict(acc.copy(enabled = enabled), app.sipAccountRepository.getAccounts())
+                if (other != null) {
+                    val why = context.getString(R.string.network_path_conflict, other.effectiveLabel)
+                    Toast.makeText(context, why, Toast.LENGTH_LONG).show()
+                } else if (!app.sipAccountRepository.saveAccount(acc.copy(enabled = enabled))) {
                     Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
                 } else {
                     if (enabled) SipForegroundService.start(context)

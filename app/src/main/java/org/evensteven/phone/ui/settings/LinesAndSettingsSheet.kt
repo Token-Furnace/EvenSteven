@@ -512,10 +512,15 @@ fun LinesAndSettingsSheet(
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
+                LinePathRow(app, acc)
                 MessageServerRow(acc)
                 VoipMsTokenRow(acc)
                 VoipMsDidRow(acc)
                 MailboxRow(acc)
+            }
+
+            item(key = "network_paths", contentType = "settings_block") {
+                NetworkPathsSection(app, sipAccounts, statuses, embeddedTailscaleStatus.state)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -758,6 +763,13 @@ fun LinesAndSettingsSheet(
     if (isCreatingSip) {
         SipAccountEditorDialog(
             existing = editingSip,
+            paths = app.sipAccountRepository.paths.collectAsState().value,
+            accounts = sipAccounts,
+            onSavePath = { path ->
+                app.sipAccountRepository.savePathProfile(path).also { saved ->
+                    if (!saved) Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
+                }
+            },
             embeddedTailscaleEnabled = settings.embeddedTailscaleEnabled,
             onSave = { account ->
                 onSaveSipAccount(account)

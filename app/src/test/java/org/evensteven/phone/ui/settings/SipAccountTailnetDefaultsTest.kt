@@ -2,41 +2,45 @@ package org.evensteven.phone.ui.settings
 
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.BUILT_IN_TAILSCALE_OFFLINE_DETAIL
+import org.evensteven.phone.model.PathProfile
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Issue #365: the per-account relay switch default. A saved choice always wins;
- * only a new account (null) follows the built-in Tailscale enabled state.
+ * Issue #365: the default path of a line. A saved choice always wins;
+ * only a new line follows the built-in Tailscale enabled state.
  * Also hosts the issue #752 built-in-offline classifier matrix
  * ([builtInOfflineActionMatchesOnlyTheExactRefusal]).
  */
 class SipAccountTailnetDefaultsTest {
 
+    private val line = SipAccount(displayName = "a", username = "a", password = "", domain = "sip.example.test")
+
     @Test
-    fun newAccountDefaultsToRelayWhenEmbeddedTailscaleEnabled() {
-        assertTrue(defaultUseEmbeddedTailscale(saved = null, embeddedTailscaleEnabled = true))
+    fun newLineFollowsTheBuiltInTailscaleSetting() {
+        assertEquals(PathProfile.TAILNET_ID, defaultPathId(null, embeddedTailscaleEnabled = true))
+        assertEquals(PathProfile.DIRECT_ID, defaultPathId(null, embeddedTailscaleEnabled = false))
     }
 
     @Test
-    fun newAccountStaysDirectWhenEmbeddedTailscaleDisabled() {
-        assertFalse(defaultUseEmbeddedTailscale(saved = null, embeddedTailscaleEnabled = false))
+    fun existingLineIsNeverMovedByOpeningTheEditor() {
+        listOf(true, false).forEach { on ->
+            listOf(PathProfile.DIRECT_ID, PathProfile.TAILNET_ID, "saved").forEach {
+                assertEquals(it, defaultPathId(line.copy(pathProfileId = it), on))
+            }
+        }
     }
 
     @Test
-    fun existingDirectAccountIsNotSilentlyReRouted() {
-        assertFalse(defaultUseEmbeddedTailscale(saved = false, embeddedTailscaleEnabled = true))
-    }
-
-    @Test
-    fun existingRelayAccountKeepsRelayEvenWhenNodeDisabled() {
-        // Keeping the saved true is deliberate: syncAccounts then refuses
-        // fail-closed with "Built-in Tailscale offline" instead of silently
-        // downgrading the account to a direct connection.
-        assertTrue(defaultUseEmbeddedTailscale(saved = true, embeddedTailscaleEnabled = false))
+    fun presetNeverLeavesASavedPath() {
+        assertEquals("saved", pathIdForPreset("saved", needsTailscale = true))
+        assertEquals(PathProfile.TAILNET_ID, pathIdForPreset(PathProfile.DIRECT_ID, needsTailscale = true))
+        assertEquals(PathProfile.DIRECT_ID, pathIdForPreset(PathProfile.TAILNET_ID, needsTailscale = false))
     }
 
     @Test

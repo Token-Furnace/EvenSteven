@@ -928,4 +928,23 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="network_paths_title">Network paths</string>
+    <string name="network_paths_subtitle">Each line uses one path for its sign-in and its calls.</string>
+    <string name="network_path_label">Network path</string>
+    <string name="network_path_direct">Direct</string>
+    <string name="network_path_state_up">Up</string>
+    <string name="network_path_state_sign_in">Needs sign-in</string>
+    <string name="network_path_state_down">Down</string>
+    <string name="network_path_state_unused">Not used</string>
+    <string name="network_path_lines">Lines: %1$s</string>
+    <string name="network_path_add">Add SOCKS + TURN path</string>
+    <string name="network_path_edit">Edit network path</string>
+    <string name="network_path_name">Name</string>
+    <string name="network_path_name_taken">This name is already used.</string>
+    <string name="network_path_in_use">Used by %1$s. Give these lines another path before you delete it.</string>
+    <string name="network_path_direct_audio">Call audio does not use this path. It goes over the phone\'s own network. Add a TURN server to this path.</string>
+    <string name="network_path_needs_tls">This path needs TLS. Choose TLS as the transport.</string>
+    <string name="network_path_conflict">%1$s has the same SIP address on another network path. Choose the same path, or turn that line off.</string>
+    <string name="network_path_via">via %1$s</string>
+    <string name="network_path_delete_question">Delete %1$s?</string>
 </resources>

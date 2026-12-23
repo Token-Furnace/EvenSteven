@@ -44,12 +44,42 @@ class PathProfilesTest {
         assertEquals(2, two.saved.map { it.name }.toSet().size)
     }
 
-    @Test fun `an old SOCKS line without TURN stays off direct media`() {
-        val (paths, bound) = PathProfiles().bind(
-            relayLine("c").copy(mediaRelayPolicy = MediaRelayPolicy.OFF, turnRelayHost = "", turnRelayPort = null)
-        )!!
+    @Test fun `an old SOCKS line without TURN keeps working exactly as before`() {
+        listOf(MediaRelayPolicy.OFF, MediaRelayPolicy.RELAY_PREFERRED).forEach { policy ->
+            val old = relayLine("c").copy(mediaRelayPolicy = policy, turnRelayHost = "", turnRelayPort = null)
+            val (paths, bound) = PathProfiles().bind(old)!!
+            assertEquals(MediaRelayPolicy.OFF, bound.mediaRelayPolicy)
+            assertEquals(old.copy(mediaRelayPolicy = MediaRelayPolicy.OFF), bound.copy(pathProfileId = ""))
+            assertTrue(paths.saved.single().directAudio)
+            val withTurn = paths.saved.single().copy(directAudio = false, turnHost = "turn.example.test")
+            assertEquals(MediaRelayPolicy.RELAY_ONLY, withTurn.applyTo(bound).mediaRelayPolicy)
+        }
+    }
+
+    @Test fun `SOCKS wins over built-in Tailscale, as in the engines`() {
+        val (paths, bound) = PathProfiles().bind(relayLine("c").copy(useEmbeddedTailscale = true))!!
+        assertEquals(paths.saved.single().id, bound.pathProfileId)
+        assertEquals("relay.example.test", bound.signalingProxyHost)
+    }
+
+    @Test fun `a preferred relay without SOCKS was never used, so the line stays direct`() {
+        val old = line("a").copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_PREFERRED)
+        assertEquals(PathProfile.DIRECT_ID, PathProfiles().bind(old)!!.second.pathProfileId)
+    }
+
+    @Test fun `a relay-only line without SOCKS never becomes direct`() {
+        val old = line("a").copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY, turnRelayHost = "turn.example.test")
+        val (paths, bound) = PathProfiles().bind(old)!!
         assertEquals(MediaRelayPolicy.RELAY_ONLY, bound.mediaRelayPolicy)
         assertFalse(paths.saved.single().isComplete)
+    }
+
+    @Test fun `a new relay profile needs a TURN server`() {
+        assertTrue(relay.isComplete)
+        assertTrue(relay.copy(proxyPort = null, turnPort = null).isComplete)
+        assertFalse(relay.copy(turnHost = "").isComplete)
+        assertFalse(relay.copy(proxyPort = 70000).isComplete)
+        assertFalse(relay.copy(proxyAuthRequired = true).isComplete)
     }
 
     @Test fun `a missing profile is refused, never direct`() {
