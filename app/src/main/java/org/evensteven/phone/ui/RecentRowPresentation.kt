@@ -22,7 +22,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
  * no badge (the digits are the title) and UNKNOWN must not invent a claim,
  * so both -- and every other source -- are unlabeled.
  */
-enum class RecentNameSourceLabel(@StringRes val labelRes: Int) {
+enum class RecentNameSourceLabel(@StringRes val stringId: Int) {
     CONTACT(R.string.history_name_source_contact),
     SYSTEM_CACHED(R.string.history_name_source_cached)
 }

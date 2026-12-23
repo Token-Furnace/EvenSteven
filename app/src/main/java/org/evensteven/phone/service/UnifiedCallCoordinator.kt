@@ -127,6 +127,7 @@ import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.isFailureClass
+import org.evensteven.phone.sip.parseReasonHeader
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
@@ -3546,6 +3547,8 @@ class UnifiedCallCoordinator(
             put("provisionalOnly", f.provisionalOnly)
             f.classKey?.let { put("classKey", it) }
             put("endedAtMs", f.endedAtMs)
+            put("isIncoming", f.isIncoming)
+            put("neverConnected", f.neverConnected)
             if (verbatim != null) put("failureVerbatim", verbatim)
         }.toString()
     }
@@ -3675,6 +3678,13 @@ class UnifiedCallCoordinator(
             // tombstone add above); late/duplicate ends for an already-cleared
             // key stay silent. Adapter at-most-once contract (SipEngine.kt
             // :67-70) remains the primary guarantee.
+            // B1 repair: carry the Q.850 cause from the engine's raw Reason
+            // header (RFC 3326 §2: Reason: Q.850;cause=<n>) exactly as the
+            // VoipConnection label path does - echoed, never derived from
+            // the SIP code (RFC 3398 §7.2.4.1 maps Q.850 to SIP; deriving
+            // the reverse would invent a cause the network never stated).
+            val q850Reason = parseReasonHeader(endReason.raw)
+                ?.takeIf { it.protocol.equals("Q.850", ignoreCase = true) }
             reportCallFailure(
                 CauseChain(
                     telecomCode = cause,
@@ -3682,7 +3692,13 @@ class UnifiedCallCoordinator(
                     telecomDescription = telecomText.description,
                     telecomReason = telecomText.reason,
                     sipStatus = endReason.code.takeIf { endReason.isFinalResponse },
-                    endedAtMs = System.currentTimeMillis()
+                    sipReasonProtocol = q850Reason?.protocol,
+                    sipReasonCause = q850Reason?.cause,
+                    sipReasonText = q850Reason?.text,
+                    endedAtMs = System.currentTimeMillis(),
+                    // B2: direction/connected facts from the tracked call.
+                    isIncoming = endedInfo?.isIncoming ?: false,
+                    neverConnected = endedInfo?.let { it.connectedAtMs == 0L } ?: false
                 )
             )
         }

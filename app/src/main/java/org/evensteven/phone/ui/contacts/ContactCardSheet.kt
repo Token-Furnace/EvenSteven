@@ -542,16 +542,18 @@ fun ContactCardSheet(
                 Spacer(Modifier.height(6.dp))
                 val reasonMain = CallFailureDisplay.reasonMain(fields, transport)
                 val reasonCode = CallFailureDisplay.codeLine(fields, transport)
-                // No % args per lane rule: never-empty fallback assembled in code
-                // (interim English, PENDING-SHRI-RULING wording).
+                // B3 repair: no invented sentence. With no reported reason
+                // text, the code line itself is the main line and the small
+                // code line is suppressed, so each code appears once.
                 val mainReason = reasonMain
-                    ?: ("Call failed (code " + (fields?.telecomCode ?: 0) + ")")
+                    ?: reasonCode
+                    ?: ("code " + (fields?.telecomCode ?: 0))
                 Text(
                     text = mainReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                reasonCode?.let { code ->
+                (if (reasonMain != null) reasonCode else null)?.let { code ->
                     Text(
                         text = code,
                         style = MaterialTheme.typography.labelSmall,
@@ -618,8 +620,8 @@ private fun ContactActionCircle(
 
 /**
  * #833: one labelled raw cause-chain row ("Label: value"). Emits nothing for
- * blank values so only received fields are rendered; the fallback
- * "Call failed (code N)" covers the never-empty case at the section level.
+ * blank values so only received fields are rendered; the section-level
+ * main line falls back to the reported code line ("code N" / "SIP …").
  */
 @Composable
 private fun FailureCauseRow(@StringRes labelRes: Int, value: String?) {

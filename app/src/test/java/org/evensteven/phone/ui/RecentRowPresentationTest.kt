@@ -70,13 +70,13 @@ class RecentRowPresentationTest {
     fun sourceLabelResourcesAreDistinctAndStable() {
         assertEquals(
             R.string.history_name_source_contact,
-            RecentNameSourceLabel.CONTACT.labelRes
+            RecentNameSourceLabel.CONTACT.stringId
         )
         assertEquals(
             R.string.history_name_source_cached,
-            RecentNameSourceLabel.SYSTEM_CACHED.labelRes
+            RecentNameSourceLabel.SYSTEM_CACHED.stringId
         )
-        assertTrue(RecentNameSourceLabel.CONTACT.labelRes != RecentNameSourceLabel.SYSTEM_CACHED.labelRes)
+        assertTrue(RecentNameSourceLabel.CONTACT.stringId != RecentNameSourceLabel.SYSTEM_CACHED.stringId)
     }
 
     @Test

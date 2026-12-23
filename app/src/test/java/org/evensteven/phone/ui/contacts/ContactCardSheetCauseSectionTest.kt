@@ -26,8 +26,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  *
  * Mirrors the section verbatim: main reason line exactly as reported + small
  * code line under it (layout pair), then the labelled raw chain rows for every
- * received field, blank fields omitted, never-empty fallback "Call failed
- * (code N)" when nothing is known while raw fields stay rendered.
+ * received field, blank fields omitted, never-empty fallback to the reported
+ * code line ("code N") when nothing is known while raw fields stay rendered.
  *
  * Wording strings (cellular "code N" family, fallback wording) are interim
  * PENDING-SHRI-RULING; the plumbing and layout pinned here are exact.
@@ -79,12 +79,22 @@ class ContactCardSheetCauseSectionTest {
         contact.sourceCall?.failureFields != null
 
     private fun sectionMainReason(fields: CallFailureFields?, transport: CallTransportType): String {
+        // B3 mirror of production: no invented sentence; the code line
+        // itself becomes the main line when no reason text was reported.
         val reasonMain = CallFailureDisplay.reasonMain(fields, transport)
-        return reasonMain ?: ("Call failed (code " + (fields?.telecomCode ?: 0) + ")")
+        return reasonMain
+            ?: CallFailureDisplay.codeLine(fields, transport)
+            ?: ("code " + (fields?.telecomCode ?: 0))
     }
 
     private fun sectionCodeLine(fields: CallFailureFields?, transport: CallTransportType): String? =
-        CallFailureDisplay.codeLine(fields, transport)
+        // Production suppresses the small line when the main line fell back
+        // to it, so each code appears exactly once.
+        if (CallFailureDisplay.reasonMain(fields, transport) != null) {
+            CallFailureDisplay.codeLine(fields, transport)
+        } else {
+            null
+        }
 
     /** Ordered section render: [main reason line, small code line?, raw rows...]. */
     private fun sectionRenderOrder(contact: DeviceContact): List<String> {
@@ -168,25 +178,26 @@ class ContactCardSheetCauseSectionTest {
         // Main reason line: reason text exactly as reported (the SIP reason phrase).
         assertEquals("Service Unavailable", sectionMainReason(fields, CallTransportType.SIP))
         // Small code line under it: SIP status plus Q.850 cause when the Reason header carried one.
-        assertEquals("SIP 503 Q.850 cause=34", sectionCodeLine(fields, CallTransportType.SIP))
+        assertEquals("SIP 503 · Q.850 34", sectionCodeLine(fields, CallTransportType.SIP))
         // Layout: main reason line, then the small code line, then the raw rows.
         val order = sectionRenderOrder(c)
         assertEquals("Service Unavailable", order[0])
-        assertEquals("SIP 503 Q.850 cause=34", order[1])
+        assertEquals("SIP 503 · Q.850 34", order[1])
         assertTrue(order.indexOf("Reason text: \"No Circuit Available\"") > 1)
     }
 
     @Test
-    fun sipBareCodeReasonMain_fallsBackToBareStatusAndCodeLineStays() {
+    fun sipBareCodeReasonMain_codeLineBecomesMainAndSmallLineSuppressed() {
         val fields = CallFailureFields(sipStatus = 486)
         val rec = failedRecord(fields = fields, transport = CallTransportType.SIP)
         val c = contact(rec)
-        // No phrase: main line falls back to the bare status code exactly as reported.
-        assertEquals("486", sectionMainReason(fields, CallTransportType.SIP))
-        assertEquals("SIP 486", sectionCodeLine(fields, CallTransportType.SIP))
+        // No phrase (B3/m2): the code line itself is the main line exactly
+        // as reported, and no second small line repeats the code.
+        assertEquals("SIP 486", sectionMainReason(fields, CallTransportType.SIP))
+        assertNull(sectionCodeLine(fields, CallTransportType.SIP))
         val order = sectionRenderOrder(c)
-        assertEquals("486", order[0])
-        assertEquals("SIP 486", order[1])
+        assertEquals("SIP 486", order[0])
+        assertFalse(order.drop(1).contains("SIP 486"))
     }
 
     @Test
@@ -212,19 +223,19 @@ class ContactCardSheetCauseSectionTest {
     }
 
     @Test
-    fun cellularFallback_whenOnlyCodeKnown_mainIsNeverEmptyCallFailedCodeN_andRawKeepsRawFields() {
+    fun cellularFallback_whenOnlyCodeKnown_mainIsCodeConstantOnce_andRawKeepsRawFields() {
         val fields = CallFailureFields(telecomCode = 7)
         val rec = failedRecord(fields = fields, transport = CallTransportType.CELLULAR)
         val c = contact(rec)
 
         val main = sectionMainReason(fields, CallTransportType.CELLULAR)
         assertFalse(main.isBlank())
-        assertEquals("Call failed (code 7)", main)
-        val code = sectionCodeLine(fields, CallTransportType.CELLULAR)
-        assertEquals("code 7", code)
+        // B3: the reported constant itself, no invented sentence, shown once.
+        assertEquals("code 7", main)
+        assertNull(sectionCodeLine(fields, CallTransportType.CELLULAR))
         val order = sectionRenderOrder(c)
         assertEquals(main, order[0])
-        assertEquals(code, order[1])
+        assertFalse(order.drop(1).contains("code 7"))
         // Raw fields stay rendered even when the main line is the fallback.
         assertTrue(sectionRows(fields).contains("Telecom code: 7"))
     }
@@ -237,18 +248,18 @@ class ContactCardSheetCauseSectionTest {
 
         val main = sectionMainReason(fields, CallTransportType.CELLULAR)
         assertFalse(main.isBlank())
-        assertEquals("Call failed (code 0)", main)
-        assertEquals("code 0", sectionCodeLine(fields, CallTransportType.CELLULAR))
+        assertEquals("code 0", main)
+        assertNull(sectionCodeLine(fields, CallTransportType.CELLULAR))
         // Raw fields kept: Telecom code 0 = UNKNOWN still rendered as received.
         assertTrue(sectionRows(fields).contains("Telecom code: 0"))
 
         // SIP transport with nothing known: same never-empty main line, no small code line.
         val sipRec = failedRecord(fields = fields, transport = CallTransportType.SIP)
         val sipC = contact(sipRec)
-        assertEquals("Call failed (code 0)", sectionMainReason(fields, CallTransportType.SIP))
+        assertEquals("code 0", sectionMainReason(fields, CallTransportType.SIP))
         assertNull(sectionCodeLine(fields, CallTransportType.SIP))
         val sipOrder = sectionRenderOrder(sipC)
-        assertEquals("Call failed (code 0)", sipOrder[0])
+        assertEquals("code 0", sipOrder[0])
         assertTrue(sipOrder.drop(1).none { it.startsWith("SIP ") })
         assertTrue(sipOrder.contains("Telecom code: 0"))
     }

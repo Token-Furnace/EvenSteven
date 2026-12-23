@@ -183,6 +183,9 @@ object SipCallTransitions {
                         noFinalResponseClass(provisionalCodes ?: emptyList(), waitMs).classKey
                     } else null,
                     endedAtMs = nowMs,
+                    // Outgoing branch only (incoming returned failed=false above).
+                    isIncoming = false,
+                    neverConnected = neverConnected,
                 )
                 failureVerbatim = CallFailureDisplay.verbatimRowText(
                     failureFields, CallTransportType.SIP
@@ -1261,7 +1264,11 @@ object SipCallTransitions {
         klass: NoFinalResponseClass,
         endedAtMs: Long,
     ): CauseChain = CauseChain(
-        sipStatus = klass.lastProvisionalCodes.lastOrNull(),
+        // RFC 3261 §21: 1xx are provisional responses, not final failures -
+        // the last provisional code (e.g. 180 Ringing) is progress, never
+        // presented as the failure code (sipStatus stays null here; the
+        // observed provisionals stay in lastProvisionalCodes only).
+        sipStatus = null,
         provisionalOnly = true,
         endedAtMs = endedAtMs,
         classKey = klass.classKey,
@@ -1269,6 +1276,10 @@ object SipCallTransitions {
         waitDurationMs = klass.waitDurationMs,
         retryAdvice = klass.retryAdvice.rowRetryAdvice(),
         blame = klass.blame.rowBlame(),
+        // isProvisionalOnlyEnd (the only caller path) already requires an
+        // outgoing, never-connected, not-locally-ended call.
+        isIncoming = false,
+        neverConnected = true,
     )
 }
 

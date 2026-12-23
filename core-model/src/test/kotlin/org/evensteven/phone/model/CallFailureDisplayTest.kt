@@ -42,18 +42,23 @@ class CallFailureDisplayTest {
     fun sipBareCodePhraseOnlyAndNullNeverEmpty() {
         assertEquals("486", CallFailureDisplay.verbatimRowText(CallFailureFields(sipStatus = 486), CallTransportType.SIP))
         assertEquals("Busy Here", CallFailureDisplay.verbatimRowText(CallFailureFields(sipPhrase = "Busy Here"), CallTransportType.SIP))
-        assertEquals("Call failed (code 0)", CallFailureDisplay.verbatimRowText(null, CallTransportType.SIP))
+        // B3: no invented sentence - the reported constant itself.
+        assertEquals("code 0", CallFailureDisplay.verbatimRowText(null, CallTransportType.SIP))
+        assertEquals("code 3", CallFailureDisplay.verbatimRowText(CallFailureFields(telecomCode = 3), CallTransportType.SIP))
     }
 
     @Test
-    fun cellularOsLocalizedLabelDescriptionReasonThenCodeFallback() {
+    fun cellularOsLocalizedLabelDescriptionThenCodeFallback_reasonNeverDisplayText() {
         assertEquals("Number unobtainable",
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomLabel = "Number unobtainable"), CallTransportType.CELLULAR))
         assertEquals("user busy",
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomDescription = "user busy"), CallTransportType.CELLULAR))
-        assertEquals("unassigned number",
+        // DisconnectCause.reason is not-for-display (logging only): with only
+        // a reason reported, the fallback is the reported constant, and the
+        // reason text must not surface (B3).
+        assertEquals("code 0",
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomReason = "unassigned number"), CallTransportType.CELLULAR))
-        assertEquals("Call failed (code 5)",
+        assertEquals("code 5",
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))
     }
 
@@ -95,8 +100,9 @@ class CallFailureDisplayTest {
                 CallTransportType.SIP
             )
         )
-        assertEquals(
-            "486",
+        // B3/m2: no phrase -> no main-line text; the bare code lives only on
+        // the code line, so the code appears exactly once across the pair.
+        assertNull(
             CallFailureDisplay.reasonMain(
                 CallFailureFields(sipStatus = 486),
                 CallTransportType.SIP
@@ -119,10 +125,28 @@ class CallFailureDisplayTest {
                 CallTransportType.SIP
             )
         )
+        // Spec format (m1): "SIP 503 · Q.850 34" - the cause as received,
+        // for a Q.850-protocol Reason (RFC 3326 §2), never derived (RFC 3398).
         assertEquals(
-            "SIP 503 Q.850 cause=34",
+            "SIP 503 · Q.850 34",
+            CallFailureDisplay.codeLine(
+                CallFailureFields(sipStatus = 503, sipReasonProtocol = "Q.850", sipReasonCause = 34),
+                CallTransportType.SIP
+            )
+        )
+        // Legacy stored shape (cause without protocol) keeps Q.850 labelling.
+        assertEquals(
+            "SIP 503 · Q.850 34",
             CallFailureDisplay.codeLine(
                 CallFailureFields(sipStatus = 503, sipReasonCause = 34),
+                CallTransportType.SIP
+            )
+        )
+        // m2: a SIP-protocol Reason cause is a SIP code, never a bogus Q.850.
+        assertEquals(
+            "SIP 503",
+            CallFailureDisplay.codeLine(
+                CallFailureFields(sipStatus = 503, sipReasonProtocol = "SIP", sipReasonCause = 486),
                 CallTransportType.SIP
             )
         )
@@ -132,6 +156,12 @@ class CallFailureDisplayTest {
                 CallTransportType.SIP
             )
         )
+        // m3: neither status nor phrase -> the reported constant, never empty.
+        assertEquals(
+            "code 0",
+            CallFailureDisplay.codeLine(CallFailureFields(), CallTransportType.SIP)
+        )
+        assertNull(CallFailureDisplay.codeLine(null, CallTransportType.SIP))
     }
 
     @Test
@@ -140,7 +170,8 @@ class CallFailureDisplayTest {
             CallFailureDisplay.reasonMain(CallFailureFields(telecomLabel = "Number unobtainable"), CallTransportType.CELLULAR))
         assertEquals("user busy",
             CallFailureDisplay.reasonMain(CallFailureFields(telecomDescription = "user busy"), CallTransportType.CELLULAR))
-        assertEquals("unassigned number",
+        // reason is not-for-display/logging only: never the main line (B3).
+        assertNull(
             CallFailureDisplay.reasonMain(CallFailureFields(telecomReason = "unassigned number"), CallTransportType.CELLULAR))
         assertNull(
             CallFailureDisplay.reasonMain(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))

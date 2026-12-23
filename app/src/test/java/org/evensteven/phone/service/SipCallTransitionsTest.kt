@@ -3449,7 +3449,7 @@ class SipCallTransitionsTest {
     fun verbatimRowText_sipBareCodeAndPhraseOnlyAndRawNeverEmpty() {
         assertEquals("486", CallFailureDisplay.verbatimRowText(CallFailureFields(sipStatus = 486), CallTransportType.SIP))
         assertEquals("Busy Here", CallFailureDisplay.verbatimRowText(CallFailureFields(sipPhrase = "Busy Here"), CallTransportType.SIP))
-        assertEquals("Call failed (code 0)", CallFailureDisplay.verbatimRowText(null, CallTransportType.SIP))
+        assertEquals("code 0", CallFailureDisplay.verbatimRowText(null, CallTransportType.SIP))
     }
 
     @Test
@@ -3458,15 +3458,16 @@ class SipCallTransitionsTest {
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomLabel = "Number unobtainable"), CallTransportType.CELLULAR))
         assertEquals("user busy",
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomDescription = "user busy"), CallTransportType.CELLULAR))
-        assertEquals("unassigned number",
+        // reason is not-for-display/logging only: never display text (B3).
+        assertEquals("code 0",
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomReason = "unassigned number"), CallTransportType.CELLULAR))
-        assertEquals("Call failed (code 5)",
+        assertEquals("code 5",
             CallFailureDisplay.verbatimRowText(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))
     }
 
     @Test
     fun verbatimRowText_cellularNullFieldsNeverEmpty() {
-        assertEquals("Call failed (code 0)", CallFailureDisplay.verbatimRowText(null, CallTransportType.CELLULAR))
+        assertEquals("code 0", CallFailureDisplay.verbatimRowText(null, CallTransportType.CELLULAR))
         assertFalse(
             CallFailureDisplay.verbatimRowText(null, CallTransportType.CELLULAR).isBlank()
         )

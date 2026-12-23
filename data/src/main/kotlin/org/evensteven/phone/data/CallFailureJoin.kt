@@ -7,19 +7,28 @@ import org.json.JSONObject
  * #833 honest call-failure reporting join vocabulary, pure (Int/Long/String
  * only) so the repository's Android read can be unit-tested on the JVM.
  *
- * Window: a stored failure row annotates an outgoing system row when its
- * [endedAtMs] falls in [rowDateMs - WINDOW_BEFORE_MS, rowDateMs + WINDOW_AFTER_MS]
- * (call end ~ system row DATE). At most the single nearest failure row per
- * system row annotates; never-connected (durationSec == 0) system rows claim
- * failure rows first.
+ * Window (review B4 repair): a system CallLog row's DATE is when the call
+ * was *placed/started*, and its duration is the connected talk time, so the
+ * expected wall-clock end of the row is `DATE + duration` - the remainder
+ * between that point and the actual capture end is ring/setup time. A
+ * stored failure row annotates an outgoing system row when its [endedAtMs]
+ * falls in [expectedEnd - WINDOW_BEFORE_MS, expectedEnd + WINDOW_AFTER_MS]:
+ * a small tolerance before the expected end (DATE/duration second-level
+ * truncation and callback skew - a capture that ended well before the row
+ * even started can never belong to it), and a ring allowance after it
+ * (a no-answer attempt can ring well past 60 s before failing, review B4).
+ * At most the single nearest failure row per system row annotates;
+ * never-connected (durationSec == 0) system rows claim failure rows first.
+ * Which stored rows are failures at all (failure-class filter) is the
+ * caller's gate - see UnifiedCallLogRepository.annotateOutgoingFailureJoins.
  */
 object CallFailureJoin {
 
-    /** Failure may have ended this far before the system row DATE. */
-    const val WINDOW_BEFORE_MS: Long = 120_000L
+    /** Failure may have ended this far before the row's expected end (start + duration). */
+    const val WINDOW_BEFORE_MS: Long = 10_000L
 
-    /** Failure may have ended this far after the system row DATE. */
-    const val WINDOW_AFTER_MS: Long = 60_000L
+    /** Ring/setup allowance: failure may have ended this far after the expected end. */
+    const val WINDOW_AFTER_MS: Long = 180_000L
 
     /** Bounded store keeps the newest 50 failure rows. */
     const val KEEP_LAST_ROWS: Int = 50
@@ -31,23 +40,30 @@ object CallFailureJoin {
         val transport: String = "CELLULAR",
     )
 
-    /** Failure rows whose end falls inside the join window of [rowDateMs]. */
-    fun inWindow(rowDateMs: Long, failures: List<StoredCallFailure>): List<StoredCallFailure> =
-        failures.filter { it.endedAtMs in (rowDateMs - WINDOW_BEFORE_MS)..(rowDateMs + WINDOW_AFTER_MS) }
+    /** Expected wall-clock end of a system row: DATE (start) + talk duration. */
+    fun expectedEndMs(row: OutgoingRow): Long = row.rowDateMs + row.durationSec * 1000L
+
+    /** Failure rows whose end falls inside the join window of [row]. */
+    fun inWindow(row: OutgoingRow, failures: List<StoredCallFailure>): List<StoredCallFailure> {
+        val end = expectedEndMs(row)
+        return failures.filter { it.endedAtMs in (end - WINDOW_BEFORE_MS)..(end + WINDOW_AFTER_MS) }
+    }
 
     /**
      * The single nearest failure row for one system row: nearest by
-     * |endedAtMs - rowDateMs|, ties broken by the smaller stored id (older
+     * |endedAtMs - expectedEnd|, ties broken by the smaller stored id (older
      * capture first, deterministic).
      */
-    fun nearest(rowDateMs: Long, failures: List<StoredCallFailure>): StoredCallFailure? =
-        inWindow(rowDateMs, failures).minWithOrNull(
-            compareBy({ abs(it.endedAtMs - rowDateMs) }, { it.id })
+    fun nearest(row: OutgoingRow, failures: List<StoredCallFailure>): StoredCallFailure? {
+        val end = expectedEndMs(row)
+        return inWindow(row, failures).minWithOrNull(
+            compareBy({ abs(it.endedAtMs - end) }, { it.id })
         )
+    }
 
     private fun abs(v: Long): Long = if (v < 0) -v else v
 
-    /** One outgoing system row offered to the join: wall DATE plus duration. */
+    /** One outgoing system row offered to the join: wall DATE (start) plus talk duration. */
     data class OutgoingRow(
         val rowDateMs: Long,
         val durationSec: Long,
@@ -71,7 +87,7 @@ object CallFailureJoin {
         )
         for (idx in order) {
             val available = failures.filter { it.id !in used }
-            val nearest = nearest(rows[idx].rowDateMs, available) ?: continue
+            val nearest = nearest(rows[idx], available) ?: continue
             used.add(nearest.id)
             claims[idx] = nearest.id
         }
@@ -117,6 +133,8 @@ object CallFailureJoin {
             provisionalOnly = boolOpt("provisionalOnly") ?: false,
             classKey = strOpt("classKey"),
             endedAtMs = longOpt("endedAtMs") ?: 0L,
+            isIncoming = boolOpt("isIncoming") ?: false,
+            neverConnected = boolOpt("neverConnected") ?: false,
         )
         return FailureSnapshot(fields, failureVerbatim = strOpt("failureVerbatim"))
     }

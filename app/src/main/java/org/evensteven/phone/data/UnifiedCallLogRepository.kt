@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.CallFailureFields
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
@@ -34,6 +35,8 @@ import org.evensteven.phone.model.TranscriptMeta
 import org.evensteven.phone.model.callLogLabelRes
 import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
+import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.R
 import org.json.JSONArray
 import org.json.JSONObject
@@ -775,6 +778,11 @@ class UnifiedCallLogRepository(
      * (a refresh would re-read and re-annotate; the join is read-side only).
      */
     fun noteCallFailure(chain: org.evensteven.phone.sip.CauseChain) {
+        // B4 repair: only a real failed OUTGOING call is persisted for the
+        // Recents FAILED join. Normal answered hangups and incoming ends
+        // (which CellularCallManager also publishes) are never stored, so
+        // the join can never relabel a successful call FAILED.
+        if (!isFailureClass(chain)) return
         ioScope.launch {
             ensureCallFailuresTable()
             writableDatabase.insert(
@@ -823,20 +831,63 @@ class UnifiedCallLogRepository(
         put("waitDurationMs", chain.waitDurationMs)
         chain.retryAdvice?.let { put("retryAdvice", it) }
         chain.blame?.let { put("blame", it) }
+        put("isIncoming", chain.isIncoming)
+        put("neverConnected", chain.neverConnected)
     }.toString()
 
     /**
+     * True when a decoded stored snapshot is itself a real failed outgoing
+     * call, by reconstructing the gate's [CauseChain] from the mirrored
+     * [CallFailureFields] (sipPhrase/retryAdvice/blame do not drive the
+     * gate and are not reconstructed).
+     */
+    private fun snapshotIsFailureClass(fields: CallFailureFields): Boolean = isFailureClass(
+        CauseChain(
+            telecomCode = fields.telecomCode,
+            telecomLabel = fields.telecomLabel,
+            telecomDescription = fields.telecomDescription,
+            telecomReason = fields.telecomReason,
+            telephonyCause = fields.telephonyCause,
+            telephonyCauseDefaulted = fields.telephonyCauseDefaulted,
+            preciseCause = fields.preciseCause,
+            preciseCauseDefaulted = fields.preciseCauseDefaulted,
+            imsCode = fields.imsCode,
+            imsExtra = fields.imsExtra,
+            imsExtraText = fields.imsExtraText,
+            imsAbsent = fields.imsAbsent,
+            sipStatus = fields.sipStatus,
+            sipReasonProtocol = fields.sipReasonProtocol,
+            sipReasonCause = fields.sipReasonCause,
+            sipReasonText = fields.sipReasonText,
+            provisionalOnly = fields.provisionalOnly,
+            classKey = fields.classKey,
+            endedAtMs = fields.endedAtMs,
+            isIncoming = fields.isIncoming,
+            neverConnected = fields.neverConnected,
+        )
+    )
+
+    /**
      * Annotates outgoing CELLULAR rows whose call end matches a stored
-     * call_failures row inside the join window [rowDateMs - 120s, rowDateMs +
-     * 60s] (call end ~ system row DATE). Never-connected (durationSec == 0)
-     * outgoing rows claim failure rows first; each system row annotates at
-     * most the single nearest failure row, and a failure row claimed by an
-     * earlier (never-connected) row is not reused. INCOMING/MISSED/REJECTED
-     * and every other provider type are never annotated; legacy rows without
-     * a matching failure stay exactly today (no copy).
+     * call_failures row inside the join window around the row's expected
+     * end (DATE + duration; see CallFailureJoin). Only stored captures
+     * that are themselves failure-class annotate (see the filter below).
+     * Never-connected (durationSec == 0) outgoing rows claim failure rows
+     * first; each system row annotates at most the single nearest failure
+     * row, and a failure row claimed by an earlier (never-connected) row
+     * is not reused. INCOMING/MISSED/REJECTED and every other provider
+     * type are never annotated; legacy rows without a matching failure
+     * stay exactly today (no copy).
      */
     private fun annotateOutgoingFailureJoins(rows: List<UnifiedCallRecord>): List<UnifiedCallRecord> {
-        val failures = readCallFailures().filter { CallFailureJoin.decodeFailureSnapshot(it.chainJson) != null }
+        // B4 repair: defense in depth at the join - a stored capture only
+        // annotates when it is itself a real failed outgoing call under
+        // the same gate the dialog uses. This also neutralizes non-failure
+        // captures stored before the noteCallFailure gate existed.
+        val failures = readCallFailures().filter { stored ->
+            CallFailureJoin.decodeFailureSnapshot(stored.chainJson)
+                ?.let { snapshotIsFailureClass(it.fields) } == true
+        }
         if (failures.isEmpty()) return rows
         val outgoing = rows.indices.filter { joinableOutgoing(rows[it]) }
         if (outgoing.isEmpty()) return rows

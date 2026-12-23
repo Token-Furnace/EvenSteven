@@ -85,13 +85,13 @@ class RecentRowFailureReasonTest {
         )
         val subtitle = subtitleFor(rec)
         assertEquals(
-            "SIM 1 • +15550100 • Service Unavailable • SIP 503 Q.850 cause=34 • 10:00 • 32s",
+            "SIM 1 • +15550100 • Service Unavailable • SIP 503 · Q.850 34 • 10:00 • 32s",
             subtitle
         )
         // reasonMain then reasonCode, both between the number and the time.
         val number = subtitle.indexOf("+15550100")
         val reasonMain = subtitle.indexOf("Service Unavailable")
-        val reasonCode = subtitle.indexOf("SIP 503 Q.850 cause=34")
+        val reasonCode = subtitle.indexOf("SIP 503 · Q.850 34")
         val time = subtitle.indexOf("10:00")
         assertTrue(number >= 0 && reasonMain > number)
         assertTrue(reasonCode > reasonMain)
@@ -129,8 +129,8 @@ class RecentRowFailureReasonTest {
         )
         val (main, code) = reasonSegments(rec)
         // reasonMain is null when nothing was reported: the row keeps the default-null
-        // segment dropped (the never-empty "Call failed (code N)" fallback lives in the
-        // details section main line and the stored verbatim row text, not the subtitle).
+        // segment dropped and shows only the code segment (the reported constant,
+        // never an invented sentence).
         assertNull(main)
         assertEquals("code 7", code)
         val subtitle = subtitleFor(rec)

@@ -288,7 +288,7 @@ private fun RecentRowItem(
     val labelEligible = personalLabelEligible(rec)
     val personalLabel = recentPersonalLabel(rec)
     val sourceLabel = recentNameSourceLabel(rec.nameSource)
-    val sourceWord = sourceLabel?.let { stringResource(it.labelRes) }
+    val sourceWord = sourceLabel?.let { stringResource(it.stringId) }
     val numberAppend = remember(rec) { recentNumberToAppend(rec) }
     val separator = stringResource(R.string.display_separator_bullet)
     val durationText = if (rec.durationSec > 0) {

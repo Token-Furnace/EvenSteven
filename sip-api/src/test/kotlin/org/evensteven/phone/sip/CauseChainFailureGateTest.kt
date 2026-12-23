@@ -26,14 +26,32 @@ class CauseChainFailureGateTest {
         telecomCode: Int = 0,
         sipStatus: Int? = null,
         sipReasonCause: Int? = null,
+        sipReasonProtocol: String? = null,
         provisionalOnly: Boolean = false,
         classKey: String? = null,
+        isIncoming: Boolean = false,
+        neverConnected: Boolean = false,
+        telephonyCause: Int? = null,
+        telephonyCauseDefaulted: Boolean = false,
+        preciseCause: Int? = null,
+        preciseCauseDefaulted: Boolean = false,
+        imsCode: Int? = null,
+        imsExtra: Int? = null,
     ): CauseChain = CauseChain(
         telecomCode = telecomCode,
         sipStatus = sipStatus,
         sipReasonCause = sipReasonCause,
+        sipReasonProtocol = sipReasonProtocol,
         provisionalOnly = provisionalOnly,
         classKey = classKey,
+        isIncoming = isIncoming,
+        neverConnected = neverConnected,
+        telephonyCause = telephonyCause,
+        telephonyCauseDefaulted = telephonyCauseDefaulted,
+        preciseCause = preciseCause,
+        preciseCauseDefaulted = preciseCauseDefaulted,
+        imsCode = imsCode,
+        imsExtra = imsExtra,
     )
 
     private fun gate(chain: CauseChain): Boolean = isFailureClass(chain)
@@ -172,6 +190,74 @@ class CauseChainFailureGateTest {
     }
 
     // ---------- debug-view text must not drive classification ----------
+
+    // ---------- B2: outgoing failed attempts (review repair) ----------
+
+    @Test
+    fun incomingNeverShowsEvenForFailureCodes() {
+        // #833: no message for incoming calls, whatever the codes say.
+        assertFalse("incoming SIP 603 decline -> no dialog",
+            gate(chain(telecomCode = 3, sipStatus = 603, isIncoming = true)))
+        assertFalse("incoming ERROR -> no dialog",
+            gate(chain(telecomCode = 1, isIncoming = true)))
+        assertFalse("incoming never-connected MISSED -> no dialog",
+            gate(chain(telecomCode = 5, isIncoming = true, neverConnected = true)))
+    }
+
+    @Test
+    fun outgoingNeverConnectedShowsForEveryRemainingTelecomCode() {
+        // B2 clause: placed, never connected, not locally ended = failed
+        // outgoing attempt (busy/no-answer/declined/unavailable/refused/
+        // unknown), whatever code the platform lands on.
+        for (code in listOf(0, 3, 4, 5, 7, 8, 9)) {
+            assertTrue("outgoing neverConnected telecomCode=$code -> show",
+                gate(chain(telecomCode = code, neverConnected = true)))
+        }
+        // Answered (neverConnected=false) REMOTE hangup stays silent (628).
+        assertFalse("answered outgoing REMOTE -> no dialog",
+            gate(chain(telecomCode = 3, neverConnected = false)))
+        // User-cancelled never-connected attempt stays silent.
+        assertFalse("outgoing neverConnected LOCAL (user cancel) -> no dialog",
+            gate(chain(telecomCode = 2, neverConnected = true)))
+        assertFalse("outgoing neverConnected REJECTED (own decline) -> no dialog",
+            gate(chain(telecomCode = 6, neverConnected = true)))
+    }
+
+    @Test
+    fun realNumericTelephonyOrImsCauseQualifies_rejectedWhenDefaultedOrRemote() {
+        // Precise cause present and not the ctor default (65535 flagged):
+        // a real platform cause even when telecomCode is generic OTHER.
+        assertTrue("OTHER + real preciseCause -> show",
+            gate(chain(telecomCode = 9, preciseCause = 1)))
+        assertTrue("UNKNOWN + real imsCode -> show",
+            gate(chain(telecomCode = 0, imsCode = 500)))
+        // The AOSP ctor-default shape must not qualify on its own.
+        assertFalse("OTHER + defaulted preciseCause 65535 -> no dialog",
+            gate(chain(telecomCode = 9, preciseCause = 65535, preciseCauseDefaulted = true)))
+        assertFalse("UNKNOWN + defaulted telephonyCause 36 -> no dialog",
+            gate(chain(telecomCode = 0, telephonyCause = 36, telephonyCauseDefaulted = true)))
+        // REMOTE is the normal answered far-end hangup code: a precise
+        // cause attached to it after answer never shows (clause 4 covers
+        // the pre-connect REMOTE decline via neverConnected).
+        assertFalse("answered REMOTE + real preciseCause -> no dialog",
+            gate(chain(telecomCode = 3, preciseCause = 1)))
+        assertTrue("neverConnected REMOTE + real preciseCause -> show (clause 4)",
+            gate(chain(telecomCode = 3, preciseCause = 1, neverConnected = true)))
+    }
+
+    @Test
+    fun q850CauseAloneIsNotSipFinal_sipProtocolCauseIs() {
+        // RFC 3326 §2 / RFC 3398 §7.2.4.1: Q.850 cause=34 is a PSTN cause
+        // value, not a SIP final status code; SIP-protocol cause=486 is one.
+        assertFalse("Q.850 cause=34 alone -> no dialog",
+            gate(chain(telecomCode = 3, sipReasonCause = 34, sipReasonProtocol = "Q.850")))
+        assertTrue("SIP cause=486 alone -> show",
+            gate(chain(telecomCode = 3, sipReasonCause = 486, sipReasonProtocol = "SIP")))
+        // With a peer final SIP status the Q.850 cause rides along (clause 1
+        // via sipStatus) - the small line shows it; the gate needs no Q.850.
+        assertTrue("SIP 503 + Q.850 cause=34 -> show via sipStatus",
+            gate(chain(telecomCode = 3, sipStatus = 503, sipReasonCause = 34, sipReasonProtocol = "Q.850")))
+    }
 
     @Test
     fun debugViewTextNeverDrivesClassification() {

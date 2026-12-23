@@ -12,8 +12,8 @@ package org.evensteven.phone.model
  * Reason header) are mapped to these primitives at the capture boundary.
  *
  * All fields are defaulted; [telecomCode] always has a value (0 = UNKNOWN) so
- * a fallback "Call failed (code N)" can always be rendered even when nothing
- * else is known.
+ * a fallback "code N" (the reported constant itself, never an invented
+ * sentence) can always be rendered even when nothing else is known.
  */
 data class CallFailureFields(
     /** Telecom DisconnectCause.getCode(); 0 = UNKNOWN when no cause is available. Never null. */
@@ -56,4 +56,8 @@ data class CallFailureFields(
     val classKey: String? = null,
     /** Wall-clock end time in ms; 0L when unknown. */
     val endedAtMs: Long = 0L,
+    /** True when the call was incoming (mirrors sip-api CauseChain.isIncoming). */
+    val isIncoming: Boolean = false,
+    /** True when the call never connected (mirrors CauseChain.neverConnected). */
+    val neverConnected: Boolean = false,
 )

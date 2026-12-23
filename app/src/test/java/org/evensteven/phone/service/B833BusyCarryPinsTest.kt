@@ -41,7 +41,7 @@ class B833BusyCarryPinsTest {
         val seam = "val conn = sipConnections.remove(callKey)"
         val seamIdx = ucc.indexOf(seam)
         assertTrue("onCallEnded busy carry conn capture remove-once present", seamIdx >= 0)
-        val after = ucc.substring(seamIdx, seamIdx + 1200)
+        val after = ucc.substring(seamIdx, seamIdx + 1800)
         assertTrue("registered-conn path calls markDisconnected", after.contains("conn.markDisconnected("))
         assertTrue("carries cause=cause", after.contains("cause = cause,"))
         assertTrue("carries label=telecomText.label", after.contains("label = telecomText.label,"))
@@ -65,9 +65,12 @@ class B833BusyCarryPinsTest {
         assertTrue("ownership gate precedes publish in markDisconnected", gateIdx >= 0 && publishIdx > gateIdx)
         assertTrue("publish refused guard logged",
             vcs.contains("voip_disconnect_cause publish refused"))
-        assertTrue("SIP_STATUS_PATTERN code-only shape declared robust suffix",
-            vcs.contains("SIP_STATUS_PATTERN = Regex(\"^SIP[ ]([1-6]") &&
-                vcs.contains("d{2})(?:[ ].*)?$\")"))
+        assertTrue("SIP_STATUS_PATTERN code-only shape declared robust suffix, Q.850 cause captured (B1)",
+            vcs.contains("SIP_STATUS_PATTERN =") &&
+                vcs.contains("Regex(\"^SIP[ ]([1-6]") &&
+                vcs.contains("Q\\\\.850[ ](?:cause=)?"))
+        assertTrue("Q.850 cause carried into the chain from the label (B1)",
+            vcs.contains("sipReasonCause = telecomLabel"))
         assertTrue("sipStatus extracted from label via pattern",
             vcs.contains("SIP_STATUS_PATTERN.matchEntire(it)?.groupValues?.getOrNull(1)?.toIntOrNull()"))
     }

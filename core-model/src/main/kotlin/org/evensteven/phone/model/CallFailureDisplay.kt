@@ -9,15 +9,18 @@ package org.evensteven.phone.model
  * - SIP transport: status code + reason phrase exactly as received
  *   (e.g. "486 Busy Here"), using the [SipEndReason.display] shape
  *   "$code $phrase" when code and phrase are present, falling back to bare
- *   code, then phrase alone, then a raw-fallback "Call failed (code N)".
- *   The Q.850 cause from the Reason header, where present, is appended as a
- *   labelled received cause (wording `Reason Q.850 cause=N "text"` is
- *   PENDING-SHRI-RULING marked below; the plumbing is exact).
+ *   code, then phrase alone, then the reported telecom constant as
+ *   "code N" - never an invented sentence (review B3). The Q.850 cause
+ *   from the Reason header, where a Q.850-protocol Reason actually carried
+ *   it (RFC 3326 §2; RFC 3398 §7.2.4.1 maps Q.850 to SIP, this only echoes
+ *   what was received), is appended as a labelled received cause.
  * - CELLULAR transport: Android DisconnectCause label/description OS-localized
- *   as the OS supplied: label, else description, else reason, else the
- *   telecomCode fallback. Never empty -> "Call failed (code N)"
- *   (wording PENDING-SHRI-RULING marked below).
- * - When nothing is known at all (fields null): "Call failed (code 0)" since
+ *   as the OS supplied: label, else description, else the telecomCode
+ *   fallback "code N". The DisconnectCause reason string is NOT used as
+ *   display text (Android documents it as not-for-display/logging); it
+ *   stays in the raw fields for the details view only. Never empty:
+ *   "code N" is the reported constant itself, not an invented sentence.
+ * - When nothing is known at all (fields null): "code 0" since
  *   [CallFailureFields.telecomCode] defaults to 0 = UNKNOWN. Raw fields are
  *   kept so the details screen can still show the full raw cause chain.
  *
@@ -50,36 +53,48 @@ object CallFailureDisplay {
             else -> ""
         }
 
-        val reasonPart = fields?.takeIf { it.sipReasonCause != null }?.let {
-            // PENDING-SHRI-RULING: exact "Reason Q.850 cause=N \"text\""
-            // wording sanctioned by Shri catalogue issue #833 comment
-            // 7924075973 is pending; the labelled-receipt plumbing is exact.
-            val text = it.sipReasonText
-            if (text?.isNotBlank() == true) " Reason Q.850 cause=${it.sipReasonCause} \"$text\""
-            else " Reason Q.850 cause=${it.sipReasonCause}"
-        } ?: ""
+        // RFC 3326 §2: only a Q.850-protocol Reason cause is a Q.850 cause;
+        // a SIP-protocol cause is a SIP status code and must never be
+        // relabelled Q.850 here (review m2). A null protocol is the legacy
+        // stored shape (cause recorded without its protocol) and keeps the
+        // historical Q.850 labelling.
+        val q850Cause = fields?.q850Cause()
+        val reasonPart = if (q850Cause != null) {
+            val text = fields?.sipReasonText
+            if (text?.isNotBlank() == true) " Reason Q.850 cause=$q850Cause \"$text\""
+            else " Reason Q.850 cause=$q850Cause"
+        } else ""
 
-        return if (base.isNotBlank()) base + reasonPart else "Call failed (code ${code ?: 0})$reasonPart"
+        // No phrase and no SIP code: show the reported telecom constant
+        // itself ("code N"), never an invented sentence (review B3).
+        return if (base.isNotBlank()) base + reasonPart
+        else "code ${fields?.telecomCode ?: 0}$reasonPart"
     }
 
     private fun cellularVerbatim(fields: CallFailureFields?): String {
         val code = fields?.telecomCode ?: 0
 
-        // Android DisconnectCause label/description OS-localized as the OS supplied.
-        val label = fields?.telecomLabel
-        val description = fields?.telecomDescription
-        val reason = fields?.telecomReason
-
-        val osSupplied = label?.takeIf { it.isNotBlank() }
-            ?: description?.takeIf { it.isNotBlank() }
-            ?: reason?.takeIf { it.isNotBlank() }
+        // Android DisconnectCause label/description OS-localized as the OS
+        // supplied. The reason string is deliberately NOT display text:
+        // Android documents DisconnectCause.reason as not intended for
+        // display (logging only); it remains available in raw fields.
+        val osSupplied = fields?.telecomLabel?.takeIf { it.isNotBlank() }
+            ?: fields?.telecomDescription?.takeIf { it.isNotBlank() }
             ?: null
 
-        return osSupplied?.takeIf { it.isNotBlank() } ?: "Call failed (code $code)"
-        // PENDING-SHRI-RULING: "Call failed (code N)" wording sanctioned by
-        // Shri catalogue issue #833 comment 7924075973 is pending; the
-        // never-empty fallback plumbing is exact.
+        return osSupplied?.takeIf { it.isNotBlank() } ?: "code $code"
     }
+
+    /**
+     * The Q.850 cause value when this snapshot's Reason protocol is Q.850
+     * (or unwritten, the legacy stored shape); null for a SIP-protocol or
+     * absent cause. RFC 3326 §2 (Q.850 cause parameter); RFC 3398 §7.2.4.1
+     * maps Q.850 causes to SIP codes - echoed here, never derived.
+     */
+    private fun CallFailureFields.q850Cause(): Int? =
+        sipReasonCause?.takeIf {
+            sipReasonProtocol == null || sipReasonProtocol.equals("Q.850", ignoreCase = true)
+        }
 
     // =========================================================================
     // #833 layout pair: reasonMain (main reason line, exactly as reported) +
@@ -96,48 +111,54 @@ object CallFailureDisplay {
 
     /**
      * Main reason line for a failed call: exactly what the OS/network
-     * reported, never invented wording. Null when there is nothing to report
-     * (caller falls back to the never-empty "Call failed (code N)").
+     * reported, never invented wording. Null when no reason *text* was
+     * reported; the caller then shows the code line as the main line
+     * instead (code appears once, never duplicated - reviews B3/m2).
      *
-     * SIP: the SIP reason phrase exactly as received (e.g. "Busy Here"),
-     * falling back to the bare status code when no phrase is present.
-     * CELLULAR: the Android DisconnectCause label/description/reason as the
-     * OS supplied it.
+     * SIP: the SIP reason phrase exactly as received (e.g. "Busy Here").
+     * No phrase -> null (the bare status belongs on the code line only).
+     * CELLULAR: the Android DisconnectCause label, else description, as
+     * the OS supplied it. The reason string is never main-line text
+     * (Android: not-for-display/logging; raw details view only).
      */
     fun reasonMain(fields: CallFailureFields?, transport: CallTransportType): String? =
         when (transport) {
-            CallTransportType.SIP -> fields?.let {
-                val phrase = it.sipPhrase
-                if (!phrase.isNullOrBlank()) phrase else it.sipStatus?.toString()
-            }
+            CallTransportType.SIP -> fields?.sipPhrase?.takeIf { it.isNotBlank() }
             CallTransportType.CELLULAR -> fields?.let {
                 it.telecomLabel?.takeIf { it.isNotBlank() }
                     ?: it.telecomDescription?.takeIf { it.isNotBlank() }
-                    ?: it.telecomReason?.takeIf { it.isNotBlank() }
             }
         }
 
     /**
      * Small code line shown under the main reason line.
      *
-     * SIP: "SIP <status>" plus " Q.850 cause=N" when the Reason header
-     * carried a cause (wording PENDING-SHRI-RULING).
-     * CELLULAR: interim "code N" family format (Telecom/Telephony) pending
-     * the Shri catalogue class-consume ruling (wording PENDING-SHRI-RULING).
-     * Null when there is no code to report.
+     * SIP: "SIP <status>", plus " · Q.850 <cause>" (spec format, review m1)
+     * only when a Q.850-protocol Reason header carried that cause
+     * (RFC 3326 §2; never derived from the SIP code per RFC 3398 §7.2.4.1).
+     * With neither status nor phrase reported, the reported telecom
+     * constant "code N" (review m3: a FAILED row never shows no reason).
+     * CELLULAR: the reported telecom constant "code N" (interim family
+     * format, unchanged). Null only when there is nothing to report
+     * (no fields, or a phrase-only SIP snapshot).
      */
     fun codeLine(fields: CallFailureFields?, transport: CallTransportType): String? {
         return when (transport) {
             CallTransportType.SIP -> {
-                val code = fields?.sipStatus ?: return null
-                val cause = fields?.sipReasonCause
-                val suffix = if (cause != null) " Q.850 cause=$cause" else ""
-                "SIP $code$suffix"
+                val code = fields?.sipStatus
+                if (code != null) {
+                    val cause = fields?.q850Cause()
+                    val suffix = if (cause != null) " · Q.850 $cause" else ""
+                    "SIP $code$suffix"
+                } else if (fields != null && fields.sipPhrase.isNullOrBlank()) {
+                    "code ${fields.telecomCode}"
+                } else {
+                    null
+                }
             }
             CallTransportType.CELLULAR -> {
                 val code = fields?.telecomCode ?: 0
-                // PENDING-SHRI-RULING: interim "code N" family format; final
-                // wording awaits the Shri catalogue class-consume ruling.
+                // Interim "code N" family format (unchanged pending ruling).
                 "code $code"
             }
         }
