@@ -3274,12 +3274,11 @@ class UnifiedCallCoordinator(
      * headset link took the user's new Bluetooth request down with it, the request
      * is repeated once; see [BluetoothQuickReturn].
      */
-    fun repeatBluetoothAfterQuickReturn(current: AudioRoute, headsetAvailable: Boolean, linkUp: Boolean?) {
+    fun repeatBluetoothAfterQuickReturn(current: AudioRoute, headsetAvailable: Boolean) {
         val callId = _sipActiveCall.value?.callId ?: return
         val action = bluetoothQuickReturn.on(
             BluetoothQuickReturn.Event.Reported(
                 callId, current, headsetAvailable,
-                linkUp = linkUp ?: bluetoothCommDeviceActiveNow(),
                 atMs = SystemClock.elapsedRealtime()
             )
         )

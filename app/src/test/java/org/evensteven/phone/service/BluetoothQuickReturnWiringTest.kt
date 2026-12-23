@@ -64,13 +64,11 @@ class BluetoothQuickReturnWiringTest {
     }
 
     @Test
-    fun telecomReportsReachTheMachineWithItsOwnHeadsetState() {
+    fun telecomReportsReachTheMachineAfterTheyAreApplied() {
         assertOrder(
             service,
             "onSipAudioRouteUpdated(currentRoute, available)",
-            "repeatBluetoothAfterQuickReturn(",
-            "headsetAvailable = AudioRoute.BLUETOOTH in available",
-            "linkUp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) state.activeBluetoothDevice != null else null"
+            "repeatBluetoothAfterQuickReturn(currentRoute, headsetAvailable = AudioRoute.BLUETOOTH in available)"
         )
     }
 }

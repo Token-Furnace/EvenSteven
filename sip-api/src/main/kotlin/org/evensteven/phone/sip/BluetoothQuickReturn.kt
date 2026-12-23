@@ -14,11 +14,14 @@ import org.evensteven.phone.model.AudioRoute
  * Normal path: [State.Idle] -> tap Phone -> [State.Left] -> tap Bluetooth ->
  * [State.Asked] -> Telecom reports the phone -> [State.Planned] -> repeat -> Idle.
  *
- * It only covers that short window. Android does not say why it reports the phone,
- * so once the new link was up, a report of the phone is always obeyed. Known limit:
- * the phone chosen in the system's own picker BEFORE the new link is up looks the
- * same as the fallback and gets one repeat. Phone, Bluetooth, Phone, Bluetooth
- * within a moment counts as [State.Asked.linkKept] and gets none.
+ * A report of Bluetooth never ends the request, not even one that names a live
+ * headset: on the S20 that was the old link, reported 30 ms before it closed.
+ *
+ * It only covers that short window. Android does not say why it reports the phone.
+ * Known limit: the phone chosen in the system's own picker within
+ * [FALLBACK_WINDOW_MS] of the tap looks the same as the fallback and gets one
+ * repeat; the second time it is obeyed. Phone, Bluetooth, Phone, Bluetooth within
+ * a moment counts as [State.Asked.linkKept] and gets none.
  *
  * Times are elapsed-realtime milliseconds. Not thread safe: main thread only.
  */
@@ -60,12 +63,11 @@ class BluetoothQuickReturn {
         /** The app refused the Bluetooth request and told the user. */
         data object Refused : Event
 
-        /** Telecom reported [route]. [linkUp]: with a live headset link. */
+        /** Telecom reported [route]. */
         data class Reported(
             val callId: String,
             val route: AudioRoute,
             val headsetAvailable: Boolean,
-            val linkUp: Boolean,
             val atMs: Long
         ) : Event
 
@@ -100,8 +102,11 @@ class BluetoothQuickReturn {
         /** How long after leaving the headset its old link can still be closing. */
         const val OLD_LINK_WINDOW_MS = 2_000L
 
-        /** How long after the request the fallback can arrive; the S20 took 0.8 s. */
-        const val FALLBACK_WINDOW_MS = 2_000L
+        /**
+         * How long after the request the report of the fallback can be handled. The
+         * main thread is busy moving the player; the S20 took 0.8 s and 2.2 s.
+         */
+        const val FALLBACK_WINDOW_MS = 4_000L
 
         /** Lets the old link finish closing (S20: 0.1 s after the fallback). */
         const val REPEAT_DELAY_MS = 300L
@@ -147,8 +152,8 @@ class BluetoothQuickReturn {
             // The late report of the first tap: not a choice, and not the fallback either.
             if (!asked.answered && event.route == asked.left.route) return unchanged
             return when (event.route) {
-                // Without a link, an earlier report of the phone was an old one.
-                AudioRoute.BLUETOOTH -> if (event.linkUp) State.Idle else asked.copy(answered = true)
+                // Possibly still the old link. An earlier report of the phone was an old one.
+                AudioRoute.BLUETOOTH -> asked.copy(answered = true)
                 AudioRoute.EARPIECE -> when {
                     planned -> unchanged
                     asked.linkKept || event.atMs - asked.atMs > FALLBACK_WINDOW_MS -> State.Idle

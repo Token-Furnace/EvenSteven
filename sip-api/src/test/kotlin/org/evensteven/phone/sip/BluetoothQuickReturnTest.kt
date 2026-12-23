@@ -24,11 +24,10 @@ class BluetoothQuickReturnTest {
         route: AudioRoute,
         at: Long,
         headset: Boolean = true,
-        linkUp: Boolean = false,
         call: String = "a"
-    ) = quick.on(Event.Reported(call, route, headset, linkUp, at))
+    ) = quick.on(Event.Reported(call, route, headset, at))
 
-    /** Phone, then Bluetooth, and Telecom's first answer without a link. */
+    /** Phone, then Bluetooth, and Telecom's first answer. */
     private fun quickReturn(phoneAt: Long = 1_000, bluetoothAt: Long = 1_200) {
         tap(EARPIECE, phoneAt)
         tap(BLUETOOTH, bluetoothAt)
@@ -39,15 +38,18 @@ class BluetoothQuickReturnTest {
 
     @Test
     fun repeatsOnceWhenTelecomFallsBackToThePhone() {
-        // Report order of the stuck S20 return: Bluetooth twice without a link, then the phone.
+        // Reports of a stuck S20 return, handled late because the main thread was busy: the echo
+        // of the first tap, Bluetooth twice (naming the headset: the old link), then the phone.
         tap(EARPIECE, 1_000)
-        tap(BLUETOOTH, 1_500)
-        report(BLUETOOTH, 1_510)
-        report(BLUETOOTH, 1_570)
-        assertEquals(Action.START_DELAY, report(EARPIECE, 1_580))
-        assertEquals("already planned", Action.KEEP, report(EARPIECE, 1_590))
+        tap(BLUETOOTH, 1_300)
+        assertEquals(Action.STOP_DELAY, report(EARPIECE, 2_690))
+        report(BLUETOOTH, 2_920)
+        report(BLUETOOTH, 3_470)
+        assertEquals(Action.START_DELAY, report(EARPIECE, 3_480))
+        assertEquals("already planned", Action.KEEP, report(EARPIECE, 3_490))
         assertEquals(Action.REPEAT, due())
-        assertEquals(Action.STOP_DELAY, report(EARPIECE, 1_900))
+        report(BLUETOOTH, 3_800)
+        assertEquals(Action.STOP_DELAY, report(EARPIECE, 3_900))
         assertEquals("one repeat only", Action.STOP_DELAY, due())
     }
 
@@ -127,11 +129,11 @@ class BluetoothQuickReturnTest {
     }
 
     @Test
-    fun thePhoneIsObeyedOnceTheNewLinkWasUp() {
-        tap(EARPIECE, 1_000)
-        tap(BLUETOOTH, 1_500)
-        report(BLUETOOTH, 1_600, linkUp = true)
-        assertEquals(Action.STOP_DELAY, report(EARPIECE, 1_700))
+    fun aHeadsetThatComesBackByItselfStopsThePlannedRepeat() {
+        quickReturn()
+        assertEquals(Action.START_DELAY, report(EARPIECE, 1_300))
+        assertEquals(Action.STOP_DELAY, report(BLUETOOTH, 1_400))
+        assertEquals(Action.STOP_DELAY, due())
     }
 
     @Test
@@ -205,7 +207,7 @@ class BluetoothQuickReturnTest {
         if (tapAt < 0 || past[tapAt] != Step.TAP_BT) return false
         val leave = past.take(tapAt).lastOrNull { it == Step.TAP_PHONE || it == Step.TAP_SPEAKER } ?: return false
         val since = past.drop(tapAt + 1)
-        // The user was told no, has the headset, lost it, or somebody plugged in a cable.
+        // The user was told no, lost the headset, or somebody plugged in a cable.
         if (since.any { it in ENDS_REQUEST }) return false
         if (Step.SAYS_PHONE !in since) return false
         // Tapped again: Telecom may have answered the first Bluetooth tap already,
@@ -235,12 +237,11 @@ class BluetoothQuickReturnTest {
         TAP_BT(true, { Event.Chosen("a", BLUETOOTH, it) }),
         TAP_BT_KEPT(true, { Event.Chosen("a", BLUETOOTH, it, linkKept = true) }),
         REFUSED(event = { Event.Refused }),
-        SAYS_PHONE(event = { Event.Reported("a", EARPIECE, true, false, it) }),
-        SAYS_SPEAKER(event = { Event.Reported("a", SPEAKER, true, false, it) }),
-        SAYS_WIRED(event = { Event.Reported("a", WIRED_HEADSET, true, false, it) }),
-        SAYS_BT(event = { Event.Reported("a", BLUETOOTH, true, false, it) }),
-        SAYS_BT_UP(event = { Event.Reported("a", BLUETOOTH, true, true, it) }),
-        HEADSET_GONE(event = { Event.Reported("a", EARPIECE, false, false, it) }),
+        SAYS_PHONE(event = { Event.Reported("a", EARPIECE, true, it) }),
+        SAYS_SPEAKER(event = { Event.Reported("a", SPEAKER, true, it) }),
+        SAYS_WIRED(event = { Event.Reported("a", WIRED_HEADSET, true, it) }),
+        SAYS_BT(event = { Event.Reported("a", BLUETOOTH, true, it) }),
+        HEADSET_GONE(event = { Event.Reported("a", EARPIECE, false, it) }),
         DUE(event = { Event.RepeatDue("a", true) }),
         DUE_HELD(event = { Event.RepeatDue("a", false) });
 
@@ -251,6 +252,6 @@ class BluetoothQuickReturnTest {
     private companion object {
         const val DEPTH = 6
         val STEPS = Step.values()
-        val ENDS_REQUEST = setOf(Step.REFUSED, Step.SAYS_BT_UP, Step.SAYS_WIRED, Step.HEADSET_GONE)
+        val ENDS_REQUEST = setOf(Step.REFUSED, Step.SAYS_WIRED, Step.HEADSET_GONE)
     }
 }
