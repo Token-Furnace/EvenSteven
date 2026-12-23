@@ -654,10 +654,7 @@ internal fun PixelInCallScreen(
             }
 
             // Incoming remote video upgrade banner during active audio call
-            if (call.transportType == CallTransportType.SIP &&
-                call.phase == CallPhase.ACTIVE &&
-                call.incomingVideoOffer
-            ) {
+            if (InCallLogic.shouldShowIncomingVideoUpgradeBanner(call)) {
                 Spacer(Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -1047,7 +1044,7 @@ internal fun PixelInCallScreen(
                         ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer) {
+                    if (InCallLogic.shouldShowAnswerWithVideo(call)) {
                         Button(
                             onClick = {
                                 EvenStevenEvents.press(InCallTags.ANSWER_VIDEO, before = "phase=${call.phase.name}")
@@ -1255,20 +1252,25 @@ internal fun PixelInCallScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
-                                PixelControlTile(
-                                    icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                                    label = stringResource(R.string.video),
-                                    active = call.localVideoEnabled,
-                                    enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
-                                    stateDescription = stringResource(
-                                        if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
-                                    ),
-                                    testTag = "incall_video",
-                                    onClick = {
-                                        noteControlsInteraction()
-                                        onToggleVideo()
-                                    }
-                                )
+                                // #750 Part B: no Video tile when the account's switch is off.
+                                if (InCallLogic.shouldShowVideoTile(call.videoEnabled, call.localVideoEnabled)) {
+                                    PixelControlTile(
+                                        icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                        label = stringResource(R.string.video),
+                                        active = call.localVideoEnabled,
+                                        enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
+                                        stateDescription = stringResource(
+                                            if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
+                                        ),
+                                        testTag = "incall_video",
+                                        onClick = {
+                                            noteControlsInteraction()
+                                            onToggleVideo()
+                                        }
+                                    )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
                                 if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
                                     PixelControlTile(
                                         icon = Icons.Rounded.Cameraswitch,

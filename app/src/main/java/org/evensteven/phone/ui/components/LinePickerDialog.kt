@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -79,13 +80,21 @@ internal fun linePickerContent(
     return LinePickerContent(visibleSims, enabledSips, emptyMessageRes)
 }
 
+/**
+ * Issue #750 Part B: for a video call, a SIP account with its Video switch off
+ * stays listed but cannot be picked.
+ */
+internal fun linePickerSipSelectable(sip: SipLineDescriptor, withVideo: Boolean): Boolean =
+    !withVideo || sip.videoEnabled
+
 @Composable
 fun LinePickerDialog(
     targetDisplay: String,
     lines: AvailableLinesSnapshot,
     filterKind: LineTransportKind? = null,
     onSelectLine: (CallLineId) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    withVideo: Boolean = false
 ) {
     val content = linePickerContent(lines, filterKind)
     val visibleSims = content.visibleSims
@@ -187,13 +196,15 @@ fun LinePickerDialog(
                             RegistrationState.ERROR -> MaterialTheme.colorScheme.error
                             RegistrationState.UNREGISTERED -> MaterialTheme.colorScheme.outline
                         }
+                        val selectable = linePickerSipSelectable(sip, withVideo)
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { onSelectLine(sip.id) }
+                                .alpha(if (selectable) 1f else 0.38f)
+                                .clickable(enabled = selectable) { onSelectLine(sip.id) }
                                 .semantics(mergeDescendants = true) {}
                         ) {
                             Row(
@@ -215,6 +226,13 @@ fun LinePickerDialog(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (!selectable) {
+                                        Text(
+                                            text = stringResource(R.string.sip_video_not_supported_line),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(
                                         text = stringResource(
                                             R.string.line_status_format,

@@ -2228,7 +2228,9 @@ class UnifiedCallCoordinator(
         // Issue #532: audio-only providers (voip.ms) 488 video INVITEs —
         // never offer video there; the call goes out audio-first instead
         // of a guaranteed rejection + redial round-trip.
-        val canVideo = withVideo &&
+        // #750 Part B: the account's Video switch, read once at dial time. Off =
+        // the INVITE offers audio only; the call itself still goes out.
+        val canVideo = SipCallTransitions.videoAllowed(account.videoEnabled, withVideo) &&
             !SipCallTransitions.isAudioOnlyProviderDomain(account.domain) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val key = eng.makeCall(account.id, number, withVideo = canVideo) { id ->
@@ -2263,6 +2265,8 @@ class UnifiedCallCoordinator(
                 mediaEncryption = SipMediaEncryption.NONE,
                 isVideoCall = canVideo,
                 localVideoEnabled = canVideo,
+                // #750 Part B: pinned for the mid-call video gates and UI.
+                videoEnabled = account.videoEnabled,
                 canSwitchCamera = eng.canSwitchCamera(),
                 engineCanHold = eng.canHold() // #57: capability pre-gate
             )
@@ -2389,7 +2393,8 @@ class UnifiedCallCoordinator(
         // #49: the INVITE-pinned verdict wins and the repository is never
         // read for it; only the legacy no-snapshot path reads the (possibly
         // edited) live account domain, exactly as before.
-        val canVideo = withVideo &&
+        // #750 Part B: switch off (pinned at INVITE) = answer with audio only.
+        val canVideo = SipCallTransitions.videoAllowed(info.videoEnabled, withVideo) &&
             !videoInitiationIsAudioOnlyProvider(info) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
@@ -2422,7 +2427,8 @@ class UnifiedCallCoordinator(
         // call. Enabling only; disabling is never gated (and performs no repo read).
         // Refusal: state unchanged, no engine call, no seq begun, so a later genuine
         // rejection callback / videoToggles sequencing is untouched.
-        if (!info.localVideoEnabled && videoInitiationIsAudioOnlyProvider(info)) {
+        // #750 Part B: the account's Video switch is honoured the same way.
+        if (!info.localVideoEnabled && (!info.videoEnabled || videoInitiationIsAudioOnlyProvider(info))) {
             _lastCallError.value = StrictErrorState(message = appContext.getString(R.string.sip_video_not_available))
             onSipLog("sip_video_upgrade_rejected")
             return
@@ -2467,7 +2473,10 @@ class UnifiedCallCoordinator(
         }
         val hasPermission =
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        val result = SipCallTransitions.respondToVideoUpgrade(info, accept, hasPermission) ?: return
+        // #750 Part B: with the switch off an accept is sent as a decline, so
+        // the remote request is still answered and no video is ever sent.
+        val accepted = SipCallTransitions.videoAllowed(info.videoEnabled, accept)
+        val result = SipCallTransitions.respondToVideoUpgrade(info, accepted, hasPermission) ?: return
         val seq = videoToggles.begin(
             info.callId,
             capturedLocalVideo = info.localVideoEnabled,
@@ -3841,12 +3850,17 @@ class UnifiedCallCoordinator(
                 null
             }
         }
+        // #750 Part B: a remote request on a switch-off account is never offered
+        // to the user. Decline it at once: the re-INVITE must get an answer, and
+        // RFC 3264 section 6 allows rejecting the offered video stream while the
+        // audio stream carries on.
+        val declineOffer = SipCallTransitions.shouldDeclineVideoOffer(info, incomingVideoOffer)
         val result = SipCallTransitions.videoState(
             current = info,
             callKey = callKey,
             local = localVideoEnabled,
             remote = remoteVideoEnabled,
-            incomingOffer = incomingVideoOffer,
+            incomingOffer = incomingVideoOffer && !declineOffer,
             canSwitch = canSwitchCamera,
             codecName = resolvedCodec
         )
@@ -3863,6 +3877,8 @@ class UnifiedCallCoordinator(
                 SipForegroundService.showOngoingCallNotification(appContext, updated)
             }
         }
+        // After publishing: the engine may call back into this function at once.
+        if (declineOffer) engine?.respondToRemoteVideoUpgrade(callKey, false)
     }
 
     /**

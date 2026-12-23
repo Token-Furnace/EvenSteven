@@ -238,7 +238,7 @@
         "contentDescriptionText": null
       },
       "states": [
-        "visible-when: transportType == SIP && phase == ACTIVE && incomingVideoOffer"
+        "visible-when: transportType == SIP && phase == ACTIVE && incomingVideoOffer && account Video switch on"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.videoUpgradeBanner",
@@ -251,7 +251,7 @@
         "parity": "sip-only",
         "parityNote": "SIP-only; cellular has no video upgrade path"
       },
-      "conditions": "SIP && phase == ACTIVE && incomingVideoOffer (InCallLogic.shouldShowIncomingVideoUpgradeBanner).",
+      "conditions": "SIP && phase == ACTIVE && incomingVideoOffer && videoEnabled (InCallLogic.shouldShowIncomingVideoUpgradeBanner).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:599",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:599-610",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:42 (incomingVideoOffer)"
@@ -1495,7 +1495,7 @@
         "contentDescriptionText": null
       },
       "states": [
-        "visible-when: INCOMING && SIP && incomingVideoOffer"
+        "visible-when: INCOMING && SIP && incomingVideoOffer && account Video switch on"
       ],
       "actions": [
         "tap"
@@ -1510,7 +1510,7 @@
         "parity": "sip-only",
         "parityNote": "SIP-only; cellular incoming calls have no video-answer button"
       },
-      "conditions": "phase == INCOMING && transportType == SIP && incomingVideoOffer (InCallLogic.shouldShowAnswerWithVideo).",
+      "conditions": "phase == INCOMING && transportType == SIP && incomingVideoOffer && videoEnabled (InCallLogic.shouldShowAnswerWithVideo).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1052",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:923-935; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:185-193",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5, :13, :42"
@@ -1789,7 +1789,7 @@
         "contentDescriptionText": null
       },
       "states": [
-        "visible-when: transportType == SIP",
+        "visible-when: transportType == SIP && (account Video switch on || local video on)",
         "checked: call.localVideoEnabled",
         "enabled: phase == ACTIVE || phase == CONNECTING",
         "value: stateDescription On/Off"
@@ -1807,7 +1807,7 @@
         "parity": "sip-only",
         "parityNote": "SIP-only tile; cellular has no video control"
       },
-      "conditions": "SIP row; enabled for ACTIVE or CONNECTING.",
+      "conditions": "SIP row; hidden when the account Video switch is off (InCallLogic.shouldShowVideoTile); enabled for ACTIVE or CONNECTING.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1148",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1148-1157; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:237-243",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40, :13"
@@ -3134,7 +3134,7 @@
         "parity": "engine-neutral",
         "parityNote": "disabled SIP accounts are never offered"
       },
-      "conditions": "One row per enabledSips entry.",
+      "conditions": "One row per enabledSips entry. For a video call, a row with the Video switch off is greyed, shows R.string.sip_video_not_supported_line and cannot be tapped.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:195",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt:179-229",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/LineDescriptors.kt; core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:16"

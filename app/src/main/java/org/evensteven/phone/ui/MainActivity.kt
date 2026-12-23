@@ -1709,7 +1709,8 @@ private fun EvenStevenMainScreen(
                     pick.withVideo
                 )
             },
-            onDismiss = { pendingLinePick = null }
+            onDismiss = { pendingLinePick = null },
+            withVideo = pick.withVideo
         )
     }
 
