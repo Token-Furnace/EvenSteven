@@ -499,6 +499,7 @@ private fun EvenStevenMainScreen(
     val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
+    val messagesPreviousNewestKey = remember { mutableStateOf<String?>(null) }
 
     var hasContactsPermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
@@ -1438,6 +1439,7 @@ private fun EvenStevenMainScreen(
                 MainTab.MESSAGES -> MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
+                    previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->

@@ -704,7 +704,23 @@ class LinphoneEngine(
         if (message.isOutgoing) return
         val text = runCatching { message.utf8Text }.getOrNull().orEmpty()
             .ifBlank { runCatching { message.textContent }.getOrNull().orEmpty() }
-        if (text.isBlank()) return
+        // #1114: a text-less message meant for the user (a picture or file, or
+        // one empty piece of a long text) is stored as a visible placeholder
+        // row, never dropped silently; only typing notices and delivery
+        // reports stay invisible. The log carries type and size, never content.
+        val contentType = runCatching { message.contentType }.getOrNull()
+        val parts = runCatching { message.contents.toList() }.getOrDefault(emptyList())
+        val partTypes = parts.mapNotNull { runCatching { "${it.type.orEmpty()}/${it.subtype.orEmpty()}" }.getOrNull() }
+        val partSizes = parts.mapNotNull { runCatching { it.size }.getOrNull() }
+        when (SipIncomingMessagePolicy.classify(text, contentType, partTypes)) {
+            SipIncomingMessagePolicy.Kind.NOT_FOR_USER -> {
+                log("<- SIP MESSAGE suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+                return
+            }
+            SipIncomingMessagePolicy.Kind.UNSUPPORTED_PLACEHOLDER ->
+                log("<- SIP MESSAGE without text ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+            SipIncomingMessagePolicy.Kind.TEXT -> Unit
+        }
 
         val from = message.fromAddress ?: chatRoom.peerAddress
         val fromUser = from?.username.orEmpty()
