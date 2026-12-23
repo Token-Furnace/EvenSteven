@@ -1,5 +1,11 @@
 package org.evensteven.phone.ring
 
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingEnvironment
+import org.evensteven.phone.ui.ring.RingMode
+import org.evensteven.phone.ui.ring.RingPolicy
+import org.evensteven.phone.ui.ring.RingTone
+import org.evensteven.phone.ui.ring.RingerMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

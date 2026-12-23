@@ -505,7 +505,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Saved on Save; blank falls back to hostname 'evensteven' when starting the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:644"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:652"
     },
     {
       "id": "embedded_tailscale_logout_button",
@@ -680,7 +680,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Reuses the ts_embedded_configure string; opens PushConfigDialog (mode, distributor, ntfy server/topic/token, RFC 8599, Web Push encryption).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:377"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:384"
     },
     {
       "id": "push_copy_endpoint_button",
@@ -710,7 +710,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when displayEndpoint is non-blank; copies the shareable push endpoint to the clipboard.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:364"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:371"
     },
     {
       "id": "push_enable_switch",
@@ -740,7 +740,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Checked = pushEnabled; toggle persists via SettingsRepository.setPushEnabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:367"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:374"
     },
     {
       "id": "push_settings_card",
@@ -769,7 +769,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Rendered in the settings sheet network block; carries enable switch, status, endpoint copy, configure and test wake.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:357"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:364"
     },
     {
       "id": "push_status_dot",
@@ -857,7 +857,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when push is active; injects a test incoming push wake.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:383"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:390"
     },
     {
       "id": "settings_backup_text_ts_restored_signin_invalid",
@@ -1100,7 +1100,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened from the SIP section add (+) header or a SipAccountCard edit action; AlertDialog overlay. requiresPolicyReview=true forces transport/mediaEncryption to null and hides transport changes from preset apply.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:627"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:635"
     },
     {
       "id": "sip_account_editor_display_name_field",
@@ -2489,7 +2489,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opens EmbeddedTailscaleConfigDialog (hostname, auth key, control URL, sign out).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:350"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:357"
     },
     {
       "id": "tailscale_embedded_switch",
@@ -2671,7 +2671,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Rendered in the settings sheet network block from Settings.embeddedTailscaleEnabled plus EmbeddedTailscaleStatus and system TailscaleStatus.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:337"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:344"
     },
     {
       "id": "tailscale_sign_in_button",

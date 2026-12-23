@@ -1,5 +1,10 @@
 package org.evensteven.phone.ring
 
+import org.evensteven.phone.ui.ring.LineOccupancy
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingPolicy
+import org.evensteven.phone.ui.ring.RingTransport
+
 /** One call, SIP or SIM, as far as ringing is concerned (#844). */
 data class RingCall(
     /** Unique over both transports. */

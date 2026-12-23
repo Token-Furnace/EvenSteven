@@ -1,8 +1,10 @@
 package org.evensteven.phone.ring
 
-import org.evensteven.phone.ring.LineOccupancy.ENGAGED
-import org.evensteven.phone.ring.LineOccupancy.FREE
-import org.evensteven.phone.ring.LineOccupancy.PARKED
+import org.evensteven.phone.ui.ring.LineOccupancy
+import org.evensteven.phone.ui.ring.RingTransport
+import org.evensteven.phone.ui.ring.LineOccupancy.ENGAGED
+import org.evensteven.phone.ui.ring.LineOccupancy.FREE
+import org.evensteven.phone.ui.ring.LineOccupancy.PARKED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

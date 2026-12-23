@@ -223,7 +223,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:94",
       "dataSource": "filteredFavorites (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:855",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:859",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
@@ -256,7 +256,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:103",
       "dataSource": "filteredFavorites",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:855",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:859",
       "enginePaths": {
         "baresip": "not engine-specific (local favorites DB)",
         "linphone": "not engine-specific (local favorites DB)",
@@ -338,7 +338,7 @@
         "dismiss"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2003",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2019",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:110",
       "enginePaths": {
@@ -347,7 +347,7 @@
         "parity": "identical"
       },
       "conditions": "Shown once per activity while the old plaintext call history is still waiting; the old file is kept and the import runs again at the next start (#1034)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2003"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2019"
     },
     {
       "id": "main_legacy_history_notice_close",
@@ -366,7 +366,7 @@
         "tap: close the notice"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2010",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2026",
       "dataSource": "UnifiedCallLogRepository.legacyHistoryStranded",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:110",
       "enginePaths": {
@@ -375,7 +375,7 @@
         "parity": "identical"
       },
       "conditions": "Inside the notice dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2010"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:2026"
     },
     {
       "id": "recents_call_card",
@@ -691,7 +691,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:207",
       "dataSource": "hasVisibleSipLogs = filteredLogs.any { transportType == SIP }",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:878",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:882",
       "enginePaths": {
         "baresip": "shared UI; clears SIP rows recorded by either engine",
         "linphone": "shared UI; same table",
@@ -720,7 +720,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:243",
       "dataSource": "filteredLogs (empty)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:863",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:867",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",
@@ -880,7 +880,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:249",
       "dataSource": "filteredLogs",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:863",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:867",
       "enginePaths": {
         "baresip": "shared Compose UI; rows recorded by UnifiedCallCoordinator for baresip calls",
         "linphone": "shared Compose UI; same coordinator path for linphone calls",
@@ -1394,7 +1394,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt:157",
       "dataSource": "filteredLogs keys",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:863",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:867",
       "enginePaths": {
         "baresip": "shared Compose UI (engine-agnostic)",
         "linphone": "shared Compose UI (engine-agnostic)",

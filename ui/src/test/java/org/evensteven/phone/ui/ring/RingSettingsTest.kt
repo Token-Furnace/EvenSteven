@@ -1,4 +1,4 @@
-package org.evensteven.phone.ring
+package org.evensteven.phone.ui.ring
 
 import org.evensteven.phone.model.CallPhase
 import org.junit.Assert.assertEquals

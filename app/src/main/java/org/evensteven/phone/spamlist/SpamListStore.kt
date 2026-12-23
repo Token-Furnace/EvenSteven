@@ -1,6 +1,6 @@
 package org.evensteven.phone.spamlist
 
-import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.ScreeningActions

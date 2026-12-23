@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.evensteven.phone.R
-import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.ScreeningActions

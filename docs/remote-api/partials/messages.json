@@ -217,7 +217,8 @@
         "text": null,
         "stringResource": "R.string.messages_delete_single",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
       },
       "states": [
         "always_enabled"
@@ -588,7 +589,8 @@
         "text": null,
         "stringResource": "R.string.delete",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
       },
       "states": [
         "error colored text"
@@ -1705,7 +1707,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1341"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1345"
     },
     {
       "id": "messages_thread_account_label",

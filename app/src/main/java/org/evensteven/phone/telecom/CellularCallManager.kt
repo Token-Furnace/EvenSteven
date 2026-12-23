@@ -67,15 +67,15 @@ import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.data.ringAccountKey
-import org.evensteven.phone.ring.LineOccupancy
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.service.ringsQuietly
-import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.LineOccupancy
+import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ring.RingSilenceEcho
-import org.evensteven.phone.ring.RingTransport
+import org.evensteven.phone.ui.ring.RingTransport
 import org.evensteven.phone.ui.incall.InCallActivity
 import java.util.UUID
 

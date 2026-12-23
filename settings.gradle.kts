@@ -30,7 +30,9 @@ rootProject.name = "EvenSteven"
 // :ui owns the reusable main-screen presentation state, events and navigation
 // extracted from :app's ui package (#20); screens that still reach app-only
 // packages stay app-side until those packages move down (see docs/UI-SPLIT.md).
-include(":shell", ":shell-ui", ":shell-settings", ":core-model", ":ui")
+include(":shell", ":shell-ui", ":shell-settings", ":core-model")
+// :ui is full-app only (below): it depends on the telecom-sim and
+// feature-api modules, which the standalone shell must not configure (#20 slice 3).
 include(":core-routing")
 include(":core-messaging")
 include(":feature-push")
@@ -105,6 +107,7 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":eventlog")
     include(":sip-api")
     include(":telecom-sim")
+    include(":ui")
     // Issue #25: an engine-free build drops the baresip engine module; the
     // app then discovers no SIP provider and SIP surfaces stay unavailable.
     // Presence selects the variant, mirroring the shellOnly guard above.

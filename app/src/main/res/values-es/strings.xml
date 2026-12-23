@@ -448,6 +448,7 @@
     <string name="history_declined">Rechazada</string>
     <string name="history_blocked">Bloqueada</string>
     <string name="messages_blocked_folder_no_reply">Las respuestas están desactivadas en la carpeta de bloqueados</string>
+    <string name="messages_delete_failed">No se pudo borrar todo. Puede que algunos mensajes sigan en este teléfono.</string>
     <string name="history_elsewhere">Atendida en otro dispositivo</string>
     <string name="history_voicemail">Buzón de voz</string>
     <string name="history_unknown">Desconocida</string>

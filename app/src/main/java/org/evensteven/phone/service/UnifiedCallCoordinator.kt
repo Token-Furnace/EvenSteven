@@ -100,11 +100,11 @@ import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
-import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
-import org.evensteven.phone.ring.RingPolicy
+import org.evensteven.phone.ui.ring.RingPolicy
 import org.evensteven.phone.ring.RingSilenceEcho
-import org.evensteven.phone.ring.RingTransport
+import org.evensteven.phone.ui.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallerIdentity
@@ -152,6 +152,7 @@ import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
 import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
+import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
@@ -163,12 +164,6 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-
-sealed class CallPlacementResult {
-    data object Placed : CallPlacementResult()
-    /** [message] is ready to show. [lineOffline]: the line was not registered at that moment. */
-    data class Blocked(val message: String, val lineOffline: Boolean = false) : CallPlacementResult()
-}
 
 /**
  * #489 P5 refusal decision: an API-originated (remote-control) dial of an
