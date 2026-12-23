@@ -92,7 +92,7 @@
     <string name="sip_call_rejected">通话被拒绝：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒绝来自 %1$s 的通话：此线路要求加密，但对方未提供加密。</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>
-    <string name="call_fail_title_failed">通话失败</string>
+    <string name="call_not_connected">通话未接通</string>
     <string name="call_again">再次呼叫</string>
     <string name="route_err_remote_emergency">远程控制无法拨打紧急电话。请在本设备上拨打。</string>
     <string name="dialpad_line_offline">%1$s 已离线</string>

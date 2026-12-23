@@ -1,6 +1,5 @@
 package org.evensteven.phone.ui.components
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
@@ -38,9 +37,8 @@ import org.evensteven.phone.R
  * "Call again" (second step, approved by Shri and Steve 2026-12-23): shown only
  * when [onCallAgain] is given, see offersCallAgain. It acts only when tapped.
  *
- * Title (#816, b-fix3 s20 retest defect 1): one neutral title for every
- * blame. It never duplicates the main line and never says that the phone
- * blocked a call the far end declined (#750 removed the strict-routing title).
+ * No fixed title: "Call failed" above the reason made three lines. The reason is
+ * never replaced by a claim that the phone blocked the call (#750, #816).
  *
  * Wording strings PENDING-SHRI-RULING: consume Shri rulings before PR wording
  * finalizes; plumbing/contract/code-exact display stay working.
@@ -60,28 +58,10 @@ fun CallFailureDialog(
                 tint = MaterialTheme.colorScheme.error
             )
         },
-        title = {
-            // #816: neutral, so it never blames the phone for a remote decline.
-            Text(
-                stringResource(R.string.call_fail_title_failed),
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
-        text = {
-            Column {
-                // Main line: reason text EXACTLY as reported (verbatim).
-                Text(
-                    verdict.plainMessage,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                // Small line under it: the code (never-empty fallback unchanged).
-                if (verdict.exactCode.isNotBlank()) {
-                    Text(
-                        verdict.exactCode,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
-            }
+        // Two lines only (Shri): the reason is the title, the code is under it.
+        title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium) },
+        text = verdict.exactCode.takeIf { it.isNotBlank() }?.let { code ->
+            { Text(code, style = MaterialTheme.typography.labelMedium) }
         },
         confirmButton = {
             if (onCallAgain != null) {
@@ -109,8 +89,11 @@ private fun CloseButton(onDismiss: () -> Unit) {
     }
 }
 
-/** The same message in one line, for a toast or banner. The code goes before the reason, so it is never cut off. */
-fun callFailureLine(context: android.content.Context, verdict: FailureVerdict): String {
-    val code = verdict.exactCode.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-    return context.getString(R.string.call_fail_title_failed) + code + ": " + verdict.plainMessage
+private const val LINE_REASON_MAX = 40
+
+/** The same two lines for a toast or banner. Both show two lines at most, so a long reason is cut, never the code. */
+fun callFailureLine(verdict: FailureVerdict): String {
+    val reason = verdict.plainMessage
+    val shown = if (reason.length <= LINE_REASON_MAX) reason else reason.take(LINE_REASON_MAX - 1).trimEnd() + "…"
+    return listOf(shown, verdict.exactCode).filter { it.isNotBlank() }.joinToString("\n")
 }

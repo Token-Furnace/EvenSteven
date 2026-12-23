@@ -2318,14 +2318,13 @@
       "role": "call_failure",
       "label": {
         "text": null,
-        "stringResource": "R.string.call_fail_title_failed",
+        "stringResource": "R.string.call_not_connected",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "title: neutral failed-call title, R.string.call_fail_title_failed",
-        "main line: reason exactly as reported",
-        "small line: exact code, hidden when blank",
+        "main line: reason exactly as reported, or R.string.call_not_connected when it is missing or vague",
+        "small line: exact code; for a vague reason the reported text goes before it",
         "stays until closed"
       ],
       "actions": [],

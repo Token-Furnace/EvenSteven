@@ -488,7 +488,7 @@ class InCallActivity : ComponentActivity() {
                 }
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
-                        message = callFailureLine(hostContext, org.evensteven.phone.ui.chainToFailureVerdict(chain)),
+                        message = callFailureLine(org.evensteven.phone.ui.chainToFailureVerdict(chain, stringResource(R.string.call_not_connected))),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },
                         kind = "failure"
                     )

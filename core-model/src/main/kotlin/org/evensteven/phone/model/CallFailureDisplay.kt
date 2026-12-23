@@ -103,18 +103,22 @@ object CallFailureDisplay {
     // J1 fields/callers keep compiling; verbatimRowText remains the stored
     // failureVerbatim source of truth.
     //
-    // LAYOUT (Steve+Shri): main line = reason text EXACTLY as reported
-    // (SIP reason phrase / Android cause text); small line under it = code
-    // ("SIP <code>" plus Q.850 cause when the Reason header is present;
-    // cellular "code N" family format). Wording below is PENDING-SHRI-RULING;
+    // LAYOUT (Steve+Shri 21 Dec, Shri correction 13:32Z): main line = reason
+    // text EXACTLY as reported (SIP reason phrase / Android cause text);
+    // small line under it = code ("SIP <code>" plus Q.850 cause when the
+    // Reason header is present; cellular "code N" family format). When no
+    // reason text was reported the main line is "Call not connected" with the
+    // code line underneath (never code-as-main, never "Call failed"). Two
+    // lines only - no three-line layout. Wording below is PENDING-SHRI-RULING;
     // the receipt plumbing is exact verbatim-first.
     // =========================================================================
 
     /**
      * Main reason line for a failed call: exactly what the OS/network
      * reported, never invented wording. Null when no reason *text* was
-     * reported; the caller then shows the code line as the main line
-     * instead (code appears once, never duplicated - reviews B3/m2).
+     * reported; the caller then shows "Call not connected" as the main line
+     * with the code line underneath it (Shri correction 13:32Z: no-reason
+     * replaces "Call failed" as main line; code appears once, underneath).
      *
      * SIP: the SIP reason phrase exactly as received (e.g. "Busy Here").
      * No phrase -> null (the bare status belongs on the code line only).
@@ -164,5 +168,41 @@ object CallFailureDisplay {
                 "code $code"
             }
         }
+    }
+
+    // ---- "Call not connected" (#833, approved by Shri and Steve 2026-12-23) ----
+
+    /** Android ImsReasonInfo: CODE_SIP_FORBIDDEN, CODE_SIP_NOT_FOUND, CODE_UNOBTAINABLE_NUMBER. */
+    private const val IMS_FORBIDDEN = 332
+    private const val IMS_NOT_FOUND = 333
+    private const val IMS_UNOBTAINABLE_NUMBER = 1515
+
+    /**
+     * True when what was reported doesn't tell the user why the call failed:
+     * - no reason text at all;
+     * - 403, RFC 3261 §21.4.4: "The server understood the request, but is
+     *   refusing to fulfill it." It doesn't say why;
+     * - 404 on a SIM call only. RFC 3261 §21.4.5 says "The server has definitive
+     *   information that the user does not exist", but the S25 reported it for a
+     *   number that rang and wasn't answered (IMS 1515 with 404, 22 December 2026).
+     * A SIP 404 has no IMS code and keeps "Not Found".
+     */
+    fun isVague(hasText: Boolean, sipStatus: Int?, imsCode: Int?, imsExtra: Int?): Boolean =
+        !hasText || sipStatus == 403 ||
+            imsCode == IMS_FORBIDDEN || imsCode == IMS_NOT_FOUND ||
+            (imsCode == IMS_UNOBTAINABLE_NUMBER && imsExtra == 404)
+
+    private fun isVague(fields: CallFailureFields?, transport: CallTransportType): Boolean =
+        isVague(reasonMain(fields, transport) != null, fields?.sipStatus, fields?.imsCode, fields?.imsExtra)
+
+    /** Main line: the reason as reported, or [notConnected] (translated by the caller) when it is vague. */
+    fun mainLine(fields: CallFailureFields?, transport: CallTransportType, notConnected: String): String =
+        reasonMain(fields, transport)?.takeUnless { isVague(fields, transport) } ?: notConnected
+
+    /** Small line: the code; for a vague reason the reported text goes before it, "Forbidden · SIP 403". */
+    fun smallLine(fields: CallFailureFields?, transport: CallTransportType): String? {
+        val code = codeLine(fields, transport)
+        if (!isVague(fields, transport)) return code
+        return listOfNotNull(reasonMain(fields, transport), code).joinToString(" · ").ifBlank { null }
     }
 }

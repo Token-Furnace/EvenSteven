@@ -191,4 +191,44 @@ class CallFailureDisplayTest {
         assertEquals("code 0",
             CallFailureDisplay.codeLine(CallFailureFields(), CallTransportType.CELLULAR))
     }
+
+    // ------------------------------------- vague list (Steve OK 13:59Z) pins
+
+    @Test
+    fun vague403_mainCallNotConnected_smallReportedTextPlusCode() {
+        val fields = CallFailureFields(sipStatus = 403, sipPhrase = "Forbidden")
+        assertEquals("Call not connected", CallFailureDisplay.mainLine(fields, CallTransportType.SIP, "Call not connected"))
+        assertEquals("Forbidden · SIP 403", CallFailureDisplay.smallLine(fields, CallTransportType.SIP))
+    }
+
+    @Test
+    fun vagueNoReason_mainCallNotConnected_codesOnlySmall() {
+        val fields = CallFailureFields(telecomCode = 7)
+        assertEquals("Call not connected", CallFailureDisplay.mainLine(fields, CallTransportType.CELLULAR, "Call not connected"))
+        assertEquals("code 7", CallFailureDisplay.smallLine(fields, CallTransportType.CELLULAR))
+    }
+
+    @Test
+    fun sip404_keepsNotFoundMain_notVague() {
+        val fields = CallFailureFields(sipStatus = 404, sipPhrase = "Not Found")
+        assertEquals("Not Found", CallFailureDisplay.mainLine(fields, CallTransportType.SIP, "Call not connected"))
+        assertEquals("SIP 404", CallFailureDisplay.smallLine(fields, CallTransportType.SIP))
+    }
+
+    @Test
+    fun sim404_imsNotFound_vagueOnSimCalls() {
+        val fields = CallFailureFields(imsCode = 333, telecomLabel = "Not Found", telecomCode = 5)
+        assertEquals("Call not connected", CallFailureDisplay.mainLine(fields, CallTransportType.CELLULAR, "Call not connected"))
+        assertEquals("Not Found · code 5", CallFailureDisplay.smallLine(fields, CallTransportType.CELLULAR))
+    }
+
+    @Test
+    fun clear503_unchangedVerbatimMainCodeUnder() {
+        val fields = CallFailureFields(
+            sipStatus = 503, sipPhrase = "Service Unavailable",
+            sipReasonProtocol = "Q.850", sipReasonCause = 34
+        )
+        assertEquals("Service Unavailable", CallFailureDisplay.mainLine(fields, CallTransportType.SIP, "Call not connected"))
+        assertEquals("SIP 503 · Q.850 34", CallFailureDisplay.smallLine(fields, CallTransportType.SIP))
+    }
 }

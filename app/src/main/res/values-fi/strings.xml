@@ -92,7 +92,7 @@
     <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Puhelu (%1$s) hylättiin: tämä linja vaatii salauksen, eikä soittaja tarjonnut sitä.</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
-    <string name="call_fail_title_failed">Puhelu epäonnistui</string>
+    <string name="call_not_connected">Puhelua ei yhdistetty</string>
     <string name="call_again">Soita uudelleen</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
     <string name="dialpad_line_offline">%1$s ei ole verkossa</string>

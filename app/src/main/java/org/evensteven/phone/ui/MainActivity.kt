@@ -150,6 +150,7 @@ import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -2000,7 +2001,7 @@ private fun EvenStevenMainScreen(
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
-        val verdict = chainToFailureVerdict(chain)
+        val verdict = chainToFailureVerdict(chain, stringResource(R.string.call_not_connected))
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2098,25 +2099,24 @@ private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
 /**
- * #833 verdict composition (review B1/B3 repair). Maps the verbatim capture
- * chain to the dialog layout:
+ * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).
+ * Maps the verbatim capture chain to the dialog layout:
  *   main line = the network's reason EXACTLY as received - SIP reason
  *   phrase exactly as received (RFC 3261 §7.2 status-line text), Android
  *   DisconnectCause label/description OS-localized as supplied (the
  *   DisconnectCause reason string is not-for-display/logging per Android
- *   and is never used here). When no reason text was reported, the code
- *   line itself is the main line ("SIP 503 · Q.850 34" / "code N" - the
- *   reported constant, never an invented sentence) and the small line is
- *   blank, so each code appears exactly once.
+ *   and is never used here). When the reason is missing or vague
+ *   (CallFailureDisplay.isVague) the main line is [notConnected], the
+ *   translated "Call not connected", and the reported text goes before the code.
  *   small line under it = the code: "SIP <code>" plus " · Q.850 <cause>"
  *   only when a Q.850-protocol Reason header carried that cause
  *   (RFC 3326 §2; RFC 3398 §7.2.4.1 mapping context - echoed, never
  *   derived from the SIP code); SIM "code N" telecom constant interim.
  * The SIP code-line label (telecomLabel "SIP <code>" [+ · Q.850 suffix])
  * is never treated as a phrase: label == description is the code-only
- * shape and falls through to the code-line-as-main rule above.
+ * shape and falls through to the no-reason main line above.
  */
-internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
+internal fun chainToFailureVerdict(chain: CauseChain, notConnected: String): FailureVerdict {
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -2144,10 +2144,9 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
             ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
             ?: chain.imsExtraText?.takeIf { it.isNotBlank() }
     }
-    val main = phrase ?: reportedCodeLine
-    // Code-only shape: the code already IS the main line; blank small line
-    // (dialog hides it) so the code is shown exactly once.
-    val codeLine = if (phrase != null) reportedCodeLine else ""
+    val vague = CallFailureDisplay.isVague(phrase != null, chain.sipStatus, chain.imsCode, chain.imsExtra)
+    val main = phrase?.takeUnless { vague } ?: notConnected
+    val codeLine = if (vague && phrase != null) "$phrase · $reportedCodeLine" else reportedCodeLine
     val retryAdvice = when (chain.retryAdvice) {
         "retry-now" -> RetryAdvice.retryNow
         "retry-later" -> RetryAdvice.retryLater

@@ -1,20 +1,56 @@
 package org.evensteven.phone.ui
 
 import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.ui.components.callFailureLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
- * #833 review B1/B3 repair: [chainToFailureVerdict] composition pins.
+ * #833 layout pins (Steve+Shri 21 Dec, Shri correction 13:32Z):
+ * [chainToFailureVerdict] composition.
  *
  * Main line = the network's reason exactly as received; when no reason
- * text was reported the code line itself is the main line and the small
- * line is blank (each code once, never an invented sentence). Small line
- * format: "SIP 503 · Q.850 34" (Q.850 only for a Q.850-protocol Reason,
+ * text was reported the main line is "Call not connected" (vague/unknown,
+ * replaces "Call failed") and the code line renders underneath it (each
+ * code once, underneath the main line). Small line format:
+ * "SIP 503 · Q.850 34" (Q.850 only for a Q.850-protocol Reason,
  * RFC 3326 §2; RFC 3398 §7.2.4.1 mapping context, never derived).
  */
 class CallFailureVerdictTest {
+
+    /** The app passes the translated text; the tests use the English one. */
+    private fun chainToFailureVerdict(chain: CauseChain) = chainToFailureVerdict(chain, "Call not connected")
+
+    @Test
+    fun sim404_unansweredOnS25_isVague_numberNotValidIsNeverTheMainLine() {
+        // As received on 22 December 2026 for a number that rang and wasn't answered.
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 1,
+                telecomLabel = "Number not valid",
+                imsCode = 1515,
+                imsExtra = 404,
+                imsExtraText = "Not Found",
+            )
+        )
+        assertEquals("Call not connected", verdict.plainMessage)
+        assertEquals("Number not valid · code 1", verdict.exactCode)
+    }
+
+    @Test
+    fun missingReason_usesTheTranslatedText() {
+        val verdict = chainToFailureVerdict(CauseChain(telecomCode = 1), "Anruf nicht verbunden")
+        assertEquals("Anruf nicht verbunden", verdict.plainMessage)
+    }
+
+    @Test
+    fun lineForToastAndBanner_isTwoLines_andNeverCutsTheCode() {
+        val busy = CauseChain(telecomCode = 7, telecomLabel = "SIP 486", telecomDescription = "Busy Here", sipStatus = 486)
+        assertEquals("Busy Here\nSIP 486", callFailureLine(chainToFailureVerdict(busy)))
+        val long = callFailureLine(chainToFailureVerdict(busy.copy(telecomDescription = "x".repeat(200))))
+        assertEquals("x".repeat(39) + "…\nSIP 486", long)
+    }
 
     @Test
     fun sipPhraseAndQ850_mainIsPhraseExactlyAsReceived_smallLineShowsBothCodes() {
@@ -35,8 +71,9 @@ class CallFailureVerdictTest {
     }
 
     @Test
-    fun sipCodeOnly_mainIsCodeLineExactlyAsReceived_smallLineBlankNoInventedSentence() {
-        // telecomDisconnectText code-only shape: label == description == code line.
+    fun sipCodeOnly_noReasonText_mainIsCallNotConnected_smallLineCodeUnderneath() {
+        // telecomDisconnectText code-only shape: label == description == code line,
+        // no reason text reported -> vague/unknown main line, code underneath.
         val verdict = chainToFailureVerdict(
             CauseChain(
                 telecomCode = 3,
@@ -48,8 +85,8 @@ class CallFailureVerdictTest {
                 sipReasonCause = 34,
             )
         )
-        assertEquals("SIP 503 · Q.850 34", verdict.plainMessage)
-        assertEquals("", verdict.exactCode)
+        assertEquals("Call not connected", verdict.plainMessage)
+        assertEquals("SIP 503 · Q.850 34", verdict.exactCode)
         assertFalse(verdict.plainMessage.contains("Call failed (code"))
     }
 
@@ -70,6 +107,73 @@ class CallFailureVerdictTest {
     }
 
     @Test
+    fun sip404_keepsNotFoundMainLine_genericVerbatimPath() {
+        // SIP 404 keeps "Not Found" as the main line exactly as reported
+        // (Shri 13:48Z scope: SIP 404 is NOT vague); generic verbatim path,
+        // code underneath, no special layout branch.
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 3,
+                telecomLabel = "SIP 404",
+                telecomDescription = "Not Found",
+                sipStatus = 404,
+                sipPhrase = "Not Found",
+            )
+        )
+        assertEquals("Not Found", verdict.plainMessage)
+        assertEquals("SIP 404", verdict.exactCode)
+    }
+
+    @Test
+    fun sip403_vagueList_mainCallNotConnected_smallReportedTextPlusCode() {
+        // Steve OK 13:59Z: 403 (SIP+SIM) is on the vague list -> main line
+        // "Call not connected", small line reported text + code underneath
+        // ('Forbidden · SIP 403'), no blocked/not-allowed wording.
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 3,
+                telecomLabel = "SIP 403",
+                telecomDescription = "Forbidden",
+                sipStatus = 403,
+                sipPhrase = "Forbidden",
+            )
+        )
+        assertEquals("Call not connected", verdict.plainMessage)
+        assertEquals("Forbidden · SIP 403", verdict.exactCode)
+        assertFalse(verdict.plainMessage.contains("blocked"))
+        assertFalse(verdict.plainMessage.contains("not allowed"))
+    }
+
+    @Test
+    fun sim403_imsForbiddenCode_vagueList_mainCallNotConnected_smallReportedTextPlusCode() {
+        // SIM 403: ImsReasonInfo CODE_SIP_FORBIDDEN 332 on the vague list.
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 5,
+                telecomLabel = "Forbidden",
+                imsCode = 332,
+            )
+        )
+        assertEquals("Call not connected", verdict.plainMessage)
+        assertEquals("Forbidden · code 5", verdict.exactCode)
+    }
+
+    @Test
+    fun sim404_imsNotFoundCode_vagueListOnSimCallsOnly_mainCallNotConnected() {
+        // Steve OK 13:59Z: 404 on SIM calls only -> vague; small line reported
+        // text + code. SIP 404 keeps "Not Found" (pinned separately).
+        val verdict = chainToFailureVerdict(
+            CauseChain(
+                telecomCode = 5,
+                telecomLabel = "Not Found",
+                imsCode = 333,
+            )
+        )
+        assertEquals("Call not connected", verdict.plainMessage)
+        assertEquals("Not Found · code 5", verdict.exactCode)
+    }
+
+    @Test
     fun cellularLabel_mainIsOsLabelAsSupplied_smallLineIsTelecomConstant() {
         val verdict = chainToFailureVerdict(
             CauseChain(telecomCode = 5, telecomLabel = "Number unobtainable")
@@ -87,21 +191,22 @@ class CallFailureVerdictTest {
     }
 
     @Test
-    fun cellularCodeOnly_mainIsReportedConstantOnce_reasonNeverDisplayText() {
-        // B3: DisconnectCause.reason is not-for-display/logging only, so a
-        // reason-only end falls back to the constant itself, shown once.
+    fun cellularCodeOnly_noReasonText_mainIsCallNotConnected_codeUnderneath() {
+        // Shri correction 13:32Z: DisconnectCause.reason is not-for-display/
+        // logging only, so a reason-only end reports no reason text -> the
+        // vague/unknown main line "Call not connected" with the code under it.
         val verdict = chainToFailureVerdict(
             CauseChain(telecomCode = 9, telecomReason = "unassigned number")
         )
-        assertEquals("code 9", verdict.plainMessage)
-        assertEquals("", verdict.exactCode)
+        assertEquals("Call not connected", verdict.plainMessage)
+        assertEquals("code 9", verdict.exactCode)
     }
 
     @Test
-    fun noFinalTimeoutChain_mainIsNotProvisionalCodeOrInventedSentence() {
-        // B3: provisionals are progress (RFC 3261 §21 1xx), never the
-        // failure code; with sipStatus null the main line is the reported
-        // telecom constant and the small line stays blank.
+    fun noFinalTimeoutChain_mainIsCallNotConnected_codeUnderneath() {
+        // provisionals are progress (RFC 3261 §21 1xx), never the failure
+        // code; no reason text -> "Call not connected" main line with the
+        // reported telecom constant underneath, 180 never on the main line.
         val verdict = chainToFailureVerdict(
             CauseChain(
                 telecomCode = 0,
@@ -111,8 +216,8 @@ class CallFailureVerdictTest {
                 neverConnected = true,
             )
         )
-        assertEquals("code 0", verdict.plainMessage)
-        assertEquals("", verdict.exactCode)
+        assertEquals("Call not connected", verdict.plainMessage)
+        assertEquals("code 0", verdict.exactCode)
         assertFalse(verdict.plainMessage.contains("180"))
         assertFalse(verdict.plainMessage.contains("Call failed (code"))
     }
