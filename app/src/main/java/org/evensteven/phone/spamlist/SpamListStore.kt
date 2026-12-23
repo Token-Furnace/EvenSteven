@@ -170,6 +170,7 @@ internal class SpamListStore(
         if (loaded.count > 0) load()
         return JSONArray(_lists.value.filter { includePrivate || !isPrivate(it.offer.url) }.map {
             JSONObject()
+                .put("id", it.id).put("offOnSim", it.actions.isOffOnSim())
                 .put("url", it.offer.url).putOpt("countryCode", it.offer.countryCode)
                 .put("termsAcceptedMs", it.termsAcceptedMs).put("block", it.block)
                 // A SIM handle names the SIM card, so it is left out of a readable file, as for the other rules.
@@ -215,11 +216,11 @@ internal class SpamListStore(
             val offer = SpamListCatalog.offers.firstOrNull { it.url == url }
                 ?: SpamListCatalog.fromAddress(url, code)?.takeIf { withPrivate }
                 ?: return@mapNotNull null
-            val chosen = readActions(o)
             val accepted = o.optLong("termsAcceptedMs")
-            before.firstOrNull { it.offer.url == offer.url }?.let { mine ->
-                val simHandles = mine.actions.filterKeys { !withPrivate && isSimHandle(it) }
-                mine.copy(actions = chosen + simHandles, termsAcceptedMs = accepted)
+            val mine = before.firstOrNull { it.offer.url == offer.url }
+            val chosen = restoredActions(o, mine?.actions.orEmpty(), withPrivate)
+            mine?.let {
+                mine.copy(actions = chosen, termsAcceptedMs = accepted)
             }
                 ?: SubscribedSpamList(
                     UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted,
@@ -239,8 +240,42 @@ internal class SpamListStore(
         val ids = lists.map { it.id }.toSet()
         before.filterNot { it.id in ids }.forEach { copyOf(it.id).delete() }
         numbers = numbers.filterKeys { it in ids }
+        val idsByUrl = lists.associate { it.offer.url to it.id }
+        restoredIds = (0 until saved.length()).mapNotNull { i ->
+            val o = saved.getJSONObject(i)
+            idsByUrl[o.getString("url")]?.let { here -> o.optString("id").ifEmpty { null }?.to(here) }
+        }.toMap()
         return true
     }
+
+    /**
+     * The last restored file's list ids, each with the id that list has on this phone. Ids are
+     * made up per phone, so a choice stored by list id elsewhere has to be moved with this.
+     * A list missing here was not restored, or its file is from before ids were saved.
+     */
+    @Volatile
+    var restoredIds: Map<String, String> = emptyMap()
+        private set
+
+    /**
+     * The choices in the backup entry [o] for a list with the choices [mine] on this phone.
+     * The same SIM can have another name here, and another SIM the same name. So a list that a
+     * SIM had switched off must not come back through "all lines": unless this phone's own SIM
+     * has it off, it is off for all lines. What a SIM here has off stays off when the file does
+     * not name that SIM.
+     */
+    private fun restoredActions(o: JSONObject, mine: Map<String, CallAction>, withPrivate: Boolean): Map<String, CallAction> {
+        val inFile = readActions(o)
+        val kept = mine.filter { (line, action) ->
+            if (isSimHandle(line) && !withPrivate) true
+            else RingAccountKeys.isSim(line) && action == CallAction.OFF && line !in inFile
+        }
+        val offOnSim = o.optBoolean("offOnSim") || inFile.isOffOnSim()
+        val offForAll = offOnSim && !mine.isOffOnSim()
+        return inFile + kept + if (offForAll) mapOf(ScreeningActions.ALL_LINES to CallAction.OFF) else emptyMap()
+    }
+
+    private fun Map<String, CallAction>.isOffOnSim() = any { (line, action) -> RingAccountKeys.isSim(line) && action == CallAction.OFF }
 
     /** Called only after the user accepted the publisher's terms. Null when [refusal] applies. */
     @Synchronized

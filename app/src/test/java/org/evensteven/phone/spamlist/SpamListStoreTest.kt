@@ -258,6 +258,50 @@ class SpamListStoreTest {
         assertEquals(listOf(suggested.url, own.url), other.lists.value.map { it.offer.url })
     }
 
+    @Test fun aListSwitchedOffForASimIsNotSwitchedOnByARestore() {
+        for (sim in listOf("sim:1", "sim-handle:abc")) for (full in listOf(true, false)) {
+            val store = twoLists()
+            val list = store.lists.value.first { it.offer.url == suggested.url }
+            store.setAction(list.rule, ScreeningActions.ALL_LINES, CallAction.REJECT)
+            store.setAction(list.rule, sim, CallAction.OFF)
+            val backup = store.exportBackup(includePrivate = full)
+
+            // Another phone: its SIM may be another one, or have another name.
+            val other = elsewhere()
+            other.restoreBackup(backup, withPrivate = full)
+            val there = other.lists.value.first { it.offer.url == suggested.url }
+            assertEquals("$sim $full", CallAction.OFF, there.actionOnAllLines)
+
+            // This phone, which still has the SIM switched off, gets its choices back.
+            store.restoreBackup(backup, withPrivate = full)
+            val here = store.lists.value.first { it.offer.url == suggested.url }
+            assertEquals("$sim $full", CallAction.REJECT, here.actionOnAllLines)
+            assertEquals("$sim $full", CallAction.OFF, here.actions[sim])
+        }
+    }
+
+    @Test fun whatASimHereHasOffStaysOffWhenTheFileDoesNotNameIt() {
+        val store = twoLists()
+        val backup = store.exportBackup(includePrivate = true)
+        val list = store.lists.value.first { it.offer.url == suggested.url }
+        store.setAction(list.rule, "sim:7", CallAction.OFF)
+        store.restoreBackup(backup, withPrivate = true)
+        assertEquals(CallAction.OFF, store.lists.value.first { it.id == list.id }.actions["sim:7"])
+    }
+
+    @Test fun aRestoreTellsWhichListHereBelongsToAnIdInTheFile() {
+        val store = twoLists()
+        val backup = store.exportBackup(includePrivate = true)
+        val other = elsewhere()
+        other.restoreBackup(backup, withPrivate = true)
+        assertEquals(store.lists.value.map { it.id }.zip(other.lists.value.map { it.id }).toMap(), other.restoredIds)
+        assertTrue(other.restoredIds.none { (there, here) -> there == here })
+        // A file from before ids were saved.
+        (0 until backup.length()).forEach { backup.getJSONObject(it).remove("id") }
+        other.restoreBackup(backup, withPrivate = true)
+        assertEquals(emptyMap<String, String>(), other.restoredIds)
+    }
+
     @Test fun fullPlainRestoreNeverDropsATypedList() {
         val backup = twoLists().exportBackup(includePrivate = false)
         val other = elsewhere()
