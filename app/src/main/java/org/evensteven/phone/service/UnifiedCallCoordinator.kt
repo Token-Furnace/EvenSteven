@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -141,6 +142,7 @@ import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.isFailureClass
+import org.evensteven.phone.sip.pendingFailureAfter
 import org.evensteven.phone.sip.parseReasonHeader
 import org.evensteven.phone.sip.toMediaActivitySample
 import org.evensteven.phone.telecom.CellularCallManager
@@ -246,9 +248,7 @@ class UnifiedCallCoordinator(
             // Category-only log: transport only, no codes/text here (codes
             // are logged at the capture boundary in CellularCallManager).
             onSipLog("cellular_call_failure transport=CELLULAR")
-            // One slot, process-lifetime most-recent; never cleared on new
-            // call. Consumers order by endedAtMs.
-            _lastCallFailure.value = chain
+            reportCallFailure(chain)
             // #833 b-fix3 defect 4 carry one-liner: persist the captured chain
             // so the read-side FAILED join annotates the outgoing system row
             // (Recents FAILED row reason + code). Annotation only.
@@ -504,12 +504,9 @@ class UnifiedCallCoordinator(
     private val _lastCallError = MutableStateFlow<StrictErrorState?>(null)
     val lastCallError: StateFlow<StrictErrorState?> = _lastCallError.asStateFlow()
 
-    // #833: single-slot summary of the most recent cellular call failure.
-    // One value, overwritten only by the cellular capture callback - not a
-    // second logger and not live call state. Process-lifetime most-recent
-    // (never cleared when a new call starts); the SIP side (job 2) publishes
-    // its own ends into the same shared slot, overwrite-only. Consumers
-    // order by endedAtMs.
+    // #833: the most recent failed outgoing call the user has not closed yet,
+    // SIM and SIP alike. Written only by [reportCallFailure]: a newer failure
+    // replaces it, a normal, missed or own-ended call does not.
     private val _lastCallFailure = MutableStateFlow<CauseChain?>(null)
     val lastCallFailure: StateFlow<CauseChain?> = _lastCallFailure.asStateFlow()
 
@@ -764,8 +761,9 @@ class UnifiedCallCoordinator(
         _lastCallFailure.value = null
     }
 
+    /** Every ended call may report here; only a failure reaches the slot (#833). */
     fun reportCallFailure(chain: CauseChain) {
-        _lastCallFailure.value = chain
+        _lastCallFailure.update { pending -> pendingFailureAfter(pending, chain) }
     }
 
     /**
@@ -3877,8 +3875,8 @@ class UnifiedCallCoordinator(
         val waitMs =
             if (inviteStart > 0L && endedElapsed >= inviteStart) endedElapsed - inviteStart else 0L
         val klass = SipCallTransitions.noFinalResponseClass(codes, waitMs)
-        _lastCallFailure.value = SipCallTransitions.causeChainForNoFinalResponse(
-            klass, endedAtMs = System.currentTimeMillis()
+        reportCallFailure(
+            SipCallTransitions.causeChainForNoFinalResponse(klass, endedAtMs = System.currentTimeMillis())
         )
     }
 

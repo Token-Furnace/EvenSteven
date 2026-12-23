@@ -76,11 +76,20 @@ class B833BusyCarryPinsTest {
     }
 
     @Test
-    fun coordinator_reportCallFailure_writesSlotExactlyOnce() {
+    fun coordinator_writesTheFailureSlotOnlyThroughTheFailureGate() {
         val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
-        assertTrue("reportCallFailure single slot assignment",
-            Regex("""fun reportCallFailure\(chain: CauseChain\) \{\s*_lastCallFailure\.value = chain\s*\}""")
+        assertTrue("reportCallFailure goes through the gate",
+            Regex("""fun reportCallFailure\(chain: CauseChain\) \{\s*_lastCallFailure\.update \{ pending -> pendingFailureAfter\(pending, chain\) \}\s*\}""")
                 .containsMatchIn(ucc))
+        // A direct write would let a normal end close an unread failure dialog.
+        val writes = Regex("""_lastCallFailure\.(?:value = .*|update|getAndUpdate|updateAndGet|tryEmit|emit|compareAndSet).*""")
+            .findAll(ucc).map { it.value }.toList()
+        assertTrue("only the gate and consume write the slot, found $writes",
+            writes.size == 2 && writes.count { it == "_lastCallFailure.value = null" } == 1)
+        val cellular = ucc.substringAfter("onCellularCallFailure = { chain ->").substringBefore("callLogRepository.noteCallFailure(chain)")
+        assertTrue("SIM ends report through the gate", cellular.contains("reportCallFailure(chain)"))
+        val noFinal = ucc.substringAfter("private fun publishNoFinalResponseClass(").substringBefore("override fun onCallEnded(")
+        assertTrue("no-answer-from-server ends report through the gate", noFinal.contains("reportCallFailure("))
     }
 
     @Test

@@ -2,6 +2,8 @@ package org.evensteven.phone.sip
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -272,5 +274,31 @@ class CauseChainFailureGateTest {
         // Conversely telecomCode BUSY(7) shows even with an empty/null label.
         assertTrue("BUSY(7) with null label -> show dialog",
             gate(chain(telecomCode = 7, sipStatus = null).copy(telecomLabel = null)))
+    }
+
+    // ---------- the unread failure (pendingFailureAfter) ----------
+
+    @Test
+    fun callEndsThatAreNoFailureLeaveAnUnreadFailureAlone() {
+        val busy = chain(telecomCode = 3, sipStatus = 486, neverConnected = true)
+        val ends = mapOf(
+            "far end hung up after answer" to chain(telecomCode = 3),
+            "our own hangup" to chain(telecomCode = 2),
+            "cancelled before it was placed" to chain(telecomCode = 4, neverConnected = true),
+            "missed incoming" to chain(telecomCode = 5, isIncoming = true, neverConnected = true),
+            "declined incoming" to chain(telecomCode = 6, isIncoming = true, neverConnected = true),
+        )
+        ends.forEach { (name, end) ->
+            assertSame(name, busy, pendingFailureAfter(busy, end))
+            assertNull("$name, nothing unread", pendingFailureAfter(null, end))
+        }
+    }
+
+    @Test
+    fun aNewFailureReplacesTheUnreadOne() {
+        val busy = chain(telecomCode = 3, sipStatus = 486, neverConnected = true)
+        val timeout = chain(provisionalOnly = true, classKey = "noFinal-ringing", neverConnected = true)
+        assertSame(busy, pendingFailureAfter(null, busy))
+        assertSame(timeout, pendingFailureAfter(busy, timeout))
     }
 }

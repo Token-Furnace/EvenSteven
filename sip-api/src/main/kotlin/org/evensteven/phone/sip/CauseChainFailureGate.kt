@@ -167,3 +167,10 @@ fun isFailureClass(chain: CauseChain?): Boolean {
     return showPeerFinal || showTelecom || showNoFinal ||
         showOutgoingNeverConnected || showNumericCause
 }
+
+/**
+ * The unread failure after a call ended with [ended]: a new failure replaces
+ * [pending]; a normal, missed or own-ended call leaves it for the user to close.
+ */
+fun pendingFailureAfter(pending: CauseChain?, ended: CauseChain): CauseChain? =
+    if (isFailureClass(ended)) ended else pending
