@@ -126,7 +126,6 @@ fun DialpadSheet(
         filterKind: LineTransportKind?,
         withVideo: Boolean
     ) -> Unit = { _, _, _, _ -> },
-    onVideoInfoClick: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -193,9 +192,10 @@ fun DialpadSheet(
         isSipLikeInput = isSipLikeInput,
         isEmergencyForced = isEmergencyForced
     )
-    // Provider-issue surface: the SIP Video button is greyed (with the info
-    // button beside it) while the effective SIP line is an audio-only provider
-    // such as voip.ms (classifier AudioOnlyProviderPolicy.isAudioOnlyProviderDomain).
+    // Audio-only provider (voip.ms) line verdict: owner rule exception (b)
+    // means the video button is HIDDEN (not grey) on the dialpad when this line
+    // would be dialled and its Video switch is off. The classifier is the single
+    // source of truth (AudioOnlyProviderPolicy.isAudioOnlyProviderDomain).
     val effectiveSipDomain: String? = when (callButtonMode) {
         DialpadCallButtonMode.SIM_AND_SIP -> (resolved.selectedSip ?: lines.enabledSips.singleOrNull())?.domain
         else -> resolved.selectedSip?.domain
@@ -232,9 +232,17 @@ fun DialpadSheet(
     // #750 Part B: video-button eligibility from the same live snapshot.
     // HIDDEN removes the video buttons entirely; GREY disables them and
     // its reason wins over the generic line reason below (most specific).
-    val videoEligibility = dialpadVideoButtonEligibility(
+    // Owner rule exception (b): a voip.ms line with Video off shows NO video
+    // button at all on the dialpad (hidden, not grey) — overrides the normal
+    // GREY "not a video line" treatment for this provider.
+    val baseVideoEligibility = dialpadVideoButtonEligibility(
         lines, callButtonMode, selectedLineId, listTapBehavior, sessionPickedLine
     )
+    val videoEligibility = if (sipVideoUnavailable && baseVideoEligibility.state == VideoButtonState.GREY) {
+        VideoButtonEligibility(VideoButtonState.HIDDEN)
+    } else {
+        baseVideoEligibility
+    }
     val videoGreyText: String? = when {
         // No video button on screen (SIM or no line selected): nothing to explain.
         !dialpadHasVideoButton(callButtonMode, singleButtonState) -> null
@@ -633,6 +641,7 @@ fun DialpadSheet(
                 DialpadDualCallButtons(
                     state = dualButtonState,
                     videoButtonState = videoEligibility.state,
+                    videoStateDescription = videoGreyText,
                     simButtonLabel = dialpadSimButtonLabel(
                         lines = lines,
                         selectedSim = resolved.selectedSim,
@@ -641,9 +650,7 @@ fun DialpadSheet(
                     ),
                     onSimClick = { execute(decideDualSimCall(currentActionInput())) },
                     onSipAudioClick = { execute(decideDualSipCall(currentActionInput(), withVideo = false)) },
-                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) },
-                    videoUnavailable = sipVideoUnavailable,
-                    onVideoInfoClick = onVideoInfoClick
+                    onSipVideoClick = { execute(decideDualSipCall(currentActionInput(), withVideo = true)) }
                 )
             } else if (singleButtonState.showSipAudioVideoButtons) {
                 // An explicitly selected SIP account gets dedicated Audio and Video call buttons
@@ -651,10 +658,9 @@ fun DialpadSheet(
                     skin = skin,
                     enabled = availabilityUsable,
                     videoButtonState = videoEligibility.state,
+                    videoStateDescription = videoGreyText,
                     onAudioClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = false)) },
-                    onVideoClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = true)) },
-                    videoUnavailable = sipVideoUnavailable,
-                    onVideoInfoClick = onVideoInfoClick
+                    onVideoClick = { execute(decideSelectedSipCall(currentActionInput(), withVideo = true)) }
                 )
             } else if (skin == DialpadSkin.MINIMAL_FLAT || skin == DialpadSkin.CLASSIC_CIRCLES) {
                 // Clean floating circular Call button (OxygenOS / Classic look)

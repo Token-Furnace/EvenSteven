@@ -135,13 +135,7 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.phone.ui.components.ProviderIssueFill
-import org.evensteven.phone.ui.components.VideoUnsupportedDialog
-import org.evensteven.phone.ui.components.loadProviderIssues
-import org.evensteven.phone.ui.components.providerIssueById
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
-
-private const val PROVIDER_ISSUE_VIDEO_NOT_CARRIED = "provider.voipms.video-not-carried"
 
 @Composable
 internal fun PixelInCallScreen(
@@ -215,10 +209,12 @@ internal fun PixelInCallScreen(
      */
     presentationAllowsName: Boolean,
     /**
-     * Provider-issue surface: true while the call's line is an audio-only
-     * provider (voip.ms): the video tile greys and the info tile shows.
+     * Audio-only provider line (voip.ms) verdict for this call. Owner rule
+     * exception: when true and the account Video switch is off, the video
+     * button is hidden entirely (no grey tile, no dialog). Defaulted so
+     * non-call hosts/tests stay unchanged.
      */
-    videoUnavailable: Boolean = false,
+    videoUnavailableAudioOnlyProvider: Boolean = false,
     /**
      * #834: live captions snapshot for the primary call, owned by the
      * coordinator; null = captions off for this call and the region composes
@@ -228,12 +224,21 @@ internal fun PixelInCallScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
+    // A SIP call may show the video tile row only while active/connecting.
+    // The tile itself may be disabled (greyed) when the account Video switch
+    // is off but local video is not on; for a voip.ms audio-only line with
+    // Video off the tile is hidden entirely (owner rule exception b).
     val videoTilePhaseOk = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING
-    val videoTileEnabled = videoTilePhaseOk && !videoUnavailable
+    val showVideoTile = videoTilePhaseOk && InCallLogic.shouldShowVideoTile(
+        videoEnabled = call.videoEnabled,
+        localVideoEnabled = call.localVideoEnabled,
+        videoUnavailableAudioOnlyProvider = videoUnavailableAudioOnlyProvider
+    )
+    val videoTileEnabled = call.videoEnabled || call.localVideoEnabled
+    val videoTileDisabledReason = stringResource(R.string.sip_video_not_supported_line)
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
-    var showVideoDialog by remember { mutableStateOf(false) }
     // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
     // The registry can only be populated through the debug-only adb receiver.
     val labAudio by LabAudioRegistry.active.collectAsState()
@@ -250,19 +255,9 @@ internal fun PixelInCallScreen(
                 if (showStatsDialog) add("incall_call_stats_dialog")
                 if (showZrtpDialog) add("incall_zrtp_dialog")
                 if (showKeypad) add("incall_dtmf_keypad")
-                if (showVideoDialog) add("video_not_carried_dialog")
             }
         },
     )
-    val providerIssues = remember { loadProviderIssues(context) }
-    val videoIssue = providerIssueById(providerIssues, PROVIDER_ISSUE_VIDEO_NOT_CARRIED)
-    if (showVideoDialog && videoIssue != null) {
-        VideoUnsupportedDialog(
-            issue = videoIssue,
-            fill = ProviderIssueFill(otherNumber = call.remoteNumber.ifBlank { null }),
-            onDismiss = { showVideoDialog = false }
-        )
-    }
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
@@ -1309,16 +1304,19 @@ internal fun PixelInCallScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
-                                // #750 Part B: no Video tile when the account's switch is off.
-                                if (InCallLogic.shouldShowVideoTile(call.videoEnabled, call.localVideoEnabled)) {
+                                if (showVideoTile) {
                                     PixelControlTile(
                                         icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
                                         label = stringResource(R.string.video),
                                         active = call.localVideoEnabled,
-                                        enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
-                                        stateDescription = stringResource(
-                                            if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
-                                        ),
+                                        enabled = videoTileEnabled,
+                                        stateDescription = if (videoTileEnabled) {
+                                            stringResource(
+                                                if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
+                                            )
+                                        } else {
+                                            videoTileDisabledReason
+                                        },
                                         testTag = "incall_video",
                                         onClick = {
                                             noteControlsInteraction()
@@ -1339,26 +1337,25 @@ internal fun PixelInCallScreen(
                                             onSwitchCamera()
                                         }
                                     )
-                                } else if (videoUnavailable &&
-                                    (call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING)) {
-                                    // Provider-issue surface: the video tile is
-                                    // greyed on an audio-only provider line; the
-                                    // info tile replaces the camera-switch slot.
-                                    PixelControlTile(
-                                        icon = Icons.Rounded.Info,
-                                        label = stringResource(R.string.provider_issue_why),
-                                        active = false,
-                                        stateDescription = stringResource(R.string.provider_issue_why_video_unavailable),
-                                        testTag = "incall_video_info",
-                                        onClick = {
-                                            noteControlsInteraction()
-                                            showVideoDialog = true
-                                        }
-                                    )
                                 } else {
                                     Spacer(Modifier.weight(1f))
                                 }
                                 Spacer(Modifier.weight(2f))
+                            }
+                            // Visible inline reason for the greyed video tile (owner rule:
+                            // no popup/toast/dialog). TalkBack reads the same text via the
+                            // tile's stateDescription.
+                            if (showVideoTile && !videoTileEnabled) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = videoTileDisabledReason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp)
+                                        .testTag("incall_video_reason")
+                                )
                             }
                         }
 

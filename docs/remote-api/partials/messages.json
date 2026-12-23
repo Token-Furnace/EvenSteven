@@ -1708,7 +1708,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1233). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1348"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1346"
     },
     {
       "id": "messages_thread_account_label",

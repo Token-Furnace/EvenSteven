@@ -754,11 +754,23 @@ fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
 fun canSwapWith(secondary: SecondaryCallInfo): Boolean = secondary.phase != CallPhase.INCOMING
 
 /**
- * Issue #750 Part B: the in-call Video tile follows the account's switch. It
- * stays while local video is on, so video can always be turned off.
+ * In-call Video tile visibility (issue #750 Part B + video-gating owner rule).
+ *
+ * - Account video enabled, or local video already on: show the tile (enabled
+ *   path; local-on stays so video can always be turned off).
+ * - Account video off and local video off: show a disabled tile with an inline
+ *   reason (handled by the UI) so the user sees why video is unavailable.
+ * - EXCEPTION: an audio-only provider line (voip.ms) with Video off shows NO
+ *   video button at all — hidden, not grey. [videoUnavailableAudioOnlyProvider]
+ *   is the pinned/legacy audio-only-provider verdict for the call's line.
  */
-fun shouldShowVideoTile(videoEnabled: Boolean, localVideoEnabled: Boolean): Boolean =
-    videoEnabled || localVideoEnabled
+fun shouldShowVideoTile(
+    videoEnabled: Boolean,
+    localVideoEnabled: Boolean,
+    videoUnavailableAudioOnlyProvider: Boolean = false
+): Boolean =
+    videoEnabled || localVideoEnabled ||
+        (!videoUnavailableAudioOnlyProvider)
 
 /**
  * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a
@@ -1229,9 +1241,17 @@ object InCallLogic {
     fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.showsSecondaryBanner(secondary)
 
-    /** Delegates to the top-level [shouldShowVideoTile] (issue #750 Part B). */
-    fun shouldShowVideoTile(videoEnabled: Boolean, localVideoEnabled: Boolean): Boolean =
-        org.evensteven.phone.ui.incall.shouldShowVideoTile(videoEnabled, localVideoEnabled)
+    /** Delegates to the top-level [shouldShowVideoTile] (issue #750 Part B + owner rule). */
+    fun shouldShowVideoTile(
+        videoEnabled: Boolean,
+        localVideoEnabled: Boolean,
+        videoUnavailableAudioOnlyProvider: Boolean = false
+    ): Boolean =
+        org.evensteven.phone.ui.incall.shouldShowVideoTile(
+            videoEnabled,
+            localVideoEnabled,
+            videoUnavailableAudioOnlyProvider
+        )
 
     /** Delegates to the top-level [shouldShowAnswerWithVideo] call overload. */
     fun shouldShowAnswerWithVideo(call: UnifiedCallInfo?): Boolean =

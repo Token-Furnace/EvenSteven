@@ -429,6 +429,23 @@ class InCallRegressionTest {
         )
     }
 
+    // ---------------------------------------------------------- Video tile
+
+    @Test
+    fun shouldShowVideoTile_ownerRule() {
+        // Account video on -> visible (enabled path).
+        assertTrue(InCallLogic.shouldShowVideoTile(videoEnabled = true, localVideoEnabled = false, videoUnavailableAudioOnlyProvider = false))
+        // Local video already on -> visible even when account video is off (can turn off).
+        assertTrue(InCallLogic.shouldShowVideoTile(videoEnabled = false, localVideoEnabled = true, videoUnavailableAudioOnlyProvider = false))
+        assertTrue(InCallLogic.shouldShowVideoTile(videoEnabled = false, localVideoEnabled = true, videoUnavailableAudioOnlyProvider = true))
+        // Account video off, local off, regular SIP line -> visible but disabled (grey reason in UI).
+        assertTrue(InCallLogic.shouldShowVideoTile(videoEnabled = false, localVideoEnabled = false, videoUnavailableAudioOnlyProvider = false))
+        // Owner rule exception (b): voip.ms audio-only line with Video off -> NO button at all.
+        assertFalse(InCallLogic.shouldShowVideoTile(videoEnabled = false, localVideoEnabled = false, videoUnavailableAudioOnlyProvider = true))
+        // If account video is on, voip.ms flag does not hide the tile.
+        assertTrue(InCallLogic.shouldShowVideoTile(videoEnabled = true, localVideoEnabled = false, videoUnavailableAudioOnlyProvider = true))
+    }
+
     @Test
     fun proximityLocksForEveryLivePhaseOnEarpieceWithKeypadClosed() {
         for (phase in PROXIMITY_LOCK_PHASES) {

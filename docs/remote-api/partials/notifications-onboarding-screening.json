@@ -1346,9 +1346,9 @@
         "deny -> pending action cleared"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:505",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:504",
       "dataSource": "MainPermissionDecisions.needsCameraPermissionForCall",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:505",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:504",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1555,9 +1555,9 @@
         "Close -> dismiss banner"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1137",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1135",
       "dataSource": "RoleManager/TelecomManager via DefaultDialerHelper",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1137",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1135",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -1565,7 +1565,7 @@
         "parityNote": "same"
       },
       "conditions": "Role state re-read on resume and on ACTION_DEFAULT_DIALER_CHANGED (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:508-530).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1137",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1135",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:337-340,385-404,492-555,898-1014; app/src/main/java/org/evensteven/phone/telecom/DefaultDialerHelper.kt:16-52; app/src/main/res/values/strings.xml:25-27,51",
       "dataRefAlso": "isRoleHeld(ROLE_DIALER), defaultDialerPackage"
     },

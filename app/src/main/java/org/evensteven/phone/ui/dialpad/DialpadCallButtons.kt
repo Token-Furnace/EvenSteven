@@ -28,8 +28,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import org.evensteven.phone.ui.components.ProviderIssueInfoButton
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,7 +63,10 @@ internal fun DialpadDualCallButtons(
     modifier: Modifier = Modifier,
     // Issue #750 Part B: HIDDEN removes the SIP video button entirely;
     // GREY composes it disabled (reason line lives in the sheet).
-    videoButtonState: VideoButtonState = VideoButtonState.VISIBLE
+    videoButtonState: VideoButtonState = VideoButtonState.VISIBLE,
+    // Spoken reason for the disabled video button (TalkBack reads it on the
+    // button itself); also shown inline by the sheet.
+    videoStateDescription: String? = null
 ) {
     val isEmergencyForced = simButtonLabel is DialpadSimButtonLabel.EmergencyCall
     val simVisibleLabel = when (simButtonLabel) {
@@ -133,6 +136,7 @@ internal fun DialpadDualCallButtons(
                 icon = Icons.Rounded.Videocam,
                 enabled = state.canCallSip && videoButtonState == VideoButtonState.VISIBLE,
                 onClick = onSipVideoClick,
+                stateDescription = if (videoButtonState == VideoButtonState.GREY) videoStateDescription else null,
                 modifier = Modifier
                     .weight(1f)
                     .height(56.dp)
@@ -154,7 +158,10 @@ internal fun DialpadSipAudioVideoButtons(
     onVideoClick: () -> Unit,
     modifier: Modifier = Modifier,
     // Issue #750 Part B: HIDDEN removes the video button; GREY disables it.
-    videoButtonState: VideoButtonState = VideoButtonState.VISIBLE
+    videoButtonState: VideoButtonState = VideoButtonState.VISIBLE,
+    // Spoken reason for the disabled video button (TalkBack reads it on the
+    // button itself); also shown inline by the sheet.
+    videoStateDescription: String? = null
 ) {
     val sipTransportLabel = stringResource(R.string.call_via_sip)
     val audioLabel = stringResource(R.string.audio)
@@ -177,6 +184,7 @@ internal fun DialpadSipAudioVideoButtons(
                     contentDescription = stringResource(R.string.label_value_format, sipTransportLabel, videoLabel),
                     enabled = enabled && videoButtonState == VideoButtonState.VISIBLE,
                     onClick = onVideoClick,
+                    stateDescription = if (videoButtonState == VideoButtonState.GREY) videoStateDescription else null,
                     testTag = TAG_DIALPAD_SIP_VIDEO_BUTTON
                 )
             }
@@ -204,6 +212,7 @@ internal fun DialpadSipAudioVideoButtons(
                     icon = Icons.Rounded.Videocam,
                     enabled = enabled && videoButtonState == VideoButtonState.VISIBLE,
                     onClick = onVideoClick,
+                    stateDescription = if (videoButtonState == VideoButtonState.GREY) videoStateDescription else null,
                     modifier = Modifier
                         .weight(1f)
                         .height(56.dp)
@@ -351,7 +360,8 @@ internal fun SipCallActionButton(
     icon: ImageVector,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stateDescription: String? = null
 ) {
     Button(
         onClick = onClick,
@@ -364,6 +374,9 @@ internal fun SipCallActionButton(
         ),
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = accessibilityLabel
+            if (stateDescription != null) {
+                this.stateDescription = stateDescription
+            }
         }
     ) {
         Icon(
@@ -390,6 +403,7 @@ internal fun SipCircleActionButton(
     contentDescription: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    stateDescription: String? = null,
     testTag: String? = null
 ) {
     Button(
@@ -404,6 +418,10 @@ internal fun SipCircleActionButton(
         modifier = Modifier
             .size(62.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .then(
+                if (stateDescription != null) Modifier.semantics { this.stateDescription = stateDescription }
+                else Modifier
+            )
     ) {
         Icon(
             imageVector = icon,

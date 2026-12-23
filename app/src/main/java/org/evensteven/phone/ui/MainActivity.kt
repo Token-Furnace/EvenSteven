@@ -185,9 +185,6 @@ import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.ProviderIssue
 import org.evensteven.phone.ui.components.ProviderIssueFill
 import org.evensteven.phone.ui.components.ProviderIssueSheet
-import org.evensteven.phone.ui.components.VideoUnsupportedDialog
-import org.evensteven.phone.ui.components.loadProviderIssues
-import org.evensteven.phone.ui.components.providerIssueById
 import org.evensteven.phone.ui.contacts.ContactCardSheet
 import org.evensteven.phone.ui.dialpad.DialpadSheet
 import org.evensteven.phone.ui.incall.InCallActivity
@@ -514,7 +511,6 @@ private fun EvenStevenMainScreen(
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
     // Abrupt video-not-carried dialog opened from the dialpad video info button
     // (row provider.voipms.video-not-carried, spec L59); false = closed.
-    var showVideoDialog by remember { mutableStateOf(false) }
 
     // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
     // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
@@ -557,7 +553,6 @@ private fun EvenStevenMainScreen(
                 }
                 if (showNewMessageDialog) add("new_message_dialog")
                 if (pendingLinePick != null) add("line_picker")
-                if (showVideoDialog) add("video_not_carried_dialog")
                 if (showStrictRefusalSheet) add("provider_issue_sheet")
                 if (failurePresent) add("call_failure_dialog")
             }
@@ -1480,7 +1475,6 @@ private fun EvenStevenMainScreen(
         }
     }
 
-    val providerIssues = remember { loadProviderIssues(context) }
 
     if (shellPlan.showDialpadSheet) {
         DialpadSheet(
@@ -1504,21 +1498,10 @@ private fun EvenStevenMainScreen(
             onAskLine = { number, displayName, filterKind, withVideo ->
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
-            onVideoInfoClick = {
-                showVideoDialog = true
-            },
             onDismiss = {
                 dialpadCallFailure = null
                 applyNav(snapshotNav().closeDialpad())
             }
-        )
-    }
-
-    val videoIssue = providerIssueById(providerIssues, PROVIDER_ISSUE_VIDEO_NOT_CARRIED)
-    if (showVideoDialog && videoIssue != null) {
-        VideoUnsupportedDialog(
-            issue = videoIssue,
-            onDismiss = { showVideoDialog = false }
         )
     }
 

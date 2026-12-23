@@ -822,16 +822,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1033",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1031",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:420",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:419",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "compactSearch = maxWidth < 308.dp || fontScale >= 1.2f; overlaid at the end of the field",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1031"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1029"
     },
     {
       "id": "contacts_search_clear_trailing",
@@ -851,16 +851,16 @@
         "clear searchQuery"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1046",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1044",
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:420",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:419",
       "enginePaths": {
         "baresip": "n/a (Compose UI only)",
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
       "conditions": "trailing variant in the non-compact layout; same action as contacts_search_clear_inline",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1044"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1042"
     },
     {
       "id": "contacts_search_field",
@@ -883,7 +883,7 @@
         "filter contacts by name, number or T9"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:998",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:996",
       "dataSource": "searchQuery; TelephoneSearch.matchesContact/matchesContactT9/name contains",
       "dataRef": "app/src/main/java/org/evensteven/phone/i18n/TelephoneSearch.kt:68",
       "enginePaths": {
@@ -892,7 +892,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:681; the same query also filters favorites, recents and conversations",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1000"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:998"
     }
   ]
 }

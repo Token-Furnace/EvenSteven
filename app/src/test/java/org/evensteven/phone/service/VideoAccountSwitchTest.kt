@@ -131,14 +131,17 @@ class VideoAccountSwitchTest {
         for (on in listOf(false, true)) {
             assertEquals(on, InCallLogic.shouldShowAnswerWithVideo(call(on, CallPhase.INCOMING)))
             assertEquals(on, InCallLogic.shouldShowIncomingVideoUpgradeBanner(call(on)))
-            assertEquals(on, InCallLogic.shouldShowVideoTile(on, localVideoEnabled = false))
-            // Local video that is on can always be turned off.
-            assertTrue(InCallLogic.shouldShowVideoTile(on, localVideoEnabled = true))
+            // Owner rule: account Video off (and not a voip.ms audio-only line) shows
+            // the tile greyed/disabled (visible), never hidden. Local video on stays visible.
+            assertTrue(InCallLogic.shouldShowVideoTile(on, localVideoEnabled = false, videoUnavailableAudioOnlyProvider = false))
+            assertTrue(InCallLogic.shouldShowVideoTile(on, localVideoEnabled = true, videoUnavailableAudioOnlyProvider = false))
+            // Exception (b): voip.ms line with Video off -> no video button at all.
+            assertEquals(on, InCallLogic.shouldShowVideoTile(on, localVideoEnabled = false, videoUnavailableAudioOnlyProvider = true))
         }
         val screen = source("ui/incall/InCallScreen.kt")
         assertTrue(screen.contains("InCallLogic.shouldShowAnswerWithVideo(call)"))
         assertTrue(screen.contains("InCallLogic.shouldShowIncomingVideoUpgradeBanner(call)"))
-        assertTrue(screen.contains("InCallLogic.shouldShowVideoTile(call.videoEnabled, call.localVideoEnabled)"))
+        assertTrue(screen.contains("InCallLogic.shouldShowVideoTile("))
         assertTrue(
             source("service/SipForegroundService.kt")
                 .contains("InCallLogic.shouldShowAnswerWithVideo(call)")

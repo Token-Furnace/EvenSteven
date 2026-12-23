@@ -481,7 +481,7 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        videoUnavailable = videoUnavailable,
+                        videoUnavailableAudioOnlyProvider = videoUnavailable,
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId }
                     )
