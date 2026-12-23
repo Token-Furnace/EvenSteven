@@ -52,7 +52,9 @@ sealed interface AccountsKeyLoad {
 class AccountsKeyManager(context: Context) : AccountsKeys {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+
+    /** Asked for each time: an instance made before the Keystore service restarted never works again (#1002). */
+    private val keyStore: KeyStore get() = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
 
     /** Tells a passing Keystore error from a key that is still missing after a phone restart. */
     val lostKey = LostKeyWatch(appContext, prefs, PREF_KEY_MISSING)
@@ -88,6 +90,9 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         }
     }
 
+    /** Fingerprint of the older version's file at the last [startFresh]: its lines stay out (#1003). */
+    val leftBehind: String? get() = prefs.getString(PREF_LEFT_BEHIND, null)
+
     /** True when the stored database key can be read (again). */
     fun isKeyUsable(): Boolean =
         runCatching { prefs.getString(PREF_WRAPPED_KEY, null)?.let(::tryUnwrap) }.getOrNull() != null
@@ -96,9 +101,10 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
      * Explicit user action only: the next [load] makes a new key under a new alias. The
      * wrapped old key and its alias stay, so that the set-aside files can still be opened
      * if the old key comes back. [setAside] moves those files and runs before the switch; its
-     * argument also names the kept key.
+     * argument also names the kept key. [oldFile] becomes [leftBehind] in the same step as the
+     * switch, so that a process that dies right after it does not import the old lines either.
      */
-    fun startFresh(setAside: (Long) -> Unit) {
+    fun startFresh(oldFile: String, setAside: (Long) -> Unit) {
         // If the process dies after the files moved, their absence must count as a loss.
         markOpened()
         val stamp = System.currentTimeMillis()
@@ -110,7 +116,7 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         setAside(stamp)
         check(
             prefs.edit().remove(PREF_WRAPPED_KEY).remove(PREF_DB_OPENED)
-                .putString(PREF_KEY_ALIAS, "${KEY_ALIAS}_$stamp").commit()
+                .putString(PREF_KEY_ALIAS, "${KEY_ALIAS}_$stamp").putString(PREF_LEFT_BEHIND, oldFile).commit()
         ) { "could not start a new key" }
         lostKey.found()
     }
@@ -194,6 +200,7 @@ class AccountsKeyManager(context: Context) : AccountsKeys {
         const val PREF_DB_OPENED = "db_opened_v1"
         const val PREF_KEY_ALIAS = "key_alias_v1"
         const val PREF_KEY_MISSING = "key_missing_boot_v1"
+        const val PREF_LEFT_BEHIND = "old_file_left_behind_v1"
         const val PREF_KEPT_KEY = "kept_wrapped_db_key_"
         const val PREF_KEPT_ALIAS = "kept_key_alias_"
 

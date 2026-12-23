@@ -284,15 +284,24 @@ class SipAccountsStore private constructor(
      * version wrote to that file after a rollback; then the items that differ from
      * the last import are taken over, and all others stay as they are here, so a
      * line that was deleted or edited in this version is not reset.
+     *
+     * After [startFresh], or with [leaveOut], nothing is copied (#1003): the old items are only
+     * noted as seen, as far as they can be read.
      */
-    fun importOnce(fingerprint: String, read: () -> LegacyAccounts?) {
+    fun importOnce(fingerprint: String, leaveOut: Boolean = false, read: () -> LegacyAccounts?) {
         val db = database ?: return
         try {
             val dao = db.accountsDao()
             if (dao.kv(KEY_IMPORTED) == fingerprint) return
-            val old = read()
+            val noteOnly = leaveOut || keyManager?.leftBehind == fingerprint
+            val old = try {
+                read()
+            } catch (e: Exception) {
+                if (!noteOnly) throw e
+                null
+            }
             db.runInTransaction(Callable {
-                if (old != null) copy(dao, old)
+                if (old != null) copy(dao, old, noteOnly)
                 dao.putKv(AccountKvRow(KEY_IMPORTED, fingerprint))
                 Unit
             })
@@ -308,7 +317,7 @@ class SipAccountsStore private constructor(
         }
     }
 
-    private fun copy(dao: SipAccountsDao, old: LegacyAccounts) {
+    private fun copy(dao: SipAccountsDao, old: LegacyAccounts, noteOnly: Boolean) {
         val earlier = dao.kv(KEY_IMPORTED_ITEMS).orEmpty().lines().toSet()
         // The first import keeps what is already here; a later one brings newer values.
         // Early test builds wrote no item list: without it nobody knows which side is newer.
@@ -318,7 +327,7 @@ class SipAccountsStore private constructor(
         fun <T : Any> take(kind: String, id: String, value: T, present: T?, write: (T) -> Unit, readBack: () -> T?) {
             val item = importItemHash(kind, id, value.toString())
             seen += item
-            if (item in earlier || (first && present != null)) return
+            if (noteOnly || item in earlier || (first && present != null)) return
             write(value)
             check(readBack() == value) { "an imported $kind does not read back" }
         }
@@ -345,7 +354,7 @@ class SipAccountsStore private constructor(
         old.values.forEach { (key, value) ->
             take("value", key, value, dao.kv(key), { dao.putKv(AccountKvRow(key, it)) }) { dao.kv(key) }
         }
-        repeat(old.unreadableRows) { dao.putQuarantined(QuarantinedRow("old-$it", "unreadable_before_update")) }
+        if (!noteOnly) repeat(old.unreadableRows) { dao.putQuarantined(QuarantinedRow("old-$it", "unreadable_before_update")) }
         dao.putKv(AccountKvRow(KEY_IMPORTED_ITEMS, seen.joinToString("\n")))
     }
 
@@ -377,15 +386,16 @@ class SipAccountsStore private constructor(
 
     /**
      * Explicit user action for a store whose key or file is lost: the next [open] starts
-     * empty with a new key. The old files, wrapped key and alias are kept. False when this
-     * store is not lost, or when the old files could not be set aside.
+     * empty with a new key, and [importOnce] leaves the lines of the older version's file
+     * [oldFile] (its fingerprint) out. The old files, wrapped key and alias are kept. False when
+     * this store is not lost, or when the old files could not be set aside.
      */
     @Synchronized
-    fun startFresh(): Boolean {
+    fun startFresh(oldFile: String): Boolean {
         if (state != State.QUARANTINED && !isKeyLost) return false
         val keys = keyManager ?: return false
         return try {
-            keys.startFresh { stamp ->
+            keys.startFresh(oldFile) { stamp ->
                 AccountsQuarantine.setAside(context, stamp)
                 SetAsideFiles.keep(SipAccountsDatabase.databaseFile(context), stamp)
             }
@@ -432,7 +442,8 @@ class SipAccountsStore private constructor(
             var keys: AccountsKeyManager? = null
             val result = openAccounts(
                 createKeys = { AccountsKeyManager(appContext).also { keys = it } },
-                databaseExists = { SipAccountsDatabase.databaseFile(appContext).exists() },
+                // An empty file is a loss too: SQLite would open it as a new database without an error.
+                databaseExists = { SipAccountsDatabase.databaseFile(appContext).length() > 0 },
                 openDatabase = { SipAccountsDatabase.open(appContext, it) },
             )
             return when (result) {

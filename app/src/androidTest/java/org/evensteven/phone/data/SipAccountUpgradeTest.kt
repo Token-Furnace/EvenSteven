@@ -177,6 +177,7 @@ class SipAccountUpgradeTest {
 
     @Test
     fun aLostKeyWithoutLinesDoesNotLockTheStore() {
+        assumeTrue("before API 31 a missing key may be a passing error", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         writeOldStore()
         oldPrefs.edit().remove("accounts_enc").commit()
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(LegacySipAccountImport.KEY_ALIAS)
@@ -260,6 +261,47 @@ class SipAccountUpgradeTest {
 
         assertTrue(repo.startFresh())
         assertEquals("nothing was given up", "synthetic-a", repo.getAccount("a")?.password)
+    }
+
+    /** #1003: the preferences of the older version and their key are still there, but stay out. */
+    @Test
+    fun startFreshStaysEmptyAndLeavesTheOldPreferencesAlone() {
+        writeOldStore()
+        val before = oldPrefs.all.toMap()
+        assertEquals(2, SipAccountRepository(context).getAccounts().size)
+        val keyPrefs = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+        keyPrefs.edit().putString(AccountsKeyManager.PREF_WRAPPED_KEY, "AAAA").commit()
+        val repo = SipAccountRepository(context)
+
+        assertTrue(repo.startFresh())
+
+        repeat(2) {
+            val next = if (it == 0) repo else SipAccountRepository(context)
+            assertEquals(LineStoreState.OK, next.storeState.value)
+            assertTrue(next.getAccounts().isEmpty())
+            assertTrue(next.getMessageRelays().isEmpty())
+            assertTrue(next.getVoipMsTokens().isEmpty())
+            assertEquals("", next.getTailscaleAuthKey())
+        }
+        assertEquals(before, oldPrefs.all.toMap())
+        assertTrue(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(LegacySipAccountImport.KEY_ALIAS))
+
+        // Only what an older version changes after a rollback comes along.
+        writeOldStore(extraLine = """,{"id":"c","username":"1003","password":"synthetic-c","domain":"pbx.example.invalid"}""")
+        assertEquals(listOf("c"), SipAccountRepository(context).getAccounts().map { it.id })
+    }
+
+    /** The process dies between the switch to a new key and the first open of the new store. */
+    @Test
+    fun startFreshKilledBeforeTheNewStoreOpensStaysEmpty() {
+        writeOldStore()
+        SipAccountRepository(context)
+        val keyPrefs = context.getSharedPreferences(AccountsKeyManager.PREFS_NAME, Context.MODE_PRIVATE)
+        keyPrefs.edit().putString(AccountsKeyManager.PREF_WRAPPED_KEY, "AAAA").commit()
+
+        assertTrue(SipAccountsStore.open(context).startFresh(LegacySipAccountImport.fingerprint(context)))
+
+        assertTrue(SipAccountRepository(context).getAccounts().isEmpty())
     }
 
     @Test

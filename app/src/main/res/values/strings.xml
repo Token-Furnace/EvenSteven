@@ -429,7 +429,7 @@
     <string name="lines_store_closed">Your SIP lines cannot be opened. They are still on this phone. Changes are not saved.</string>
     <string name="lines_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
     <string name="lines_store_start_fresh">Start fresh, keep the old data</string>
-    <string name="lines_store_fresh_warning">The app starts without the lines it cannot read. Their data is kept on this phone, but nobody can read it if its key is really gone. You can enter your lines again, or restore them if you have a backup.</string>
+    <string name="lines_store_fresh_warning">The app starts with no lines at all, not even those from before an update. Their data is kept on this phone, but nobody can read it if its key is really gone. You can enter your lines again, or restore them if you have a backup.</string>
     <string name="history_outgoing">Outgoing call</string>
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>

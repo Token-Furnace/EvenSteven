@@ -416,7 +416,7 @@
     <string name="lines_store_closed">SIP-linjojasi ei voi avata. Ne ovat edelleen tässä puhelimessa. Muutoksia ei tallenneta.</string>
     <string name="lines_store_restart_hint">Jos uudelleen yrittäminen ei auta, käynnistä puhelin uudelleen ja yritä sitten uudestaan.</string>
     <string name="lines_store_start_fresh">Aloita alusta, säilytä vanhat tiedot</string>
-    <string name="lines_store_fresh_warning">Sovellus alkaa ilman linjoja, joita se ei voi lukea. Niiden tiedot säilyvät tässä puhelimessa, mutta kukaan ei voi lukea niitä, jos niiden avain on todella kadonnut. Voit syöttää linjat uudelleen tai palauttaa ne, jos sinulla on varmuuskopio.</string>
+    <string name="lines_store_fresh_warning">Sovellus alkaa kokonaan ilman linjoja, myös ilman päivitystä edeltäneitä linjoja. Niiden tiedot säilyvät tässä puhelimessa, mutta kukaan ei voi lukea niitä, jos niiden avain on todella kadonnut. Voit syöttää linjat uudelleen tai palauttaa ne, jos sinulla on varmuuskopio.</string>
     <string name="history_outgoing">Lähtevä puhelu</string>
     <string name="history_missed">Vastaamaton puhelu</string>
     <string name="history_declined">Hylätty</string>

@@ -111,8 +111,9 @@ class SipAccountRepository(context: Context) {
     }
 
     /**
-     * Explicit user action, only in [LineStoreState.LOST]: starts without the lines that cannot
-     * be read. Their files, keys and the preferences of an older version all stay on the phone.
+     * Explicit user action, only in [LineStoreState.LOST]: starts without any lines, also without
+     * those an older version left in its preferences (#1003): they may be long out of date. The
+     * files, keys and preferences all stay on the phone, untouched.
      * Not on the main thread. True when the store works afterwards.
      */
     @Synchronized
@@ -120,23 +121,24 @@ class SipAccountRepository(context: Context) {
         // The key may have come back since the notice was shown: then nothing is given up.
         if (retry()) return true
         if (_storeState.value != LineStoreState.LOST) return false
-        if (!oldImportFailed) {
-            if (!store.startFresh()) return false
-            // The preferences of an older version may still have the lines of the last update.
+        if (oldImportFailed) {
+            // The new store works, only the old preferences cannot be read.
+            use(open(leaveOldOut = true))
+        } else {
+            if (!store.startFresh(LegacySipAccountImport.fingerprint(app))) return false
             use(open())
         }
-        if (oldImportFailed && oldKey.isLost) use(open(skipOld = true))
         return !store.isQuarantined
     }
 
-    private fun open(skipOld: Boolean = false): SipAccountsStore {
+    private fun open(leaveOldOut: Boolean = false): SipAccountsStore {
         val opened = SipAccountsStore.open(app)
         oldImportFailed = false
         if (opened.isQuarantined) {
             LegacySipAccountImport.checkKey(app, oldKey)
         } else {
-            opened.importOnce(LegacySipAccountImport.fingerprint(app)) {
-                if (skipOld) null else LegacySipAccountImport.read(app, oldKey)
+            opened.importOnce(LegacySipAccountImport.fingerprint(app), leaveOldOut) {
+                LegacySipAccountImport.read(app, oldKey)
             }
             oldImportFailed = opened.isQuarantined
         }

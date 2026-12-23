@@ -130,6 +130,7 @@ class SipAccountRepositoryStoreSafetyTest {
 
     @Test
     fun keyLossQuarantinesAndRefusesWritesWithoutWiping() {
+        assumeTrue("before API 31 a missing key may be a passing error", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         val repo = SipAccountRepository(context)
         assertTrue(repo.saveAccount(synthetic("1001")))
         val dbBefore = databaseFile().length()
@@ -151,6 +152,7 @@ class SipAccountRepositoryStoreSafetyTest {
 
     @Test
     fun explicitResetStartsEmptyAndWritable() {
+        assumeTrue("before API 31 a missing key may be a passing error", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         val repo = SipAccountRepository(context)
         assertTrue(repo.saveAccount(synthetic("1001")))
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -162,6 +164,21 @@ class SipAccountRepositoryStoreSafetyTest {
         assertTrue(reopened.getAccounts().isEmpty())
         assertTrue(reopened.saveAccount(synthetic("2001")))
         assertEquals(listOf("2001"), SipAccountRepository(context).getAccounts().map { it.id })
+    }
+
+    /** SQLite opens an empty file as a new database without any error. */
+    @Test
+    fun anEmptiedFileIsReportedAsALoss() {
+        assertTrue(SipAccountRepository(context).saveAccount(synthetic("1001")))
+        accountsDir().listFiles()!!.filter { it != databaseFile() }.forEach { it.delete() }
+        databaseFile().writeBytes(ByteArray(0))
+
+        val repo = SipAccountRepository(context)
+
+        assertEquals(LineStoreState.LOST, repo.storeState.value)
+        assertFalse(repo.retry())
+        assertTrue(repo.startFresh())
+        assertTrue(repo.saveAccount(synthetic("new")))
     }
 
     @Test
