@@ -531,8 +531,6 @@
     <string name="screening_per_line_contacts_note">SIP-Leitungen klingeln normal, solange du für die Leitung nichts auswählst.</string>
     <string name="screening_per_line_country_note">Ohne Wirkung, solange Anrufer von überall klingeln dürfen.</string>
     <string name="screening_per_line_sim_note">EvenSteven ist nicht deine Standard-Telefon-App. Für einen SIM-Anruf gilt daher nur die mildeste Aktion aller SIMs.</string>
-    <string name="screening_rule_lookup">Online-Abfrage: %1$s</string>
-    <string name="screening_per_line_lookup_note">Sendet die Nummer jedes Anrufers an %1$s, während es klingelt. Es kann nur gewarnt werden.</string>
     <string name="screening_reason_withheld">Nummer unterdrückt</string>
     <string name="screening_reason_country">Land nicht erlaubt</string>
     <string name="screening_reason_scam">Ping-Anruf-Vorwahl</string>

@@ -555,8 +555,6 @@
     <string name="screening_per_line_contacts_note">ترن خطوط SIP بشكل عادي ما لم تختر شيئًا لذلك الخط.</string>
     <string name="screening_per_line_country_note">لا تأثير له ما دام الرنين مسموحًا من كل مكان.</string>
     <string name="screening_per_line_sim_note">EvenSteven ليس تطبيق الهاتف الافتراضي، لذا تحصل مكالمة SIM على أخف إجراء بين كل شرائح SIM فقط.</string>
-    <string name="screening_rule_lookup">بحث عبر الإنترنت: %1$s</string>
-    <string name="screening_per_line_lookup_note">يرسل رقم كل متصل إلى %1$s أثناء رنين الهاتف. يمكنه التحذير فقط.</string>
     <string name="screening_reason_withheld">الرقم مخفي</string>
     <string name="screening_reason_country">الدولة غير مسموح بها</string>
     <string name="screening_reason_scam">رمز احتيال الرنّة الواحدة</string>

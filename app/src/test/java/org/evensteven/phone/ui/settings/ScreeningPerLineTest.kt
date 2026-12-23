@@ -51,17 +51,8 @@ class ScreeningPerLineTest {
     }
 
     @Test
-    fun `an online lookup is a row that can be off or warn, and starts off`() {
-        val lookup = LOOKUP_SERVICES.keys.single()
-        assertTrue(lookup in perLineRules(emptyList()))
-        assertEquals(listOf(CallAction.OFF, CallAction.WARN), offered(all, lookup))
-        assertEquals(listOf(null, CallAction.OFF, CallAction.WARN), offered("sim:1", lookup))
-        assertEquals(CallAction.OFF, chosen(all, lookup, none))
-        val on = none.with(all, lookup, CallAction.WARN)
-        assertEquals(null, chosen("sip:a", lookup, on))
-        assertEquals(CallAction.OFF, chosen("sip:a", lookup, on.with("sip:a", lookup, CallAction.OFF)))
-        // Stored by another version: it sends nothing, so it is shown as off.
-        assertEquals(CallAction.OFF, chosen("sip:a", lookup, on.with("sip:a", lookup, CallAction.REJECT)))
+    fun `no online lookup is offered while the app has none`() {
+        assertTrue(perLineRules(listOf(ScreeningList(CallRule.spamList("a1"), "Mine"))).none { it.isLookup })
     }
 
     @Test

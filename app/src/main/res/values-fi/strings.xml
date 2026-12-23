@@ -531,8 +531,6 @@
     <string name="screening_per_line_contacts_note">SIP-linjat soivat normaalisti, ellet valitse linjalle muuta.</string>
     <string name="screening_per_line_country_note">Ei vaikutusta, kun puhelut kaikkialta saavat soida.</string>
     <string name="screening_per_line_sim_note">EvenSteven ei ole oletuspuhelinsovelluksesi, joten SIM-puheluun käytetään vain kaikkien SIM-korttiesi lievintä toimintoa.</string>
-    <string name="screening_rule_lookup">Verkkohaku: %1$s</string>
-    <string name="screening_per_line_lookup_note">Lähettää jokaisen soittajan numeron palveluun %1$s puhelimen soidessa. Voi vain varoittaa.</string>
     <string name="screening_reason_withheld">numero piilotettu</string>
     <string name="screening_reason_country">maa ei sallittu</string>
     <string name="screening_reason_scam">yhden soiton huijaussuunta</string>

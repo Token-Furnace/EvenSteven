@@ -261,7 +261,8 @@ internal class SpamListStore(
      * The choices in the backup entry [o] for a list with the choices [mine] on this phone.
      * The same SIM can have another name here, and another SIM the same name. So a list that a
      * SIM had switched off must not come back through "all lines": unless this phone's own SIM
-     * has it off, it is off for all lines. What a SIM here has off stays off when the file does
+     * has it off, it is off for all lines. It then stays so when the file is restored again,
+     * because the SIM's entry may be one an earlier restore brought. What a SIM here has off stays off when the file does
      * not name that SIM.
      */
     private fun restoredActions(o: JSONObject, mine: Map<String, CallAction>, withPrivate: Boolean): Map<String, CallAction> {
@@ -271,7 +272,7 @@ internal class SpamListStore(
             else RingAccountKeys.isSim(line) && action == CallAction.OFF && line !in inFile
         }
         val offOnSim = o.optBoolean("offOnSim") || inFile.isOffOnSim()
-        val offForAll = offOnSim && !mine.isOffOnSim()
+        val offForAll = offOnSim && (!mine.isOffOnSim() || mine[ScreeningActions.ALL_LINES] == CallAction.OFF)
         return inFile + kept + if (offForAll) mapOf(ScreeningActions.ALL_LINES to CallAction.OFF) else emptyMap()
     }
 

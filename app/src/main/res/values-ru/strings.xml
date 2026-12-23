@@ -556,8 +556,6 @@
     <string name="screening_per_line_contacts_note">Линии SIP звонят как обычно, пока вы не выберете другое для линии.</string>
     <string name="screening_per_line_country_note">Не действует, пока разрешены звонки отовсюду.</string>
     <string name="screening_per_line_sim_note">EvenSteven не является приложением телефона по умолчанию, поэтому к звонку на SIM применяется только самое мягкое действие из всех SIM.</string>
-    <string name="screening_rule_lookup">Онлайн-проверка: %1$s</string>
-    <string name="screening_per_line_lookup_note">Отправляет номер каждого звонящего в %1$s, пока звонит телефон. Может только предупреждать.</string>
     <string name="screening_reason_withheld">номер скрыт</string>
     <string name="screening_reason_country">страна не разрешена</string>
     <string name="screening_reason_scam">код мошенников «один гудок»</string>

@@ -543,8 +543,6 @@
     <string name="screening_per_line_contacts_note">קווי SIP מצלצלים כרגיל, אלא אם תבחרו משהו לאותו קו.</string>
     <string name="screening_per_line_country_note">אין השפעה כל עוד מותר לצלצל מכל מקום.</string>
     <string name="screening_per_line_sim_note">EvenSteven אינה אפליקציית הטלפון המוגדרת כברירת מחדל, ולכן שיחת SIM מקבלת רק את הפעולה המתונה ביותר מבין כל כרטיסי ה-SIM.</string>
-    <string name="screening_rule_lookup">חיפוש מקוון: %1$s</string>
-    <string name="screening_per_line_lookup_note">שולח את המספר של כל מתקשר אל %1$s בזמן הצלצול. יכול רק להזהיר.</string>
     <string name="screening_reason_withheld">מספר חסוי</string>
     <string name="screening_reason_country">מדינה לא מורשית</string>
     <string name="screening_reason_scam">קידומת הונאת צלצול אחד</string>

@@ -35,13 +35,10 @@ internal data class ScreeningLine(val key: String, val label: String)
 /** A spam list the user added, by the name shown. */
 internal data class ScreeningList(val rule: CallRule, val name: String)
 
-/** The services a caller's number can be checked with, and their names as shown. */
-internal val LOOKUP_SERVICES = mapOf(CallRule.lookup("scamcallcheck") to "ScamCallCheck")
-
 /** The rows of the screen, in display order. */
 internal fun perLineRules(spamLists: List<ScreeningList>): List<CallRule> =
     listOf(CallRule.HIDDEN, CallRule.SCAM_CODE, CallRule.COUNTRY, CallRule.NOT_CONTACT) +
-        spamLists.map { it.rule } + LOOKUP_SERVICES.keys
+        spamLists.map { it.rule }
 
 /** One entry of the action list. [action] null means "same as all lines". */
 internal data class ActionOption(val action: CallAction?, val selected: Boolean)
@@ -87,8 +84,7 @@ private fun ruleTitle(rule: CallRule, spamLists: List<ScreeningList>): String = 
     CallRule.SCAM_CODE -> stringResource(R.string.screening_rule_scam)
     CallRule.COUNTRY -> stringResource(R.string.screening_rule_country)
     CallRule.NOT_CONTACT -> stringResource(R.string.screening_rule_not_contact)
-    else -> spamLists.firstOrNull { it.rule == rule }?.name
-        ?: stringResource(R.string.screening_rule_lookup, LOOKUP_SERVICES.getValue(rule))
+    else -> spamLists.firstOrNull { it.rule == rule }?.name.orEmpty()
 }
 
 @Composable
@@ -171,8 +167,6 @@ internal fun ScreeningPerLineDialog(
                         rule == CallRule.NOT_CONTACT && line == ScreeningActions.ALL_LINES ->
                             stringResource(R.string.screening_per_line_contacts_note)
                         rule.isSpamList -> stringResource(R.string.spam_lists_title)
-                        rule.isLookup ->
-                            stringResource(R.string.screening_per_line_lookup_note, LOOKUP_SERVICES.getValue(rule))
                         else -> null
                     }
                     Column(

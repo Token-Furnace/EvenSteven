@@ -313,6 +313,9 @@ class SpamListStoreTest {
             other.restoreBackup(backup, withPrivate = full)
             val there = other.lists.value.first { it.offer.url == suggested.url }
             assertEquals("$sim $full", CallAction.OFF, there.actionOnAllLines)
+            other.restoreBackup(backup, withPrivate = full)
+            val again = other.lists.value.first { it.offer.url == suggested.url }
+            assertEquals("$sim $full, second restore", CallAction.OFF, again.actionOnAllLines)
 
             // This phone, which still has the SIM switched off, gets its choices back.
             store.restoreBackup(backup, withPrivate = full)

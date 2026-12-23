@@ -543,8 +543,6 @@
     <string name="screening_per_line_contacts_note">SIP linijos skamba įprastai, nebent tai linijai pasirinksite ką nors kita.</string>
     <string name="screening_per_line_country_note">Neveikia, kol gali skambėti skambučiai iš visur.</string>
     <string name="screening_per_line_sim_note">EvenSteven nėra numatytoji telefono programa, todėl SIM skambučiui taikomas tik švelniausias visų SIM veiksmas.</string>
-    <string name="screening_rule_lookup">Paieška internete: %1$s</string>
-    <string name="screening_per_line_lookup_note">Siunčia kiekvieno skambinančiojo numerį į %1$s, kol telefonas skamba. Gali tik įspėti.</string>
     <string name="screening_reason_withheld">numeris paslėptas</string>
     <string name="screening_reason_country">šalis neleidžiama</string>
     <string name="screening_reason_scam">vieno skambučio sukčių kodas</string>

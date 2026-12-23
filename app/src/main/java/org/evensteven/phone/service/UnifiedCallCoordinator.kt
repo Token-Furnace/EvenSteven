@@ -594,7 +594,7 @@ class UnifiedCallCoordinator(
         scope.launch {
             var ringOwner: String? = null
             _sipActiveCall.collect { call ->
-                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING && !call.ringsQuietly) {
+                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
                     val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
                     val owner = SIP_RING_OWNER_PREFIX + call.callId
                     ringOwner = owner
@@ -604,7 +604,9 @@ class UnifiedCallCoordinator(
                         ringAccountKey = RingAccountKeys.sip(accountId),
                         lineLabel = call.lineLabel,
                         screeningTone = call.usesScreeningTone,
+                        quiet = call.ringsQuietly,
                     )
+                    if (call.ringsQuietly) cellularCallManager.silenceWaitingQuietCalls()
                 } else {
                     ringOwner?.let {
                         incomingRing.stop(

@@ -537,8 +537,6 @@
     <string name="screening_per_line_contacts_note">SIP līnijas zvana kā parasti, ja vien šai līnijai neizvēlaties ko citu.</string>
     <string name="screening_per_line_country_note">Nedarbojas, kamēr drīkst zvanīt no visurienes.</string>
     <string name="screening_per_line_sim_note">EvenSteven nav jūsu noklusējuma tālruņa lietotne, tāpēc SIM zvanam tiek piemērota tikai visu SIM karšu maigākā darbība.</string>
-    <string name="screening_rule_lookup">Meklēšana tiešsaistē: %1$s</string>
-    <string name="screening_per_line_lookup_note">Nosūta katra zvanītāja numuru pakalpojumam %1$s, kamēr tālrunis zvana. Var tikai brīdināt.</string>
     <string name="screening_reason_withheld">numurs slēpts</string>
     <string name="screening_reason_country">valsts nav atļauta</string>
     <string name="screening_reason_scam">viena zvana krāpnieku kods</string>

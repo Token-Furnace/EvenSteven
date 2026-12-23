@@ -81,4 +81,15 @@ class RingingCallsTest {
         assertFalse(ringing.has("sip1"))
         assertFalse(ringing.anotherRings(RingTransport.SIP))
     }
+
+    @Test
+    fun `a call silenced by screening still counts as ringing for the next one`() {
+        ringing.add(sip(hasAlert = false).copy(quiet = true))
+        assertNull(ringing.heard)
+        assertTrue("Telecom would not ring for the SIM call", ringing.anotherRings(RingTransport.CELLULAR))
+        ringing.add(sim())
+        assertEquals("sim1", ringing.heard?.owner)
+        ringing.remove("sim1")
+        assertNull(ringing.heard)
+    }
 }

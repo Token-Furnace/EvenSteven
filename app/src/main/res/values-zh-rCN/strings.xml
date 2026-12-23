@@ -525,8 +525,6 @@
     <string name="screening_per_line_contacts_note">除非为某条 SIP 线路单独选择，否则它会正常响铃。</string>
     <string name="screening_per_line_country_note">允许所有地区来电时不起作用。</string>
     <string name="screening_per_line_sim_note">EvenSteven 不是默认电话应用，因此 SIM 来电只会采用所有 SIM 卡中最宽松的操作。</string>
-    <string name="screening_rule_lookup">在线查询：%1$s</string>
-    <string name="screening_per_line_lookup_note">响铃时将每个来电号码发送给 %1$s。只能显示警告。</string>
     <string name="screening_reason_withheld">号码隐藏</string>
     <string name="screening_reason_country">国家/地区不允许</string>
     <string name="screening_reason_scam">“响一声”诈骗区号</string>

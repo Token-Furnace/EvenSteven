@@ -12,6 +12,8 @@ data class RingingCall(
     val rungByTelecom: Boolean = false,
     /** Rings with the tone for unwanted callers. */
     val screeningTone: Boolean = false,
+    /** Silenced by call screening. */
+    val quiet: Boolean = false,
 )
 
 /**

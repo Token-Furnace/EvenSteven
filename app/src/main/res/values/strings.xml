@@ -556,8 +556,6 @@
     <string name="screening_per_line_contacts_note">SIP lines ring normally unless you choose something for that line.</string>
     <string name="screening_per_line_country_note">No effect while callers from everywhere may ring.</string>
     <string name="screening_per_line_sim_note">EvenSteven is not your default phone app, so a SIM call gets only the mildest action of all your SIMs.</string>
-    <string name="screening_rule_lookup">Online lookup: %1$s</string>
-    <string name="screening_per_line_lookup_note">Sends each caller’s number to %1$s while the phone rings. It can only warn.</string>
     <string name="screening_reason_withheld">number hidden</string>
     <string name="screening_reason_country">country not allowed</string>
     <string name="screening_reason_scam">one-ring scam code</string>

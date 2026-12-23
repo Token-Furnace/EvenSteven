@@ -87,6 +87,9 @@ class IncomingRingController(
      * started - see the race note below). If the silence request is refused we
      * still run the vibrator but skip our tone: two ringtones at once is worse
      * than the platform's one.
+     *
+     * A [quiet] call, silenced by call screening, makes no sound but still counts
+     * as ringing: Telecom does not ring for a SIM call that joins it.
      */
     @Synchronized
     fun start(
@@ -95,8 +98,9 @@ class IncomingRingController(
         ringAccountKey: String,
         lineLabel: String,
         screeningTone: Boolean = false,
+        quiet: Boolean = false,
     ) {
-        if (ringing.find(callOwner, ringAccountKey) != null) return
+        if (ringing.find(callOwner, ringAccountKey)?.quiet == quiet) return
         val settings = settingsFor(ringAccountKey, screeningTone)
         val alone = !ringing.anotherRings(transport)
         val rungByTelecom = transport == RingTransport.CELLULAR && settings.isSystemDefault && alone
@@ -105,9 +109,10 @@ class IncomingRingController(
             transport = transport,
             accountKey = ringAccountKey,
             lineLabel = lineLabel,
-            hasAlert = rungByTelecom || decide(settings).hasAlert,
+            hasAlert = !quiet && (rungByTelecom || decide(settings).hasAlert),
             rungByTelecom = rungByTelecom,
             screeningTone = screeningTone,
+            quiet = quiet,
         )
         ringing.add(call)
         // The lab engine owns the ring: keep the owner token (so a later stop
