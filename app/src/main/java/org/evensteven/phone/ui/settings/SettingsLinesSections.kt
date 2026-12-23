@@ -116,7 +116,7 @@ private fun preinstalledToneTitle(uri: String): String? {
 }
 
 @Composable
-internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
+internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean, onAllowAccess: () -> Unit) {
     SettingsSectionHeader(title = stringResource(R.string.section_sim_cards))
     Spacer(Modifier.height(8.dp))
     if (!hasLines) {
@@ -131,6 +131,11 @@ internal fun SimSectionHeader(status: SimStatus, hasLines: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 6.dp)
         )
+        if (message == R.string.sim_permission_required) {
+            TextButton(onClick = onAllowAccess, modifier = Modifier.testTag("settings_sim_allow")) {
+                Text(stringResource(R.string.allow))
+            }
+        }
     }
 }
 
@@ -363,15 +368,16 @@ internal fun SipAccountCard(
                 append(stringResource(registrationStateLabelRes(state.labelKey)))
                 if (!status?.detail.isNullOrBlank()) {
                     append(" • ")
-                    // Issue #625: a date-shaped failure detail renders the
-                    // localized clock-skew hint with the underlying short
-                    // error instead of the bare TLS error.
+                    // #625: a date-shaped failure detail renders the localized
+                    // clock-skew hint instead of the bare TLS error (helper
+                    // KDoc carries the rationale).
                     val detail = status!!.detail
-                    if (CertDateClockSkew.isClockSkewText(detail)) {
-                        append(stringResource(R.string.cert_date_wrong))
-                        append(" (")
-                        append(detail)
-                        append(")")
+                    val clockLabel = CertDateClockSkew.clockSkewLabel(
+                        detail,
+                        stringResource(R.string.cert_date_wrong)
+                    )
+                    if (clockLabel != null) {
+                        append(clockLabel)
                     } else if (showTurnOnBuiltInTailscale) {
                         // Issue #752: replace the dead-end raw detail
                         // with the localized one-tap remedy (the

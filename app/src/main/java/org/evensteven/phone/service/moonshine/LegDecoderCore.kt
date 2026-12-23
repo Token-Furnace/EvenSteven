@@ -2,6 +2,7 @@ package org.evensteven.phone.service.moonshine
 
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
+import org.evensteven.phone.sip.LegRtfSnapshot
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
 
@@ -33,7 +34,10 @@ class LegDecoderCore(
 
     enum class PauseState { RUNNING, PAUSED, RESUMING }
 
-    private val queue = ChunkQueue(config.queueCapacityChunks)
+    private val queue = ChunkQueue(
+        config.queueCapacityChunks,
+        isSpeech = { EnergyGate.rmsDbfs(it) > config.gateCloseDbfs },
+    )
     private val gate = EnergyGate(config)
     private val detector = KeepUpDetector(config, nowMs)
 
@@ -50,16 +54,26 @@ class LegDecoderCore(
     @Volatile private var started = false
     private var stopping = false
     private var stopDeadlineMs = Long.MAX_VALUE
-    private var currentGeneration = Long.MIN_VALUE
-    private var currentCapturedAtMs = 0L
+    // Volatile: markAbandoned() reads both from the stopping thread.
+    @Volatile private var currentGeneration = Long.MIN_VALUE
+    @Volatile private var currentCapturedAtMs = 0L
     private var lastCapturedAtMs = -1L
     private var lastChunkSamples = 0
     private var pendingAudioSec = 0.0
 
-    private var pauseState = PauseState.RUNNING
+    @Volatile private var pauseState = PauseState.RUNNING
+        set(value) {
+            // RESUMING decodes again, so only PAUSED means "no captions".
+            val was = field == PauseState.PAUSED
+            field = value
+            val now = value == PauseState.PAUSED
+            if (was != now) sink.onKeepUpPause(direction, now)
+        }
     private val probeBuffer = ArrayList<ShortArray>()
     private var lastProbeAtMs = 0L
     private var goodProbeStreak = 0
+    private var resumeViolatedSinceMs: Long? = null
+    private var captionsAtResume = 0L
     private var suppressEvents = false
     private var antiFlapLocked = false
 
@@ -70,8 +84,32 @@ class LegDecoderCore(
      */
     private var startupBacklog = 0
 
+    /**
+     * True from start until the leg has caught up with live audio after the
+     * model load. Live audio keeps arriving while the retained pre-roll is
+     * decoded, so the larger bound must outlive the load itself: shrinking it
+     * at once evicts retained speech and looks like an overload on a phone
+     * that is fast enough. Written by the decoder thread, read by the drain
+     * thread.
+     */
+    @Volatile private var catchingUp = true
+
     /** Overflow events present when the model first became ready (surfaced once). */
     private var startupOverflowEvents = 0L
+
+    /** Speech evictions already accounted for by a gap (or by [overflowGapPending]). */
+    private var markedOverflowEvents = 0L
+
+    /**
+     * Live audio was evicted from this leg's own queue and no gap says so yet.
+     * The seam knows nothing about it. The gap waits for the open line to end,
+     * so it follows the words it belongs to.
+     */
+    private var overflowGapPending = false
+
+    /** Capture time of the last loss marked, and the finals emitted up to it. */
+    private var lastLossAtMs = Long.MIN_VALUE
+    private var finalsAtLastGap = 0L
 
     /** True after the first retained chunk was decoded (startup episode over). */
     private var firstChunkDecoded = false
@@ -84,6 +122,9 @@ class LegDecoderCore(
     }
 
     private val openLines = LinkedHashMap<Long, LineState>()
+
+    /** Copy of the open lines for [markAbandoned], which runs on another thread. */
+    @Volatile private var openText: List<Pair<CaptionKey, String>> = emptyList()
 
     // ---- counters (metrics + tests; monotonic) ----
     var chunksFed = 0L; private set
@@ -134,16 +175,13 @@ class LegDecoderCore(
     }
 
     /**
-     * Input-queue capacity for the CURRENT phase: while the model is still
-     * loading the pre-roll allowance is added on top of the steady capacity so
-     * the first seconds of speech survive the load; after that the retained
-     * backlog is never evicted merely because the steady bound is smaller.
+     * Input-queue capacity for the CURRENT phase: while the model is loading
+     * and until the leg has caught up, the pre-roll allowance is added on top of
+     * the steady capacity so the first seconds of speech survive the load.
      */
     private fun offerCapacityChunks(): Int {
-        if (streamHandle == null && !streamFailed) {
-            return config.queueCapacityChunks + preRollChunks()
-        }
-        return maxOf(config.queueCapacityChunks, queue.size())
+        if (catchingUp) return config.queueCapacityChunks + preRollChunks()
+        return config.queueCapacityChunks
     }
 
     private fun preRollChunks(): Int =
@@ -151,6 +189,9 @@ class LegDecoderCore(
 
     /** Leg input queue occupancy for the debug surface / detector. */
     fun queueOccupancy(): Double = queue.occupancy()
+
+    /** Call-to-date RTF of this leg (see [RtfAccumulator]); null before any pass. */
+    fun rtfSnapshot(): LegRtfSnapshot? = detector.rtfSnapshot()
 
     fun queueSize(): Int = queue.size()
 
@@ -182,7 +223,11 @@ class LegDecoderCore(
     fun shouldContinue(): Boolean {
         if (!started) return false
         if (!stopping) return true
-        return nowMs() < stopDeadlineMs && (queue.size() > 0 || assemblyCount > 0)
+        // A partial assembly block is left to finishOnDecoderThread: step()
+        // cannot consume it, so waiting for it would only use up the bound.
+        // Without a stream (model still loading) nothing can be decoded any more.
+        return nowMs() < stopDeadlineMs && queue.size() > 0 &&
+            (streamHandle != null || decoder.isReady())
     }
 
     /**
@@ -199,6 +244,7 @@ class LegDecoderCore(
         if (!ready) {
             if (!streamFailed) return false // loading: keep the backlog
             // Model load failed: keep the queue bounded by discarding.
+            catchingUp = false
             val chunk = queue.poll() ?: return false
             chunksDiscarded++
             return true
@@ -209,15 +255,17 @@ class LegDecoderCore(
             // the post-load state, and remember the loss to surface it as one
             // [gap] at the head before the retained backlog is decoded.
             overflowBaselineSet = true
-            startupOverflowEvents = queue.overflowEventCount()
+            startupOverflowEvents = queue.speechOverflowEventCount()
+            markedOverflowEvents = startupOverflowEvents
             startupBacklog = queue.size()
-            detector.onOverflowSnapshot(
+            detector.baselineOverflow(
                 totalEvents = queue.overflowEventCount(),
                 totalDroppedSamples = queue.droppedSampleCount(),
-                sampleRateHz = config.sampleRateHz,
             )
         }
+        if (catchingUp && queue.occupancy() < config.occupancyClear) catchingUp = false
         val chunk = queue.poll() ?: return false
+        noteOverflow()
         currentCapturedAtMs = chunk.capturedAtMs
         onGenerationBoundary(chunk)
         if (!firstChunkDecoded) {
@@ -234,10 +282,16 @@ class LegDecoderCore(
             sampleRateHz = config.sampleRateHz,
         )
         detector.onOccupancy(queue.occupancy())
+        // The loss ended the line (or none was open): mark it before this chunk
+        // can start the next one. Not if this chunk is about to pause the leg:
+        // the keep_up gap then stands for both.
+        val aboutToPause = !stopping && startupBacklog == 0 && detector.overflowTriggered()
+        if (openLines.isEmpty() && !aboutToPause) emitPendingOverflowGap()
         if (stopping) {
-            // Bounded tail: keep current pause semantics, just drain.
-            if (pauseState == PauseState.RUNNING) decode(chunk)
-            else chunksDiscarded++
+            // Bounded tail: a leg that shows captions (RUNNING or RESUMING)
+            // decodes it, a paused leg discards it under its pause gap.
+            if (pauseState == PauseState.PAUSED) chunksDiscarded++
+            else decode(chunk)
             if (startupBacklog > 0) startupBacklog--
             return true
         }
@@ -248,7 +302,29 @@ class LegDecoderCore(
         // Decremented after decode so the last backlog chunk is still treated
         // as startup draining and cannot trigger a keep-up pause by itself.
         if (startupBacklog > 0) startupBacklog--
+        if (openLines.isEmpty()) emitPendingOverflowGap()
         return true
+    }
+
+    /** A paused leg's keep_up gap already covers what its queue drops. */
+    private fun noteOverflow() {
+        val events = queue.speechOverflowEventCount()
+        if (events > markedOverflowEvents && pauseState != PauseState.PAUSED) overflowGapPending = true
+        markedOverflowEvents = events
+    }
+
+    private fun emitPendingOverflowGap() {
+        if (!overflowGapPending) return
+        // A slow phone can evict on every step. While no words came since the
+        // last gap that is one lost stretch, so one gap.
+        val sameStretch = gapsEmitted > 0 && finalsEmitted == finalsAtLastGap &&
+            currentCapturedAtMs - lastLossAtMs <= OVERFLOW_GAP_MERGE_MS
+        if (sameStretch) {
+            overflowGapPending = false
+            lastLossAtMs = currentCapturedAtMs
+        } else {
+            emitGap("overflow")
+        }
     }
 
     /**
@@ -257,6 +333,7 @@ class LegDecoderCore(
      */
     fun finishOnDecoderThread() {
         val handle = streamHandle
+        val lostSpeech = !streamFailed && dropUndecodedTail()
         // Flush the trailing partial assembly block (if any) before closing:
         // it is real audio and would otherwise be dropped without a marker.
         if (handle != null && assemblyCount > 0) {
@@ -270,11 +347,58 @@ class LegDecoderCore(
             runCatching { decoder.stopStream(handle) }
         }
         flushFinals()
+        if (lostSpeech) emitGap("stop_truncated") else emitPendingOverflowGap()
         if (handle != null) {
             runCatching { decoder.freeStream(handle) }
         }
         streamHandle = null
         started = false
+    }
+
+    /**
+     * Drops what the bounded stop drain left undecoded. Returns true when that
+     * was speech the user has not been told about: a paused leg already has its
+     * gap, and silence is no loss.
+     */
+    private fun dropUndecodedTail(): Boolean {
+        var speech = false
+        var dropped = false
+        while (true) {
+            val chunk = queue.poll() ?: break
+            dropped = true
+            chunksDiscarded++
+            if (gate.isOpen(chunk.pcm)) speech = true
+            // Hung up before the first decoded block: the gap needs a call generation.
+            if (currentGeneration == Long.MIN_VALUE) currentGeneration = chunk.generation
+        }
+        // Never splice the newest block onto audio from before the loss.
+        if (dropped && assemblyCount > 0) {
+            if (gate.isOpen(assembly.copyOf(assemblyCount))) speech = true
+            assemblyCount = 0
+        }
+        return speech && pauseState != PauseState.PAUSED
+    }
+
+    /**
+     * The backend gave up waiting for this leg's decoder thread, which is stuck
+     * in a native pass. Called from the stopping thread before the store
+     * closes, because the leg's own final flush will come too late: saves the
+     * text of the open lines as it was, then the gap. A paused leg already has
+     * its gap.
+     */
+    fun markAbandoned() {
+        if (currentGeneration == Long.MIN_VALUE || pauseState == PauseState.PAUSED) return
+        for ((key, text) in openText) sink.onFinal(key, text)
+        sink.onGap(
+            CaptionKey(
+                callGeneration = currentGeneration,
+                direction = direction,
+                engineUtteranceId = 0L,
+                revision = 0,
+                capturedAtMs = currentCapturedAtMs,
+            ),
+            "stop_truncated",
+        )
     }
 
     // ------------------------------------------------------------------
@@ -301,6 +425,7 @@ class LegDecoderCore(
     private fun decode(chunk: ChunkQueue.Chunk) {
         if (!gate.isOpen(chunk.pcm)) {
             chunksGatedOut++
+            resumeViolatedSinceMs = null // silence: the violation is not unbroken
             return
         }
         val audioSec = chunk.pcm.size.toDouble() / config.sampleRateHz
@@ -315,7 +440,9 @@ class LegDecoderCore(
             pendingAudioSec = 0.0
         }
         detector.onOccupancy(queue.occupancy())
-        if (startupBacklog > 0) {
+        if (stopping) {
+            // Nothing new arrives: pausing now would only lose the last words.
+        } else if (startupBacklog > 0) {
             // Draining retained pre-roll: never pause on the backlog itself.
             // The RTF detector governs pausing after it is drained.
         } else if (detector.shouldTrigger()) {
@@ -324,10 +451,13 @@ class LegDecoderCore(
             if (detector.shouldClear()) {
                 pauseState = PauseState.RUNNING
                 detector.noteResumed()
-            } else if (!detector.clearConditionsMet()) {
-                // Clear violation: drop back to PAUSED without a new gap and
-                // without counting as a detection (the backlog is discarded).
+            } else if (resumeViolated()) {
+                // Clear violation: drop back to PAUSED without counting as a
+                // detection (the backlog is discarded). A new gap only if this
+                // resume showed captions: otherwise the first gap still covers it.
                 flushFinals()
+                if (partialsEmitted + finalsEmitted > captionsAtResume) emitGap("keep_up")
+                overflowGapPending = false // same lost stretch
                 resetStream()
                 pauseState = PauseState.PAUSED
                 lastProbeAtMs = nowMs()
@@ -341,9 +471,23 @@ class LegDecoderCore(
     // Pause / probe state machine (DESIGN-B 6.3)
     // ------------------------------------------------------------------
 
+    /** True once the clear conditions stayed violated for [MoonshineConfig.resumeViolationMs]. */
+    private fun resumeViolated(): Boolean {
+        if (detector.clearConditionsMet()) {
+            resumeViolatedSinceMs = null
+            return false
+        }
+        val now = nowMs()
+        val since = resumeViolatedSinceMs ?: now.also { resumeViolatedSinceMs = it }
+        return now - since >= config.resumeViolationMs
+    }
+
     private fun enterPause() {
-        emitGap("keep_up")
+        // Words first, then the gap: the other way round the transcript shows the
+        // loss before the last words and nothing where the captions really stop.
         flushFinals()
+        emitGap("keep_up")
+        catchingUp = false
         queue.clear()
         resetStream()
         pauseState = PauseState.PAUSED
@@ -397,10 +541,15 @@ class LegDecoderCore(
         resetStream()
         probesRun++
         lastProbeAtMs = nowMs()
-        val rtf = if (audioSec > 0.0) wallSec / audioSec else Double.MAX_VALUE
+        // Silence (or too little speech for one analysis pass) measured
+        // nothing: it is no evidence that the phone is slow, so keep the streak.
+        if (audioSec <= 0.0) return
+        val rtf = wallSec / audioSec
         if (rtf < config.probeRtfResume) goodProbeStreak++ else goodProbeStreak = 0
         if (goodProbeStreak >= config.probeGoodStreak && detector.overflowQuiet()) {
             pauseState = PauseState.RESUMING
+            resumeViolatedSinceMs = null
+            captionsAtResume = partialsEmitted + finalsEmitted
             detector.noteResumed()
         }
     }
@@ -422,6 +571,11 @@ class LegDecoderCore(
         currentGeneration = chunk.generation
         lastCapturedAtMs = -1L
         lastChunkSamples = 0
+        // The store may have dropped the last gap as stale: never merge into it.
+        finalsAtLastGap = -1L
+        // Still paused: the store drops a gap of an older generation, so the
+        // first one may be missing. Say it again for this part of the call.
+        if (pauseState == PauseState.PAUSED) emitGap("keep_up")
     }
 
     /**
@@ -447,11 +601,16 @@ class LegDecoderCore(
         runCatching { decoder.startStream(handle) }
         streamResets++
         openLines.clear()
+        openText = emptyList()
         gate.reset()
+        resumeViolatedSinceMs = null
     }
 
     private fun emitGap(category: String) {
         gapsEmitted++
+        overflowGapPending = false // any gap here covers it
+        lastLossAtMs = currentCapturedAtMs
+        finalsAtLastGap = finalsEmitted
         sink.onGap(
             CaptionKey(
                 callGeneration = currentGeneration,
@@ -495,6 +654,8 @@ class LegDecoderCore(
                 resetStream()
             }
         }
+        openText = openLines.values.filter { it.latestText.isNotBlank() }
+            .map { key(it, it.revision) to it.latestText }
     }
 
     private fun maybeEmitPartial(state: LineState, text: String) {
@@ -525,6 +686,7 @@ class LegDecoderCore(
             emitFinal(state, state.latestText)
         }
         openLines.clear()
+        openText = emptyList()
     }
 
     private fun key(state: LineState, revision: Int): CaptionKey = CaptionKey(
@@ -534,4 +696,9 @@ class LegDecoderCore(
         revision = revision,
         capturedAtMs = state.capturedAtMs,
     )
+
+    private companion object {
+        /** Evictions closer than this with no words between them are one lost stretch. */
+        const val OVERFLOW_GAP_MERGE_MS = 5_000L
+    }
 }

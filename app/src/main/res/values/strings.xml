@@ -72,6 +72,7 @@
     <string name="select_line">Select line</string>
     <string name="choose_line_title">Choose line to call</string>
     <string name="choose_line_for_number">Call %1$s via:</string>
+    <string name="choose_line">Choose line</string>
     <string name="no_lines_available">No SIM cards or SIP accounts available</string>
     <string name="section_sim_cards">SIM Cards</string>
     <string name="section_sip_accounts">SIP Accounts</string>
@@ -82,13 +83,14 @@
     <string name="emergency_override_hint">Emergency number — will dial via cellular</string>
 
     <!-- Strict Routing Errors -->
-    <string name="route_error_title">Call blocked (Strict routing)</string>
+    <!-- #833 slice b never-empty neutral fallback title; interim wording PENDING-SHRI-RULING (consume Shri ruling before PR wording finalizes) -->
+    <string name="call_fail_title_failed">Call failed</string>
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
+    <string name="messages_sim_unavailable">SIM “%1$s” is unavailable or removed. Your text was not sent and will NOT fall back to another SIM or SIP.</string>
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
-    <string name="route_error_title_bluetooth">Bluetooth audio not connected</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio route was not applied (%1$s). The call continues without Bluetooth.</string>
     <string name="route_err_sip_missing">Selected SIP account no longer exists. Call was cancelled instead of falling back to SIM.</string>
     <string name="route_err_sip_disabled">SIP account “%1$s” is disabled. Call was cancelled instead of falling back to SIM.</string>
@@ -99,8 +101,14 @@
     <string name="sip_video_not_supported_line">This line has no video</string>
     <string name="sip_video_not_available">Video not available</string>
     <string name="sip_call_rejected">Call rejected: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">Call from %1$s refused: this line requires encryption and the caller did not offer it.</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
     <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
+    <string name="dialpad_line_offline">%1$s is offline</string>
+    <string name="dialpad_sim_no_service">%1$s has no service</string>
+    <string name="dialpad_sim_airplane">%1$s: airplane mode is on</string>
+    <string name="dialpad_sim_absent">%1$s is unavailable</string>
+    <string name="dialpad_call_failed_offline">Couldn\'t start the call: %1$s went offline</string>
 
     <!-- InCall -->
     <string name="decline">Decline</string>
@@ -150,7 +158,7 @@
 
     <!-- Lines & Settings Sheet -->
     <string name="settings_title">Lines &amp; Settings</string>
-    <string name="settings_subtitle">SIM cards, SIP accounts, strict routing, appearance</string>
+    <string name="settings_subtitle">SIM cards, SIP accounts, appearance</string>
     <string name="sim_rename_title">Rename SIM card</string>
     <string name="sim_rename_hint">Custom name (e.g. Personal / Work)</string>
     <string name="sim_none_detected">No active SIM lines</string>
@@ -223,13 +231,13 @@
     <string name="faq_q1">Which services handle my calls?</string>
     <string name="faq_a1">Android and your carrier handle mobile calls. Internet calls use your SIP provider and may contact other network services. Signaling and media have separate encryption settings. Some settings allow unencrypted calls.</string>
     <string name="faq_q2">How does strict line routing prevent wrong-line calls?</string>
-    <string name="faq_a2">EvenSteven uses a fail-closed CallRouter: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
+    <string name="faq_a2">EvenSteven uses a fail-closed call router: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
     <string name="faq_q3">How are SIP passwords stored?</string>
     <string name="faq_a3">EvenSteven encrypts saved SIP accounts on your device using Android Keystore. Your SIP provider authenticates your account. Removing the account does not delete your messages or call history.</string>
     <string name="faq_q4">How do SIM + SIP calls coexist?</string>
     <string name="faq_a4">EvenSteven registers as your default phone app (InCallService) for GSM/VoLTE/VoWiFi/CDMA and runs a separate Self-Managed ConnectionService + Linphone engine for SIP, with strict isolation between both stacks.</string>
     <string name="faq_q5">How do Custom Ringback, Nothing Glyph, and OLED Black work?</string>
-    <string name="faq_a5">Custom Ringback plays your chosen local audio file during dialing via USAGE_VOICE_COMMUNICATION. Nothing Glyph triggers custom pulse patterns on Nothing Phone without external SDKs. OLED Pitch Black sets true #000000 surfaces while preserving Material You dynamic accents.</string>
+    <string name="faq_a5">Custom Ringback plays your chosen local audio file while you dial. Nothing Glyph triggers custom pulse patterns on Nothing Phone without external SDKs. OLED Pitch Black sets true #000000 surfaces while preserving Material You dynamic accents.</string>
     <string name="faq_q6">What open-source components and stack does EvenSteven use?</string>
     <string name="faq_a6">EvenSteven uses Kotlin, Jetpack Compose, Android Telecom and Linphone for internet calling. Its design draws on Fossify Phone and LibreDial.</string>
     <plurals name="recents_selected_count">
@@ -330,6 +338,8 @@
     <string name="msgserver_confirm">Get the pictures and long texts of %1$s through %2$s?</string>
     <string name="msgserver_bad">This is not a pairing code</string>
     <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
+    <string name="mailbox_no_number">No texts can arrive here yet: enter this line\'s 10-digit phone number (DID) above.</string>
+    <string name="mailbox_other_number">Texts for another number arrived and were not shown. Check the 10-digit phone number (DID) above.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -358,6 +368,8 @@
     <string name="messages_copy">Copy message</string>
     <string name="messages_copied">Copied to clipboard</string>
     <string name="messages_delete_single">Delete message</string>
+    <string name="messages_delete_conversation_title">Delete conversation?</string>
+    <string name="messages_delete_conversation_message">Delete the conversation with %1$s? All its messages will be deleted. This cannot be undone.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">None</string>
@@ -441,6 +453,10 @@
     <string name="privacy_policy">Privacy policy</string>
     <string name="privacy_unavailable">No browser could open the privacy policy.</string>
     <string name="sip_account_store_unreadable">Could not read saved lines, so changes were not saved and existing lines were left unchanged.</string>
+    <string name="lines_store_closed">Your SIP lines cannot be opened. They are still on this phone. Changes are not saved.</string>
+    <string name="lines_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
+    <string name="lines_store_start_fresh">Start fresh, keep the old data</string>
+    <string name="lines_store_fresh_warning">The app starts with no lines at all, not even those from before an update. Their data is kept on this phone, but nobody can read it if its key is really gone. You can enter your lines again, or restore them if you have a backup.</string>
     <string name="history_outgoing">Outgoing call</string>
     <string name="history_missed">Missed call</string>
     <string name="history_declined">Declined</string>
@@ -449,6 +465,8 @@
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
     <string name="history_unknown">Unknown</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">How calls wake this phone</string>
     <string name="push_wake_choice_always_on">Always connected</string>
     <string name="push_wake_choice_always_on_req">No extra app or server. The SIP connection stays open all the time, so battery use is highest.</string>
@@ -480,6 +498,22 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Add label</string>
     <string name="caller_label_edit_title">Edit label</string>
     <string name="caller_label_hint">Personal label</string>
@@ -518,22 +552,42 @@
     <string name="sms_role_action">Set up texting</string>
     <string name="screening_section_title">Call screening</string>
     <string name="screening_enable_title">Screen incoming calls</string>
-    <string name="screening_enable_subtitle">Help decide which incoming cellular calls ring.</string>
+    <string name="screening_enable_subtitle">Help decide which incoming calls ring.</string>
     <string name="screening_contacts_only_title">Contacts only</string>
     <string name="screening_contacts_only_subtitle">Silently reject callers who are not saved contacts.</string>
-    <string name="screening_reject_withheld_title">Reject withheld numbers</string>
-    <string name="screening_reject_withheld_subtitle">Silently reject calls with no caller number shown.</string>
+    <string name="screening_reject_withheld_title">Block hidden numbers</string>
+    <string name="screening_reject_withheld_subtitle">Callers who hide their number will not ring.</string>
     <string name="screening_number_hint">Phone number</string>
     <string name="screening_block_number">Block number</string>
     <string name="screening_allow_number">Allow number</string>
     <string name="screening_blocked_title">Blocked numbers</string>
     <string name="screening_allowed_title">Allowed numbers</string>
-    <string name="screening_disclaimer">Screens incoming cellular calls Android delivers to EvenSteven. Calls may still ring when contacts access, the screening role, or caller details are unavailable. SIP and outgoing calls are not screened.</string>
+    <string name="screening_disclaimer">Screens SIP calls, and cellular calls that Android passes to EvenSteven.\nCalls may still ring when contacts access, the screening role, or caller details are unavailable.\nContacts only applies to cellular calls.\nOutgoing calls are not screened.\nAll calls ring for 48 hours after an emergency call made with EvenSteven.</string>
+    <string name="screening_role_missing">Cellular calls are not screened yet.</string>
+    <string name="screening_countries_none">No countries found</string>
+    <string name="screening_countries_show">Show countries in %1$s</string>
+    <string name="screening_countries_hide">Hide countries in %1$s</string>
+    <string name="screening_countries_title">Countries that may ring</string>
+    <string name="screening_countries_everywhere">Everywhere</string>
+    <string name="screening_countries_custom">Custom</string>
+    <string name="screening_countries_count">%1$d of %2$d</string>
+    <string name="screening_countries_select_all">Select all</string>
+    <string name="screening_countries_clear_all">Clear all</string>
+    <string name="screening_countries_search">Search countries</string>
+    <string name="screening_countries_note">Unticked countries are blocked. Contacts, allowed numbers and callers whose country is unclear always ring.</string>
+    <string name="screening_countries_pick_one">Tick at least one country to save.</string>
+    <string name="screening_scam_title">Block one-ring scam codes</string>
+    <string name="screening_scam_subtitle">They ring once and hope you call back an expensive number. These are scam codes, not countries. Source: US Federal Trade Commission.</string>
+    <string name="screening_reason_withheld">Blocked: number hidden</string>
+    <string name="screening_reason_country">Blocked: country not allowed</string>
+    <string name="screening_reason_scam">Blocked: one-ring scam code</string>
+    <string name="screening_reason_number">Blocked: on your block list</string>
+    <string name="screening_reason_contacts">Blocked: not in contacts</string>
     <string name="sms_screening_section_title">SMS screening</string>
     <string name="sms_screening_enable_title">Screen incoming texts</string>
     <string name="sms_screening_enable_subtitle">Help decide which incoming text messages deliver.</string>
     <string name="sms_screening_reject_unknown_title">Reject unknown senders</string>
-    <string name="sms_screening_reject_unknown_subtitle">Silently reject texts from senders who are not saved contacts.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Silently reject texts from senders who are not saved contacts. Short codes and names are let through.</string>
     <string name="sms_screening_reject_withheld_title">Reject withheld senders</string>
     <string name="sms_screening_reject_withheld_subtitle">Silently reject texts with no sender number shown.</string>
     <string name="sms_screening_shared_lists_hint">Blocked and allowed numbers are shared with call screening. Edit them in the Call screening section.</string>
@@ -566,6 +620,8 @@
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
+    <string name="messages_unreadable_sender">Unknown sender</string>
+    <string name="messages_unreadable_body">A text message arrived but could not be read. Your provider\'s website may still show it.</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
     <string name="messages_mms_picture_description">Picture %1$dx%2$d</string>
     <string name="retry_button">Retry</string>
@@ -664,11 +720,24 @@
     <string name="restore_write_failed">The restored settings could not be saved. Nothing was changed. Free some storage and try again.</string>
     <string name="ts_restored_signin_invalid">The sign-in from your backup is no longer valid. Please sign in again.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Testing only: saves a separate audio file for each side of a call while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Live captions</string>
-    <string name="captions_subtitle">Show live captions during calls and keep the transcript with the call</string>
+    <string name="captions_subtitle">Turn SIP calls into text while you talk and keep the text with the call</string>
+    <string name="captions_consent_title">Turn on live captions?</string>
+    <string name="captions_consent_body">What you and the other person say on SIP calls is turned into text on this phone and kept with the call until you delete the call. The other person is not told. Tell them, and ask first where the law requires it.\n\nThe text is not sent to anyone. If you turn on remote control, a paired device can read it.</string>
+    <string name="captions_consent_confirm">Turn on</string>
+    <string name="captions_no_engine">No live captions: the speech engine is not ready. Check Caption engine in Settings.</string>
+    <string name="captions_download_size">One-time download of %1$d MB from moonshine.ai. English only.</string>
+    <string name="captions_download_progress">Downloading speech model: %1$d%% of %2$d MB</string>
+    <string name="captions_download_failed_network">Download stopped: no connection. Try again to continue where it stopped.</string>
+    <string name="captions_download_failed_space">Not enough free storage for the speech model.</string>
+    <string name="captions_download_failed_file">The speech model could not be saved. Try again.</string>
+    <string name="captions_delete_model">Delete speech model</string>
+    <string name="captions_sim_unavailable">Not available for mobile (SIM) calls</string>
+    <string name="captions_sim_info_body">Android does not let apps like this one hear the audio of mobile (SIM) calls. Only software built into the phone can. SIP calls pass through this app, so they can be turned into text.</string>
+    <string name="captions_sim_info_description">Why captions are not available for %1$s</string>
     <string name="captions_engine_title">Caption engine</string>
     <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
     <string name="captions_engine_auto">Automatic</string>

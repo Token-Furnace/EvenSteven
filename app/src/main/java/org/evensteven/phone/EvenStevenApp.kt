@@ -1,5 +1,10 @@
 package org.evensteven.phone
 
+import org.evensteven.phone.service.IncomingCallUiVisibility
+import org.evensteven.phone.service.CallNotices
+import org.evensteven.phone.service.MainScreenVisibility
+import kotlinx.coroutines.MainScope
+import android.widget.Toast
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -34,12 +39,10 @@ import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
 import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
-import org.evensteven.phone.messaging.VoipMsDirectConfig
-import org.evensteven.phone.messaging.VoipMsDirectPort
-import org.evensteven.phone.messaging.VoipMsDualPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -434,31 +437,18 @@ class EvenStevenApp : Application() {
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
         }
+        val linePorts = LinePorts(
+            tokens = sipAccountRepository::getVoipMsTokens,
+            relays = sipAccountRepository::getMessageRelays,
+            topics = sipAccountRepository::getNtfyTopicUrls,
+            didOf = sipAccountRepository::getVoipMsDid,
+            accountOf = sipAccountRepository::getAccount,
+        )
         providerMessages = ProviderMessageService(
             repository = voipMessageRepository,
             media = ProviderMediaStore(File(filesDir, "provider_media")),
-            accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
-            portOf = { id ->
-                val account = sipAccountRepository.getAccount(id)
-                val token = sipAccountRepository.getVoipMsTokens()[id]
-                    ?.takeIf { account?.enabled == true }
-                val relay = sipAccountRepository.getMessageRelays()[id]
-                    ?.takeIf { it.isUsable && account?.enabled == true }
-                when {
-                    token != null && relay != null -> {
-                        val config = VoipMsDirectConfig(
-                            token,
-                            from = sipAccountRepository.getVoipMsDid(id),
-                        )
-                        VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
-                    }
-                    token != null -> VoipMsDirectPort(
-                        VoipMsDirectConfig(token, from = sipAccountRepository.getVoipMsDid(id)),
-                    )
-                    relay != null -> RelayMessagePort(relay)
-                    else -> null
-                }
-            },
+            accounts = linePorts::accounts,
+            portOf = linePorts::portOf,
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
             relayOf = { id ->
@@ -466,7 +456,11 @@ class EvenStevenApp : Application() {
                     ?.takeIf { it.isUsable && sipAccountRepository.getAccount(id)?.enabled == true }
                     ?.let(::RelayMessagePort)
             },
+            mailboxOf = linePorts::mailboxBesideRelay,
             domainOf = { id -> sipAccountRepository.getAccount(id)?.domain.orEmpty() },
+            unreadableNotice = {
+                getString(R.string.messages_unreadable_sender) to getString(R.string.messages_unreadable_body)
+            },
             onIncoming = { message -> Handler(Looper.getMainLooper()).post { callCoordinator.announceIncomingMessage(message) } },
             log = { line -> Log.i(TAG, line) },
         )
@@ -572,6 +566,41 @@ class EvenStevenApp : Application() {
             sipEngineFactories = discoverSipEngineFactories(),
         )
 
+        // #750: refused and failed calls show once, whichever screen asked.
+        MainScope().launch {
+            CallNotices.relay(
+                errors = callCoordinator.lastCallError,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                consume = callCoordinator::consumeCallError,
+                show = { Toast.makeText(this@EvenStevenApp, it, Toast.LENGTH_LONG).show() },
+            )
+        }
+        // #833: a call placed from another app may fail with no screen of ours up.
+        MainScope().launch {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            val notifications = getSystemService(android.app.NotificationManager::class.java)
+            CallNotices.relayFailures(
+                failures = callCoordinator.lastCallFailure,
+                mainScreens = MainScreenVisibility.started,
+                callScreenVisible = IncomingCallUiVisibility.visible,
+                callLive = { callCoordinator.callState.value.primaryCall != null },
+                // Android drops a background toast on a dark or locked display,
+                // and when the app's notifications are off.
+                canShow = {
+                    power.isInteractive && !keyguard.isKeyguardLocked && notifications.areNotificationsEnabled()
+                },
+                consume = callCoordinator::consumeLastCallFailure,
+                show = { chain ->
+                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
+                    // A toast has two lines: the code goes before the reason, so it is never cut off.
+                    val code = verdict.exactCode.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                    val text = getString(R.string.call_fail_title_failed) + code + ": " + verdict.plainMessage
+                    Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
+                },
+            )
+        }
+
         val mainHandler = Handler(Looper.getMainLooper())
         tailscaleMonitor = TailscaleMonitor(this) { connected ->
             sipDiagnostics.tunnel(connected, "vpn-monitor")
@@ -610,8 +639,35 @@ class EvenStevenApp : Application() {
             )
         }
         featureReadModel.value = featureManager.snapshot()
+        wireFlightRecorder()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
         providerMessages.start()
+    }
+
+    /**
+     * Issue #744 slice 1: the telephony flight recorder hangs on the ONE
+     * runtime debug-mode switch. Until #507 lands the port resolves to the
+     * always-off fallback, so nothing user-reachable turns it on; the hooks
+     * start and stop exactly on the StateFlow.
+     */
+    private fun wireFlightRecorder() {
+        val debugMode: org.evensteven.flightrecorder.DebugModeState =
+            runCatching {
+                ServiceLoader.load(
+                    org.evensteven.flightrecorder.DebugModeState::class.java,
+                    javaClass.classLoader,
+                ).firstOrNull()
+            }.getOrNull() ?: org.evensteven.phone.flightrecorder.DebugModeStateOff
+        // Issue #744 slice 1 B.6: the hooks start/stop do synchronous binder polls
+        // (one fill snapshot, process-start/exit-history reads) and stop() joins the
+        // writer thread, so the wiring must never run on main: the collect (and with
+        // it start()/stop()) runs on Dispatchers.Default, never the Main thread.
+        debugScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        debugScope?.launch {
+            debugMode.on.collect { on ->
+                org.evensteven.phone.flightrecorder.FlightRecorderHooks.setMode(on, this@EvenStevenApp)
+            }
+        }
     }
 
     /** A deleted conversation takes its pictures with it. */
@@ -626,5 +682,7 @@ class EvenStevenApp : Application() {
 
         lateinit var instance: EvenStevenApp
             private set
+
+        var debugScope: CoroutineScope? = null
     }
 }

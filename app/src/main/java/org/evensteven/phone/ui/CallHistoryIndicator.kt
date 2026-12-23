@@ -36,6 +36,14 @@ internal fun CallHistoryIndicator(direction: CallDirection, iconModifier: Modifi
             Icons.Rounded.CallEnd, stringResource(R.string.history_declined),
             iconModifier, tint = Color(0xFFFBBC04)
         )
+        // #833 STEVE RULING verbatim-first / layout: FAILED call state shown error-colored
+        // with a localized TalkBack label. Wording (history_failed) is PENDING-SHRI-RULING;
+        // the icon+contentDescription plumbing is exact. Reuse Android system strings
+        // for app-originated states where one exists (none for transport-agnostic FAILED yet).
+        CallDirection.FAILED -> Icon(
+            Icons.AutoMirrored.Rounded.CallMissed, stringResource(R.string.history_failed),
+            iconModifier, tint = colors.error
+        )
         CallDirection.BLOCKED -> HistoryLabel(R.string.history_blocked)
         CallDirection.ANSWERED_ELSEWHERE -> HistoryLabel(R.string.history_elsewhere)
         CallDirection.VOICEMAIL -> HistoryLabel(R.string.history_voicemail)

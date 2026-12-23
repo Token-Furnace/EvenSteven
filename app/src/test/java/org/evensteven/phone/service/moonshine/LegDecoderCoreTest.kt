@@ -3,6 +3,7 @@ package org.evensteven.phone.service.moonshine
 import org.evensteven.phone.sip.PcmTapDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -131,7 +132,7 @@ class LegDecoderCoreTest {
     fun overflowResetsOnceAndEmitsNoDuplicateGap() {
         core.start()
         step() // establishes the overflow baseline
-        push(40) // 22 chunks evicted while the decoder did not run
+        push(72) // 22 chunks evicted while the decoder did not run
         step()
         assertTrue("detector must react to the overflow rate", core.gapsEmitted == 1L)
         assertEquals("exactly one backend gap", 1, sink.gaps.size)
@@ -181,6 +182,7 @@ class LegDecoderCoreTest {
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
         assertEquals("exactly one gap for the detection", 1, sink.gaps.size)
         assertEquals("backlog discarded on pause", 0, core.queueSize())
+        assertEquals("the user is told once", listOf(PcmTapDirection.NEAR to true), sink.pauses)
 
         decoder.costPerFeedMs = 40 // RTF 0.5: the probe can now succeed
         repeat(3) {
@@ -190,6 +192,7 @@ class LegDecoderCoreTest {
         }
         assertEquals("three good probes", LegDecoderCore.PauseState.RESUMING, core.pauseState())
         assertEquals(3L, core.probesRun)
+        assertEquals("notice goes when decoding goes on", listOf(true, false), sink.pauses.map { it.second })
 
         // Clear hold: keep a shallow queue so occupancy stays below 25% and
         // decode at RTF 0.5 for well over the 3 s hold.
@@ -200,6 +203,7 @@ class LegDecoderCoreTest {
         }
         assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
         assertEquals("no extra gap on resume", 1, sink.gaps.size)
+        assertEquals(2, sink.pauses.size)
     }
 
     @Test
@@ -236,11 +240,12 @@ class LegDecoderCoreTest {
         // Second detection inside the 10 s window (overflow burst while
         // RESUMING hard-triggers) locks the leg.
         decoder.costPerFeedMs = 120
-        push(40)
+        push(72)
         step()
         assertEquals(2, sink.gaps.size)
         assertTrue(core.isAntiFlapLocked())
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
+        assertEquals("the notice is back and stays", listOf(true, false, true), sink.pauses.map { it.second })
         val probesBefore = core.probesRun
         clock.advance(10_000)
         push(16)
@@ -286,5 +291,24 @@ class LegDecoderCoreTest {
         core.finishOnDecoderThread()
         assertEquals("open line flushed on stop", 1, sink.finals.size)
         assertEquals(1, decoder.freeCount)
+    }
+
+    // ------------------------------------------------------------------
+    // RTF telemetry (6.2 attribution -> the report snapshot)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun rtfSnapshotIsNullUntilAPassRunsThenAggregates() {
+        core.start()
+        assertNull(core.rtfSnapshot())
+        decoder.costPerFeedMs = 40 // 80 ms audio per feed at 40 ms wall -> RTF 0.5
+        push(4)
+        step(4)
+        val snapshot = core.rtfSnapshot()!!
+        assertEquals(4L, snapshot.passes)
+        assertEquals(0.32, snapshot.audioSec, 1e-9)
+        assertEquals(0.16, snapshot.wallSec, 1e-9)
+        assertEquals(0.5, snapshot.rtf, 1e-9)
+        assertEquals(0.5, snapshot.max, 1e-9)
     }
 }
