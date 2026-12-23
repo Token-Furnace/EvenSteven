@@ -57,13 +57,25 @@ class SipLineLabelSnapshotWiringTest {
     }
 
     private fun publication(): String =
-        section("override fun onIncomingCall(", "override fun onIncomingRejected(")
+        section("override fun onIncomingCall(", "private fun recordBusyDeclinedCall(")
+
+    private fun busyDeclined(): String =
+        section("private fun recordBusyDeclinedCall(", "override fun onIncomingRejected(")
 
     private fun rejectedIncoming(): String =
         section("override fun onIncomingRejected(", "override fun onCallRinging(")
 
     private fun callEnded(): String =
         section("override fun onCallEnded(", "override fun onSipVideoUpgradeRejected(")
+
+    @Test
+    fun busyDeclinedCallPinsSnapshotLabelBeforeRepositoryFallback() {
+        val busy = busyDeclined()
+        val readLine = busy.lines().single { it.contains("sipAccountRepository.getAccount") }
+        assertTrue(readLine.contains("if (accountSnapshot == null)"))
+        assertTrue(busy.contains("val lineLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel"))
+        assertTrue(busy.contains("accountLabel = lineLabel,"))
+    }
 
     @Test
     fun incomingPublicationPinsSnapshotLabelBeforeRepositoryFallback() {
@@ -116,9 +128,15 @@ class SipLineLabelSnapshotWiringTest {
     fun everyHistoryWriteIsAccountedFor() {
         // One deliberate exception exists (rejected incoming: no account was
         // chosen, so a constant is the only possible label). The fourth write
-        // is a call blocked by screening (#957), stored with its line label. A
-        // fifth write must be examined rather than silently added.
-        assertEquals(4, Regex("addSipCallRecord\\(").findAll(source).count())
+        // (#833) is a dial refused because the line is not registered: no call
+        // and no INVITE snapshot exist, so the label the router refused with is
+        // stored. The fifth is a call blocked by screening (#957), stored with its
+        // line label. The sixth is a call refused as busy (#1057), labelled the
+        // same way. A seventh write must be examined rather than silently added.
+        assertEquals(6, Regex("addSipCallRecord\\(").findAll(source).count())
+        val refused = section("private fun recordLineNotOnline(", "private fun executeDecision(")
+        assertTrue(refused.contains("accountLabel = error.accountLabel"))
+        assertFalse(refused.contains("sipAccountRepository"))
         val rejected = rejectedIncoming()
         assertTrue(rejected.contains("accountId = \"\""))
         assertTrue(rejected.contains("accountLabel = \"SIP\""))

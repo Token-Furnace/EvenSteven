@@ -968,6 +968,15 @@ type sipRelayInstance struct {
 	// Hash of creds+options+CA path (#52): reuse is allowed only on an
 	// exact fingerprint match, so credential rotation rebuilds the relay.
 	socksCredHash string
+	// Socks-only fingerprint (#598): EnsureSocksTurnRelay's full credHash
+	// also folds in the TURN fields, so it changes on TURN-cred rotation
+	// too. This field carries only the SOCKS leg's share (proxy creds, CA
+	// path, TLS flag — the EnsureSocksRelay credHash construction), letting
+	// a TURN-only rotation refresh the relay in place instead of
+	// close+recreate. Populated by EnsureSocksTurnRelay at construction;
+	// EnsureSocksRelay leaves it zero (its credHash already covers exactly
+	// these inputs, and its keys never share a map entry with TURN relays).
+	socksOnlyHash string
 
 	turnMode bool
 	turnCfg  *turnConfig
@@ -1875,6 +1884,32 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 	return nil
 }
 
+// probeSipTlsDateCode dials inst's remote TLS leg once and returns the
+// certificate-date failure code (-2 expired / -3 not yet valid, see
+// relayTLSDateFailureCode) plus the raw probe error; code -1 means the
+// probe succeeded or failed for a non-date reason. Shared by the eager
+// creation probe in startTlsTunnel and the #598 reuse probe in
+// EnsureSipRelay's existing-hit branch, so a certificate rotated expired
+// on a live reused relay classifies exactly like creation-time failures.
+// A successful probe connection is closed immediately; it carries no
+// frames. On handshake error dialSipRemoteTLS has already closed the
+// plain leg — never close it twice. parent bounds the whole probe
+// (relayProbeTimeout); non-date failures stay lazy in both callers.
+func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, error) {
+	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
+	probeCtx, probeCancel := context.WithTimeout(parent, relayProbeTimeout)
+	defer probeCancel()
+	probePlain, probeErr := inst.dialTCPImpl(probeCtx, remoteTarget)
+	if probeErr == nil {
+		var probeTLS net.Conn
+		probeTLS, probeErr = dialSipRemoteTLS(probeCtx, probePlain, inst.remoteHost, inst.tlsRootCAs)
+		if probeErr == nil {
+			_ = probeTLS.Close()
+		}
+	}
+	return relayTLSDateFailureCode(probeErr), probeErr
+}
+
 // startTlsTunnel accepts the plaintext loopback leg from liblinphone and
 // terminates TLS at the bridge (issue #377): the bridge dials the remote
 // over tsnet and wraps that leg in TLS (ServerName = remote host, verified
@@ -1892,6 +1927,24 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	s.tcpListen = ln
 	s.localPort = ln.Addr().(*net.TCPAddr).Port
 	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
+
+	// Issue #598 (parity with the startSocksTunnel eager probe, #625):
+	// one probe dial so a certificate-date failure on the remote TLS
+	// leg surfaces NOW as the EnsureSipRelay date code instead of being
+	// swallowed per-connection (handleTlsConnection drops dial errors)
+	// and rendering as a bare "Built-in Tailscale offline" later.
+	// Non-date probe failures (remote unreachable, slow) do NOT fail
+	// creation — the lazy per-connection dial keeps today's behavior.
+	// A successful probe connection is closed immediately; it carries
+	// no frames.
+	dateCode, probeErr := probeSipTlsDateCode(s, ctx)
+	if probeErr != nil {
+		if dateCode != -1 {
+			_ = ln.Close()
+			return probeErr
+		}
+		emitLog("SIP relay probe dial failed (continuing lazy): " + s.redactedLogKey() + ": " + probeErr.Error())
+	}
 
 	go func() {
 		for {
@@ -2101,6 +2154,25 @@ func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, e
 		return nil, err
 	}
 	return tlsConn, nil
+}
+
+// reuseSocksDateCode probes an existing SOCKS-leg relay's remote SIP TLS
+// leg once (#598 residual reuse probe, mirroring the eager creation probe
+// in startSocksTunnel): a certificate rotated expired on a live reused
+// relay must surface as the Ensure* date code instead of being swallowed
+// per-connection. Returns the date failure code (-2/-3) or -1 (healthy,
+// or non-date failure — the lazy per-connection dial is unchanged). The
+// probe connection is closed immediately; it carries no frames. The TURN
+// leg is deliberately NOT probed here (allocation failures already carry
+// their own reasons).
+func reuseSocksDateCode(inst *sipRelayInstance) int {
+	probeCtx, probeCancel := context.WithTimeout(context.Background(), relayProbeTimeout)
+	defer probeCancel()
+	probeConn, probeErr := inst.dialSocksRemoteOnce(probeCtx)
+	if probeErr == nil {
+		_ = probeConn.Close()
+	}
+	return relayTLSDateFailureCode(probeErr)
 }
 
 func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {
@@ -4073,12 +4145,17 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 
 	failed, pending := false, false
 	dateReason := ""
+	authReason := ""
 	for _, p := range pairs {
 		if s.ctx != nil && s.ctx.Err() != nil {
 			return
 		}
 		if err := s.rebindPair(p, cfg); err != nil {
-			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+			if r := turnAllocFailureReason(err, ""); r == "turn-auth-failed" {
+				if authReason == "" {
+					authReason = r
+				}
+			} else if r != "" && dateReason == "" {
 				dateReason = r
 			}
 			if p.isEstablished() && !p.isClosed() {
@@ -4112,7 +4189,11 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 			// mark failed so OnRelayRebound is NOT emitted for a
 			// session whose SIP leg was never re-established. With a live
 			// call the leg keeps redialling and emitReboundWhenSipUp waits.
-			if r := turnAllocFailureReason(err, ""); r != "" && dateReason == "" {
+			if r := turnAllocFailureReason(err, ""); r == "turn-auth-failed" {
+				if authReason == "" {
+					authReason = r
+				}
+			} else if r != "" && dateReason == "" {
 				dateReason = r
 			}
 			if !s.hasEstablishedPair() {
@@ -4128,8 +4209,13 @@ func (s *sipRelayInstance) rebindSocksTurn() {
 	}
 	if failed {
 		// Aggregate emit keeps the first date-classified cause when
-		// one was seen (#625 TURN leg); otherwise the generic code.
+		// one was seen (#625 TURN leg), then the first auth-classified
+		// cause (turn-auth-failed), then the generic code: priority
+		// date > auth > generic.
 		reason := dateReason
+		if reason == "" {
+			reason = authReason
+		}
 		if reason == "" {
 			reason = "turn-rebind-failed"
 		}

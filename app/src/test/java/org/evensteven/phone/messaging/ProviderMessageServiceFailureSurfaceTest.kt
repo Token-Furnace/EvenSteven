@@ -56,7 +56,7 @@ class ProviderMessageServiceFailureSurfaceTest {
         )
         assertTrue(
             "send(): a deliver() exception must finalize the stored row (FAILED/UNKNOWN), not leave it SENDING forever",
-            sendWindow.contains("updateStatus") || deliverWindow().contains("updateStatus")
+            sendWindow.contains("attempts.run(id) { handOver -> deliver(stored, handOver) }")
         )
 
         val retryWindow = windowAfter("fun retry(messageId: String)", "fun forget(")
@@ -66,7 +66,7 @@ class ProviderMessageServiceFailureSurfaceTest {
         )
         assertTrue(
             "retry(): a deliver() exception must finalize the retried row (FAILED/UNKNOWN), not leave it SENDING forever",
-            retryWindow.contains("updateStatus") || deliverWindow().contains("updateStatus")
+            retryWindow.contains("attempts.run(messageId) { handOver -> deliver(message, handOver) }")
         )
     }
 
@@ -83,6 +83,20 @@ class ProviderMessageServiceFailureSurfaceTest {
         assertTrue(
             "deliver(): a vanished port must log its failure category, not silently return",
             afterLookup.contains("log(")
+        )
+    }
+
+    /** #925: the rules are tested in MailboxPlaceTest and ProviderMessageSyncTest; this is their only wiring. */
+    @Test
+    fun syncOpensTheMailboxPlaceFirstAndAnnouncesStoredTexts() {
+        val sync = windowAfter("private fun sync(accountId", "private inner class Store(")
+        val opened = sync.indexOf(".openedAs(mailbox)")
+        val saved = sync.indexOf("repository.saveMailboxPlace(accountId, place)")
+        assertTrue("sync(): the place must be opened, then saved, before the pass reads its cursor", opened >= 0 && saved > opened)
+        assertTrue("sync(): the pass must come after the saved place", sync.indexOf("ProviderMessageSync(port") > saved)
+        assertTrue(
+            "announce(): a stored text must reach onIncoming",
+            windowAfter("override fun announce(", "override fun otherNumberSeen(").contains("let(onIncoming)")
         )
     }
 }

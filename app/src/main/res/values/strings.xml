@@ -72,6 +72,7 @@
     <string name="select_line">Select line</string>
     <string name="choose_line_title">Choose line to call</string>
     <string name="choose_line_for_number">Call %1$s via:</string>
+    <string name="choose_line">Choose line</string>
     <string name="no_lines_available">No SIM cards or SIP accounts available</string>
     <string name="section_sim_cards">SIM Cards</string>
     <string name="section_sip_accounts">SIP Accounts</string>
@@ -82,13 +83,14 @@
     <string name="emergency_override_hint">Emergency number — will dial via cellular</string>
 
     <!-- Strict Routing Errors -->
-    <string name="route_error_title">Call blocked (Strict routing)</string>
+    <!-- #833 slice b never-empty neutral fallback title; interim wording PENDING-SHRI-RULING (consume Shri ruling before PR wording finalizes) -->
+    <string name="call_fail_title_failed">Call failed</string>
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
+    <string name="messages_sim_unavailable">SIM “%1$s” is unavailable or removed. Your text was not sent and will NOT fall back to another SIM or SIP.</string>
     <string name="route_err_sim_permission">Missing CALL_PHONE permission for SIM calls.</string>
     <string name="route_err_bluetooth_permission">Bluetooth audio route refused: BLUETOOTH_CONNECT permission denied.</string>
-    <string name="route_error_title_bluetooth">Bluetooth audio not connected</string>
     <string name="route_err_bluetooth_not_connected">Bluetooth audio route was not applied (%1$s). The call continues without Bluetooth.</string>
     <string name="route_err_sip_missing">Selected SIP account no longer exists. Call was cancelled instead of falling back to SIM.</string>
     <string name="route_err_sip_disabled">SIP account “%1$s” is disabled. Call was cancelled instead of falling back to SIM.</string>
@@ -102,6 +104,11 @@
     <string name="sip_incoming_unencrypted_refused">Call from %1$s refused: this line requires encryption and the caller did not offer it.</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
     <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
+    <string name="dialpad_line_offline">%1$s is offline</string>
+    <string name="dialpad_sim_no_service">%1$s has no service</string>
+    <string name="dialpad_sim_airplane">%1$s: airplane mode is on</string>
+    <string name="dialpad_sim_absent">%1$s is unavailable</string>
+    <string name="dialpad_call_failed_offline">Couldn\'t start the call: %1$s went offline</string>
 
     <!-- InCall -->
     <string name="decline">Decline</string>
@@ -151,7 +158,7 @@
 
     <!-- Lines & Settings Sheet -->
     <string name="settings_title">Lines &amp; Settings</string>
-    <string name="settings_subtitle">SIM cards, SIP accounts, strict routing, appearance</string>
+    <string name="settings_subtitle">SIM cards, SIP accounts, appearance</string>
     <string name="sim_rename_title">Rename SIM card</string>
     <string name="sim_rename_hint">Custom name (e.g. Personal / Work)</string>
     <string name="sim_none_detected">No active SIM lines</string>
@@ -224,13 +231,13 @@
     <string name="faq_q1">Which services handle my calls?</string>
     <string name="faq_a1">Android and your carrier handle mobile calls. Internet calls use your SIP provider and may contact other network services. Signaling and media have separate encryption settings. Some settings allow unencrypted calls.</string>
     <string name="faq_q2">How does strict line routing prevent wrong-line calls?</string>
-    <string name="faq_a2">EvenSteven uses a fail-closed CallRouter: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
+    <string name="faq_a2">EvenSteven uses a fail-closed call router: it never silently falls back from SIP to SIM or from one SIM to another. If your chosen SIP account is offline or a SIM is removed, the call is strictly blocked with an explanation.</string>
     <string name="faq_q3">How are SIP passwords stored?</string>
     <string name="faq_a3">EvenSteven encrypts saved SIP accounts on your device using Android Keystore. Your SIP provider authenticates your account. Removing the account does not delete your messages or call history.</string>
     <string name="faq_q4">How do SIM + SIP calls coexist?</string>
     <string name="faq_a4">EvenSteven registers as your default phone app (InCallService) for GSM/VoLTE/VoWiFi/CDMA and runs a separate Self-Managed ConnectionService + Linphone engine for SIP, with strict isolation between both stacks.</string>
     <string name="faq_q5">How do Custom Ringback, Nothing Glyph, and OLED Black work?</string>
-    <string name="faq_a5">Custom Ringback plays your chosen local audio file during dialing via USAGE_VOICE_COMMUNICATION. Nothing Glyph triggers custom pulse patterns on Nothing Phone without external SDKs. OLED Pitch Black sets true #000000 surfaces while preserving Material You dynamic accents.</string>
+    <string name="faq_a5">Custom Ringback plays your chosen local audio file while you dial. Nothing Glyph triggers custom pulse patterns on Nothing Phone without external SDKs. OLED Pitch Black sets true #000000 surfaces while preserving Material You dynamic accents.</string>
     <string name="faq_q6">What open-source components and stack does EvenSteven use?</string>
     <string name="faq_a6">EvenSteven uses Kotlin, Jetpack Compose, Android Telecom and Linphone for internet calling. Its design draws on Fossify Phone and LibreDial.</string>
     <plurals name="recents_selected_count">
@@ -331,6 +338,8 @@
     <string name="msgserver_confirm">Get the pictures and long texts of %1$s through %2$s?</string>
     <string name="msgserver_bad">This is not a pairing code</string>
     <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
+    <string name="mailbox_no_number">No texts can arrive here yet: enter this line\'s 10-digit phone number (DID) above.</string>
+    <string name="mailbox_other_number">Texts for another number arrived and were not shown. Check the 10-digit phone number (DID) above.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -456,6 +465,8 @@
     <string name="history_elsewhere">Answered elsewhere</string>
     <string name="history_voicemail">Voicemail</string>
     <string name="history_unknown">Unknown</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: TalkBack label for the FAILED call-state icon. Wording PENDING-SHRI-RULING (Shri catalogue pending); plumbing exact. Reuse Android system strings for app-originated states where one exists. -->
+    <string name="history_failed">Failed call</string>
     <string name="push_wake_choice_title">How calls wake this phone</string>
     <string name="push_wake_choice_always_on">Always connected</string>
     <string name="push_wake_choice_always_on_req">No extra app or server. The SIP connection stays open all the time, so battery use is highest.</string>
@@ -487,6 +498,22 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
+    <string name="cause_section_title">Cause chain</string>
+    <string name="cause_label_telecom_code">Telecom code</string>
+    <string name="cause_label_telecom_label">Telecom label</string>
+    <string name="cause_label_telecom_description">Telecom description</string>
+    <string name="cause_label_telecom_reason">Telecom reason</string>
+    <string name="cause_label_telephony_cause">Telephony cause</string>
+    <string name="cause_label_precise_cause">Precise cause</string>
+    <string name="cause_label_ims_code">IMS code</string>
+    <string name="cause_label_ims_extra">IMS extra</string>
+    <string name="cause_label_ims_extra_text">IMS extra text</string>
+    <string name="cause_label_sip_status">SIP status</string>
+    <string name="cause_label_sip_phrase">SIP phrase</string>
+    <string name="cause_label_reason_protocol">Reason protocol</string>
+    <string name="cause_label_reason_cause">Reason cause</string>
+    <string name="cause_label_reason_text">Reason text</string>
     <string name="caller_label_add_title">Add label</string>
     <string name="caller_label_edit_title">Edit label</string>
     <string name="caller_label_hint">Personal label</string>
@@ -556,6 +583,68 @@
     <string name="screening_reason_scam">Blocked: one-ring scam code</string>
     <string name="screening_reason_number">Blocked: on your block list</string>
     <string name="screening_reason_contacts">Blocked: not in contacts</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc’s CallShield combines US FTC/FCC complaints with community reports. Includes toll-free numbers shared across the US and Canada.</string>
+    <string name="spam_list_covers_colombia">jhonsu01’s OpenCallShield uses community submissions</string>
+    <string name="spam_list_covers_chile">racuna’s SpamChile (since 2024) focuses on mostly Chilean spam calls</string>
+    <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó’s Lista Hũ collects community reports in Paraguay</string>
+    <string name="spam_lists_title">Spam number lists</string>
+    <string name="spam_lists_intro">Your phone downloads the lists you choose from their publishers and checks callers on the phone. Contacts and allowed numbers always ring.</string>
+    <string name="spam_list_add">Add</string>
+    <string name="spam_list_address">List address (https)</string>
+    <string name="spam_list_add_address">Add this address</string>
+    <string name="spam_list_terms_explained">This list belongs to its publisher, not to EvenSteven. Read their terms on their website; accepting installs the list and downloads it.</string>
+    <string name="spam_list_license">Licence: %1$s</string>
+    <string name="spam_list_open_terms">Open their terms</string>
+    <string name="spam_list_back">Back</string>
+    <string name="spam_list_terms_attest">By tapping Accept &amp; install, you confirm that you visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
+    <string name="spam_list_accept">Accept &amp; install</string>
+    <string name="spam_list_blocks">Listed callers are blocked</string>
+    <string name="spam_list_warns">Listed callers ring with a warning. Turn on to block them</string>
+    <string name="spam_list_needs_contacts">Listed callers are not checked until EvenSteven may read your contacts</string>
+    <string name="spam_list_license_callshield">Code MIT; upstream data rules vary by source — see the publisher README</string>
+    <string name="spam_list_license_opencallshield">Project MIT; preserve the notice when sharing</string>
+    <string name="spam_list_license_spamchile">GPL-2.0 for the list; preserve notices and share changes under the GPL</string>
+    <string name="spam_list_license_listahu">CC BY-NC-SA 4.0: credit Marcelo Elizeche Landó, noncommercial use, share alike</string>
+    <string name="spam_list_freshness">Verified update as of %1$s</string>
+    <string name="spam_list_terms_govern">The publisher’s terms on their website govern this list.</string>
+    <string name="spam_list_us_limited_ca">United States list with limited Canadian coverage</string>
+    <string name="spam_list_choice_title">Some numbers were rejected</string>
+    <string name="spam_list_choice_counts">Valid unique numbers: %1$d\nRejected: %2$d\nDuplicates removed: %3$d</string>
+    <string name="spam_list_install_valid">Install valid numbers only</string>
+    <string name="spam_list_dont_install">Don’t install</string>
+    <string name="spam_list_zero_valid">No valid numbers were found in this list, so nothing was installed.</string>
+    <string name="spam_list_unsupported_countries">No numbers from a supported country were found in this list, so nothing was installed. Only US, CA, CL, CO, PY numbers are supported.</string>
+    <string name="spam_list_add_failed">The list could not be downloaded, so nothing was installed.</string>
+    <string name="spam_list_add_too_large">The list is too large, so nothing was installed.</string>
+    <string name="spam_list_accepted">Terms accepted %1$s</string>
+    <string name="spam_list_ranges">Includes number ranges: matches up to %1$s phone numbers</string>
+    <string name="spam_list_not_downloaded">Not downloaded yet, so no caller is matched. Tap Update now</string>
+    <string name="spam_list_update">Update now</string>
+    <string name="spam_list_remove">Remove</string>
+    <string name="spam_list_error_download">The last download failed. Any earlier copy is still used.</string>
+    <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
+    <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
+    <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Update now to accept it.</string>
+    <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Update now to accept it.</string>
+    <string name="spam_list_error_unsupported">The new list has no numbers from a supported country (US, CA, CL, CO, PY). Any earlier copy is still used.</string>
+    <string name="spam_list_error_save">This phone could not save the list. Check free storage and try again.</string>
+    <string name="screening_reason_spam_list">Blocked: on a spam list</string>
+    <string name="spam_warning">Possible spam: on the list %1$s</string>
+    <string name="spam_list_duplicate">This list is already added.</string>
+    <string name="spam_list_full">List limit reached (%1$d). Remove one to add another.</string>
+    <string name="channel_spam_warnings">Spam warnings</string>
+    <plurals name="spam_list_canadian">
+        <item quantity="one">%1$d Canadian number when we checked</item>
+        <item quantity="other">%1$d Canadian numbers when we checked</item>
+    </plurals>
+    <plurals name="spam_list_status">
+        <item quantity="one">%1$d entry, checked %2$s</item>
+        <item quantity="other">%1$d entries, checked %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">%1$d unreadable row skipped</item>
+        <item quantity="other">%1$d unreadable rows skipped</item>
+    </plurals>
     <string name="sms_screening_section_title">SMS screening</string>
     <string name="sms_screening_enable_title">Screen incoming texts</string>
     <string name="sms_screening_enable_subtitle">Help decide which incoming text messages deliver.</string>
@@ -593,6 +682,8 @@
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
+    <string name="messages_unreadable_sender">Unknown sender</string>
+    <string name="messages_unreadable_body">A text message arrived but could not be read. Your provider\'s website may still show it.</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
     <string name="messages_mms_picture_description">Picture %1$dx%2$d</string>
     <string name="retry_button">Retry</string>
@@ -677,6 +768,8 @@
     <string name="restore_done_tailscale_signin">Tailscale: settings and sign-in restored</string>
     <string name="restore_done_tailscale_settings">Tailscale: settings restored. You may need to sign in again.</string>
     <string name="restore_done_prefs">Preferences restored: %1$d</string>
+    <string name="restore_done_spam_lists">Spam lists: %1$d, blocking: %2$d</string>
+    <string name="restore_done_spam_unblocked">Lists new to this phone only warn. Turn on blocking for them under Spam number lists.</string>
     <string name="restore_done_no_passwords">This backup has no passwords. Enter them again on each line.</string>
     <string name="restore_offer_title">Restore from a backup?</string>
     <string name="restore_offer_body">If you saved a backup of your settings, you can bring your phone lines and preferences back now.</string>
@@ -684,6 +777,7 @@
     <string name="restore_offer_no">Not now</string>
     <string name="backup_tailscale_note">The file also keeps this phone\'s Tailscale sign-in. If you restore it on another phone, do not use both phones at the same time: they would clash.</string>
     <string name="backup_plain_no_tailscale">Without a passphrase, the Tailscale sign-in is left out.</string>
+    <string name="backup_plain_no_typed_lists">Spam list addresses you typed are left out, because they can hold a private key. Without the address, a list cannot be downloaded again.</string>
     <string name="restore_clash_title">Restore the Tailscale sign-in?</string>
     <string name="restore_clash_body">This phone will take over the Tailscale sign-in and address of the phone that made this backup. If that phone is still in use, turn off Built-in Tailscale there first. Using both at the same time makes them clash.</string>
     <string name="restore_replace_body">The phone lines and settings on this phone will be replaced with those from the backup.</string>
@@ -691,7 +785,7 @@
     <string name="restore_write_failed">The restored settings could not be saved. Nothing was changed. Free some storage and try again.</string>
     <string name="ts_restored_signin_invalid">The sign-in from your backup is no longer valid. Please sign in again.</string>
     <string name="transcript_tap_title">Transcript tap</string>
-    <string name="transcript_tap_subtitle">Dev spike: per-direction call audio tap WAVs while a call is active</string>
+    <string name="transcript_tap_subtitle">Testing only: saves a separate audio file for each side of a call while a call is active</string>
     <string name="transcript_tap_active">Transcript tap on</string>
     <string name="transcript_tap_title_with_marker">%1$s • Transcript tap on</string>
     <string name="captions_title">Live captions</string>
@@ -761,4 +855,30 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <!-- Issue #828: Report a problem, opt-in crash prompt. -->
+    <string name="report_title">Report a problem</string>
+    <string name="report_desc_label">What happened</string>
+    <string name="report_steps_label">Steps to reproduce</string>
+    <string name="report_expected_label">What you expected</string>
+    <string name="report_intro">Nothing is sent until you review the report and choose how to send it.</string>
+    <string name="report_include_crash">Include details of the last crash or freeze</string>
+    <string name="report_names_warning">Check for names and other private details. They cannot all be removed automatically.</string>
+    <string name="report_opt_in_title">Offer a report after a crash or freeze</string>
+    <string name="report_opt_in_body">Off unless you turn it on. The details stay on this phone until you send them.</string>
+    <string name="report_review">Review report</string>
+    <string name="report_share">Share</string>
+    <string name="report_github">Open on GitHub (public)</string>
+    <string name="report_github_note">Your browser opens GitHub with the report filled in. Once you submit it there, anyone can read it.</string>
+    <string name="report_github_too_long">This report is too long for GitHub. Use Share instead.</string>
+    <string name="report_handed_over">Handed to the other app. EvenSteven cannot tell whether it was sent.</string>
+    <string name="report_no_app">No app on this phone can open this.</string>
+    <string name="report_save_draft">Save draft</string>
+    <string name="report_delete_draft">Delete draft</string>
+    <string name="report_drafts_title">Saved drafts</string>
+    <string name="report_load_draft">Load draft</string>
+    <string name="report_preview_title">This is the exact text that will be shared</string>
+    <string name="report_sanitized_warning">Some details you entered were removed for privacy.</string>
+    <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
+    <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
+    <string name="exit_prompt_not_now">Not now</string>
 </resources>
