@@ -118,7 +118,9 @@ class NtfyMailboxPort(
     }
 
     override fun fetch(cursor: String): ProviderFetch {
-        val since = if (cursor.isEmpty()) "all" else URLEncoder.encode(cursor, "UTF-8")
+        // A relay cursor ("epoch-seq") left from this line's earlier source: ntfy ids have no '-', and
+        // ntfy refuses such a `since` every time, so no text would arrive again. The first id read replaces it.
+        val since = if (cursor.isEmpty() || '-' in cursor) "all" else URLEncoder.encode(cursor, "UTF-8")
         val url = "$base/json?poll=1&since=$since"
         val answer = read(url, MAX_PAGE_BYTES)
         val page = when (answer) {
