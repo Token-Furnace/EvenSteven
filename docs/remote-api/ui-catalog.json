@@ -11588,7 +11588,8 @@
         "text": "<strictError message>",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "incomingRefusedFormatResource": "R.string.sip_incoming_unencrypted_refused"
       },
       "states": [
         "visible_when_strict_error_present"
