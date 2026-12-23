@@ -590,7 +590,7 @@
         "swipe"
       ],
       "codePath": "MessageThreadSheet(...) with onDismiss { applyNav(closeMessageThread()) }; inner controls are covered by the messages slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1621",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1623",
       "dataSource": "activeMessageThreadKey + conversations + threadMessages",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:351",
       "enginePaths": {
@@ -599,7 +599,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showMessageThread (active thread key has a matching conversation)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1770"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1772"
     },
     {
       "id": "new_message_dialog",
@@ -617,7 +617,7 @@
       ],
       "actions": [],
       "codePath": "NewSipMessageDialog(onSend → callCoordinator.sendSipMessage, onDismiss → showNewMessageDialog = false); inner controls covered by the messages slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1776",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1778",
       "dataSource": "showNewMessageDialog; sipAccounts; sipStatuses",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:352",
       "enginePaths": {
@@ -626,7 +626,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showNewMessageDialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1833"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1835"
     },
     {
       "id": "favorite_editor_dialog",
@@ -646,7 +646,7 @@
       ],
       "actions": [],
       "codePath": "FavoriteEditorDialog(existing, availableLines, onSave → addFavorite/updateFavorite, onDismiss → clear flags)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1838",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1840",
       "dataSource": "showAddFavoriteDialog, editingFavorite",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:346",
       "enginePaths": {
@@ -655,7 +655,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showFavoriteEditor; title is add_favorite_title or edit_favorite_title",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1862"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1864"
     },
     {
       "id": "main_incoming_intent_navigation",
@@ -834,7 +834,7 @@
       "codePath": "Button onClick → onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine) → callLogRepository.addFavorite/updateFavorite",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:293",
       "dataSource": "number.isNotBlank(); existing != null",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1840",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1842",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -863,7 +863,7 @@
       "codePath": "TextButton onClick = onDismiss → clears showAddFavoriteDialog/editingFavorite",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:304",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1862",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1864",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -2364,7 +2364,7 @@
       "codePath": "IconButton onClick = { searchQuery = \"\" }",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1014",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:973"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1001"
       ],
       "dataSource": "searchQuery",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:386",
