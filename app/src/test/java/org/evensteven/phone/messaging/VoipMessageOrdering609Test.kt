@@ -5,6 +5,7 @@ import java.sql.Connection
 import java.sql.DriverManager
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -213,10 +214,20 @@ class VoipMessageOrdering609Test {
             .map { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } }
             .map { sql -> names.entries.fold(sql) { acc, (k, v) -> acc.replace(k, v) } }
             .toList()
-        // The table and its two indexes; the seq table comes from a constant.
-        assertEquals(3, statements.size)
+        // The seq table comes from the CONVERSATION_SEQ_SCHEMA constant, not a
+        // string literal: resolve it from source the same way and execute it too,
+        // so every onCreate statement (including the constant) is accepted.
+        val seqNames = mapOf("\$TABLE_CONVERSATION_SEQ" to "merged_conv_seq")
+        assertTrue(source.contains("private val CONVERSATION_SEQ_SCHEMA = \"\"\""))
+        assertTrue(body.contains("db.execSQL(CONVERSATION_SEQ_SCHEMA)"))
+        val seqSchema = source
+            .substringAfter("private val CONVERSATION_SEQ_SCHEMA = \"\"\"")
+            .substringBefore("\"\"\".trimIndent()")
+            .let { sql -> seqNames.entries.fold(sql) { acc, (k, v) -> acc.replace(k, v) } }
+        val allStatements = statements + seqSchema
+        assertEquals(4, allStatements.size)
         DriverManager.getConnection("jdbc:sqlite::memory:").use { fresh ->
-            fresh.createStatement().use { st -> statements.forEach { st.executeUpdate(it) } }
+            fresh.createStatement().use { st -> allStatements.forEach { st.executeUpdate(it) } }
         }
     }
 }
