@@ -355,8 +355,15 @@ class InCallActivity : ComponentActivity() {
                             }
                         },
                         onEndParticipant = { legId -> app.callCoordinator.endConferenceParticipant(legId) },
-                        onTurnOffVideoForCall = { callId -> app.callCoordinator.turnOffVideoForCall(callId) },
-                        videoSupportMessage = remember(primary.callId) {
+                        onTurnOffVideoForCall = { callId ->
+                            val message = if (app.callCoordinator.turnOffVideoForCall(callId)) {
+                                R.string.sip_video_turned_off
+                            } else {
+                                R.string.sip_video_turn_off_failed
+                            }
+                            Toast.makeText(this@InCallActivity, message, Toast.LENGTH_LONG).show()
+                        },
+                        videoSupportMessage = remember(primary.callId, primary.videoRefusal) {
                             app.callCoordinator.supportMessageForCall(primary.callId)
                         },
                         recordingEnabled = recordingEnabled,

@@ -544,7 +544,33 @@ private fun EvenStevenMainScreen(
     ) { granted ->
         val action = pendingCameraAction
         pendingCameraAction = null
-        if (granted) action?.invoke()
+        if (granted) {
+            action?.invoke()
+        } else if (action != null) {
+            // #970: after two denials Android answers without a dialog, so a
+            // silent return leaves the Video button looking dead.
+            Toast.makeText(context, R.string.in_call_camera_permission_denied, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Camera first for a video call: dialpad, recents and contacts all come here.
+    val withCameraForVideo: (Boolean, () -> Unit) -> Unit = { withVideo, action ->
+        if (MainPermissionDecisions.needsCameraPermissionForCall(
+                withVideo = withVideo,
+                hasCamera = hasPermission(context, Manifest.permission.CAMERA)
+            )
+        ) {
+            pendingCameraAction = action
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        } else {
+            action()
+        }
+    }
+
+    val placeVideoCall: (String, CallLineId, String) -> Unit = { number, lineId, displayName ->
+        withCameraForVideo(true) {
+            app.callCoordinator.placeCall(number, lineId, displayName, withVideo = true)
+        }
     }
 
     val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
@@ -575,16 +601,7 @@ private fun EvenStevenMainScreen(
                     }
                 }
             }
-            if (MainPermissionDecisions.needsCameraPermissionForCall(
-                    withVideo = withVideo,
-                    hasCamera = hasPermission(context, Manifest.permission.CAMERA)
-                )
-            ) {
-                pendingCameraAction = place
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-            } else {
-                place()
-            }
+            withCameraForVideo(withVideo, place)
         }
 
     // #750: refresh SIM/service availability when the dialpad opens so the
@@ -1303,9 +1320,7 @@ private fun EvenStevenMainScreen(
                     lines = availableLines,
                     onCallVideoRecord = { rec ->
                         rec.lineId?.let { lineId ->
-                            app.callCoordinator.placeCall(
-                                rec.remoteNumber, lineId, rec.remoteName, withVideo = true
-                            )
+                            placeVideoCall(rec.remoteNumber, lineId, rec.remoteName)
                         }
                     }
                 )
@@ -1616,6 +1631,10 @@ private fun EvenStevenMainScreen(
             onCallViaLine = { chosenLine ->
                 selectContact(null)
                 app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+            },
+            onCallVideoViaLine = { chosenLine ->
+                selectContact(null)
+                placeVideoCall(contact.number, chosenLine, contact.name)
             },
             onOpenInDialpad = {
                 selectContact(null)

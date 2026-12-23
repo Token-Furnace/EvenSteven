@@ -118,7 +118,6 @@ import org.evensteven.phone.sip.MediaHealthMonitor
 import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
-import org.evensteven.phone.sip.recordedVideoRejectionAnswer
 import org.evensteven.phone.sip.unsupportedVideoProviderName
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
@@ -3802,14 +3801,17 @@ class UnifiedCallCoordinator(
      * refusal banner. Persists videoEnabled=false for the call's account
      * (future calls; the ringing/current snapshot pin is untouched) and
      * clears this call's failure banner. Returns false when the account is
-     * unknown or video is already off.
+     * unknown or could not be saved (the banner then stays).
      */
     fun turnOffVideoForCall(callId: String): Boolean {
         val call = sipCallById(callId) ?: return false
         val accountId = (call.lineId as? CallLineId.Sip)?.accountId ?: return false
         val account = sipAccountRepository.getAccount(accountId) ?: return false
-        if (!account.videoEnabled) return false
-        sipAccountRepository.saveAccount(account.copy(videoEnabled = false))
+        if (account.videoEnabled &&
+            !sipAccountRepository.saveAccount(account.copy(videoEnabled = false))
+        ) {
+            return false
+        }
         updateSipCallById(callId) { it.copy(videoFailure = null, videoFailureDetail = null) }
         onSipLog("video permission turned off for account")
         return true
@@ -3817,11 +3819,12 @@ class UnifiedCallCoordinator(
 
     /**
      * Issue #750 Part B slice 5: paste-ready support message for a call
-     * whose video upgrade was rejected (provider name + recorded 488
-     * answer). Null when the call/account cannot be resolved.
+     * whose video upgrade was refused (provider name + the answer this call
+     * really got). Null without a refusal or a resolvable call/account.
      */
     fun supportMessageForCall(callId: String): String? {
         val call = sipCallById(callId) ?: return null
+        val answer = call.videoRefusal ?: return null
         val accountId = (call.lineId as? CallLineId.Sip)?.accountId ?: return null
         val account = sipAccountRepository.getAccount(accountId) ?: return null
         val provider = unsupportedVideoProviderName(account.domain)
@@ -3829,7 +3832,7 @@ class UnifiedCallCoordinator(
         return appContext.getString(
             R.string.sip_video_support_message,
             provider,
-            recordedVideoRejectionAnswer()
+            answer
         )
     }
 

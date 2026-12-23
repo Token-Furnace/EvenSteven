@@ -1,5 +1,11 @@
 package org.evensteven.phone.ui.contacts
 
+import org.evensteven.phone.ui.incall.offersVideoTurnOff
+import org.evensteven.phone.sip.VIDEO_ANSWER_PORT_ZERO_REASON
+import org.evensteven.phone.service.SipCallTransitions
+import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.CallPhase
+import java.io.File
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallLineId
@@ -167,5 +173,81 @@ class VideoButtonSurfacesTest {
             VideoButtonState.HIDDEN,
             recentsVideoEligibility(record(CallLineId.Sip("sip-1")), snapshot).state,
         )
+    }
+
+    // ------------------------------------------- wiring (source pins) and offer
+
+    private fun source(path: String) = File("src/main/java/org/evensteven/phone/$path").readText()
+
+    @Test
+    fun contactsAndRecentsVideoButtonsGoThroughTheCameraRequest() {
+        val main = source("ui/MainActivity.kt")
+        val card = main.substringAfter("ContactCardSheet(").substringAfter("onCallVideoViaLine = {")
+        assertTrue(card.substringBefore("onOpenInDialpad").contains("placeVideoCall("))
+        val recents = main.substringAfter("onCallVideoRecord = {").substringBefore("MainTab.CONTACTS")
+        assertTrue(recents.contains("placeVideoCall("))
+        val helper = main.substringAfter("val placeVideoCall").substringBefore("val placeCallAndCloseDialpad")
+        assertTrue(helper.contains("withCameraForVideo(true)"))
+        // One launch site: no second copy of the permission request.
+        assertEquals(1, main.split("cameraPermissionLauncher.launch(").size - 1)
+    }
+
+    @Test
+    fun failureBannerGetsTurnOffAndSupportMessage() {
+        val banner = source("ui/incall/InCallScreen.kt")
+            .substringAfter("shouldShowVideoFailureBanner(call)").substringBefore("Secondary / Held")
+        assertTrue(banner.contains("offersVideoTurnOff(call)"))
+        assertTrue(banner.contains("onTurnOffVideoForCall(call.callId)"))
+        assertTrue(banner.contains("supportMessage = videoSupportMessage"))
+    }
+
+    @Test
+    fun turnOffChecksTheSaveAndTellsTheUser() {
+        val turnOff = source("service/UnifiedCallCoordinator.kt")
+            .substringAfter("fun turnOffVideoForCall").substringBefore("fun supportMessageForCall")
+        assertTrue(turnOff.contains("!sipAccountRepository.saveAccount("))
+        val activity = source("ui/incall/InCallActivity.kt")
+        assertTrue(activity.contains("R.string.sip_video_turned_off"))
+        assertTrue(activity.contains("R.string.sip_video_turn_off_failed"))
+        assertTrue(activity.contains("remember(primary.callId, primary.videoRefusal)"))
+    }
+
+    @Test
+    fun videoButtonsNameTheirTarget() {
+        assertTrue(source("ui/RecentsTab.kt").contains("contentDescription = videoLabel"))
+        assertTrue(source("ui/contacts/ContactCardSheet.kt").contains("contentDescription = videoLabel"))
+    }
+
+    private fun upgradeFailed(reason: String) = SipCallTransitions.videoUpgradeFailed(
+        UnifiedCallInfo(
+            callId = "c1",
+            transportType = CallTransportType.SIP,
+            lineId = CallLineId.Sip("sip-1"),
+            lineLabel = "L",
+            remoteNumber = "+15550100",
+            remoteName = "Bob",
+            isIncoming = false,
+            phase = CallPhase.ACTIVE,
+            videoEnabled = true,
+        ),
+        "c1",
+        reason = reason,
+    )!!
+
+    @Test
+    fun turnOffIsOfferedOnlyForARealRefusal() {
+        for (reason in listOf(
+            "SIP 488 Not Acceptable Here", "SIP 415 Unsupported Media Type",
+            "SIP 606 Not Acceptable", VIDEO_ANSWER_PORT_ZERO_REASON,
+        )) {
+            assertTrue(reason, offersVideoTurnOff(upgradeFailed(reason)))
+        }
+        for (reason in listOf(
+            "SIP 408 Request Timeout", "SIP 500 Server Error", "SIP 503 Service Unavailable",
+            "video upgrade could not be sent", "video update failed (native error -1)", "Call ended",
+        )) {
+            assertFalse(reason, offersVideoTurnOff(upgradeFailed(reason)))
+        }
+        assertEquals("606 Not Acceptable", upgradeFailed("SIP 606 Not Acceptable").videoRefusal)
     }
 }

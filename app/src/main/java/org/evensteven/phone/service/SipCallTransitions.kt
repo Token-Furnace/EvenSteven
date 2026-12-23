@@ -16,6 +16,7 @@ import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.SipEndReason
+import org.evensteven.phone.sip.videoRefusalAnswer
 import org.evensteven.phone.sip.parseReasonHeader
 
 /** Pure SIP call-state transitions extracted from the coordinator's VoIP listener. */
@@ -914,7 +915,8 @@ object SipCallTransitions {
             // #595 R4: carry the SIP code the engine reported (if any) into
             // the notice; always overwritten so a previous reason cannot
             // outlive the rejection it described.
-            videoFailureDetail = videoUpgradeFailureDetail(reason)
+            videoFailureDetail = videoUpgradeFailureDetail(reason),
+            videoRefusal = videoRefusalAnswer(reason)
         )
     }
 

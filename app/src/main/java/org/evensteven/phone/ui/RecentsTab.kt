@@ -67,6 +67,7 @@ import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.sip.VideoButtonEligibility
+import org.evensteven.phone.sip.VideoButtonReason
 import org.evensteven.phone.sip.VideoButtonState
 import org.evensteven.phone.sip.videoButtonEligibility
 import java.text.SimpleDateFormat
@@ -401,6 +402,7 @@ private fun RecentRowItem(
                 // records whose account resolves and allows video.
                 val recVideoEligibility = recentsVideoEligibility(rec, lines)
                 if (recVideoEligibility.state != VideoButtonState.HIDDEN) {
+                    val videoLabel = videoButtonLabel(rec.remoteName.ifBlank { rec.remoteNumber } + ", " + rec.lineLabel, recVideoEligibility)
                     IconButton(
                         onClick = { onCallVideoRecord(rec) },
                         enabled = recVideoEligibility.state == VideoButtonState.VISIBLE,
@@ -408,11 +410,23 @@ private fun RecentRowItem(
                     ) {
                         Icon(
                             Icons.Rounded.Videocam,
-                            contentDescription = stringResource(R.string.video),
+                            contentDescription = videoLabel,
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
         }
     }
+}
+
+/** Screen-reader name of a video button: who or which line, and why it is grey. */
+@Composable
+internal fun videoButtonLabel(target: String, eligibility: VideoButtonEligibility): String {
+    val name = stringResource(R.string.video) + ": " + target
+    val reason = when (eligibility.reason) {
+        VideoButtonReason.NOT_VIDEO_LINE -> stringResource(R.string.sip_video_not_supported_line)
+        VideoButtonReason.OFFLINE -> stringResource(R.string.dialpad_line_offline, target)
+        null -> return name
+    }
+    return "$name. $reason"
 }

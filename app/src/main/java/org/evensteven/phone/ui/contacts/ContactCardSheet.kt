@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
+import org.evensteven.phone.ui.videoButtonLabel
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.ui.CallHistoryIndicator
 import org.evensteven.phone.model.CallLineId
@@ -420,6 +421,7 @@ fun ContactCardSheet(
                                 val sipVideoEligibility =
                                     ContactCardVideoEligibility.forLineOption(sip, lines)
                                 if (sipVideoEligibility.state != org.evensteven.phone.sip.VideoButtonState.HIDDEN) {
+                                    val videoLabel = videoButtonLabel(sip.title, sipVideoEligibility)
                                     IconButton(
                                         onClick = { onCallVideoViaLine(sip.lineId) },
                                         enabled = sipVideoEligibility.state == org.evensteven.phone.sip.VideoButtonState.VISIBLE,
@@ -427,7 +429,7 @@ fun ContactCardSheet(
                                     ) {
                                         Icon(
                                             Icons.Rounded.Videocam,
-                                            contentDescription = stringResource(R.string.video),
+                                            contentDescription = videoLabel,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(20.dp)
                                         )

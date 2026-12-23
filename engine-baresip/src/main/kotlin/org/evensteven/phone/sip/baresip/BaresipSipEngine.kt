@@ -150,7 +150,7 @@ class BaresipSipEngine(
 ) : SipEngine {
 
     private class AccountEntry(
-        val account: SipAccount,
+        var account: SipAccount,
         var attemptId: Long? = null,
         // Plugin loopback port bound at add time (#52/#53); a change forces
         // re-add/update even when the stored account is unchanged.
@@ -526,13 +526,16 @@ class BaresipSipEngine(
             // before the skip check so a provider change forces re-register even
             // for unchanged accounts (and so toNative never re-calls the provider).
             val currentContactParams = pushContactParamsProvider().orEmpty()
+            // The Video switch is not part of registration: a change to it alone
+            // updates the stored account below without a new REGISTER.
             if (existing != null &&
                 routeResult is SignalingRoute.Spec &&
-                existing.account == effectiveAccount &&
+                existing.account.copy(videoEnabled = effectiveAccount.videoEnabled) == effectiveAccount &&
                 existing.socksLoopbackPort == socksLoopbackPort &&
                 existing.contactParams == currentContactParams &&
                 admission !is SocksTurnRelayPolicy.Admission.Refused
             ) {
+                existing.account = effectiveAccount
                 continue
             }
             val rejection = validateAccount(effectiveAccount, routeResult, admission, caps)

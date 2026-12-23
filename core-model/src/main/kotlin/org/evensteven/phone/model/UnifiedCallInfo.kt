@@ -105,7 +105,9 @@ data class UnifiedCallInfo(
      * failures and for unparseable or engine-local reasons, so server text
      * never reaches the in-call banner. Cleared together with [videoFailure].
      */
-    val videoFailureDetail: SipFailureText? = null
+    val videoFailureDetail: SipFailureText? = null,
+    // The other side's answer when it refused video; null for any other failure.
+    val videoRefusal: String? = null
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our

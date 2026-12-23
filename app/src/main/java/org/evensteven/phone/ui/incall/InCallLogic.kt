@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.incall
 
 import org.evensteven.phone.model.AudioRoute
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CallerNameSource
@@ -748,6 +749,14 @@ fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
 
 /**
+ * "Turn video off for this account": only after the other side refused video
+ * (see videoRefusalAnswer), never for a timeout, network or local failure.
+ */
+fun offersVideoTurnOff(call: UnifiedCallInfo): Boolean =
+    call.videoFailure == VideoFailure.UPGRADE_REJECTED && call.videoRefusal != null &&
+        call.videoEnabled && call.lineId is CallLineId.Sip
+
+/**
  * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a
  * remote video offer. (The original evaluated this inside the INCOMING branch.)
  */
@@ -1190,6 +1199,10 @@ object InCallLogic {
     /** Secondary/held-call banner is shown exactly when a secondary call exists. */
     fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.showsSecondaryBanner(secondary)
+
+    /** Delegates to the top-level [offersVideoTurnOff]. */
+    fun offersVideoTurnOff(call: UnifiedCallInfo): Boolean =
+        org.evensteven.phone.ui.incall.offersVideoTurnOff(call)
 
     /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =

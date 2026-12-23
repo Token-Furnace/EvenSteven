@@ -2631,4 +2631,20 @@ class BaresipSipEngineTest {
         p.hangupReentersEnd = false
         p.hangupReentersConnected = false
     }
+
+    // #750 Part B: the Video switch follows the account with no new REGISTER.
+    @Test
+    fun videoSwitchChangeReachesIncomingSnapshotWithoutReRegister() {
+        engine.syncAccounts(listOf(account().copy(videoEnabled = true)))
+        engine.syncAccounts(listOf(account().copy(videoEnabled = false)))
+        assertEquals(1, port.added.size)
+        assertEquals(emptyList<Any>(), port.updated)
+        assertEquals(1, port.registered.size)
+        val entries = BaresipSipEngine::class.java.getDeclaredField("accounts")
+            .apply { isAccessible = true }.get(engine) as Map<*, *>
+        val entry = entries["acc-1"]!!
+        val stored = entry.javaClass.getDeclaredField("account")
+            .apply { isAccessible = true }.get(entry) as SipAccount
+        assertEquals(false, stored.videoEnabled)
+    }
 }

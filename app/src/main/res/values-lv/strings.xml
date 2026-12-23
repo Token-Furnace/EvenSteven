@@ -250,6 +250,9 @@
     <string name="sip_video_support_message">Sveiki, %1$s atbalsts, lūdzu, iespējojiet SIP videozvanus manā kontā. Kad tiek piedāvāts video, jūsu serveri atbild ar %2$s. Paldies.</string>
     <string name="sip_video_open_portal">Atveriet atbalsta biļeti %1$s klientu portālā un ielīmējiet šo ziņojumu.</string>
     <string name="sip_video_turn_off_account">Izslēgt video šim kontam</string>
+    <string name="sip_video_turned_off">Šim kontam video ir izslēgts. To atkal var ieslēgt konta iestatījumos.</string>
+    <string name="sip_video_turn_off_failed">Neizdevās izslēgt video. Mēģiniet konta iestatījumos.</string>
+    <string name="sip_video_copy_support">Kopēt ziņojumu atbalsta dienestam</string>
     <string name="ts_embedded_sign_in">Pieslēgties</string>
     <string name="ts_embedded_login_explainer">Lai pieteiktos Tailnet, atveriet pārlūku vai kopējiet saiti zemāk. Ierīces resursdatora nosaukums un vadības URL tiek iestatīti konfigurācijā.</string>
     <string name="ts_embedded_copy">Kopēt</string>

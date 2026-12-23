@@ -370,7 +370,7 @@
       "dataSource": "SipTransport",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:10",
       "enginePaths": {
-        "baresip": "TLS requires build caps.tls or refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:549)",
+        "baresip": "TLS requires build caps.tls or refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:552)",
         "linphone": "TLS supported by liblinphone",
         "parity": "identical"
       },
@@ -460,7 +460,7 @@
       "dataSource": "SipTransport.TLS",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:13",
       "enginePaths": {
-        "baresip": "requires caps.tls or refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:549-551)",
+        "baresip": "requires caps.tls or refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:552-554)",
         "linphone": "supported by liblinphone",
         "parity": "identical"
       },
@@ -493,7 +493,7 @@
       "dataSource": "SipMediaEncryption",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipEnums.kt:3",
       "enginePaths": {
-        "baresip": "mapped per build caps (srtp/dtls/zrtp); unsupported selection refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:546-563)",
+        "baresip": "mapped per build caps (srtp/dtls/zrtp); unsupported selection refuses (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:549-566)",
         "linphone": "all four mapped to liblinphone MediaEncryption (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:1216-1227)",
         "parity": "identical"
       },
@@ -586,7 +586,7 @@
       "dataSource": "SipAccount.mediaEncryptionMandatory",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipAccountData.kt:54",
       "enginePaths": {
-        "baresip": "requires TLS signalling and encryption != NONE (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:538-545)",
+        "baresip": "requires TLS signalling and encryption != NONE (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:541-548)",
         "linphone": "same requirements (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:541-556)",
         "parity": "identical"
       },
@@ -1016,7 +1016,7 @@
       "dataSource": "List<AudioCodecInfo>",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/AudioCodec.kt:15",
       "enginePaths": {
-        "baresip": "get/applyAudioCodecPreferences implemented (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:705)",
+        "baresip": "get/applyAudioCodecPreferences implemented (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:708)",
         "linphone": "get/applyAudioCodecPreferences implemented (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:259)",
         "parity": "identical"
       },
@@ -1430,14 +1430,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:539",
       "dataSource": "embeddedTailscaleStatusText(embeddedEnabled, state, ip, detail, systemVpnPresent, systemVpnAddress)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:384",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:385",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "When embeddedEnabled is false: OFF_SYSTEM_VPN if a system VPN is present, else OFF; never CONNECTED and never carries the system VPN address. When enabled, status comes from embedded node state only.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:384"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:385"
     },
     {
       "id": "tailscale_embedded_switch",
@@ -2025,14 +2025,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:706",
       "dataSource": "pushSubtitleText(pushEnabled, pushMode, pushStatusDetail)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:337",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:338",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Disabled wins, then a non-blank detail (\"ntfy • detail\" or \"UnifiedPush • detail\"), then active. Max 2 lines.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:337"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSectionLogic.kt:338"
     },
     {
       "id": "push_enable_switch",

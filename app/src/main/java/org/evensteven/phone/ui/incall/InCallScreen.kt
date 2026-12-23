@@ -705,7 +705,16 @@ internal fun PixelInCallScreen(
             // Media item (b): camera/display failure or rejected video upgrade.
             if (InCallLogic.shouldShowVideoFailureBanner(call)) {
                 Spacer(Modifier.height(10.dp))
-                VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
+                VideoFailureBanner(
+                    failure = call.videoFailure,
+                    detail = call.videoFailureDetail,
+                    onTurnOffVideo = if (InCallLogic.offersVideoTurnOff(call)) {
+                        { onTurnOffVideoForCall(call.callId) }
+                    } else {
+                        null
+                    },
+                    supportMessage = videoSupportMessage
+                )
             }
 
             // Secondary / Held Call Banner (Swap / Merge)
@@ -1662,13 +1671,14 @@ private fun VideoFailureBanner(
         }
         // Issue #750 Part B slice 5: on a rejected upgrade the user can switch
         // video off for the account; the copy action appears only when the
-        // provider actually answered (parsed detail present).
+        // other side really refused (supportMessage quotes its answer).
         if (failure == VideoFailure.UPGRADE_REJECTED && onTurnOffVideo != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                if (supportMessage != null && detailText?.code != null) {
+                if (supportMessage != null) {
+                    val copyLabel = stringResource(R.string.sip_video_copy_support)
                     val bannerContext = LocalContext.current
                     TextButton(
                         onClick = {
@@ -1681,7 +1691,9 @@ private fun VideoFailureBanner(
                             )
                             Toast.makeText(bannerContext, R.string.messages_copied, Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.testTag("in_call_video_copy_support_button")
+                        modifier = Modifier
+                            .testTag("in_call_video_copy_support_button")
+                            .semantics { contentDescription = copyLabel }
                     ) {
                         Text(stringResource(android.R.string.copy))
                     }

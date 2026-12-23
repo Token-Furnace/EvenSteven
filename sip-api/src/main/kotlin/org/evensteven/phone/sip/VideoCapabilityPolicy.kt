@@ -58,6 +58,24 @@ fun unsupportedVideoProviderName(domain: String?): String? =
 fun recordedVideoRejectionAnswer(): String =
     SipEndReason(code = 488, phrase = "Not Acceptable Here", server = null, raw = "").display
 
+/**
+ * Engine reason for an answered video offer whose video stream was refused.
+ * RFC 3264 section 6: "To reject an offered stream, the port number in the
+ * corresponding stream in the answer MUST be set to zero."
+ */
+const val VIDEO_ANSWER_PORT_ZERO_REASON = "video upgrade rejected: m=video port 0"
+
+/**
+ * What the other side answered when it refused video, or null when [reason]
+ * is not a refusal. A refusal is 488, 415 or 606, or an answer with video
+ * port 0 (RFC 3264 section 6). Timeouts, network errors, local send failures
+ * and hangups are not refusals.
+ */
+fun videoRefusalAnswer(reason: String?): String? {
+    if (reason == VIDEO_ANSWER_PORT_ZERO_REASON) return "200 OK, m=video 0"
+    return SipEndReason.parse(reason.orEmpty()).takeIf { it.isMediaRejection }?.display
+}
+
 /** Visual state of the in-call video button (issue #750 Part B). */
 enum class VideoButtonState { VISIBLE, GREY, HIDDEN }
 

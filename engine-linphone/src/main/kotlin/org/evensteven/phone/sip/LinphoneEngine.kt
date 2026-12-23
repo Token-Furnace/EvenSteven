@@ -745,7 +745,12 @@ class LinphoneEngine(
                     }
                     if (registrationFields[acc.id] == verdict.registrationFields &&
                         accounts.containsKey(acc.id)
-                    ) return@forEach
+                    ) {
+                        // The Video switch is not a registration field: refresh
+                        // the stored account without a new REGISTER.
+                        accountMeta[acc.id] = verdict.effectiveAccount
+                        return@forEach
+                    }
                     removeAccount(acc.id)
                     addAccount(
                         acc = verdict.effectiveAccount,
@@ -3214,7 +3219,11 @@ class LinphoneEngine(
                 if (state == Call.State.StreamsRunning && pendingVideoUpgradeKeys.remove(key)) {
                     val videoOn = call.currentParams?.isVideoEnabled == true
                     if (!videoOn) {
-                        val reason = endReasonText(call, "video upgrade rejected")
+                        val reason = videoUpgradeFailureReason(
+                            errorCode = runCatching { call.errorInfo?.protocolCode }.getOrNull() ?: 0,
+                            answerHasVideo = call.remoteParams?.isVideoEnabled,
+                            otherwise = endReasonText(call, "video upgrade rejected")
+                        )
                         log("Video upgrade rejected")
                         listener.onSipVideoUpgradeRejected(key, reason)
                     }
@@ -3572,6 +3581,22 @@ internal fun incomingAccountSnapshot(
     // Issue #750 Part B: pin the account's video permission with the snapshot.
     videoEnabled = meta.videoEnabled,
 )
+
+/**
+ * Why a sent video upgrade ended without video. No error response and a remote
+ * description without video means the answer refused the stream with port 0
+ * (RFC 3264 section 6). Anything else keeps the SIP error text.
+ */
+internal fun videoUpgradeFailureReason(
+    errorCode: Int,
+    answerHasVideo: Boolean?,
+    otherwise: String,
+): String =
+    if ((errorCode == 0 || errorCode == 200) && answerHasVideo == false) {
+        VIDEO_ANSWER_PORT_ZERO_REASON
+    } else {
+        otherwise
+    }
 
 /**
  * Issue #532: terminal reason text from liblinphone's final response pieces.
