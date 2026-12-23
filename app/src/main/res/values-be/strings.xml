@@ -59,6 +59,7 @@
     <string name="select_line">Выберыце лінію</string>
     <string name="choose_line_title">Выберыце лінію для выкліку</string>
     <string name="choose_line_for_number">Патэлефанаваць %1$s праз:</string>
+    <string name="choose_line">Выбраць лінію</string>
     <string name="no_lines_available">Няма даступных SIM-карт і SIP-акаўнтаў</string>
     <string name="section_sim_cards">SIM-карты</string>
     <string name="section_sip_accounts">SIP-акаўнты</string>
@@ -72,6 +73,7 @@
     <string name="route_err_empty_number">Увядзіце нумар тэлефона або SIP-адрас.</string>
     <string name="route_err_no_line">Лінія выкліку не выбрана. Спачатку выберыце SIM або SIP.</string>
     <string name="route_err_sim_unavailable">Выбраная SIM «%1$s» недаступная ці вынята. Выклік адменены без аўтапераключэння.</string>
+    <string name="messages_sim_unavailable">SIM «%1$s» недаступная ці выдалена. Ваш тэкст не быў паспешаны і НЕ будзе пераключаны на іншую SIM або SIP.</string>
     <string name="route_err_sim_permission">Няма дазволу CALL_PHONE для званкоў праз SIM.</string>
     <string name="route_err_bluetooth_permission">Аўдыёмаршрут Bluetooth адхілены: няма дазволу BLUETOOTH_CONNECT.</string>
     <string name="route_error_title_bluetooth">Bluetooth-аўдыё не падключана</string>
