@@ -19,7 +19,7 @@ def check_foreground_services(app):
             raise ValueError(f"Review SIP service {flag}")
     types = service.get(ANDROID + "foregroundServiceType", "")
     # Gradle emits symbolic names. Bundletool dumps the compiled bitmask.
-    if types != "0x00000045" and sorted(types.split("|")) != ["camera", "dataSync", "phoneCall"]:
+    if types != "0x40000044" and sorted(types.split("|")) != ["camera", "phoneCall", "specialUse"]:
         raise ValueError(f"Review SIP foreground service types {types!r}")
 
 

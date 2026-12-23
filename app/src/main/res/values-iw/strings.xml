@@ -86,6 +86,8 @@
     <string name="sip_video_not_available">הווידאו אינו זמין</string>
     <string name="in_call_camera_failed">המצלמה אינה זמינה - התמונה שלך אינה נשלחית</string>
     <string name="in_call_video_display_failed">בעיית תצוגת וידאו - ייתכן שלא תראו את הצד השני</string>
+    <string name="in_call_video_no_hardware">שמע בלבד - חומרת הווידאו של הטלפון הזה אינה זמינה</string>
+    <string name="in_call_video_no_shared_codec">שמע בלבד - לשני הטלפונים אין פורמט וידאו משותף שמיש</string>
     <string name="in_call_connection_lost">החיבור אבד</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="incall_rotate">Rotate screen</string>
@@ -730,7 +732,7 @@
     <string name="turn_relay_transport_tcp">TCP</string>
     <string name="turn_relay_transport_udp">UDP</string>
     <string name="turn_relay_only_note">Relay-only media needs a valid TURN endpoint; the account is refused fail-closed otherwise.</string>
-    <string name="display_separator_bullet"> • </string>
+    <string name="display_separator_bullet">" • "</string>
     <string name="incoming_call_sip_line_number">SIP (%1$s) • %2$s</string>
     <string name="incoming_call_sip_line">SIP • %1$s</string>
     <string name="line_status_format">%1$s • %2$s</string>
@@ -932,6 +934,10 @@
     <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
     <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
     <string name="exit_prompt_not_now">לא עכשיו</string>
+    <string name="channel_incoming_unavailable">שיחות נכנסות אינן זמינות</string>
+    <string name="notif_incoming_off_title">אי אפשר לקבל שיחות אינטרנט</string>
+    <string name="notif_incoming_off_start_blocked">Android לא אפשר ל-EvenSteven להמשיך לפעול ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
+    <string name="notif_incoming_off_time_limit">הגעת למגבלת הזמן של Android לפעולה ברקע. כדי להתחבר מחדש, יש לפתוח את האפליקציה.</string>
     <string name="in_call_more">עוד</string>
     <string name="video_self_view">הווידאו שלך</string>
     <string name="video_move_self_view">הזזת הווידאו שלך</string>
