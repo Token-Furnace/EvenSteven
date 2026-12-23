@@ -552,14 +552,11 @@ internal fun SipAccountEditorDialog(
                             value = turnRelayUsername,
                             onValueChange = { turnRelayUsername = it },
                             label = { Text(stringResource(R.string.turn_relay_username_hint)) },
+                            supportingText = { Text(stringResource(R.string.turn_login_service_help)) },
                             singleLine = true,
                             modifier = Modifier.weight(2f)
                         )
                     }
-                    Text(
-                        stringResource(R.string.turn_login_service_help),
-                        style = MaterialTheme.typography.bodySmall
-                    )
                     OutlinedTextField(
                         value = turnRelayPassword,
                         onValueChange = { turnRelayPassword = it },
