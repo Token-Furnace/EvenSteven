@@ -304,7 +304,7 @@ internal object MmsLive {
         try { when (i.action) {
             "org.evensteven.phone.MMS_SENT" -> {
                 val st = MmsWire.sendStatus(i.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA))
-                val outcome = MmsWire.sendOutcome(ok, st, code, http)
+                val outcome = MmsWire.sendOutcome(ok, st, code)
                 val category = when (outcome) {
                     MmsWire.SendOutcome.ACCEPTED -> "sent"
                     MmsWire.SendOutcome.UNCONFIRMED -> "unconfirmed"
