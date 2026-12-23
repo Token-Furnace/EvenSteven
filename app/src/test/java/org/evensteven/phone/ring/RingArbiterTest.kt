@@ -15,7 +15,7 @@ class RingArbiterTest {
 
     private var arbiter = RingArbiter()
     private val levels = mutableMapOf<String, Int>()
-    private var audioModeShowsCall = false
+    private var audio = PhoneAudio()
     private val screened = mutableSetOf<String>()
 
     private fun call(owner: String, state: S) = RingCall(
@@ -34,7 +34,7 @@ class RingArbiterTest {
 
     /** What is heard: "FULL sim1", "WAIT sim1" or null. */
     private fun heard(vararg calls: Pair<String, S>): String? =
-        arbiter.decide(calls.filter { it.second != S.NONE }.map { call(it.first, it.second) }, audioModeShowsCall) { it, _ ->
+        arbiter.decide(calls.filter { it.second != S.NONE }.map { call(it.first, it.second) }, audio) { it, _ ->
             levels[it.owner] ?: 2
         }.sound?.let { (if (it.callWaiting) "WAIT " else "FULL ") + it.call.owner }
 
@@ -127,22 +127,53 @@ class RingArbiterTest {
         assertEquals("FULL sip1", heard("sim1" to S.RINGING, "sip1" to S.RINGING))
     }
 
+    // ---- calls of other apps
+
+    private val otherAppsMode = PhoneAudio(CallAudioMode.COMMUNICATION)
+    private val otherAppsVoice = PhoneAudio(CallAudioMode.COMMUNICATION, voiceStream = true)
+
     @Test
     fun aCallInAnotherAppTurnsTheRingIntoAWaitingTone() {
-        audioModeShowsCall = true
+        audio = otherAppsMode
         assertEquals("WAIT sim1", heard("sim1" to S.RINGING))
-        assertEquals("WAIT sim1", heard("sim1" to S.RINGING, "sip1" to S.HELD))
-        audioModeShowsCall = false
+        audio = PhoneAudio()
         assertEquals("FULL sim1", heard("sim1" to S.RINGING))
         // It begins while our call rings.
-        audioModeShowsCall = true
+        audio = otherAppsMode
         assertEquals("WAIT sim1", heard("sim1" to S.RINGING))
     }
 
     @Test
-    fun theAudioModeOfOurOwnParkedCallIsNotAnotherAppsCall() {
-        audioModeShowsCall = true
+    fun anotherAppsCallIsNoticedAlthoughTelecomShowsRinging() {
+        audio = PhoneAudio(CallAudioMode.RINGING)
+        assertEquals("FULL sim1", heard("sim1" to S.RINGING))
+        audio = PhoneAudio(CallAudioMode.RINGING, voiceStream = true)
+        assertEquals("WAIT sim1", heard("sim1" to S.RINGING))
+    }
+
+    @Test
+    fun besideOurParkedCallOnlyAVoiceStreamShowsAnotherAppsCall() {
+        audio = otherAppsMode
         assertEquals("FULL sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+        audio = otherAppsVoice
+        assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+        // The other app is muted or between words: still the same call.
+        audio = otherAppsMode
+        assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+    }
+
+    @Test
+    fun aWaitingSipCallRingsWhenTheLiveOneEndsAlthoughTheEngineKeepsTheMode() {
+        audio = otherAppsVoice
+        assertEquals("WAIT sip2", heard("sip1" to S.TALKING, "sip2" to S.RINGING))
+        audio = otherAppsMode
+        assertEquals("FULL sip2", heard("sip2" to S.RINGING))
+        assertEquals("FULL sip2", heard("sip2" to S.RINGING))
+        // Once the engine let go of the mode, the next one is another app's.
+        audio = PhoneAudio()
+        assertEquals("FULL sip2", heard("sip2" to S.RINGING))
+        audio = otherAppsMode
+        assertEquals("WAIT sip2", heard("sip2" to S.RINGING))
     }
 
     @Test
@@ -235,6 +266,36 @@ class RingArbiterTest {
             assertEquals("$state", gone, stillReported)
             arbiter = RingArbiter()
             assertEquals("$state", heard(state + (declined to S.NONE)), gone)
+        }
+    }
+
+    private val everyAudio = CallAudioMode.entries.flatMap { listOf(PhoneAudio(it, false), PhoneAudio(it, true)) }
+
+    /**
+     * The whole table of the pure function: every state of two SIM and two SIP
+     * calls, with every audio mode, voice stream and memory of the ring before.
+     */
+    @Test
+    fun noCombinationRingsAtTheEarAndNoneIsHeldBackWithoutAReason() = everyState.forEach { state ->
+        val calls = state.filterValues { it != S.NONE }.map { (owner, s) -> call(owner, s) }
+        val sipCall = listOf("sip1", "sip2").any { state[it] == S.TALKING || state[it] == S.HELD }
+        val simCall = listOf("sim1", "sim2").any { state[it] == S.TALKING || state[it] == S.HELD }
+        everyAudio.forEach { audio ->
+            for (wasWaiting in listOf(false, true)) for (sipMode in listOf(false, true)) {
+                val memory = RingMemory(userOnCall = wasWaiting, sipMode = sipMode)
+                val sound = decideRing(calls, audio, memory) { _, _ -> 2 }.sound
+                val label = "$state $audio $memory: $sound"
+                val atTheEar = S.TALKING in state.values || audio.voiceStream ||
+                    (S.HELD in state.values && wasWaiting) ||
+                    (audio.mode == CallAudioMode.COMMUNICATION && !sipCall && !sipMode) ||
+                    (audio.mode == CallAudioMode.CELLULAR && !simCall)
+                if (S.RINGING !in state.values) {
+                    assertNull(label, sound)
+                } else {
+                    assertEquals(label, atTheEar, sound?.callWaiting)
+                    assertEquals(label, S.RINGING, state[sound?.call?.owner])
+                }
+            }
         }
     }
 }

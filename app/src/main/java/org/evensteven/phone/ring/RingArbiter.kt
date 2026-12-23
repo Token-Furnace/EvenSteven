@@ -23,90 +23,144 @@ data class RingCall(
 /** The one call that may be heard now: its full ring, or only the call-waiting tone. */
 data class RingSound(val call: RingCall, val callWaiting: Boolean)
 
+/** What the phone's audio mode says about calls. RINGING is Telecom's mode while a SIM call rings. */
+enum class CallAudioMode { NONE, RINGING, COMMUNICATION, CELLULAR }
+
 /**
- * Decides which ringing call is heard, and how (#844).
+ * What the phone's audio tells about calls that are not in our list.
+ *
+ * [voiceStream]: some app plays or records call audio right now. Our own parked
+ * and ringing calls have no such stream, so it is somebody talking.
+ */
+data class PhoneAudio(val mode: CallAudioMode = CallAudioMode.NONE, val voiceStream: Boolean = false)
+
+/**
+ * What the call states cannot tell, carried from one decision to the next.
+ *
+ * [ringing]: the ringing calls, oldest first. [answered], [silenced]: those the
+ * user took or wants quiet (Telecom and the SIP engine keep reporting them as
+ * ringing for a moment). [userOnCall]: the user was on a call while this ring
+ * was going on. [sipMode]: our SIP engine set the audio mode and has not
+ * released it since; it does so only when its last call is gone.
+ */
+data class RingMemory(
+    val ringing: Set<String> = emptySet(),
+    val answered: Set<String> = emptySet(),
+    val silenced: Set<String> = emptySet(),
+    val userOnCall: Boolean = false,
+    val sipMode: Boolean = false,
+)
+
+/**
+ * [wanting]: the calls that still want to ring, oldest first. [sound]: the one
+ * to hear. [unanswered]: every call Android's own ringer could ring for, also
+ * those to be kept quiet. [memory] goes into the next decision.
+ */
+data class RingVerdict(
+    val wanting: List<RingCall>,
+    val sound: RingSound?,
+    val unanswered: List<RingCall>,
+    val memory: RingMemory,
+)
+
+/**
+ * Decides which ringing call is heard, and how (#844). A pure function: the
+ * same calls, audio and memory always give the same answer.
  *
  * It is given ALL calls of both transports each time anything changes, never a
  * change of one of them, so no two callers can hold different ideas of who is
- * talking. It remembers only what the call states cannot tell:
- *
- * - which ringing calls were answered or silenced here (Telecom and the SIP
- *   engine keep reporting them as ringing for a moment);
- * - whether the user was on a call while this ring was going on.
+ * talking.
  *
  * Rules, in this order:
  *
- * 1. Hearing safety: while any call is [LineOccupancy.ENGAGED], or was just
- *    answered here, the phone may be at the user's ear. Nothing rings in full;
- *    the ringing call gets the call-waiting tone.
- * 2. That stays so while the other call is only parked: the app itself parks an
- *    active SIP call when a SIM call comes in, and the user still listens. A
+ * 1. Hearing safety: while any call is [LineOccupancy.ENGAGED], was just
+ *    answered here, or another app is in a call, the phone may be at the user's
+ *    ear. Nothing rings in full; the ringing call gets the call-waiting tone.
+ * 2. That stays so while one of our calls is only parked: the app itself parks
+ *    an active SIP call when a SIM call comes in, and the user still listens. A
  *    call that was parked before the ring began does not hold it back.
  * 3. With no other call left the ringing one rings in full.
  * 4. Of several ringing calls the one with the strongest alert is heard (see
  *    [RingPolicy.alertLevel]), the newest among equals: a call that would be
  *    silent never takes the ring away from one that would be heard.
  *
- * A call in another app (WhatsApp, Teams) is not in the list; the audio mode
- * shows it. Our own calls set that mode too, so it only counts when none of
- * them can explain it.
+ * [alertLevel] tells how strongly a call would alert, given whether it is a waiting one.
  */
+fun decideRing(
+    calls: List<RingCall>,
+    audio: PhoneAudio,
+    memory: RingMemory,
+    alertLevel: (RingCall, callWaiting: Boolean) -> Int,
+): RingVerdict {
+    val byOwner = calls.filter { it.ringing }.associateBy { it.owner }
+    val ringing = memory.ringing.filterTo(LinkedHashSet()) { it in byOwner }.apply { addAll(byOwner.keys) }
+    val answered = memory.answered intersect byOwner.keys
+    val silenced = memory.silenced intersect byOwner.keys
+
+    val sipMode = calls.any { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE } ||
+        (memory.sipMode && audio.mode == CallAudioMode.COMMUNICATION)
+    val userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(
+        others = if (anotherAppTalks(calls, audio, sipMode)) {
+            LineOccupancy.ENGAGED
+        } else {
+            calls.maxOfOrNull { if (it.owner in answered) LineOccupancy.ENGAGED else it.occupancy } ?: LineOccupancy.FREE
+        },
+        wasWaiting = memory.userOnCall,
+    )
+
+    val unanswered = ringing.mapNotNull(byOwner::get).filter { it.owner !in answered }
+    val wanting = unanswered.filter { it.owner !in silenced && !it.screenedSilent }
+    // maxByOrNull keeps the first of equals, so newest first.
+    val heard = if (wanting.size > 1) {
+        wanting.asReversed().maxByOrNull { alertLevel(it, userOnCall) }
+    } else {
+        wanting.firstOrNull()
+    }
+    return RingVerdict(
+        wanting = wanting,
+        sound = heard?.let { RingSound(it, callWaiting = userOnCall) },
+        unanswered = unanswered,
+        memory = RingMemory(ringing, answered, silenced, userOnCall, sipMode),
+    )
+}
+
+/**
+ * True when the user is in a call of another app (WhatsApp, Teams), which is
+ * not in [calls]. A voice stream always proves it. The audio mode alone does so
+ * only when none of our own calls explains it: a parked call keeps the mode.
+ */
+private fun anotherAppTalks(calls: List<RingCall>, audio: PhoneAudio, sipMode: Boolean): Boolean =
+    audio.voiceStream || when (audio.mode) {
+        CallAudioMode.NONE, CallAudioMode.RINGING -> false
+        CallAudioMode.COMMUNICATION -> !sipMode
+        CallAudioMode.CELLULAR ->
+            calls.none { it.transport == RingTransport.CELLULAR && it.occupancy != LineOccupancy.FREE }
+    }
+
+/** Keeps the [RingMemory] between two [decideRing] calls and notes what the user does. */
 class RingArbiter {
-    /** Ringing calls, oldest first. */
-    private val ringing = LinkedHashSet<String>()
-    private val answered = HashSet<String>()
-    private val silenced = HashSet<String>()
-    private var userOnCall = false
+    private var memory = RingMemory()
 
-    /**
-     * [wanting]: the calls that still want to ring, oldest first. [sound]: the
-     * one to hear. [unanswered]: every call Android's own ringer could ring for,
-     * also those to be kept quiet.
-     */
-    class Decision(val wanting: List<RingCall>, val sound: RingSound?, val unanswered: List<RingCall>)
-
-    /** [alertLevel] tells how strongly a call would alert, given whether it is a waiting one. */
     fun decide(
         calls: List<RingCall>,
-        audioModeShowsCall: Boolean = false,
+        audio: PhoneAudio = PhoneAudio(),
         alertLevel: (RingCall, callWaiting: Boolean) -> Int,
-    ): Decision {
-        val byOwner = calls.filter { it.ringing }.associateBy { it.owner }
-        ringing.retainAll(byOwner.keys)
-        ringing += byOwner.keys
-        answered.retainAll(byOwner.keys)
-        silenced.retainAll(byOwner.keys)
-
-        val ours = calls.maxOfOrNull { if (it.owner in answered) LineOccupancy.ENGAGED else it.occupancy }
-            ?: LineOccupancy.FREE
-        val others = if (ours == LineOccupancy.FREE && audioModeShowsCall) LineOccupancy.ENGAGED else ours
-        userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(others, wasWaiting = userOnCall)
-
-        val unanswered = ringing.mapNotNull(byOwner::get).filter { it.owner !in answered }
-        val wanting = unanswered.filter { it.owner !in silenced && !it.screenedSilent }
-        // maxByOrNull keeps the first of equals, so newest first.
-        val heard = if (wanting.size > 1) {
-            wanting.asReversed().maxByOrNull { alertLevel(it, userOnCall) }
-        } else {
-            wanting.firstOrNull()
-        }
-        return Decision(wanting, heard?.let { RingSound(it, callWaiting = userOnCall) }, unanswered)
-    }
+    ): RingVerdict = decideRing(calls, audio, memory, alertLevel).also { memory = it.memory }
 
     /** The user took this call: from now on it counts as a live call. */
     fun answered(owner: String) {
-        if (owner in ringing) answered += owner
+        if (isRinging(owner)) memory = memory.copy(answered = memory.answered + owner)
     }
 
     /** The user declined this call: it is quiet, any other may ring. */
     fun declined(owner: String) {
-        if (owner in ringing) silenced += owner
+        if (isRinging(owner)) memory = memory.copy(silenced = memory.silenced + owner)
     }
 
     /** The user asked for quiet: every call that rings now stays quiet, a later one rings. */
     fun silenceRinging() {
-        silenced += ringing
+        memory = memory.copy(silenced = memory.silenced + memory.ringing)
     }
 
-    fun isRinging(owner: String): Boolean = owner in ringing
+    fun isRinging(owner: String): Boolean = owner in memory.ringing
 }

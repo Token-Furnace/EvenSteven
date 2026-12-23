@@ -223,14 +223,21 @@ object RingPolicy {
     /**
      * How strongly a call on a line with [settings] alerts right now: 2 with a
      * tone, 1 with vibration only, 0 not at all. Chooses between calls that ring
-     * together. A caller whose Do Not Disturb verdict is not known yet counts as
-     * let through; the verdict comes a moment later and decides again.
+     * together. While Android is still being asked whether Do Not Disturb lets the
+     * caller through ([dndPending]) the call counts as let through; the verdict
+     * comes a moment later and decides again. A question that failed stays
+     * unknown, and [resolve] says what is heard then.
      */
-    fun alertLevel(settings: AccountRingSettings, environment: RingEnvironment, callWaiting: Boolean): Int {
+    fun alertLevel(
+        settings: AccountRingSettings,
+        environment: RingEnvironment,
+        callWaiting: Boolean,
+        dndPending: Boolean,
+    ): Int {
         if (callWaiting) return if (playsCallWaitingTone(settings)) 2 else 0
         val decision = resolve(
             settings,
-            environment.copy(callerPassesDnd = environment.callerPassesDnd ?: true),
+            if (dndPending) environment.copy(callerPassesDnd = true) else environment,
             systemDefaultUri = "default",
             customFileExists = true,
         )

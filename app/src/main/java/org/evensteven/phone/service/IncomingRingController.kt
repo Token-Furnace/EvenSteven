@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.MediaRecorder
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -21,7 +22,9 @@ import android.telecom.TelecomManager
 import android.util.Log
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.ring.AccountRingSettings
+import org.evensteven.phone.ring.CallAudioMode
 import org.evensteven.phone.ring.InterruptionFilter
+import org.evensteven.phone.ring.PhoneAudio
 import org.evensteven.phone.ring.ResolvedTone
 import org.evensteven.phone.ring.RingArbiter
 import org.evensteven.phone.ring.RingCall
@@ -34,6 +37,7 @@ import org.evensteven.phone.ring.RingSilenceRetries
 import org.evensteven.phone.ring.RingSound
 import org.evensteven.phone.ring.RingTone
 import org.evensteven.phone.ring.RingTransport
+import org.evensteven.phone.ring.RingVerdict
 import org.evensteven.phone.ring.RingerMode
 import org.evensteven.phone.ring.VibrationReassert
 import java.io.File
@@ -128,10 +132,15 @@ class IncomingRingController(
         dndVerdicts.keys.retainAll(calls.mapTo(HashSet()) { it.owner })
         val environment by lazy(LazyThreadSafetyMode.NONE) { readEnvironment() }
         val alertLevel = { call: RingCall, callWaiting: Boolean ->
-            RingPolicy.alertLevel(repository.get(call.accountKey), environmentFor(call, environment), callWaiting)
+            RingPolicy.alertLevel(
+                repository.get(call.accountKey),
+                environmentFor(call, environment),
+                callWaiting,
+                dndPending = call.suppressedByDnd == null && call.owner !in dndVerdicts,
+            )
         }
-        val audioModeShowsCall = audioModeShowsCall()
-        var decision = arbiter.decide(calls, audioModeShowsCall, alertLevel)
+        val audio = readPhoneAudio()
+        var decision = arbiter.decide(calls, audio, alertLevel)
         if (labWavRingEngineActive && decision.wanting.isNotEmpty()) {
             decision.wanting.forEach {
                 Log.i(
@@ -141,7 +150,7 @@ class IncomingRingController(
                 )
             }
             arbiter.silenceRinging()
-            decision = arbiter.decide(calls, audioModeShowsCall, alertLevel)
+            decision = arbiter.decide(calls, audio, alertLevel)
         }
         val sound = decision.sound
         val unchanged = owner == sound?.call?.owner && accountKey == sound?.call?.accountKey &&
@@ -155,14 +164,30 @@ class IncomingRingController(
     }
 
     /**
-     * True while the phone's audio is set up for a call, ours or another app's.
-     * A phone that only rings is in MODE_RINGTONE or MODE_NORMAL. Limit, as in
-     * stock Android: a call in an app that hides it from Telecom is covered by
-     * Telecom's own MODE_RINGTONE while a SIM call rings.
+     * What the phone's audio says about calls we are not told of. The mode is not
+     * enough: Telecom's MODE_RINGTONE hides another app's MODE_IN_COMMUNICATION
+     * while a SIM call rings, and our own parked call keeps that mode. So the
+     * streams are read too; Android names their usage but not their app. Our
+     * ringtone has another usage, and a [ToneGenerator] is not listed.
      */
-    private fun audioModeShowsCall(): Boolean = runCatching {
-        (appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode in CALL_AUDIO_MODES
-    }.getOrDefault(false)
+    private fun readPhoneAudio(): PhoneAudio {
+        val manager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return PhoneAudio()
+        val mode = when (runCatching { manager.mode }.getOrNull()) {
+            AudioManager.MODE_IN_COMMUNICATION -> CallAudioMode.COMMUNICATION
+            AudioManager.MODE_IN_CALL -> CallAudioMode.CELLULAR
+            AudioManager.MODE_RINGTONE -> CallAudioMode.RINGING
+            else -> CallAudioMode.NONE
+        }
+        val plays = runCatching {
+            manager.activePlaybackConfigurations.any { it.audioAttributes.usage in CALL_USAGES }
+        }.getOrDefault(false)
+        val records = runCatching {
+            manager.activeRecordingConfigurations.any {
+                it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
+            }
+        }.getOrDefault(false)
+        return PhoneAudio(mode, voiceStream = plays || records)
+    }
 
     /** [environment] as it applies to [call]. */
     private fun environmentFor(call: RingCall, environment: RingEnvironment): RingEnvironment = environment.copy(
@@ -531,7 +556,7 @@ class IncomingRingController(
      * start then (S25 evidence: ~0.6 s after our first request); a dialer
      * cannot remove that window completely.
      */
-    private fun syncPlatformSilence(decision: RingArbiter.Decision) {
+    private fun syncPlatformSilence(decision: RingVerdict) {
         val sim = decision.unanswered.lastOrNull {
             RingPolicy.needsPlatformSilencing(it.transport, repository.get(it.accountKey), Build.VERSION.SDK_INT)
         }
@@ -608,7 +633,8 @@ class IncomingRingController(
 
         /** How often a ringing phone looks for another app's call. */
         private const val RECHECK_MS = 500L
-        private val CALL_AUDIO_MODES = setOf(AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_IN_CALL)
+        private val CALL_USAGES =
+            setOf(AudioAttributes.USAGE_VOICE_COMMUNICATION, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
 
         // Ring cadence: ~1 s vibrate, ~1 s pause, repeating.
         private val VIBRATION_PATTERN = longArrayOf(0, 1000, 1000)
