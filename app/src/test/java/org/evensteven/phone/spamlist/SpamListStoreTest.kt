@@ -26,7 +26,7 @@ class SpamListStoreTest {
     private var answer: () -> SpamListResponse = { ok("$number\n+12025550144\n+12025550145\n") }
     private fun ok(text: String) = SpamListResponse(200, text.toByteArray(), "\"v1\"", null)
     private fun SpamListStore.hit(number: String?, home: String?) = find(number, home).maxByOrNull { it.block }
-    private fun open() = SpamListStore(folder.root, { asked = it; answer() }, { 1_000L }).apply { load() }
+    private fun open(root: java.io.File = folder.root) = SpamListStore(root, { asked = it; answer() }, { 1_000L }).apply { load() }
 
     @Test fun nothingIsDownloadedUntilAListIsAddedAndAcceptanceIsKept() {
         val store = open()
@@ -224,7 +224,7 @@ class SpamListStoreTest {
         SpamListStore(folder.newFolder(), { asked = it; answer() }, { 2_000L }).apply { load() }
 
     /** A store with one suggested list that blocks and one typed list. */
-    private fun twoLists() = open().apply {
+    private fun twoLists(root: java.io.File = folder.root) = open(root).apply {
         answer = { ok("$number\n") }
         setBlock((beginAdd(suggested) as AddOutcome.Installed).list.id, true)
         beginAdd(offer)
@@ -302,7 +302,7 @@ class SpamListStoreTest {
 
     @Test fun aListSwitchedOffForASimIsNotSwitchedOnByARestore() {
         for (sim in listOf("sim:1", "sim-handle:abc")) for (full in listOf(true, false)) {
-            val store = twoLists()
+            val store = twoLists(folder.newFolder())
             val list = store.lists.value.first { it.offer.url == suggested.url }
             store.setAction(list.rule, ScreeningActions.ALL_LINES, CallAction.REJECT)
             store.setAction(list.rule, sim, CallAction.OFF)
@@ -624,7 +624,9 @@ class SpamListStoreTest {
 
         val other = elsewhere()
         other.restoreBackup(store.exportBackup(includePrivate = true), withPrivate = true)
-        assertEquals(chosen, other.lists.value.first().actions)
+        // Another phone cannot tell whether that SIM is in it, so the list is off for all lines there.
+        val offForAll = mapOf(ScreeningActions.ALL_LINES to CallAction.OFF)
+        assertEquals(chosen + offForAll, other.lists.value.first().actions)
 
         val plain = store.exportBackup(includePrivate = false)
         assertTrue("sim-handle" !in plain.toString())
@@ -634,7 +636,7 @@ class SpamListStoreTest {
         // A readable file could come from anyone: a new list from it stops no call.
         val fresh = elsewhere()
         fresh.restoreBackup(plain, withPrivate = false)
-        assertEquals(mapOf("sip:a" to CallAction.TONE), fresh.lists.value.first().actions)
+        assertEquals(mapOf("sip:a" to CallAction.TONE) + offForAll, fresh.lists.value.first().actions)
     }
 
     @Test fun theListNamedIsTheStrictestThatIsOnForTheLine() {
