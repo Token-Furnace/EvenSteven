@@ -71,7 +71,7 @@ class Manifest(unittest.TestCase):
             app.attrib = saved
 
     def test_bundle_and_merged_foreground_types(self):
-        for types in ("0x40000044", "specialUse|camera|phoneCall"):
+        for types in ("0x400000c4", "specialUse|camera|phoneCall|microphone"):
             self.service.set(ANDROID + "foregroundServiceType", types)
             check(self.root)
 

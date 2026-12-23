@@ -33,7 +33,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- The Linphone AAR asks for these; no service here uses either type. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
 
     <uses-feature
@@ -197,7 +197,7 @@
             android:name=".service.SipForegroundService"
             android:exported="false"
             android:stopWithTask="false"
-            android:foregroundServiceType="phoneCall|specialUse|camera">
+            android:foregroundServiceType="phoneCall|specialUse|camera|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's SIP account registered with their own provider so incoming VoIP calls ring." />

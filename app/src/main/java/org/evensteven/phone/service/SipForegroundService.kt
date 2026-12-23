@@ -82,7 +82,7 @@ class SipForegroundService : Service() {
         createNotificationChannels()
         val statusNotif = buildStatusNotification(this)
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE, isVideoCall = false, hasCameraPermission = false) ?: 0
+            FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE, isVideoCall = false, hasCameraPermission = false, hasMicrophonePermission = false) ?: 0
         } else 0
         if (tryStartRegistrationForeground(statusNotif, fgsType)) {
             continueAfterForeground()
@@ -642,6 +642,21 @@ class SipForegroundService : Service() {
             runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) }
         }
 
+        /**
+         * The app is on screen now: give a call that runs without the microphone type (refused off
+         * screen, or RECORD_AUDIO granted only now) its type, so it keeps sending sound afterwards.
+         */
+        fun onAppVisible(context: Context) {
+            val service = activeInstance ?: return
+            val call = EvenStevenApp.instance.callCoordinator.sipActiveCall ?: return
+            if (call.phase != CallPhase.ACTIVE && call.phase != CallPhase.ON_HOLD) return
+            if (FgsTypePolicy.hasMicrophone(service.activeFgsType)) return
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+            ) return
+            showOngoingCallNotification(context, call)
+        }
+
         fun showOngoingCallNotification(context: Context, call: UnifiedCallInfo) {
             // A call that still rings has its own notification with Answer and Decline.
             // A captions or recording change must not add "Ongoing call" beside it (#957).
@@ -720,15 +735,29 @@ class SipForegroundService : Service() {
                 } else {
                     FgsTypePolicy.State.ACTIVE_AUDIO
                 }
-                val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    FgsTypePolicy.stateMask(fgsState, isVideoCall = call.isVideoCall, hasCameraPermission = hasCameraPerm) ?: 0
-                } else 0
+                val hasMicPerm = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                // Also below Android 14: since Android 11 the camera and microphone types decide
+                // whether a service may use them while the app is off screen.
+                var fgsType = FgsTypePolicy.stateMask(fgsState, call.isVideoCall, hasCameraPerm, hasMicPerm) ?: 0
                 if (call.isVideoCall && !hasCameraPerm) {
                     // Not a failure: the policy excluded the camera bit upfront.
                     Log.i(TAG, "camera_type_not_asserted state=$fgsState mask=$fgsType")
                 }
-                val attempt = runCatching {
-                    ServiceCompat.startForeground(service, ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                var attempt = runCatching {
+                    // Not ServiceCompat: below Android 14 it drops the camera and microphone types.
+                    service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                }
+                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)) {
+                    // Android 14+ refuses the microphone type while the app is off screen (a call answered
+                    // with the screen off). Keep the call's service; onAppVisible asks for it again.
+                    Log.w(TAG, "microphone_type_refused state=$fgsState mask=$fgsType")
+                    fgsType = FgsTypePolicy.withoutMicrophone(fgsType)
+                    attempt = runCatching {
+                        service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                    }
                 }
                 if (attempt.isSuccess) {
                     recordFgsType(service, fgsState, fgsType)
@@ -884,7 +913,7 @@ class SipForegroundService : Service() {
                 return
             }
             val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                FgsTypePolicy.stateMask(FgsTypePolicy.State.TEARDOWN_RESTORE, isVideoCall = false, hasCameraPermission = false) ?: 0
+                FgsTypePolicy.stateMask(FgsTypePolicy.State.TEARDOWN_RESTORE, isVideoCall = false, hasCameraPermission = false, hasMicrophonePermission = false) ?: 0
             } else 0
             val restored = runCatching {
                 ServiceCompat.startForeground(service, STATUS_NOTIFICATION_ID, statusNotif, fgsType)

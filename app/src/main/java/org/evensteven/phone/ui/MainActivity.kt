@@ -247,6 +247,11 @@ class MainActivity : ComponentActivity() {
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.USER_INTERACTION)
     }
 
+    override fun onResume() {
+        super.onResume()
+        SipForegroundService.onAppVisible(this)
+    }
+
     // #833: while this screen is up it shows a failed call itself.
     // Issue #828: a number or call to act on comes first; the crash prompt then
     // waits for the next time the app is opened.
