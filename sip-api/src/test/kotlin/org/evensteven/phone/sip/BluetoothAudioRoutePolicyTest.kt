@@ -313,4 +313,17 @@ class BluetoothAudioRoutePolicyTest {
             )
         )
     }
+
+    @Test
+    fun playerRebuild_onlyWhenARunningCallMovesToBluetooth() {
+        fun rebuild(from: AudioDeviceKind?, to: AudioDeviceKind, running: Boolean = true) =
+            BluetoothAudioRoutePolicy.shouldRebuildPlayerAfterSwitch(from, to, running)
+
+        assertTrue(rebuild(AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH))
+        assertTrue(rebuild(AudioDeviceKind.EARPIECE, AudioDeviceKind.BLUETOOTH))
+        assertFalse(rebuild(AudioDeviceKind.BLUETOOTH, AudioDeviceKind.BLUETOOTH))
+        assertFalse(rebuild(AudioDeviceKind.BLUETOOTH, AudioDeviceKind.SPEAKER))
+        assertFalse(rebuild(null, AudioDeviceKind.BLUETOOTH))
+        assertFalse(rebuild(AudioDeviceKind.SPEAKER, AudioDeviceKind.BLUETOOTH, running = false))
+    }
 }

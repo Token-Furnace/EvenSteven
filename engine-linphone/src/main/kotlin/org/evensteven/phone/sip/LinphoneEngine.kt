@@ -25,6 +25,7 @@ import org.linphone.core.MediaDirection
 import org.linphone.core.MediaEncryption
 import org.linphone.core.PayloadType
 import org.linphone.core.Reason
+import org.linphone.mediastream.MediastreamerAndroidContext
 import org.evensteven.feature.BundledFeatures
 import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.model.sanitizeCallerIdName
@@ -222,6 +223,15 @@ class LinphoneEngine(
 
     private var lastBluetoothDeviceRefresh: Long? = null
     private var pendingBluetoothRetry: Pair<String, Runnable>? = null
+
+    // #831: at most one pending player rebuild (see schedulePlayerRebuild).
+    // playerRebuildNudge is true only while rebuildPlayerStream passes through
+    // its stand-in device, so that device is never published as a route.
+    // playerRebuildWindowEnd is non-null only while the SDK's route changes are off.
+    private var pendingPlayerRebuild: Runnable? = null
+    private var playerRebuildWindowEnd: Runnable? = null
+    private var playerRebuildKey: String? = null
+    private var playerRebuildNudge = false
     // #831 D1: per-call Bluetooth leave/return cycle. A return to Bluetooth
     // after a leave must re-assert Android's communication device; the SDK's
     // legacy startBluetoothSco() pair is ignored while a call owns SCO.
@@ -357,6 +367,7 @@ class LinphoneEngine(
 
         override fun onAudioDeviceChanged(core: Core, audioDevice: AudioDevice) {
             if (closedFlag || shutdownInProgress) return
+            if (playerRebuildNudge) return // #831: stand-in device, not a route
             listener.onAudioDevicesChanged()
             // #831 D4: the framework can move the player stream off Bluetooth
             // with no route change at all (call-start race). That event must
@@ -969,6 +980,7 @@ class LinphoneEngine(
                 keepaliveProbeUptimeMs.clear()
             }
             runCatching { cancelBluetoothRetry() }
+            runCatching { cancelPlayerRebuild() }
             runCatching {
                 captureProbeExecutor?.shutdownNow()
                 captureProbeExecutor = null
@@ -2540,6 +2552,8 @@ class LinphoneEngine(
             return
         }
         val call = if (key == null) core.currentCall else calls[key] ?: return
+        // #831: the SDK must accept the new device again before it is applied below.
+        if (route != AudioRoute.BLUETOOTH) cancelPlayerRebuild()
         // #831 D1: returning to Bluetooth after leaving it must re-assert the
         // communication device BEFORE the SDK applies (and restarts) its
         // output stream, so the new stream opens on a live SCO link instead of
@@ -2676,6 +2690,8 @@ class LinphoneEngine(
         // BT-SCO silent-call guard (see fallback branch): a non-Bluetooth
         // route must not leave Android's comm device on a dead BT SCO.
         val btRelease = releaseBluetoothCommDeviceIfNeeded(route, key)
+        // Read before the assignment below: afterwards the SDK reports the new device.
+        val previousOutputKind = currentOutput?.type?.let(::toAudioDeviceKind)
         if (call != null) {
             call.outputAudioDevice = output
         } else {
@@ -2688,6 +2704,14 @@ class LinphoneEngine(
             } else {
                 core.inputAudioDevice = input
             }
+        }
+        if (call != null && BluetoothAudioRoutePolicy.shouldRebuildPlayerAfterSwitch(
+                previousOutput = previousOutputKind,
+                appliedOutput = toAudioDeviceKind(output.type),
+                streamsRunning = call.state == Call.State.StreamsRunning
+            )
+        ) {
+            schedulePlayerRebuild(call, BluetoothAudioRoutePolicy.PLAYER_REBUILD_MAX_WAITS)
         }
         maybeRunCaptureProbe(key, route)
         val commDeviceIsBluetooth = bluetoothCommDeviceActive()
@@ -2949,6 +2973,93 @@ class LinphoneEngine(
             setBluetoothCycle(key, BluetoothAudioRoutePolicy.Cycle.LEFT_BLUETOOTH)
         }
         return release
+    }
+
+    /**
+     * #831: no sound at the headset after Speaker -> Bluetooth.
+     *
+     * On Speaker the SDK pins its AAudio stream to the speaker while Android
+     * moves it to Bluetooth. AAudio then disconnects the stream; the documented
+     * answer is to close it and open a new one
+     * (https://developer.android.com/ndk/guides/audio/aaudio/aaudio#disconnected-audio-stream).
+     * The SDK does that about ten times a second until AudioFlinger refuses
+     * another track, and gives up after 3 failed tries ("aborting restart",
+     * msaaudio_player.cpp 5.4.129). From then on it has no stream, and
+     * android_snd_write_set_device_id() only sets checkForDeviceChange, which
+     * is read only while a stream exists: no later route change revives it.
+     * The SDK reports none of this, so every switch to Bluetooth rebuilds the
+     * player once, after the refused tracks have been freed.
+     */
+    private fun schedulePlayerRebuild(call: Call, waitsLeft: Int) {
+        pendingPlayerRebuild?.let(mainHandler::removeCallbacks)
+        val task = Runnable {
+            pendingPlayerRebuild = null
+            // keyOf is null once the call has ended.
+            val key = keyOf(call) ?: return@Runnable
+            if (closedFlag || shutdownInProgress || calls[key] !== call) return@Runnable
+            if (call.state != Call.State.StreamsRunning) return@Runnable
+            val output = call.outputAudioDevice ?: return@Runnable
+            if (toAudioDeviceKind(output.type) != AudioDeviceKind.BLUETOOTH) return@Runnable
+            // The old tracks are only freed once the SCO link carries audio.
+            if (!bluetoothCommDeviceActive() && waitsLeft > 0) {
+                schedulePlayerRebuild(call, waitsLeft - 1)
+            } else {
+                rebuildPlayerStream(call, output)
+            }
+        }
+        pendingPlayerRebuild = task
+        playerRebuildKey = keyOf(call)
+        mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.PLAYER_REBUILD_DELAY_MS)
+    }
+
+    /**
+     * Makes liblinphone rebuild the call's audio stream on [output]. Local
+     * only: MS2AudioStream::stop() keeps the RTP/SRTP sessions and no
+     * re-INVITE is sent.
+     *
+     * With route changes disabled the player filter refuses the new device, and
+     * MS2AudioStream::setOutputDevice() then falls back to restartStream(). The
+     * SDK ignores an unchanged device, hence the step over [standIn]; the
+     * restart itself runs in a later core.iterate() and uses [output].
+     *
+     * Route changes stay disabled until that restart is done. Otherwise the
+     * teardown calls stopBluetoothSco() on the live link. The price is that the
+     * new stream opens without a device id: Android routes it to the
+     * communication device, which is the headset here.
+     */
+    private fun rebuildPlayerStream(call: Call, output: AudioDevice) {
+        val standIn = core.extendedAudioDevices.firstOrNull {
+            it.hasCapability(AudioDevice.Capabilities.CapabilityPlay) &&
+                toAudioDeviceKind(it.type) in setOf(AudioDeviceKind.EARPIECE, AudioDeviceKind.SPEAKER)
+        } ?: return
+        log("audio player rebuild after switch to Bluetooth")
+        // Posted before anything can throw: the switch is process-wide and must never stay on.
+        val windowEnd = Runnable { closePlayerRebuildWindow() }
+        playerRebuildWindowEnd = windowEnd
+        mainHandler.postDelayed(windowEnd, BluetoothAudioRoutePolicy.PLAYER_REBUILD_WINDOW_MS)
+        MediastreamerAndroidContext.disableAudioRouteChanges(true)
+        playerRebuildNudge = true
+        try {
+            call.outputAudioDevice = standIn
+            call.outputAudioDevice = output
+        } finally {
+            playerRebuildNudge = false
+        }
+    }
+
+    /** Lets the SDK change routes again. True if a rebuild had switched that off. */
+    private fun closePlayerRebuildWindow(): Boolean {
+        val windowEnd = playerRebuildWindowEnd ?: return false
+        mainHandler.removeCallbacks(windowEnd)
+        playerRebuildWindowEnd = null
+        MediastreamerAndroidContext.disableAudioRouteChanges(false)
+        return true
+    }
+
+    private fun cancelPlayerRebuild(): Boolean {
+        pendingPlayerRebuild?.let(mainHandler::removeCallbacks)
+        pendingPlayerRebuild = null
+        return closePlayerRebuildWindow()
     }
 
     /**
@@ -3310,6 +3421,9 @@ class LinphoneEngine(
         unbindTap(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
+        // #831: the SDK stops the streams before it reports the end. Inside the
+        // rebuild window that skipped its stopBluetoothSco(), so do it here.
+        if (playerRebuildKey == key && cancelPlayerRebuild()) MediastreamerAndroidContext.stopBluetooth()
         // #845: restore the soundcard path before the end is published, so a
         // following call in the same process starts with normal audio.
         labAudioEnd(key)
