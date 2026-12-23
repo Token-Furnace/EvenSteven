@@ -253,6 +253,19 @@ class RingArbiterTest {
         }
     }
 
+    /** Emulator proof, rows D and factA2: MODE_IN_CALL while the SIM call still rings. */
+    @Test
+    fun aSimCallRingsInFullOnceTheSipCallBesideItEndsAlthoughTelecomShowsACall() {
+        audio = otherAppsVoice
+        assertEquals("WAIT sim1", heard("sip1" to S.TALKING, "sim1" to S.RINGING))
+        audio = PhoneAudio(CallAudioMode.CELLULAR)
+        assertEquals("WAIT sim1", heard("sip1" to S.HELD, "sim1" to S.RINGING))
+        assertEquals("FULL sim1", heard("sim1" to S.RINGING))
+        // The user takes it: Telecom's mode is the same, the answer tells the difference.
+        arbiter.answered("sim1")
+        assertEquals("WAIT sim2", heard("sim1" to S.RINGING, "sim2" to S.RINGING))
+    }
+
     @Test
     fun aGapInAnotherAppsVoiceDoesNotEndItsCallButSilenceDoes() {
         val hold = VoiceStreamHold()
@@ -388,7 +401,7 @@ class RingArbiterTest {
     fun noCombinationRingsAtTheEarAndNoneIsHeldBackWithoutAReason() = everyState.forEach { state ->
         val calls = state.filterValues { it != S.NONE }.map { (owner, s) -> call(owner, s) }
         val sipCall = listOf("sip1", "sip2").any { state[it] == S.TALKING || state[it] == S.HELD }
-        val simCall = listOf("sim1", "sim2").any { state[it] == S.TALKING || state[it] == S.HELD }
+        val simCall = listOf("sim1", "sim2").any { state[it] != S.NONE }
         everyAudio.forEach { audio ->
             for (wasWaiting in listOf(false, true)) for (sipMode in listOf(false, true)) {
                 val memory = RingMemory(

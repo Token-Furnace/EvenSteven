@@ -142,8 +142,8 @@ private fun anotherAppTalks(calls: List<RingCall>, audio: PhoneAudio, sipMode: B
     audio.voiceStream || when (audio.mode) {
         CallAudioMode.NONE, CallAudioMode.RINGING -> false
         CallAudioMode.COMMUNICATION -> !sipMode
-        CallAudioMode.CELLULAR ->
-            calls.none { it.transport == RingTransport.CELLULAR && it.occupancy != LineOccupancy.FREE }
+        // Beside a SIP call Telecom sets this mode already while the SIM call only rings.
+        CallAudioMode.CELLULAR -> calls.none { it.transport == RingTransport.CELLULAR }
     }
 
 /**
