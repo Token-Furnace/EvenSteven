@@ -386,19 +386,22 @@ class VoipMessageEncryptedStoreInstrumentedTest {
     @Test
     fun aLongHistoryIsCopiedAfterTheAppStart() {
         writeOldStore(*Array(20_000) { "m$it" })
+        SQLiteDatabase.openDatabase(oldFile.path, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("UPDATE voip_messages SET direction='OUTGOING', status='SENDING' WHERE id='m7'")
+        }
         val started = SystemClock.elapsedRealtime()
         val repo = repository()
         val startMs = SystemClock.elapsedRealtime() - started
         assertTrue("the start must not wait for the copy", repo.legacyImportPending.value)
         assertTrue("the start took $startMs ms", startMs < 3_000)
 
-        val deadline = started + 120_000
-        while (repo.legacyImportPending.value && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+        repo.awaitFirstImport()
 
         assertFalse(repo.legacyImportPending.value)
         assertFalse(oldFile.exists())
         assertEquals("body m0", repo.getMessage("m0")?.body)
         assertEquals("body m19999", repo.getMessage("m19999")?.body)
+        assertEquals("cut off by the update", VoipMessageStatus.UNKNOWN, repo.getMessage("m7")?.status)
     }
 
     /** Prints how long 20,000 texts take. */

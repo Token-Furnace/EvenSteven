@@ -104,6 +104,11 @@ class SipMessageStatusHonestyTest {
             "startup must reconcile interrupted SIP sends",
             startBlock.contains("reconcileInterruptedSipSends()"),
         )
+        val retryBlock = repository.substringAfter("fun retry() {").substringBefore("\n    }")
+        assertTrue(
+            "texts copied after the start are reconciled too, but no send of this process",
+            retryBlock.substringAfter("importLegacyStore()").contains("reconcileInterruptedSipSends(sentBeforeMs = startedAtMs)"),
+        )
         val reconcile = repository.substringAfter("private fun reconcileInterruptedSipSends(")
         assertTrue(
             "interrupted sends become NotConfirmed, never SENT",

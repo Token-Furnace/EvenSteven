@@ -168,6 +168,7 @@ class ProviderMessageService(
     )
 
     private fun syncAll() {
+        repository.awaitFirstImport()
         // Nothing can be kept: leave the texts and the cursor at the server until it can.
         if (!repository.isWritable) return
         for (accountId in accounts()) {

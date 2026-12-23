@@ -25,6 +25,7 @@ import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
@@ -114,6 +115,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private var importRunning = false
     private val background by lazy { Executors.newSingleThreadExecutor() }
     private val queued = AtomicInteger()
+
+    /** Opens when the first copy of the old texts has ended, whether it worked or not. */
+    private val firstImport = CountDownLatch(1)
+    private val startedAtMs = System.currentTimeMillis()
     private val onMainThread: Boolean get() = Looper.myLooper() == Looper.getMainLooper()
 
     /**
@@ -158,8 +163,25 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         val old = LegacyMessagesImport.oldFile(appContext)
         val large = old.length() + File(old.path + "-wal").length() > LARGE_OLD_STORE_BYTES
         start(withImport = !large)
-        if (large) background.execute(::retry)
+        if (!large) {
+            firstImport.countDown()
+        } else {
+            background.execute {
+                try {
+                    retry()
+                } finally {
+                    firstImport.countDown()
+                }
+            }
+        }
     }
+
+    /**
+     * Waits until the first copy of the old texts has ended; not on the main thread. A provider
+     * sync before that would not find the old conversation of a new text, and would drop the
+     * delivery report of an old one. A failed copy does not hold new texts back.
+     */
+    fun awaitFirstImport() = firstImport.await()
 
     private fun start(withImport: Boolean) {
         openStore()
@@ -186,7 +208,11 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     openAgain()
                 } else if (dao != null) {
                     importLegacyStore()
-                    runCatching { refreshConversations() }.onFailure(::disable)
+                    runCatching {
+                        // The old texts were not there yet when start() did this.
+                        reconcileInterruptedSipSends(sentBeforeMs = startedAtMs)
+                        refreshConversations()
+                    }.onFailure(::disable)
                 }
             }
         }
@@ -524,14 +550,15 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      * have reached the server), so it becomes UNKNOWN ("Not confirmed"):
      * never SENT, never FAILED (never offered for resend). Provider
      * transports own their own reconciliation and are untouched.
+     * [sentBeforeMs] keeps a send of this process out when it may already run.
      */
-    private fun reconcileInterruptedSipSends() {
+    private fun reconcileInterruptedSipSends(sentBeforeMs: Long = Long.MAX_VALUE) {
         val dao = dao ?: return
         val interrupted = mutableListOf<Pair<String, VoipMessageStatus>>()
         dao.rowsWithStatus(
             VoipMessageTransport.SIP_SIMPLE.name,
             listOf(VoipMessageStatus.QUEUED.name, VoipMessageStatus.SENDING.name)
-        ).forEach { row ->
+        ).filter { it.timestampMs < sentBeforeMs }.forEach { row ->
             val status = runCatching { VoipMessageStatus.valueOf(row.status) }.getOrNull()
             if (status != null) interrupted += row.id to status
         }

@@ -67,4 +67,11 @@ class ProviderSendHonestStatusSourcePinTest {
         )
     }
 
+    /** Before that, an old conversation is not found and a delivery report for an old text is dropped. */
+    @Test
+    fun noSyncBeforeTheOldTextsAreCopied() {
+        val sync = readSource("ProviderMessageService.kt").substringAfter("private fun syncAll() {").substringBefore("\n    }")
+        val wait = sync.indexOf("repository.awaitFirstImport()")
+        assertTrue(wait >= 0 && wait < sync.indexOf("for (accountId in accounts())"))
+    }
 }
