@@ -745,7 +745,10 @@ fun MessageThreadSheet(
                         scope.launch {
                             val lineAccount = account ?: app.sipAccountRepository.getAccount(accountId)
                             val state = withContext(Dispatchers.IO) {
-                                warnEngine.check(lineAccount, accountId, picked, java.time.LocalDate.now().toString())
+                                // Spec L71: check the resize ladder's OUTPUT (type/size
+                                // after any conversion the app does before sending).
+                                val converted = readPictureForSending(context, picked)
+                                warnEngine.check(lineAccount, accountId, picked, java.time.LocalDate.now().toString(), converted)
                             }
                             if (state == null) {
                                 doSend()
@@ -776,6 +779,13 @@ fun MessageThreadSheet(
                             onCopySupport = { message ->
                                 supportIssue = org.evensteven.phone.messaging.attachwarn.attachWarnIssue(state, message)
                             },
+                            onSeeResults = {
+                                val url = state.table.resultsUrl(state.providerId, state.row.resultsPageAnchor)
+                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching { context.startActivity(intent) }
+                            },
                             onSendAnyway = { warnDialog = null; pendingSend?.invoke(); pendingSend = null },
                             onCancel = { warnDialog = null; pendingSend = null },
                         )
@@ -789,13 +799,14 @@ fun MessageThreadSheet(
                                 }
                                 runCatching { context.startActivity(intent) }
                             },
-                            onContactSupport = { message ->
+                            onCopySupport = { message ->
                                 supportIssue = org.evensteven.phone.messaging.attachwarn.attachWarnIssue(state, message)
                             },
                             onSendAnyway = {
                                 if (dontWarn && state.row.optOutSupported) {
                                     org.evensteven.phone.messaging.attachwarn.AttachWarnOptOut(context).setOptOut(
-                                        state.providerId, state.canonical, true
+                                        state.providerId, state.canonical,
+                                        org.evensteven.phone.messaging.attachwarn.attachwarnRowStamp(state.row), true
                                     )
                                 }
                                 warnDialog = null

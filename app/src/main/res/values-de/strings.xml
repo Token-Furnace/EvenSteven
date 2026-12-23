@@ -713,12 +713,11 @@
     <string name="provider_refusal_attribution">Dies kam von %1$s, nicht von EvenSteven</string>
     <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
     <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
-    <string name="attachwarn_fails_title">This attachment failed every test send</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
     <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
     <string name="attachwarn_send_anyway">Send anyway</string>
     <string name="attachwarn_cancel">Cancel</string>
-    <string name="attachwarn_see_results">See the test results</string>
-    <string name="attachwarn_contact_support">Contact %1$s support</string>
+    <string name="attachwarn_see_results">See test results</string>
     <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
     <string name="attachwarn_copy_support">Copy support message</string>
     <string name="attachwarn_close">Close</string>

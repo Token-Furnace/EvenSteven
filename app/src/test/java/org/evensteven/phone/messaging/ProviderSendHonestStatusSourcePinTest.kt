@@ -57,7 +57,8 @@ class ProviderSendHonestStatusSourcePinTest {
         val retry = readSource("ProviderMessageService.kt")
             .substringAfter("fun retry(messageId: String)")
             .substringBefore("fun forget(")
-        assertTrue(retry.contains("message.status != VoipMessageStatus.FAILED) return@execute"))
+        assertTrue(retry.contains("VoipMessageStatus.FAILED"))
+        assertTrue(retry.contains("VoipMessageStatus.REJECTED"))
         assertFalse(retry.contains("VoipMessageStatus.UNKNOWN"))
     }
 

@@ -62,6 +62,10 @@ import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.components.callFailureLine
+import org.evensteven.phone.ui.components.ProviderIssue
+import org.evensteven.phone.ui.components.ProviderIssueFill
+import org.evensteven.phone.ui.components.ProviderIssueInfoButton
+import org.evensteven.phone.ui.components.ProviderIssueSheet
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 
 /**
@@ -498,7 +502,8 @@ class InCallActivity : ComponentActivity() {
                         message = err.message,
                         onDismiss = { app.callCoordinator.consumeCallError() },
                         providerRefusal = strictRefusal,
-                        providerRefusalFill = strictRefusalFill
+                        providerRefusalFill = strictRefusalFill,
+                        onSheetDismiss = { app.callCoordinator.consumeStrictRefusal() }
                     )
                 }
                 failureBanner?.let { chain ->
@@ -654,7 +659,8 @@ private fun InCallNoticeBanner(
     onDismiss: () -> Unit,
     kind: String = "notice",
     providerRefusal: ProviderIssue? = null,
-    providerRefusalFill: ProviderIssueFill? = null
+    providerRefusalFill: ProviderIssueFill? = null,
+    onSheetDismiss: () -> Unit = {}
 ) {
     val refusal = providerRefusal?.takeIf {
         it.exactWords.isNotEmpty() && it.exactWords.all { word -> message.contains(word) }
@@ -700,7 +706,7 @@ private fun InCallNoticeBanner(
         ProviderIssueSheet(
             issue = refusal,
             fill = providerRefusalFill ?: ProviderIssueFill(),
-            onDismiss = { showProviderSheet = false }
+            onDismiss = { showProviderSheet = false; onSheetDismiss() }
         )
     }
 }

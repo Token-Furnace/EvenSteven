@@ -179,7 +179,9 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.components.ProviderIssue
+import org.evensteven.phone.ui.components.ProviderIssueFill
 import org.evensteven.phone.ui.components.ProviderIssueSheet
+import org.evensteven.phone.ui.components.VideoUnsupportedDialog
 import org.evensteven.phone.ui.components.loadProviderIssues
 import org.evensteven.phone.ui.components.providerIssueById
 import org.evensteven.phone.ui.contacts.ContactCardSheet
@@ -323,6 +325,8 @@ private fun EvenStevenMainScreen(
     val strictRefusal by app.callCoordinator.lastStrictRefusal.collectAsState()
     val strictRefusalFill by app.callCoordinator.lastStrictRefusalFill.collectAsState()
     val refusalNow = strictRefusal
+    val showStrictRefusalSheet = refusalNow != null && strictError != null &&
+        refusalNow.exactWords.isNotEmpty() && refusalNow.exactWords.all { word -> strictError.contains(word) }
     // #489 W4: REMOTE CONTROL banner state (visible only during a session).
     val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
@@ -500,9 +504,9 @@ private fun EvenStevenMainScreen(
     }
     val contactDirectoryState = remember { org.evensteven.phone.ui.contacts.ContactDirectoryState<DeviceContact>() }
     var deviceContacts by remember { mutableStateOf<List<DeviceContact>>(emptyList()) }
-    // Provider-issue sheet opened from the dialpad video info button (row
-    // provider.voipms.video-not-carried); null = closed.
-    var providerIssueSheetIssue by remember { mutableStateOf<ProviderIssue?>(null) }
+    // Abrupt video-not-carried dialog opened from the dialpad video info button
+    // (row provider.voipms.video-not-carried, spec L59); false = closed.
+    var showVideoDialog by remember { mutableStateOf(false) }
 
     // Navigation transitions go through the pure MainNavigationState reducer; Compose vars
     // remain the storage (showDialpad/dialpadNumber stay rememberSaveable for recreation).
@@ -545,8 +549,8 @@ private fun EvenStevenMainScreen(
                 }
                 if (showNewMessageDialog) add("new_message_dialog")
                 if (pendingLinePick != null) add("line_picker")
-                if (strictError != null) add("strict_route_error")
-                if (providerIssueSheetIssue != null) add("provider_issue_sheet")
+                if (showVideoDialog) add("video_not_carried_dialog")
+                if (showStrictRefusalSheet) add("provider_issue_sheet")
                 if (failurePresent) add("call_failure_dialog")
             }
         },
@@ -1490,7 +1494,7 @@ private fun EvenStevenMainScreen(
                 pendingLinePick = PendingLinePick(number, displayName, filterKind, withVideo)
             },
             onVideoInfoClick = {
-                providerIssueSheetIssue = providerIssueById(providerIssues, PROVIDER_ISSUE_VIDEO_NOT_CARRIED)
+                showVideoDialog = true
             },
             onDismiss = {
                 dialpadCallFailure = null
@@ -1499,11 +1503,11 @@ private fun EvenStevenMainScreen(
         )
     }
 
-    val openProviderIssue = providerIssueSheetIssue
-    if (openProviderIssue != null) {
-        ProviderIssueSheet(
-            issue = openProviderIssue,
-            onDismiss = { providerIssueSheetIssue = null }
+    val videoIssue = providerIssueById(providerIssues, PROVIDER_ISSUE_VIDEO_NOT_CARRIED)
+    if (showVideoDialog && videoIssue != null) {
+        VideoUnsupportedDialog(
+            issue = videoIssue,
+            onDismiss = { showVideoDialog = false }
         )
     }
 
@@ -1526,7 +1530,6 @@ private fun EvenStevenMainScreen(
         }
     }
     restoreController.Dialogs()
->>>>>>> refs/rewritten/onto
 
     if (shellPlan.showSettingsSheet) {
         var recordingsList by androidx.compose.runtime.remember {
@@ -2027,7 +2030,6 @@ private fun EvenStevenMainScreen(
             }
         )
     }
-
     if (legacyHistoryStranded && !legacyNoticeClosed) {
         AlertDialog(
             onDismissRequest = { legacyNoticeClosed = true },
@@ -2041,6 +2043,14 @@ private fun EvenStevenMainScreen(
                     Text(stringResource(R.string.close))
                 }
             }
+        )
+    }
+
+    if (showStrictRefusalSheet) {
+        ProviderIssueSheet(
+            issue = refusalNow!!,
+            fill = strictRefusalFill ?: ProviderIssueFill(),
+            onDismiss = { app.callCoordinator.consumeStrictRefusal() }
         )
     }
 

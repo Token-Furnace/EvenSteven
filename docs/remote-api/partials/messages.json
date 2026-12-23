@@ -740,7 +740,7 @@
         "auto_scroll_to_last_item_on_size_change"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:162",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:153",
       "dataSource": "List<MessageItemUi> from VoipMessageRepository.getMessagesForThread (limit 200)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:104",
       "enginePaths": {
@@ -955,7 +955,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:308",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:332",
       "dataSource": "MessageItemUi.visibleErrorDetail",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:116",
       "enginePaths": {
@@ -965,7 +965,7 @@
         "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/main/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:532 Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:309"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:331"
     },
     {
       "id": "messages_message_retry_button",
@@ -987,7 +987,7 @@
         "tap: resend the original body verbatim over SIP"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:372",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:361",
       "dataSource": "MessageItemUi.canRetry + ThreadUiState.isOnline",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:125",
       "enginePaths": {
@@ -2158,7 +2158,7 @@
         "tap"
       ],
       "codePath": "TextButton(onClick = { showLinePicker = true }) for sim-loss blocked carrier thread; testTag messages_choose_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:798",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:765",
       "dataSource": "isSimLossBlocked == true",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesSimLoss.kt:1",
       "enginePaths": {

@@ -6,13 +6,12 @@
       "id": "provider.voipms.video-not-carried",
       "provider": "voip.ms",
       "where-shows": ["dialpad-video-button", "incall-video-tile"],
-      "plainText": "voip.ms does not carry video calls — it answered our video call attempt with SIP/2.0 488 Not acceptable here. Your audio call still works.",
-      "plainTextStatus": "INTERIM DRAFT-WORDING; product-lead approval owed",
+      "plainText": "voip.ms does not carry video. Calls on this line are audio only.",
       "exactWords": [
         "SIP/2.0 488 Not acceptable here",
         "Server: voip.ms"
       ],
-      "supportMessage": "I placed a {what I did} from my {provider} account. I expected {expected}. Instead {exactly happened}.\n{provider} answered: {exact error}\nCall id / time (UTC): {call id/time UTC}\nMy number: {my number} — other number: {other number}\nCould you tell me why this was rejected / enable video calls / fix this?",
+      "supportMessage": "I placed a {what I did} from my {provider} account. I expected {expected}. Instead {exactly happened}.\n{provider} answered: {exact error}\nCall id / time (UTC): {call id/time UTC}\nMy number: {my number} — other number: {other number}\nPlease support video on {provider}, or pass video media between sub-accounts.",
       "supportMessageAttachment": "n/a",
       "supportMessageAttachmentNote": "call-only exception (handoff section 1.1: attachment type and size where the issue has one - n/a for a call row): this call row's template omits the Attachment line; ProviderIssueFill.attachment stays null and fillSupportMessage leaves no {attachment type and size} placeholder unfilled",
       "resultsPageAnchor": "video",

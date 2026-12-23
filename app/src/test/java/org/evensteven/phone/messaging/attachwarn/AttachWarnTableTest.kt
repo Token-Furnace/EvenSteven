@@ -21,14 +21,17 @@ class AttachWarnTableTest {
     private fun shipped(): AttachResultsTable = table(asset())
 
     @Test
-    fun shippedAsset_hasNoFailsRowsToday() {
+    fun shippedAsset_failsRowsOnlyByEvidenceVideo() {
         val t = shipped()
         val fails = t.rows.filter { it.tier == AttachTier.FAILS }
-        assertTrue("no fails rows today: mp3 81KB is a single 0/1 send below threshold", fails.isEmpty())
+        assertEquals("only the video row fails, by evidence (488 refusals), counts honest",
+            listOf("provider.voipms.video-not-carried"), fails.map { it.id })
         val mp3 = t.rowsOf("voip.ms", "token").first { it.id == "provider.voipms.audio-mp3-40kb-token" }
         assertEquals(AttachTier.UNRELIABLE, mp3.tier)
         assertEquals(3, mp3.arrived)
         assertEquals(6, mp3.attempts)
+        val single = t.rowsOf("voip.ms", "token").first { it.id == "provider.voipms.audio-mp3-81kb-stereo-token" }
+        assertEquals(AttachTier.INCONCLUSIVE, single.tier)
     }
 
     @Test
@@ -45,7 +48,7 @@ class AttachWarnTableTest {
         System.arraycopy("ID3".toByteArray(), 0, bytes, 0, 3)
         val canonical = canonicalType(detectAttachmentType(bytes)!!)
         assertEquals("audio/mpeg", canonical)
-        val row = warnDecision(t, "voip.ms", "token", canonical, bytes.size.toLong(), { _, _ -> false })
+        val row = warnDecision(t, "voip.ms", "token", canonical, bytes.size.toLong(), { _, _, _ -> false })
         assertNotNull("mp3 content triggers the unreliable row regardless of filename", row)
         assertEquals(AttachTier.UNRELIABLE, row!!.tier)
     }
@@ -57,7 +60,7 @@ class AttachWarnTableTest {
         bytes[0] = 0xFF.toByte(); bytes[1] = 0xFB.toByte()
         val canonical = canonicalType(detectAttachmentType(bytes)!!)
         assertEquals("audio/mpeg", canonical)
-        assertNotNull(warnDecision(t, "voip.ms", "token", canonical, bytes.size.toLong(), { _, _ -> false }))
+        assertNotNull(warnDecision(t, "voip.ms", "token", canonical, bytes.size.toLong(), { _, _, _ -> false }))
     }
 
     @Test
@@ -68,7 +71,7 @@ class AttachWarnTableTest {
         System.arraycopy("WAVE".toByteArray(), 0, wav, 8, 4)
         val canonical = canonicalType(detectAttachmentType(wav)!!)
         assertEquals("audio/wav", canonical)
-        assertNull("works row: no popup", warnDecision(t, "voip.ms", "token", canonical, wav.size.toLong(), { _, _ -> false }))
+        assertNull("works row: no popup", warnDecision(t, "voip.ms", "token", canonical, wav.size.toLong(), { _, _, _ -> false }))
     }
 
     @Test
@@ -77,8 +80,8 @@ class AttachWarnTableTest {
         val bytes = ByteArray(40000) { 0 }
         System.arraycopy("ID3".toByteArray(), 0, bytes, 0, 3)
         val canonical = canonicalType(detectAttachmentType(bytes)!!)
-        assertNull(warnDecision(t, "telnyx", "token", canonical, bytes.size.toLong(), { _, _ -> false }))
-        assertNull(warnDecision(t, "voip.ms", "relay", canonical, bytes.size.toLong(), { _, _ -> false }))
+        assertNull(warnDecision(t, "telnyx", "token", canonical, bytes.size.toLong(), { _, _, _ -> false }))
+        assertNull(warnDecision(t, "voip.ms", "relay", canonical, bytes.size.toLong(), { _, _, _ -> false }))
     }
 
     @Test
@@ -87,10 +90,10 @@ class AttachWarnTableTest {
         val canonical = "audio/mpeg"
         val bytes = ByteArray(61440) { 0 }
         System.arraycopy("ID3".toByteArray(), 0, bytes, 0, 3)
-        assertNotNull(warnDecision(t, "voip.ms", "token", canonical, 61440, { _, _ -> false }))
-        assertNull(warnDecision(t, "voip.ms", "token", canonical, 61441, { _, _ -> false }))
-        assertNull(warnDecision(t, "voip.ms", "token", canonical, 20479, { _, _ -> false }))
-        assertNotNull(warnDecision(t, "voip.ms", "token", canonical, 20480, { _, _ -> false }))
+        assertNotNull(warnDecision(t, "voip.ms", "token", canonical, 61440, { _, _, _ -> false }))
+        assertNull(warnDecision(t, "voip.ms", "token", canonical, 61441, { _, _, _ -> false }))
+        assertNull(warnDecision(t, "voip.ms", "token", canonical, 20479, { _, _, _ -> false }))
+        assertNotNull(warnDecision(t, "voip.ms", "token", canonical, 20480, { _, _, _ -> false }))
     }
 
     @Test
@@ -99,12 +102,12 @@ class AttachWarnTableTest {
         val raw = ByteArray(40000) { 0 }
         System.arraycopy("ID3".toByteArray(), 0, raw, 0, 3)
         val canonical = canonicalType(detectAttachmentType(raw)!!)
-        assertNotNull("pre-resize raw picked bytes trigger", warnDecision(t, "voip.ms", "token", canonical, raw.size.toLong(), { _, _ -> false }))
+        assertNotNull("pre-resize raw picked bytes trigger", warnDecision(t, "voip.ms", "token", canonical, raw.size.toLong(), { _, _, _ -> false }))
         val jpeg = ByteArray(30000) { 0 }
         jpeg[0] = 0xFF.toByte(); jpeg[1] = 0xD8.toByte(); jpeg[2] = 0xFF.toByte()
         val postResize = canonicalType(detectAttachmentType(jpeg)!!)
         assertEquals("image/jpeg", postResize)
-        assertNull("post-resize synthesized type has no rows today", warnDecision(t, "voip.ms", "token", postResize, 30000, { _, _ -> false }))
+        assertNull("post-resize synthesized type has no rows today", warnDecision(t, "voip.ms", "token", postResize, 30000, { _, _, _ -> false }))
     }
 
     @Test
@@ -113,7 +116,7 @@ class AttachWarnTableTest {
         val rows = t.rowsOf("voip.ms", "token")
         assertTrue(rows.none { rowMime(it) == "audio/amr" || rowMime(it) == "audio/ogg" })
         for (fam in listOf("audio/amr", "audio/ogg", "audio/mp4")) {
-            val row = warnDecision(t, "voip.ms", "token", fam, 50000, { _, _ -> false })
+            val row = warnDecision(t, "voip.ms", "token", fam, 50000, { _, _, _ -> false })
             assertNotNull("$fam covered by the same intermittent audio warning", row)
             assertEquals(AttachTier.UNRELIABLE, row!!.tier)
         }
@@ -122,14 +125,14 @@ class AttachWarnTableTest {
     @Test
     fun threeGp_exactWorksRow_noPopup() {
         val t = shipped()
-        assertNull(warnDecision(t, "voip.ms", "token", "video/3gpp", 90000, { _, _ -> false }))
+        assertNull(warnDecision(t, "voip.ms", "token", "video/3gpp", 90000, { _, _, _ -> false }))
     }
 
     @Test
     fun dontWarnAgain_unreliableOnly_neverAutoSuppressesFails() {
         val t = shipped()
         val mp3 = "audio/mpeg"
-        assertNull("opted-out unreliable is suppressed", warnDecision(t, "voip.ms", "token", mp3, 40000, { _, _ -> true }))
+        assertNull("opted-out unreliable is suppressed", warnDecision(t, "voip.ms", "token", mp3, 40000, { _, _, _ -> true }))
         val failsRow = AttachRow(
             id = "fixture-fails",
             provider = "voip.ms",
@@ -144,7 +147,7 @@ class AttachWarnTableTest {
             optOutSupported = false
         )
         val fixture = t.copy(rows = t.rows + failsRow)
-        val row = warnDecision(fixture, "voip.ms", "token", mp3, 40000, { _, _ -> true })
+        val row = warnDecision(fixture, "voip.ms", "token", mp3, 40000, { _, _, _ -> true })
         assertNotNull("fails tier warns even with the opt-out set", row)
         assertEquals(AttachTier.FAILS, row!!.tier)
     }

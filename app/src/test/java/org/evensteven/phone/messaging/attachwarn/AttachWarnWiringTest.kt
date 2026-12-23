@@ -62,7 +62,7 @@ class AttachWarnWiringTest {
     fun talkBackLabels_bothTiers() {
         val dialogs = src("messaging/attachwarn/AttachWarnDialogs.kt")
         for (res in listOf("attachwarn_send_anyway", "attachwarn_cancel", "attachwarn_see_results",
-                "attachwarn_contact_support", "attachwarn_copy_support", "attachwarn_dont_warn",
+                "attachwarn_copy_support", "attachwarn_dont_warn",
                 "attachwarn_unreliable_title", "attachwarn_unreliable_body", "attachwarn_fails_title",
                 "attachwarn_fails_body")) {
             assertTrue("dialog labels $res for TalkBack", dialogs.contains("R.string.$res"))

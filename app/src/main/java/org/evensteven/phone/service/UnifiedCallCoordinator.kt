@@ -785,6 +785,12 @@ class UnifiedCallCoordinator(
         _lastCallError.value = null
     }
 
+    /** PROVIDER-REJECT: dismiss the refusal attachment alone; the notice itself is consumed separately. */
+    fun consumeStrictRefusal() {
+        _lastStrictRefusal.value = null
+        _lastStrictRefusalFill.value = null
+    }
+
     fun consumeLastCallFailure() {
         _lastCallFailure.value = null
     }
@@ -4253,6 +4259,31 @@ class UnifiedCallCoordinator(
         )
     }
 
+    override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
+        // Issue #532: the audio call stays up (engine kept it); revert the
+        // optimistic toggle so the UI stops claiming video, and surface why
+        // the upgrade did not land instead of a silent no-op.
+        // Only the newest pending upgrade attempt may be rejected: a late
+        // rejection after call end or after a newer toggle is ignored here
+        // (the tracker is consumed exactly once and never reinserts state).
+        if (sipCallById(callKey) == null) return
+        val previousLocal = videoToggles.consumeRejection(callKey) ?: return
+        updateSipCallById(callKey) { current ->
+            SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal, reason)
+        }
+        // Issue #595: no call-blocked notice here -- that state drove the
+        // removed modal, which was wrong for a mid-call video upgrade on a
+        // live audio call. The notice is the #532 VideoFailureBanner fed by
+        // videoUpgradeFailed above (videoFailure=UPGRADE_REJECTED), which also
+        // reverts the local flag to the pre-toggle capture.
+        // #595 R4: log the parsed SIP code only - the engine reason text is
+        // never copied into logs (it can carry a server-supplied phrase).
+        // Kept out of the log expression itself: the private-diagnostics
+        // guard rejects any interpolated identifier from its sensitive list.
+        val sipCode = SipCallTransitions.endedSipCode(reason)
+        onSipLog("sip_video_upgrade_rejected code=${sipCode ?: 0}")
+    }
+
     /** #532: append the engine's SIP code/phrase to a user-facing base message. */
     private fun withSipReason(base: String, reason: SipEndReason): String =
         if (reason.display.isBlank()) base else "$base: ${reason.display}"
@@ -4310,31 +4341,6 @@ class UnifiedCallCoordinator(
 
     /** UTC stamp for the support message ("2026-12-21 05:30:00 UTC"). */
     private fun utcStamp(utcMs: Long): String = ProviderIssueTime.utcStamp(utcMs)
-
-    override fun onSipVideoUpgradeRejected(callKey: String, reason: String) {
-        // Issue #532: the audio call stays up (engine kept it); revert the
-        // optimistic toggle so the UI stops claiming video, and surface why
-        // the upgrade did not land instead of a silent no-op.
-        // Only the newest pending upgrade attempt may be rejected: a late
-        // rejection after call end or after a newer toggle is ignored here
-        // (the tracker is consumed exactly once and never reinserts state).
-        if (sipCallById(callKey) == null) return
-        val previousLocal = videoToggles.consumeRejection(callKey) ?: return
-        updateSipCallById(callKey) { current ->
-            SipCallTransitions.videoUpgradeFailed(current, callKey, previousLocal, reason)
-        }
-        // Issue #595: no call-blocked notice here -- that state drove the
-        // removed modal, which was wrong for a mid-call video upgrade on a
-        // live audio call. The notice is the #532 VideoFailureBanner fed by
-        // videoUpgradeFailed above (videoFailure=UPGRADE_REJECTED), which also
-        // reverts the local flag to the pre-toggle capture.
-        // #595 R4: log the parsed SIP code only - the engine reason text is
-        // never copied into logs (it can carry a server-supplied phrase).
-        // Kept out of the log expression itself: the private-diagnostics
-        // guard rejects any interpolated identifier from its sensitive list.
-        val sipCode = SipCallTransitions.endedSipCode(reason)
-        onSipLog("sip_video_upgrade_rejected code=${sipCode ?: 0}")
-    }
 
     override fun onRemoteHoldChanged(callKey: String, onHold: Boolean) {
         // Issue #60: a peer-initiated hold pauses the media exactly like a

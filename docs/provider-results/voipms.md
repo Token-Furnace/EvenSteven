@@ -61,7 +61,7 @@ Each row is a recorded result, not a promise: it lists the content-detected atta
 
 - **id:** `provider.voipms.video-not-carried`
   - Route: voip.ms direct SIP legs (POP anonymized)
-  - Tier: inconclusive
+  - Tier: fails
   - Attachment: video (content-detected)
   - Attempts: 4; arrived: 0
   - First tested: 2026-12-19

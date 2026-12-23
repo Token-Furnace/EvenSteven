@@ -13,12 +13,49 @@ import java.util.regex.Pattern
  * docs/provider-results/provider-results.json, byte-identical app copy
  * app/src/main/assets/provider_results.json): adding a row never needs code.
  * Rows are the flat E1 schema: one row per provider + route + attachment type
- * (+ size window), publish=true only, tier precomputed from the recorded cells
- * by the generator so the fails rule (0 delivered, >= 5 attempts, span >= 2 days)
- * lives in the data, not in app code.
+ * (+ size window), publish=true only. The tier is never typed by hand (spec
+ * L50): it is computed from each row's counts by the same rule the generator
+ * enforces — FAILS = 0 delivered, >= 5 attempts, span >= 2 days (L47), or
+ * FAILS by evidence when recorded refusals are cited — so a row moves tier
+ * when the numbers move.
  */
 enum class AttachTier {
     WORKS, UNRELIABLE, FAILS, INCONCLUSIVE
+}
+
+/** Refusal markers shared by the tier rules: a recorded refusal carries one of these. */
+private val REFUSAL_MARKERS = listOf("488", "refused", "not acceptable")
+
+fun rowRecordsRefusal(row: AttachRow): Boolean {
+    val texts = row.statusesSeen + row.exactWords
+    return texts.any { t -> REFUSAL_MARKERS.any { m -> t.contains(m, ignoreCase = true) } }
+}
+
+/**
+ * The verdict is computed from the row's counts (spec L50), never typed by hand:
+ * FAILS = 0 arrivals in >= 5 attempts on >= 2 different days (L47); FAILS by
+ * evidence when recorded refusals are cited (L57/L58); mixed UNRELIABLE (L48);
+ * every send arrived WORKS (L49); anything else INCONCLUSIVE.
+ */
+fun computeTier(row: AttachRow): AttachTier {
+    val attempts = row.attempts
+    val arrived = row.arrived
+    if (arrived == 0) {
+        val days = daysBetween(row.firstDate, row.lastTested)
+        if (attempts >= 5 && days >= 2) return AttachTier.FAILS
+        if (!row.evidenceRef.isNullOrBlank() && rowRecordsRefusal(row)) return AttachTier.FAILS
+        return AttachTier.INCONCLUSIVE
+    }
+    if (arrived == attempts) return AttachTier.WORKS
+    if (arrived in 1 until attempts) return AttachTier.UNRELIABLE
+    return AttachTier.INCONCLUSIVE
+}
+
+private fun daysBetween(first: String?, last: String?): Int {
+    if (first == null || last == null) return 0
+    val a = runCatching { java.time.LocalDate.parse(first) }.getOrNull() ?: return 0
+    val b = runCatching { java.time.LocalDate.parse(last) }.getOrNull() ?: return 0
+    return (java.time.temporal.ChronoUnit.DAYS.between(a, b) + 1).toInt()
 }
 
 /** Stale window shared with the generated results page (STALE_DAYS=90). */
@@ -44,7 +81,8 @@ data class AttachRow(
     val plainText: String? = null,
     val supportMessageTemplate: String? = null,
     val exactWords: List<String> = emptyList(),
-    val optOutSupported: Boolean = false
+    val optOutSupported: Boolean = false,
+    val evidenceRef: String? = null
 )
 
 data class AttachResultsTable(
@@ -115,15 +153,14 @@ fun parseAttachTable(json: String): AttachResultsTable {
     for (i in 0 until rowArr.length()) {
         val row = rowArr.getJSONObject(i)
         if (!row.optBoolean("publish", false)) continue // fixtures stay out of the shipped table
-        rows.add(
-            AttachRow(
+        val parsed = AttachRow(
                 id = row.getString("id"),
                 provider = row.getString("provider"),
                 route = row.getString("route"),
                 attachmentType = row.getString("attachmentType"),
                 sizeMinBytes = if (row.has("sizeMinBytes")) row.getLong("sizeMinBytes") else null,
                 sizeMaxBytes = if (row.has("sizeMaxBytes")) row.getLong("sizeMaxBytes") else null,
-                tier = tierOf(row.optString("tier")),
+                tier = AttachTier.INCONCLUSIVE,
                 attempts = row.getInt("attempts"),
                 arrived = row.getInt("arrived"),
                 firstDate = row.optString("firstDate").takeIf { it.isNotEmpty() },
@@ -136,18 +173,12 @@ fun parseAttachTable(json: String): AttachResultsTable {
                 plainText = row.optString("plainText").takeIf { it.isNotEmpty() },
                 supportMessageTemplate = row.optString("supportMessageTemplate").takeIf { it.isNotEmpty() },
                 exactWords = stringList(row.optJSONArray("exactWords")),
-                optOutSupported = row.optBoolean("optOutSupported", false)
+                optOutSupported = row.optBoolean("optOutSupported", false),
+                evidenceRef = row.optString("evidenceRef").takeIf { it.isNotEmpty() }
             )
-        )
+        rows.add(parsed.copy(tier = computeTier(parsed)))
     }
     return AttachResultsTable(rows = rows)
-}
-
-private fun tierOf(value: String): AttachTier = when (value.lowercase(Locale.ROOT)) {
-    "works" -> AttachTier.WORKS
-    "unreliable" -> AttachTier.UNRELIABLE
-    "fails" -> AttachTier.FAILS
-    else -> AttachTier.INCONCLUSIVE
 }
 
 private fun stringList(arr: JSONArray?): List<String> {

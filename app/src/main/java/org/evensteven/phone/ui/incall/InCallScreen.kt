@@ -135,7 +135,7 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.ui.components.ProviderIssueFill
-import org.evensteven.phone.ui.components.ProviderIssueSheet
+import org.evensteven.phone.ui.components.VideoUnsupportedDialog
 import org.evensteven.phone.ui.components.loadProviderIssues
 import org.evensteven.phone.ui.components.providerIssueById
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
@@ -232,7 +232,7 @@ internal fun PixelInCallScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
-    var showProviderIssueSheet by remember { mutableStateOf(false) }
+    var showVideoDialog by remember { mutableStateOf(false) }
     // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
     // The registry can only be populated through the debug-only adb receiver.
     val labAudio by LabAudioRegistry.active.collectAsState()
@@ -249,17 +249,17 @@ internal fun PixelInCallScreen(
                 if (showStatsDialog) add("incall_call_stats_dialog")
                 if (showZrtpDialog) add("incall_zrtp_dialog")
                 if (showKeypad) add("incall_dtmf_keypad")
-                if (showProviderIssueSheet) add("provider_issue_sheet")
+                if (showVideoDialog) add("video_not_carried_dialog")
             }
         },
     )
     val providerIssues = remember { loadProviderIssues(context) }
     val videoIssue = providerIssueById(providerIssues, PROVIDER_ISSUE_VIDEO_NOT_CARRIED)
-    if (showProviderIssueSheet && videoIssue != null) {
-        ProviderIssueSheet(
+    if (showVideoDialog && videoIssue != null) {
+        VideoUnsupportedDialog(
             issue = videoIssue,
             fill = ProviderIssueFill(otherNumber = call.remoteNumber.ifBlank { null }),
-            onDismiss = { showProviderIssueSheet = false }
+            onDismiss = { showVideoDialog = false }
         )
     }
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
@@ -1336,7 +1336,7 @@ internal fun PixelInCallScreen(
                                         testTag = "incall_video_info",
                                         onClick = {
                                             noteControlsInteraction()
-                                            showProviderIssueSheet = true
+                                            showVideoDialog = true
                                         }
                                     )
                                 } else {

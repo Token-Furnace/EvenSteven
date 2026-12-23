@@ -38,7 +38,7 @@ data class AttachWarnDialogState(
 fun AttachWarnUnreliableDialog(
     state: AttachWarnDialogState,
     onSeeResults: () -> Unit,
-    onContactSupport: (String) -> Unit,
+    onCopySupport: (String) -> Unit,
     onSendAnyway: () -> Unit,
     onCancel: () -> Unit,
     onDontWarnChanged: (Boolean) -> Unit,
@@ -62,9 +62,9 @@ fun AttachWarnUnreliableDialog(
                     ) { Text(stringResource(R.string.attachwarn_see_results)) }
                     Spacer(Modifier.width(8.dp))
                     TextButton(
-                        onClick = { onContactSupport(supportMessage(state)) },
-                        modifier = Modifier.testTag("attachwarn_unreliable_support")
-                    ) { Text(stringResource(R.string.attachwarn_contact_support, state.providerLabel)) }
+                        onClick = { onCopySupport(supportMessage(state)) },
+                        modifier = Modifier.testTag("attachwarn_unreliable_copy_support")
+                    ) { Text(stringResource(R.string.attachwarn_copy_support)) }
                 }
                 if (state.row.optOutSupported) {
                     Row {
@@ -92,6 +92,7 @@ fun AttachWarnUnreliableDialog(
 fun AttachWarnFailsDialog(
     state: AttachWarnDialogState,
     onCopySupport: (String) -> Unit,
+    onSeeResults: () -> Unit,
     onSendAnyway: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -102,10 +103,14 @@ fun AttachWarnFailsDialog(
     )
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.attachwarn_fails_title)) },
+        title = { Text(stringResource(R.string.attachwarn_fails_title, state.providerLabel)) },
         text = {
             androidx.compose.foundation.layout.Column {
                 Text(body)
+                TextButton(
+                    onClick = onSeeResults,
+                    modifier = Modifier.testTag("attachwarn_fails_results")
+                ) { Text(stringResource(R.string.attachwarn_see_results)) }
                 TextButton(
                     onClick = onSendAnyway,
                     modifier = Modifier.testTag("attachwarn_fails_send_anyway")

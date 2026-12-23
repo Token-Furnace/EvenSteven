@@ -36,6 +36,11 @@ class ProviderRejectCallsTest {
         "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt"
     )
 
+    private val incallNotice: String get() = source(
+        "src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt",
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt"
+    )
+
     private val card: String get() = source(
         "src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt"
@@ -72,15 +77,12 @@ class ProviderRejectCallsTest {
     // ------------------------------------------------- popup / sheet seam strings
 
     @Test
-    fun strictRouteDialog_exposesProviderRefusalSeam_withAttributionAndInfoButton() {
-        assertTrue(dialog.contains("providerRefusal: ProviderIssue? = null"))
-        assertTrue(dialog.contains("R.string.provider_refusal_attribution"))
-        assertTrue(dialog.contains("ProviderIssueInfoButton("))
-        assertTrue(dialog.contains("provider_issue_info_strict_dialog"))
-        assertTrue(dialog.contains("ProviderIssueSheet("))
-        // title/removal untouched (#750): fixed title res + dismiss-only close kept
-        assertTrue(dialog.contains("route_error_title"))
-        assertTrue(dialog.contains("R.string.close"))
+    fun strictNoticeBanner_exposesProviderRefusalSeam_withInfoButton() {
+        assertTrue(incallNotice.contains("providerRefusal: ProviderIssue? = null"))
+        assertTrue(incallNotice.contains("ProviderIssueInfoButton("))
+        assertTrue(incallNotice.contains("provider_issue_info_incall_notice"))
+        assertTrue(incallNotice.contains("ProviderIssueSheet("))
+        assertTrue(incallNotice.contains("in_call_notice_banner"))
     }
 
     @Test
@@ -106,7 +108,7 @@ class ProviderRejectCallsTest {
             "src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt",
             "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt"
         )
-        assertTrue(main.contains("providerRefusal = strictRefusal"))
+        assertTrue(main.contains("issue = refusalNow"))
         assertTrue(incall.contains("providerRefusal = strictRefusal"))
         assertTrue(coordinator.contains("lastStrictRefusal"))
         assertTrue(coordinator.contains("fun consumeStrictError()"))

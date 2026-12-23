@@ -148,6 +148,9 @@ class ProviderMessageSync(
         if (current == VoipMessageStatus.DELIVERED) return
         if (current == VoipMessageStatus.FAILED && next != VoipMessageStatus.DELIVERED
             && next != VoipMessageStatus.REJECTED) return
+        // An explicit refusal is final like an explicit failure: a later report
+        // must not resurrect the message outside a user retry (J4b).
+        if (current == VoipMessageStatus.REJECTED && next != VoipMessageStatus.DELIVERED) return
         // With the carrier's words it is not ambiguous: not delivered (yet). No
         // words, or only our own broken-off send, never undoes an acceptance.
         val carrierSays = reason.isNotEmpty() && reason != ProviderSendAttempts.SEND_ERROR

@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -325,4 +326,82 @@ fun ProviderIssueSheet(
             }
         }
     }
+}
+
+/**
+ * The abrupt FAILS-tier dialog for a provider that does not carry video at all
+ * (spec L59): the plain sentence, the exact SIP answer we recorded, the
+ * provider-limitation line, the support message with Copy to clipboard
+ * (primary) and "See test results". No "try anyway" that would risk the call:
+ * a started call goes out as audio. Mid-call the call is untouched.
+ */
+@Composable
+fun VideoUnsupportedDialog(
+    issue: ProviderIssue,
+    fill: ProviderIssueFill = ProviderIssueFill(),
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val message = remember(issue, fill) { fillSupportMessage(issue, fill) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.attachwarn_fails_title, issue.provider)) },
+        text = {
+            Column {
+                Text(text = issue.plainText, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                issue.exactWords.forEachIndexed { index, line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            textDirection = TextDirection.Ltr
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (index < issue.exactWords.lastIndex) Spacer(Modifier.height(4.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.provider_issue_limitation, issue.provider),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                val url = providerResultsUrl(issue)
+                if (url != null) {
+                    TextButton(
+                        onClick = {
+                            val opened = runCatching {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                                true
+                            }.getOrDefault(false)
+                            if (!opened) {
+                                Toast.makeText(context, R.string.privacy_unavailable, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.testTag("video_not_carried_test_results")
+                    ) {
+                        Text(text = stringResource(R.string.provider_issue_test_results))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.provider_issue_copy), message))
+                    Toast.makeText(context, R.string.provider_issue_copied, Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.testTag("video_not_carried_copy_support")
+            ) {
+                Text(text = stringResource(R.string.attachwarn_copy_support))
+            }
+        }
+    )
 }

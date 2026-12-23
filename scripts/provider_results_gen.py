@@ -81,16 +81,19 @@ ALLOWED_PLACEHOLDERS = {
 }
 
 REQUIRED_FIELDS = (
-    "id", "provider", "route", "attachmentType", "size", "tier",
+    "id", "provider", "route", "attachmentType", "size",
     "attempts", "arrived", "firstDate", "lastTested", "statusesSeen",
     "messageIds", "carrier", "evidencePath", "resultsPageAnchor",
     "triggerWhen", "fallbackNote", "supportMessageTemplate",
     "plainText", "exactWords", "publish",
 )
+# The tier is never typed by hand (spec L50): it is computed from the row's
+# counts. A row that still carries a hand-typed "tier" is rejected.
+FORBIDDEN_FIELDS = ("tier",)
 # plainTextStatus is OPTIONAL (absent rows are final wording): when present it
 # qualifies the row's plainText wording, and an INTERIM status renders the
 # flag line so draft wording is never published unmarked.
-OPTIONAL_FIELDS = ("plainTextStatus",)
+OPTIONAL_FIELDS = ("plainTextStatus", "evidenceRef")
 STRING_FIELDS = (
     "id", "provider", "route", "attachmentType", "resultsPageAnchor",
 )
@@ -241,6 +244,38 @@ def _parse_date(value, field, row_id):
         raise GenError("%s: %s is not a real date: %r" % (row_id, field, value))
 
 
+REFUSAL_MARKERS = ("488", "refused", "not acceptable")
+
+def row_refusals(row):
+    texts = list(row["statusesSeen"]) + list(row["exactWords"])
+    lowered = [t.lower() for t in texts]
+    return any(m in t for t in lowered for m in REFUSAL_MARKERS)
+
+def compute_tier(row):
+    """The verdict is computed from the row's counts (spec L50), never typed by
+    hand: FAILS = 0 arrivals in >= 5 attempts on >= 2 different days (L47),
+    same provider + route + type/size class; a row whose recorded refusals are
+    cited by evidence (spec L57/L58, e.g. the 488 video legs) is FAILS by
+    evidence with its counts stated honestly; mixed results UNRELIABLE (L48);
+    every send arrived WORKS (L49); anything else INCONCLUSIVE."""
+    attempts = row["attempts"]
+    arrived = row["arrived"]
+    if arrived == 0:
+        first = dt.date.fromisoformat(row["firstDate"])
+        last = dt.date.fromisoformat(row["lastTested"])
+        days = (last - first).days + 1
+        if attempts >= 5 and days >= 2:
+            return "fails"
+        if row.get("evidenceRef") and row_refusals(row):
+            return "fails"
+        return "inconclusive"
+    if arrived == attempts:
+        return "works"
+    if 0 < arrived < attempts:
+        return "unreliable"
+    return "inconclusive"
+
+
 def validate_rows(rows):
     """Validate every row (published or not); return parsed dates by id."""
     if not isinstance(rows, list):
@@ -276,9 +311,10 @@ def validate_rows(rows):
         if row["attachmentType"] not in ATTACHMENT_TYPES:
             raise GenError("%s: attachmentType must be one of %s, got %r"
                            % (row_id, ATTACHMENT_TYPES, row["attachmentType"]))
-        if row["tier"] not in TIERS:
-            raise GenError("%s: tier must be one of %s, got %r"
-                           % (row_id, TIERS, row["tier"]))
+        for field in FORBIDDEN_FIELDS:
+            if field in row:
+                raise GenError("%s: hand-typed %r rejected; the tier is "
+                               "computed from the row's counts" % (row_id, field))
         for field in ("size", "attempts", "arrived"):
             value = row[field]
             if field == "size" and value is None and (
@@ -659,7 +695,7 @@ def _render_row(row, row_dates, as_of):
     lines = [
         "- **id:** `%s`" % row["id"],
         "  - Route: %s" % _inline(row["route"]),
-        "  - Tier: %s" % row["tier"],
+        "  - Tier: %s" % compute_tier(row),
         size_line,
         "  - Attempts: %d; arrived: %d" % (row["attempts"], row["arrived"]),
         "  - First tested: %s" % row["firstDate"],

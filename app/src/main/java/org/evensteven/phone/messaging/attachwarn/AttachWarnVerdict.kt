@@ -14,12 +14,12 @@ fun warnDecision(
     routeId: String,
     canonical: String,
     sizeBytes: Long,
-    optedOut: (String, String) -> Boolean
+    optedOut: (String, String, String) -> Boolean
 ): AttachRow? {
     val row = lookupRow(table, providerId, routeId, canonical, sizeBytes) ?: return null
     return when (row.tier) {
         AttachTier.FAILS -> row
-        AttachTier.UNRELIABLE -> if (optedOut(providerId, canonical)) null else row
+        AttachTier.UNRELIABLE -> if (optedOut(providerId, canonical, attachwarnRowStamp(row))) null else row
         else -> null
     }
 }

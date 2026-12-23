@@ -181,6 +181,66 @@
       },
       "conditions": "format arg %1$s provider",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:270"
+    },
+    {
+      "id": "video_not_carried_test_results",
+      "parent": "video_not_carried_dialog",
+      "kind": "text_button",
+      "role": "link_test_results_video",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.provider_issue_test_results",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "abrupt dialog only for provider.voipms.video-not-carried"
+      ],
+      "actions": [
+        "tap-only ACTION_VIEW browser results page anchored to the row (L59 See test results); failure Toast privacy_unavailable"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:375",
+      "dataSource": "providerResultsUrl(issue)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:147",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "testTag video_not_carried_test_results; abrupt FAILS-tier dialog spec L59",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:280"
+    },
+    {
+      "id": "video_not_carried_copy_support",
+      "parent": "video_not_carried_dialog",
+      "kind": "text_button",
+      "role": "button_copy_support",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.attachwarn_copy_support",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "abrupt dialog only for provider.voipms.video-not-carried"
+      ],
+      "actions": [
+        "tap copies the filled support message to clipboard byte-exact + Toast provider_issue_copied (L59 Copy to clipboard primary)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:396",
+      "dataSource": "providerResultsUrl(issue)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:147",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "testTag video_not_carried_copy_support; abrupt FAILS-tier dialog spec L59",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:280"
     }
   ]
 }

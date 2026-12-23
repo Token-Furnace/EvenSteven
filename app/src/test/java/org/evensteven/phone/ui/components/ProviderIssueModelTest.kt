@@ -72,7 +72,7 @@ class ProviderIssueModelTest {
         assertTrue(filled.contains("Call id / time (UTC): SIP Call-ID 5y0BHHpWhX, 2026-12-19 12:33:57 UTC"))
         assertTrue(filled.contains("My number: +15550100"))
         assertTrue(filled.contains("other number: +15550101"))
-        assertTrue(filled.contains("Could you tell me why this was rejected / enable video calls / fix this?"))
+        assertTrue(filled.contains("Please support video on voip.ms, or pass video media between sub-accounts."))
         // {provider} filled from the row so the template stays provider-neutral
         assertFalse(filled.contains("{provider}"))
     }

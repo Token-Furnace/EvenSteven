@@ -40,7 +40,6 @@ def make_row(**overrides):
         "route": "exampleprovider direct (fixture)",
         "attachmentType": "audio",
         "size": 123456,
-        "tier": "unreliable",
         "attempts": 4,
         "arrived": 2,
         "firstDate": "2026-01-05",
@@ -109,7 +108,7 @@ class ProviderResultsGenTest(unittest.TestCase):
     def test_stable_order_regardless_of_input_order(self):
         audio = make_row()
         video = make_row(id="provider.exampleprovider.video-not-carried",
-                         attachmentType="video", tier="fails", arrived=0)
+                         attachmentType="video", arrived=0)
         forward = render([audio, video])
         reversed_out = render([video, audio])
         self.assertEqual(forward, reversed_out)
@@ -141,7 +140,7 @@ class ProviderResultsGenTest(unittest.TestCase):
     def test_generated_file_exists_and_anchor_resolves_to_heading(self):
         rows = [make_row(),
                 make_row(id="provider.exampleprovider.video-not-carried",
-                         attachmentType="video", tier="fails", arrived=0)]
+                         attachmentType="video", arrived=0)]
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "in.json"
             out = Path(tmp) / "voipms.md"
@@ -266,7 +265,7 @@ class ProviderResultsGenTest(unittest.TestCase):
 
     def test_exact_status_and_words_rendered_verbatim(self):
         row = make_row(
-            attachmentType="video", tier="fails", arrived=0,
+            attachmentType="video", arrived=0,
             statusesSeen=["EXAMPLE/9.9 488 Not acceptable here (fake)"],
             exactWords=["EXAMPLE/9.9 488 Not acceptable here (fake)",
                         "Server: exampleprovider.invalid (fake)"])
@@ -287,13 +286,13 @@ class ProviderResultsGenTest(unittest.TestCase):
     # -- E3-2 anchor scoping ---------------------------------------------------
     def test_two_real_providers_shared_kind_get_provider_prefixed_anchors(self):
         rows = [make_row(id="provider.acme.audio-test", provider="acme",
-                         attachmentType="audio", tier="works",
+                         attachmentType="audio",
                          resultsPageAnchor="audio-acme"),
                 make_row(id="provider.voipms.audio-test", provider="voip.ms",
-                         attachmentType="audio", tier="works",
+                         attachmentType="audio",
                          resultsPageAnchor="audio-voipms"),
                 make_row(id="provider.voipms.video-test", provider="voip.ms",
-                         attachmentType="video", tier="works", arrived=0,
+                         attachmentType="video", arrived=0,
                          resultsPageAnchor="video")]
         out = render(rows)
         self.assertIn("### Audio (acme)", out)
@@ -361,7 +360,7 @@ class ProviderResultsGenTest(unittest.TestCase):
             fn(row)
             cases[name] = row
 
-        mutated("bad tier", lambda r: r.update(tier="sometimes"))
+        mutated("hand-typed tier", lambda r: r.update(tier="sometimes"))
         mutated("arrived>attempts", lambda r: r.update(arrived=99))
         mutated("unknown placeholder",
                 lambda r: r.update(
@@ -602,10 +601,10 @@ class LeakhuntFixTests(unittest.TestCase):
 
     def test_item9_provider_case_sort_anchors_correct(self):
         rows = [make_row(id="provider.zeta.audio-test", provider="Zeta",
-                         attachmentType="audio", tier="works",
+                         attachmentType="audio",
                          resultsPageAnchor="audio-zeta"),
                 make_row(id="provider.beta.audio-test", provider="beta",
-                         attachmentType="audio", tier="works",
+                         attachmentType="audio",
                          resultsPageAnchor="audio-beta")]
         out = render(rows)
         self.assertLess(out.index("## beta"), out.index("## Zeta"))
