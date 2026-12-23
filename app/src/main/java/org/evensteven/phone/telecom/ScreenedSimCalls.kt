@@ -13,8 +13,6 @@ import org.evensteven.phone.service.note
 /** What to do with one ringing SIM call. The defaults ring normally. */
 data class SimCallScreening(
     val decision: ScreeningDecision = ScreeningDecision.AllowRing,
-    /** Android was already told not to ring for this call. */
-    val ringerSilenced: Boolean = false,
     /** The reason to store for Recents, or null when there is none or it is stored already. */
     val reasonToRecord: RejectReason? = null,
 )
@@ -55,7 +53,6 @@ internal class ScreenedSimCalls(private val capacity: Int = 16) {
         if (reason != null) entry.reasonRecorded = true
         return SimCallScreening(
             decision = decision,
-            ringerSilenced = (entry.told as? ScreeningOutcome.Apply)?.action?.isSilent == true,
             reasonToRecord = reason,
         )
     }
@@ -79,7 +76,6 @@ internal class ScreenedSimCalls(private val capacity: Int = 16) {
 /** The ringing SIM calls that screening changed, until they are answered or gone. */
 internal class ScreenedRinging<C : Any> {
     private val decisions = HashMap<C, ScreeningDecision>()
-    private val silenceDue = HashSet<C>()
 
     fun add(call: C, decision: ScreeningDecision) {
         if (decision != ScreeningDecision.AllowRing) decisions[call] = decision
@@ -87,27 +83,10 @@ internal class ScreenedRinging<C : Any> {
 
     fun remove(call: C) {
         decisions.remove(call)
-        silenceDue.remove(call)
     }
 
     fun clear() {
         decisions.clear()
-        silenceDue.clear()
-    }
-
-    /** Android was not told yet to keep quiet for [call]. */
-    fun needsSilence(call: C) {
-        if (isQuiet(call)) silenceDue += call
-    }
-
-    /**
-     * True when Android must be told now. It waits while another call rings,
-     * because the request would silence that one too.
-     */
-    fun takeSilenceDue(anotherRings: Boolean): Boolean {
-        if (anotherRings || silenceDue.isEmpty()) return false
-        silenceDue.clear()
-        return true
     }
 
     /**

@@ -100,6 +100,9 @@ import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.ring.RingAccountKeys
+import org.evensteven.phone.ring.RingCall
+import org.evensteven.phone.ring.RingPolicy
+import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.screening.CallerIdentity
@@ -118,10 +121,13 @@ import org.evensteven.phone.routing.RouteDecision
 import org.evensteven.phone.routing.RouteError
 import org.evensteven.phone.routing.RouteResult
 import org.evensteven.phone.routing.TapSource
+import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
+import org.evensteven.phone.sip.BluetoothQuickReturn
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.CertDateClockSkew
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.DtmfPolicy
+import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
@@ -330,6 +336,13 @@ class UnifiedCallCoordinator(
     }
 
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
+    /**
+     * #844: the SIP call the app put on hold for an incoming SIM call; the user
+     * did not, and may still have the phone at the ear. Until it is resumed, or
+     * the user parks it or the SIM call.
+     */
+    private var sipParkedByApp: String? = null
+
     private val pendingHolds = PendingHoldRequests(SystemClock::elapsedRealtime)
 
     // #489 T3/#624 HOLD rework: runtime master switch (pref, OFF by default) is
@@ -587,37 +600,22 @@ class UnifiedCallCoordinator(
     )
 
     init {
-        // #844: one ring owner for SIP. Ring while the active SIP call is an
-        // incoming INVITE; stop on answer/decline/end (the phase changes) via
-        // the owner token. Cellular ringing is handled in CellularCallManager
-        // with the same controller.
+        // #844: the ring decision reads both SIP legs and all SIM calls itself
+        // (IncomingRingController.sync); these collectors only say that a leg
+        // changed. The second leg can be the one the user talks on.
+        incomingRing.setSource(RingTransport.SIP, ::sipRingCalls)
         scope.launch {
-            var ringOwner: String? = null
             _sipActiveCall.collect { call ->
-                if (call != null && call.isIncoming && call.phase == CallPhase.INCOMING) {
-                    val accountId = (call.lineId as? CallLineId.Sip)?.accountId.orEmpty()
-                    val owner = SIP_RING_OWNER_PREFIX + call.callId
-                    ringOwner = owner
-                    incomingRing.start(
-                        callOwner = owner,
-                        transport = RingTransport.SIP,
-                        ringAccountKey = RingAccountKeys.sip(accountId),
-                        lineLabel = call.lineLabel,
-                        screeningTone = call.usesScreeningTone,
-                        quiet = call.ringsQuietly,
-                    )
-                    if (call.ringsQuietly) cellularCallManager.silenceWaitingQuietCalls()
-                } else {
-                    ringOwner?.let {
-                        incomingRing.stop(
-                            it, answered = call?.phase == CallPhase.CONNECTING || call?.phase == CallPhase.ACTIVE
-                        )
-                    }
-                    ringOwner = null
-                    cellularCallManager.silenceWaitingQuietCalls()
+                // Talking again: a later hold is a new one, with its own reason.
+                if (call?.localHold == LocalHoldState.IDLE && call.callId == sipParkedByApp &&
+                    pendingHolds.pendingFor(call.callId) == null
+                ) {
+                    sipParkedByApp = null
                 }
+                incomingRing.sync()
             }
         }
+        scope.launch { _sipSecondaryLeg.collect { incomingRing.sync() } }
         // #845/#844: while the lab WAV engine's file mode is active
         // (Core.useFiles is process-global) it is the single ring owner. The
         // toggle follows the registry's engine-confirmed active marker, so
@@ -657,11 +655,23 @@ class UnifiedCallCoordinator(
         // leg ends. Snapshot-driven so CellularCallManager needs no new hook.
         scope.launch {
             var lastHoldingSipId: String? = null
+            var lastCellularPrimaryId: String? = null
+            var lastCellularPhase: CallPhase? = null
             cellularCallManager.snapshot.collect { snap ->
                 val cell = snap.primary
                 val holdingSip = cellularCallHoldingSip(cell)
-                val previousId = lastHoldingSipId
+                val previousHoldingId = lastHoldingSipId
                 lastHoldingSipId = holdingSip?.callId
+                val previousId = lastCellularPrimaryId
+                lastCellularPrimaryId = cell?.callId
+                // #844: the user parked the SIM call too, so nobody is being listened to.
+                if (RingPolicy.userParkedSimCall(
+                        previousId, lastCellularPhase, cell?.callId, cell?.phase, otherSimCall = snap.secondary != null
+                    )
+                ) {
+                    sipParkedByApp = null
+                }
+                lastCellularPhase = cell?.phase
                 // #462: observed cellular ON_HOLD confirms swap continuations
                 // (resume SIP) and clears outgoing-SIP contingencies; a vanished
                 // tracked leg clears without touching SIP (kept held).
@@ -670,7 +680,7 @@ class UnifiedCallCoordinator(
                 )
                 val sip = _sipActiveCall.value
                 if (sip != null && UnifiedCallActionPlanner.CrossTransportSwapPolicy.resumeSipAfterCellularEnd(
-                        cellularEnded = previousId != null && holdingSip == null,
+                        cellularEnded = previousHoldingId != null && holdingSip == null,
                         sipIsOnHold = sip.isOnHold
                     )
                 ) {
@@ -2391,12 +2401,16 @@ class UnifiedCallCoordinator(
     // ---------------------------------------------------------------- SIP Call Control
 
     /**
-     * #844: the platform asked to silence the ringer for [callId] (volume-down
-     * or the system call UI).
+     * #844: Telecom asked the SIP connection of [callId] to silence its ringer:
+     * the user (volume-down, system call UI), or our own request for a SIM call
+     * that rings beside it.
      */
     fun onSipRingSilenced(callId: String?) {
         if (callId.isNullOrBlank()) return
-        incomingRing.onSilencedByPlatform(SIP_RING_OWNER_PREFIX + callId)
+        incomingRing.onPlatformSilenceRequested(
+            RingSilenceEcho.Listener.SIP_CONNECTION,
+            SIP_RING_OWNER_PREFIX + callId
+        )
     }
 
     // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned
@@ -2415,14 +2429,13 @@ class UnifiedCallCoordinator(
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
-        // #844: the ring belongs to the INVITE; answering always ends it.
-        incomingRing.answered(SIP_RING_OWNER_PREFIX + callId)
         // #55: never publish CONNECTING for an incoming call the engine no
         // longer holds live (remote cancelled / answered elsewhere but the
         // callback has not been processed into the snapshot yet).
         if (info.isIncoming && info.phase == CallPhase.INCOMING &&
             engine?.isLiveIncomingCall(callId) != true
         ) {
+            incomingRing.declined(SIP_RING_OWNER_PREFIX + callId) // #844: nothing left to ring for.
             onSipLog("answer refused: incoming call no longer live")
             return
         }
@@ -2433,6 +2446,7 @@ class UnifiedCallCoordinator(
             !videoInitiationIsAudioOnlyProvider(info) &&
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val updated = SipCallTransitions.answer(info, callId, canVideo) ?: return
+        incomingRing.answered(SIP_RING_OWNER_PREFIX + callId) // #844: ends its ring before anything else.
         if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
                 callId, _sipActiveCall.value, _sipSecondaryLeg.value,
                 cellularCallManager.snapshot.value.primary
@@ -2709,7 +2723,7 @@ class UnifiedCallCoordinator(
         val owner = engine ?: return
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
         // waiting for the engine's end callback would keep it ringing.
-        incomingRing.silence(SIP_RING_OWNER_PREFIX + callId)
+        incomingRing.declined(SIP_RING_OWNER_PREFIX + callId)
         val connection = sipConnections[callId]
         sipEnds.request(
             callId, cause,
@@ -2824,6 +2838,8 @@ class UnifiedCallCoordinator(
             onSipLog("SIP $operation failed: not accepted")
             return false
         }
+        // #844: a hold that Telecom did not ask for is the user's own.
+        if (hold && source == null) sipParkedByApp = null
 
         val pending = pendingHolds.pendingFor(callId)
         if (pending != null) {
@@ -3118,14 +3134,82 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /** #844: the SIP legs as the ring decision needs them. */
+    private fun sipRingCalls(): List<RingCall> =
+        listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value).map { call ->
+            RingCall(
+                owner = SIP_RING_OWNER_PREFIX + call.callId,
+                transport = RingTransport.SIP,
+                accountKey = RingAccountKeys.sip((call.lineId as? CallLineId.Sip)?.accountId.orEmpty()),
+                lineLabel = call.lineLabel,
+                ringing = call.isIncoming && call.phase == CallPhase.INCOMING,
+                occupancy = RingPolicy.occupancy(
+                    call.phase,
+                    heldHere = call.localHold == LocalHoldState.HELD,
+                    parkedByApp = call.callId == sipParkedByApp,
+                ),
+                callerUri = call.remoteNumber.takeIf { it.isNotBlank() }
+                    ?.let { android.net.Uri.fromParts("tel", it, null).toString() },
+                screenedSilent = call.ringsQuietly,
+                screeningTone = call.usesScreeningTone,
+            )
+        }
+
     private fun pauseActiveSipCallIfAny() {
         val sip = _sipActiveCall.value ?: return
         if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sip.phase, sip.isOnHold)) {
-            setSipHold(sip.callId, true)
+            // A second SIM call can come in before our own hold for the first is confirmed.
+            val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD && sipParkedByApp != sip.callId
+            if (setSipHold(sip.callId, true) && !userIsParkingIt) sipParkedByApp = sip.callId
         }
     }
 
+    // #831: the second half of leaving Bluetooth; a newer request replaces it.
+    private var bluetoothLeaveJob: Job? = null
+
+    // #831: repeats a Bluetooth request that the closing old link undid.
+    private val bluetoothQuickReturn = BluetoothQuickReturn()
+    private var bluetoothRepeatJob: Job? = null
+
+    /**
+     * #831: on the way off Bluetooth the player moves first, and the headset is
+     * released (Telecom, communication device) shortly after. See
+     * [BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS].
+     */
     private fun selectSipAudioRoute(route: AudioRoute) {
+        val callId = _sipActiveCall.value?.callId ?: return
+        bluetoothRepeatJob?.cancel()
+        if (route == AudioRoute.BLUETOOTH) {
+            // Noted before the apply: it can block this thread for up to a second.
+            bluetoothQuickReturn.on(
+                BluetoothQuickReturn.Event.Chosen(
+                    callId, route, SystemClock.elapsedRealtime(),
+                    linkKept = bluetoothLeaveJob?.isActive == true
+                )
+            )
+            applySipAudioRoute(route) // ends a pending leave unless it is refused
+            return
+        }
+        // A second tap while the player is still leaving must wait as well.
+        val leaving = bluetoothLeaveJob?.isActive == true
+        bluetoothLeaveJob?.cancel()
+        bluetoothLeaveJob = null
+        val playerMoved = engine?.movePlayerOffBluetooth(callId, route) == true
+        // Noted after the move, which blocks as well: the old link closes only from here.
+        bluetoothQuickReturn.on(
+            BluetoothQuickReturn.Event.Chosen(callId, route, SystemClock.elapsedRealtime())
+        )
+        if (!playerMoved && !leaving) {
+            applySipAudioRoute(route)
+            return
+        }
+        bluetoothLeaveJob = scope.launch {
+            delay(BluetoothAudioRoutePolicy.PLAYER_MOVE_WAIT_MS)
+            if (_sipActiveCall.value?.callId == callId) applySipAudioRoute(route)
+        }
+    }
+
+    private fun applySipAudioRoute(route: AudioRoute) {
         val info = _sipActiveCall.value ?: return
         // #56 slice 7 Bluetooth-denial guard: refuse BEFORE any dispatch or
         // request-state transition, so a denied Bluetooth request never reaches
@@ -3148,6 +3232,7 @@ class UnifiedCallCoordinator(
             refuseBluetoothRoute(BluetoothRouteRefusal.TELECOM_NOT_APPLIED)
             return
         }
+        if (route == AudioRoute.BLUETOOTH) bluetoothLeaveJob?.cancel()
         // #831 D2: every refusal above returned before any Telecom/engine
         // dispatch, so reaching here means the request left for Telecom (and
         // the engine below); stamp it as the newest request dispatch.
@@ -3216,6 +3301,8 @@ class UnifiedCallCoordinator(
      * reports the exception type. The call itself continues unchanged.
      */
     private fun refuseBluetoothRoute(refusal: BluetoothRouteRefusal, rawCategory: String? = null) {
+        // #831: the user is told below; the request is not repeated for them.
+        bluetoothQuickReturn.on(BluetoothQuickReturn.Event.Refused)
         val (message, logReason) = when (refusal) {
             BluetoothRouteRefusal.PERMISSION_DENIED -> appContext.getString(
                 R.string.route_err_bluetooth_permission
@@ -3265,8 +3352,48 @@ class UnifiedCallCoordinator(
         return eng.sendDtmf(callId, normalized)
     }
 
+    /**
+     * #831: Telecom's report, after [onSipAudioRouteUpdated] applied it. If the old
+     * headset link took the user's new Bluetooth request down with it, the request
+     * is repeated once; see [BluetoothQuickReturn].
+     */
+    fun repeatBluetoothAfterQuickReturn(current: AudioRoute, headsetAvailable: Boolean) {
+        val callId = _sipActiveCall.value?.callId ?: return
+        val action = bluetoothQuickReturn.on(
+            BluetoothQuickReturn.Event.Reported(
+                callId, current, headsetAvailable,
+                atMs = SystemClock.elapsedRealtime()
+            )
+        )
+        when (action) {
+            BluetoothQuickReturn.Action.START_DELAY -> startBluetoothRepeatDelay()
+            BluetoothQuickReturn.Action.STOP_DELAY -> bluetoothRepeatJob?.cancel()
+            BluetoothQuickReturn.Action.KEEP, BluetoothQuickReturn.Action.REPEAT -> Unit
+        }
+    }
+
+    private fun startBluetoothRepeatDelay() {
+        bluetoothRepeatJob?.cancel()
+        bluetoothRepeatJob = scope.launch {
+            delay(BluetoothQuickReturn.REPEAT_DELAY_MS)
+            val call = _sipActiveCall.value
+            // The route buttons work before the other side answers, so the repeat does too.
+            val active = call?.isOnHold == false && when (call.phase) {
+                CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE -> true
+                else -> false
+            }
+            val action = bluetoothQuickReturn.on(BluetoothQuickReturn.Event.RepeatDue(call?.callId, active))
+            if (action != BluetoothQuickReturn.Action.REPEAT) return@launch
+            Log.i(TAG, "bluetooth requested again: the old headset link ended after the request")
+            applySipAudioRoute(AudioRoute.BLUETOOTH)
+        }
+    }
+
     fun onSipAudioRouteUpdated(current: AudioRoute, available: Set<AudioRoute>) {
         val info = _sipActiveCall.value ?: return
+        // #831: Telecom still reports the headset while the player leaves it first
+        // (selectSipAudioRoute). That echo must not undo the user's choice.
+        if (current == AudioRoute.BLUETOOTH && bluetoothLeaveJob?.isActive == true) return
         // #831 dedupe: a framework echo for the route that is already
         // CONFIRMED (and whose comm device agrees) must not re-dispatch
         // the engine — every dispatch re-applies devices and can restart
@@ -3616,7 +3743,17 @@ class UnifiedCallCoordinator(
         tier: String,
         candidates: Int
     ) {
-        onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
+        if (tier == EncryptionGuard.REJECTED_UNPROTECTED_OFFER) {
+            // Issue #50: say why the call never rang.
+            onSipLog("Incoming SIP refused: line requires encryption, caller offered none")
+            _lastStrictError.value = StrictErrorState(
+                message = appContext.getString(
+                    R.string.sip_incoming_unencrypted_refused, name.ifBlank { number }
+                )
+            )
+        } else {
+            onSipLog("Incoming SIP refused: $tier local account (candidates=$candidates)")
+        }
         callLogRepository.addSipCallRecord(
             remoteNumber = number,
             remoteName = name.ifBlank { number },
@@ -4287,12 +4424,13 @@ class UnifiedCallCoordinator(
             return
         }
         if (info != null) {
-            _sipActiveCall.value = null
             // Promote surviving secondary SIP leg to primary so it remains controllable.
+            // #844: in one step, never through "no call": the user may be talking on
+            // that leg, and a waiting SIM call would ring in full at the ear.
             val promoted = _sipSecondaryLeg.value
+            _sipActiveCall.value = promoted
             if (promoted != null) {
                 _sipSecondaryLeg.value = null
-                _sipActiveCall.value = promoted
                 SipForegroundService.showOngoingCallNotification(appContext, promoted)
                 return
             }

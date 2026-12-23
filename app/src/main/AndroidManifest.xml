@@ -155,6 +155,14 @@
             <meta-data
                 android:name="android.telecom.IN_CALL_SERVICE_UI"
                 android:value="true" />
+            <!-- #844 S25 SIM-ring fix: this InCallService implements ringing,
+                 so Telecom must not run its own ringer for SIM calls; the app
+                 rings every SIM policy (default included) and retries silencing
+                 any OEM ringer that starts anyway. True from Android 13 only:
+                 older versions cannot tell the app who Do Not Disturb lets through. -->
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_RINGING"
+                android:value="@bool/in_call_service_ringing" />
             <intent-filter>
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
