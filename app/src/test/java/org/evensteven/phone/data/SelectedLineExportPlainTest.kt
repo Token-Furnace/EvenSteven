@@ -68,7 +68,7 @@ class SelectedLineExportPlainTest {
     private val KEY = "selected_line_key"
 
     private fun selected(backup: JSONObject): String? =
-        backup.optJSONObject("settings")?.optString(KEY)
+        backup.optJSONObject("settings")?.optJSONObject(KEY)?.optString("v")
 
     @Test
     fun plainExportStripsValidSimHandle() {
@@ -76,7 +76,7 @@ class SelectedLineExportPlainTest {
         val repo = repo(mapOf(KEY to sim.storageKey, "other" to "x"))
         val plain = repo.exportPrefs(false)
         assertNull(selected(plain))
-        assertEquals("x", plain.optJSONObject("settings")?.optString("other"))
+        assertEquals("x", plain.optJSONObject("settings")?.optJSONObject("other")?.optString("v"))
     }
 
     @Test

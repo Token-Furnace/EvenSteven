@@ -83,6 +83,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -467,6 +468,23 @@ internal fun PixelInCallScreen(
                 if (heldLandscape) contentScroll.animateScrollTo(contentScroll.maxValue)
             }
 
+            // ES-PEI23 compact landscape incoming warning overlay: the readable
+            // chip overlays the top edge (never displaces Answer/Decline); it
+            // renders only while that same call rings with a suspicious verdict.
+            if (compactIncoming &&
+                org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .zIndex(10f)
+                ) {
+                    ScamCallCheckChip(call = call)
+                }
+            }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -638,25 +656,11 @@ internal fun PixelInCallScreen(
             // present as a contentDescription text equivalent, reachable to
             // TalkBack without displacing the answer/decline controls (zero-size
             // bounds pin).
-            if (org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)) {
-                if (compactIncoming) {
-                    // Compact landscape incoming (#678): the full-screen
-                    // Answer/Decline controls stay on-screen, so the readable
-                    // warning overlays the top edge instead of displacing them;
-                    // nonempty bounds, text readable, controls reachable.
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .zIndex(10f)
-                    ) {
-                        ScamCallCheckChip(call = call)
-                    }
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                    ScamCallCheckChip(call = call)
-                }
+            if (!compactIncoming &&
+                org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)
+            ) {
+                Spacer(Modifier.height(10.dp))
+                ScamCallCheckChip(call = call)
             }
 
             // ZRTP SAS verification prompt banner
