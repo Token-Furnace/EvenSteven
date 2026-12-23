@@ -40,7 +40,13 @@ internal fun screeningIdentity(context: Context, phoneNumber: String): CallerIde
 /** This phone's own country: its SIM, else the network, else the language setting. */
 internal fun homeCountry(context: Context): String? {
     val telephony = context.getSystemService(TelephonyManager::class.java)
-    return sequenceOf(telephony?.simCountryIso, telephony?.networkCountryIso, Locale.getDefault().country)
+    // The telephony getters may throw on a device without telephony.
+    return sequenceOf(
+        { telephony?.simCountryIso },
+        { telephony?.networkCountryIso },
+        { Locale.getDefault().country },
+    )
+        .map { runCatching(it).getOrNull() }
         .firstOrNull { !it.isNullOrBlank() }
         ?.uppercase(Locale.ROOT)
 }
