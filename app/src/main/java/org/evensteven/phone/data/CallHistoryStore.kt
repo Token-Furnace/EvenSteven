@@ -1,6 +1,8 @@
 package org.evensteven.phone.data
 
 import android.content.Context
+import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.util.Log
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 import net.zetetic.database.sqlcipher.SQLiteOpenHelper
@@ -67,6 +69,18 @@ class CallHistoryStore(context: Context) {
         private set
 
     private var passphrase: ByteArray? = null
+
+    @Volatile
+    private var importFailed = false
+
+    private val legacyDir: File get() = appContext.getDatabasePath(LEGACY_DB_NAME).parentFile!!
+
+    /**
+     * True when the old plaintext history is still waiting because it could not
+     * be imported (or this store cannot be used). The user must be told.
+     */
+    val legacyHistoryStranded: Boolean
+        get() = importFailed || (state != State.OK && LegacyCallHistoryFiles.main(legacyDir).exists())
 
     init {
         state = try {
@@ -155,12 +169,111 @@ class CallHistoryStore(context: Context) {
             throw e
         }
         helper = created
-        // No-backcompat (#851): the old plaintext file is never read. Delete it
-        // (and its -wal/-shm/-journal) now that the encrypted store is open, so
-        // plaintext numbers/names do not stay readable on disk.
-        val deleted = LegacyCallHistoryFiles.delete(appContext.getDatabasePath(LEGACY_DB_NAME).parentFile!!)
-        if (deleted.isNotEmpty()) Log.i(TAG, "removed legacy plaintext call-history files: $deleted")
+        // Before any other read or write: the import may renumber stored calls,
+        // which is only safe while nobody holds their ids.
+        importLegacyHistory(created.writableDatabase)
         return created
+    }
+
+    /**
+     * Moves the old plaintext history into this store. Every step can be
+     * interrupted and simply runs again at the next start:
+     * 1. copy, verify and set [FLAG_IMPORTED] in one transaction;
+     * 2. force that transaction onto the disk;
+     * 3. delete the old files;
+     * 4. clear the flag.
+     * With the flag set, the old file is a leftover to delete, never to import
+     * twice. A failure keeps the old file; new calls are still recorded.
+     */
+    private fun importLegacyHistory(db: SQLiteDatabase) {
+        importFailed = false
+        if (LegacyCallHistoryFiles.files(legacyDir).isEmpty() && !hasFlag(db, FLAG_IMPORTED)) return
+        try {
+            db.beginTransaction()
+            try {
+                // Looked up under the write lock: another process may have just finished.
+                val old = LegacyCallHistoryFiles.main(legacyDir)
+                if (!hasFlag(db, FLAG_IMPORTED) && old.exists()) {
+                    val rows = openLegacy(old).use { legacy ->
+                        LegacyCallHistoryImport.run(
+                            sql(legacy::execSQL) { legacy.rawQuery(it, null) },
+                            sql(db::execSQL) { db.rawQuery(it, null) },
+                            skipCalls = hasFlag(db, FLAG_SKIP_CALLS),
+                        )
+                    }
+                    setFlag(db, FLAG_IMPORTED)
+                    Log.i(TAG, "old call history copied and verified, rows: $rows")
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } catch (e: Exception) {
+            importFailed = true
+            // Only our own messages are free of row data.
+            val reason = (e as? LegacyImportException)?.message ?: e.javaClass.simpleName
+            Log.w(TAG, "old call history NOT imported ($reason); old file kept, next try at next start")
+            return
+        }
+        try {
+            // In WAL mode a commit can still be lost with the power; the
+            // checkpoint syncs it. Only then may the original go.
+            val busy = db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst(); it.getInt(0) }
+            check(busy == 0) { "checkpoint busy" }
+            LegacyCallHistoryFiles.delete(legacyDir)
+            check(LegacyCallHistoryFiles.files(legacyDir).isEmpty()) { "old file not deleted" }
+            db.execSQL("DELETE FROM legacy_import_state")
+            Log.i(TAG, "old plaintext call-history files removed")
+        } catch (e: Exception) {
+            Log.w(TAG, "old call history is imported, but its files remain (${e.javaClass.simpleName}); retry at next start")
+        }
+    }
+
+    /**
+     * The user cleared the call history. If the old file is still waiting, its
+     * calls must not come back with a later import. Call inside the clearing
+     * transaction.
+     */
+    fun onCallHistoryCleared(db: SQLiteDatabase) {
+        if (LegacyCallHistoryFiles.main(legacyDir).exists()) setFlag(db, FLAG_SKIP_CALLS)
+    }
+
+    private fun hasFlag(db: SQLiteDatabase, flag: String): Boolean =
+        db.rawQuery("SELECT 1 FROM legacy_import_state WHERE flag = ?", arrayOf(flag)).use { it.moveToFirst() }
+
+    private fun setFlag(db: SQLiteDatabase, flag: String) =
+        db.execSQL("INSERT OR IGNORE INTO legacy_import_state (flag) VALUES (?)", arrayOf<Any?>(flag))
+
+    /**
+     * Read-write, so SQLite can recover calls still in a -wal or -journal file.
+     * The error handler matters: Android's default one DELETES a damaged database.
+     */
+    private fun openLegacy(file: File): android.database.sqlite.SQLiteDatabase =
+        android.database.sqlite.SQLiteDatabase.openDatabase(
+            file.path,
+            null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or
+                android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            DatabaseErrorHandler { Log.w(TAG, "old call-history database is damaged; kept") },
+        )
+
+    private fun sql(execute: (String, Array<Any?>) -> Unit, query: (String) -> Cursor) = object : ImportSql {
+        override fun exec(sql: String, vararg args: Any?) = execute(sql, arrayOf(*args))
+
+        override fun forEachRow(sql: String, block: (List<Any?>) -> Unit) = query(sql).use { cursor ->
+            while (cursor.moveToNext()) {
+                block(
+                    List(cursor.columnCount) { i ->
+                        when (cursor.getType(i)) {
+                            Cursor.FIELD_TYPE_NULL -> null
+                            Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(i)
+                            Cursor.FIELD_TYPE_STRING -> cursor.getString(i)
+                            else -> throw LegacyImportException("unexpected value type")
+                        }
+                    },
+                )
+            }
+        }
     }
 
     private class CallHistoryOpenHelper(
@@ -203,6 +316,8 @@ class CallHistoryStore(context: Context) {
 
     companion object {
         private const val TAG = "CallHistory"
+        private const val FLAG_IMPORTED = "imported"
+        private const val FLAG_SKIP_CALLS = "skip_calls"
 
         const val LEGACY_DB_NAME = LegacyCallHistoryFiles.LEGACY_DB_NAME
         const val SCHEMA_VERSION = CallHistorySchema.VERSION

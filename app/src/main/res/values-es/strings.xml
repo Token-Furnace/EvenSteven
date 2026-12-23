@@ -688,4 +688,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">No se movió el historial de llamadas anterior</string>
+    <string name="legacy_history_message">No se pudieron mover el historial de llamadas anterior, los favoritos y las etiquetas de llamantes al nuevo almacenamiento cifrado. No se eliminó nada: la copia anterior sigue en este teléfono. EvenSteven lo intenta de nuevo cada vez que se inicia.</string>
 </resources>

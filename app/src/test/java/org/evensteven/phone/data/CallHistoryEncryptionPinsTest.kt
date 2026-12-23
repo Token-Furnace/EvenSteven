@@ -9,8 +9,8 @@ import org.junit.Test
 /**
  * Code-level plaintext guard for #851 step 3 (store A): the call-history store
  * must be the SQLCipher-backed [CallHistoryStore], and the old plaintext
- * database name must appear only in [LegacyCallHistoryFiles] (deletion), never
- * as an open path.
+ * database name must appear only in [LegacyCallHistoryFiles]; the import reads it
+ * once and it is deleted.
  *
  * Host JVM cannot open SQLCipher, so this is the reviewable static half; the
  * at-rest ciphertext proof is CallHistoryStoreInstrumentedTest (OWED-run).
@@ -34,7 +34,7 @@ class CallHistoryEncryptionPinsTest {
     }
 
     @Test
-    fun oldPlaintextDatabaseNameAppearsOnlyInTheLegacyCleanup() {
+    fun oldPlaintextDatabaseNameAppearsOnlyInOnePlace() {
         val hits = File("src/main/java")
             .walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
@@ -46,16 +46,26 @@ class CallHistoryEncryptionPinsTest {
     }
 
     @Test
-    fun legacyFileSweepRunsOnlyAfterTheEncryptedStoreOpened() {
-        // Data safety: the plaintext file is the only copy of the old history
-        // on the first launch of this version; deleting it before a successful
-        // encrypted open would destroy it on a failed open.
+    fun theOldFileIsDeletedOnlyAfterAVerifiedImportIsOnDisk() {
         val source = source("src/main/java/org/evensteven/phone/data/CallHistoryStore.kt")
-        val openedAt = source.indexOf("created.writableDatabase")
-        val sweptAt = source.indexOf("LegacyCallHistoryFiles.delete")
-        assertTrue("the encrypted open must be forced in openHelper", openedAt >= 0)
-        assertTrue("the legacy sweep must exist", sweptAt >= 0)
-        assertTrue("legacy sweep must run AFTER the encrypted open", openedAt < sweptAt)
+        val steps = listOf(
+            "created.writableDatabase\n        } catch",
+            "LegacyCallHistoryImport.run(",
+            "setFlag(db, FLAG_IMPORTED)",
+            "db.setTransactionSuccessful()",
+            "wal_checkpoint(TRUNCATE)",
+            "LegacyCallHistoryFiles.delete(",
+            "DELETE FROM legacy_import_state",
+        ).map { step -> source.indexOf(step).also { assertTrue("missing: $step", it >= 0) } }
+        assertEquals("steps out of order", steps.sorted(), steps)
+        assertEquals("one deletion only", steps[5], source.lastIndexOf("LegacyCallHistoryFiles.delete("))
+    }
+
+    @Test
+    fun aDamagedOldDatabaseIsNotDeletedByAndroid() {
+        // Without an own handler, Android's DefaultDatabaseErrorHandler deletes the file.
+        val source = source("src/main/java/org/evensteven/phone/data/CallHistoryStore.kt")
+        assertTrue(source.contains("DatabaseErrorHandler { Log.w("))
     }
 
     @Test

@@ -276,6 +276,8 @@ private fun EvenStevenMainScreen(
     val callState by app.callCoordinator.callState.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
+    val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
+    var legacyNoticeClosed by rememberSaveable { mutableStateOf(false) }
     val tailscaleStatus by app.tailscaleMonitor.status.collectAsState()
     val embeddedTsStatus by app.embeddedTailscaleManager.status.collectAsState()
     val strictError by app.callCoordinator.lastStrictError.collectAsState()
@@ -1847,6 +1849,19 @@ private fun EvenStevenMainScreen(
             onDismiss = {
                 showAddFavoriteDialog = false
                 editingFavorite = null
+            }
+        )
+    }
+
+    if (legacyHistoryStranded && !legacyNoticeClosed) {
+        AlertDialog(
+            onDismissRequest = { legacyNoticeClosed = true },
+            title = { Text(stringResource(R.string.legacy_history_title)) },
+            text = { Text(stringResource(R.string.legacy_history_message)) },
+            confirmButton = {
+                TextButton(onClick = { legacyNoticeClosed = true }) {
+                    Text(stringResource(R.string.close))
+                }
             }
         )
     }

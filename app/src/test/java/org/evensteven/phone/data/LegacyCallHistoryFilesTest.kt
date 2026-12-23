@@ -10,8 +10,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * #851 no-backcompat: the old plaintext call-history files are never read, and
- * are deleted only after the encrypted store has opened. Pure JVM policy test.
+ * Deletion policy for the old plaintext call-history files. Pure JVM.
  */
 class LegacyCallHistoryFilesTest {
 

@@ -682,4 +682,6 @@
     <string name="ring_tone_custom_missing">File missing: the system default will ring instead</string>
     <string name="ring_tone_pick_failed">Could not import that audio file</string>
     <string name="ring_button_a11y">Ring settings for %1$s: %2$s</string>
+    <string name="legacy_history_title">未能迁移以前的通话记录</string>
+    <string name="legacy_history_message">无法将以前的通话记录、收藏和来电者标签迁移到新的加密存储。没有删除任何内容：旧副本仍在此手机上。EvenSteven 每次启动时都会重试。</string>
 </resources>
