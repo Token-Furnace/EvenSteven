@@ -75,6 +75,23 @@ class MmsOutboxTest {
     }
 
     @Test
+    fun abandonedRowsAreReportedOnceEachForTheFailureNotice() {
+        // #1117: every row the clean-up settles as not confirmed must be
+        // reported exactly once so the caller can post the shade notice;
+        // a row that is no longer waiting is not reported again.
+        val store = object : Store(7L to outboxBox, 8L to outboxBox) {
+            override fun waiting() = super.waiting().also { box[7L] = sent }
+        }
+        val reported = mutableListOf<Long>()
+        val rows = outbox()
+        rows.settleAbandoned(store) { reported += it }
+        assertEquals(listOf(8L), reported)
+        assertEquals(failed, store.box[8L])
+        rows.settleAbandoned(store) { reported += it }
+        assertEquals("no second notice for a settled row", listOf(8L), reported)
+    }
+
+    @Test
     fun aBrokenMessageStoreDuringRetryIsARefusalNotACrash() {
         val logged = mutableListOf<String>()
         val store = object : Store(7L to failed) {

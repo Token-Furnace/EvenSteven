@@ -49,14 +49,18 @@ internal class MmsOutbox(private val lock: Any, private val now: () -> Long, pri
      * Rows still "sending" whose result is lost (see [MmsRules.abandoned]): the
      * carrier may have them, so they become "not confirmed" and are never sent
      * again by us. A result that does arrive later still corrects the row.
+     * [onAbandoned] runs once per row actually settled as not confirmed, so
+     * the caller can tell the user (#1117) instead of leaving the change
+     * visible only inside the conversation.
      */
-    fun settleAbandoned(rows: Rows) {
+    fun settleAbandoned(rows: Rows, onAbandoned: (Long) -> Unit = {}) {
         synchronized(lock) {
             try {
                 MmsRules.abandoned(rows.waiting(), started, now()).forEach { row ->
                     log("SETTLE category=unconfirmed")
                     started.remove(row)
                     rows.write(row, CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED, -1, onlyIfWaiting = true)
+                    onAbandoned(row)
                 }
             } catch (e: Exception) { log("SETTLE category=${e.javaClass.simpleName}") }
         }

@@ -87,8 +87,31 @@ internal object MmsLive {
 
     private fun newTid() = "T" + System.currentTimeMillis().toString(16) + UUID.randomUUID().toString().take(4)
 
+    /**
+     * Whether the SEND_SMS app op allows handing a message to the radio.
+     * With the op set to "ignore" the platform drops an MMS hand-over
+     * without ever firing the sent PendingIntent (#1107), so the row
+     * would sit in the outbox until it aged into "Not confirmed"; the
+     * caller checks first and settles the row FAILED instead.
+     */
+    private fun sendSmsOpAllowed(c: Context): Boolean {
+        val ops = c.getSystemService(android.app.AppOpsManager::class.java) ?: return true
+        @Suppress("DEPRECATION")
+        val mode = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
+        } else {
+            ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_SEND_SMS, android.os.Process.myUid(), c.packageName)
+        }
+        return mode == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
     /** Hand one stored row to the platform; every failure leaves the row FAILED. */
     private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, jpeg: ByteArray?): Boolean {
+        if (!sendSmsOpAllowed(c)) {
+            log("SEND category=send_sms_op_ignored")
+            settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+            return false
+        }
         val f = file(c)
         return runCatching {
             f.writeBytes(MmsWire.sendReq(tid, to, text, jpeg))
@@ -124,8 +147,32 @@ internal object MmsLive {
         return transmit(c, manager, sub, row, tid, to, words, picture)
     }
 
-    /** See [MmsOutbox.settleAbandoned]. */
-    fun settleAbandoned(c: Context) = outbox.settleAbandoned(sentRows(c))
+    /** See [MmsOutbox.settleAbandoned]; each settled row also gets the failure notice (#1117). */
+    fun settleAbandoned(c: Context) = outbox.settleAbandoned(sentRows(c)) { row ->
+        runCatching { notifySendFailed(c, row, unconfirmed = true) }
+            .onFailure { log("NOTIFY category=${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * The shade notice for a picture or group message the carrier refused
+     * or never confirmed (#1117), naming the conversation it belongs to.
+     * Category-only logging; the title is read back from the stored row.
+     */
+    private fun notifySendFailed(c: Context, row: Long, unconfirmed: Boolean) {
+        val subAndBox = c.contentResolver.query(
+            ContentUris.withAppendedId(MMS, row), arrayOf("sub_id", "msg_box"), null, null, null,
+        )?.use { q -> if (q.moveToFirst()) q.getInt(0) to q.getInt(1) else null } ?: return
+        val (sub, box) = subAndBox
+        val who = people(c, row)
+        val several = who.to.size + who.cc.size > 1
+        val own = if (several) MmsRules.ownAmong(who.to + who.cc, ownNumbers(c, sub)) else null
+        val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
+        val peers = peers(who, from, own)
+        if (peers.isEmpty()) return
+        val address = peers.joinToString(";") { shown(c, it) }
+        postMmsSendFailure(c, CarrierSmsHistoryMapper.carrierThreadKey(sub, address), row, address, unconfirmed)
+        log("NOTIFY category=${if (unconfirmed) "unconfirmed" else "failed"}")
+    }
 
     private fun shrink(c: Context, u: Uri, cap: Int): ByteArray? = runCatching {
         fun open() = c.contentResolver.openInputStream(u)!!
@@ -351,8 +398,18 @@ internal object MmsLive {
                 when (outcome) {
                     MmsWire.SendOutcome.ACCEPTED -> settle(c, row, Telephony.Mms.MESSAGE_BOX_SENT, respSt = st)
                     // Negative resp_st is written only for unconfirmed rows; it is their marker.
-                    MmsWire.SendOutcome.UNCONFIRMED -> settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED, respSt = minOf(st, -1))
-                    MmsWire.SendOutcome.FAILED -> settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+                    MmsWire.SendOutcome.UNCONFIRMED -> {
+                        settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED, respSt = minOf(st, -1))
+                        runCatching { notifySendFailed(c, row, unconfirmed = true) }
+                            .onFailure { log("NOTIFY category=${it.javaClass.simpleName}") }
+                    }
+                    MmsWire.SendOutcome.FAILED -> {
+                        settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+                        // #1117: a refused picture or group message is told in
+                        // the shade, like a refused one-to-one text already is.
+                        runCatching { notifySendFailed(c, row, unconfirmed = false) }
+                            .onFailure { log("NOTIFY category=${it.javaClass.simpleName}") }
+                    }
                 }
             }
             "org.evensteven.phone.MMS_FETCHED" -> {
