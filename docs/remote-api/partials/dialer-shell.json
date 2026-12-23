@@ -378,7 +378,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 1 } → LaunchedEffect(selectedTab) applyNav(selectTab(RECENTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1187",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1207",
       "dataSource": "selectedTab",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:271",
       "enginePaths": {
@@ -387,7 +387,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1187"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1207"
     },
     {
       "id": "main_tab_contacts",
@@ -410,7 +410,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 2 } → LaunchedEffect(selectedTab) applyNav(selectTab(CONTACTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1214",
       "dataSource": "selectedTab",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:271",
       "enginePaths": {
@@ -419,7 +419,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1214"
     },
     {
       "id": "main_tab_messages",
@@ -444,7 +444,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1210",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:287",
       "enginePaths": {
@@ -453,7 +453,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1210"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221"
     },
     {
       "id": "main_messages_unread_badge",

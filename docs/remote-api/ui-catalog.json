@@ -8892,7 +8892,7 @@
         "linphone": "No engine call in this composable; it renders repository data and hosts the thread sheet.",
         "parity": "engine-neutral"
       },
-      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
+      "conditions": "MainTab.MESSAGES selected (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221). This is the SIP MESSAGE (RFC 3428) path present in every flavour: no SMS-role/default-app prompt and no smsRoleProof gating is referenced anywhere under ui/messages. Carrier SMS/MMS is not reachable from this screen.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1230",
       "area": "messages"
     },
@@ -9439,7 +9439,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 2 } → LaunchedEffect(selectedTab) applyNav(selectTab(CONTACTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1214",
       "dataSource": "selectedTab",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:271",
       "enginePaths": {
@@ -9448,7 +9448,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1193",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1214",
       "area": "dialer-shell"
     },
     {
@@ -9507,7 +9507,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1210",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:287",
       "enginePaths": {
@@ -9516,7 +9516,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1210",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1221",
       "area": "dialer-shell"
     },
     {
@@ -9540,7 +9540,7 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 1 } → LaunchedEffect(selectedTab) applyNav(selectTab(RECENTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1187",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1207",
       "dataSource": "selectedTab",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:271",
       "enginePaths": {
@@ -9549,7 +9549,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1187",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1207",
       "area": "dialer-shell"
     },
     {
@@ -14746,7 +14746,7 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "visible only when state.showDynamicColor (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)",
+      "conditions": "always visible (dynamic color is API 31+, always available at minSdk 33)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:195",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436-436,446",
       "area": "settings-main"
@@ -19972,7 +19972,7 @@
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:216",
-      "dataSource": "AppearanceSectionState (themeMode, dialpadSkin, dynamicColor, showDynamicColor, customRingback*, autoStartSipOnBoot, nothingGlyphEnabled, recordingConsentEnabled)",
+      "dataSource": "AppearanceSectionState (themeMode, dialpadSkin, dynamicColor, customRingback*, autoStartSipOnBoot, nothingGlyphEnabled, recordingConsentEnabled)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:181",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",

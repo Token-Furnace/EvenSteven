@@ -2,7 +2,6 @@ package org.evensteven.phone.telecom
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import android.telecom.TelecomManager
@@ -32,29 +31,23 @@ class ScreeningCallScreeningService : CallScreeningService() {
     private val duplicateGuard = ScreeningDuplicateGuard()
 
     override fun onScreenCall(callDetails: Call.Details) {
-        // Direction guard (API 29+): never respond to an outgoing call.
+        // Direction guard: never respond to an outgoing call.
         // onScreenCall can be invoked for outgoing calls too, and screening
         // must never answer those: return without responding so Telecom
-        // proceeds with default handling. Below API 29 there is no
-        // callDirection to consult. DIRECTION_UNKNOWN (-1, some OEMs on real
-        // incoming calls) is not incoming either, but it is not delegated:
-        // screenAndRespondOnce fails it open with one explicit ALLOW response
-        // (never consulting the coordinator), so Telecom rings immediately
-        // instead of waiting out its screening timeout and the call can never
-        // be rejected from an unattributable direction.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            callDetails.callDirection == Call.Details.DIRECTION_OUTGOING
-        ) {
+        // proceeds with default handling. DIRECTION_UNKNOWN (-1, some OEMs on
+        // real incoming calls) is not incoming either, but it is not
+        // delegated: screenAndRespondOnce fails it open with one explicit
+        // ALLOW response (never consulting the coordinator), so Telecom rings
+        // immediately instead of waiting out its screening timeout and the
+        // call can never be rejected from an unattributable direction.
+        // callDirection is API 29+, always readable at the #851 floor.
+        if (callDetails.callDirection == Call.Details.DIRECTION_OUTGOING) {
             return
         }
         // Map the platform direction instead of assuming INCOMING: only a
         // genuine incoming direction is screened; UNKNOWN fails open in the
-        // respond-once core and below API 29 there is no direction to read.
-        val direction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            directionForCallDirection(callDetails.callDirection)
-        } else {
-            CallScreeningDirection.INCOMING
-        }
+        // respond-once core.
+        val direction = directionForCallDirection(callDetails.callDirection)
         screenAndRespondOnce(
             direction = direction,
             callerAvailability = { callDetails.callerAvailability() },
@@ -80,20 +73,19 @@ class ScreeningCallScreeningService : CallScreeningService() {
  * Pure caller-identity resolution for the screening boundary.
  *
  * A non-blank Telecom-resolved display name is a confirmed saved contact.
- * Below API 30 there is no display name to read, and without the contacts
- * permission a blank name cannot be attributed: both are
+ * Without the contacts permission a blank name cannot be attributed:
  * [CallerIdentity.ContactsUnavailable] (the rules fail open on uncertainty,
- * so they are never mistaken for a confirmed unsaved caller). Only a blank
- * name on API 30+ with the permission granted — Telecom resolved the call
- * and found no contact — is [CallerIdentity.Unsaved].
+ * so it is never mistaken for a confirmed unsaved caller). Only a blank name
+ * with the permission granted - Telecom resolved the call and found no
+ * contact - is [CallerIdentity.Unsaved]. getContactDisplayName is API 30+ and
+ * the app floor is 33 (#851), so there is no pre-30 "no display name" case.
  */
 internal fun callerIdentity(
     displayName: String?,
-    sdkInt: Int,
     contactsPermissionGranted: Boolean,
 ): CallerIdentity =
     displayName?.takeIf { it.isNotBlank() }?.let { CallerIdentity.Saved(it) }
-        ?: if (sdkInt < 30 || !contactsPermissionGranted) {
+        ?: if (!contactsPermissionGranted) {
             CallerIdentity.ContactsUnavailable
         } else {
             CallerIdentity.Unsaved
@@ -108,17 +100,12 @@ internal fun callerIdentity(
  * not done here; identity attribution follows [callerIdentity].
  */
 internal fun Call.Details.toIncomingCall(contactsPermissionGranted: Boolean): IncomingCall {
-    val displayName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        contactDisplayName
-    } else {
-        null
-    }
+    val displayName = contactDisplayName
     return IncomingCall(
         number = handle?.schemeSpecificPart,
         presentation = handlePresentation.toScreeningPresentation(),
         identity = callerIdentity(
             displayName = displayName,
-            sdkInt = Build.VERSION.SDK_INT,
             contactsPermissionGranted = contactsPermissionGranted,
         ),
     )
@@ -162,10 +149,7 @@ private fun ScreeningCallResponse.toPlatformCallResponse(): CallScreeningService
         .setRejectCall(rejectCall)
         .setSkipCallLog(skipCallLog)
         .setSkipNotification(skipNotification)
-    // setSilenceCall is API 29+: below it a silent reject still disallows and
-    // rejects the call, it just cannot suppress the ringtone via this flag.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        builder.setSilenceCall(silenceCall)
-    }
+    // setSilenceCall is API 29+, always available at the #851 floor.
+    builder.setSilenceCall(silenceCall)
     return builder.build()
 }

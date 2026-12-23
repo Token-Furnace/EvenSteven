@@ -69,11 +69,13 @@ class ScreeningCoordinatorTest {
             coordinator(config = enabled.copy(explicitDeny = setOf("+12045550199"))).onIncomingCall(call()))
     }
 
-    // ---- unsupported OS ----
+    // ---- sdkInt field is informational at the 33 floor ----
     @Test
-    fun unsupported_os_fails_open_allow() {
+    fun preFloorSdkField_noLongerForcesAllow() {
+        // Floor 33 (#851): a snapshot carrying sdkInt=28 is still evaluated
+        // by the normal policy; the old blanket ALLOW is gone.
         val c = coordinator(FakeSnapshots(sdk = 28), enabled.copy(rejectUnknown = true, explicitDeny = setOf("+12045550199")))
-        assertEquals(ScreeningOutcome.Allow, c.onIncomingCall(call()))
+        assertEquals(ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY), c.onIncomingCall(call()))
     }
 
     // ---- stale snapshot ----
@@ -235,13 +237,13 @@ class ScreeningCoordinatorTest {
 
     // ---- role gateway retained in the integrated module ----
     @Test
-    fun gateway_sdk_gate_and_denied_granted() {
+    fun gateway_sdk_is_informational_denied_granted() {
+        // Floor 33 (#851): gateway.sdkInt no longer gates; a pre-33 value is
+        // only data, the role state decides.
         val g = FakeRoleGateway(sdkInt = 28)
         val o = ScreeningRoleOptIn(g)
-        assertEquals(ScreeningOptInState.UNSUPPORTED, o.state())
-        assertNull(o.requestIntent())
-        g.sdkInt = 35
         assertEquals(ScreeningOptInState.DENIED, o.state())
+        assertNotNull(o.requestIntent())
         g.held += ScreeningRoleOptIn.ROLE_CALL_SCREENING
         assertEquals(ScreeningOptInState.GRANTED, o.state())
         assertNull("no relaunch when granted", o.requestIntent())
@@ -278,7 +280,6 @@ class ScreeningCoordinatorTest {
         val g = FakeRoleGateway()
         g.available.remove(ScreeningRoleOptIn.ROLE_CALL_SCREENING)
         val o = ScreeningRoleOptIn(g)
-        assertTrue(o.isSupported)
         assertEquals(ScreeningOptInState.DENIED_VIA_SETTINGS, o.state())
         assertNull(o.requestIntent())
         assertEquals(0, g.intentCalls)

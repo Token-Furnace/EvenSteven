@@ -66,14 +66,14 @@ Note the distinction the manifest makes today: the proof manifest's three
 `<uses-permission>` declarations — the proof requests no runtime SMS
 permission at all.
 
-## 4. SDK / role-API note (API 26 floor vs API 29 role model)
+## 4. SDK / role-API note (API 33 floor)
 
 | Fact | Evidence |
 |---|---|
-| `minSdk = 26`, so API 26–28 devices are in scope for any enablement decision. | `app/build.gradle.kts:38` |
-| `RoleManager` (and `ROLE_SMS` request/availability APIs) exists only on API 29+. The generic pure contract is documented as "Implemented over RoleManager on SDK 29+". | `feature-api/src/main/kotlin/org/evensteven/phone/screening/RoleGateway.kt:3-13` |
-| The proof gate does **not** use `RoleManager`; it compares `Telephony.Sms.getDefaultSmsPackage(context)` to the app package — an API that works pre-29 but cannot answer `isRoleAvailable` or build a request intent. | `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:23-26` |
-| Consequence: below API 29 the eligibility snapshot's `roleSupported`/`roleAvailable` cannot come from `RoleManager` and must be decided explicitly (e.g. UNSUPPORTED) rather than silently defaulted — this decision is deferred with the Android snapshot adapter. | `feature-api/src/main/kotlin/org/evensteven/smsprovider/SmsProviderContracts.kt:23-26` (current boolean gate carries no availability/support dimension) |
+| `minSdk = 33` (#851 no-back-compat), the S20 FE's level: every supported device has the full API 29+ role model. | `app/build.gradle.kts:247` |
+| `RoleManager` (and `ROLE_SMS` request/availability APIs) exists on API 29+, so it is always available at this floor. The generic pure contract is implemented over RoleManager. | `feature-api/src/main/kotlin/org/evensteven/phone/screening/RoleGateway.kt:3-13` |
+| The proof gate answers `isSmsRoleHeld()` from a RoleManager snapshot; the pre-29 `Telephony.Sms.getDefaultSmsPackage` fallback is gone with the floor. | `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:26-31` |
+| The eligibility snapshot's `roleSupported` is `true` unconditionally; `roleAvailable`/`roleHeld` still come from RoleManager and are decided explicitly rather than silently defaulted. | `app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/AndroidSmsRoleSnapshotProducer.kt:38-54` |
 
 ## 5. Eligibility model (pure; consumed by the proof gate only, not release)
 

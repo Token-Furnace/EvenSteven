@@ -40,46 +40,24 @@ class MainPermissionDecisionsTest {
         val BASE = listOf(RECORD_AUDIO, READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE, ANSWER_PHONE_CALLS)
     }
 
-    // ---------- startupPermissions(sdkInt) boundaries & order ----------
+    // ---------- startupPermissions() at the API 33 floor ----------
 
     @Test
-    fun startupPermissions_sdk30_isBaseListOnly() {
-        assertEquals(BASE, MainPermissionDecisions.startupPermissions(sdkInt = 30))
+    fun startupPermissions_exactListAndOrder() {
+        // Append order: base, then TIRAMISU (33) POST_NOTIFICATIONS, then S (31) BLUETOOTH_CONNECT.
+        assertEquals(
+            BASE + listOf(POST_NOTIFICATIONS, BLUETOOTH_CONNECT),
+            MainPermissionDecisions.startupPermissions()
+        )
     }
 
     @Test
-    fun startupPermissions_sdk31_addsBluetoothConnectLast_butNotPostNotifications() {
-        val expected = BASE + BLUETOOTH_CONNECT
-        assertEquals(expected, MainPermissionDecisions.startupPermissions(sdkInt = 31))
-    }
-
-    @Test
-    fun startupPermissions_sdk32_sameAsSdk31_noPostNotificationsYet() {
-        val expected = BASE + BLUETOOTH_CONNECT
-        val actual = MainPermissionDecisions.startupPermissions(sdkInt = 32)
-        assertEquals(expected, actual)
-        assertFalse(actual.contains(POST_NOTIFICATIONS))
-    }
-
-    @Test
-    fun startupPermissions_sdk33_addsPostNotificationsBeforeBluetoothConnect() {
-        // Original append order: TIRAMISU (33) permission first, then S (31) permission.
-        val expected = BASE + listOf(POST_NOTIFICATIONS, BLUETOOTH_CONNECT)
-        assertEquals(expected, MainPermissionDecisions.startupPermissions(sdkInt = 33))
-    }
-
-    @Test
-    fun startupPermissions_sdk34And35_sameAsSdk33() {
-        val expected = BASE + listOf(POST_NOTIFICATIONS, BLUETOOTH_CONNECT)
-        assertEquals(expected, MainPermissionDecisions.startupPermissions(sdkInt = 34))
-        assertEquals(expected, MainPermissionDecisions.startupPermissions(sdkInt = 35))
-    }
-
-    @Test
-    fun startupPermissions_belowSdk31_isBaseListOnly() {
-        for (sdk in listOf(0, 25, 26, 29)) {
-            assertEquals("sdk=$sdk", BASE, MainPermissionDecisions.startupPermissions(sdkInt = sdk))
-        }
+    fun startupPermissions_alwaysIncludesPostNotificationsAndBluetoothConnect() {
+        // The floor is 33 (#851): both version-gated permissions are unconditional now.
+        val actual = MainPermissionDecisions.startupPermissions()
+        assertTrue(actual.contains(POST_NOTIFICATIONS))
+        assertTrue(actual.contains(BLUETOOTH_CONNECT))
+        assertEquals(7, actual.size)
     }
 
     // ---------- missingPermissions(requested, granted) ----------

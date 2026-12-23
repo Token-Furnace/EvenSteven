@@ -2,7 +2,6 @@ package org.evensteven.phone.ui
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
@@ -44,12 +43,9 @@ class CallIntentActivity : ComponentActivity() {
         val refreshedInventory = app.simRepository.refreshSims()
 
         // 1. Check explicit PhoneAccountHandle passed by Android system / car kit
-        val explicitHandle: PhoneAccountHandle? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // Typed getParcelableExtra is API 33+, exactly the #851 floor.
+        val explicitHandle: PhoneAccountHandle? =
             intent.getParcelableExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, PhoneAccountHandle::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE)
-        }
 
         if (explicitHandle != null && scheme == "tel") {
             val simId = CallLineId.Sim(

@@ -327,8 +327,8 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
 }
 
 internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: String, displayName: String?, body: String): Boolean {
-    if (Build.VERSION.SDK_INT >= 33 &&
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+    // POST_NOTIFICATIONS is API 33, exactly the #851 floor: always checked.
+    if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
     ) return false
     val manager = context.getSystemService(NotificationManager::class.java) ?: return false

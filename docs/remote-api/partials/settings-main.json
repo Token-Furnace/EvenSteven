@@ -923,7 +923,7 @@
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:216",
-      "dataSource": "AppearanceSectionState (themeMode, dialpadSkin, dynamicColor, showDynamicColor, customRingback*, autoStartSipOnBoot, nothingGlyphEnabled, recordingConsentEnabled)",
+      "dataSource": "AppearanceSectionState (themeMode, dialpadSkin, dynamicColor, customRingback*, autoStartSipOnBoot, nothingGlyphEnabled, recordingConsentEnabled)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:181",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
@@ -1263,7 +1263,7 @@
         "parity": "engine-neutral",
         "parityNote": "n/a"
       },
-      "conditions": "visible only when state.showDynamicColor (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)",
+      "conditions": "always visible (dynamic color is API 31+, always available at minSdk 33)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt:195",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:436-436,446"
     },

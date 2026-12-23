@@ -6,9 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.telephony.SmsManager
-import android.telephony.SubscriptionManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -272,12 +270,9 @@ class AndroidSmsSender(
             addAction(SENT_ACTION)
             addAction(DELIVERED_ACTION)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            appContext.registerReceiver(receiver, filter)
-        }
+        // registerReceiver flags: RECEIVER_NOT_EXPORTED is API 33, exactly the
+        // #851 floor, so the legacy flagless overload is gone.
+        appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
     }
 
     companion object {
@@ -297,14 +292,7 @@ class AndroidSmsSender(
 
         /** SmsManager for [subscriptionId], or null when it cannot be bound. */
         fun smsManagerFor(context: Context, subscriptionId: Int): SmsManager? = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
-            } else if (subscriptionId == SubscriptionManager.getDefaultSmsSubscriptionId()) {
-                @Suppress("DEPRECATION")
-                SmsManager.getDefault()
-            } else {
-                null
-            }
+            SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
         }.getOrNull()
     }
 }

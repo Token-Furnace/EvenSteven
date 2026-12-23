@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -254,15 +253,14 @@ class LinphoneEngine(
     // not claimed here; the SDK-callback path remains as the other seam.
     private val mainExecutorCompat = Executor { command -> mainHandler.post(command) }
 
-    // Held as Any so no API-31 listener type is created (or referenced by a
-    // field type) on API 26-30 devices where the interface does not exist:
-    // the listener object is created only inside the SDK_INT-gated
-    // register call below, and cast back only inside the gated unregister.
+    // Held as Any so no API-31 listener type is referenced by a field type;
+    // the listener object is created inside the register call below and cast
+    // back only inside the unregister. Both APIs are API 31+ and the floor is
+    // 33 (#851), so no version gate is needed any more.
     @Volatile
     private var bluetoothCommDeviceChangedListener: Any? = null
 
     private fun registerBluetoothCommDeviceListener() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         if (bluetoothCommDeviceChangedListener != null) return
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val listener = AudioManager.OnCommunicationDeviceChangedListener { _device ->
@@ -278,7 +276,6 @@ class LinphoneEngine(
     }
 
     private fun unregisterBluetoothCommDeviceListener() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val listener = bluetoothCommDeviceChangedListener
             as? AudioManager.OnCommunicationDeviceChangedListener ?: return
         bluetoothCommDeviceChangedListener = null
@@ -2726,12 +2723,9 @@ class LinphoneEngine(
     private fun bluetoothCommDeviceActive(): Boolean = runCatching {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-        } else {
-            @Suppress("DEPRECATION") am.isBluetoothScoOn
-        }
+        // communicationDevice is API 31+, always available at the #851 floor.
+        am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
     }.getOrDefault(false)
 
     private fun bluetoothCycle(key: String?): BluetoothAudioRoutePolicy.Cycle =
@@ -2746,15 +2740,14 @@ class LinphoneEngine(
     }
 
     /**
-     * Fresh BLUETOOTH_CONNECT check for engine-initiated re-asserts (API 31+
-     * only; pre-31 legacy SCO needs no runtime permission). The coordinator
-     * already refuses denied Bluetooth taps before dispatch (#56 slice 7);
-     * this keeps the D4 callback-driven path from ever becoming a
-     * permission bypass or an exception-thrash loop. Category-only: no
-     * permission state is cached or logged beyond granted/not-granted.
+     * Fresh BLUETOOTH_CONNECT check for engine-initiated re-asserts. The
+     * coordinator already refuses denied Bluetooth taps before dispatch
+     * (#56 slice 7); this keeps the D4 callback-driven path from ever
+     * becoming a permission bypass or an exception-thrash loop.
+     * Category-only: no permission state is cached or logged beyond
+     * granted/not-granted.
      */
     private fun bluetoothConnectGrantedForReassert(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         return appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
             PackageManager.PERMISSION_GRANTED
     }
@@ -2879,7 +2872,7 @@ class LinphoneEngine(
      */
     private fun reassertBluetoothCommunicationDevice(): Boolean {
         // Defense in depth (#56 slice 7 invariant): never drive
-        // setCommunicationDevice without BLUETOOTH_CONNECT on API 31+.
+        // setCommunicationDevice without BLUETOOTH_CONNECT.
         if (!bluetoothConnectGrantedForReassert()) {
             log("bluetooth comm device reassert skipped: BLUETOOTH_CONNECT not granted")
             return false
@@ -2887,23 +2880,17 @@ class LinphoneEngine(
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false
         val accepted = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val sco = am.availableCommunicationDevices.firstOrNull { device ->
-                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                        device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-                } ?: return@runCatching false
-                // Documented recovery: clear first so the platform re-negotiates
-                // SCO even when the communication device never left Bluetooth
-                // (the stuck-release case), then select the SCO device. When the
-                // comm device is already elsewhere, no clear is needed (and none
-                // can drop the call audio on a failed select).
-                if (bluetoothCommDeviceActive()) am.clearCommunicationDevice()
-                am.setCommunicationDevice(sco)
-            } else {
-                @Suppress("DEPRECATION") am.setBluetoothScoOn(true)
-                @Suppress("DEPRECATION") am.startBluetoothSco()
-                true
-            }
+            val sco = am.availableCommunicationDevices.firstOrNull { device ->
+                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            } ?: return@runCatching false
+            // Documented recovery: clear first so the platform re-negotiates
+            // SCO even when the communication device never left Bluetooth
+            // (the stuck-release case), then select the SCO device. When the
+            // comm device is already elsewhere, no clear is needed (and none
+            // can drop the call audio on a failed select).
+            if (bluetoothCommDeviceActive()) am.clearCommunicationDevice()
+            am.setCommunicationDevice(sco)
         }.getOrDefault(false)
         log("bluetooth comm device reassert requested: accepted=$accepted")
         return accepted
@@ -2933,11 +2920,7 @@ class LinphoneEngine(
         }
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val accepted = am != null && runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                am.clearCommunicationDevice()
-            } else {
-                @Suppress("DEPRECATION") am.stopBluetoothSco()
-            }
+            am.clearCommunicationDevice()
             true
         }.getOrDefault(false)
         val stillBluetooth = bluetoothCommDeviceActive()

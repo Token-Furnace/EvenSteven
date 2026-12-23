@@ -8,7 +8,6 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.app.NotificationManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
@@ -326,12 +325,9 @@ class IncomingRingController(
         }
     }
 
-    private fun vibrator(): Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    private fun vibrator(): Vibrator? =
+        // VibratorManager is API 31+, always present at the #851 floor.
         (appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
 
     private fun readEnvironment(): RingEnvironment {
         val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
