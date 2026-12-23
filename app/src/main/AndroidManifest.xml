@@ -214,5 +214,10 @@
         <service
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
             tools:node="remove" />
+
+        <!-- #834: the Moonshine library's own microphone prompt is never used -->
+        <activity
+            android:name="ai.moonshine.voice.MicrophonePermissionActivity"
+            tools:node="remove" />
     </application>
 </manifest>

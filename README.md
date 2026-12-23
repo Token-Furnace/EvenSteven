@@ -281,6 +281,7 @@ gradle assembleRelease
 
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
+- Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). Full notices ship in the APK: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.
 

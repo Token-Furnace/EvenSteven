@@ -111,6 +111,18 @@ private fun CaptionRegion(ui: CaptionsUiState, modifier: Modifier = Modifier) {
                         .testTag("incall_captions_paused"),
                 )
             }
+            if (ui.unavailable) {
+                // Not "paused": nothing is going to resume in this call.
+                Text(
+                    text = stringResource(R.string.captions_no_engine),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                        .testTag("incall_captions_unavailable"),
+                )
+            }
             CaptionList(ui)
         }
     }

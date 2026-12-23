@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.service.MlKitModeAvailability
 import org.evensteven.phone.service.mlKitModeAvailability
 import org.evensteven.phone.service.moonshineEngineBundled
+import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 import org.evensteven.phone.service.moonshineModelPresent
 
 /**
@@ -222,6 +224,7 @@ internal fun AppearanceSettingsSection(
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit,
     captionsEnabled: Boolean = false,
+    simLabels: List<String> = emptyList(), // #834: shown as "not available" under captions
     captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
@@ -240,16 +243,28 @@ internal fun AppearanceSettingsSection(
     val context = LocalContext.current
     var mlkitRuntime by remember { mutableStateOf<MlKitModeAvailability?>(null) }
     var moonshineRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
+    var showCaptionsConsent by remember { mutableStateOf(false) }
+    val modelDownload by MoonshineModelProvisioner.state.collectAsState()
+    // The model can arrive or be deleted while settings is open.
+    LaunchedEffect(modelDownload is MoonshineModelProvisioner.State.Running) {
+        moonshineRuntimePresent = withContext(Dispatchers.IO) { moonshineModelPresent(context) }
+    }
     LaunchedEffect(showCaptionsEnginePicker) {
         if (showCaptionsEnginePicker) {
             // Honest device facts only while the picker is open. checkStatus is
             // a blocking SDK call: the IO dispatcher, never the UI thread.
             if (mlkitEngine) mlkitRuntime = withContext(Dispatchers.IO) { mlKitModeAvailability() }
-            moonshineRuntimePresent = withContext(Dispatchers.IO) { moonshineModelPresent(context) }
         }
     }
     val engineFacts =
         captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent)
+    // Captions cannot run yet and Moonshine only misses its model.
+    val captionsNeedDownload = when (captionsEngine) {
+        CaptionsEngine.AUTO ->
+            CaptionsEngineAvailability.resolveAuto(engineFacts) == CaptionsEngine.AUTO
+        else -> captionsEngine == CaptionsEngine.MOONSHINE
+    } && CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, engineFacts) ==
+        CaptionsEngineVerdict.NeedsProvisioning
 
     Spacer(Modifier.height(14.dp))
     HorizontalDivider()
@@ -407,9 +422,16 @@ internal fun AppearanceSettingsSection(
         title = stringResource(R.string.captions_title),
         subtitle = stringResource(R.string.captions_subtitle),
         checked = captionsEnabled,
-        onCheckedChange = onSetCaptionsEnabled,
+        // On asks first; off is always immediate.
+        onCheckedChange = { on -> if (on) showCaptionsConsent = true else onSetCaptionsEnabled(false) },
         testTag = "settings_captions_switch"
     )
+    CaptionsDownloadStatus(
+        state = modelDownload,
+        onCancel = MoonshineModelProvisioner::cancel,
+        onRetry = { MoonshineModelProvisioner.start(context) },
+    )
+    CaptionsSimLineRows(simLabels)
 
     Row(
         modifier = Modifier
@@ -504,6 +526,18 @@ internal fun AppearanceSettingsSection(
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
     }
 
+    if (showCaptionsConsent) {
+        CaptionsConsentDialog(
+            downloadNeeded = captionsNeedDownload,
+            onConfirm = {
+                showCaptionsConsent = false
+                onSetCaptionsEnabled(true)
+                if (captionsNeedDownload) MoonshineModelProvisioner.start(context)
+            },
+            onDismiss = { showCaptionsConsent = false },
+        )
+    }
+
     if (showCaptionsEnginePicker) {
         CaptionsEnginePickerDialog(
             current = captionsEngine,
@@ -512,7 +546,20 @@ internal fun AppearanceSettingsSection(
                 onSetCaptionsEngine(engine)
                 showCaptionsEnginePicker = false
             },
-            onDismiss = { showCaptionsEnginePicker = false }
+            onDismiss = { showCaptionsEnginePicker = false },
+            onProvisionEngine = { engine ->
+                if (engine == CaptionsEngine.MOONSHINE) {
+                    MoonshineModelProvisioner.start(context)
+                    showCaptionsEnginePicker = false
+                }
+            },
+            onDeleteModel = {
+                MoonshineModelProvisioner.delete(context)
+                moonshineRuntimePresent = false
+                showCaptionsEnginePicker = false
+            },
+            modelDeletable = MoonshineModelProvisioner.modelDir(context).isDirectory &&
+                modelDownload !is MoonshineModelProvisioner.State.Running,
         )
     }
 }
@@ -638,7 +685,9 @@ private fun CaptionsEnginePickerDialog(
     facts: CaptionsEngineFacts,
     onSelect: (CaptionsEngine) -> Unit,
     onDismiss: () -> Unit,
-    onProvisionEngine: ((CaptionsEngine) -> Unit)? = null
+    onProvisionEngine: ((CaptionsEngine) -> Unit)? = null,
+    onDeleteModel: () -> Unit = {},
+    modelDeletable: Boolean = false,
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -693,12 +742,15 @@ private fun CaptionsEnginePickerDialog(
                                 )
                                 CaptionsEngineVerdict.NeedsProvisioning -> {
                                     Text(
-                                        text = stringResource(R.string.captions_engine_download_needed),
+                                        text = if (engine == CaptionsEngine.MOONSHINE) {
+                                            stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB)
+                                        } else {
+                                            stringResource(R.string.captions_engine_download_needed)
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    // Provisioning lives in settings only, never mid-call;
-                                    // the download itself is the ML Kit backend's job.
+                                    // Provisioning lives in settings only, never mid-call.
                                     TextButton(
                                         onClick = { onProvisionEngine?.invoke(engine) },
                                         enabled = onProvisionEngine != null,
@@ -707,7 +759,15 @@ private fun CaptionsEnginePickerDialog(
                                         Text(stringResource(R.string.captions_engine_download_model))
                                     }
                                 }
-                                CaptionsEngineVerdict.Available -> Unit
+                                CaptionsEngineVerdict.Available ->
+                                    if (engine == CaptionsEngine.MOONSHINE && modelDeletable) {
+                                        TextButton(
+                                            onClick = onDeleteModel,
+                                            modifier = Modifier.testTag("settings_captions_delete_model")
+                                        ) {
+                                            Text(stringResource(R.string.captions_delete_model))
+                                        }
+                                    }
                             }
                         }
                     }
@@ -764,6 +824,15 @@ private fun captionsEngineStatusText(
         } else {
             current
         }
+    if (resolved == CaptionsEngine.AUTO) {
+        // Nothing can run now. A missing model is something the user can fix.
+        val moonshine = CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, facts)
+        return if (moonshine == CaptionsEngineVerdict.NeedsProvisioning) {
+            stringResource(R.string.captions_engine_download_needed)
+        } else {
+            stringResource(R.string.captions_engine_none_available)
+        }
+    }
     return when (
         CaptionsEngineAvailability.verdict(resolved, facts)
     ) {

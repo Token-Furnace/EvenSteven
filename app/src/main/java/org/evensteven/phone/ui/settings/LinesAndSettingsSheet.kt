@@ -574,6 +574,7 @@ fun LinesAndSettingsSheet(
                     onSetGlyphEnabled = onSetGlyphEnabled,
                     onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
                     captionsEnabled = settings.captionsEnabled,
+                    simLabels = simInventory.lines.map { it.effectiveLabel },
                     captionsEngine = settings.captionsEngine,
                     onSetCaptionsEnabled = onSetCaptionsEnabled,
                     onSetCaptionsEngine = onSetCaptionsEngine,
