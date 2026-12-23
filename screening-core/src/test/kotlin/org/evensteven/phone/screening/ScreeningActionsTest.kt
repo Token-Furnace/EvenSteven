@@ -47,15 +47,60 @@ class ScreeningActionsTest {
     }
 
     @Test
-    fun `an online lookup only warns, and nothing is sent for an unknown or switched-off line`() {
+    fun `a lookup needs warn on the line or on all lines, and a known line`() {
         val on = ScreeningActions()
-            .with(ScreeningActions.ALL_LINES, lookup, CallAction.REJECT)
+            .with(ScreeningActions.ALL_LINES, lookup, CallAction.WARN)
             .with("sim:2", lookup, CallAction.OFF)
         assertEquals(CallAction.WARN, on.actionFor("sim:1", lookup))
         assertEquals(
             listOf(true, false, false),
             listOf("sim:1", "sim:2", null).map { on.mayLookUp(it, lookup) },
         )
+        assertEquals(true, ScreeningActions().with("sim:1", lookup, CallAction.WARN).mayLookUp("sim:1", lookup))
         assertEquals(false, ScreeningActions().mayLookUp("sim:1", lookup))
+        assertEquals(false, on.mayLookUp("sim:1", CallRule.HIDDEN))
+    }
+
+    @Test
+    fun `any stored lookup choice but warn sends nothing, on the line and on all lines`() {
+        for (action in CallAction.entries - CallAction.WARN) {
+            val everywhere = ScreeningActions.decode("all\tlookup:scamcallcheck\t${action.key}")
+            assertEquals(action.key, CallAction.OFF, everywhere.actionFor("sim:1", lookup))
+            assertEquals(action.key, false, everywhere.mayLookUp("sim:1", lookup))
+            val line = ScreeningActions.decode("all\tlookup:scamcallcheck\twarn\nsim:1\tlookup:scamcallcheck\t${action.key}")
+            assertEquals(action.key, false, line.mayLookUp("sim:1", lookup))
+            assertEquals(action.key, true, line.mayLookUp("sim:2", lookup))
+        }
+    }
+
+    @Test
+    fun `an unreadable lookup choice is off for its line and never follows all lines`() {
+        val broken = listOf(
+            "sim:1\tlookup:scamcallcheck\texplode",
+            "sim:1\tlookup:scamcallcheck\tWARN",
+            "sim:1\tlookup:scamcallcheck\twarn ",
+            "sim:1\tlookup:scamcallcheck\t",
+            "sim:1\tlookup:scamcallcheck",
+            "sim:1\tlookup:scamcallcheck\twarn\textra",
+            " sim:1\tlookup:scamcallcheck \toff",
+            "sim:1\tlookup:scamcallcheck\toff\nsim:1\tlookup:scamcallcheck\twarn",
+        )
+        for (row in broken) {
+            val read = ScreeningActions.decode("all\tlookup:scamcallcheck\twarn\n$row")
+            assertEquals(row, false, read.mayLookUp("sim:1", lookup))
+            assertEquals(row, true, read.mayLookUp("sim:2", lookup))
+            assertEquals(row, false, ScreeningActions.decode(read.encode()).mayLookUp("sim:1", lookup))
+        }
+        assertEquals(false, ScreeningActions.decode("all\tlookup:scamcallcheck\t?").mayLookUp("sim:1", lookup))
+    }
+
+    @Test
+    fun `a row without a line or a rule switches lookups off but keeps the other choices`() {
+        for (row in listOf("rubbish", "sim:1", "sim:1\t\toff", "\tlookup:scamcallcheck\toff")) {
+            val read = ScreeningActions.decode("all\tlookup:scamcallcheck\twarn\n$row\nsim:1\thidden\treject")
+            assertEquals(row, false, read.mayLookUp("sim:1", lookup))
+            assertEquals(row, false, read.mayLookUp("sim:2", lookup))
+            assertEquals(row, CallAction.REJECT, read.actionFor("sim:1", CallRule.HIDDEN))
+        }
     }
 }

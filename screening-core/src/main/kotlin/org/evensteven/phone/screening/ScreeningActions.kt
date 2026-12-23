@@ -69,13 +69,14 @@ data class ScreeningActions(
     fun actionFor(line: String?, rule: CallRule): CallAction {
         val chosen = choices[line]?.get(rule) ?: choices[ALL_LINES]?.get(rule) ?: rule.defaultAction
         // ScamCallCheck's terms: "Data may be incomplete or wrong; do not rely on it
-        // as the sole basis for any decision." So an online answer only warns.
-        return if (rule.isLookup) minOf(chosen, CallAction.WARN) else chosen
+        // as the sole basis for any decision." So a lookup can only warn. Any other
+        // stored value is not the user's consent to send the number, so it is off.
+        return if (rule.isLookup && chosen != CallAction.WARN) CallAction.OFF else chosen
     }
 
     /** Whether the caller's number may be sent to [rule]'s service. Never while the line is unknown. */
     fun mayLookUp(line: String?, rule: CallRule): Boolean =
-        line != null && rule.isLookup && actionFor(line, rule) != CallAction.OFF
+        line != null && rule.isLookup && actionFor(line, rule) == CallAction.WARN
 
     /**
      * The lines a SIM call may be on while its SIM is not known: Android's call
@@ -105,11 +106,36 @@ data class ScreeningActions(
     companion object {
         const val ALL_LINES = "all"
 
-        /** A row that cannot be read is dropped, so its default applies; it never blocks a call. */
-        fun decode(text: String?): ScreeningActions = text.orEmpty().lineSequence().fold(ScreeningActions()) { all, row ->
-            val parts = row.split('\t')
-            val action = CallAction.of(parts.getOrNull(2))
-            if (parts.size != 3 || action == null) all else all.with(parts[0], CallRule(parts[1]), action)
+        /**
+         * A row that cannot be read is dropped, so its default applies; it never blocks a call.
+         *
+         * Lookups fail closed, because they send the caller's number away. A lookup row that
+         * cannot be read, or contradicts another, is OFF for its line instead of following
+         * [ALL_LINES]. When a row does not even say which line or rule it was, no lookup is left on.
+         */
+        fun decode(text: String?): ScreeningActions {
+            var all = ScreeningActions()
+            var lookupsReadable = true
+            for (row in text.orEmpty().lineSequence().filter { it.isNotBlank() }) {
+                val parts = row.split('\t')
+                val line = parts[0].trim()
+                val rule = CallRule(parts.getOrNull(1).orEmpty().trim())
+                val action = CallAction.of(parts.getOrNull(2)).takeIf { parts.size == 3 }
+                if (line.isEmpty() || rule.key.isEmpty()) {
+                    lookupsReadable = false
+                } else if (rule.isLookup) {
+                    val earlier = all.choices[line]?.get(rule)
+                    val clear = action != null && (earlier == null || earlier == action)
+                    all = all.with(line, rule, if (clear) action else CallAction.OFF)
+                } else if (action != null) {
+                    all = all.with(line, rule, action)
+                }
+            }
+            return if (lookupsReadable) all else all.withoutLookups()
         }
     }
+
+    private fun withoutLookups() = ScreeningActions(
+        choices.mapValues { (_, row) -> row.filterKeys { !it.isLookup } }.filterValues { it.isNotEmpty() },
+    )
 }

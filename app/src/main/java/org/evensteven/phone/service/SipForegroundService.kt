@@ -41,6 +41,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.remote.RemoteControlAppServer
 import org.evensteven.phone.remote.RemoteControlKeyLoader
 import org.evensteven.phone.remote.RemoteControlStubHandler
+import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -626,6 +627,9 @@ class SipForegroundService : Service() {
         }
 
         fun showOngoingCallNotification(context: Context, call: UnifiedCallInfo) {
+            // A call that still rings has its own notification with Answer and Decline.
+            // A captions or recording change must not add "Ongoing call" beside it (#957).
+            if (call.isIncoming && call.phase == CallPhase.INCOMING) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.cancel(CALL_NOTIFICATION_ID)
 
