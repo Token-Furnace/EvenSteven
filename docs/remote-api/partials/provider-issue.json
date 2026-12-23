@@ -272,6 +272,37 @@
       },
       "conditions": "testTag provider_issue_info_call_failure; ccpump defect 4 surface",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:103"
+    },
+    {
+      "id": "provider_issue_info_registration_card",
+      "parent": "settings_sip_section",
+      "kind": "icon_button",
+      "role": "info_button/provider_issue",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "localized per surface, e.g. R.string.provider_issue_why_video_unavailable",
+        "helper1": "R.string.provider_issue_info"
+      },
+      "states": [
+        "visible next to the affected item while the provider issue applies"
+      ],
+      "actions": [
+        "tap: onProviderIssue opens the provider issue sheet for a refused registration"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:455",
+      "dataSource": "docs/provider-issues/provider-issues.json (app copy app/src/main/assets/provider_issues.json) row",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ProviderIssue.kt:150",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "provider-neutral; testTag optional param provider_issue_* naming (#489 slice A)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:453"
     }
   ]
 }

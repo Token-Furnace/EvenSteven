@@ -119,4 +119,12 @@ class SipMessageStatusHonestyTest {
             reconcile.contains("VoipMessageTransport.SIP_SIMPLE.name"),
         )
     }
+
+    /** #757: a refused SIP text must reach the row as Rejected, not be dropped and left "sending". */
+    @Test
+    fun aRefusedSipTextIsSettledAsRefusedOnBothPaths() {
+        val mapping = Regex("VoipMessageStatus\\.REJECTED ->\\s+SipMessageOutcomePolicy\\.Outcome\\.Refused\\(errorDetail\\)")
+        assertTrue("coordinator drops REJECTED", mapping.containsMatchIn(coordinatorStateWindow()))
+        assertTrue("repository drops REJECTED", mapping.containsMatchIn(repository))
+    }
 }

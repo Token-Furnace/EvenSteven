@@ -1,8 +1,10 @@
 package org.evensteven.phone.ring
 
-import org.evensteven.phone.ring.LineOccupancy.ENGAGED
-import org.evensteven.phone.ring.LineOccupancy.FREE
-import org.evensteven.phone.ring.LineOccupancy.PARKED
+import org.evensteven.phone.ui.ring.LineOccupancy
+import org.evensteven.phone.ui.ring.RingTransport
+import org.evensteven.phone.ui.ring.LineOccupancy.ENGAGED
+import org.evensteven.phone.ui.ring.LineOccupancy.FREE
+import org.evensteven.phone.ui.ring.LineOccupancy.PARKED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -345,6 +347,54 @@ class RingArbiterTest {
         assertEquals("FULL sip1", heard("sim1" to S.RINGING, "sip1" to S.RINGING))
         arbiter.answered("sim1")
         assertEquals("WAIT sip1", heard("sim1" to S.RINGING, "sip1" to S.RINGING))
+    }
+
+    @Test
+    fun androidsRingerIsKeptQuietForAScreenedCallUnlessItRingsForAWantedOne() {
+        // Before Android 13 it rings for the default SIM lines itself.
+        fun toSilence(vararg owners: String, androidRings: Boolean): String? {
+            heard() // Each case starts with nothing ringing.
+            return arbiter.decide(owners.map { call(it, S.RINGING) }) { _, _ -> 2 }
+                .simCallToSilence { androidRings && it.transport == RingTransport.CELLULAR }?.owner
+        }
+        assertNull(toSilence("sip1", androidRings = false))
+        assertEquals("sim1", toSilence("sip1", "sim1", androidRings = false))
+        assertNull(toSilence("sim1", androidRings = true))
+        screened += "sim1"
+        assertNull(toSilence("sim2", "sim1", androidRings = true))
+        assertEquals("sim1", toSilence("sim1", "sip1", androidRings = true))
+        assertEquals("sim1", toSilence("sim1", androidRings = true))
+    }
+
+    @Test
+    fun theAppRingsForASimCallThatAndroidDoesNotRingForBecauseASipCallRangFirst() {
+        // Before Android 13 it rings for the default SIM lines itself, but only for the first ringing call.
+        fun android(vararg owners: String) = arbiter.decide(owners.map { call(it, S.RINGING) }) { _, _ -> 2 }
+            .let { verdict ->
+                val left = { call: RingCall -> call.transport == RingTransport.CELLULAR }
+                verdict.sound?.call?.owner to verdict.sound?.call?.let { verdict.rungByAndroid(it, left) }
+            }
+        screened += "sip1"
+        android("sip1")
+        assertEquals("sim1" to false, android("sip1", "sim1"))
+        assertEquals("still the app's after the SIP call ended", "sim1" to false, android("sim1"))
+        assertEquals("sim2" to false, android("sim1", "sim2"))
+        android()
+        assertEquals("sim1" to true, android("sim1"))
+        assertEquals("sim1" to true, android("sim1", "sip1"))
+        assertEquals("sim2" to true, android("sim1", "sip1", "sim2"))
+        android()
+        screened += "sim1"
+        android("sim1")
+        assertEquals("sim2" to false, android("sim1", "sim2"))
+    }
+
+    @Test
+    fun aSimCallRingsInFullBesideASilencedSipCall() {
+        screened += "sip1"
+        assertNull(heard("sip1" to S.RINGING))
+        assertEquals("FULL sim1", heard("sip1" to S.RINGING, "sim1" to S.RINGING))
+        assertNull(heard("sip1" to S.RINGING))
     }
 
     // ---- every combination

@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
+import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
@@ -80,16 +81,20 @@ import org.evensteven.phone.push.PushRuntimeState
 import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
-import org.evensteven.phone.ring.AccountRingSettings
-import org.evensteven.phone.ring.RingAccountKeys
-import org.evensteven.phone.ring.RingTone
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.ui.ring.AccountRingSettings
+import org.evensteven.phone.ui.ring.RingAccountKeys
+import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
-import org.evensteven.phone.service.SipForegroundService
-import org.evensteven.phone.service.canUseFullScreenIntentCompat
-import org.evensteven.phone.service.shouldShowFsiExplainer
+import org.evensteven.phone.ui.seam.CanUseFullScreenIntent
+import org.evensteven.phone.ui.seam.ForegroundServiceStarter
+import org.evensteven.phone.ui.seam.RemoteControlKillSwitch
+import org.evensteven.phone.ui.seam.RemoteControlSessionSeam
+import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.sms.SmsRoleAction
+import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.ui.components.ProviderIssueFill
 import org.evensteven.phone.ui.components.ProviderIssueSheet
@@ -144,6 +149,7 @@ fun LinesAndSettingsSheet(
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onSetScreeningCountries: (CountryChoice) -> Unit,
+    onSetScreeningAction: (line: String, rule: CallRule, action: CallAction?) -> Unit,
     onSetSmsScreeningEnabled: (Boolean) -> Unit,
     onSetSmsScreeningRejectUnknown: (Boolean) -> Unit,
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
@@ -176,12 +182,17 @@ fun LinesAndSettingsSheet(
     onDeleteRecording: (String) -> Unit = {},
     featureReadModelFlow: StateFlow<FeatureReadModel>,
     onFeatureAction: (OptionalFeature, FeatureAction) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    foregroundStarter: ForegroundServiceStarter,
+    fsiCompat: CanUseFullScreenIntent,
+    killSwitch: RemoteControlKillSwitch,
+    sessionSeam: RemoteControlSessionSeam
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // Held here, not in the list item: an item that rotation pushes out of view is disposed (#957).
     var pickingCountries by rememberSaveable { mutableStateOf(false) }
+    var settingPerLine by rememberSaveable { mutableStateOf(false) }
 
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
@@ -212,7 +223,7 @@ fun LinesAndSettingsSheet(
         )
     }
     var canUseFsi by remember {
-        mutableStateOf(runCatching { canUseFullScreenIntentCompat(context) }.getOrDefault(true))
+        mutableStateOf(runCatching { fsiCompat.canUse(context) }.getOrDefault(true))
     }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -221,7 +232,7 @@ fun LinesAndSettingsSheet(
                     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
                     pm.isIgnoringBatteryOptimizations(context.packageName)
                 }.getOrDefault(true)
-                canUseFsi = runCatching { canUseFullScreenIntentCompat(context) }.getOrDefault(true)
+                canUseFsi = runCatching { fsiCompat.canUse(context) }.getOrDefault(true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -390,7 +401,7 @@ fun LinesAndSettingsSheet(
                     onTogglePush = { enabled ->
                         app.settingsRepository.setPushEnabled(enabled)
                         if (enabled) {
-                            SipForegroundService.start(context)
+                            foregroundStarter.startSipForegroundService(context)
                         }
                         app.pushLifecycle.startOrUpdate()
                         if (settings.pushRfc8599Enabled) {
@@ -437,7 +448,7 @@ fun LinesAndSettingsSheet(
                     ),
                     onSelect = { choice ->
                         app.settingsRepository.setPushWakeChoice(choice)
-                        if (choice != PushWakeChoice.ALWAYS_ON) SipForegroundService.start(context)
+                        if (choice != PushWakeChoice.ALWAYS_ON) foregroundStarter.startSipForegroundService(context)
                         app.pushLifecycle.startOrUpdate()
                         if (settings.pushRfc8599Enabled) app.callCoordinator.syncSipAccounts(sipAccounts)
                     },
@@ -534,12 +545,12 @@ fun LinesAndSettingsSheet(
                 ScreeningSettingsSection(
                     state = ScreeningSectionState(
                         enabled = settings.screeningEnabled,
-                        rejectUnknown = settings.screeningRejectUnknown,
-                        rejectWithheld = settings.screeningRejectWithheld,
+                        rejectUnknown = settings.screeningActions.rejectsOnAllLines(CallRule.NOT_CONTACT),
+                        rejectWithheld = settings.screeningActions.rejectsOnAllLines(CallRule.HIDDEN),
                         explicitDeny = settings.screeningExplicitDeny,
                         explicitAllow = settings.screeningExplicitAllow,
                         allowedCountries = settings.screeningAllowedCountries,
-                        rejectScamCodes = settings.screeningRejectScamCodes,
+                        rejectScamCodes = settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
                         scamCodeExceptions = settings.screeningScamCodeExceptions
                     ),
                     onSetScreeningEnabled = onSetScreeningEnabled,
@@ -547,6 +558,7 @@ fun LinesAndSettingsSheet(
                     onSetScreeningRejectWithheld = onSetScreeningRejectWithheld,
                     onSetScreeningRules = onSetScreeningRules,
                     onPickCountries = { pickingCountries = true },
+                    onSetPerLine = { settingPerLine = true },
                     roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
                     onRequestScreeningRole = onRequestScreeningRole
@@ -612,7 +624,8 @@ fun LinesAndSettingsSheet(
                     onShowPrivacyNotice = { showPrivacyNotice = true },
                     onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
-                    onToggleSipLogs = { showSipLogs = !showSipLogs }
+                    onToggleSipLogs = { showSipLogs = !showSipLogs },
+                    moonshineFlag = AppSeamMoonshineStub
                 )
             }
 
@@ -629,7 +642,7 @@ fun LinesAndSettingsSheet(
             // session immediately (banner tap does the same). Pairing is
             // via adb-provisioned keys in debug (RemoteControlKeyStore).
             item(key = "remote_control", contentType = "settings_block") {
-                val rcState by app.remoteControlSessionManager.state.collectAsState()
+                val rcState by sessionSeam.indicatorState.collectAsState()
                 val pairedKeyCount = remember {
                     runCatching { app.remoteControlKeyStore.listKeys().size }
                         .getOrDefault(0)
@@ -644,21 +657,13 @@ fun LinesAndSettingsSheet(
                         checked = rcState.isEnabled,
                         onCheckedChange = { enabled ->
                             if (enabled) {
-                                app.remoteControlSessionManager.enable()
+                                sessionSeam.enable()
                                 // #489 W6: settings opt-in also arms the W1
                                 // listener (marker file = SFS keep-alive).
-                                runCatching {
-                                    org.evensteven.phone.remote.RemoteControlIntegration
-                                        .writeEnabledMarker(context)
-                                    org.evensteven.phone.remote.RemoteControlIntegration
-                                        .startServer(context)
-                                }
+                                killSwitch.optIn(context)
                             } else {
-                                app.remoteControlSessionManager.stopAll()
-                                runCatching {
-                                    org.evensteven.phone.remote.RemoteControlIntegration
-                                        .enabledMarker(context).delete()
-                                }
+                                sessionSeam.stopAll()
+                                killSwitch.optOut()
                             }
                         },
                         testTag = "remote_control_enabled"
@@ -698,7 +703,7 @@ fun LinesAndSettingsSheet(
         CountryPickerDialog(
             initial = CountryChoice.fromStored(
                 settings.screeningAllowedCountries,
-                settings.screeningRejectScamCodes,
+                settings.screeningActions.rejectsOnAllLines(CallRule.SCAM_CODE),
                 settings.screeningScamCodeExceptions
             ),
             homeCountry = remember(context) { homeCountry(context) },
@@ -707,6 +712,29 @@ fun LinesAndSettingsSheet(
                 pickingCountries = false
             },
             onDismiss = { pickingCountries = false }
+        )
+    }
+
+    if (settingPerLine) {
+        val toneTitle = stringResource(R.string.screening_tone_title)
+        val spamLists by EvenStevenApp.instance.spamLists.lists.collectAsState()
+        ScreeningPerLineDialog(
+            lines = simInventory.lines.map { sim ->
+                val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
+                ScreeningLine(
+                    RingAccountKeys.sim(binding?.subscriptionId, sim.slotIndex, sim.id.handleId),
+                    sim.effectiveLabel
+                )
+            } + sipAccounts.map { ScreeningLine(RingAccountKeys.sip(it.id), it.effectiveLabel) },
+            // The lists keep their own choices; reading them here follows every change.
+            actions = spamLists.fold(settings.screeningActions) { all, list -> all.withRule(list.rule, list.actions) },
+            spamLists = spamLists.map { ScreeningList(it.rule, it.offer.name) },
+            allowedCountries = settings.screeningAllowedCountries,
+            isDefaultDialer = isDefaultDialer,
+            toneSummary = ringSummaryText(ringSettings[RingAccountKeys.SCREENING]),
+            onChoose = onSetScreeningAction,
+            onPickTone = { ringEditing = RingEditTarget(RingAccountKeys.SCREENING, toneTitle) },
+            onDismiss = { settingPerLine = false }
         )
     }
 
@@ -793,7 +821,7 @@ fun LinesAndSettingsSheet(
                 app.settingsRepository.setPushRfc8599Enabled(save.rfc8599Enabled)
                 app.settingsRepository.setPushWebPushEncrypted(save.webPushEncrypted)
                 if (settings.pushEnabled) {
-                    SipForegroundService.start(context)
+                    foregroundStarter.startSipForegroundService(context)
                     app.pushLifecycle.startOrUpdate()
                 }
                 app.callCoordinator.syncSipAccounts(sipAccounts)
@@ -826,6 +854,7 @@ fun LinesAndSettingsSheet(
     ringEditing?.let { target ->
         RingSettingsDialog(
             accountLabel = target.label,
+            toneOnly = target.accountKey == RingAccountKeys.SCREENING,
             initial = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT,
             onPickCustomTone = { uri ->
                 app.ringSettingsRepository.importCustomTone(target.accountKey, uri)

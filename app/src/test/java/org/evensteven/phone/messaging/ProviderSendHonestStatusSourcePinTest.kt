@@ -101,4 +101,11 @@ class ProviderSendHonestStatusSourcePinTest {
             keep.contains("SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) }"),
         )
     }
+
+    /** #757: the resend of a rejected text must be a new attempt at the relay, not a repeat it answers from memory. */
+    @Test
+    fun resendOfARejectedMessageIsMarkedAsRetry() {
+        val outgoing = readSource("ProviderMessageService.kt").substringAfter("private fun outgoing(message: VoipMessage)")
+        assertTrue(outgoing.substringBefore("/**").contains("|| message.status == VoipMessageStatus.REJECTED,"))
+    }
 }

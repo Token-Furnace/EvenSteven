@@ -11,7 +11,7 @@ class ScreenedSipDeclineWiringTest {
 
     /** RFC 3261 section 21.6.2: a 603 would also stop the other phones on the same number. */
     @Test fun `a screened SIP call is answered busy here`() {
-        val blocked = source.substringAfter("if (blockReason != null) {").substringBefore("callLogRepository.addSipCallRecord(")
+        val blocked = source.substringAfter("if (step is SipIncomingStep.Refuse) {").substringBefore("callLogRepository.addSipCallRecord(")
         assertTrue(blocked, blocked.contains("engine?.decline(callKey, busy = true)"))
     }
 }

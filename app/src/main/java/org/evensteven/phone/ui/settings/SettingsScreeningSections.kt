@@ -31,6 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.ScreeningActions
+import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningRules
 import org.evensteven.phone.screening.SipCaller
 
@@ -49,6 +53,32 @@ internal data class ScreeningSectionState(
     val rejectScamCodes: Boolean = false,
     val scamCodeExceptions: Set<String> = emptySet()
 )
+
+/** The position of a block switch: on when [rule] refuses calls on all lines. */
+internal fun ScreeningActions.rejectsOnAllLines(rule: CallRule): Boolean =
+    actionFor(ScreeningActions.ALL_LINES, rule) == CallAction.REJECT
+
+/** Moves a block switch. A switch that already stands there keeps a milder action the user chose. */
+internal fun ScreeningConfig.rejectingOnAllLines(rule: CallRule, on: Boolean): ScreeningConfig =
+    if (actions.rejectsOnAllLines(rule) == on) {
+        this
+    } else {
+        copy(actions = actions.with(ScreeningActions.ALL_LINES, rule, if (on) CallAction.REJECT else CallAction.OFF))
+    }
+
+/**
+ * Saves the country picker. Countries only start to refuse, or stop, when the rule
+ * itself starts or stops; changing the list keeps the action the user chose for it.
+ */
+internal fun ScreeningConfig.withCountries(choice: CountryChoice): ScreeningConfig {
+    val changed = copy(allowedCountries = choice.storedCountries, scamCodeExceptions = choice.scamCodeExceptions)
+        .rejectingOnAllLines(CallRule.SCAM_CODE, choice.blockScamCodes)
+    return if (allowedCountries.isEmpty() == choice.storedCountries.isEmpty()) {
+        changed
+    } else {
+        changed.rejectingOnAllLines(CallRule.COUNTRY, choice.storedCountries.isNotEmpty())
+    }
+}
 
 /**
  * Canonical identity for mutual exclusion, using the same rule as the
@@ -105,6 +135,7 @@ internal fun ScreeningSettingsSection(
     onSetScreeningRejectWithheld: (Boolean) -> Unit,
     onSetScreeningRules: (deny: Set<String>, allow: Set<String>) -> Unit,
     onPickCountries: () -> Unit,
+    onSetPerLine: () -> Unit,
     roleMissing: Boolean = false,
     onRequestScreeningRole: () -> Unit = {},
 ) {
@@ -182,6 +213,20 @@ internal fun ScreeningSettingsSection(
             Text(stringResource(R.string.screening_countries_title), style = MaterialTheme.typography.bodyLarge)
             Text(
                 text = countryChoiceSummary(state.allowedCountries),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onSetPerLine)
+                .testTag("screening_per_line_row")
+                .padding(vertical = 10.dp)
+        ) {
+            Text(stringResource(R.string.screening_per_line_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringResource(R.string.screening_per_line_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

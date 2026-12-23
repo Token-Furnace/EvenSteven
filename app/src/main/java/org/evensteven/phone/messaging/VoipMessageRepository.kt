@@ -825,8 +825,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /**
      * The honest next status for [row], or null when the event changes
      * nothing. SIP MESSAGE rows follow [SipMessageOutcomePolicy]: a 2xx is
-     * only SENT (server acceptance), a final error is FAILED, no verdict is
-     * UNKNOWN, and a settled outcome is never overwritten. Other transports
+     * only SENT (server acceptance), a final SIP answer that refuses it is
+     * REJECTED, any other final error is FAILED, no verdict is UNKNOWN, and a settled outcome is never overwritten. Other transports
      * keep their own reconciliation (ProviderMessageSync / carrier reports).
      */
     private fun nextStatusUpdate(
@@ -840,6 +840,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SipMessageOutcomePolicy.Outcome.Accepted
             VoipMessageStatus.FAILED ->
                 SipMessageOutcomePolicy.Outcome.Failed(errorDetail)
+            VoipMessageStatus.REJECTED ->
+                SipMessageOutcomePolicy.Outcome.Refused(errorDetail)
             VoipMessageStatus.UNKNOWN ->
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             else -> return null

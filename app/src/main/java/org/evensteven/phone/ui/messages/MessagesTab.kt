@@ -314,7 +314,7 @@ private fun simCandidates(simInventory: SimInventory, context: Context): List<Sm
 private fun simLossGateFor(chosenSubId: Int, context: Context, simInventory: SimInventory): SimLossGate {
     val label = simInventory.bindings.firstOrNull { it.subscriptionId == chosenSubId }
         ?.descriptor?.effectiveLabel
-    val roleReadyNow = SmsRoleSupportHolder.actionFor(context) == org.evensteven.phone.sms.SmsRoleAction.ALREADY_HELD
+    val roleReadyNow = SmsRoleSupportHolder.actionFor(context) == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD
     val decision = SmsSubscriptionEligibility.decide(simCandidates(simInventory, context), chosenSubId, roleReadyNow)
     return simLossBlock(decision, chosenSubId, label)
 }
