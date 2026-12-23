@@ -3356,7 +3356,7 @@
       },
       "conditions": "the installed copy left out unreadable rows",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:386",
-      "stringRef": "app/src/main/res/values/strings.xml:633"
+      "stringRef": "app/src/main/res/values/strings.xml:634"
     },
     {
       "id": "spam_list_error_grew_text",
@@ -3387,7 +3387,7 @@
       },
       "conditions": "an unattended update was over twice the size",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:413",
-      "stringRef": "app/src/main/res/values/strings.xml:619"
+      "stringRef": "app/src/main/res/values/strings.xml:620"
     },
     {
       "id": "spam_list_not_downloaded_text",
@@ -3511,7 +3511,7 @@
       },
       "conditions": "Shown when the last write of the saved lists failed, or an add or refresh could not be saved.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:224",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:224; app/src/main/res/values/strings.xml:629"
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:224; app/src/main/res/values/strings.xml:630"
     },
     {
       "id": "spam_list_error_unsupported_text",
