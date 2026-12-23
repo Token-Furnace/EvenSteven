@@ -4748,6 +4748,8 @@ class UnifiedCallCoordinator(
         // #834 K5: the pipeline was created at ringing for prepare(); the
         // caption clock origin is CONNECT, so re-anchor before the first frame.
         pipeline.reanchorConnect(SystemClock.elapsedRealtime())
+        // A push can start the app with the call: the stored speed may have loaded since the ringing.
+        if (captionSpeed() == CaptionSpeed.SLOW && slowPhoneCalls.onSlow(callKey)) applyCaptionPlan(callKey)
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         if (debugWav) transcriptTap.tapStarted(callKey)
         pipeline.start()

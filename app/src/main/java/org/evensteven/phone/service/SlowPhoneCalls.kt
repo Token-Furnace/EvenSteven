@@ -61,7 +61,10 @@ class SlowPhoneCalls(
     }
 
     /** SLOW for this call only. False when the call was already captioned as on a slow phone. */
-    fun onFellBehind(callKey: String): Boolean {
+    fun onFellBehind(callKey: String): Boolean = onSlow(callKey)
+
+    /** Also for a stored speed that was still loading at [begin]. */
+    fun onSlow(callKey: String): Boolean {
         val call = calls[callKey] ?: return false
         val first = call.speed != CaptionSpeed.SLOW
         call.speed = CaptionSpeed.SLOW

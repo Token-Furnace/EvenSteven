@@ -26,14 +26,19 @@ class CaptionSpeeds(
     private val background: (() -> Unit) -> Unit,
     private val pause: suspend (ms: Long) -> Unit = ::delay,
 ) {
-    // Loads the native library: only for users of captions.
-    private val engineKey: String? by lazy { check?.cacheKey }
+    /** Null until [loadKey] ran in the background; the speed is unknown until then. */
+    @Volatile
+    private var engineKey: String? = null
+
+    /** Loads the native library: only for users of captions, never on the main thread. */
+    private fun loadKey(): String? = engineKey ?: check?.cacheKey?.also { engineKey = it }
 
     private val _checking = MutableStateFlow(false)
     val checking: StateFlow<Boolean> = _checking.asStateFlow()
 
     val canCheck: Boolean get() = check != null
 
+    /** Any thread; loads nothing. */
     fun speed(): CaptionSpeed = engineKey?.let(stored)?.speed ?: CaptionSpeed.UNKNOWN
 
     /**
@@ -41,7 +46,7 @@ class CaptionSpeeds(
      * moment (heat, another app) says little about the phone, so it is only
      * checked again. [CALLS_BEHIND_FOR_SLOW] such calls outweigh the check.
      */
-    fun fellBehind() = change {
+    fun fellBehind() = record {
         val calls = it.callsBehind + 1
         when {
             it.speed == CaptionSpeed.SLOW -> it
@@ -51,7 +56,18 @@ class CaptionSpeeds(
     }
 
     /** A real call had both sides live to its end: earlier slow calls no longer count. */
-    fun keptUp() = change { it.copy(callsBehind = 0) }
+    fun keptUp() = record { it.copy(callsBehind = 0) }
+
+    private fun record(new: (CaptionSpeedRecord) -> CaptionSpeedRecord) {
+        if (engineKey != null) {
+            change(new)
+        } else if (check != null) {
+            background {
+                loadKey()
+                change(new)
+            }
+        }
+    }
 
     @Synchronized
     private fun change(new: (CaptionSpeedRecord) -> CaptionSpeedRecord) {
@@ -71,6 +87,8 @@ class CaptionSpeeds(
         combine(wanted, modelReady, inCall, ::Triple).distinctUntilChanged().collectLatest { (on, _, calling) ->
             val firstWaitMs = if (appStart) APP_START_WAIT_MS else FIRST_WAIT_MS
             appStart = false
+            // Also in a call: it asks for the stored speed again when it connects.
+            if (on) loadKey()
             // The end of the call starts this again.
             if (on && !calling) checkUntilKnown(firstWaitMs)
         }
@@ -96,8 +114,7 @@ class CaptionSpeeds(
     /** The caller has set [checking]. */
     private fun check(onlyIfUnknown: Boolean) {
         try {
-            val key = engineKey ?: return
-            if (busy() || (onlyIfUnknown && speed() != CaptionSpeed.UNKNOWN)) return
+            if (loadKey() == null || busy() || (onlyIfUnknown && speed() != CaptionSpeed.UNKNOWN)) return
             val result = check?.run(busy) ?: return
             // UNKNOWN is no result: a call, heat or an error ended the check.
             if (result == CaptionSpeed.UNKNOWN) return

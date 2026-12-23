@@ -21,12 +21,18 @@ class CaptionSpeedsTest {
     private val modelReady = MutableStateFlow(false)
     private val waits = mutableListOf<Long>()
     private var runs = 0
+    private var keyLoads = 0
     private var result: (cancelled: () -> Boolean) -> CaptionSpeed = { CaptionSpeed.FAST }
     private val work = ArrayDeque<() -> Unit>()
 
     private val speeds = CaptionSpeeds(
         check = object : CaptionSpeedCheck {
-            override val cacheKey get() = key
+            override val cacheKey: String?
+                get() {
+                    keyLoads++
+                    return key
+                }
+
             override fun run(cancelled: () -> Boolean): CaptionSpeed {
                 runs++
                 return result(cancelled)
@@ -135,6 +141,7 @@ class CaptionSpeedsTest {
 
     @Test
     fun aPhoneThatPassesTheCheckButNotItsCallsEndsAsSlow() {
+        automatic()
         repeat(CaptionSpeeds.CALLS_BEHIND_FOR_SLOW - 1) { slowCallThenCheck() }
         assertEquals(CaptionSpeed.FAST, speeds.speed())
         slowCallThenCheck()
@@ -151,6 +158,7 @@ class CaptionSpeedsTest {
 
     @Test
     fun aGoodCallForgetsTheSlowOnes() {
+        automatic()
         repeat(CaptionSpeeds.CALLS_BEHIND_FOR_SLOW * 2) {
             slowCallThenCheck()
             speeds.keptUp()
@@ -174,5 +182,28 @@ class CaptionSpeedsTest {
         runWork()
         assertTrue(stored.isEmpty())
         assertEquals(CaptionSpeed.UNKNOWN, speeds.speed())
+    }
+
+    @Test
+    fun theCallerNeverLoadsTheEngine() {
+        stored["engine 1"] = CaptionSpeedRecord(CaptionSpeed.FAST)
+        assertEquals("not ready is unknown", CaptionSpeed.UNKNOWN, speeds.speed())
+        speeds.fellBehind()
+        speeds.keptUp()
+        assertEquals(0, keyLoads)
+        assertEquals(CaptionSpeedRecord(CaptionSpeed.FAST), stored["engine 1"])
+        work.removeFirst()()
+        assertEquals("recorded once the engine is loaded", CaptionSpeedRecord(CaptionSpeed.UNKNOWN, 1), stored["engine 1"])
+        runWork()
+        assertEquals(1, keyLoads)
+    }
+
+    @Test
+    fun theStoredSpeedIsReadyInTheCallThatStartedTheApp() {
+        stored["engine 1"] = CaptionSpeedRecord(CaptionSpeed.SLOW)
+        inCall.value = true
+        automatic()
+        assertEquals(CaptionSpeed.SLOW, speeds.speed())
+        assertEquals(0, runs)
     }
 }
