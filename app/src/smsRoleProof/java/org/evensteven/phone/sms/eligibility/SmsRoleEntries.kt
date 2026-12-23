@@ -28,8 +28,6 @@ import org.evensteven.smsprovider.InboundMmsHeaders
 import org.evensteven.smsprovider.InboundMmsDescriptorParser
 import org.evensteven.smsprovider.InboundMmsParseResult
 import org.evensteven.smsprovider.SmsRoleGate
-import org.evensteven.smsprovider.SmsSubscriptionCandidate
-import org.evensteven.smsprovider.SmsSubscriptionEligibility
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 
 /** This flavor proves entry shape only. No result authorizes handling a payload. */

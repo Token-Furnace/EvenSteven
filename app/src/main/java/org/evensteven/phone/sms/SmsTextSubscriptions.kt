@@ -36,6 +36,39 @@ fun activeTextSubscriptions(context: Context): List<SmsTextSubscription>? {
 fun textSimCandidates(context: Context): List<SmsSubscriptionCandidate> =
     SmsTextSubscriptionChoice.candidates(activeTextSubscriptions(context.applicationContext))
 
+/** A SIM the user can pick for a text: the call inventory's own line, or one made from the subscription. */
+data class TextSimLine(val subscriptionId: Int, val descriptor: SimLineDescriptor)
+
+/**
+ * SIM lines for the text screens: the lines the call inventory can name, then every active
+ * SIM it does not have. Without the phone role it may miss one SIM or all of them.
+ */
+fun textSimLines(context: Context, simInventory: SimInventory): List<TextSimLine> {
+    val known = simInventory.bindings.mapNotNull { binding ->
+        binding.subscriptionId?.takeIf { it >= 0 }?.let { TextSimLine(it, binding.descriptor) }
+    }
+    val knownIds = known.map { it.subscriptionId }.toSet()
+    val others = activeTextSubscriptions(context.applicationContext).orEmpty()
+        .filter { it.subscriptionId >= 0 && it.subscriptionId !in knownIds }
+        .map { sub ->
+            TextSimLine(
+                sub.subscriptionId,
+                SimLineDescriptor(
+                    // Only a key for the picker; never handed to Telecom.
+                    id = CallLineId.Sim(
+                        packageName = "sms-choice",
+                        componentClassName = "sub",
+                        handleId = sub.subscriptionId.toString(),
+                        userId = 0,
+                    ),
+                    slotIndex = sub.slotIndex,
+                    systemLabel = sub.label,
+                ),
+            )
+        }
+    return (known + others).distinctBy { it.subscriptionId }
+}
+
 /**
  * Decide which SIM may carry a text. [requested] wins. Otherwise the app-selected
  * SIM is used only when it names an active subscription. If the selected line is a
