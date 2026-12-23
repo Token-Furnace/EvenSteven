@@ -503,12 +503,21 @@ internal fun PixelInCallScreen(
                     )
             ) {
             val infoHeight = maxHeight
+            val infoScroll = rememberScrollState()
+            // The slow-phone question comes last; on a small window bring it into view.
+            LaunchedEffect(askSlowPhone, infoScroll.maxValue) {
+                if (askSlowPhone) infoScroll.scrollTo(infoScroll.maxValue)
+            }
             CappedFontScale(enabled = compactHeader) {
-            InfoWithTranscript(infoHeight, Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            InfoWithTranscript(
+                height = infoHeight,
+                minSecond = if (askSlowPhone) minOf(240.dp, infoHeight) else TRANSCRIPT_MIN_HEIGHT,
+                modifier = Modifier.fillMaxWidth().verticalScroll(infoScroll)
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (transcript) Modifier else Modifier.heightIn(min = infoHeight)),
+                    .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
@@ -1111,17 +1120,18 @@ internal fun PixelInCallScreen(
                 // #834: live captions region (DESIGN-C 2.2) - inside the deck's
                 // vertical flow, after the keypad block and before the controls.
                 // Composes nothing when captions are off for this call.
-                if (askSlowPhone) {
-                    // #834 slow-phone question: inside the scrolling part, so it
-                    // can never push hang-up or mute off the screen. The cap is
-                    // needed because the card scrolls its own text.
+                if (!transcript && !askSlowPhone) {
+                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
+                }
+            }
+            if (askSlowPhone) {
+                // #834: gets the height the info leaves and scrolls its own text, so it
+                // can never push hang-up or mute off the screen.
+                Box(contentAlignment = Alignment.BottomCenter) {
                     SlowPhoneCaptionsCard(
                         onChoose = onSlowPhoneCaptions,
                         onDismiss = { SlowPhonePrompt.dismiss(call.callId) },
-                        modifier = Modifier.heightIn(max = maxOf(infoHeight, 240.dp)),
                     )
-                } else if (!transcript) {
-                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
                 }
             }
             if (transcript) {
@@ -1871,16 +1881,16 @@ private fun ColumnScope.SpareHeightSpacer(phase: CallPhase, parts: Int, onSpareH
 /**
  * The call info and, as an optional second child, the transcript below it. The
  * transcript gets all of [height] the info leaves, but at least
- * [TRANSCRIPT_MIN_HEIGHT]; if that is more than there is, the caller's scroll reaches the rest.
+ * [minSecond]; if that is more than there is, the caller's scroll reaches the rest. The slow-phone question uses the same place.
  */
 @Composable
-private fun InfoWithTranscript(height: Dp, modifier: Modifier, content: @Composable () -> Unit) {
+private fun InfoWithTranscript(height: Dp, minSecond: Dp, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val info = measurables[0].measure(constraints.copy(minHeight = 0))
         val transcript = measurables.getOrNull(1)?.measure(
             Constraints.fixed(
                 constraints.maxWidth,
-                maxOf(height.roundToPx() - info.height, TRANSCRIPT_MIN_HEIGHT.roundToPx())
+                maxOf(height.roundToPx() - info.height, minSecond.roundToPx())
             )
         )
         layout(constraints.maxWidth, info.height + (transcript?.height ?: 0)) {
