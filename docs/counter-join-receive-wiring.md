@@ -70,8 +70,10 @@ of the stored rows and can be recomputed at any time.
   the same m loses its start, all within 120 s, the start of A can still join
   the end of B. So can two texts sent at the same time from two devices of one
   sender. One lost piece alone cannot cause a wrong join.
-- The app takes no wake lock for a running text. If the phone sleeps between
-  pieces, the gap can pass 120 s and the receiver then shows separate pieces.
-  Not measured.
+- A wake lock with a time limit is held between pieces, so that a sleeping phone
+  does not stretch the gap past 120 s. If Android stops the app, the row shows
+  "k of m sent" as failed at the next start.
+- The row of a long text is stored before the first piece leaves. If it cannot be
+  stored (full disk, closed store, running import), nothing is sent.
 - The baresip port of this app does not support SIP MESSAGE. The text is then
   refused visibly with "0 of m sent".

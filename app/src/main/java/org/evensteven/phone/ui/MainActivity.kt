@@ -189,6 +189,7 @@ import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.ui.messages.WithMessageStoreNotice
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -1424,7 +1425,7 @@ private fun EvenStevenMainScreen(
                     }
                 )
 
-                MainTab.MESSAGES -> MessagesTab(
+                MainTab.MESSAGES -> WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
                     sipAccounts = sipAccounts,
@@ -1454,7 +1455,7 @@ private fun EvenStevenMainScreen(
                         }
                     },
                     onComposeNew = { showNewMessageDialog = true }
-                )
+                ) }
             }
         }
     }
