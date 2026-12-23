@@ -40,4 +40,7 @@ class MailboxCompositePort(
     override fun wakeAt(endpoint: String): Boolean = tokenPort.wakeAt(endpoint)
 
     override val retriesNoAnswer: Boolean get() = tokenPort.retriesNoAnswer
+
+    /** [fetch] takes and returns the mailbox's cursor. */
+    override val cursorScope: String get() = mailboxPort.cursorScope
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.messaging.MailboxTopic
+import org.evensteven.phone.messaging.NtfyMailboxPort
 import org.evensteven.phone.model.SipAccount
 import java.net.URI
 import java.security.SecureRandom
@@ -53,7 +54,7 @@ internal fun MailboxRow(account: SipAccount) {
         val address = MailboxTopic.url(server, MailboxTopic.newTopic(SecureRandom())) ?: return
         if (!app.sipAccountRepository.setNtfyTopicUrl(account.id, address)) return
         app.sipAccountRepository.setProviderCursor(account.id, "")
-        app.voipMessageRepository.saveProviderCursor(account.id, "")
+        app.voipMessageRepository.saveProviderCursor(account.id, NtfyMailboxPort.CURSOR_SCOPE, "")
         topicUrl = address
         app.providerMessages.sourceChanged(account.id)
     }

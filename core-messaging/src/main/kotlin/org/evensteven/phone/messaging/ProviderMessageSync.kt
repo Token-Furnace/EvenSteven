@@ -11,6 +11,9 @@ interface ProviderMessageStore {
     fun historyDone(): Boolean
     fun markHistoryDone()
 
+    /** True when a message with this id is stored. */
+    fun hasIncoming(providerId: String): Boolean = false
+
     /** False when the message is already stored. Must not touch a stored message (its read state stays). */
     fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean
     fun status(clientRef: String): VoipMessageStatus?
@@ -50,7 +53,10 @@ class ProviderMessageSync(
                 is ProviderFetch.Unavailable -> return Result(added, answer.reason)
                 is ProviderFetch.Page -> answer
             }
-            page.incoming.forEach { if (store.addIncoming(it, firstSync) && !firstSync) added += it }
+            for (message in page.incoming) {
+                if (store.hasIncoming(ProviderMessageIds.atOtherSource(message.providerId))) continue
+                if (store.addIncoming(message, firstSync) && !firstSync) added += message
+            }
             page.statuses.forEach { apply(it.clientRef, it.status) }
             if (page.cursor.isNotEmpty()) store.saveCursor(page.cursor)
             if (!page.more || page.cursor == before) {

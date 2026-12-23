@@ -313,11 +313,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun remoteAddresses(accountId: String): List<String> =
         _conversations.value.filter { it.accountId == accountId }.map { it.remoteAddress }
 
-    /** How far this line has read its provider's message service ("" = never). */
-    fun providerCursor(accountId: String): String = providerPrefs.getString("cursor:$accountId", "").orEmpty()
+    /** How far this line has read its provider's message service ("" = never), per [ProviderMessagePort.cursorScope]. */
+    fun providerCursor(accountId: String, scope: String): String =
+        providerPrefs.getString(cursorKey(accountId, scope), "").orEmpty()
 
-    fun saveProviderCursor(accountId: String, cursor: String) {
-        providerPrefs.edit().putString("cursor:$accountId", cursor).apply()
+    fun saveProviderCursor(accountId: String, scope: String, cursor: String) {
+        providerPrefs.edit().putString(cursorKey(accountId, scope), cursor).apply()
     }
 
     fun providerHistoryDone(accountId: String): Boolean = providerPrefs.getBoolean("history:$accountId", false)
@@ -643,6 +644,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
 
     companion object {
         private const val TAG = "EvenStevenMessages"
+
+        internal fun cursorKey(accountId: String, scope: String): String =
+            if (scope.isEmpty()) "cursor:$accountId" else "cursor:$scope:$accountId"
+
         private const val DB_NAME = "evensteven_voip_messages.db"
         private const val DB_VERSION = 1
         private const val TABLE_MESSAGES = "voip_messages"

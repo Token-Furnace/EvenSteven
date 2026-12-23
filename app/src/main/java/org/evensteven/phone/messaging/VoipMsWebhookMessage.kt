@@ -13,14 +13,19 @@ import java.time.ZoneOffset
  * message. voip.ms signs nothing, so every field is checked before a post
  * becomes a [ProviderIncoming]. Rejection reasons are fixed names and carry
  * no message text, number or link.
+ *
+ * Only a post that is not a genuine text to this line is rejected. A long
+ * text or many pictures are no reason: [MAX_BODY_BYTES] bounds both, and a
+ * rejected text is one the user never hears of.
  */
 object VoipMsWebhook {
     const val MAX_BODY_BYTES = 64 * 1024
-    const val MAX_TEXT_BYTES = 2048 * 4
-    const val MAX_MEDIA = ProviderSendPolicy.MAX_MEDIA
+
+    /** Stands for a picture whose link is not allowed: shown as not loaded, never fetched, the link is not kept. */
+    const val REFUSED_LINK = "refused-link"
 
     /** Relay ids are the bare voip.ms digits; the prefix keeps this source apart. */
-    const val PROVIDER_ID_PREFIX = "mailbox:"
+    const val PROVIDER_ID_PREFIX = ProviderMessageIds.MAILBOX_PREFIX
 
     enum class Reason {
         BODY_TOO_LARGE,
@@ -30,9 +35,6 @@ object VoipMsWebhook {
         ID_INVALID,
         FROM_MISSING,
         TO_MISMATCH,
-        MEDIA_INVALID,
-        TOO_MANY_MEDIA,
-        TEXT_TOO_LARGE,
     }
 
     sealed class Result {
@@ -107,19 +109,16 @@ object VoipMsWebhook {
             rawText is String -> rawText
             else -> return Result.Rejected(Reason.WRONG_SHAPE)
         }
-        if (text.toByteArray(Charsets.UTF_8).size > MAX_TEXT_BYTES) return Result.Rejected(Reason.TEXT_TOO_LARGE)
 
         val rawMedia = payload.opt("media")
         val media = mutableListOf<ProviderMediaRef>()
         when {
             rawMedia == null || rawMedia == JSONObject.NULL -> Unit
             rawMedia !is JSONArray -> return Result.Rejected(Reason.WRONG_SHAPE)
-            rawMedia.length() > MAX_MEDIA -> return Result.Rejected(Reason.TOO_MANY_MEDIA)
             else -> for (i in 0 until rawMedia.length()) {
-                val entry = rawMedia.opt(i) as? JSONObject ?: return Result.Rejected(Reason.MEDIA_INVALID)
-                val url = entry.opt("url") as? String ?: return Result.Rejected(Reason.MEDIA_INVALID)
-                if (!isAllowedMediaUrl(url)) return Result.Rejected(Reason.MEDIA_INVALID)
-                media += ProviderMediaRef(url, mediaContentType(url))
+                val url = (rawMedia.opt(i) as? JSONObject)?.opt("url") as? String
+                val ref = url?.takeIf(::isAllowedMediaUrl) ?: REFUSED_LINK
+                media += ProviderMediaRef(ref, mediaContentType(ref))
             }
         }
 

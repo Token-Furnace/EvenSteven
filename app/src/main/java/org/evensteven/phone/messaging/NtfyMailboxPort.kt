@@ -97,7 +97,7 @@ object UrlConnectionMailboxHttp : MailboxHttp {
  * No text may be lost silently (#925): the cursor passes an entry only when
  * its text is in the page, when it can never be read (the page then carries
  * an [ProviderIncoming.unreadable] entry for it), or when [VoipMsWebhook]
- * rejects it, which is only counted.
+ * rejects it as not a genuine text to this line, which is only counted.
  */
 class NtfyMailboxPort(
     private val topicUrl: String,
@@ -118,9 +118,9 @@ class NtfyMailboxPort(
     }
 
     override fun fetch(cursor: String): ProviderFetch {
-        // A relay cursor ("epoch-seq") left from this line's earlier source: ntfy ids have no '-', and
-        // ntfy refuses such a `since` every time, so no text would arrive again. The first id read replaces it.
-        val since = if (cursor.isEmpty() || '-' in cursor) "all" else URLEncoder.encode(cursor, "UTF-8")
+        // Without the line's own number every text would be rejected as sent to somebody else.
+        if (NanpNumber.digits(lineNumber) == null) return ProviderFetch.Unavailable("mailbox_line_number_missing")
+        val since = if (cursor.isEmpty()) "all" else URLEncoder.encode(cursor, "UTF-8")
         val url = "$base/json?poll=1&since=$since"
         val answer = read(url, MAX_PAGE_BYTES)
         val page = when (answer) {
@@ -164,7 +164,11 @@ class NtfyMailboxPort(
                 is VoipMsWebhook.Result.Accepted -> {
                     if (seen.add(result.incoming.providerId)) incoming += result.incoming else count("duplicate")
                 }
-                is VoipMsWebhook.Result.Rejected -> count("rejected_" + result.reason.name.lowercase())
+                is VoipMsWebhook.Result.Rejected -> {
+                    count("rejected_" + result.reason.name.lowercase())
+                    // Not looked into, so it may be a genuine text.
+                    if (result.reason == VoipMsWebhook.Reason.BODY_TOO_LARGE) incoming += unreadable(entry, id ?: "line-${line.hashCode()}")
+                }
             }
         }
         val more = answer is MailboxAnswer.Partial
@@ -202,6 +206,10 @@ class NtfyMailboxPort(
         ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
 
     override val retriesNoAnswer: Boolean get() = false
+
+    override val canSend: Boolean get() = false
+
+    override val cursorScope: String get() = CURSOR_SCOPE
 
     /** Counts of skipped mailbox items by fixed reason; never message content. */
     fun skipCounts(): Map<String, Int> = synchronized(skipCounts) { skipCounts.toMap() }
@@ -294,6 +302,7 @@ class NtfyMailboxPort(
     }
 
     companion object {
+        const val CURSOR_SCOPE = "mailbox"
         const val MAX_PAGE_BYTES = 4 * 1024 * 1024
         /** One received picture; the same limit as RelayMessagePort, not the 1.2 MB limit for sending. */
         const val MAX_INCOMING_MEDIA_BYTES = 8_000_000
@@ -303,8 +312,8 @@ class NtfyMailboxPort(
         private const val DEFAULT_ATTACHMENT_SECONDS = 3 * 3_600L
         /** Not a phone number, so nothing can be sent to it. */
         const val UNREADABLE_PEER = "mailbox"
-        /** Expired or not allowed; every other failure may pass. */
-        private val GONE_STATUSES = setOf(401, 403, 404, 410)
+        /** Expired; every other failure may pass, also a 401 or 403 from a proxy before the server. */
+        private val GONE_STATUSES = setOf(404, 410)
         private val LOCAL_TEST_HOSTS = setOf("127.0.0.1", "localhost")
     }
 }

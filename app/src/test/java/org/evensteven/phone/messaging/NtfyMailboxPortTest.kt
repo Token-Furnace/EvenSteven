@@ -151,11 +151,16 @@ class NtfyMailboxPortTest {
     }
 
     @Test
-    fun `a relay cursor left from an earlier source is not sent to the mailbox`() {
+    fun `without the line's own number nothing is read or passed`() {
         val server = server()
-        // Relay cursors are "epoch-seq"; ntfy answers 400 to such a `since` and nothing would arrive again.
-        NtfyMailboxPort(server.topicUrl, line).fetch("ab12cd-42")
-        assertEquals(listOf("/topic/json?poll=1&since=all"), server.requests)
+        server.page = pageOf(ntfyLine("n1", body = webhook().toString()))
+        for (user in listOf("", "123456_phone")) {
+            assertEquals(
+                ProviderFetch.Unavailable("mailbox_line_number_missing"),
+                NtfyMailboxPort(server.topicUrl, user).fetch("n0"),
+            )
+        }
+        assertTrue(server.requests.isEmpty())
     }
 
     @Test
@@ -193,30 +198,6 @@ class NtfyMailboxPortTest {
         freqPayload(noFrom).remove("from")
         forged += noFrom.toString()
 
-        for (link in listOf(
-            "https://evil.example/media/x",
-            "http://voip.ms/media/x",
-            "https://voip.ms@evil.example/media/x",
-            "https://voip.ms.evil.example/media/x",
-            "https://voip.ms:8443/media/x",
-            "https://voip.ms/other/x",
-        )) {
-            val badLink = webhook()
-            freqPayload(badLink).put("media", JSONArray().put(JSONObject().put("url", link)))
-            forged += badLink.toString()
-        }
-
-        val fourMedia = webhook()
-        freqPayload(fourMedia).put(
-            "media",
-            JSONArray((0 until 4).map { JSONObject().put("url", "https://voip.ms/media/$it.jpg") }),
-        )
-        forged += fourMedia.toString()
-
-        val longText = webhook()
-        freqPayload(longText).put("text", "a".repeat(2049 * 4))
-        forged += longText.toString()
-
         val nestedWrong = webhook()
         freqPayload(nestedWrong).put("text", 5)
         forged += nestedWrong.toString()
@@ -242,9 +223,6 @@ class NtfyMailboxPortTest {
         assertEquals(1, port.skipCounts()["rejected_to_mismatch"])
         assertEquals(1, port.skipCounts()["rejected_id_invalid"])
         assertEquals(1, port.skipCounts()["rejected_from_missing"])
-        assertEquals(6, port.skipCounts()["rejected_media_invalid"])
-        assertEquals(1, port.skipCounts()["rejected_too_many_media"])
-        assertEquals(1, port.skipCounts()["rejected_text_too_large"])
         assertEquals(1, port.skipCounts()["rejected_wrong_shape"])
         assertEquals(1, port.skipCounts()["line_not_json"])
         assertEquals(2, port.skipCounts()["rejected_not_json"])
@@ -529,8 +507,44 @@ class NtfyMailboxPortTest {
     }
 
     @Test
+    fun `a long text, many pictures and a foreign link still arrive`() {
+        val server = server()
+        val longText = webhook(1L).also { freqPayload(it).put("text", "a".repeat(9_000)) }
+        val fourPictures = webhook(2L).also { root ->
+            freqPayload(root).put("media", JSONArray((0 until 4).map { JSONObject().put("url", "https://voip.ms/media/$it.jpg") }))
+        }
+        val foreignLink = webhook(3L).also {
+            freqPayload(it).put("media", JSONArray().put(JSONObject().put("url", "https://evil.example/media/x")))
+        }
+        server.page = pageOf(
+            ntfyLine("n1", body = longText.toString()),
+            ntfyLine("n2", body = fourPictures.toString()),
+            ntfyLine("n3", body = foreignLink.toString()),
+        )
+        val port = NtfyMailboxPort(server.topicUrl, line)
+        val page = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox:1", "mailbox:2", "mailbox:3"), page.incoming.map { it.providerId })
+        assertEquals(listOf(9_000, 5, 5), page.incoming.map { it.text.length })
+        assertEquals(listOf(0, 4, 1), page.incoming.map { it.media.size })
+        assertTrue(port.skipCounts().isEmpty())
+        assertNull("the foreign link is never fetched", port.media(page.incoming.last().media.single().ref))
+    }
+
+    @Test
+    fun `a post too large to look into is shown as unreadable`() {
+        val server = server()
+        server.page = pageOf(
+            ntfyLine("n1", body = webhook(1L).toString() + " ".repeat(65_537)),
+            ntfyLine("n2", body = webhook(2L).toString()),
+        )
+        val page = NtfyMailboxPort(server.topicUrl, line).fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox-unreadable:n1", "mailbox:2"), page.incoming.map { it.providerId })
+        assertEquals("n2", page.cursor)
+    }
+
+    @Test
     fun `an attachment that fails once stops the page before it and arrives with the next sync`() {
-        for (failure in listOf("500 Internal Server Error", "503 Service Unavailable", "429 Too Many Requests")) {
+        for (failure in listOf("500 Internal Server Error", "503 Service Unavailable", "429 Too Many Requests", "401 Unauthorized", "403 Forbidden")) {
             val server = server()
             server.attachment = webhook(2L).toString().toByteArray()
             server.attachmentStatus = failure
@@ -563,7 +577,7 @@ class NtfyMailboxPortTest {
 
     @Test
     fun `an attachment that is gone is passed and shown as unreadable once`() {
-        for (failure in listOf("404 Not Found", "410 Gone", "403 Forbidden")) {
+        for (failure in listOf("404 Not Found", "410 Gone")) {
             val server = server()
             server.attachmentStatus = failure
             server.page = pageOf(attachmentLine(server, "n1"), ntfyLine("n2", body = webhook(2L).toString()))

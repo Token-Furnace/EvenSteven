@@ -34,14 +34,10 @@ import org.evensteven.phone.data.SipAccountRepository
 import org.evensteven.phone.data.UnifiedCallLogRepository
 import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
 import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
-import org.evensteven.phone.messaging.MailboxCompositePort
-import org.evensteven.phone.messaging.NtfyMailboxPort
-import org.evensteven.phone.messaging.VoipMsDirectConfig
-import org.evensteven.phone.messaging.VoipMsDirectPort
-import org.evensteven.phone.messaging.VoipMsDualPort
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -436,42 +432,18 @@ class EvenStevenApp : Application() {
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
         }
+        val linePorts = LinePorts(
+            tokens = sipAccountRepository::getVoipMsTokens,
+            relays = sipAccountRepository::getMessageRelays,
+            topics = sipAccountRepository::getNtfyTopicUrls,
+            didOf = sipAccountRepository::getVoipMsDid,
+            accountOf = sipAccountRepository::getAccount,
+        )
         providerMessages = ProviderMessageService(
             repository = voipMessageRepository,
             media = ProviderMediaStore(File(filesDir, "provider_media")),
-            accounts = { sipAccountRepository.getVoipMsTokens().keys + sipAccountRepository.getMessageRelays().keys },
-            portOf = { id ->
-                val account = sipAccountRepository.getAccount(id)
-                val token = sipAccountRepository.getVoipMsTokens()[id]
-                    ?.takeIf { account?.enabled == true }
-                val relay = sipAccountRepository.getMessageRelays()[id]
-                    ?.takeIf { it.isUsable && account?.enabled == true }
-                val did = sipAccountRepository.getVoipMsDid(id)
-                when {
-                    token != null && relay != null -> {
-                        val config = VoipMsDirectConfig(token, from = did)
-                        VoipMsDualPort(config, VoipMsDirectPort(config), RelayMessagePort(relay))
-                    }
-                    token != null -> {
-                        val tokenPort = VoipMsDirectPort(VoipMsDirectConfig(token, from = did))
-                        val topicUrl = sipAccountRepository.getNtfyTopicUrl(id)?.takeIf { it.isNotBlank() }
-                        if (topicUrl == null) {
-                            tokenPort
-                        } else {
-                            val topic = topicUrl
-                            val line = did.ifBlank { account?.cleanUser.orEmpty() }
-                            // Send through the token port as before, fetch through
-                            // the mailbox; a malformed stored topic falls back to
-                            // the token port alone instead of failing the line.
-                            runCatching {
-                                MailboxCompositePort(tokenPort, NtfyMailboxPort(topic, line))
-                            }.getOrNull() ?: tokenPort
-                        }
-                    }
-                    relay != null -> RelayMessagePort(relay)
-                    else -> null
-                }
-            },
+            accounts = linePorts::accounts,
+            portOf = linePorts::portOf,
             // Only UnifiedPush has an address that others can call; direct ntfy has the same shape.
             wakeEndpoint = { if (settingsRepository.current.pushEnabled) pushNotificationManager.currentDisplayEndpoint() else "" },
             relayOf = { id ->

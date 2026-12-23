@@ -29,6 +29,27 @@ interface ProviderMessagePort {
      * reference is safe, the source dedupes by [ProviderOutgoing.clientRef].
      */
     val retriesNoAnswer: Boolean get() = true
+
+    /** False: this source only receives, so the line sends as if it had no provider source. */
+    val canSend: Boolean get() = true
+
+    /**
+     * Sources that number their messages differently must not read each other's
+     * cursor, so each kind has its own saved one. "" is the relay's.
+     */
+    val cursorScope: String get() = ""
+}
+
+/**
+ * voip.ms gives one message the same id at every source: the relay passes it
+ * on bare, the mailbox with [MAILBOX_PREFIX]. A line that changes its source
+ * reads the last messages again there and must know them by either name.
+ */
+object ProviderMessageIds {
+    const val MAILBOX_PREFIX = "mailbox:"
+
+    fun atOtherSource(providerId: String): String =
+        if (providerId.startsWith(MAILBOX_PREFIX)) providerId.removePrefix(MAILBOX_PREFIX) else MAILBOX_PREFIX + providerId
 }
 
 data class ProviderMediaRef(val ref: String, val contentType: String)

@@ -37,6 +37,7 @@ class ProviderMessageSyncTest {
         private var history = saved.isNotEmpty()
         override fun historyDone() = history
         override fun markHistoryDone() { history = true }
+        override fun hasIncoming(providerId: String) = providerId in messages
         override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean {
             if (message.providerId in messages) return false
             messages[message.providerId] = message
@@ -66,6 +67,17 @@ class ProviderMessageSyncTest {
 
     private fun page(cursor: String, vararg messages: ProviderIncoming, more: Boolean = false) =
         ProviderFetch.Page(messages.toList(), emptyList(), cursor, more)
+
+    @Test
+    fun `a line that changes between mailbox and relay shows no text twice`() {
+        port.pages += page("n1", incoming("mailbox:7"), incoming("mailbox-unreadable:n1"))
+        port.pages += page("ab12-9", incoming("7"), incoming("8"))
+        port.pages += page("n2", incoming("mailbox:8"), incoming("mailbox:9"))
+        assertEquals(listOf("mailbox:7", "mailbox-unreadable:n1"), sync.run().added.map { it.providerId })
+        assertEquals("now the relay", listOf("8"), sync.run().added.map { it.providerId })
+        assertEquals("the mailbox again", listOf("mailbox:9"), sync.run().added.map { it.providerId })
+        assertEquals(4, store.messages.size)
+    }
 
     @Test
     fun `a message delivered twice is stored and announced once`() {
