@@ -587,7 +587,11 @@ class UnifiedCallCoordinator(
                         lineLabel = call.lineLabel,
                     )
                 } else {
-                    ringOwner?.let { incomingRing.stop(it) }
+                    ringOwner?.let {
+                        incomingRing.stop(
+                            it, answered = call?.phase == CallPhase.CONNECTING || call?.phase == CallPhase.ACTIVE
+                        )
+                    }
                     ringOwner = null
                 }
             }
@@ -2353,11 +2357,11 @@ class UnifiedCallCoordinator(
 
     /**
      * #844: the platform asked to silence the ringer for [callId] (volume-down
-     * or the system call UI). Stops only that call's app ringtone/vibration.
+     * or the system call UI).
      */
     fun onSipRingSilenced(callId: String?) {
         if (callId.isNullOrBlank()) return
-        incomingRing.silence(SIP_RING_OWNER_PREFIX + callId)
+        incomingRing.onSilencedByPlatform(SIP_RING_OWNER_PREFIX + callId)
     }
 
     // #49/#706: single seam for the mid-call/answer audio-only verdict. Pinned
@@ -2377,7 +2381,7 @@ class UnifiedCallCoordinator(
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
         // #844: the ring belongs to the INVITE; answering always ends it.
-        onSipRingSilenced(callId)
+        incomingRing.answered(SIP_RING_OWNER_PREFIX + callId)
         // #55: never publish CONNECTING for an incoming call the engine no
         // longer holds live (remote cancelled / answered elsewhere but the
         // callback has not been processed into the snapshot yet).
@@ -2669,7 +2673,7 @@ class UnifiedCallCoordinator(
         val owner = engine ?: return
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
         // waiting for the engine's end callback would keep it ringing.
-        onSipRingSilenced(callId)
+        incomingRing.silence(SIP_RING_OWNER_PREFIX + callId)
         val connection = sipConnections[callId]
         sipEnds.request(
             callId, cause,
