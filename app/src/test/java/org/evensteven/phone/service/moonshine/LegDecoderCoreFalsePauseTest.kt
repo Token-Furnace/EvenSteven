@@ -140,7 +140,9 @@ class LegDecoderCoreFalsePauseTest {
             t.resumeAfterOverload()
             t.decoder.script = { _, _ -> t.clock.advance(840) }
             t.run(900) // one slow pass: the violation starts
+            // Decode what is still queued, so that nothing old follows the hold.
             t.decoder.script = { _, _ -> }
+            while (t.core.step()) Unit
             t.nextPushMs = t.clock.read()
             if (hold) {
                 t.clock.advance(5_000)
@@ -160,13 +162,17 @@ class LegDecoderCoreFalsePauseTest {
     fun failedResumeThatOnlyFlushedTextIsMarked() {
         resumeAfterOverload()
         val gapsBefore = keepUpGaps()
-        var line = -1L
+        val partialsBefore = core.partialsEmitted
+        var pass = 0
         decoder.script = { d, _ ->
-            clock.advance(75)
-            // Blank at first, so no partial goes out; the text comes with the final.
-            if (line < 0) line = d.emitStarted("") else if (core.partialsEmitted == 0L) d.emitChanged(line, "words")
+            pass++
+            // One long pass fills the queue above the level where partials are held back.
+            clock.advance(if (pass == 1) 3_300 else 60)
+            if (pass == 2) d.emitStarted("words")
         }
-        run(6_000)
+        run(7_000)
+        assertEquals("the text was never shown", partialsBefore, core.partialsEmitted)
+        assertEquals("words", sink.finals.last().text)
         assertEquals(LegDecoderCore.PauseState.PAUSED, core.pauseState())
         assertEquals(gapsBefore + 1, keepUpGaps())
     }
@@ -195,7 +201,7 @@ class LegDecoderCoreFalsePauseTest {
         }
         stopAndFinish()
         assertEquals(1, decoder.feeds)
-        assertEquals("text first, then the gap", 1, sink.finals.size)
+        assertEquals(1, sink.finals.size)
         assertEquals(listOf("stop_truncated"), sink.gaps.map { it.category })
     }
 
@@ -215,10 +221,42 @@ class LegDecoderCoreFalsePauseTest {
     fun hangUpWhileResumingDecodesTheTail() {
         resumeAfterOverload()
         while (core.step()) Unit
+        assertEquals(LegDecoderCore.PauseState.RESUMING, core.pauseState())
         val before = decoder.feeds
         repeat(10) { core.pushPcm(chunks.chunk()) }
         stopAndFinish()
         assertEquals(10, decoder.feeds - before)
+    }
+
+    /** The backend gives up on a stuck decoder thread: its open text is saved, then the gap. */
+    @Test
+    fun abandonedLegSavesItsOpenText() {
+        decoder.ready = true
+        begin()
+        decoder.script = { d, _ -> d.emitStarted("last words") }
+        core.pushPcm(chunks.chunk())
+        core.step()
+        core.markAbandoned()
+        assertEquals(listOf("last words"), sink.finals.map { it.text })
+        assertEquals(listOf("stop_truncated"), sink.gaps.map { it.category })
+    }
+
+    @Test
+    fun abandonedPausedLegGetsNoSecondGap() {
+        pauseByOverload()
+        val before = sink.gaps.size
+        core.markAbandoned()
+        assertEquals(before, sink.gaps.size)
+    }
+
+    @Test
+    fun hangUpWhileTheModelLoadsDoesNotWaitAndMarksTheSpeech() {
+        begin()
+        run(1_000)
+        core.requestStop()
+        assertEquals(false, core.shouldContinue())
+        core.finishOnDecoderThread()
+        assertEquals(listOf("stop_truncated"), sink.gaps.map { it.category })
     }
 
     /** A partial block cannot be stepped, so it must not hold the hang-up open. */
@@ -242,6 +280,7 @@ class LegDecoderCoreFalsePauseTest {
 
     private fun resumeAfterOverload() {
         pauseByOverload()
+        decoder.costPerFeedMs = 20 // a probe that costs nothing measures nothing
         var guard = 0
         while (core.pauseState() != LegDecoderCore.PauseState.RESUMING && guard++ < 2_000) run(80)
         assertEquals(LegDecoderCore.PauseState.RESUMING, core.pauseState())
