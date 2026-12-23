@@ -513,7 +513,7 @@
     <string name="screening_allow_number">Разрешить номер</string>
     <string name="screening_blocked_title">Заблокированные номера</string>
     <string name="screening_allowed_title">Разрешённые номера</string>
-    <string name="screening_disclaimer">Фильтрует звонки SIP и мобильные звонки, которые Android передаёт в EvenSteven.\nЗвонки всё равно могут звонить, если недоступны контакты, роль фильтрации или сведения о звонящем.\n«Только контакты» действует для мобильных звонков.\nИсходящие звонки не фильтруются.\nПосле экстренного вызова 48 часов проходят все звонки.</string>
+    <string name="screening_disclaimer">Фильтрует звонки SIP и мобильные звонки, которые Android передаёт в EvenSteven.\nЗвонки всё равно могут звонить, если недоступны контакты, роль фильтрации или сведения о звонящем.\n«Только контакты» действует для мобильных звонков.\nИсходящие звонки не фильтруются.\nПосле экстренного вызова через EvenSteven 48 часов проходят все звонки.</string>
     <string name="screening_role_missing">Сотовые вызовы пока не фильтруются.</string>
     <string name="screening_countries_none">Страны не найдены</string>
     <string name="screening_countries_show">Показать страны: %1$s</string>
@@ -583,7 +583,7 @@
     <string name="sms_screening_enable_title">Фильтровать входящие SMS</string>
     <string name="sms_screening_enable_subtitle">Помогает решить, какие входящие текстовые сообщения будут доставлены.</string>
     <string name="sms_screening_reject_unknown_title">Отклонять неизвестных отправителей</string>
-    <string name="sms_screening_reject_unknown_subtitle">Беззвучно отклонять SMS от отправителей без сохранённого контакта.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Беззвучно отклонять SMS от отправителей без сохранённого контакта. Короткие номера и имена пропускаются.</string>
     <string name="sms_screening_reject_withheld_title">Отклонять скрытых отправителей</string>
     <string name="sms_screening_reject_withheld_subtitle">Беззвучно отклонять SMS без показанного номера отправителя.</string>
     <string name="sms_screening_shared_lists_hint">Заблокированные и разрешённые номера общие с фильтрацией звонков. Редактируйте их в разделе фильтрации звонков.</string>

@@ -500,7 +500,7 @@
     <string name="screening_allow_number">Дазволіць нумар</string>
     <string name="screening_blocked_title">Заблакаваныя нумары</string>
     <string name="screening_allowed_title">Дазволеныя нумары</string>
-    <string name="screening_disclaimer">Фільтруе званкі SIP і мабільныя званкі, якія Android перадае ў EvenSteven.\nЗванкі ўсё роўна могуць званіць, калі недаступныя кантакты, роля фільтрацыі або звесткі пра абанента.\n«Толькі кантакты» дзейнічае для мабільных званкоў.\nВыходныя званкі не фільтруюцца.\nПасля экстраннага выкліку 48 гадзін праходзяць усе званкі.</string>
+    <string name="screening_disclaimer">Фільтруе званкі SIP і мабільныя званкі, якія Android перадае ў EvenSteven.\nЗванкі ўсё роўна могуць званіць, калі недаступныя кантакты, роля фільтрацыі або звесткі пра абанента.\n«Толькі кантакты» дзейнічае для мабільных званкоў.\nВыходныя званкі не фільтруюцца.\nПасля экстраннага выкліку праз EvenSteven 48 гадзін праходзяць усе званкі.</string>
     <string name="screening_role_missing">Сотавыя выклікі пакуль не фільтруюцца.</string>
     <string name="screening_countries_none">Краіны не знойдзены</string>
     <string name="screening_countries_show">Паказаць краіны: %1$s</string>
@@ -570,7 +570,7 @@
     <string name="sms_screening_enable_title">Фільтраваць уваходныя SMS</string>
     <string name="sms_screening_enable_subtitle">Дапамагае вырашыць, якія ўваходныя тэкставыя паведамленні дастаўляюцца.</string>
     <string name="sms_screening_reject_unknown_title">Адхіляць невядомых адпраўнікоў</string>
-    <string name="sms_screening_reject_unknown_subtitle">Бязгучна адхіляць SMS ад адпраўнікоў без захаванага кантакту.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Бязгучна адхіляць SMS ад адпраўнікоў без захаванага кантакту. Кароткія нумары і імёны прапускаюцца.</string>
     <string name="sms_screening_reject_withheld_title">Адхіляць схаваных адпраўнікоў</string>
     <string name="sms_screening_reject_withheld_subtitle">Бязгучна адхіляць SMS без паказанага нумара адпраўніка.</string>
     <string name="sms_screening_shared_lists_hint">Заблакаваныя і дазволеныя нумары агульныя з фільтрацыяй званкоў. Рэдагуйце іх у раздзеле фільтрацыі званкоў.</string>

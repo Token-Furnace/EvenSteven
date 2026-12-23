@@ -12,6 +12,7 @@ import org.evensteven.phone.screening.blockReason
 import org.evensteven.phone.spamlist.notifySpamWarning
 import org.evensteven.phone.spamlist.spamListHit
 import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.CallerPresentation
 import org.evensteven.phone.screening.IncomingCall
 import org.evensteven.phone.screening.ScreeningCallResponse
@@ -24,8 +25,9 @@ import org.evensteven.phone.screening.ScreeningCallResponse
  * applies the pure policy, the shared mapping turns the outcome into
  * CallResponse flags and [respondToCall] is invoked at most once (never for
  * a non-incoming call, which returns early below). The respond-once core is
- * [screenAndRespondOnce], unit-tested on the JVM. No disk/network IO runs
- * here and no app lock is held across the response.
+ * [screenAndRespondOnce], unit-tested on the JVM. It reads contacts
+ * and call history when screening is on, never the network, and holds no app
+ * lock across the response.
  */
 class ScreeningCallScreeningService : CallScreeningService() {
 
@@ -71,9 +73,15 @@ class ScreeningCallScreeningService : CallScreeningService() {
             incomingCall = {
                 // A call often starts the app, so give the lists a moment to be read.
                 EvenStevenApp.instance.spamLists.awaitLoaded(LIST_WAIT_MS)
+                val lookups = LookupBudget()
                 callDetails.toIncomingCall(
                     context = this,
+                    lookups = lookups,
                     afterEmergencyCall = EvenStevenApp.instance.settingsRepository.isAfterEmergencyCall(),
+                    recentlyDialled = {
+                        EvenStevenApp.instance.settingsRepository.current.screeningEnabled &&
+                            lookups.within(true) { EvenStevenApp.instance.callLogRepository.wasRecentlyDialled(it) }
+                    },
                 )
             },
             coordinator = { call ->
@@ -129,7 +137,12 @@ internal fun callerIdentity(
  * ContentResolver would be blocking IO inside onScreenCall and is therefore
  * not done here; identity attribution follows [callerIdentity].
  */
-internal fun Call.Details.toIncomingCall(context: Context, afterEmergencyCall: Boolean): IncomingCall {
+internal fun Call.Details.toIncomingCall(
+    context: Context,
+    afterEmergencyCall: Boolean,
+    lookups: LookupBudget = LookupBudget(),
+    recentlyDialled: (String) -> Boolean = { false },
+): IncomingCall {
     val number = handle?.schemeSpecificPart
     val telecomName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) contactDisplayName else null
     return IncomingCall(
@@ -140,11 +153,14 @@ internal fun Call.Details.toIncomingCall(context: Context, afterEmergencyCall: B
         identity = when {
             !telecomName.isNullOrBlank() -> CallerIdentity.Saved(telecomName)
             number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
-            else -> screeningIdentity(context, number)
+            // The block list alone needs no contacts, so no lookup delays the call.
+            !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable
+            else -> lookups.within(CallerIdentity.LookupError) { screeningIdentity(context, number) }
         },
         homeCountry = homeCountry(context),
         afterEmergencyCall = afterEmergencyCall,
         onBlockingSpamList = spamListHit(context, number)?.block == true,
+        recentlyDialled = !number.isNullOrBlank() && recentlyDialled(number),
     )
 }
 

@@ -488,7 +488,7 @@
     <string name="screening_allow_number">Luba number</string>
     <string name="screening_blocked_title">Blokeeritud numbrid</string>
     <string name="screening_allowed_title">Lubatud numbrid</string>
-    <string name="screening_disclaimer">Kontrollib SIP-kõnesid ja mobiilikõnesid, mille Android EvenStevenile edastab.\nKõned võivad siiski heliseda, kui kontaktide juurdepääs, kontrollimise roll või helistaja andmed pole saadaval.\nAinult kontaktid kehtib mobiilikõnedele.\nVäljuvaid kõnesid ei kontrollita.\nPärast hädaabikõnet helisevad 48 tundi kõik kõned.</string>
+    <string name="screening_disclaimer">Kontrollib SIP-kõnesid ja mobiilikõnesid, mille Android EvenStevenile edastab.\nKõned võivad siiski heliseda, kui kontaktide juurdepääs, kontrollimise roll või helistaja andmed pole saadaval.\nAinult kontaktid kehtib mobiilikõnedele.\nVäljuvaid kõnesid ei kontrollita.\nPärast EvenStevenist tehtud hädaabikõnet helisevad 48 tundi kõik kõned.</string>
     <string name="screening_role_missing">Mobiilikõnesid veel ei filtreerita.</string>
     <string name="screening_countries_none">Riike ei leitud</string>
     <string name="screening_countries_show">Näita riike: %1$s</string>
@@ -554,7 +554,7 @@
     <string name="sms_screening_enable_title">Sõelu sissetulevaid sõnumeid</string>
     <string name="sms_screening_enable_subtitle">Aitab otsustada, millised sissetulevad tekstsõnumid kohale jõuavad.</string>
     <string name="sms_screening_reject_unknown_title">Lükka tagasi tundmatud saatjad</string>
-    <string name="sms_screening_reject_unknown_subtitle">Vaikselt lükka tagasi sõnumid saatjatelt, kes pole salvestatud kontaktid.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Vaikselt lükka tagasi sõnumid saatjatelt, kes pole salvestatud kontaktid. Lühinumbrid ja nimed lubatakse läbi.</string>
     <string name="sms_screening_reject_withheld_title">Lükka tagasi varjatud saatjad</string>
     <string name="sms_screening_reject_withheld_subtitle">Vaikselt lükka tagasi sõnumid ilma saatja numbrita.</string>
     <string name="sms_screening_shared_lists_hint">Blokeeritud ja lubatud numbrid jagatakse kõnesõelumisega. Muuda neid kõnesõelumise jaotises.</string>

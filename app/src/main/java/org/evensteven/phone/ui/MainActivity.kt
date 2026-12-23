@@ -179,7 +179,10 @@ import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
+import org.evensteven.phone.ui.settings.isNumberBlocked
+import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -395,7 +398,7 @@ private fun EvenStevenMainScreen(
     // #9: String? is Bundle-saveable, so the open thread survives recreation.
     // The draft text itself (MessagesTab threadState) is still lost; deferred.
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var showNewMessageDialog by remember { mutableStateOf(false) }
+    var showNewMessageDialog by rememberSaveable { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {
@@ -548,7 +551,13 @@ private fun EvenStevenMainScreen(
     ) { granted ->
         val action = pendingCameraAction
         pendingCameraAction = null
-        if (granted) action?.invoke()
+        if (granted) {
+            action?.invoke()
+        } else if (action != null) {
+            // #970: after two denials Android answers without a dialog, so a
+            // silent return leaves the Video button looking dead.
+            Toast.makeText(context, R.string.in_call_camera_permission_denied, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val placeCallAndCloseDialpad: (String, CallLineId?, String, Boolean) -> Unit =
@@ -586,11 +595,15 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #982: ask once per task, not again each time the activity is recreated.
+    var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty() && !startupPermissionsAsked) {
+            startupPermissionsAsked = true
             permissionsLauncher.launch(missing.toTypedArray())
         }
         if (MainPermissionDecisions.shouldStartSipForegroundService(
@@ -1632,6 +1645,8 @@ private fun EvenStevenMainScreen(
 
     // Recents call card (#846): one press on a row opens everything behind it.
     selectedCallForCard?.let { rec ->
+        // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
+        val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         RecentsCallCardSheet(
             record = rec,
             contacts = deviceContacts,
@@ -1654,22 +1669,24 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            onBlock = { number ->
-                // Same entry rule as the settings editor: SIP-shaped text is
-                // ignored (never collapse a URI to digits), blank stays out.
-                val entry = number.trim().replace(",", "")
-                val key = org.evensteven.phone.ui.settings.screeningNumberKey(entry)
-                if (key.isNotEmpty() && !entry.contains('@')) {
-                    val cur = app.settingsRepository.current
-                    app.settingsRepository.setScreeningConfig(
-                        cur.screeningConfig.copy(
-                            explicitDeny = cur.screeningConfig.explicitDeny + entry,
-                            explicitAllow = cur.screeningConfig.explicitAllow
-                                .filterNot { org.evensteven.phone.ui.settings.screeningNumberKey(it) == key }
-                                .toSet()
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it) },
+            onSetBlocked = { block ->
+                val config = app.settingsRepository.current.screeningConfig
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)
+                    ?.let { (deny, allow) ->
+                        app.settingsRepository.setScreeningConfig(
+                            config.copy(explicitDeny = deny, explicitAllow = allow)
                         )
-                    )
-                }
+                        // The changed button shows the state; the message says what happened,
+                        // and that a SIM call still rings while the role is missing.
+                        if (block) {
+                            val roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
+                                screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
+                            val message = context.getString(R.string.history_blocked) + ": " + phoneNumber +
+                                if (roleMissing) "\n" + context.getString(R.string.screening_role_missing) else ""
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
             },
             onDelete = {
                 app.callLogRepository.deleteCallRecord(rec)

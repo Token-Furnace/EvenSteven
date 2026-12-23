@@ -39,6 +39,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
@@ -101,6 +102,8 @@ import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.spamlist.spamListHit
@@ -3367,7 +3370,14 @@ class UnifiedCallCoordinator(
         val blockReason = sipBlockReason(number, name)
         if (blockReason != null) {
             onSipLog("Incoming SIP blocked by screening: $blockReason")
-            engine?.decline(callKey)
+            // 486, not 603: this block speaks for this phone only, and the same
+            // number may ring other people's phones.
+            // RFC 3261 section 21.6.2, 603 Decline: "This status response is returned
+            // only if the client knows that no other end point will answer the request."
+            // Section 16.7 step 5: on a 6xx "the stateful proxy SHOULD cancel all client
+            // pending transactions". Section 21.4.24, 486 Busy Here: the callee is
+            // "not willing or able to take additional calls at this end system".
+            engine?.decline(callKey, busy = true)
             callLogRepository.addSipCallRecord(
                 remoteNumber = number,
                 remoteName = name.ifBlank { number },
@@ -3446,14 +3456,27 @@ class UnifiedCallCoordinator(
      * Telecom itself rings), so the same rules are applied here before ringing.
      */
     private fun sipBlockReason(address: String, displayName: String): RejectReason? {
-        if (!settingsRepository.current.screeningEnabled) return null
+        // The user's own block list applies even while screening is off.
+        val config = settingsRepository.current.screeningConfig
+        if (!config.enabled && config.explicitDeny.isEmpty()) return null
+        val lookups = LookupBudget()
         return EvenStevenApp.instance.screeningCoordinator.sipBlockReason(
             SipCaller.incomingCall(
                 address = address,
                 displayName = displayName,
-                identityOf = { screeningIdentity(appContext, it) },
+                // The block list alone needs no contacts, so no lookup delays the call.
+                identityOf = {
+                    if (config.enabled) {
+                        lookups.within(CallerIdentity.LookupError) { screeningIdentity(appContext, it) }
+                    } else {
+                        CallerIdentity.ContactsUnavailable
+                    }
+                },
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
+                recentlyDialled = {
+                    config.enabled && lookups.within(true) { callLogRepository.wasRecentlyDialled(it) }
+                },
             ).let { it.copy(onBlockingSpamList = spamListHit(appContext, it.number)?.block == true) }
         )
     }

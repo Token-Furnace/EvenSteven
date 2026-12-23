@@ -8,7 +8,8 @@ package org.evensteven.phone.screening
  * Documented precedence (highest first):
  *  1. screening role not held (start or mid-lookup) -> abandon (fail open:
  *     never respond, so Telecom lets the call proceed)
- *  2. feature disabled -> allow (ring)
+ *  2. feature disabled -> only the explicit deny list (6) still applies;
+ *     every other call rings. Blocking one number is a complete request.
  *  3. withheld presentation -> silent reject only when opt-in, else allow
  *  4. unknown presentation -> allow (fail open)
  *  5. null number or a lone "+" -> allow (fail open: unattributable)
@@ -20,6 +21,8 @@ package org.evensteven.phone.screening
  *     never cached, so removing the entry on a later evaluation allows.
  *  7. explicit allow (normalized digits, NANP-canonicalized as above) ->
  *     allow (ring), even for an unsaved or foreign-prefix caller
+ *     A number the user dialled in the last days is allowed the same way:
+ *     whoever calls back is expected.
  *  8. saved contact -> allow
  *  9. contact lookup missing/error -> allow (fail open)
  * 10. unsaved/unknown -> silent reject only when explicitly opted in
@@ -65,6 +68,8 @@ data class IncomingCall(
     val afterEmergencyCall: Boolean = false,
     /** True when a list the user set to block names this number. */
     val onBlockingSpamList: Boolean = false,
+    /** The user dialled this number within [RecentlyDialled.WINDOW_MS]. */
+    val recentlyDialled: Boolean = false,
 )
 
 /**
@@ -154,7 +159,9 @@ object ScreeningRules {
     }
 
     fun decide(call: IncomingCall, config: ScreeningConfig): ScreeningDecision {
-        if (!config.enabled) return ScreeningDecision.AllowRing
+        if (!config.enabled) {
+            return decide(call, ScreeningConfig(enabled = true, explicitDeny = config.explicitDeny))
+        }
         // Before every other rule, the block list included: a missed callback
         // from the emergency centre is worse than any unwanted call.
         if (call.afterEmergencyCall) return ScreeningDecision.AllowRing
@@ -181,7 +188,7 @@ object ScreeningRules {
         val denyMatch = config.explicitDeny.any { canonicalNumber(normalize(it)) == canonicalDigits }
         if (denyMatch) return ScreeningDecision.Reject(RejectReason.EXPLICIT_DENY)
 
-        if (isAllowed(normalized, config)) return ScreeningDecision.AllowRing
+        if (isAllowed(normalized, config) || call.recentlyDialled) return ScreeningDecision.AllowRing
 
         when (call.identity) {
             is CallerIdentity.Saved -> return ScreeningDecision.AllowRing
@@ -245,8 +252,9 @@ object ScreeningRules {
      *  9. keyword rule matched against the message BODY (case-sensitive
      *     substring), never the sender digits; short-code senders (exactly
      *     5 digits) bypass keyword rules
-     * 10. unsaved/rejectUnknown → silent reject
-     * 11. foreign prefix → reject
+     * 10. short codes and sender names → allow: login codes come from them
+     *     and nobody saves them as contacts
+     * 11. unsaved/rejectUnknown → silent reject, then foreign prefix → reject
      * 12. otherwise → allow
      *
      * NANP matching reuses [canonicalNumber] (issue #36/#455): the
@@ -338,6 +346,8 @@ object ScreeningRules {
             }
         }
 
+        if (isShortCodeOrName(sms.sender, normalized)) return ScreeningDecision.AllowRing
+
         if (config.rejectUnknown) return ScreeningDecision.SilentReject(RejectReason.UNKNOWN)
 
         // Foreign prefix (after higher rules pass)
@@ -350,6 +360,10 @@ object ScreeningRules {
 
         return ScreeningDecision.AllowRing
     }
+
+    /** A short code (3 to 8 digits, never with `+`) or a name such as `Auth0`: not a phone number. */
+    private fun isShortCodeOrName(sender: String?, normalized: String): Boolean =
+        sender.orEmpty().any(Char::isLetter) || (normalized.length in 3..8 && !normalized.startsWith("+"))
 
     /**
      * Emergency-sender digit test: the bare emergency cores 911/112/999/000

@@ -344,6 +344,7 @@ object SipCaller {
         identityOf: (String) -> CallerIdentity,
         homeCountry: String?,
         afterEmergencyCall: Boolean,
+        recentlyDialled: (String) -> Boolean = { false },
     ): IncomingCall {
         val hidden = isAnonymous(address) ||
             (address.isBlank() && displayName.equals("Anonymous", ignoreCase = true))
@@ -354,6 +355,7 @@ object SipCaller {
             identity = number?.let(identityOf) ?: CallerIdentity.ContactsUnavailable,
             homeCountry = homeCountry,
             afterEmergencyCall = afterEmergencyCall,
+            recentlyDialled = number != null && recentlyDialled(number),
         )
     }
 
@@ -362,6 +364,15 @@ object SipCaller {
         bareAddress(address).substringBefore('@').takeIf { user ->
             user.any { it in '0'..'9' } && user.all { it in '0'..'9' || it in "+-.() " }
         }
+
+    /**
+     * The phone number in an address the user dialled, or null. Leaves out what is
+     * dialled around it: a service code in front (`*67`) and tones after a pause (`,,123#`).
+     */
+    fun dialledNumber(address: String?): String? =
+        phoneNumber(bareAddress(address).substringBefore('@').substringBefore(',').replace(SERVICE_CODE, ""))
+
+    private val SERVICE_CODE = Regex("^\\*[0-9]{2}")
 
     private fun bareAddress(address: String?): String =
         address.orEmpty().trim().removePrefix("sips:").removePrefix("sip:").substringBefore(';')

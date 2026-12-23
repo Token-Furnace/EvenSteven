@@ -88,6 +88,10 @@ internal fun countryChoiceSummary(allowed: Set<String>): String = when {
     else -> stringResource(R.string.screening_countries_count, allowed.size, CallerCountry.all.size)
 }
 
+/** What a search leaves on screen; Select all and Clear all change only these. */
+internal fun shownCountries(names: Map<String, String>, query: String): Set<String> =
+    names.filterValues { it.contains(query.trim(), ignoreCase = true) }.keys
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun CountryPickerDialog(
@@ -100,6 +104,7 @@ internal fun CountryPickerDialog(
     var query by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable(stateSaver = countryGroupsSaver) { mutableStateOf(emptySet<CountryGroup>()) }
     val names = remember { CallerCountry.all.associateWith(::regionName) }
+    val shown = shownCountries(names, query)
     fun tick(codes: Set<String>, on: Boolean) {
         choice = choice.copy(countries = if (on) choice.countries + codes else choice.countries - codes)
     }
@@ -173,13 +178,15 @@ internal fun CountryPickerDialog(
                     )
                     Row {
                         TextButton(
-                            onClick = { tick(CallerCountry.all, true) },
+                            onClick = { tick(shown, true) },
+                            enabled = shown.isNotEmpty(),
                             modifier = Modifier.testTag("country_picker_select_all"),
                         ) {
                             Text(stringResource(R.string.screening_countries_select_all))
                         }
                         TextButton(
-                            onClick = { tick(CallerCountry.all, false) },
+                            onClick = { tick(shown, false) },
+                            enabled = shown.isNotEmpty(),
                             modifier = Modifier.testTag("country_picker_clear_all"),
                         ) {
                             Text(stringResource(R.string.screening_countries_clear_all))
@@ -187,8 +194,7 @@ internal fun CountryPickerDialog(
                     }
                 }
                 if (query.isNotBlank()) {
-                    val found = names.filterValues { it.contains(query.trim(), ignoreCase = true) }
-                    if (found.isEmpty()) {
+                    if (shown.isEmpty()) {
                         item(key = "none") {
                             Text(
                                 stringResource(R.string.screening_countries_none),
@@ -196,7 +202,7 @@ internal fun CountryPickerDialog(
                             )
                         }
                     }
-                    items(found.keys.sortedBy { names[it] }, key = { "found_$it" }) { iso ->
+                    items(shown.sortedBy { names[it] }, key = { "found_$it" }) { iso ->
                         TickRow(names.getValue(iso), iso in choice.countries, "country_picker_$iso") { tick(setOf(iso), it) }
                     }
                 } else {

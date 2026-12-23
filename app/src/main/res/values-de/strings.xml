@@ -488,7 +488,7 @@
     <string name="screening_allow_number">Nummer zulassen</string>
     <string name="screening_blocked_title">Blockierte Nummern</string>
     <string name="screening_allowed_title">Zugelassene Nummern</string>
-    <string name="screening_disclaimer">Prüft SIP-Anrufe und Mobilanrufe, die Android an EvenSteven liefert.\nAnrufe können weiterhin klingeln, wenn Kontaktzugriff, die Screening-Rolle oder Anruferdetails nicht verfügbar sind.\n„Nur Kontakte“ gilt nur für Mobilanrufe.\nAusgehende Anrufe werden nicht geprüft.\nNach einem Notruf klingeln 48 Stunden lang alle Anrufe.</string>
+    <string name="screening_disclaimer">Prüft SIP-Anrufe und Mobilanrufe, die Android an EvenSteven liefert.\nAnrufe können weiterhin klingeln, wenn Kontaktzugriff, die Screening-Rolle oder Anruferdetails nicht verfügbar sind.\n„Nur Kontakte“ gilt nur für Mobilanrufe.\nAusgehende Anrufe werden nicht geprüft.\nNach einem Notruf mit EvenSteven klingeln 48 Stunden lang alle Anrufe.</string>
     <string name="screening_role_missing">Mobilfunkanrufe werden noch nicht gefiltert.</string>
     <string name="screening_countries_none">Keine Länder gefunden</string>
     <string name="screening_countries_show">Länder in %1$s anzeigen</string>
@@ -554,7 +554,7 @@
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>
     <string name="sms_screening_enable_subtitle">Entscheiden, welche eingehenden Textnachrichten zugestellt werden.</string>
     <string name="sms_screening_reject_unknown_title">Unbekannte Absender ablehnen</string>
-    <string name="sms_screening_reject_unknown_subtitle">SMS von Absendern ohne gespeicherten Kontakt still ablehnen.</string>
+    <string name="sms_screening_reject_unknown_subtitle">SMS von Absendern ohne gespeicherten Kontakt still ablehnen. Kurzwahlnummern und Namen werden durchgelassen.</string>
     <string name="sms_screening_reject_withheld_title">Unterdrückte Absender ablehnen</string>
     <string name="sms_screening_reject_withheld_subtitle">SMS ohne angezeigte Absendernummer still ablehnen.</string>
     <string name="sms_screening_shared_lists_hint">Blockierte und zugelassene Nummern werden mit der Anrufprüfung geteilt. Bearbeiten Sie sie im Abschnitt Anrufprüfung.</string>

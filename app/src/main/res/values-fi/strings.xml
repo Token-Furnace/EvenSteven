@@ -488,7 +488,7 @@
     <string name="screening_allow_number">Salli numero</string>
     <string name="screening_blocked_title">Estetyt numerot</string>
     <string name="screening_allowed_title">Sallitut numerot</string>
-    <string name="screening_disclaimer">Suodattaa SIP-puhelut ja matkapuhelut, jotka Android välittää EvenStevenille.\nPuhelut voivat silti soida, jos yhteystietojen käyttöoikeus, suodatusrooli tai soittajan tiedot puuttuvat.\nVain yhteystiedot koskee matkapuheluita.\nLähteviä puheluita ei suodateta.\nHätäpuhelun jälkeen kaikki puhelut soivat 48 tunnin ajan.</string>
+    <string name="screening_disclaimer">Suodattaa SIP-puhelut ja matkapuhelut, jotka Android välittää EvenStevenille.\nPuhelut voivat silti soida, jos yhteystietojen käyttöoikeus, suodatusrooli tai soittajan tiedot puuttuvat.\nVain yhteystiedot koskee matkapuheluita.\nLähteviä puheluita ei suodateta.\nEvenStevenillä soitetun hätäpuhelun jälkeen kaikki puhelut soivat 48 tunnin ajan.</string>
     <string name="screening_role_missing">Matkapuheluja ei vielä seulota.</string>
     <string name="screening_countries_none">Maita ei löytynyt</string>
     <string name="screening_countries_show">Näytä maat: %1$s</string>
@@ -554,7 +554,7 @@
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>
     <string name="sms_screening_enable_subtitle">Auttaa päättämään, mitkä saapuvat tekstiviestit toimitetaan.</string>
     <string name="sms_screening_reject_unknown_title">Hylkää tuntemattomat lähettäjät</string>
-    <string name="sms_screening_reject_unknown_subtitle">Hylkää äänettömästi viestit lähettäjiltä, jotka eivät ole tallennettuja kontakteja.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Hylkää äänettömästi viestit lähettäjiltä, jotka eivät ole tallennettuja kontakteja. Lyhytnumerot ja nimet päästetään läpi.</string>
     <string name="sms_screening_reject_withheld_title">Hylkää piilotetut lähettäjät</string>
     <string name="sms_screening_reject_withheld_subtitle">Hylkää äänettömästi viestit ilman lähettäjän numeroa.</string>
     <string name="sms_screening_shared_lists_hint">Estetyt ja sallitut numerot jaetaan puhelunseulonnan kanssa. Muokkaa niitä puhelunseulonnan osiossa.</string>

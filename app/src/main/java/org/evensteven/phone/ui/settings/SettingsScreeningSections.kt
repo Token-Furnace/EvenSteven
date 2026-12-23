@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.screening.ScreeningRules
+import org.evensteven.phone.screening.SipCaller
 
 /**
  * Immutable inputs for the call-screening settings block (#36). Mirrors the
@@ -60,12 +61,41 @@ internal fun screeningNumberKey(entry: String): String =
     ScreeningRules.canonicalNumber(ScreeningRules.normalize(entry))
 
 /**
+ * Only phone numbers can be screened. Names and SIP addresses are refused, even
+ * with digits in them: `alice2` read as a number would block extension 2.
+ */
+internal fun canScreenNumber(entry: String): Boolean =
+    !entry.contains('@') && SipCaller.phoneNumber(entry.replace(",", "")) != null
+
+internal fun isNumberBlocked(deny: Set<String>, number: String): Boolean =
+    canScreenNumber(number) && deny.any { screeningNumberKey(it) == screeningNumberKey(number) }
+
+/**
+ * The deny and allow lists after blocking or allowing [text], or null when it
+ * cannot be screened. The number leaves the other list. Entries are stored as
+ * typed, without commas, because the saved form is comma-joined.
+ */
+internal fun withScreenedNumber(
+    deny: Set<String>,
+    allow: Set<String>,
+    text: String,
+    block: Boolean,
+): Pair<Set<String>, Set<String>>? {
+    if (!canScreenNumber(text)) return null
+    val entry = text.trim().replace(",", "")
+    val key = screeningNumberKey(entry)
+    fun Set<String>.without() = filterNot { screeningNumberKey(it) == key }.toSet()
+    return if (block) deny.without() + entry to allow.without() else deny.without() to allow.without() + entry
+}
+
+/**
  * Call-screening policy block (#36). All writes go through the sheet
  * callbacks, which copy them onto the current persisted config
  * (replace-all); this composable never builds a config itself. Per-number
  * allow/block lists are mutually exclusive: adding an entry removes any
- * digits-equal entry from the other list. Sub-toggles and the editor are
- * shown only while screening is enabled; the disclaimer always shows.
+ * digits-equal entry from the other list. Sub-toggles are shown only while
+ * screening is enabled. The number lists always show, because blocked
+ * numbers are blocked even while it is off.
  */
 @Composable
 internal fun ScreeningSettingsSection(
@@ -81,26 +111,9 @@ internal fun ScreeningSettingsSection(
     var numberText by remember { mutableStateOf("") }
 
     fun submit(block: Boolean) {
-        // Entries are stored trimmed as entered; commas are dropped because
-        // the persisted form is comma-joined. Entries without ASCII digits
-        // can never match a caller, so they are ignored; SIP-shaped text
-        // ('@') is ignored too — this editor is for cellular numbers, and
-        // collapsing a URI to digits would silently block the wrong number.
-        val entry = numberText.trim().replace(",", "")
-        val key = screeningNumberKey(entry)
-        if (key.isEmpty() || entry.contains('@')) return
-        if (block) {
-            // Positional: named arguments are prohibited for function types.
-            onSetScreeningRules(
-                state.explicitDeny + entry,
-                state.explicitAllow.filterNot { screeningNumberKey(it) == key }.toSet()
-            )
-        } else {
-            onSetScreeningRules(
-                state.explicitDeny.filterNot { screeningNumberKey(it) == key }.toSet(),
-                state.explicitAllow + entry
-            )
-        }
+        val (deny, allow) = withScreenedNumber(state.explicitDeny, state.explicitAllow, numberText, block) ?: return
+        // Positional: named arguments are prohibited for function types.
+        onSetScreeningRules(deny, allow)
         numberText = ""
     }
 
@@ -128,7 +141,7 @@ internal fun ScreeningSettingsSection(
     )
 
     // Said next to the switch: the role card is far up the sheet (#957).
-    if (state.enabled && roleMissing) {
+    if ((state.enabled || state.explicitDeny.isNotEmpty()) && roleMissing) {
         Text(
             text = stringResource(R.string.screening_role_missing),
             style = MaterialTheme.typography.bodyMedium,
@@ -173,49 +186,49 @@ internal fun ScreeningSettingsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = numberText,
-            onValueChange = { numberText = it },
-            label = { Text(stringResource(R.string.screening_number_hint)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        // Enabled exactly when submit() would accept the entry (no dead clicks).
-        val canSubmitNumber = screeningNumberKey(numberText.replace(",", "")).isNotEmpty() &&
-            !numberText.contains('@')
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(
-                onClick = { submit(block = true) },
-                enabled = canSubmitNumber
-            ) {
-                Text(stringResource(R.string.screening_block_number))
-            }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(
-                onClick = { submit(block = false) },
-                enabled = canSubmitNumber
-            ) {
-                Text(stringResource(R.string.screening_allow_number))
-            }
-        }
-
-        ScreeningNumberList(
-            title = stringResource(R.string.screening_blocked_title),
-            entries = state.explicitDeny.sorted(),
-            onRemove = { entry ->
-                onSetScreeningRules(state.explicitDeny - entry, state.explicitAllow)
-            }
-        )
-        ScreeningNumberList(
-            title = stringResource(R.string.screening_allowed_title),
-            entries = state.explicitAllow.sorted(),
-            onRemove = { entry ->
-                onSetScreeningRules(state.explicitDeny, state.explicitAllow - entry)
-            }
-        )
     }
+
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(
+        value = numberText,
+        onValueChange = { numberText = it },
+        label = { Text(stringResource(R.string.screening_number_hint)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(8.dp))
+    // Enabled exactly when submit() would accept the entry (no dead clicks).
+    val canSubmitNumber = canScreenNumber(numberText)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(
+            onClick = { submit(block = true) },
+            enabled = canSubmitNumber
+        ) {
+            Text(stringResource(R.string.screening_block_number))
+        }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(
+            onClick = { submit(block = false) },
+            enabled = canSubmitNumber
+        ) {
+            Text(stringResource(R.string.screening_allow_number))
+        }
+    }
+
+    ScreeningNumberList(
+        title = stringResource(R.string.screening_blocked_title),
+        entries = state.explicitDeny.sorted(),
+        onRemove = { entry ->
+            onSetScreeningRules(state.explicitDeny - entry, state.explicitAllow)
+        }
+    )
+    ScreeningNumberList(
+        title = stringResource(R.string.screening_allowed_title),
+        entries = state.explicitAllow.sorted(),
+        onRemove = { entry ->
+            onSetScreeningRules(state.explicitDeny, state.explicitAllow - entry)
+        }
+    )
 }
 
 /**

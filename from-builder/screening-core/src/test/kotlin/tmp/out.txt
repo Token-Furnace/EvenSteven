@@ -1,4 +1,0 @@
-ChileSpam.csv valid=488 rejected=238 dup=3
-spam_numbers.json valid=543 rejected=544 dup=0
-spam_numbers.txt valid=44171 rejected=7551 dup=0
-hu.txt valid=1120 rejected=525 dup=340

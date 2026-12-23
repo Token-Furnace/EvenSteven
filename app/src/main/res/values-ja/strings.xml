@@ -482,7 +482,7 @@
     <string name="screening_allow_number">番号を許可</string>
     <string name="screening_blocked_title">ブロックした番号</string>
     <string name="screening_allowed_title">許可した番号</string>
-    <string name="screening_disclaimer">SIP 通話と、Android が EvenSteven に渡すモバイル通話をスクリーニングします。\n連絡先へのアクセス、スクリーニングの役割、発信者情報が利用できない場合は着信することがあります。\n「連絡先のみ」はモバイル通話に適用されます。\n発信はスクリーニングされません。\n緊急通報後の48時間はすべての着信が鳴ります。</string>
+    <string name="screening_disclaimer">SIP 通話と、Android が EvenSteven に渡すモバイル通話をスクリーニングします。\n連絡先へのアクセス、スクリーニングの役割、発信者情報が利用できない場合は着信することがあります。\n「連絡先のみ」はモバイル通話に適用されます。\n発信はスクリーニングされません。\nEvenSteven からの緊急通報後の48時間はすべての着信が鳴ります。</string>
     <string name="screening_role_missing">携帯電話の着信はまだ判定されていません。</string>
     <string name="screening_countries_none">国が見つかりません</string>
     <string name="screening_countries_show">%1$sの国を表示</string>
@@ -546,7 +546,7 @@
     <string name="sms_screening_enable_title">受信テキストを選別</string>
     <string name="sms_screening_enable_subtitle">どの受信テキストメッセージを配信するかの判断に役立ちます。</string>
     <string name="sms_screening_reject_unknown_title">不明な送信者を拒否</string>
-    <string name="sms_screening_reject_unknown_subtitle">保存された連絡先でない送信者からのテキストを静かに拒否します。</string>
+    <string name="sms_screening_reject_unknown_subtitle">保存された連絡先でない送信者からのテキストを静かに拒否します。短縮番号と名前の送信者は許可されます。</string>
     <string name="sms_screening_reject_withheld_title">非表示の送信者を拒否</string>
     <string name="sms_screening_reject_withheld_subtitle">送信者番号が表示されていないテキストを静かに拒否します。</string>
     <string name="sms_screening_shared_lists_hint">ブロック済みと許可済みの番号は通話選別と共有されます。通話選別セクションで編集してください。</string>
