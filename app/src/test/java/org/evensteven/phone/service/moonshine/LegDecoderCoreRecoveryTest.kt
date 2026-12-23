@@ -362,6 +362,23 @@ class LegDecoderCoreRecoveryTest {
         assertEquals("only the words lost by the switch", 1, sink.gaps.size)
     }
 
+    /** Three lost chunks on each side of the switch: only together would they pause the leg. */
+    @Test
+    fun lossCountedBeforeTheSwitchIsNotAddedToTheFreshSide() {
+        core.start()
+        core.step()
+        repeat(config.queueCapacityChunks + 3) { core.pushPcm(chunks.chunk()) }
+        core.step()
+        assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+        core.setDecoding(false)
+        core.step()
+        core.setDecoding(true)
+        repeat(config.queueCapacityChunks + 3) { core.pushPcm(chunks.chunk()) }
+        core.step()
+        assertEquals(6L, core.overflowEventCount())
+        assertEquals(LegDecoderCore.PauseState.RUNNING, core.pauseState())
+    }
+
     @Test
     fun switchingFromAnotherThreadMakesNoEngineCallThere() {
         core.start()
