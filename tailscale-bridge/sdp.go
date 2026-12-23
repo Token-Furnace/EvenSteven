@@ -1233,6 +1233,8 @@ func synthesizeLocalSip503(reqHeaders string, reason string) []byte {
 		phrase = "Audio relay certificate has expired"
 	case reason == "tls-cert-date-not-yet-valid":
 		phrase = "Audio relay certificate is not valid yet"
+	case strings.HasPrefix(reason, "tailnet-"):
+		phrase = "Tailscale is not ready to carry audio"
 	case strings.HasPrefix(reason, "turn-"):
 		phrase = "Audio relay unavailable or refused"
 	}
