@@ -115,9 +115,14 @@ class SipLineLabelSnapshotWiringTest {
     @Test
     fun everyHistoryWriteIsAccountedFor() {
         // One deliberate exception exists (rejected incoming: no account was
-        // chosen, so a constant is the only possible label). A fourth write
-        // must be examined rather than silently added.
-        assertEquals(3, Regex("addSipCallRecord\\(").findAll(source).count())
+        // chosen, so a constant is the only possible label). The fourth write
+        // (#833) is a dial refused because the line is not registered: no call
+        // and no INVITE snapshot exist, so the label the router refused with is
+        // stored. A fifth write must be examined rather than silently added.
+        assertEquals(4, Regex("addSipCallRecord\\(").findAll(source).count())
+        val refused = section("private fun recordLineNotOnline(", "private fun executeDecision(")
+        assertTrue(refused.contains("accountLabel = error.accountLabel"))
+        assertFalse(refused.contains("sipAccountRepository"))
         val rejected = rejectedIncoming()
         assertTrue(rejected.contains("accountId = \"\""))
         assertTrue(rejected.contains("accountLabel = \"SIP\""))
