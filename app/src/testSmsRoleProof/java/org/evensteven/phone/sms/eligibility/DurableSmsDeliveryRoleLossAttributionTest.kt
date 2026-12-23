@@ -147,6 +147,20 @@ class DurableSmsDeliveryRoleLossAttributionTest {
     }
 
     @Test
+    fun storeFailureIsLoggedWithTheRecorderOff() {
+        val delivery = delivery(
+            roleHeld = { true },
+            saveAssembled = { throw IllegalStateException("secret-body-5551234") },
+        )
+        assertEquals(DeliveryStatus.HELD_UNCERTAIN, delivery.deliver(complete).status)
+        assertEquals(
+            listOf("DELIVERY_EXCEPTION category=store.saveAssembled error=IllegalStateException"),
+            logs,
+        )
+        assertNoSensitiveContent(logs)
+    }
+
+    @Test
     fun alertPostFailureWithThrowingLoggerStillStores() {
         val gateway = FakeGateway().apply { insertResult = ProviderInsert.Inserted(42L) }
         val delivery = delivery(
@@ -165,7 +179,8 @@ class DurableSmsDeliveryRoleLossAttributionTest {
         roleHeld: () -> Boolean,
         gateway: FakeGateway = FakeGateway(),
         log: (String) -> Unit = { logs += it },
-        postSavedAlert: (String) -> Boolean = { false },
+        saveAssembled: () -> InsertResult = { InsertResult.INSERTED },
+        postSavedAlert: (String) -> AlertOutcome = { AlertOutcome.Suppressed("test") },
     ): DurableSmsDelivery {
         val db = FakeSqlDatabase()
         val store = object : SmsStore {
@@ -179,7 +194,7 @@ class DurableSmsDeliveryRoleLossAttributionTest {
             override fun findByProviderId(providerId: Long): StoredRow? = null
             override fun pruneCompleted(before: Long): Int = 0
             override fun saveAssembled(message: StoredMessage, marker: CompletedMarker): InsertResult =
-                InsertResult.INSERTED
+                saveAssembled()
             override fun decideAlert(message: StoredMessage, shownAt: Long): Boolean = false
             override fun cancelAlert(message: StoredMessage): Boolean = false
             override fun saveBlockedSms(message: StoredMessage): InsertResult =

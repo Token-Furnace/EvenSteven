@@ -90,6 +90,7 @@
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
+    <string name="sip_incoming_unencrypted_refused">%1$s نىڭ چاقىرىقى رەت قىلىندى: بۇ لىنىيە شىفىرلاشنى تەلەپ قىلىدۇ، چاقىرغۇچى ئۇنى تەمىنلىمىدى.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
 
@@ -415,6 +416,10 @@
     <string name="privacy_policy">شەخسىيەت سىياسىتى</string>
     <string name="privacy_unavailable">ھېچقانداق توركۆرگۈچ شەخسىيەت سىياسىتىنى ئاچالمىدى.</string>
     <string name="sip_account_store_unreadable">ساقلانغان قۇرلارنى ئوقۇشقا بولمىدى، شۇڭا ئۆزگەرتىشلەر ساقلانمىدى ۋە مەۋجۇت قۇرلار ئۆزگەرمەي قالدى.</string>
+    <string name="lines_store_closed">SIP لىنىيەلىرىڭىزنى ئاچقىلى بولمىدى. ئۇلار يەنىلا بۇ تېلېفوندا. ئۆزگەرتىشلەر ساقلانمايدۇ.</string>
+    <string name="lines_store_restart_hint">قايتا سىناش كار قىلمىسا، تېلېفوننى قايتا قوزغىتىپ يەنە سىناڭ.</string>
+    <string name="lines_store_start_fresh">يېڭىدىن باشلاش، كونا سانلىق مەلۇماتنى ساقلاش</string>
+    <string name="lines_store_fresh_warning">ئەپ ھېچقانداق لىنىيەسىز باشلىنىدۇ، يېڭىلاشتىن بۇرۇنقى لىنىيەلەرمۇ قايتىپ كەلمەيدۇ. ئۇلارنىڭ سانلىق مەلۇماتى بۇ تېلېفوندا ساقلىنىدۇ، لېكىن ئاچقۇچى راستتىنلا يوقالغان بولسا، ھېچكىم ئوقۇيالمايدۇ. لىنىيەلەرنى قايتا كىرگۈزەلەيسىز ياكى زاپاس نۇسخىڭىز بولسا ئەسلىگە كەلتۈرەلەيسىز.</string>
     <string name="history_outgoing">چىققان تېلېفون</string>
     <string name="history_missed">جاۋابسىز تېلېفون</string>
     <string name="history_declined">رەت قىلىندى</string>

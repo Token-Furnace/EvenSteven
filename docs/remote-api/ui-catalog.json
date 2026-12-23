@@ -9,6 +9,14 @@
       "entries": 40
     },
     {
+      "area": "closed-store",
+      "entries": 4
+    },
+    {
+      "area": "closed-store",
+      "entries": 4
+    },
+    {
       "area": "contacts",
       "entries": 29
     },
@@ -45,7 +53,7 @@
       "entries": 8
     }
   ],
-  "entryCount": 763,
+  "entryCount": 771,
   "entries": [
     {
       "id": "manifest_call_screening_service",
@@ -1741,6 +1749,238 @@
       "conditions": "filteredContacts at app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:619; the same query also filters favorites, recents and conversations",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:881",
       "area": "contacts"
+    },
+    {
+      "id": "closed_store_cancel_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "testTag(\"closed_store_cancel_button\")",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_confirm_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "start(startFresh.run)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_closed",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_closed",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_closed",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:26",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_fresh_warning",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_fresh_warning",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_fresh_warning",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_restart_hint",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_restart_hint",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_restart_hint",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:27",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_lines_store_start_fresh",
+      "parent": null,
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.lines_store_start_fresh",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [],
+      "codePath": "R.string.lines_store_start_fresh",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LineStoreNotice.kt:29",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_retry_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.retry_button",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "start(onRetry)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "area": "closed-store"
+    },
+    {
+      "id": "closed_store_start_fresh_button",
+      "parent": null,
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible"
+      ],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "confirming = true }",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "dataSource": "store state of the closed store",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "enginePaths": {
+        "baresip": "none",
+        "linphone": "none",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only while stored data cannot be opened",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "area": "closed-store"
     },
     {
       "id": "toast_privacy_unavailable",
@@ -6190,7 +6430,7 @@
       },
       "conditions": "Always shown in the control deck (phase != INCOMING).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1293",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:203-212; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:742-758",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1292-1315; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:218-224; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:742-758",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5",
       "area": "incall-incoming"
     },
@@ -6225,7 +6465,7 @@
       },
       "conditions": "enabled = call.canToggleHold.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1237",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1237-1248; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:226-235",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1237-1248; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:241-247",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:16-17,77-115",
       "area": "incall-incoming"
     },
@@ -6262,7 +6502,7 @@
       "conditions": "enabled = call.canSendDtmf (phase == ACTIVE); a keypad left open across a phase exit is forced closed.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:857",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:857-868; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:150-154; app/src/main/java/org/evensteven/phone/ui/incall/InCallControlTile.kt:38-104",
-      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:125; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:74,150-169",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:125; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:74,150-181",
       "area": "incall-incoming"
     },
     {
@@ -6294,7 +6534,7 @@
       },
       "conditions": "call.canMerge.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1226",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1225-1236; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:282-291",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1225-1236; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:297-303",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:23; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:267-281",
       "area": "incall-incoming"
     },
@@ -6363,7 +6603,7 @@
       },
       "conditions": "SIP && localVideoEnabled && canSwitchCamera.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1273",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1273-1276; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:252-254",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1273-1276; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:267-266",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40,43",
       "area": "incall-incoming"
     },
@@ -6399,7 +6639,7 @@
       },
       "conditions": "SIP row; enabled for ACTIVE or CONNECTING.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1258",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1258-1271; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:236-242",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1258-1271; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:251-254",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:40, :13",
       "area": "incall-incoming"
     },
@@ -6840,7 +7080,7 @@
       },
       "conditions": "phase == INCOMING.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1019",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1006-1019; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:170-183",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1006-1019; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:182-195",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5",
       "area": "incall-incoming"
     },
@@ -6873,7 +7113,7 @@
       },
       "conditions": "phase == INCOMING && transportType == SIP && incomingVideoOffer (InCallLogic.shouldShowAnswerWithVideo).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1051",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1036-1042; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:948-960; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:184-192",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:1036-1042; app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:948-960; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:199-204",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:5, :13, :42",
       "area": "incall-incoming"
     },
@@ -6906,7 +7146,7 @@
       },
       "conditions": "phase == INCOMING.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:991",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:977-991; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:193-202",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:977-991; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:208-214",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:4-5",
       "area": "incall-incoming"
     },
@@ -6924,9 +7164,9 @@
       "states": [],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#recordingConsent.body",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:421",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:436",
       "dataSource": "static resource",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:421",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:436",
       "enginePaths": {
         "baresip": "no engine path",
         "linphone": "no engine path",
@@ -6934,7 +7174,7 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the consent dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:421",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:436",
       "area": "incall-incoming"
     },
     {
@@ -6953,7 +7193,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#recordingConsent.cancel",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:474",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:489",
       "dataSource": "local showRecordingConsent",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:73",
       "enginePaths": {
@@ -6963,8 +7203,8 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the consent dialog; dismisses without capturing.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:473",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:474-483; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:362-364",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:488",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:489-495; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:377-376",
       "area": "incall-incoming"
     },
     {
@@ -6983,9 +7223,9 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#recordingConsent.confirm",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:454",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:469",
       "dataSource": "RECORD_AUDIO permission rechecked at tap time + persisted opt-in",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:457",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:472",
       "enginePaths": {
         "baresip": "no-op: engine cannot record",
         "linphone": "toggleSipRecording(explicitTapConsent=true, recordAudioGranted=...)",
@@ -6993,9 +7233,9 @@
         "parityNote": "SIP-only"
       },
       "conditions": "Visible inside the consent dialog.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:453",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:348-359",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:350-356; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:909",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:468",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:363-371",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:365-368; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:909",
       "area": "incall-incoming"
     },
     {
@@ -7234,9 +7474,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#InCallActivity.handleActionIntent",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:389",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:404",
       "dataSource": "Intent action CallActionReceiver.ACTION_ANSWER + notificationTarget() (callId, transport)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:388",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:403",
       "enginePaths": {
         "baresip": "answerSipCall through the coordinator",
         "linphone": "answerSipCall through the coordinator",
@@ -7244,9 +7484,9 @@
         "parityNote": "cellular answer through Telecom; same entry point"
       },
       "conditions": "InCallActivity is launched/resumed with ACTION_ANSWER.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:377",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:377-393",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:388-393",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:392",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:392-405",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:403-405",
       "area": "incall-incoming"
     },
     {
@@ -7797,7 +8037,7 @@
       },
       "conditions": "InCallLogic.shouldLockProximity: earpiece && !video && !keypad && phase in DIALING/RINGING/INCOMING/CONNECTING/ACTIVE/ON_HOLD.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:135",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:135-145,409-426",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:135-145,421-438",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:13,27,39; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt:25-66",
       "area": "incall-incoming"
     },
@@ -7832,7 +8072,7 @@
       },
       "conditions": "Visible when recordingActive || recordingEnabled; enabled when either is true.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:825",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:797-800; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:295-304,342-367",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:797-800; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:310-316,354-379",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:893-907",
       "area": "incall-incoming"
     },
@@ -7852,7 +8092,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#recordingConsentDialog",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:418",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:433",
       "dataSource": "local showRecordingConsent",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:73",
       "enginePaths": {
@@ -7862,9 +8102,9 @@
         "parityNote": "SIP-only; explicit per-call consent"
       },
       "conditions": "showRecordingConsent.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:417",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:339-367",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:73,342",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:432",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:354-379",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:73,354",
       "area": "incall-incoming"
     },
     {
@@ -8433,7 +8673,7 @@
       },
       "conditions": "Visible with the video upgrade banner; tap requires CAMERA permission.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:631",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:631-633; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:243-251",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:631-633; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:258-263",
       "area": "incall-incoming"
     },
     {
@@ -9656,7 +9896,8 @@
         "text": "<strictError message>",
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "incomingRefusedFormatResource": "R.string.sip_incoming_unencrypted_refused"
       },
       "states": [
         "visible_when_strict_error_present"
@@ -9815,7 +10056,7 @@
         "tap: dismiss dialog without side effects"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:493",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:492",
       "dataSource": "ThreadUiEvent.ActionDismissed",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:257",
       "enginePaths": {
@@ -9824,7 +10065,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "dismissButton of the AlertDialog; confirmButton is empty.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:493",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:492",
       "area": "messages"
     },
     {
@@ -9845,7 +10086,7 @@
         "tap: copy body to clipboard, show copied toast, dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:439",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:445",
       "dataSource": "MessageItemUi.body",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:100",
       "enginePaths": {
@@ -9875,7 +10116,7 @@
         "tap: delete single message and dismiss dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:460",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:467",
       "dataSource": "MessageItemUi.id -> VoipMessageRepository.deleteMessage",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:152",
       "enginePaths": {
@@ -10212,7 +10453,7 @@
         "tap: resend the original body verbatim over SIP"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:366",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:372",
       "dataSource": "MessageItemUi.canRetry + ThreadUiState.isOnline",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:116",
       "enginePaths": {
@@ -11228,7 +11469,7 @@
         "tap: open delete-conversation confirmation dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:130",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:141",
       "dataSource": "VoipMessageRepository.deleteThread(threadKey)",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:157",
       "enginePaths": {
@@ -11237,7 +11478,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Red-tinted delete icon; tap opens the shared delete-conversation confirmation dialog (#962); deletion runs only on explicit confirm.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:130",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:141",
       "area": "messages"
     },
     {
@@ -11524,7 +11765,7 @@
         "tap: open delete-conversation confirmation dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:245",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:249",
       "dataSource": "ThreadListItemUi.threadKey -> onDeleteConversation -> VoipMessageRepository.deleteThread",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt:157",
       "enginePaths": {
@@ -11533,7 +11774,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "34dp IconButton inside the row; tap opens the shared delete-conversation confirmation dialog (#962); deletion runs only on explicit confirm.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:244",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt:249",
       "area": "messages"
     },
     {
@@ -11701,7 +11942,7 @@
         "dismiss: back/outside tap or cancel"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:350",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt:427",
       "dataSource": "resolveActionMessage(messageItems, threadState) by stableKey first, raw id fallback",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt:407",
       "enginePaths": {
@@ -11710,7 +11951,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened only by bubble long-press. No react/reply/forward actions exist in this slice; only copy and delete.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:203",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt:220",
       "area": "messages"
     },
     {
@@ -13651,7 +13892,7 @@
       },
       "conditions": "Rendered while callState.primaryCall != null; InCallActivity finishes when it becomes null. isOled selects a black vs gradient background.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:15",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:15 (foundation.clickable import); app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:108-143; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:124-133,156-336",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:15 (foundation.clickable import); app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt:108-143; app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt:124-133,156-348",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:3 (UnifiedCallInfo); core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt:150 (UnifiedCallState)",
       "area": "incall-incoming"
     },

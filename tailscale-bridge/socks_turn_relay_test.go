@@ -1791,12 +1791,15 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 	clientSide, relaySide := net.Pipe()
 	defer func() { _ = clientSide.Close() }()
 	go inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	sendSip(t, clientSide, engineRegister)
 	var rc net.Conn
 	select {
 	case rc = <-remote:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no remote leg")
 	}
+	rcIn := bufio.NewReader(rc)
+	readSip(t, rc, rcIn, "REGISTER ")
 	inv := strings.Replace(buildTestInvite("inbound-1", 1, 43000, 43001, false), "SIP/2.0/TCP", "SIP/2.0/TLS", 1)
 	const sentVia = "203.0.113.9:5061"
 	if addr, _ := extractTopVia(inv); addr != "" {
@@ -1823,7 +1826,7 @@ func TestInboundCallAnsweredOnLoopbackLeg(t *testing.T) {
 	_ = body
 	go func() { _, _ = clientSide.Write([]byte(ok)) }()
 	_ = rc.SetDeadline(time.Now().Add(5 * time.Second))
-	back, err := readSipTcpFrame(bufio.NewReader(rc))
+	back, err := readSipTcpFrame(rcIn)
 	if err != nil {
 		t.Fatalf("answer never reached the remote: %v", err)
 	}
@@ -2297,9 +2300,13 @@ type gatedConn struct {
 	deadline time.Time
 	dead     chan struct{}
 	deadHit  chan struct{}
-	deadOnce sync.Once
 }
 
+func newGatedConn(c net.Conn) *gatedConn {
+	return &gatedConn{Conn: c, gate: make(chan struct{}), dead: make(chan struct{}), deadHit: make(chan struct{}, 1)}
+}
+
+// SetReadDeadline wakes a Read that is already waiting, as net.Conn does.
 func (g *gatedConn) SetReadDeadline(t time.Time) error {
 	g.mu.Lock()
 	g.deadline = t
@@ -2309,7 +2316,10 @@ func (g *gatedConn) SetReadDeadline(t time.Time) error {
 			close(g.dead)
 			g.dead = nil
 		}
-		g.deadOnce.Do(func() { close(g.deadHit) })
+		select {
+		case g.deadHit <- struct{}{}:
+		default:
+		}
 	} else if g.dead == nil {
 		g.dead = make(chan struct{})
 	}
@@ -2322,6 +2332,9 @@ func (g *gatedConn) Read(b []byte) (int, error) {
 	dead := g.dead
 	dl := g.deadline
 	g.mu.Unlock()
+	if dead == nil {
+		return 0, os.ErrDeadlineExceeded
+	}
 	select {
 	case <-g.gate:
 	case <-dead:
@@ -2342,6 +2355,9 @@ func (g *gatedConn) Read(b []byte) (int, error) {
 // still be parsed so the call's media/TURN allocation is released.
 func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	_, _ = installTestCallbacks(t)
+	oldGrace := adoptPeekGrace
+	adoptPeekGrace = 30 * time.Millisecond // nothing is sent before the dial here
+	defer func() { adoptPeekGrace = oldGrace }()
 	dialStarted := make(chan struct{})
 	failDial := make(chan error, 1)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -2377,7 +2393,7 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	relaySide := &gatedConn{Conn: relayRaw, gate: make(chan struct{}), deadHit: make(chan struct{})}
+	relaySide := newGatedConn(relayRaw)
 
 	handleDone := make(chan struct{})
 	go func() {
@@ -2386,6 +2402,10 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	}()
 
 	<-dialStarted
+	select { // the relay looked for a first message before it dialled; that deadline is not the one below
+	case <-relaySide.deadHit:
+	default:
+	}
 	bye := "BYE sip:echo@example.invalid SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
 		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n"
 	if _, err := engine.Write([]byte(bye)); err != nil {
@@ -2401,6 +2421,53 @@ func TestByeAfterSocksDialFailureReleasesMedia(t *testing.T) {
 	<-handleDone
 	if !ended.isClosed() {
 		t.Fatal("#573 race: BYE after the failed SOCKS dial never parsed, media of the ended call still allocated")
+	}
+	if other.isClosed() {
+		t.Fatal("media of another call released")
+	}
+}
+
+// TestByeAsFirstMessageReleasesMediaWhenSocksDialFails: the relay reads the
+// engine's first message before it dials (#1020). A BYE in that message must
+// still end the media of its call when the proxy is down (#573).
+func TestByeAsFirstMessageReleasesMediaWhenSocksDialFails(t *testing.T) {
+	_, _ = installTestCallbacks(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inst := &sipRelayInstance{
+		key: "bye-first", transport: "SOCKS5TURN",
+		remoteHost: "127.0.0.1", remotePort: 5061,
+		ctx: ctx, cancel: cancel, socksMode: true, turnMode: true, turnCfg: &turnConfig{},
+		dialSocksRemoteFn: func(context.Context) (net.Conn, error) { return nil, io.EOF },
+	}
+	ended, other := stubRelayPair(t, "ended-call"), stubRelayPair(t, "other-call")
+	defer other.close()
+	ended.markEstablished()
+	other.markEstablished()
+	inst.audioRelays = []*mediaRelayPair{ended, other}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	engine, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	relaySide, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Write([]byte("BYE sip:echo@example.invalid SIP/2.0\r\n" +
+		"Via: SIP/2.0/TCP 127.0.0.1:40000;branch=z9hG4bK-bye\r\n" +
+		"Call-ID: ended-call\r\nCSeq: 3 BYE\r\nContent-Length: 0\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	inst.handleSocksConnection(ctx, relaySide, "127.0.0.1:5060")
+	if !ended.isClosed() {
+		t.Fatal("BYE read before the failed dial did not release the media of its call")
 	}
 	if other.isClosed() {
 		t.Fatal("media of another call released")

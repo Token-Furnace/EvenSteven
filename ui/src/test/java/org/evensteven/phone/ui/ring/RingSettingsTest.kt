@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.ring
 
+import org.evensteven.phone.model.CallPhase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -221,16 +222,179 @@ class RingSettingsTest {
     }
 
     @Test
-    fun platformSilencingOnlyForNonDefaultPolicies() {
-        assertFalse(RingPolicy.needsPlatformSilencing(AccountRingSettings.DEFAULT))
-        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(silent = true)))
-        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(vibrate = true)))
-        assertTrue(RingPolicy.needsPlatformSilencing(AccountRingSettings(vibrateOnly = true)))
-        assertTrue(
-            RingPolicy.needsPlatformSilencing(
-                AccountRingSettings(tone = RingTone.Preinstalled("content://media/x"))
-            )
+    fun platformSilencingAppliesToEverySimPolicyAndNeverToSip() {
+        val policies = listOf(
+            AccountRingSettings.DEFAULT,
+            AccountRingSettings(silent = true),
+            AccountRingSettings(vibrate = true),
+            AccountRingSettings(vibrateOnly = true),
+            AccountRingSettings(tone = RingTone.Preinstalled("content://media/x")),
         )
+        policies.forEach { policy ->
+            assertTrue("policy=$policy", RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, policy, 33))
+        }
+        assertFalse(RingPolicy.needsPlatformSilencing(RingTransport.SIP, AccountRingSettings.DEFAULT, 33))
+    }
+
+    // --- S25 SIM-ring ownership (#844): EvenStevenInCallService declares
+    // IN_CALL_SERVICE_RINGING, so the app rings SIM lines for EVERY policy,
+    // the default one included, and Telecom's own ringer is always silenced.
+
+    @Test
+    fun simDefaultIsAppOwnedNotDeferredToTelecom() {
+        val decision = resolve(AccountRingSettings.DEFAULT)
+        assertEquals(RingMode.TONE, decision.mode)
+        assertEquals(ResolvedTone.UriTone(systemUri), decision.tone)
+        assertTrue(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 33))
+    }
+
+    @Test
+    fun platformSilenceRetryScheduleIsBounded() {
+        assertEquals(3, RingSilenceRetries.MAX_ATTEMPTS)
+        assertEquals(700L, RingSilenceRetries.delayAfter(1))
+        assertEquals(1500L, RingSilenceRetries.delayAfter(2))
+        assertNull(RingSilenceRetries.delayAfter(3))
+    }
+
+    @Test
+    fun defaultLineHonoursVibrateWhileRinging() {
+        val environment = RingEnvironment(vibrateWhenRinging = true)
+        val decision = RingPolicy.resolve(AccountRingSettings.DEFAULT, environment, systemUri, true)
+        assertEquals(RingMode.TONE_VIBRATE, decision.mode)
+    }
+
+    // --- Priority-only Do Not Disturb (S25, #921): Android reports the ringer
+    // as SILENT to apps, so the caller and the user's own mode decide.
+
+    private fun underPriorityDnd(passes: Boolean?, userRinger: RingerMode?) = RingPolicy.resolve(
+        AccountRingSettings.DEFAULT,
+        RingEnvironment(
+            ringerMode = RingerMode.SILENT,
+            interruptionFilter = InterruptionFilter.PRIORITY,
+            callerPassesDnd = passes,
+            userRingerMode = userRinger,
+        ),
+        systemUri,
+        true,
+    ).mode
+
+    @Test
+    fun callerAllowedThroughDndAlertsByTheUsersOwnRingerMode() {
+        assertEquals(RingMode.TONE, underPriorityDnd(true, RingerMode.NORMAL))
+        assertEquals(RingMode.VIBRATE_ONLY, underPriorityDnd(true, RingerMode.VIBRATE))
+        assertEquals(RingMode.SILENT, underPriorityDnd(true, RingerMode.SILENT))
+    }
+
+    @Test
+    fun callerNotKnownToPassDndStaysSilent() {
+        assertEquals(RingMode.SILENT, underPriorityDnd(false, RingerMode.NORMAL))
+        assertEquals(RingMode.SILENT, underPriorityDnd(null, RingerMode.NORMAL))
+        assertEquals(RingMode.SILENT, underPriorityDnd(true, null))
+    }
+
+    @Test
+    fun suppressedCallerIsSilentEvenIfTheReportedRingerIsNormal() {
+        val environment = RingEnvironment(
+            interruptionFilter = InterruptionFilter.PRIORITY,
+            callerPassesDnd = false,
+        )
+        val settings = AccountRingSettings(vibrate = true)
+        assertEquals(RingMode.SILENT, RingPolicy.resolve(settings, environment, systemUri, true).mode)
+    }
+
+    @Test
+    fun totalSilenceAndAlarmsOnlyBeatAnAllowedCaller() {
+        listOf(InterruptionFilter.NONE, InterruptionFilter.ALARMS).forEach { filter ->
+            val environment = RingEnvironment(
+                interruptionFilter = filter,
+                callerPassesDnd = true,
+                userRingerMode = RingerMode.NORMAL,
+            )
+            assertEquals(RingMode.SILENT, RingPolicy.resolve(AccountRingSettings.DEFAULT, environment, systemUri, true).mode)
+        }
+    }
+
+    @Test
+    fun withoutDndTheReportedRingerModeDecides() {
+        val environment = RingEnvironment(ringerMode = RingerMode.SILENT, userRingerMode = RingerMode.NORMAL)
+        assertEquals(RingMode.SILENT, RingPolicy.resolve(AccountRingSettings.DEFAULT, environment, systemUri, true).mode)
+    }
+
+    @Test
+    fun beforeAndroid13OnlyDefaultSimLinesAreLeftToThePlatform() {
+        val chosen = AccountRingSettings(vibrateOnly = true)
+        assertTrue(RingPolicy.leftToPlatform(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 32))
+        assertFalse(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 32))
+        assertFalse(RingPolicy.leftToPlatform(RingTransport.CELLULAR, chosen, 32))
+        assertTrue(RingPolicy.needsPlatformSilencing(RingTransport.CELLULAR, chosen, 32))
+        assertFalse(RingPolicy.leftToPlatform(RingTransport.CELLULAR, AccountRingSettings.DEFAULT, 33))
+        assertFalse(RingPolicy.leftToPlatform(RingTransport.SIP, AccountRingSettings.DEFAULT, 32))
+    }
+
+    @Test
+    fun callWaitingToneFollowsTheLinesSilence() {
+        assertTrue(RingPolicy.playsCallWaitingTone(AccountRingSettings.DEFAULT))
+        assertFalse(RingPolicy.playsCallWaitingTone(AccountRingSettings(silent = true)))
+        assertFalse(RingPolicy.playsCallWaitingTone(AccountRingSettings(vibrateOnly = true)))
+    }
+
+    @Test
+    fun aCallEngagesTheUserUnlessThisPhoneParkedIt() {
+        val engaged = setOf(CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE)
+        CallPhase.entries.forEach { phase ->
+            val expected = when (phase) {
+                in engaged -> LineOccupancy.ENGAGED
+                CallPhase.ON_HOLD -> LineOccupancy.PARKED
+                else -> LineOccupancy.FREE
+            }
+            assertEquals(phase.name, expected, RingPolicy.occupancy(phase, heldHere = true))
+        }
+        assertEquals(LineOccupancy.FREE, RingPolicy.occupancy(null, heldHere = false))
+        // Held by the far end only: the user is still listening.
+        assertEquals(LineOccupancy.ENGAGED, RingPolicy.occupancy(CallPhase.ON_HOLD, heldHere = false))
+        // Parked by the app for a SIM call that gave up: the next one must not ring at the ear.
+        assertEquals(LineOccupancy.ENGAGED, RingPolicy.occupancy(CallPhase.ON_HOLD, heldHere = true, parkedByApp = true))
+    }
+
+    @Test
+    fun aParkedCallLetsANewSimCallRingInFull() {
+        assertFalse(RingPolicy.isCallWaiting(LineOccupancy.PARKED, wasWaiting = false))
+        assertFalse(RingPolicy.isCallWaiting(LineOccupancy.FREE, wasWaiting = true))
+        assertTrue(RingPolicy.isCallWaiting(LineOccupancy.ENGAGED, wasWaiting = false))
+    }
+
+    @Test
+    fun aSipCallParkedByTheArrivingSimCallKeepsItWaiting() {
+        assertTrue(RingPolicy.isCallWaiting(LineOccupancy.PARKED, wasWaiting = true))
+    }
+
+    @Test
+    fun alertLevelFollowsWhatTheCallWouldReallyDo() {
+        val default = AccountRingSettings.DEFAULT
+        val chosen = AccountRingSettings(tone = RingTone.Preinstalled("content://media/internal/audio/media/7"))
+        fun level(settings: AccountRingSettings, environment: RingEnvironment, waiting: Boolean = false, pending: Boolean = false) =
+            RingPolicy.alertLevel(settings, environment, waiting, pending)
+
+        assertEquals(2, level(default, RingEnvironment()))
+        assertEquals(1, level(AccountRingSettings(vibrateOnly = true), RingEnvironment()))
+        assertEquals(0, level(AccountRingSettings(silent = true), RingEnvironment()))
+        // Phone on vibrate: a Default line vibrates, a line with a chosen tone does nothing.
+        val vibrate = RingEnvironment(ringerMode = RingerMode.VIBRATE)
+        assertEquals(1, level(default, vibrate))
+        assertEquals(0, level(chosen, vibrate))
+        // Priority-only Do Not Disturb: by caller; not known yet counts as let through, a failed question does not.
+        val priority = RingEnvironment(
+            ringerMode = RingerMode.SILENT,
+            interruptionFilter = InterruptionFilter.PRIORITY,
+            userRingerMode = RingerMode.NORMAL,
+        )
+        assertEquals(2, level(default, priority, pending = true))
+        assertEquals(0, level(default, priority))
+        assertEquals(2, level(default, priority.copy(callerPassesDnd = true)))
+        assertEquals(0, level(default, priority.copy(callerPassesDnd = false)))
+        // The call-waiting tone depends on the line alone.
+        assertEquals(2, level(default, vibrate, waiting = true))
+        assertEquals(0, level(AccountRingSettings(vibrateOnly = true), RingEnvironment(), waiting = true))
     }
 
     @Test
@@ -319,5 +483,22 @@ class RingSettingsTest {
         assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(null))
         // An unknown account resolves to the repository default.
         assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings.DEFAULT))
+    }
+
+    @Test
+    fun onlyTheSameSimCallGoingFromTalkingToHeldIsParkedByTheUser() {
+        val phases = CallPhase.entries + null
+        for (previousId in listOf(null, "sim1", "sim2")) for (before in phases) for (after in phases) {
+            for (other in listOf(false, true)) {
+                assertEquals(
+                    "$previousId $before -> sim1 $after other=$other",
+                    previousId == "sim1" && before == CallPhase.ACTIVE && after == CallPhase.ON_HOLD && !other,
+                    RingPolicy.userParkedSimCall(previousId, before, "sim1", after, other),
+                )
+            }
+        }
+        // SIM2 rang and gave up; SIM1, held all along, is in front again.
+        assertFalse(RingPolicy.userParkedSimCall("sim2", CallPhase.INCOMING, "sim1", CallPhase.ON_HOLD, false))
+        assertFalse(RingPolicy.userParkedSimCall(null, null, null, null, false))
     }
 }
