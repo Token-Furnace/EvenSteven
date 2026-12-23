@@ -285,9 +285,24 @@
     <string name="messages_to_hint">SIP-URI oder Nummer (z.B. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Nachricht</string>
     <string name="messages_send">Senden</string>
+    <string name="messages_composer_characters">Zeichen: %1$d</string>
+    <plurals name="messages_composer_multiple_texts">
+        <item quantity="one">Zeichen: %1$d, SMS: %2$d</item>
+        <item quantity="other">Zeichen: %1$d, SMS: %2$d</item>
+    </plurals>
+    <string name="messages_composer_special_characters">Sonderzeichen: 70 pro SMS</string>
+    <string name="messages_composer_bytes">%1$d von %2$d Byte</string>
+    <string name="messages_composer_too_long">Zu lang für diese Leitung</string>
+    <string name="messages_composer_picture">wird als eine Bildnachricht gesendet</string>
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
     <string name="msg_err_too_large">Zu lang oder zu groß zum Senden über diese Leitung</string>
+    <string name="msg_err_account_missing">Nachricht nicht gesendet. Das SIP-Konto existiert nicht mehr.\n%1$s</string>
+    <string name="msg_err_account_disabled">Nachricht nicht gesendet. SIP-Konto „%1$s“ ist deaktiviert.\n%2$s</string>
+    <string name="msg_err_account_offline">Nachricht nicht gesendet. SIP-Konto „%1$s“ ist offline.\n%2$s</string>
+    <string name="msg_err_engine_unavailable">Nachricht nicht gesendet. Die SIP-Engine konnte nicht starten.\n%1$s</string>
+    <string name="msg_err_engine_refused">Nachricht nicht gesendet. Die SIP-Engine hat sie ohne Angabe eines Grundes abgelehnt.\n%1$s</string>
+    <string name="msg_account_offline">SIP-Konto „%1$s“ ist offline. Nachrichten können nicht gesendet werden.\n%2$s</string>
     <string name="msgserver_title">Bilder und lange Texte</string>
     <string name="msgserver_off">Aus: diese Leitung bekommt nur kurze Texte</string>
     <string name="msgserver_on">Ein, über %1$s</string>
