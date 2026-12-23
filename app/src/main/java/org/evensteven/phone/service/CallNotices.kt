@@ -40,30 +40,38 @@ object CallNotices {
      * call screen. A call placed from another app returns there when it ends,
      * so with neither screen up for [settleMs] the failure is shown here and
      * consumed. The delay covers the call screen closing onto the main screen.
-     * A dialog the main screen already showed stays its own until dismissed.
+     * A dialog the main screen already showed stays its own until dismissed, and
+     * so does one on the call screen of a call that still goes on ([callLive]).
+     * While a notice could not be seen ([canShow] is false) the failure stays
+     * pending, so the next screen still shows its dialog.
      */
     suspend fun relayFailures(
         failures: StateFlow<CauseChain?>,
         mainScreens: StateFlow<Int>,
         callScreenVisible: StateFlow<Boolean>,
-        displayOn: () -> Boolean,
+        callLive: () -> Boolean,
+        canShow: () -> Boolean,
         consume: () -> Unit,
         show: (CauseChain) -> Unit,
         settleMs: Long = SCREEN_SETTLE_MS,
     ) {
         var shownInDialog: CauseChain? = null
+        var shownOnCallScreen: CauseChain? = null
         combine(failures, mainScreens, callScreenVisible) { failure, main, inCall ->
             Triple(failure.takeIf(::isFailureClass), main > 0, inCall)
         }.collectLatest { (failure, main, inCall) ->
             if (failure == null || failure === shownInDialog) return@collectLatest
-            if (inCall && !main) return@collectLatest
             delay(settleMs)
-            if (main) {
+            if (inCall) {
+                // Not final: this screen closes by itself when its call ends.
+                shownOnCallScreen = failure
+                return@collectLatest
+            }
+            if (main || (failure === shownOnCallScreen && callLive())) {
                 shownInDialog = failure
                 return@collectLatest
             }
-            // A toast on a dark display would be lost.
-            while (!displayOn()) delay(settleMs)
+            while (!canShow()) delay(settleMs)
             if (failures.value === failure) {
                 consume()
                 show(failure)

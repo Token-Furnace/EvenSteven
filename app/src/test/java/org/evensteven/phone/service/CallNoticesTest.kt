@@ -84,7 +84,8 @@ class CallNoticesTest {
         val mainScreens = MutableStateFlow(0)
         val inCall = MutableStateFlow(false)
         val shown = mutableListOf<Int?>()
-        var displayOn = true
+        var canShow = true
+        var callLive = false
 
         fun fail(sipStatus: Int) {
             failures.value = CauseChain(sipStatus = sipStatus)
@@ -98,7 +99,8 @@ class CallNoticesTest {
                 failures = screen.failures,
                 mainScreens = screen.mainScreens,
                 callScreenVisible = screen.inCall,
-                displayOn = { screen.displayOn },
+                callLive = { screen.callLive },
+                canShow = { screen.canShow },
                 consume = { screen.failures.value = null },
                 show = { screen.shown += it.sipStatus },
                 settleMs = 40,
@@ -155,13 +157,44 @@ class CallNoticesTest {
     }
 
     @Test
-    fun darkDisplay_keepsTheFailureUntilItCanBeSeen() = failureTest { settle ->
-        displayOn = false
+    fun darkOrLockedDisplay_keepsTheFailureUntilItCanBeSeen() = failureTest { settle ->
+        canShow = false
         fail(486)
         settle()
         assertEquals(emptyList<Int?>(), shown)
         assertEquals(486, failures.value?.sipStatus)
-        displayOn = true
+        canShow = true
+        settle()
+        assertEquals(listOf<Int?>(486), shown)
+    }
+
+    @Test
+    fun noticeThatCannotShow_isLeftForTheMainScreen() = failureTest { settle ->
+        canShow = false
+        fail(486)
+        settle()
+        mainScreens.value = 1
+        settle()
+        assertEquals(emptyList<Int?>(), shown)
+        assertEquals(486, failures.value?.sipStatus)
+    }
+
+    @Test
+    fun secondLegFailureSeenOnTheCallScreen_isNotRepeatedOnLeavingIt() = failureTest { settle ->
+        callLive = true
+        inCall.value = true
+        fail(486)
+        settle()
+        inCall.value = false
+        settle()
+        assertEquals(emptyList<Int?>(), shown)
+        assertEquals(486, failures.value?.sipStatus)
+    }
+
+    @Test
+    fun secondLegFailureWithNoScreen_isShown() = failureTest { settle ->
+        callLive = true
+        fail(486)
         settle()
         assertEquals(listOf<Int?>(486), shown)
     }
