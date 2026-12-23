@@ -160,7 +160,10 @@ object ScreeningRules {
 
     fun decide(call: IncomingCall, config: ScreeningConfig): ScreeningDecision {
         if (!config.enabled) {
-            return decide(call, ScreeningConfig(enabled = true, explicitDeny = config.explicitDeny))
+            return decide(
+                call.copy(onBlockingSpamList = false),
+                ScreeningConfig(enabled = true, explicitDeny = config.explicitDeny),
+            )
         }
         // Before every other rule, the block list included: a missed callback
         // from the emergency centre is worse than any unwanted call.
