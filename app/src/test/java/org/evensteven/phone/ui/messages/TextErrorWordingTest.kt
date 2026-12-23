@@ -89,7 +89,7 @@ class TextErrorWordingTest {
     @Test
     fun failedBubbleShowsTheWholeError() {
         val details = source("ui/messages/MessagesConversation.kt").split("item.visibleErrorDetail?.let").drop(1)
-        assertEquals(2, details.size)
+        assertEquals(3, details.size)
         for (detail in details) assertFalse(detail.substringBefore("}").contains("maxLines"))
     }
 }

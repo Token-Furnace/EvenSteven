@@ -295,6 +295,13 @@
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
+    <string name="msg_err_store_unavailable">メッセージは送信されませんでした: メッセージの保存領域を利用できません</string>
+    <string name="msg_not_saved">保存されていません: メッセージの保存領域を利用できません</string>
+    <string name="msg_store_closed">メッセージを開けません。データはこの電話に残っています。新しいメッセージは保存されません。</string>
+    <string name="msg_store_old_pending">古いメッセージをまだ読み込めていません。データはこの電話に残っています。</string>
+    <string name="msg_store_start_fresh">古いファイルを残して新しく始める</string>
+    <string name="msg_store_restart_hint">再試行しても直らない場合は、スマートフォンを再起動してからもう一度お試しください。</string>
+    <string name="msg_store_fresh_warning">アプリは空のメッセージ一覧から始まります。古いメッセージは別のファイルとしてこのスマートフォンに残りますが、鍵が本当に失われている場合は誰も読めません。</string>
     <string name="msg_err_account_missing">メッセージは送信されませんでした。SIPアカウントが存在しません。\n%1$s</string>
     <string name="msg_err_account_disabled">メッセージは送信されませんでした。SIPアカウント「%1$s」は無効です。\n%2$s</string>
     <string name="msg_err_account_offline">メッセージは送信されませんでした。SIPアカウント「%1$s」はオフラインです。\n%2$s</string>
@@ -328,6 +335,9 @@
     <string name="msg_status_delivered">配達済み</string>
     <string name="msg_status_failed">失敗</string>
     <string name="msg_status_not_confirmed">未確認</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">返信</string>
     <string name="notif_carrier_not_sent">未送信: %1$s</string>
     <string name="enter_number_or_sip">番号またはSIPアドレスを入力</string>
@@ -710,6 +720,27 @@
     <string name="remote_control_settings_title">リモートコントロール</string>
     <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
     <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
+    <string name="provider_issue_limitation">これは%1$sの制限であり、EvenStevenのものではありません</string>
+    <string name="provider_issue_portal_line">%1$sのカスタマーポータルでサポートチケットを開き、これを貼り付けてください。</string>
+    <string name="provider_issue_test_results">テスト結果を見る</string>
+    <string name="provider_issue_copy">サポートメッセージをコピー</string>
+    <string name="provider_issue_copied">サポートメッセージをコピーしました</string>
+    <string name="provider_issue_why">なぜ？</string>
+    <string name="provider_issue_why_video_unavailable">なぜビデオが利用できないのですか？</string>
+    <string name="provider_issue_unavailable">利用不可</string>
+    <string name="provider_issue_info">プロバイダーの問題情報</string>
+    <string name="provider_refusal_attribution">これは %1$s からのもので、EvenSteven からではありません</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">バックアップと復元</string>
     <string name="backup_action_title">設定をバックアップ</string>

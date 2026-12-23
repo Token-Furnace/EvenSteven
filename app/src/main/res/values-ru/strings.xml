@@ -323,6 +323,13 @@
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
+    <string name="msg_err_store_unavailable">Сообщение не отправлено: хранилище сообщений недоступно</string>
+    <string name="msg_not_saved">Не сохранено: хранилище сообщений недоступно</string>
+    <string name="msg_store_closed">Не удаётся открыть ваши сообщения. Они всё ещё на этом телефоне. Новые сообщения не сохраняются.</string>
+    <string name="msg_store_old_pending">Старые сообщения пока не удалось загрузить. Они всё ещё на этом телефоне.</string>
+    <string name="msg_store_start_fresh">Начать заново, сохранить старый файл</string>
+    <string name="msg_store_restart_hint">Если повтор не помогает, перезагрузите телефон и попробуйте ещё раз.</string>
+    <string name="msg_store_fresh_warning">Приложение начнёт с пустого списка сообщений. Старые сообщения останутся на этом телефоне в отдельном файле, но никто не сможет их прочитать, если их ключ действительно утерян.</string>
     <string name="msg_err_account_missing">Сообщение не отправлено. SIP-аккаунт больше не существует.\n%1$s</string>
     <string name="msg_err_account_disabled">Сообщение не отправлено. SIP-аккаунт «%1$s» отключён.\n%2$s</string>
     <string name="msg_err_account_offline">Сообщение не отправлено. SIP-аккаунт «%1$s» не в сети.\n%2$s</string>
@@ -356,6 +363,9 @@
     <string name="msg_status_delivered">Доставлено</string>
     <string name="msg_status_failed">Не удалось</string>
     <string name="msg_status_not_confirmed">Не подтверждено</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">Ответить</string>
     <string name="notif_carrier_not_sent">Не отправлено: %1$s</string>
     <string name="enter_number_or_sip">Введите номер или SIP-адрес</string>
@@ -753,6 +763,27 @@
     <string name="remote_control_settings_title">Дистанционное управление</string>
     <string name="remote_control_settings_subtitle">Когда включено, сопряжённый контроллер может читать и управлять этим приложением. Сеансы завершаются после 5 минут простоя. Отключение завершает любой активный сеанс.</string>
     <string name="remote_control_paired_keys">Сопряжённые ключи контроллера: %1$d</string>
+    <string name="provider_issue_limitation">Это ограничение %1$s, а не EvenSteven</string>
+    <string name="provider_issue_portal_line">Откройте заявку в поддержку на портале клиента %1$s и вставьте это.</string>
+    <string name="provider_issue_test_results">Посмотрите результаты наших тестов</string>
+    <string name="provider_issue_copy">Скопировать сообщение поддержки</string>
+    <string name="provider_issue_copied">Сообщение поддержки скопировано</string>
+    <string name="provider_issue_why">Почему?</string>
+    <string name="provider_issue_why_video_unavailable">Почему видео недоступно?</string>
+    <string name="provider_issue_unavailable">Недоступно</string>
+    <string name="provider_issue_info">Информация о проблеме провайдера</string>
+    <string name="provider_refusal_attribution">Это пришло от %1$s, не от EvenSteven</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Резервное копирование и восстановление</string>
     <string name="backup_action_title">Создать резервную копию настроек</string>

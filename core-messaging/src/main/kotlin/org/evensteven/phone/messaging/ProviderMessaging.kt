@@ -102,8 +102,10 @@ data class ProviderOutgoing(
 sealed class ProviderSendOutcome {
     /**
      * The provider answered; only [ProviderStatus.ACCEPTED] may be shown as sent.
-     * [reason] is empty, a fixed category or the carrier's short words, never
-     * message content, an address, a token or a number.
+     * [reason] is the provider's own words exactly as received (a status/code/reason
+     * string, an HTTP error field, a SIP code+phrase): carried verbatim as the
+     * message's errorDetail. Empty when the provider gave none; a fixed category
+     * never message content, an address, a token or a number.
      */
     data class Answered(val status: ProviderStatus, val reason: String = "") : ProviderSendOutcome()
 

@@ -28,6 +28,7 @@ class ProviderMessageSyncTest {
     private class FakeStore(private var saved: String = "c0") : ProviderMessageStore {
         val messages = linkedMapOf<String, ProviderIncoming>()
         val statuses = mutableMapOf<String, VoipMessageStatus>()
+        val details = mutableMapOf<String, String>()
         val errors = mutableMapOf<String, String>()
         val outbox = mutableMapOf<String, ProviderOutgoing>()
         val media = mutableMapOf<String, ByteArray?>()
@@ -47,6 +48,7 @@ class ProviderMessageSyncTest {
         override fun status(clientRef: String) = statuses[clientRef]
         override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) {
             statuses[clientRef] = status
+            details[clientRef] = errorDetail
             errors[clientRef] = errorDetail
         }
         val announced = mutableListOf<String>()
@@ -65,6 +67,17 @@ class ProviderMessageSyncTest {
     private val port = FakePort()
     private val store = FakeStore()
     private val sync = ProviderMessageSync(port, store)
+
+    @Test
+    fun aTextThatCannotBeStoredDoesNotAdvanceTheCursor() {
+        val kept = FakeStore()
+        val refusing = object : ProviderMessageStore by kept {
+            override fun addIncoming(message: ProviderIncoming, firstSync: Boolean): Boolean = error("not stored")
+        }
+        port.pages += page("c1", incoming("m1"))
+        assertTrue(runCatching { ProviderMessageSync(port, refusing).run() }.isFailure)
+        assertEquals("c0", kept.cursor())
+    }
 
     @Test
     fun `a stored text is announced even when the pass breaks off after it`() {
@@ -224,11 +237,11 @@ class ProviderMessageSyncTest {
     }
 
     @Test
-    fun `a refused send records its fixed-category reason as failed`() {
+    fun `a refused send records its fixed-category reason as rejected`() {
         store.queue("r1")
         port.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "fixed-category-reason")
         sync.run()
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertEquals("fixed-category-reason", store.errors["r1"])
     }
 
@@ -242,12 +255,12 @@ class ProviderMessageSyncTest {
     }
 
     @Test
-    fun `a provider-network refusal records an empty reason`() {
+    fun `a provider-network refusal records an empty reason as rejected`() {
         store.queue("r1")
         port.outcome = ProviderSendOutcome.Answered(ProviderStatus.PENDING)
         port.pages += ProviderFetch.Page(emptyList(), listOf(ProviderStatusChange("r1", ProviderStatus.REFUSED)), "c1")
         sync.run()
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertEquals("", store.errors["r1"])
     }
 
@@ -269,6 +282,45 @@ class ProviderMessageSyncTest {
         assertNull(store.status("other"))
     }
 
+    @Test
+    fun `a refused send shows Rejected and keeps the provider words verbatim`() {
+        store.queue("r1")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "no_login")
+        sync.run()
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
+        assertEquals("no_login", store.details["r1"])
+    }
+
+    @Test
+    fun `a refused fetch status shows Rejected without words`() {
+        store.queue("r2")
+        port.outcome = ProviderSendOutcome.NoAnswer
+        port.pages += ProviderFetch.Page(emptyList(), listOf(ProviderStatusChange("r2", ProviderStatus.REFUSED)), "c")
+        sync.run()
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r2"))
+        assertEquals("", store.details["r2"])
+    }
+
+    @Test
+    fun `a later wordless refusal never wipes stored provider words`() {
+        store.queue("r3")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "SIP 486 Busy Here")
+        sync.run()
+        assertEquals("SIP 486 Busy Here", store.details["r3"])
+        port.pages += ProviderFetch.Page(emptyList(), listOf(ProviderStatusChange("r3", ProviderStatus.REFUSED)), "c")
+        sync.run()
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r3"))
+        assertEquals("SIP 486 Busy Here", store.details["r3"])
+    }
+
+    @Test
+    fun `a refused send with empty reason keeps Rejected and empty words`() {
+        store.queue("r4")
+        port.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+        sync.run()
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r4"))
+        assertEquals("", store.details["r4"])
+    }
     @Test
     fun `short texts stay on SIP, long texts and pictures use the provider`() {
         fun way(to: String, text: String, vararg media: Int, ready: Boolean = true) =

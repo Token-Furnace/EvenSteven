@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,13 +35,16 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +81,7 @@ internal fun registrationKindColor(kind: RegistrationKind, errorColor: Color, ou
  * Message order is exactly [items] order; [onRetry] acts on the long-pressed
  * item's raw body/id exactly as the original bubble retry did.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ThreadConversation(
     title: String,
@@ -92,7 +98,12 @@ fun ThreadConversation(
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
-    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() }
+    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() },
+    /** Provider name from the account's provider profile, for provider refusals. */
+    providerName: String = "the provider",
+    onCopyProviderWords: (String) -> Unit = {},
+    /** The catalogue row for refused provider messages; null keeps the info button silent. */
+    providerIssueRow: org.evensteven.phone.ui.components.ProviderIssue? = null
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -170,6 +181,9 @@ fun ThreadConversation(
     Spacer(Modifier.height(8.dp))
     HorizontalDivider()
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var infoItem by remember { mutableStateOf<MessageItemUi?>(null) }
+
     // Messages List
     LazyColumn(
         state = listState,
@@ -186,11 +200,38 @@ fun ThreadConversation(
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
                 onTap = { onTapMessage(msg) },
-                pictures = picturesOf(msg)
+                pictures = picturesOf(msg),
+                providerName = providerName,
+                onCopyProviderWords = { onCopyProviderWords(it) },
+                onProviderIssueInfo = { infoItem = msg }
             )
         }
     }
 
+    providerIssueRow?.let { row ->
+        infoItem?.let { issue ->
+            ModalBottomSheet(
+                onDismissRequest = { infoItem = null },
+                sheetState = sheetState,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 12.dp)
+                ) {
+                    org.evensteven.phone.ui.components.ProviderIssueSheet(
+                        issue = row,
+                        fill = messageRefusalFill(issue),
+                        onDismiss = { infoItem = null }
+                    )
+                }
+            }
+        }
+    }
     if (showDeleteConfirm) {
         DeleteConversationConfirmDialog(
             conversationTitle = title,
@@ -243,6 +284,21 @@ fun DeleteConversationConfirmDialog(
     )
 }
 
+/**
+ * PROVIDER-REJECT finish-integration: fill the refused-message catalogue row
+ * (provider.voipms.token-route-switch-off) from the failed bubble. The refusal
+ * classifier is unwritten today (inventory C gap), so the wiring is
+ * catalogue-only; unfilled placeholders stay verbatim for the user to edit
+ * after pasting.
+ */
+private fun messageRefusalFill(item: MessageItemUi): org.evensteven.phone.ui.components.ProviderIssueFill =
+    org.evensteven.phone.ui.components.ProviderIssueFill(
+        whatIdid = item.body.takeIf { it.isNotBlank() },
+        exactError = item.errorDetail.takeIf { it.isNotBlank() },
+        callIdTimeUtc = item.id + ", " + org.evensteven.phone.ui.components.ProviderIssueTime.utcStamp(item.timestampMs),
+        otherNumber = item.remoteAddress.takeIf { it.isNotBlank() }
+    )
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -251,7 +307,10 @@ private fun MessageBubble(
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
     onTap: () -> Unit = {},
-    pictures: List<ProviderMediaStore.Item> = emptyList()
+    pictures: List<ProviderMediaStore.Item> = emptyList(),
+    providerName: String = "the provider",
+    onCopyProviderWords: (String) -> Unit = {},
+    onProviderIssueInfo: () -> Unit = {}
 ) {
     val view = LocalView.current
     Row(
@@ -352,6 +411,41 @@ private fun MessageBubble(
                                     tint = Color(0xFF34A853)
                                 )
                             }
+                            item.isRejected -> {
+                                Icon(
+                                    Icons.Rounded.ErrorOutline,
+                                    contentDescription = stringResource(R.string.msg_status_rejected),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                item.visibleErrorDetail?.let { detail ->
+                                    // The provider's own words: full width, copyable, never ellipsized.
+                                    SelectionContainer {
+                                        Text(
+                                            text = detail,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = onRetry,
+                                    enabled = isOnline,
+                                    modifier = Modifier.size(20.dp).testTag("messages_message_retry_rejected")
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = stringResource(R.string.retry_button),
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                                org.evensteven.phone.ui.components.ProviderIssueInfoButton(
+                                    onClick = onProviderIssueInfo,
+                                    contentDescription = stringResource(R.string.msg_provider_refusal_info),
+                                    testTag = "provider_issue_info_rejected"
+                                )
+                            }
                             item.canRetry -> {
                                 Icon(
                                     Icons.Rounded.ErrorOutline,
@@ -360,19 +454,21 @@ private fun MessageBubble(
                                     tint = MaterialTheme.colorScheme.error
                                 )
                                 item.visibleErrorDetail?.let { detail ->
-                                    Text(
-                                        text = detail,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        // Wraps: the whole reason stays readable. The weight
-                                        // keeps room for Retry on the same row.
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
+                                    SelectionContainer {
+                                        Text(
+                                            text = detail,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            // Wraps: the whole reason stays readable. The weight
+                                            // keeps room for Retry on the same row; copyable.
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
                                 }
                                 IconButton(
                                     onClick = onRetry,
                                     enabled = isOnline,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(20.dp).testTag("messages_message_retry_button")
                                 ) {
                                     Icon(
                                         Icons.Rounded.Refresh,
@@ -403,6 +499,18 @@ private fun MessageBubble(
                                 }
                             }
                             else -> Unit
+                        }
+                    }
+                    if (item.isRejected) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.provider_refusal_attribution, providerName),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 }
@@ -463,6 +571,7 @@ fun MessageActionDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
+                            .testTag("messages_action_delete")
                             .clickable { onDelete(item) }
                     ) {
                         Row(
@@ -488,7 +597,7 @@ fun MessageActionDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag("messages_action_cancel")) {
                 Text(stringResource(R.string.cancel))
             }
         }

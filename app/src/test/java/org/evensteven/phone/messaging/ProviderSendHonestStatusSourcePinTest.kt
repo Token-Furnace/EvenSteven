@@ -57,7 +57,11 @@ class ProviderSendHonestStatusSourcePinTest {
         val retry = readSource("ProviderMessageService.kt")
             .substringAfter("fun retry(messageId: String)")
             .substringBefore("fun forget(")
-        assertTrue(retry.contains("message.status != VoipMessageStatus.FAILED) return@execute"))
+        assertTrue(
+            retry.contains(
+                "message.status != VoipMessageStatus.FAILED && message.status != VoipMessageStatus.REJECTED"
+            )
+        )
         assertFalse(retry.contains("VoipMessageStatus.UNKNOWN"))
     }
 
@@ -71,6 +75,14 @@ class ProviderSendHonestStatusSourcePinTest {
         )
     }
 
+    /** Before that, an old conversation is not found and a delivery report for an old text is dropped. */
+    @Test
+    fun noSyncBeforeTheOldTextsAreCopied() {
+        val sync = readSource("ProviderMessageService.kt").substringAfter("private fun syncAll() {").substringBefore("\n    }")
+        val wait = sync.indexOf("repository.awaitFirstImport()")
+        assertTrue(wait >= 0 && wait < sync.indexOf("for (accountId in accounts())"))
+    }
+
     @Test
     fun sipIntakeScopesTheRowIdToTheAccountAndAnnouncesOnce() {
         val source = readSource("UnifiedCallCoordinator.kt")
@@ -82,9 +94,18 @@ class ProviderSendHonestStatusSourcePinTest {
             "SIP intake must not use the bare, unscoped SIP message id as the row id",
             intake.contains("externalId = messageId"),
         )
+        assertTrue(intake.contains("repository.receiveSipText("))
+        val keep = readSource("VoipMessageRepository.kt").substringAfter("private fun keepSipTextLocked(")
         assertTrue(
             "SIP intake must recognise an already-stored messageId before announcing again",
-            intake.contains("getMessage("),
+            keep.contains("SipMessageIntake.newRowId(text.accountId, text.messageId) { getMessage(it) }"),
         )
+    }
+
+    /** #757: the resend of a rejected text must be a new attempt at the relay, not a repeat it answers from memory. */
+    @Test
+    fun resendOfARejectedMessageIsMarkedAsRetry() {
+        val outgoing = readSource("ProviderMessageService.kt").substringAfter("private fun outgoing(message: VoipMessage)")
+        assertTrue(outgoing.substringBefore("/**").contains("|| message.status == VoipMessageStatus.REJECTED,"))
     }
 }

@@ -300,6 +300,13 @@
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
+    <string name="msg_err_store_unavailable">پیام ارسال نشد: حافظه پیام‌ها در دسترس نیست</string>
+    <string name="msg_not_saved">ذخیره نشد: حافظه پیام‌ها در دسترس نیست</string>
+    <string name="msg_store_closed">پیام‌های شما باز نمی‌شوند. هنوز در این تلفن هستند. پیام‌های جدید ذخیره نمی‌شوند.</string>
+    <string name="msg_store_old_pending">پیام‌های قدیمی‌تر هنوز بارگیری نشده‌اند. هنوز در این تلفن هستند.</string>
+    <string name="msg_store_start_fresh">شروع تازه با نگه‌داشتن فایل قدیمی</string>
+    <string name="msg_store_restart_hint">اگر تلاش دوباره کمکی نکرد، تلفن را راه‌اندازی مجدد کنید و دوباره امتحان کنید.</string>
+    <string name="msg_store_fresh_warning">برنامه با فهرست پیام خالی شروع می‌شود. پیام‌های قدیمی شما در یک فایل جداگانه روی این تلفن می‌مانند، اما اگر کلید آن‌ها واقعاً از بین رفته باشد، هیچ‌کس نمی‌تواند آن‌ها را بخواند.</string>
     <string name="msg_err_account_missing">پیام ارسال نشد. حساب SIP دیگر وجود ندارد.\n%1$s</string>
     <string name="msg_err_account_disabled">پیام ارسال نشد. حساب SIP «%1$s» غیرفعال است.\n%2$s</string>
     <string name="msg_err_account_offline">پیام ارسال نشد. حساب SIP «%1$s» آنلاین نیست.\n%2$s</string>
@@ -333,6 +340,9 @@
     <string name="msg_status_delivered">تحویل داده شد</string>
     <string name="msg_status_failed">ناموفق</string>
     <string name="msg_status_not_confirmed">تأییدنشده</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">پاسخ</string>
     <string name="notif_carrier_not_sent">ارسال نشد: %1$s</string>
     <string name="enter_number_or_sip">شماره یا نشانی SIP را وارد کنید</string>
@@ -720,6 +730,27 @@
     <string name="remote_control_settings_title">کنترل از راه دور</string>
     <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
     <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
+    <string name="provider_issue_limitation">این محدودیت %1$s است، نه EvenSteven</string>
+    <string name="provider_issue_portal_line">در پورتال مشتری %1$s یک تیکت پشتیبانی باز کنید و این را جای‌گذاری کنید.</string>
+    <string name="provider_issue_test_results">نتایج آزمایش ما را ببینید</string>
+    <string name="provider_issue_copy">کپی پیام پشتیبانی</string>
+    <string name="provider_issue_copied">پیام پشتیبانی کپی شد</string>
+    <string name="provider_issue_why">چرا؟</string>
+    <string name="provider_issue_why_video_unavailable">چرا ویدیو در دسترس نیست؟</string>
+    <string name="provider_issue_unavailable">در دسترس نیست</string>
+    <string name="provider_issue_info">اطلاعات مشکل ارائه‌دهنده</string>
+    <string name="provider_refusal_attribution">این از %1$s آمده، نه از EvenSteven</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">پشتیبان‌گیری و بازیابی</string>
     <string name="backup_action_title">پشتیبان‌گیری از تنظیمات</string>

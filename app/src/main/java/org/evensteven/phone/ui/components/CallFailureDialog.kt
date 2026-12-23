@@ -1,6 +1,9 @@
 package org.evensteven.phone.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
@@ -9,6 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -46,8 +54,15 @@ import org.evensteven.phone.R
 @Composable
 fun CallFailureDialog(
     verdict: FailureVerdict,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    providerRefusal: ProviderIssue? = null,
+    providerRefusalFill: ProviderIssueFill? = null,
+    onSheetDismiss: () -> Unit = {}
 ) {
+    val refusal = providerRefusal?.takeIf {
+        it.exactWords.isNotEmpty() && it.exactWords.all { word -> verdict.plainMessage.contains(word) }
+    }
+    var showProviderSheet by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -78,6 +93,19 @@ fun CallFailureDialog(
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
+                refusal?.let {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        ProviderIssueInfoButton(
+                            onClick = { showProviderSheet = true },
+                            contentDescription = stringResource(R.string.provider_issue_info),
+                            testTag = "provider_issue_info_call_failure"
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -89,6 +117,13 @@ fun CallFailureDialog(
             }
         }
     )
+    if (showProviderSheet && refusal != null) {
+        ProviderIssueSheet(
+            issue = refusal,
+            fill = providerRefusalFill ?: ProviderIssueFill(),
+            onDismiss = { showProviderSheet = false; onSheetDismiss() }
+        )
+    }
 }
 
 /** The same message in one line, for a toast or banner. The code goes before the reason, so it is never cut off. */

@@ -135,7 +135,13 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.ui.components.ProviderIssueFill
+import org.evensteven.phone.ui.components.VideoUnsupportedDialog
+import org.evensteven.phone.ui.components.loadProviderIssues
+import org.evensteven.phone.ui.components.providerIssueById
 import org.evensteven.remotecontrol.EvenStevenTextDeduper
+
+private const val PROVIDER_ISSUE_VIDEO_NOT_CARRIED = "provider.voipms.video-not-carried"
 
 @Composable
 internal fun PixelInCallScreen(
@@ -209,6 +215,11 @@ internal fun PixelInCallScreen(
      */
     presentationAllowsName: Boolean,
     /**
+     * Provider-issue surface: true while the call's line is an audio-only
+     * provider (voip.ms): the video tile greys and the info tile shows.
+     */
+    videoUnavailable: Boolean = false,
+    /**
      * #834: live captions snapshot for the primary call, owned by the
      * coordinator; null = captions off for this call and the region composes
      * nothing. Defaulted so non-call hosts and tests stay unchanged.
@@ -217,12 +228,15 @@ internal fun PixelInCallScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
-    // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
-    // The registry can only be populated through the debug-only adb receiver.
-    val labAudio by LabAudioRegistry.active.collectAsState()
+    val videoTilePhaseOk = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING
+    val videoTileEnabled = videoTilePhaseOk && !videoUnavailable
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showVideoDialog by remember { mutableStateOf(false) }
+    // #845 debug lab: engine-confirmed file-audio state for the in-call badge.
+    // The registry can only be populated through the debug-only adb receiver.
+    val labAudio by LabAudioRegistry.active.collectAsState()
     // Issue #489: shown-text dedupe per surface (never floods on recomposition).
     val eventDeduper = remember { EvenStevenTextDeduper() }
     // #489 W2: top-of-stack seen host with this screen's dialog state;
@@ -236,9 +250,19 @@ internal fun PixelInCallScreen(
                 if (showStatsDialog) add("incall_call_stats_dialog")
                 if (showZrtpDialog) add("incall_zrtp_dialog")
                 if (showKeypad) add("incall_dtmf_keypad")
+                if (showVideoDialog) add("video_not_carried_dialog")
             }
         },
     )
+    val providerIssues = remember { loadProviderIssues(context) }
+    val videoIssue = providerIssueById(providerIssues, PROVIDER_ISSUE_VIDEO_NOT_CARRIED)
+    if (showVideoDialog && videoIssue != null) {
+        VideoUnsupportedDialog(
+            issue = videoIssue,
+            fill = ProviderIssueFill(otherNumber = call.remoteNumber.ifBlank { null }),
+            onDismiss = { showVideoDialog = false }
+        )
+    }
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
@@ -1313,6 +1337,22 @@ internal fun PixelInCallScreen(
                                         onClick = {
                                             noteControlsInteraction()
                                             onSwitchCamera()
+                                        }
+                                    )
+                                } else if (videoUnavailable &&
+                                    (call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING)) {
+                                    // Provider-issue surface: the video tile is
+                                    // greyed on an audio-only provider line; the
+                                    // info tile replaces the camera-switch slot.
+                                    PixelControlTile(
+                                        icon = Icons.Rounded.Info,
+                                        label = stringResource(R.string.provider_issue_why),
+                                        active = false,
+                                        stateDescription = stringResource(R.string.provider_issue_why_video_unavailable),
+                                        testTag = "incall_video_info",
+                                        onClick = {
+                                            noteControlsInteraction()
+                                            showVideoDialog = true
                                         }
                                     )
                                 } else {

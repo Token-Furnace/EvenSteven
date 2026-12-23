@@ -310,6 +310,13 @@
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
     <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
+    <string name="msg_err_store_unavailable">Žinutė neišsiųsta: žinučių saugykla nepasiekiama</string>
+    <string name="msg_not_saved">Neišsaugota: žinučių saugykla nepasiekiama</string>
+    <string name="msg_store_closed">Jūsų žinučių nepavyksta atidaryti. Jos vis dar yra šiame telefone. Naujos žinutės neišsaugomos.</string>
+    <string name="msg_store_old_pending">Senesnių žinučių dar nepavyko įkelti. Jos vis dar yra šiame telefone.</string>
+    <string name="msg_store_start_fresh">Pradėti iš naujo, palikti seną failą</string>
+    <string name="msg_store_restart_hint">Jei bandymas iš naujo nepadeda, paleiskite telefoną iš naujo ir bandykite dar kartą.</string>
+    <string name="msg_store_fresh_warning">Programa pradės su tuščiu žinučių sąrašu. Senos žinutės liks šiame telefone atskirame faile, tačiau niekas negalės jų perskaityti, jei jų raktas tikrai prarastas.</string>
     <string name="msg_err_account_missing">Žinutė neišsiųsta. SIP paskyra nebeegzistuoja.\n%1$s</string>
     <string name="msg_err_account_disabled">Žinutė neišsiųsta. SIP paskyra „%1$s“ išjungta.\n%2$s</string>
     <string name="msg_err_account_offline">Žinutė neišsiųsta. SIP paskyra „%1$s“ neprisijungusi.\n%2$s</string>
@@ -343,6 +350,9 @@
     <string name="msg_status_delivered">Pristatyta</string>
     <string name="msg_status_failed">Nepavyko</string>
     <string name="msg_status_not_confirmed">Nepatvirtinta</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">Atsakyti</string>
     <string name="notif_carrier_not_sent">Neišsiųsta: %1$s</string>
     <string name="enter_number_or_sip">Įveskite numerį arba SIP adresą</string>
@@ -740,6 +750,27 @@
     <string name="remote_control_settings_title">Remote control</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_limitation">Tai %1$s apribojimas, ne EvenSteven</string>
+    <string name="provider_issue_portal_line">Atidarykite palaikymo bilietą %1$s klientų portale ir įklijuokite tai.</string>
+    <string name="provider_issue_test_results">Peržiūrėkite mūsų testų rezultatus</string>
+    <string name="provider_issue_copy">Kopijuoti palaikymo pranešimą</string>
+    <string name="provider_issue_copied">Palaikymo pranešimas nukopijuotas</string>
+    <string name="provider_issue_why">Kodėl?</string>
+    <string name="provider_issue_why_video_unavailable">Kodėl vaizdo įrašas neprieinamas?</string>
+    <string name="provider_issue_unavailable">Neprieinama</string>
+    <string name="provider_issue_info">Teikėjo problemos informacija</string>
+    <string name="provider_refusal_attribution">Tai atkeliavo iš %1$s, ne iš EvenSteven</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Atsarginė kopija ir atkūrimas</string>
     <string name="backup_action_title">Kurti nustatymų atsarginę kopiją</string>

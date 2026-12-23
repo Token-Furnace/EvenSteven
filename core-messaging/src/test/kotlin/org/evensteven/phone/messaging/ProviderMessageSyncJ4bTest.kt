@@ -192,14 +192,14 @@ class ProviderMessageSyncJ4bTest {
     fun `stale accepted after an explicit failure does not resurrect the message`() {
         store.queue("r1")
         reportStatus("r1", ProviderStatus.REFUSED)
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         // Isolate apply() stale-report semantics from run()'s
         // deliver-first pass over the queued row (lead fix, J4b verify).
         store.setStatusCalls.clear()
 
         reportStatus("r1", ProviderStatus.ACCEPTED)
 
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertEquals(emptyList<Pair<String, VoipMessageStatus>>(), store.setStatusCalls)
     }
 
@@ -210,7 +210,7 @@ class ProviderMessageSyncJ4bTest {
         reportStatus("r1", ProviderStatus.UNKNOWN, "undelivered")
         assertEquals(VoipMessageStatus.UNKNOWN, store.status("r1"))
         reportStatus("r1", ProviderStatus.REFUSED, "undelivered")
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertEquals(listOf("undelivered", "undelivered"), store.reasons)
         reportStatus("r1", ProviderStatus.DELIVERED)
         assertEquals(VoipMessageStatus.DELIVERED, store.status("r1"))

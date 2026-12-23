@@ -309,6 +309,13 @@
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
+    <string name="msg_err_store_unavailable">ההודעה לא נשלחה: אחסון ההודעות אינו זמין</string>
+    <string name="msg_not_saved">לא נשמרה: אחסון ההודעות אינו זמין</string>
+    <string name="msg_store_closed">לא ניתן לפתוח את ההודעות שלך. הן עדיין בטלפון הזה. הודעות חדשות לא נשמרות.</string>
+    <string name="msg_store_old_pending">עדיין לא ניתן היה לטעון הודעות ישנות. הן עדיין בטלפון הזה.</string>
+    <string name="msg_store_start_fresh">התחלה מחדש ושמירת הקובץ הישן</string>
+    <string name="msg_store_restart_hint">אם הניסיון החוזר לא עוזר, יש להפעיל מחדש את הטלפון ולנסות שוב.</string>
+    <string name="msg_store_fresh_warning">האפליקציה תתחיל עם רשימת הודעות ריקה. ההודעות הישנות שלך יישמרו בטלפון הזה בקובץ נפרד, אבל איש לא יוכל לקרוא אותן אם המפתח שלהן באמת אבד.</string>
     <string name="msg_err_account_missing">ההודעה לא נשלחה. חשבון ה-SIP אינו קיים עוד.\n%1$s</string>
     <string name="msg_err_account_disabled">ההודעה לא נשלחה. חשבון ה-SIP ”%1$s“ מושבת.\n%2$s</string>
     <string name="msg_err_account_offline">ההודעה לא נשלחה. חשבון ה-SIP ”%1$s“ אינו מחובר.\n%2$s</string>
@@ -342,6 +349,9 @@
     <string name="msg_status_delivered">נמסר</string>
     <string name="msg_status_failed">נכשל</string>
     <string name="msg_status_not_confirmed">לא אושר</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">השב</string>
     <string name="notif_carrier_not_sent">לא נשלח: %1$s</string>
     <string name="enter_number_or_sip">הזן מספר או כתובת SIP</string>
@@ -739,6 +749,27 @@
     <string name="remote_control_settings_title">שליטה מרחוק</string>
     <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
     <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
+    <string name="provider_issue_limitation">זו מגבלה של %1$s, לא של EvenSteven</string>
+    <string name="provider_issue_portal_line">פתח כרטיס תמיכה בפורטל הלקוחות של %1$s והדבק את זה.</string>
+    <string name="provider_issue_test_results">ראה את תוצאות הבדיקות שלנו</string>
+    <string name="provider_issue_copy">העתק הודעת תמיכה</string>
+    <string name="provider_issue_copied">הודעת התמיכה הועתקה</string>
+    <string name="provider_issue_why">למה?</string>
+    <string name="provider_issue_why_video_unavailable">למה וידאו לא זמין?</string>
+    <string name="provider_issue_unavailable">לא זמין</string>
+    <string name="provider_issue_info">מידע על בעיית הספק</string>
+    <string name="provider_refusal_attribution">זה הגיע מ%1$s, לא מEvenSteven</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">גיבוי ושחזור</string>
     <string name="backup_action_title">גיבוי הגדרות</string>

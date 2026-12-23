@@ -69,11 +69,15 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
         if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED) else try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
+            // The relay's answer carries the provider's words when it has them.
             200 -> JSONObject(String(answer.body)).let {
                 ProviderSendOutcome.Answered(RelayMessageJson.status(it.getString("status")), RelayMessageJson.reason(it))
             }
-            // The relay looked at it and did not take it: nothing was sent.
-            400, 409, 413, 422 -> ProviderSendOutcome.Answered(ProviderStatus.REFUSED)
+            // The relay looked at it and did not take it: nothing was sent. Its error field says why.
+            400, 409, 413, 422 -> ProviderSendOutcome.Answered(
+                ProviderStatus.REFUSED,
+                runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
+            )
             // Definitively refused before the message was looked at (bad or
             // expired token, forbidden line): nothing was sent downstream,
             // so this is a refusal to surface, not an uncertain no-answer.
@@ -206,7 +210,8 @@ internal object RelayMessageJson {
         .toString()
 
     /** The carrier's words, or its error name ("limit_reached") made readable. */
-    fun reason(answer: JSONObject): String = answer.optString("reason").replace('_', ' ').trim().take(120)
+    /** The provider's own words exactly as received: never trimmed, rewritten or cut (#757). */
+    fun reason(answer: JSONObject): String = if (answer.isNull("reason")) "" else answer.optString("reason")
 
     fun status(name: String): ProviderStatus = when (name) {
         "accepted" -> ProviderStatus.ACCEPTED

@@ -681,7 +681,10 @@ class LinphoneEngine(
                             append(phrase.ifBlank { "Delivery failed" })
                         }.trim()
                         log("SIP MESSAGE failed: SIP $code")
-                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.FAILED, detail)
+                        // A non-2xx SIP answer is the provider refusing this message: Rejected,
+                        // with its code+phrase verbatim. Without a SIP answer it stays Failed.
+                        val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
+                        listener.onSipMessageStateChanged(trackedId, status, detail)
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
                     }

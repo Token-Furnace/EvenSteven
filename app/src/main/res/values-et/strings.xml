@@ -300,6 +300,13 @@
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
+    <string name="msg_err_store_unavailable">Sõnumit ei saadetud: sõnumite hoidla pole saadaval</string>
+    <string name="msg_not_saved">Salvestamata: sõnumite hoidla pole saadaval</string>
+    <string name="msg_store_closed">Sinu sõnumeid ei saa avada. Need on endiselt selles telefonis. Uusi sõnumeid ei salvestata.</string>
+    <string name="msg_store_old_pending">Vanemaid sõnumeid ei saanud veel laadida. Need on endiselt selles telefonis.</string>
+    <string name="msg_store_start_fresh">Alusta uuesti, säilita vana fail</string>
+    <string name="msg_store_restart_hint">Kui uuesti proovimine ei aita, taaskäivitage telefon ja proovige siis uuesti.</string>
+    <string name="msg_store_fresh_warning">Rakendus alustab tühja sõnumiloendiga. Teie vanad sõnumid jäävad sellesse telefoni eraldi faili, kuid keegi ei saa neid lugeda, kui nende võti on tõesti kadunud.</string>
     <string name="msg_err_account_missing">Sõnumit ei saadetud. SIP-kontot pole enam olemas.\n%1$s</string>
     <string name="msg_err_account_disabled">Sõnumit ei saadetud. SIP-konto „%1$s“ on keelatud.\n%2$s</string>
     <string name="msg_err_account_offline">Sõnumit ei saadetud. SIP-konto „%1$s“ pole võrgus.\n%2$s</string>
@@ -333,6 +340,9 @@
     <string name="msg_status_delivered">Edastatud</string>
     <string name="msg_status_failed">Ebaõnnestus</string>
     <string name="msg_status_not_confirmed">Kinnitamata</string>
+    <string name="msg_status_rejected">Rejected</string>
+    <!-- INTERIM until product-lead lands (PROVIDER-REJECT slice C). -->
+    <string name="msg_provider_refusal_info">Why was this refused?</string>
     <string name="notif_carrier_reply">Vasta</string>
     <string name="notif_carrier_not_sent">Ei saadetud: %1$s</string>
     <string name="enter_number_or_sip">Sisesta number või SIP-aadress</string>
@@ -720,6 +730,27 @@
     <string name="remote_control_settings_title">Remote control</string>
     <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
     <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
+    <string name="provider_issue_limitation">See on %1$s piirang, mitte EvenSteveni oma</string>
+    <string name="provider_issue_portal_line">Avage %1$s kliendiportaalis tugipilet ja kleepige see.</string>
+    <string name="provider_issue_test_results">Vaata meie testitulemusi</string>
+    <string name="provider_issue_copy">Kopeeri tugisõnum</string>
+    <string name="provider_issue_copied">Tugisõnum kopeeritud</string>
+    <string name="provider_issue_why">Miks?</string>
+    <string name="provider_issue_why_video_unavailable">Miks video pole saadaval?</string>
+    <string name="provider_issue_unavailable">Pole saadaval</string>
+    <string name="provider_issue_info">Teenusepakkuja probleemi teave</string>
+    <string name="provider_refusal_attribution">See tuli %1$s käest, mitte EvenStevenilt</string>
+    <string name="attachwarn_unreliable_title">Attachment may not arrive</string>
+    <string name="attachwarn_unreliable_body">%1$s did not deliver %2$s attachments reliably in our tests (tested %3$s): delivered %4$d of %5$d times in our tests. Provider statuses seen: %6$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_fails_title">This will not be delivered by %1$s</string>
+    <string name="attachwarn_fails_body">%1$s did not deliver %2$s attachments in any of our tests (tested %3$s, %4$d sends): %5$s. EvenSteven cannot detect the failure after sending.</string>
+    <string name="attachwarn_send_anyway">Send anyway</string>
+    <string name="attachwarn_cancel">Cancel</string>
+    <string name="attachwarn_see_results">See test results</string>
+    <string name="attachwarn_dont_warn">Don\'t warn again for this type</string>
+    <string name="attachwarn_copy_support">Copy support message</string>
+    <string name="attachwarn_close">Close</string>
+    <string name="attachwarn_clipboard_label">Support message</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Varunda ja taasta</string>
     <string name="backup_action_title">Varunda seaded</string>

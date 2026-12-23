@@ -43,6 +43,8 @@ enum class MessageStatusKind {
     SENT,
     DELIVERED,
     FAILED,
+    /** The provider refused this message; Rejected with its words, retry stays available. */
+    REJECTED,
     RECEIVED,
     UNKNOWN
 }
@@ -116,25 +118,27 @@ data class MessageItemUi(
     val timestampMs: Long
 ) {
     /**
-     * Error text to render: outgoing + (FAILED or UNKNOWN) + non-blank
-     * detail. FAILED keeps its detail next to the retry offer; UNKNOWN
-     * shows a recorded definitive-failure detail (e.g. carrier partial
-     * failure) next to the neutral not-confirmed icon, without ever
-     * becoming retryable — the message may already have reached the peer.
+     * Error text to render: outgoing + definitive failure (FAILED or REJECTED)
+     * or a recorded UNKNOWN definitive-failure detail (e.g. carrier partial
+     * failure) next to the neutral not-confirmed icon, without ever becoming
+     * retryable — the message may already have reached the peer. FAILED keeps
+     * its detail next to the retry offer.
      */
     val visibleErrorDetail: String?
         get() = if (isOutgoing && errorDetail.isNotBlank() &&
-            (status == MessageStatusKind.FAILED || status == MessageStatusKind.UNKNOWN)
+            (isDefinitiveFailure || status == MessageStatusKind.UNKNOWN)
         ) errorDetail else null
 
     /**
-     * Retry is offered only for a definitive FAILED outcome. The retry path
+     * Retry is offered only for a definitive FAILED or REJECTED outcome. The retry path
      * resends [body] verbatim over SIP, so an uncertain status
-     * ([MessageStatusKind.UNKNOWN] or any non-FAILED value) must never
+     * ([MessageStatusKind.UNKNOWN] or any other value) must never
      * expose it: the message may already have reached the peer.
      */
-    val canRetry: Boolean get() = isOutgoing && status == MessageStatusKind.FAILED
+    val canRetry: Boolean get() = isOutgoing && isDefinitiveFailure
     val isFailed: Boolean get() = status == MessageStatusKind.FAILED
+    val isRejected: Boolean get() = status == MessageStatusKind.REJECTED
+    val isDefinitiveFailure: Boolean get() = status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED
 
     val showSendingIndicator: Boolean
         get() = isOutgoing &&

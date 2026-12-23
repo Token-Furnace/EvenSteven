@@ -148,4 +148,22 @@ class SipMessageOutcomePolicyTest {
             SipMessageOutcomePolicy.decide(VoipMessageStatus.UNKNOWN, Outcome.Accepted)
         )
     }
+
+    @Test
+    fun refusedIsRejectedWithTheServersExactAnswer() {
+        val detail = "SIP 488 Not Acceptable Here"
+        for (open in listOf(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, VoipMessageStatus.UNKNOWN)) {
+            assertEquals(
+                Update(VoipMessageStatus.REJECTED, detail),
+                SipMessageOutcomePolicy.decide(open, Outcome.Refused(detail))
+            )
+        }
+    }
+
+    @Test
+    fun settledRejectedIsNeverOverwritten() {
+        for (late in listOf(Outcome.Accepted, Outcome.Failed("x"), Outcome.Refused("y"), Outcome.NotConfirmed)) {
+            assertEquals(null, SipMessageOutcomePolicy.decide(VoipMessageStatus.REJECTED, late))
+        }
+    }
 }

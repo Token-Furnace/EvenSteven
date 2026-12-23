@@ -9,8 +9,8 @@ import org.evensteven.smsprovider.OutgoingSmsMessageRollup
  *
  * The mapping is deliberately conservative. A rollup is an aggregate, so it
  * can never prove that *nothing* was accepted by the carrier; therefore it
- * never maps to [VoipMessageStatus.FAILED], which is the only status the UI
- * offers a verbatim resend for ([MessageItemUi.canRetry]).
+ * never maps to [VoipMessageStatus.FAILED] or [VoipMessageStatus.REJECTED],
+ * the statuses the UI offers a verbatim resend for ([MessageItemUi.canRetry]).
  *
  * | rollup | status | why |
  * |---|---|---|

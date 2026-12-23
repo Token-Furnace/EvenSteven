@@ -126,20 +126,29 @@ class ProviderMessageService(
         worker.execute(::syncAll)
     }
 
-    /** Stores the message as SENDING and returns at once; its status follows from the port's answer. */
-    fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage {
+    /**
+     * Stores the message as SENDING and returns at once; its status follows from the port's answer.
+     * Null: it could not be stored (full disk), so it is not sent.
+     */
+    fun send(accountId: String, canonicalRemote: String, displayName: String, text: String, pictures: List<ProviderMedia>): VoipMessage? {
         val id = OUTGOING + UUID.randomUUID()
-        media.addOutgoing(id, accountId, pictures)
         attempts.queued(id)
-        val stored = repository.recordOutgoing(
-            accountId = accountId,
-            remoteAddress = canonicalRemote,
-            remoteDisplayName = displayName,
-            body = text,
-            status = VoipMessageStatus.SENDING,
-            transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
-            externalId = id,
-        )
+        val stored = runCatching {
+            media.addOutgoing(id, accountId, pictures)
+            repository.recordBeforeSending(
+                accountId = accountId,
+                remoteAddress = canonicalRemote,
+                remoteDisplayName = displayName,
+                body = text,
+                transport = VoipMessageTransport.VOIP_SMS_GATEWAY,
+                externalId = id,
+            )
+        }.onFailure { log("provider send refused category=${it.javaClass.simpleName}") }.getOrNull()
+        if (stored == null) {
+            attempts.dropped(id)
+            media.delete(id)
+            return null
+        }
         worker.execute {
             attempts.run(id) { handOver -> deliver(stored, handOver) }
                 .onFailure { log("provider send failed category=${it.javaClass.simpleName}") }
@@ -149,9 +158,9 @@ class ProviderMessageService(
 
     /** Same message, same reference: it goes out again only if the provider refused it. */
     fun retry(messageId: String) {
-        worker.execute {
-            val message = repository.getMessage(messageId) ?: return@execute
-            if (!isOutgoing(messageId) || message.status != VoipMessageStatus.FAILED) return@execute
+        onWorker {
+            val message = repository.getMessage(messageId) ?: return@onWorker
+            if (!isOutgoing(messageId) || (message.status != VoipMessageStatus.FAILED && message.status != VoipMessageStatus.REJECTED)) return@onWorker
             // A user resend is a fresh attempt: drop any durable mark first.
             sendAttemptLog.finished(messageId)
             // A cached port answers a repeat clientRef from its outcomes cache
@@ -164,6 +173,13 @@ class ProviderMessageService(
         }
     }
 
+    /** A full disk must end the task, not the app. */
+    private fun onWorker(task: () -> Unit) {
+        worker.execute {
+            runCatching(task).onFailure { log("provider task failed category=${it.javaClass.simpleName}") }
+        }
+    }
+
     /** Deleted messages take their pictures with them. */
     fun forget(messageIds: List<String>) = messageIds.filter(::hasMedia).forEach(media::delete)
 
@@ -171,8 +187,8 @@ class ProviderMessageService(
 
     /** "Tap to retry" on a picture, whatever its age. */
     fun retryPictures(messageId: String) {
-        worker.execute {
-            val message = repository.getMessage(messageId) ?: return@execute
+        onWorker {
+            val message = repository.getMessage(messageId) ?: return@onWorker
             val ports = listOfNotNull(cachedPortOf(message.accountId), cachedMailboxOf(message.accountId))
             media.items(messageId).filterNot { it.isReady }.forEach { item ->
                 ports.firstNotNullOfOrNull { port -> port.media(item.ref)?.takeIf { it.isNotEmpty() } }?.let { savePicture(message.accountId, item.ref, it) }
@@ -205,7 +221,7 @@ class ProviderMessageService(
         }
         // Read before the hand-over: an unreadable picture means nothing left.
         val request = outgoing(message)
-        ProviderMessageSync(port, Store(message.accountId, port.cursorScope), sendAttemptLog).deliver(request, handOver)
+        ProviderMessageSync(port, Store(message.accountId, port.cursorScope, port = port), sendAttemptLog).deliver(request, handOver)
     }
 
     private fun outgoing(message: VoipMessage) = ProviderOutgoing(
@@ -213,8 +229,8 @@ class ProviderMessageService(
         peer = NanpNumber.digits(message.remoteAddress).orEmpty(),
         text = message.body,
         media = media.outgoing(message.id),
-        // retry() hands over the row as it was read: still failed.
-        retry = message.status == VoipMessageStatus.FAILED,
+        // retry() hands over the row as it was read: still failed or rejected.
+        retry = message.status == VoipMessageStatus.FAILED || message.status == VoipMessageStatus.REJECTED,
     )
 
     /**
@@ -233,6 +249,9 @@ class ProviderMessageService(
     }
 
     private fun syncAll() {
+        repository.awaitFirstImport()
+        // Nothing can be kept: leave the texts and the cursor at the server until it can.
+        if (!repository.isWritable) return
         runCatching { endSendsWithoutSource() }
             .onFailure { log("provider send check failed: ${it.javaClass.simpleName}") }
         for (accountId in accounts()) {
@@ -259,7 +278,7 @@ class ProviderMessageService(
                 _mailboxRevision.update { it + 1 }
             }
         }
-        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope, port.mailbox), sendAttemptLog).run()
+        val result = ProviderMessageSync(port, Store(accountId, port.cursorScope, port.mailbox, port = port), sendAttemptLog).run()
         result.unavailable?.let { log("provider messages unavailable: $it") }
     }
 
@@ -267,6 +286,7 @@ class ProviderMessageService(
         private val accountId: String,
         private val scope: String,
         private val mailbox: MailboxIdentity? = null,
+        private val port: ProviderMessagePort? = null,
     ) : ProviderMessageStore {
         override fun cursor() = repository.providerCursor(accountId, scope)
         override fun saveCursor(cursor: String) = repository.saveProviderCursor(accountId, scope, cursor)
@@ -310,6 +330,8 @@ class ProviderMessageService(
                 timestampMs = message.timestampMs,
                 isRead = firstSync && !message.unreadable,
             )
+            // A dropped write must end the pass before the cursor moves past this text.
+            check(repository.getMessage(id) != null) { "incoming message was not stored" }
             if (message.maybeAlsoBySip) repository.expectSipCopy(id)
             true
         }
@@ -318,7 +340,16 @@ class ProviderMessageService(
             repository.getMessage(clientRef)?.takeIf { it.accountId == accountId && isOutgoing(it.id) }?.status
 
         override fun setStatus(clientRef: String, status: VoipMessageStatus, errorDetail: String) =
-            repository.updateStatus(clientRef, status, errorDetail)
+            repository.updateStatus(clientRef, status, refusalWording(status, errorDetail))
+
+        /**
+         * INTERIM wording until product-lead lands (token-route-switch-note items 3-5,
+         * limit160-app item 3): the direct port refuses without any reason from voip.ms.
+         */
+        private fun refusalWording(status: VoipMessageStatus, errorDetail: String): String =
+            if (status == VoipMessageStatus.REJECTED && errorDetail.isBlank() && port is VoipMsDirectPort) {
+                WORDING_REFUSED_NO_REASON_INTERIM
+            } else errorDetail
 
         override fun unanswered() =
             repository.getMessagesByStatus(accountId, VoipMessageStatus.SENDING)
@@ -339,6 +370,9 @@ class ProviderMessageService(
     }
 
     companion object {
+        /** INTERIM (limit160-app item 3; token-route-switch-note items 3-5) until product-lead lands. */
+        private const val WORDING_REFUSED_NO_REASON_INTERIM =
+            "voip.ms refused this message and gives no reason. Check the token and that 'SMS/MMS Webhook URL (3CX)' is on for this number."
         private const val IDLE_SECONDS = 60L
         private const val AUTOMATIC_PICTURE_AGE_MS = 24 * 3_600_000L
         private const val OUTGOING = "relay-out:"
