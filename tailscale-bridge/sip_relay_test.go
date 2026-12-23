@@ -127,6 +127,8 @@ func TestRelayTLSDateFailureCode(t *testing.T) {
 		{"text not yet valid combined", errors.New("x509: certificate has expired or is not yet valid: current time 2026-01-01 00:00:00 +0000 UTC is before 2027-01-01 00:00:00 +0000 UTC"), -3},
 		{"text expired marker only", errors.New("tls: failed to verify certificate: x509: certificate has expired"), -2},
 		{"text not yet valid marker only", errors.New("tls: failed to verify certificate: x509: certificate is not yet valid"), -3},
+		{"text mixed no discriminator", errors.New("x509: certificate has expired or is not yet valid"), -1},
+		{"text certificate expired no has", errors.New("x509: certificate expired"), -2},
 		{"text bare expired no certificate", errors.New("SIP 403 subscription expired"), -1},
 		{"text password has expired", errors.New("password has expired"), -1},
 		{"conn refused", errors.New("dial tcp 127.0.0.1:5061: connect: connection refused"), -1},
