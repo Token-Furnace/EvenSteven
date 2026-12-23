@@ -674,7 +674,8 @@ private fun registrationIssueWithFill(context: Context, acc: SipAccount, status:
         supportMessage = row.supportMessage,
         resultsPageAnchor = row.resultsPageAnchor,
         triggerWhen = row.triggerWhen,
-        fallbackNote = row.fallbackNote
+        fallbackNote = row.fallbackNote,
+        isLimitation = false
     )
     val fill = ProviderIssueFill(
         whatIdid = "set up my SIP line ${acc.effectiveLabel}",

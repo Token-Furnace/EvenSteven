@@ -140,12 +140,21 @@ private val SENTENCE_END = Regex("(?<=[.?!]) ")
  * text never holds an unfilled {placeholder}. Only the template is searched,
  * never the values: the provider's words stay as they are. Never injects
  * credentials or tokens: only the row's own text plus the caller-supplied values.
+ *
+ * Unknown {placeholders} (not in the known set) are left verbatim so an
+ * already-final message that happens to contain braces is not mangled.
  */
 fun fillSupportMessage(issue: ProviderIssue, fill: ProviderIssueFill): String {
     val values = fill.toPlaceholderMap() + ("provider" to issue.provider.ifBlank { "provider" })
+    val known = values.keys
     fun fillPart(part: String): String? {
-        if (PLACEHOLDER.findAll(part).any { it.groupValues[1] !in values }) return null
-        return PLACEHOLDER.replace(part) { values.getValue(it.groupValues[1]) }
+        // Drop a part only when it references a known placeholder that has no value.
+        // (Unknown names are left verbatim below.)
+        if (PLACEHOLDER.findAll(part).any { val k = it.groupValues[1]; k in KNOWN_TEMPLATE_KEYS && k !in values }) return null
+        return PLACEHOLDER.replace(part) { m ->
+            val k = m.groupValues[1]
+            if (k in known) values.getValue(k) else m.value
+        }
     }
     return issue.supportMessage.split("\n").mapNotNull { line ->
         line.split(" — ").mapNotNull { part ->
@@ -154,17 +163,38 @@ fun fillSupportMessage(issue: ProviderIssue, fill: ProviderIssueFill): String {
     }.joinToString("\n")
 }
 
+private val KNOWN_TEMPLATE_KEYS = setOf(
+    "what I did", "expected", "exactly happened", "exact error",
+    "call id/time UTC", "my number", "other number", "attachment type and size", "provider"
+)
+
 /**
  * True when [shown] carries this refusal's words. The call surfaces show the
  * code and the phrase apart ("SIP 488", "Not Acceptable Here"), the refusal
  * has them together ("488 Not Acceptable Here").
+ *
+ * Both sides are normalised (whitespace collapsed/trimmed, bounded like the
+ * on-screen SIP text) before comparing, so a provider phrase that differs only
+ * by leading/trailing space, control chars, or length from the bounded display
+ * still gates the info button. The sheet keeps the provider's exact words.
  */
-fun refusalWordsShown(issue: ProviderIssue, shown: String): Boolean =
-    issue.exactWords.isNotEmpty() && issue.exactWords.all { words ->
+fun refusalWordsShown(issue: ProviderIssue, shown: String): Boolean {
+    val shownNorm = normaliseRefusalText(shown)
+    return issue.exactWords.isNotEmpty() && issue.exactWords.all { raw ->
+        val words = normaliseRefusalText(raw)
         val code = words.substringBefore(' ')
-        words in shown || (code.length == 3 && code.all(Char::isDigit) &&
-            Regex("\\bSIP $code\\b").containsMatchIn(shown) && words.substringAfter(' ', "") in shown)
+        val phrase = words.substringAfter(' ', "")
+        words in shownNorm || (code.length == 3 && code.all(Char::isDigit) &&
+            Regex("\\bSIP $code\\b").containsMatchIn(shownNorm) && phrase.isNotEmpty() && phrase in shownNorm)
     }
+}
+
+/** Collapse whitespace/control chars and bound to 120 code points, like SipCallTransitions.boundedSipText. */
+private fun normaliseRefusalText(text: String): String {
+    val clean = text.replace(Regex("""[\p{Cntrl}\s\u2028\u2029\u202A-\u202E\u2066-\u2069]+"""), " ").trim()
+    if (clean.codePointCount(0, clean.length) <= 120) return clean
+    return clean.substring(0, clean.offsetByCodePoints(0, 120))
+}
 
 /** GitHub slug of the provider's results page file: "voip.ms" -> "voipms". */
 fun providerResultsSlug(provider: String): String = provider.lowercase().replace(".", "")
@@ -222,11 +252,13 @@ fun ProviderIssueInfoButton(
 fun ProviderIssueSheet(
     issue: ProviderIssue,
     fill: ProviderIssueFill = ProviderIssueFill(),
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** When non-null, this already-final text is shown/copied as-is (no template fill). */
+    finalMessage: String? = null
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val message = remember(issue, fill) { fillSupportMessage(issue, fill) }
+    val message = remember(issue, fill, finalMessage) { finalMessage ?: fillSupportMessage(issue, fill) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -375,10 +407,12 @@ fun ProviderIssueSheet(
 fun VideoUnsupportedDialog(
     issue: ProviderIssue,
     fill: ProviderIssueFill = ProviderIssueFill(),
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** When non-null, this already-final text is shown/copied as-is (no template fill). */
+    finalMessage: String? = null
 ) {
     val context = LocalContext.current
-    val message = remember(issue, fill) { fillSupportMessage(issue, fill) }
+    val message = remember(issue, fill, finalMessage) { finalMessage ?: fillSupportMessage(issue, fill) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.attachwarn_fails_title, issue.provider)) },

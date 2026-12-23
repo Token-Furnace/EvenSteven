@@ -61,6 +61,17 @@ class MessageRefusalTest {
     }
 
     @Test
+    fun anAuthRefusalIsNotTheTokenRow() {
+        val shown = refusal(VoipMsDirectPort.REFUSED_AUTH, provider = null)!!
+        assertEquals("message_refused", shown.issue.id)
+        assertEquals(emptyList<String>(), shown.issue.exactWords)
+        assertEquals("voip.ms", shown.issue.provider)
+        assertFalse(shown.issue.plainText.contains("3CX")) // not the route-switch case
+        assertTrue(shown.issue.plainText.contains("401/403"))
+        assertTrue(shown.support().contains("HTTP 401/403"))
+    }
+
+    @Test
     fun anUnknownProviderGetsNoName() {
         val shown = refusal("Forbidden", provider = null)!!
         assertEquals("", shown.issue.provider)

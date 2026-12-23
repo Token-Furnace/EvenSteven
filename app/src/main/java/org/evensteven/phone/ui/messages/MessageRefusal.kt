@@ -48,13 +48,20 @@ internal fun messageRefusal(
     val words = item.errorDetail
     if (VoipMsDirectPort.isLocalRefusal(words)) return null
     val directWordless = words == VoipMsDirectPort.REFUSED_NO_REASON
-    val exactWords = if (directWordless || words.isBlank()) emptyList() else listOf(words)
+    val authRefusal = words == VoipMsDirectPort.REFUSED_AUTH
+    val exactWords = if (directWordless || authRefusal || words.isBlank()) emptyList() else listOf(words)
+    // Only the sending_failed / wordless 3CX-route case gets the token/route-switch row.
+    // An HTTP 401/403 auth refusal is a different cause (bad token/line), not the 3CX switch.
     val tokenRow = if (directWordless || words == TOKEN_ROUTE_ANSWER) providerIssueById(issues, TOKEN_ROUTE_ROW) else null
     val issue = tokenRow?.copy(exactWords = exactWords, isLimitation = false) ?: ProviderIssue(
         id = "message_refused",
-        provider = if (directWordless) "voip.ms" else providerName.orEmpty(),
+        provider = if (directWordless || authRefusal) "voip.ms" else providerName.orEmpty(),
         whereShows = emptyList(),
-        plainText = if (exactWords.isEmpty()) "The provider refused this message and gave no reason." else "",
+        plainText = when {
+            authRefusal -> "The provider refused the sending token or account (HTTP 401/403)."
+            exactWords.isEmpty() -> "The provider refused this message and gave no reason."
+            else -> ""
+        },
         exactWords = exactWords,
         supportMessage = SUPPORT_MESSAGE,
         resultsPageAnchor = null,
@@ -66,7 +73,7 @@ internal fun messageRefusal(
         whatIdid = if (hasPicture) "a picture message" else "a text message",
         expected = "it to be delivered",
         exactlyHappened = "it was refused",
-        exactError = exactWords.firstOrNull() ?: "no reason given",
+        exactError = exactWords.firstOrNull() ?: if (authRefusal) "HTTP 401/403 (token or account refused)" else "no reason given",
         callIdTimeUtc = item.id + ", " + ProviderIssueTime.utcStamp(item.timestampMs),
         myNumber = myNumber?.takeIf { it.isNotBlank() },
         otherNumber = item.remoteAddress.takeIf { it.isNotBlank() }

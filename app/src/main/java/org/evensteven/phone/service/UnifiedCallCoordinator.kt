@@ -6005,7 +6005,8 @@ class UnifiedCallCoordinator(
             supportMessage = row.supportMessage,
             resultsPageAnchor = row.resultsPageAnchor,
             triggerWhen = row.triggerWhen,
-            fallbackNote = row.fallbackNote
+            fallbackNote = row.fallbackNote,
+            isLimitation = false
         )
         _lastStrictRefusalFill.value = ProviderIssueFill(
             whatIdid = null,

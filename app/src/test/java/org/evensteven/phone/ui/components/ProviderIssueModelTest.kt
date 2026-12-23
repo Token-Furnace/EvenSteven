@@ -95,6 +95,19 @@ class ProviderIssueModelTest {
     }
 
     @Test
+    fun alreadyFinalSupportTextWithBracesIsNotMangledByFill() {
+        val prebuilt = ProviderIssue(
+            id = "x", provider = "acme", whereShows = emptyList(), plainText = "p",
+            exactWords = emptyList(),
+            supportMessage = "status: {\"error\": \"carrier says no\"} Number cannot receive texts.",
+            resultsPageAnchor = null, triggerWhen = "", fallbackNote = ""
+        )
+        val filled = fillSupportMessage(prebuilt, ProviderIssueFill())
+        assertTrue(filled, filled.contains("{\"error\": \"carrier says no\"}"))
+        assertTrue(filled, filled.contains("Number cannot receive texts."))
+    }
+
+    @Test
     fun callRefusalMatchesCodeAndPhraseShownApart() {
         val refused = providerIssueById(issues, "call_refused")!!.copy(exactWords = listOf("488 Not Acceptable Here"))
         assertTrue(refusalWordsShown(refused, "SIP 488 Not Acceptable Here")) // dialog: code, then phrase
@@ -104,6 +117,18 @@ class ProviderIssueModelTest {
         assertFalse(refusalWordsShown(refused, "Call failed (SIP 486): Not Acceptable Here"))
         assertTrue(refusalWordsShown(refused.copy(exactWords = listOf("488")), "SIP 488"))
         assertFalse(refusalWordsShown(refused.copy(exactWords = emptyList()), "SIP 488"))
+    }
+
+    @Test
+    fun callRefusalMatchesWhenShownIsABoundedRewrittenCopy() {
+        val refused = providerIssueById(issues, "call_refused")!!.copy(exactWords = listOf("488 Not Acceptable Here"))
+        assertTrue(refusalWordsShown(refused, "SIP 488  Not   Acceptable   Here")) // collapsed whitespace
+        assertTrue(refusalWordsShown(refused, "SIP 488 Not Acceptable Here ")) // trailing space in shown
+        // exact words with control chars / leading space still match bounded display
+        val padded = providerIssueById(issues, "call_refused")!!.copy(exactWords = listOf(" 488 Not Acceptable Here"))
+        assertTrue(refusalWordsShown(padded, "SIP 488 Not Acceptable Here"))
+        val withTab = providerIssueById(issues, "call_refused")!!.copy(exactWords = listOf("488 Not\tAcceptable\nHere"))
+        assertTrue(refusalWordsShown(withTab, "SIP 488 Not Acceptable Here"))
     }
 
     @Test
