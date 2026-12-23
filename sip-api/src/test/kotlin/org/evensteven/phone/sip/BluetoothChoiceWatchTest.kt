@@ -18,21 +18,60 @@ class BluetoothChoiceWatchTest {
     private fun report(route: AudioRoute, at: Long, repeating: Boolean = false, call: String = "a") =
         watch.on(Event.Reported(call, route, repeating, at))
 
-    private fun engine(route: AudioRoute?, call: String = "a") = watch.on(Event.Confirmed(call, route))
+    private fun linkOpens() = watch.on(Event.LinkOpened)
 
-    /** The order seen on the S20: Bluetooth at once, no confirmation, the phone after 5 s. */
+    /** The order seen on the S20: Bluetooth at once, no link, the phone after 5 s. */
     private fun failedSwitch(call: String = "a") {
         tap(BLUETOOTH, 0, call)
         report(BLUETOOTH, 30, call = call)
-        engine(null, call)
         report(EARPIECE, 5_040, call = call)
-        engine(EARPIECE, call)
     }
 
     @Test
-    fun theSystemTakingBluetoothBackBeforeTheEngineConfirmedItIsAFailure() {
+    fun theSystemTakingBluetoothBackBeforeTheLinkOpenedIsAFailure() {
         failedSwitch()
         assertEquals(State.Failed("a"), watch.state)
+    }
+
+    /** Times from the S20, 23 December: Telecom repeats Bluetooth just before it gives up. */
+    @Test
+    fun aSecondBluetoothReportAtTheEndIsNoSuccess() {
+        tap(BLUETOOTH, 0)
+        for (at in listOf(67L, 69L, 5_041L)) report(BLUETOOTH, at)
+        assertEquals(State.Failed("a"), report(EARPIECE, 5_076))
+    }
+
+    @Test
+    fun aSecondTapOnBluetoothKeepsTheFirstRequest() {
+        tap(BLUETOOTH, 0)
+        report(BLUETOOTH, 67)
+        tap(BLUETOOTH, 2_600) // Telecom is on Bluetooth already and reports nothing new
+        assertEquals(State.Failed("a"), report(EARPIECE, 5_076))
+    }
+
+    @Test
+    fun twoQuickTapsThatConnectAreNoFailure() {
+        tap(BLUETOOTH, 0)
+        tap(BLUETOOTH, 200)
+        report(BLUETOOTH, 260)
+        linkOpens()
+        assertEquals(State.Idle, report(EARPIECE, 30_000))
+    }
+
+    @Test
+    fun aLinkThatWasOpenBeforeTheChoiceAndIsLostLaterIsNoFailure() {
+        tap(BLUETOOTH, 0)
+        report(BLUETOOTH, 30)
+        assertEquals(State.Idle, watch.on(Event.LinkLost(6_000)))
+        assertEquals(State.Idle, report(EARPIECE, 6_050))
+    }
+
+    @Test
+    fun theOldLinkClosingRightAfterTheChoiceDoesNotEndTheWatch() {
+        tap(BLUETOOTH, 0)
+        report(BLUETOOTH, 30)
+        watch.on(Event.LinkLost(400))
+        assertEquals(State.Failed("a"), report(EARPIECE, 5_040))
     }
 
     @Test
@@ -49,11 +88,14 @@ class BluetoothChoiceWatchTest {
     }
 
     @Test
-    fun aConfirmedSwitchIsNoFailureAlsoWhenTheHeadsetIsLostLater() {
-        tap(BLUETOOTH, 0)
-        report(BLUETOOTH, 30)
-        assertEquals(State.Idle, engine(BLUETOOTH))
-        assertEquals(State.Idle, report(EARPIECE, 3_000))
+    fun aSwitchWithAnOpenLinkIsNoFailureAlsoWhenTheHeadsetIsLostLater() {
+        for (lostAt in listOf(3_000L, 30_000L)) {
+            tap(BLUETOOTH, 0)
+            report(BLUETOOTH, 30)
+            assertEquals(State.Idle, linkOpens())
+            watch.on(Event.LinkLost(lostAt))
+            assertEquals(State.Idle, report(EARPIECE, lostAt + 50))
+        }
     }
 
     @Test
@@ -78,7 +120,7 @@ class BluetoothChoiceWatchTest {
         tap(BLUETOOTH, 300)
         assertEquals(State.Waiting("a", 300), report(EARPIECE, 2_500))
         report(BLUETOOTH, 2_600)
-        assertEquals(State.Idle, engine(BLUETOOTH))
+        assertEquals(State.Idle, linkOpens())
     }
 
     @Test
@@ -102,19 +144,18 @@ class BluetoothChoiceWatchTest {
     fun anotherCallsReportsDoNotCount() {
         tap(BLUETOOTH, 0)
         report(BLUETOOTH, 30)
-        engine(BLUETOOTH, call = "b")
         assertEquals(State.Waiting("a", 0, answered = true), report(EARPIECE, 5_000, call = "b"))
     }
 
     @Test
-    fun aHeadsetLostLongAfterAnUnconfirmedChoiceIsNoFailure() {
+    fun aHeadsetLostLongAfterAChoiceWithoutLinkSignalIsNoFailure() {
         tap(BLUETOOTH, 0)
         report(BLUETOOTH, 30)
         assertEquals(State.Idle, report(EARPIECE, 60_000))
     }
 
     @Test
-    fun theFailureEndsWithTimeTheNextChoiceOrAConfirmation() {
+    fun theFailureEndsWithTimeTheNextChoiceOrAnOpenLink() {
         failedSwitch()
         assertEquals(State.Idle, watch.on(Event.Shown))
         failedSwitch()
@@ -122,6 +163,6 @@ class BluetoothChoiceWatchTest {
         failedSwitch()
         assertEquals(State.Idle, tap(EARPIECE, 9_000))
         failedSwitch()
-        assertEquals(State.Idle, engine(BLUETOOTH))
+        assertEquals(State.Idle, linkOpens())
     }
 }

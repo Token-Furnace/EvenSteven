@@ -3,8 +3,12 @@ package org.evensteven.phone.service
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -475,6 +479,40 @@ class UnifiedCallCoordinator(
     /** Read-only UNAVAILABLE flag of the newest accepted report (#831 D2). */
     val lastEngineReportUnavailable: Boolean get() = lastReportUnavailable
 
+    /**
+     * #831: the headset's voice link, for [bluetoothChoiceWatch] only. BLUETOOTH_CONNECT is
+     * needed to receive this, and without it Bluetooth cannot be chosen here either.
+     * https://developer.android.com/reference/android/bluetooth/BluetoothHeadset#ACTION_AUDIO_STATE_CHANGED
+     */
+    private val bluetoothLinkReceiver by lazy {
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+                val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
+                if (state == BluetoothHeadset.STATE_AUDIO_CONNECTED) {
+                    noteBluetoothChoice(BluetoothChoiceWatch.Event.LinkOpened)
+                } else if (previous == BluetoothHeadset.STATE_AUDIO_CONNECTED) {
+                    noteBluetoothChoice(BluetoothChoiceWatch.Event.LinkLost(SystemClock.elapsedRealtime()))
+                }
+            }
+        }
+    }
+
+    private fun watchBluetoothLink(inCall: Boolean) {
+        runCatching {
+            if (!inCall) {
+                appContext.unregisterReceiver(bluetoothLinkReceiver)
+                return
+            }
+            // Exported: the sender is the Bluetooth app, not the system itself. The action
+            // is protected, so no other app can send it.
+            ContextCompat.registerReceiver(
+                appContext, bluetoothLinkReceiver,
+                IntentFilter(BluetoothHeadset.ACTION_AUDIO_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED
+            )
+        }.onFailure { if (inCall) Log.w(TAG, "bluetooth link state not observed: ${it.javaClass.simpleName}") }
+    }
+
     private val actualRouteProvider = ActualAudioRouteProvider(
         audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     ) { routes ->
@@ -676,6 +714,7 @@ class UnifiedCallCoordinator(
                 primary != null || secondary != null
             }.distinctUntilChanged().collect { inCall ->
                 if (inCall) actualRouteProvider.start() else actualRouteProvider.stop()
+                watchBluetoothLink(inCall)
             }
         }
         // #449: complete cross-transport swaps only after Telecom confirms the
@@ -3323,7 +3362,7 @@ class UnifiedCallCoordinator(
     private fun selectSipAudioRoute(route: AudioRoute) {
         val callId = _sipActiveCall.value?.callId ?: return
         bluetoothRepeatJob?.cancel()
-        // Noted before the apply, so that a confirmation during it counts.
+        // Noted before the apply, which can block this thread for up to a second.
         noteBluetoothChoice(BluetoothChoiceWatch.Event.Chosen(callId, route, SystemClock.elapsedRealtime()))
         if (route == AudioRoute.BLUETOOTH) {
             // Noted before the apply: it can block this thread for up to a second.
@@ -4623,7 +4662,6 @@ class UnifiedCallCoordinator(
         // capture == null clears both confirmed sides).
         audioRouteReportedAtElapsedMs = SystemClock.elapsedRealtime()
         lastReportUnavailable = playback == null && capture == null
-        noteBluetoothChoice(BluetoothChoiceWatch.Event.Confirmed(callKey, playback))
         // #56 slice 5: the report was accepted and applied to call state (the
         // early return above already dropped superseded/unknown-call reports),
         // so Android's actual routes may have settled on the reported devices
