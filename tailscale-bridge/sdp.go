@@ -23,6 +23,25 @@ type sdpEndpoints struct {
 	Video     *sdpMediaEndpoint
 }
 
+// sdpHasActiveNonAudioVideoMedia reports whether the SDP has any active (port > 0)
+// media sections that are NOT m=audio or m=video. These cannot be relayed via
+// the plain-tailnet path and must be refused to avoid leaking 127.0.0.1.
+func sdpHasActiveNonAudioVideoMedia(sdp []byte) bool {
+	for _, rawLine := range strings.Split(strings.ReplaceAll(string(sdp), "\r\n", "\n"), "\n") {
+		line := strings.TrimSpace(rawLine)
+		if !strings.HasPrefix(line, "m=") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && !strings.HasPrefix(fields[0], "m=audio") && !strings.HasPrefix(fields[0], "m=video") {
+			if port, err := strconv.Atoi(fields[1]); err == nil && port > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // sdpMediaRewrite describes target ports (and optional per-media IP overrides) for rewriting one SDP media section.
 type sdpMediaRewrite struct {
 	IP       string
@@ -1233,6 +1252,8 @@ func synthesizeLocalSip503(reqHeaders string, reason string) []byte {
 		phrase = "Audio relay certificate has expired"
 	case reason == "tls-cert-date-not-yet-valid":
 		phrase = "Audio relay certificate is not valid yet"
+	case strings.HasPrefix(reason, "tailnet-"):
+		phrase = "Tailscale is not ready to carry audio"
 	case strings.HasPrefix(reason, "turn-"):
 		phrase = "Audio relay unavailable or refused"
 	}

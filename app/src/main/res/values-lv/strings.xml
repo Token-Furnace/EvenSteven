@@ -676,6 +676,9 @@
     <string name="reconnect_all_button">Atkārtoti savienot visus</string>
     <string name="messages_mms_download_failed">Attēla lejupielāde neizdevās</string>
     <string name="messages_mms_add_picture">Pievienot attēlu</string>
+    <string name="messages_mms_picture_attached">Attēls pievienots</string>
+    <string name="messages_mms_remove_picture">Noņemt attēlu</string>
+    <string name="messages_new_picture_too_many_recipients">Attēlu var nosūtīt ne vairāk kā 10 cilvēkiem</string>
     <string name="messages_mms_tap_to_retry">Pieskarieties, lai mēģinātu lejupielādēt vēlreiz</string>
     <string name="messages_mms_picture_not_sent">Attēlu nevarēja nosūtīt</string>
     <string name="messages_mms_group_reply_sender_only">Grupas ziņa, bet jūsu numurs nav zināms. Atbildi saņems tikai sūtītājs.</string>
