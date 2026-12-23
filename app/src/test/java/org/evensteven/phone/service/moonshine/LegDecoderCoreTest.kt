@@ -3,6 +3,7 @@ package org.evensteven.phone.service.moonshine
 import org.evensteven.phone.sip.PcmTapDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -286,5 +287,24 @@ class LegDecoderCoreTest {
         core.finishOnDecoderThread()
         assertEquals("open line flushed on stop", 1, sink.finals.size)
         assertEquals(1, decoder.freeCount)
+    }
+
+    // ------------------------------------------------------------------
+    // RTF telemetry (6.2 attribution -> the report snapshot)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun rtfSnapshotIsNullUntilAPassRunsThenAggregates() {
+        core.start()
+        assertNull(core.rtfSnapshot())
+        decoder.costPerFeedMs = 40 // 80 ms audio per feed at 40 ms wall -> RTF 0.5
+        push(4)
+        step(4)
+        val snapshot = core.rtfSnapshot()!!
+        assertEquals(4L, snapshot.passes)
+        assertEquals(0.32, snapshot.audioSec, 1e-9)
+        assertEquals(0.16, snapshot.wallSec, 1e-9)
+        assertEquals(0.5, snapshot.rtf, 1e-9)
+        assertEquals(0.5, snapshot.max, 1e-9)
     }
 }

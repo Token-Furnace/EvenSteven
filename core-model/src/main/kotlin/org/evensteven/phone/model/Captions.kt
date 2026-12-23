@@ -74,8 +74,10 @@ data class LiveCaptions(
  * engine/mode that really ran, [fallbackReason] a typed reason when they
  * differ. [evidence] carries opaque actual-mode evidence strings from the
  * backend (for example `checkStatus=AVAILABLE`); it is never parsed for
- * display claims, only recorded. [rtfSummary] is a numeric summary
- * ("p50=0.31 p95=0.72 max=0.98"), never transcript text.
+ * display claims, only recorded. [rtfSummary] is a numeric summary such as
+ * `near:n=42 audio=12.000 wall=4.200 rtf=0.350 p50=0.340 p95=0.720 max=0.980; far:...`
+ * (grammar in CaptionPipeline.formatRtfSummary), never transcript text; null
+ * when the backend measured no RTF.
  */
 data class TranscriptMeta(
     val requested: String? = null,

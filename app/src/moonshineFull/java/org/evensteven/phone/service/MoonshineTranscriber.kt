@@ -11,6 +11,7 @@ import org.evensteven.phone.sip.BackendAvailability
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmChunk
 import org.evensteven.phone.sip.PcmTapDirection
+import org.evensteven.phone.sip.RtfSnapshot
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriberCapability
 import org.evensteven.phone.sip.TranscriptionBackendId
@@ -175,6 +176,16 @@ class MoonshineTranscriber(
 
     override fun pushPcm(chunk: PcmChunk) {
         core.pushPcm(chunk)
+    }
+
+    /**
+     * #834 RTF telemetry: the pure-JVM core's call-to-date per-leg measurement
+     * (analysis passes only, DESIGN-B 6.2). Cheap atomic reads, never on the
+     * audio thread; null while no analysis pass has run - never zeros.
+     */
+    override fun rtfSnapshot(): RtfSnapshot? {
+        val snapshot = core.rtfSnapshot()
+        return snapshot.takeIf { it.near != null || it.far != null }
     }
 
     private companion object {

@@ -395,7 +395,7 @@ private fun EvenStevenMainScreen(
     // #9: String? is Bundle-saveable, so the open thread survives recreation.
     // The draft text itself (MessagesTab threadState) is still lost; deferred.
     var activeMessageThreadKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var showNewMessageDialog by remember { mutableStateOf(false) }
+    var showNewMessageDialog by rememberSaveable { mutableStateOf(false) }
     var pendingLinePick by remember { mutableStateOf<PendingLinePick?>(null) }
     var isDefaultDialer by remember { mutableStateOf(DefaultDialerHelper.isDefaultDialer(context)) }
     var screeningRoleAction by remember {

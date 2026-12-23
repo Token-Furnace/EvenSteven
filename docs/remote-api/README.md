@@ -53,7 +53,9 @@ replays the cached response instead of waiting again.
 Caption events have `type:"caption"` with `call`, `side` (near/far), `kind`
 (partial/final/gap/speech_no_text/engine_stalled), `utterance_id`, `text`
 (partial/final), `start_ms`/`end_ms` (call-relative), `engine`, and for health
-events `rms_dbfs`, `dropped_ms`, `gap_count`, `rtf`, `reason`.
+events `rms_dbfs`, `dropped_ms`, `gap_count`, `rtf` (the backend's
+call-to-date real-time factor when it measures one; null for engines without
+RTF, and always null on text events), `reason`.
 
 Gating matrix (documented in `EvenStevenEvents.kt`):
 

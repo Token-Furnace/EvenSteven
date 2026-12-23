@@ -65,6 +65,46 @@ interface ActualModeEvidenceProvider {
 }
 
 /**
+ * Per-leg real-time factor measurement (#834, DESIGN-B 6.2/6.3): processing
+ * wall seconds per audio second over the call's analysis passes. This is the
+ * keep-up convention (> 1 = the decoder is slower than real time); DESIGN-B's
+ * "audio / wall" formula text is the same ratio inverted, and only this
+ * direction makes its 0.7/1.0 thresholds meaningful.
+ *
+ * [rtf] is the call aggregate sum(wall)/sum(audio); [p50]/[p95] are the
+ * backend's percentile estimates of the per-pass RTF distribution (a backend
+ * documents its bound); [max] is the exact worst pass. A backend that cannot
+ * measure RTF reports no snapshot at all - never zeros or estimates.
+ */
+data class LegRtfSnapshot(
+    val passes: Long,
+    val audioSec: Double,
+    val wallSec: Double,
+    val rtf: Double,
+    val p50: Double,
+    val p95: Double,
+    val max: Double,
+)
+
+/**
+ * Both legs of one call (#834). A leg is null when nothing was measured for
+ * it (for example no analysis pass ran); [combined] is DESIGN-B 6.3's
+ * headroom metric near + far, available only when both legs measured at
+ * least one pass.
+ */
+data class RtfSnapshot(
+    val near: LegRtfSnapshot? = null,
+    val far: LegRtfSnapshot? = null,
+) {
+    val combined: Double?
+        get() = if (near != null && far != null && near.passes > 0 && far.passes > 0) {
+            near.rtf + far.rtf
+        } else {
+            null
+        }
+}
+
+/**
  * A transcription backend bound to one backend id. Implementations must be
  * honest: [isAvailable] reflects what this build actually bundles, never fake
  * success. A backend claiming NPU must fail loudly (unavailable) rather than
@@ -118,6 +158,16 @@ interface Transcriber {
      * never the audio thread.
      */
     fun pushPcm(chunk: PcmChunk)
+
+    /**
+     * Optional RTF telemetry (#834): the call-to-date measurement at the
+     * moment of the read. Default null = this backend does not measure RTF
+     * (ML Kit has no RTF concept; spike stubs report nothing) - honest, never
+     * a fabricated number. Implementations must make this a cheap read of
+     * already-published state (no decoder work, no blocking) and it must
+     * never be called from the audio thread.
+     */
+    fun rtfSnapshot(): RtfSnapshot? = null
 }
 
 /**

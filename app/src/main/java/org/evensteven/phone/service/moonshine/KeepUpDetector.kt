@@ -1,5 +1,7 @@
 package org.evensteven.phone.service.moonshine
 
+import org.evensteven.phone.sip.LegRtfSnapshot
+
 /**
  * Per-leg keep-up detector (DESIGN-B 6.3).
  *
@@ -31,6 +33,9 @@ class KeepUpDetector(
     private val passes = ArrayDeque<Pass>()
     private val overflows = ArrayDeque<OverflowSample>()
 
+    /** Whole-call RTF report; the 2 s window below stays detection-only. */
+    private val stats = RtfAccumulator()
+
     private var lastOverflowAtMs: Long = Long.MIN_VALUE
 
     private var rtfHighSinceMs: Long? = null
@@ -44,10 +49,18 @@ class KeepUpDetector(
         // A zero-wall call buffered only; it is not a pass and must not
         // pollute the window sums (no div-by-zero either).
         if (wallSec <= 0.0 || audioSec <= 0.0) return
+        stats.onPass(audioSec, wallSec)
         val now = nowMs()
         passes.addLast(Pass(now, audioSec, wallSec))
         prune(now)
     }
+
+    /**
+     * Call-to-date RTF report of this leg (aggregate, exact max, histogram
+     * p50/p95), or null before the first analysis pass. Cheap atomic read of
+     * published state - safe from any non-audio thread.
+     */
+    fun rtfSnapshot(): LegRtfSnapshot? = stats.snapshot()
 
     /** Current occupancy of the leg input queue (0..1). */
     fun onOccupancy(value: Double) {
