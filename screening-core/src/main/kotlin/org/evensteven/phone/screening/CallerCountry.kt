@@ -143,6 +143,19 @@ object CallerCountry {
      * an encoded pattern FAIL CLOSED. Prefix/length alone never proves
      * validity; shape only — never assignment, dialability or reputation.
      */
+    /** Shared NANP toll-free area codes (libphonenumber tollFree NPAs): attributed to no single country. */
+    val TOLLFREE_NPAS = setOf("800", "833", "844", "855", "866", "877", "888")
+
+    /**
+     * True only for a complete, shape-valid NANP toll-free number. Admission
+     * additionally requires an explicitly declared shared US+Canada scope
+     * (enforced by the parser, #958 boss958 decision 2026-12-22): toll-free
+     * rows are never attributed to one country and never counted as Canadian.
+     */
+    fun isSharedTollFree(digits: String): Boolean =
+        digits.length == 11 && digits.startsWith("1") &&
+            digits.substring(1, 4) in TOLLFREE_NPAS && isNorthAmericanNumber(digits)
+
     fun isValidForCountry(digits: String, iso: String): Boolean {
         if (digits.isEmpty() || countryForInternationalDigits(digits) != iso) return false
         return when {

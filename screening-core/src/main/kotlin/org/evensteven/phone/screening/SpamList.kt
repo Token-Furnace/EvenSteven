@@ -33,6 +33,18 @@ sealed interface SpamListValidation {
 class SpamList private constructor(private val numbers: LongArray, private val ranges: Set<String>) {
     val size: Int get() = numbers.size + ranges.size
 
+    /**
+     * About how many numbers this list matches: one per number row, and for a +1
+     * range all its 11-digit numbers (a 7-digit prefix covers 10,000). Ranges of
+     * other countries have no fixed length and count as one.
+     */
+    val coveredCount: Long
+        get() = numbers.size + ranges.sumOf { range ->
+            var span = 1L
+            if (range.startsWith("1")) repeat(11 - range.length) { span *= 10 }
+            span
+        }
+
     fun contains(internationalDigits: String): Boolean {
         val key = internationalDigits.toLongOrNull() ?: return false
         if (numbers.binarySearch(key) >= 0) return true
@@ -148,6 +160,9 @@ object SpamListParser {
             val digits = value.filter { it in '0'..'9' }
             val shortest = if (digits.startsWith("1")) 7 else SpamList.MIN_RANGE_DIGITS
             if (!value.startsWith("+") || digits.length !in shortest..15) return null
+            // Toll-free wildcards are never admitted (boss958 full-number-only
+            // decision): they fall through to iso resolution, which rejects
+            // them because toll-free NPAs belong to no country in the tables.
             val iso = CallerCountry.countryForPrefix(digits) ?: return null
             if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
             // Provably valid range (#958 review): prefix alone never enough.
@@ -155,6 +170,12 @@ object SpamListParser {
             return "$digits*"
         }
         val digits = validatedDigits(value, declaredScopeIso, homeCountryCode) ?: return null
+        // Shared toll-free (#958 decision): valid full numbers only, and only
+        // where the list explicitly declares shared US+Canada coverage.
+        // Never attributed to a country, never counted as Canadian.
+        if (CallerCountry.isSharedTollFree(digits)) {
+            return digits.takeIf { declaredScopeIso.containsAll(setOf("US", "CA")) }
+        }
         val iso = CallerCountry.countryForInternationalDigits(digits) ?: return null
         if (declaredScopeIso.isNotEmpty() && iso !in declaredScopeIso) return null
         return digits.takeIf { CallerCountry.isValidForCountry(it, iso) }

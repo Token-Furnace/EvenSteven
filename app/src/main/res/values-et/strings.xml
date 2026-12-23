@@ -509,7 +509,7 @@
     <string name="screening_reason_scam">Blokeeritud: ühe helina pettuse kood</string>
     <string name="screening_reason_number">Blokeeritud: sinu blokeerimisloendis</string>
     <string name="screening_reason_contacts">Blokeeritud: pole kontaktides</string>
-    <string name="spam_list_covers_callshield">SysAdminDoc-i CallShield ühendab USA FTC/FCC kaebused kogukonna aruannetega</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc-i CallShield ühendab USA FTC/FCC kaebused kogukonna aruannetega. Sisaldab ka USA ja Kanada ühiseid tasuta numbreid.</string>
     <string name="spam_list_covers_colombia">jhonsu01 OpenCallShield kasutab kogukonnalt saadud teateid</string>
     <string name="spam_list_covers_chile">racuna SpamChile (alates 2024) keskendub peamiselt Tšiilist pärinevatele spamkõnedele</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó Lista Hũ kogub Paraguays kogukonna teateid</string>
@@ -521,7 +521,7 @@
     <string name="spam_list_terms_explained">See loend kuulub selle avaldajale, mitte EvenStevenile. Loe avaldaja tingimusi tema veebisaidil; nõustumisel loend paigaldatakse ja laaditakse alla.</string>
     <string name="spam_list_license">Litsents: %1$s</string>
     <string name="spam_list_open_terms">Ava avaldaja tingimused</string>
-    <string name="spam_list_terms_attest">Puudutades „Nõustu ja paigalda“, kinnitan, et olen külastanud avaldaja veebisaiti ja nõustun tema tingimustega. EvenSteven laadib loendi sellesse telefoni.</string>
+    <string name="spam_list_terms_attest">Puudutades „Nõustu ja paigalda“, nõustud avaldaja tingimustega. EvenSteven laadib loendi sellesse telefoni.</string>
     <string name="spam_list_accept">Nõustu ja paigalda</string>
     <string name="spam_list_blocks">Loendis olevad helistajad blokeeritakse</string>
     <string name="spam_list_warns">Loendis olevad helistajad helisevad hoiatusega. Lülita sisse, et neid blokeerida</string>
@@ -532,6 +532,7 @@
     <string name="spam_list_error_large">Loend on liiga suur. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_unreadable">Allalaaditu ei olnud loetav numbriloend. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
+    <string name="spam_list_error_grew">Uus loend on palju suurem kui varasem, seega kasutatakse edasi varasemat koopiat. Selle vastuvõtmiseks puuduta „Uuenda kohe“.</string>
     <string name="screening_reason_spam_list">Blokeeritud: rämpskõnede loendis</string>
     <string name="spam_warning">Võimalik rämpskõne: loendis %1$s</string>
     <string name="spam_list_duplicate">See loend on juba lisatud.</string>
@@ -544,6 +545,9 @@
     <plurals name="spam_list_status">
         <item quantity="one">%1$d kirje, kontrollitud %2$s</item>
         <item quantity="other">%1$d kirjet, kontrollitud %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">Vahele jäetud loetamatuid ridu: %1$d</item>
     </plurals>
 
     <string name="sms_screening_section_title">SMS-sõelumine</string>
@@ -755,9 +759,6 @@
     <string name="spam_list_choice_counts">Kehtivad unikaalsed numbrid: %1$d\nTagasi lükatud: %2$d\nDuplikaadid eemaldatud: %3$d</string>
     <string name="spam_list_install_valid">Paigalda ainult kehtivad numbrid</string>
     <string name="spam_list_dont_install">Ära paigalda</string>
-    <string name="spam_list_keep_current">Säilita praegune loend</string>
-    <string name="spam_list_review_update">Vaata värskendust üle</string>
-    <string name="spam_list_update_pending">Uuem allalaadimine sisaldab kehtetuid numbreid ja ootab sinu valikut. Praegune loend jääb kasutusele.</string>
     <string name="spam_list_zero_valid">Sellest loendist ei leitud ühtegi kehtivat numbrit, seega ei paigaldatud midagi.</string>
     <string name="spam_list_back">Tagasi</string>
 </resources>

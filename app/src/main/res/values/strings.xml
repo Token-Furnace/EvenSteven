@@ -534,7 +534,7 @@
     <string name="screening_reason_scam">Blocked: one-ring scam code</string>
     <string name="screening_reason_number">Blocked: on your block list</string>
     <string name="screening_reason_contacts">Blocked: not in contacts</string>
-    <string name="spam_list_covers_callshield">SysAdminDoc’s CallShield combines US FTC/FCC complaints with community reports</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc’s CallShield combines US FTC/FCC complaints with community reports. Includes toll-free numbers shared across the US and Canada.</string>
     <string name="spam_list_covers_colombia">jhonsu01’s OpenCallShield uses community submissions</string>
     <string name="spam_list_covers_chile">racuna’s SpamChile (since 2024) focuses on mostly Chilean spam calls</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó’s Lista Hũ collects community reports in Paraguay</string>
@@ -547,7 +547,7 @@
     <string name="spam_list_license">Licence: %1$s</string>
     <string name="spam_list_open_terms">Open their terms</string>
     <string name="spam_list_back">Back</string>
-    <string name="spam_list_terms_attest">By tapping Accept &amp; install, I confirm I visited the publisher’s website and accept its terms. EvenSteven will download the list to this phone.</string>
+    <string name="spam_list_terms_attest">By tapping Accept &amp; install, you accept the publisher’s terms. EvenSteven will download the list to this phone.</string>
     <string name="spam_list_accept">Accept &amp; install</string>
     <string name="spam_list_blocks">Listed callers are blocked</string>
     <string name="spam_list_warns">Listed callers ring with a warning. Turn on to block them</string>
@@ -562,9 +562,6 @@
     <string name="spam_list_choice_counts">Valid unique numbers: %1$d\nRejected: %2$d\nDuplicates removed: %3$d</string>
     <string name="spam_list_install_valid">Install valid numbers only</string>
     <string name="spam_list_dont_install">Don’t install</string>
-    <string name="spam_list_keep_current">Keep current list</string>
-    <string name="spam_list_review_update">Review update</string>
-    <string name="spam_list_update_pending">A newer download contains invalid numbers and waits for your choice. The current list stays in use.</string>
     <string name="spam_list_zero_valid">No valid numbers were found in this list, so nothing was installed.</string>
     <string name="spam_list_accepted">Terms accepted %1$s</string>
     <string name="spam_list_update">Update now</string>
@@ -573,6 +570,7 @@
     <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
     <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Update now to accept it.</string>
+    <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Update now to accept it.</string>
     <string name="screening_reason_spam_list">Blocked: on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
     <string name="spam_list_duplicate">This list is already added.</string>
@@ -585,6 +583,10 @@
     <plurals name="spam_list_status">
         <item quantity="one">%1$d entry, checked %2$s</item>
         <item quantity="other">%1$d entries, checked %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="one">%1$d unreadable row skipped</item>
+        <item quantity="other">%1$d unreadable rows skipped</item>
     </plurals>
     <string name="sms_screening_section_title">SMS screening</string>
     <string name="sms_screening_enable_title">Screen incoming texts</string>

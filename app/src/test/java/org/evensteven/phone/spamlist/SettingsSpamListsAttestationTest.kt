@@ -35,16 +35,17 @@ class SettingsSpamListsAttestationTest {
     }
 
     @Test
-    fun acceptCopyStatesVisitedAndTermsExplicitly() {
+    fun acceptCopyStatesTermsWithoutRequiringAVisit() {
         val strings = mainFile("res/values/strings.xml")
         // Short button label; the full attestation sentence lives in the body.
         assertTrue(strings.contains("<string name=\"spam_list_accept\">Accept &amp; install</string>"))
         assertTrue(
             strings.contains(
-                "By tapping Accept &amp; install, I confirm I visited the publisher’s website " +
-                    "and accept its terms. EvenSteven will download the list to this phone."
+                "By tapping Accept &amp; install, you accept the publisher’s terms. " +
+                    "EvenSteven will download the list to this phone."
             )
         )
+        assertFalse(strings.contains("I confirm I visited"))
     }
 
     @Test

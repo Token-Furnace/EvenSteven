@@ -509,7 +509,7 @@
     <string name="screening_reason_scam">Blockiert: Ping-Anruf-Vorwahl</string>
     <string name="screening_reason_number">Blockiert: auf deiner Sperrliste</string>
     <string name="screening_reason_contacts">Blockiert: nicht in Kontakten</string>
-    <string name="spam_list_covers_callshield">CallShield von SysAdminDoc kombiniert FTC/FCC-Beschwerden aus den USA mit Meldungen der Community</string>
+    <string name="spam_list_covers_callshield">CallShield von SysAdminDoc kombiniert FTC/FCC-Beschwerden aus den USA mit Meldungen der Community. Enthält auch gebührenfreie Nummern, die sich die USA und Kanada teilen.</string>
     <string name="spam_list_covers_colombia">OpenCallShield von jhonsu01 nutzt Einsendungen der Community</string>
     <string name="spam_list_covers_chile">SpamChile von racuna (seit 2024) konzentriert sich auf überwiegend chilenische Spam-Anrufe</string>
     <string name="spam_list_covers_paraguay">Lista Hũ von Marcelo Elizeche Landó sammelt Community-Meldungen in Paraguay</string>
@@ -521,7 +521,7 @@
     <string name="spam_list_terms_explained">Diese Liste gehört ihrem Herausgeber, nicht EvenSteven. Lies dessen Bedingungen auf seiner Website; mit dem Akzeptieren wird die Liste installiert und heruntergeladen.</string>
     <string name="spam_list_license">Lizenz: %1$s</string>
     <string name="spam_list_open_terms">Bedingungen des Herausgebers öffnen</string>
-    <string name="spam_list_terms_attest">Durch Tippen auf „Akzeptieren und installieren“ bestätige ich, dass ich die Website des Herausgebers besucht habe und seine Bedingungen akzeptiere. EvenSteven lädt die Liste auf dieses Telefon herunter.</string>
+    <string name="spam_list_terms_attest">Durch Tippen auf „Akzeptieren und installieren“ akzeptierst du die Bedingungen des Herausgebers. EvenSteven lädt die Liste auf dieses Telefon herunter.</string>
     <string name="spam_list_accept">Akzeptieren und installieren</string>
     <string name="spam_list_blocks">Anrufer auf der Liste werden blockiert</string>
     <string name="spam_list_warns">Anrufer auf der Liste klingeln mit einer Warnung. Einschalten, um sie zu blockieren</string>
@@ -532,6 +532,7 @@
     <string name="spam_list_error_large">Die Liste ist zu groß. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_unreadable">Der Download war keine lesbare Nummernliste. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
+    <string name="spam_list_error_grew">Die neue Liste ist viel größer als die alte, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
     <string name="screening_reason_spam_list">Blockiert: auf einer Spam-Liste</string>
     <string name="spam_warning">Möglicher Spam: auf der Liste %1$s</string>
     <string name="spam_list_duplicate">Diese Liste ist bereits hinzugefügt.</string>
@@ -544,6 +545,9 @@
     <plurals name="spam_list_status">
         <item quantity="one">%1$d Eintrag, geprüft %2$s</item>
         <item quantity="other">%1$d Einträge, geprüft %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">Unlesbare Zeilen übersprungen: %1$d</item>
     </plurals>
 
     <string name="sms_screening_section_title">SMS-Prüfung</string>
@@ -755,9 +759,6 @@
     <string name="spam_list_choice_counts">Gültige eindeutige Nummern: %1$d\nAbgelehnt: %2$d\nDuplikate entfernt: %3$d</string>
     <string name="spam_list_install_valid">Nur gültige Nummern installieren</string>
     <string name="spam_list_dont_install">Nicht installieren</string>
-    <string name="spam_list_keep_current">Aktuelle Liste behalten</string>
-    <string name="spam_list_review_update">Update ansehen</string>
-    <string name="spam_list_update_pending">Ein neuerer Download enthält ungültige Nummern und wartet auf deine Auswahl. Die aktuelle Liste bleibt in Verwendung.</string>
     <string name="spam_list_zero_valid">In dieser Liste wurden keine gültigen Nummern gefunden, daher wurde nichts installiert.</string>
     <string name="spam_list_back">Zurück</string>
 </resources>

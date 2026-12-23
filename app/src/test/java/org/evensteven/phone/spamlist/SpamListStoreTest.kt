@@ -42,6 +42,8 @@ class SpamListStoreTest {
         val store = open()
         val id = store.add(offer)!!.id
         store.refresh(id)
+        // Over 1,000 more rows than the 3 installed ones, none of them those 3.
+        val many = (200..1204).joinToString("\n") { "+1202555%04d".format(it) }
         val bad = mapOf<SpamListError, () -> SpamListResponse>(
             SpamListError.NETWORK to { throw IOException() },
             SpamListError.TOO_LARGE to { throw TooLargeException() },
@@ -49,6 +51,7 @@ class SpamListStoreTest {
             SpamListError.NOT_A_LIST to { ok("<html>sign in</html>") },
             SpamListError.INCOMPLETE to { ok("[\"$number\",") },
             SpamListError.SHRANK to { ok("+12025550199\n") },
+            SpamListError.GREW to { ok(many) },
         )
         for ((error, response) in bad) {
             answer = response
@@ -56,9 +59,35 @@ class SpamListStoreTest {
             assertEquals(error, store.lists.value.single().error)
             assertEquals("Mine", store.find(number, null)?.listName)
         }
-        store.refresh(id, acceptSmaller = true)
+        // A refresh the user asked for accepts even a big growth.
+        store.refresh(id, userAsked = true)
         assertNull(store.find(number, null))
         assertNull(store.lists.value.single().error)
+    }
+
+    @Test fun mostlyBadRefreshIsNotAUsableList() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        answer = { ok("+12025550199\nbad-one\nbad-two\n") }
+        store.refresh(id)
+        assertEquals(SpamListError.NOT_A_LIST, store.lists.value.single().error)
+        assertEquals("Mine", store.find(number, null)?.listName)
+    }
+
+    @Test fun oneWideRangeCountsAsManyRowsForTheGrewGuard() {
+        // 7-digit +1 range = 10,000 numbers; row count alone would hide it.
+        val store = open()
+        answer = { ok("+12025550143\n") }
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        answer = { ok("+1202555*\n") }
+        store.refresh(id)
+        assertEquals(SpamListError.GREW, store.lists.value.single().error)
+        assertEquals("Mine", store.find(number, null)?.listName)
+        store.refresh(id, userAsked = true)
+        assertNull(store.lists.value.single().error)
+        assertEquals(1, store.lists.value.single().count)
     }
 
     @Test fun unchangedListIsAskedForByTagAndKept() {

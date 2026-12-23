@@ -15,7 +15,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -95,17 +94,13 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         },
         onDismissAdd = { store.dismissPendingAdd() },
         onSetBlock = { id, block -> background { store.setBlock(id, block) } },
-        onUpdateNow = { id -> background { store.refresh(id, acceptSmaller = true) } },
+        onUpdateNow = { id -> background { store.refresh(id, userAsked = true) } },
         onRemove = { id ->
             background {
                 store.remove(id)
                 schedule()
             }
         },
-        onConfirmRefresh = { id, hash ->
-            background { store.confirmRefreshValid(id, expectedHash = hash, forceAcceptSmaller = true) }
-        },
-        onDismissRefresh = { id -> background { store.dismissRefreshPending(id) } },
     )
 }
 
@@ -158,13 +153,10 @@ internal fun SpamListsSection(
     addRefusal: SpamListRefusal? = null,
     onConfirmAdd: (PendingAdd) -> Unit = {},
     onDismissAdd: () -> Unit = {},
-    onConfirmRefresh: (id: String, expectedHash: String?) -> Unit = { _, _ -> },
-    onDismissRefresh: (id: String) -> Unit = {},
     canAdd: Boolean = true,
 ) {
     var address by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<SpamListOffer?>(null) }
-    var reviewId by remember { mutableStateOf<String?>(null) }
     var drillKey by rememberSaveable { mutableStateOf("root") }
     val drill: Drill = decodeDrill(drillKey)
     fun setDrill(next: Drill) {
@@ -199,7 +191,7 @@ internal fun SpamListsSection(
         SettingsSectionHeader(title = stringResource(R.string.spam_lists_title))
         Note(stringResource(R.string.spam_lists_intro))
         lists.forEach { list ->
-            SubscribedList(list, onSetBlock, onUpdateNow, onRemove, onReviewUpdate = { reviewId = it })
+            SubscribedList(list, onSetBlock, onUpdateNow, onRemove)
         }
         if (canAdd) {
             when (val level = resolved) {
@@ -277,23 +269,6 @@ internal fun SpamListsSection(
             onConfirm = { onConfirmAdd(pending) },
             onDismiss = onDismissAdd,
         )
-    }
-    // A refresh that resolved itself must not leave the dialog to pop up later.
-    LaunchedEffect(lists, reviewId) {
-        if (lists.none { it.id == reviewId && it.pendingValid != null }) reviewId = null
-    }
-    reviewId?.takeIf { pendingAdd == null }?.let { id ->
-        lists.firstOrNull { it.id == id && it.pendingValid != null }?.let { list ->
-            ChoiceStep(
-                name = list.offer.name,
-                validCount = list.pendingValid ?: 0,
-                rejectedCount = list.pendingRejected ?: 0,
-                duplicateCount = list.pendingDuplicates ?: 0,
-                dismissRes = R.string.spam_list_keep_current,
-                onConfirm = { reviewId = null; onConfirmRefresh(id, list.pendingHash) },
-                onDismiss = { reviewId = null; onDismissRefresh(id) },
-            )
-        }
     }
 }
 
@@ -379,9 +354,9 @@ private fun TermsStep(offer: SpamListOffer, refusal: SpamListRefusal?, busy: Boo
                 Text(stringResource(R.string.spam_list_terms_attest))
             }
         },
-        // One explicit self-attestation action (#958): the button label states
-        // the user visited the publisher site and accepts its terms. Opening
-        // the terms link above is optional and never gates this button.
+        // One explicit self-attestation action (#958): accepting states that the
+        // publisher's terms apply. Opening the terms link above is optional and
+        // never gates this button.
         confirmButton = { TextButton(onClick = onAccept, enabled = refusal == null && !busy, modifier = Modifier.testTag("spam_list_accept")) { Text(stringResource(R.string.spam_list_accept)) } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("spam_list_cancel")) { Text(stringResource(android.R.string.cancel)) } },
     )
@@ -393,7 +368,6 @@ private fun SubscribedList(
     onSetBlock: (String, Boolean) -> Unit,
     onUpdate: (String) -> Unit,
     onRemove: (String) -> Unit,
-    onReviewUpdate: (String) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SettingsSwitchRow(
@@ -409,12 +383,7 @@ private fun SubscribedList(
             Note(pluralStringResource(R.plurals.spam_list_status, list.count, list.count, checked))
         }
         list.error?.let { Text(stringResource(errorText(it)), color = MaterialTheme.colorScheme.error) }
-        if (list.pendingValid != null) {
-            Note(stringResource(R.string.spam_list_update_pending))
-            TextButton(onClick = { onReviewUpdate(list.id) }, modifier = Modifier.testTag("spam_list_review_update")) {
-                Text(stringResource(R.string.spam_list_review_update))
-            }
-        }
+        if (list.skipped > 0) Note(pluralStringResource(R.plurals.spam_list_skipped, list.skipped, list.skipped))
         val accepted = DateUtils.getRelativeTimeSpanString(list.termsAcceptedMs).toString()
         Note(stringResource(R.string.spam_list_accepted, accepted))
         Row {
@@ -441,6 +410,7 @@ private fun errorText(error: SpamListError) = when (error) {
     SpamListError.TOO_LARGE -> R.string.spam_list_error_large
     SpamListError.NOT_A_LIST, SpamListError.INCOMPLETE -> R.string.spam_list_error_unreadable
     SpamListError.SHRANK -> R.string.spam_list_error_shrank
+    SpamListError.GREW -> R.string.spam_list_error_grew
 }
 
 @Composable

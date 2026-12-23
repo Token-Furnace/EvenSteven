@@ -503,7 +503,7 @@
     <string name="screening_reason_scam">已拦截：“响一声”诈骗区号</string>
     <string name="screening_reason_number">已拦截：在您的黑名单中</string>
     <string name="screening_reason_contacts">已拦截：不在联系人中</string>
-    <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 将美国 FTC/FCC 投诉与社区报告相结合</string>
+    <string name="spam_list_covers_callshield">SysAdminDoc 的 CallShield 将美国 FTC/FCC 投诉与社区报告相结合。也包含美国和加拿大共用的免费电话号码。</string>
     <string name="spam_list_covers_colombia">jhonsu01 的 OpenCallShield 使用社区提交的内容</string>
     <string name="spam_list_covers_chile">racuna 的 SpamChile（自 2024 年起）主要关注智利的骚扰来电</string>
     <string name="spam_list_covers_paraguay">Marcelo Elizeche Landó 的 Lista Hũ 收集巴拉圭的社区报告</string>
@@ -515,7 +515,7 @@
     <string name="spam_list_terms_explained">此列表归其发布者所有，而非 EvenSteven。请在发布者的网站上阅读其条款；接受后将安装并下载该列表。</string>
     <string name="spam_list_license">许可证：%1$s</string>
     <string name="spam_list_open_terms">打开发布者的条款</string>
-    <string name="spam_list_terms_attest">点按“接受并安装”，即表示我确认已访问发布者的网站并接受其条款。EvenSteven 将把该列表下载到本手机。</string>
+    <string name="spam_list_terms_attest">点按“接受并安装”，即表示你接受发布者的条款。EvenSteven 将把该列表下载到本手机。</string>
     <string name="spam_list_accept">接受并安装</string>
     <string name="spam_list_blocks">列表中的来电者会被拦截</string>
     <string name="spam_list_warns">列表中的来电者会响铃并显示警告。开启后将拦截</string>
@@ -526,6 +526,7 @@
     <string name="spam_list_error_large">列表过大。如有先前的副本，仍会继续使用。</string>
     <string name="spam_list_error_unreadable">下载内容不是可读取的号码列表。如有先前的副本，仍会继续使用。</string>
     <string name="spam_list_error_shrank">新列表的大小不到原来的一半，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
+    <string name="spam_list_error_grew">新列表比原来大得多，因此仍使用先前的副本。点按“立即更新”即可接受新列表。</string>
     <string name="screening_reason_spam_list">已拦截：在骚扰号码列表中</string>
     <string name="spam_warning">疑似骚扰电话：在列表 %1$s 中</string>
     <string name="spam_list_duplicate">此列表已添加。</string>
@@ -536,6 +537,9 @@
     </plurals>
     <plurals name="spam_list_status">
         <item quantity="other">%1$d 条记录，核查于 %2$s</item>
+    </plurals>
+    <plurals name="spam_list_skipped">
+        <item quantity="other">已跳过 %1$d 行无法读取的内容</item>
     </plurals>
 
     <string name="sms_screening_section_title">SMS筛选</string>
@@ -747,9 +751,6 @@
     <string name="spam_list_choice_counts">有效唯一号码：%1$d\n已拒绝：%2$d\n已移除重复项：%3$d</string>
     <string name="spam_list_install_valid">仅安装有效号码</string>
     <string name="spam_list_dont_install">不安装</string>
-    <string name="spam_list_keep_current">保留当前列表</string>
-    <string name="spam_list_review_update">查看更新</string>
-    <string name="spam_list_update_pending">较新的下载包含无效号码，正在等待你的选择。当前列表仍在使用。</string>
     <string name="spam_list_zero_valid">此列表中未找到有效号码，因此未安装任何内容。</string>
     <string name="spam_list_back">返回</string>
 </resources>

@@ -168,4 +168,25 @@ class SpamListStrictValidationTest {
             result,
         )
     }
+
+    @Test fun tollFreeAcceptedOnlyWithSharedUsCanadaScope() {
+        // Boss958 2026-12-22: valid full toll-free numbers only where the
+        // list explicitly declares shared US+Canada coverage; never
+        // attributed to a single country or counted as Canadian.
+        assertEquals(null, CallerCountry.countryForInternationalDigits("18005550143"))
+        val shared = accepted("+18005550143\n+12025550143\n", setOf("US", "CA"))
+        assertEquals(2, shared.validCount)
+        assertEquals(0, shared.rejectedCount)
+        val usOnly = accepted("+18005550143\n+12025550143\n", setOf("US"))
+        assertEquals(1, usOnly.validCount)
+        assertEquals(1, usOnly.rejectedCount)
+        val custom = accepted("+18005550143\n+573001234567\n", emptySet())
+        assertEquals(1, custom.validCount)
+        assertEquals(1, custom.rejectedCount)
+        // Full-number-only decision: NO toll-free wildcards, and no oversized
+        // (>11 digit) NANP prefixes slip through either gate.
+        val ranges = accepted("+1800555*\n+1800*\n+180055501234*\n+120255501234*\n+1202555*\n", setOf("US", "CA"))
+        assertEquals(1, ranges.validCount)
+        assertEquals(4, ranges.rejectedCount)
+    }
 }

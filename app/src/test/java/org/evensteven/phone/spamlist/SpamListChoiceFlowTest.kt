@@ -9,9 +9,10 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * #958 validation choice flow: clean installs in one step; invalid rows hold
- * an explicit choice with nothing persisted; confirm installs the exact
- * validated snapshot with no second fetch; refresh keeps the last good copy.
+ * #958 validation choice flow: clean installs in one step; invalid rows on the
+ * first add hold an explicit choice with nothing persisted; confirm installs
+ * the exact validated snapshot with no second fetch; a refresh installs the
+ * readable rows by itself and only counts the skipped ones.
  */
 class SpamListChoiceFlowTest {
     @get:Rule val folder = TemporaryFolder()
@@ -82,40 +83,39 @@ class SpamListChoiceFlowTest {
         assertEquals(1, fetches)
     }
 
-    @Test fun refreshWithInvalidRowsKeepsLastGoodUntilChoice() {
+    @Test fun refreshWithInvalidRowsInstallsValidRowsAtOnceAndSavesSkipped() {
         val store = open()
         val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
-        answer = { ok("+12025550199\nbroken-row\n") }
+        answer = { ok("+12025550199\n+12025550198\nbroken-row\n") }
         store.refresh(id)
-        val held = store.lists.value.single()
-        assertEquals(2, held.count) // last good count untouched
-        assertEquals(1, held.pendingValid)
-        assertEquals(1, held.pendingRejected)
-        assertTrue(store.find("+12025550143", null) != null)
-        assertNull(store.find("+12025550199", null))
-        // Pending survives restart via persisted fields + snapshot file.
-        val reopened = open()
-        assertEquals(1, reopened.lists.value.single().pendingValid)
-        val fetchesBeforeConfirm = fetches
-        // Stale-dialog identity: a hash that is not the held snapshot installs nothing.
-        assertTrue(!reopened.confirmRefreshValid(id, expectedHash = "bogus"))
-        assertTrue(reopened.confirmRefreshValid(id))
-        assertEquals(fetchesBeforeConfirm, fetches) // confirm installs the snapshot, no second fetch
-        assertTrue(reopened.find("+12025550199", null) != null)
-        assertNull(reopened.find("+12025550143", null))
-        assertNull(open().lists.value.single().pendingValid)
+        val refreshed = store.lists.value.single()
+        assertEquals(2, refreshed.count)
+        assertEquals(1, refreshed.skipped)
+        assertNull(refreshed.error)
+        assertNull(store.pendingAdd.value)
+        assertTrue(store.find("+12025550199", null) != null)
+        assertNull(store.find("+12025550143", null))
+        // The skipped count survives a restart.
+        assertEquals(1, open().lists.value.single().skipped)
     }
 
-    @Test fun refreshDismissKeepsCurrentList() {
+    @Test fun oneBadRowInAHundredAsksOnceThenRefreshInstallsByItself() {
+        answer = { ok((100..198).joinToString("\n") { "+1202555%04d".format(it) } + "\nbad-row\n") }
         val store = open()
-        val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
-        answer = { ok("+12025550199\nbroken-row\n") }
-        store.refresh(id)
-        store.dismissRefreshPending(id)
-        val kept = store.lists.value.single()
-        assertNull(kept.pendingValid)
-        assertTrue(store.find("+12025550143", null) != null)
-        assertNull(store.find("+12025550199", null))
+        val pending = (store.beginAdd(offer) as AddOutcome.NeedsChoice).pending
+        assertEquals(99, pending.validCount)
+        assertEquals(1, pending.rejectedCount)
+        val installed = store.confirmAddValid(pending)!!
+        assertEquals(99, installed.count)
+        assertEquals(1, installed.skipped)
+        assertEquals(1, open().lists.value.single().skipped)
+        // A refresh skips the same bad row without asking.
+        answer = { ok((100..199).joinToString("\n") { "+1202555%04d".format(it) } + "\nbad-row\n") }
+        store.refresh(installed.id)
+        val refreshed = store.lists.value.single()
+        assertEquals(100, refreshed.count)
+        assertEquals(1, refreshed.skipped)
+        assertNull(store.pendingAdd.value)
     }
 
     @Test fun typedAddressKeepsItsOpenScopeOnRefresh() {
@@ -128,7 +128,7 @@ class SpamListChoiceFlowTest {
         val list = reopened.lists.value.single()
         reopened.refresh(list.id)
         assertEquals(2, reopened.lists.value.single().count)
-        assertNull(reopened.lists.value.single().pendingValid)
+        assertEquals(0, reopened.lists.value.single().skipped)
     }
 
     @Test fun declaredScopeSurvivesRestartAndRefresh() {
@@ -137,7 +137,21 @@ class SpamListChoiceFlowTest {
         assertEquals(setOf("US"), store.lists.value.single().scopeCountries)
         answer = { ok("+12025550143\n+12025550144\n+14165550143\n") }
         store.refresh(store.lists.value.single().id)
-        assertEquals(1, store.lists.value.single().pendingRejected)
+        assertEquals(2, store.lists.value.single().count)
+        assertEquals(1, store.lists.value.single().skipped)
+    }
+
+    @Test fun oldIndexWithPendingFieldsStillLoads() {
+        val store = open()
+        store.add(offer)
+        val index = folder.root.resolve("lists.json")
+        val saved = org.json.JSONArray(index.readText())
+        saved.getJSONObject(0)
+            .put("pendingValid", 3).put("pendingRejected", 1).put("pendingHash", "abc")
+        index.writeText(saved.toString())
+        val reopened = open()
+        assertEquals(1, reopened.lists.value.size)
+        assertEquals(0, reopened.lists.value.single().skipped)
     }
 
     @Test fun otherListsStayUsableDuringASlowDownload() {

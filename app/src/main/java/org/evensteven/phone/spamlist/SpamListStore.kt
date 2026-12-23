@@ -21,7 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Why the last refresh kept the older copy. The name is stored. */
-internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK }
+internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW }
 
 internal data class SubscribedSpamList(
     val id: String,
@@ -35,14 +35,8 @@ internal data class SubscribedSpamList(
     val error: SpamListError? = null,
     /** Declared coverage scope (ISO), persisted; empty = verifiable-international only. */
     val scopeCountries: Set<String> = emptySet(),
-    /** Pending validated refresh awaiting the user's choice (#958), null when none. */
-    val pendingValid: Int? = null,
-    val pendingRejected: Int? = null,
-    val pendingDuplicates: Int? = null,
-    val pendingEtag: String? = null,
-    val pendingLastModified: String? = null,
-    /** SHA-256 hex of the pending snapshot file, for stale-dialog identity. */
-    val pendingHash: String? = null,
+    /** Rows the last installed snapshot left out as unreadable. */
+    val skipped: Int = 0,
 )
 
 /** A validated but not yet installed snapshot for a new list (#958). */
@@ -55,11 +49,6 @@ internal data class PendingAdd(
     val etag: String?,
     val lastModified: String?,
 )
-
-internal fun sha256Hex(text: String): String =
-    java.security.MessageDigest.getInstance("SHA-256")
-        .digest(text.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
 
 /** Outcome of [SpamListStore.beginAdd]: exactly one install path, never partial. */
 internal sealed interface AddOutcome {
@@ -221,7 +210,10 @@ internal class SpamListStore(
         val pending = _pendingAdd.value ?: return null
         if (pending !== expected) return null
         _pendingAdd.value = null
-        val outcome = install(pending.offer, pending.snapshot, pending.etag, pending.lastModified)
+        val outcome = install(
+            pending.offer, pending.snapshot, pending.etag, pending.lastModified,
+            skipped = pending.rejectedCount,
+        )
         return (outcome as? AddOutcome.Installed)?.list
     }
 
@@ -233,10 +225,16 @@ internal class SpamListStore(
 
     /** Checks the rules again: another list may have been added during the download. */
     @Synchronized
-    private fun install(offer: SpamListOffer, parsed: SpamList, etag: String?, lastModified: String?): AddOutcome {
+    private fun install(
+        offer: SpamListOffer,
+        parsed: SpamList,
+        etag: String?,
+        lastModified: String?,
+        skipped: Int = 0,
+    ): AddOutcome {
         refusal(_lists.value, offer)?.let { return refuseByRule(it) }
         return try {
-            AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified))
+            AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified, skipped))
         } catch (e: IOException) {
             refuseAdd(SpamListError.INCOMPLETE)
         }
@@ -247,6 +245,7 @@ internal class SpamListStore(
         parsed: SpamList,
         etag: String?,
         lastModified: String?,
+        skipped: Int,
     ): SubscribedSpamList {
         val list = SubscribedSpamList(
             id = UUID.randomUUID().toString(),
@@ -257,6 +256,7 @@ internal class SpamListStore(
             etag = etag,
             lastModified = lastModified,
             scopeCountries = offer.scopeCountries,
+            skipped = skipped,
         )
         // Copy first, then index: an IO failure leaves no phantom subscription.
         replace(copyOf(list.id), parsed.toText())
@@ -270,13 +270,16 @@ internal class SpamListStore(
         save(_lists.value.filterNot { it.id == id })
         numbers = numbers - id
         copyOf(id).delete()
-        clearPendingFile(id)
     }
 
     fun setBlock(id: String, block: Boolean) = update(id) { it.copy(block = block) }
 
-    /** [acceptSmaller] is for a refresh the user asked for: the list may really have shrunk. */
-    fun refresh(id: String, acceptSmaller: Boolean = false) {
+    /**
+     * [userAsked] is for a refresh the user started: the list may really have
+     * shrunk or grown, so both size guards are off. Unattended refreshes keep
+     * the old copy when the new one looks implausible.
+     */
+    fun refresh(id: String, userAsked: Boolean = false) {
         val list = _lists.value.firstOrNull { it.id == id } ?: return
         val turn = refreshes.merge(id, 1, Int::plus)
         fun superseded() = refreshes[id] != turn
@@ -292,11 +295,11 @@ internal class SpamListStore(
         }
         synchronized(this) {
             if (superseded()) return
-            apply(list, response, acceptSmaller)
+            apply(list, response, userAsked)
         }
     }
 
-    private fun apply(list: SubscribedSpamList, response: SpamListResponse, acceptSmaller: Boolean) {
+    private fun apply(list: SubscribedSpamList, response: SpamListResponse, userAsked: Boolean) {
         val id = list.id
         // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
         if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED && id in numbers) {
@@ -307,17 +310,25 @@ internal class SpamListStore(
         when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
             is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
             is SpamListValidation.Accepted -> {
-                if (result.rejectedCount > 0) {
-                    // #958: keep the last good copy untouched; hold the validated
-                    // snapshot as explicit-choice pending state (no background
-                    // dialog, no silent activation of a changed list).
-                    holdPending(id, result, response)
-                    return
+                // More rejected than valid rows is not a usable list, whatever
+                // the user asked: the old copy stays and the error explains it.
+                if (result.rejectedCount > result.validCount) {
+                    return fail(id, errorFor(SpamListProblem.MOSTLY_UNREADABLE))
                 }
-                if (!acceptSmaller && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
-                store(id, result.valid, response)
+                if (!userAsked && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
+                if (!userAsked && grew(list, result.valid)) return fail(id, SpamListError.GREW)
+                // A refresh installs the readable rows at once; the invalid
+                // ones are only counted for the settings note.
+                store(id, result.valid, response, result.rejectedCount)
             }
         }
+    }
+
+    /** True when [fresh] is over twice the old span AND over [GREW_MIN_MORE] rows bigger. */
+    private fun grew(old: SubscribedSpamList, fresh: SpamList): Boolean {
+        val before = numbers[old.id]?.coveredCount ?: old.count.toLong()
+        val after = fresh.coveredCount
+        return after > before * 2 && after - before > GREW_MIN_MORE
     }
 
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
@@ -335,75 +346,6 @@ internal class SpamListStore(
     private fun catalogScope(url: String): Set<String> =
         SpamListCatalog.offers.firstOrNull { it.url == url }?.scopeCountries.orEmpty()
 
-    @Synchronized
-    private fun holdPending(id: String, result: SpamListValidation.Accepted, response: SpamListResponse) {
-        // Removed while the download ran.
-        if (_lists.value.none { it.id == id }) return
-        try {
-            replace(pendingOf(id), result.valid.toText())
-        } catch (e: IOException) {
-            return fail(id, SpamListError.INCOMPLETE)
-        }
-        update(id) {
-            it.copy(
-                error = null,
-                pendingValid = result.validCount,
-                pendingRejected = result.rejectedCount,
-                pendingDuplicates = result.duplicateCount,
-                pendingEtag = response.etag,
-                pendingLastModified = response.lastModified,
-                pendingHash = sha256Hex(result.valid.toText()),
-            )
-        }
-    }
-
-    /** Installs the held validated refresh snapshot exactly; no second fetch. */
-    @Synchronized
-    fun confirmRefreshValid(id: String, expectedHash: String? = null, forceAcceptSmaller: Boolean = false): Boolean {
-        val list = _lists.value.firstOrNull { it.id == id } ?: return false
-        if (list.pendingValid == null) return false
-        val text = runCatching { pendingOf(id).readText() }.getOrNull() ?: return false
-        // Identity + shrink protection (#958 review): the dialog must confirm
-        // the exact snapshot it displayed; a material shrink needs the
-        // dialog's explicit force (counts were shown), never background paths.
-        if (expectedHash != null && sha256Hex(text) != expectedHash) return false
-        if (!forceAcceptSmaller && list.pendingValid * 2 < list.count) return false
-        val parsed = (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.list ?: return false
-        if (parsed.size != list.pendingValid) return false
-        try {
-            replace(copyOf(id), parsed.toText())
-        } catch (e: IOException) {
-            return false
-        }
-        numbers = numbers + (id to parsed)
-        clearPendingFile(id)
-        update(id) {
-            it.copy(
-                count = parsed.size, updatedMs = nowMs(), error = null,
-                etag = list.pendingEtag, lastModified = list.pendingLastModified,
-                pendingValid = null, pendingRejected = null, pendingDuplicates = null,
-                pendingEtag = null, pendingLastModified = null, pendingHash = null,
-            )
-        }
-        return true
-    }
-
-    /** Discards a held refresh snapshot; the current copy stays untouched. */
-    @Synchronized
-    fun dismissRefreshPending(id: String) {
-        clearPendingFile(id)
-        update(id) {
-            it.copy(
-                pendingValid = null, pendingRejected = null, pendingDuplicates = null,
-                pendingEtag = null, pendingLastModified = null, pendingHash = null,
-            )
-        }
-    }
-
-    private fun clearPendingFile(id: String) {
-        runCatching { pendingOf(id).delete() }
-    }
-
     private fun errorFor(failed: SpamListParse.Failed) = errorFor(failed.problem)
 
     private fun errorFor(problem: SpamListProblem) =
@@ -414,7 +356,7 @@ internal class SpamListStore(
         }
 
     @Synchronized
-    private fun store(id: String, parsed: SpamList, response: SpamListResponse) {
+    private fun store(id: String, parsed: SpamList, response: SpamListResponse, skipped: Int) {
         // Removed while the download ran.
         if (_lists.value.none { it.id == id }) return
         try {
@@ -423,14 +365,11 @@ internal class SpamListStore(
             return fail(id, SpamListError.INCOMPLETE)
         }
         numbers = numbers + (id to parsed)
-        // Only now: a failed write keeps the held snapshot usable.
-        clearPendingFile(id)
         update(id) {
             it.copy(
                 count = parsed.size, updatedMs = nowMs(), error = null,
                 etag = response.etag, lastModified = response.lastModified,
-                pendingValid = null, pendingRejected = null, pendingDuplicates = null,
-                pendingEtag = null, pendingLastModified = null, pendingHash = null,
+                skipped = skipped,
             )
         }
     }
@@ -461,7 +400,6 @@ internal class SpamListStore(
 
     private fun index() = File(dir, "lists.json")
     private fun copyOf(id: String) = File(dir, "$id.txt")
-    private fun pendingOf(id: String) = File(dir, "$id.pending.txt")
 
     private fun toJson(l: SubscribedSpamList) = JSONObject()
         .put("id", l.id).put("name", l.offer.name).put("url", l.offer.url)
@@ -470,13 +408,13 @@ internal class SpamListStore(
         .put("block", l.block).put("count", l.count).put("updatedMs", l.updatedMs)
         .putOpt("etag", l.etag).putOpt("lastModified", l.lastModified).putOpt("error", l.error?.name)
         .put("scopeCountries", l.scopeCountries.joinToString(","))
-        .putOpt("pendingValid", l.pendingValid).putOpt("pendingRejected", l.pendingRejected)
-        .putOpt("pendingDuplicates", l.pendingDuplicates)
-        .putOpt("pendingEtag", l.pendingEtag).putOpt("pendingLastModified", l.pendingLastModified)
-        .putOpt("pendingHash", l.pendingHash)
+        .put("skipped", l.skipped)
 
     private fun fromJson(o: JSONObject): SubscribedSpamList {
         fun text(key: String) = if (o.has(key)) o.getString(key) else null
+        // Older indexes also carried pendingValid/pendingRejected/... for a held
+        // refresh. They are no longer read, and unknown keys are ignored, so
+        // such an index still loads (its current copy stays in use).
         return SubscribedSpamList(
             id = o.getString("id"),
             offer = SpamListOffer(
@@ -489,12 +427,7 @@ internal class SpamListStore(
             error = SpamListError.entries.firstOrNull { it.name == text("error") },
             scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
                 ?: catalogScope(o.getString("url")),
-            pendingValid = if (o.has("pendingValid")) o.getInt("pendingValid") else null,
-            pendingRejected = if (o.has("pendingRejected")) o.getInt("pendingRejected") else null,
-            pendingDuplicates = if (o.has("pendingDuplicates")) o.getInt("pendingDuplicates") else null,
-            pendingEtag = text("pendingEtag"),
-            pendingLastModified = text("pendingLastModified"),
-            pendingHash = text("pendingHash"),
+            skipped = if (o.has("skipped")) o.getInt("skipped") else 0,
         )
     }
 
@@ -502,6 +435,8 @@ internal class SpamListStore(
         const val MAX_LISTS = 10
         const val MAX_BYTES = 5 * 1024 * 1024
         private const val TIMEOUT_MS = 30_000
+        /** A refresh must gain more than this many rows (and double) to look implausible. */
+        private const val GREW_MIN_MORE = 1_000L
 
         fun refusal(lists: List<SubscribedSpamList>, offer: SpamListOffer): SpamListRefusal? = when {
             lists.any { it.offer.url == offer.url } -> SpamListRefusal.DUPLICATE
