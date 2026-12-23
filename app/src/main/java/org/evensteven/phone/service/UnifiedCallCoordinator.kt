@@ -2092,13 +2092,14 @@ class UnifiedCallCoordinator(
      */
     fun onSocksTurnRelayMediaFailed(relayKey: String, reason: String) {
         // Reason codes are fixed bridge constants (never raw error
-        // text); the certificate-date codes are allowlisted so a
-        // skewed device clock is diagnosable from the SIP log (#625),
-        // and turn-auth-failed so credential/nonce rejections are too.
+        // text); the certificate-date codes (skewed device clock, #625),
+        // turn-auth-failed (credential/nonce rejections) and sip-leg-lost
+        // are allowlisted so those failures stay diagnosable from the SIP log.
         val reasonSuffix = if (
             reason == "tls-cert-date-expired" ||
                 reason == "tls-cert-date-not-yet-valid" ||
-                reason == "turn-auth-failed"
+                reason == "turn-auth-failed" ||
+                reason == "sip-leg-lost"
         ) {
             " reason=$reason"
         } else {
