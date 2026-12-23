@@ -526,7 +526,7 @@
     <string name="sms_screening_enable_title">סנן הודעות נכנסות</string>
     <string name="sms_screening_enable_subtitle">עוזר להחליט אילו הודעות טקסט נכנסות יסופקו.</string>
     <string name="sms_screening_reject_unknown_title">דחה שולחים לא ידועים</string>
-    <string name="sms_screening_reject_unknown_subtitle">דחה בשתיקה הודעות משולחים שאינם אנשי קשר שמורים.</string>
+    <string name="sms_screening_reject_unknown_subtitle">דחה בשתיקה הודעות משולחים שאינם אנשי קשר שמורים. מספרים קצרים ושמות יתקבלו.</string>
     <string name="sms_screening_reject_withheld_title">דחה שולחים מוסתרים</string>
     <string name="sms_screening_reject_withheld_subtitle">דחה בשתיקה הודעות ללא מספר שולח מוצג.</string>
     <string name="sms_screening_shared_lists_hint">מספרים חסומים ומותרים משותפים עם סינון שיחות. ערוך אותם בסעיף סינון שיחות.</string>

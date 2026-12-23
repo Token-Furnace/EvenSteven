@@ -538,7 +538,7 @@
     <string name="sms_screening_enable_title">Screen incoming texts</string>
     <string name="sms_screening_enable_subtitle">Help decide which incoming text messages deliver.</string>
     <string name="sms_screening_reject_unknown_title">Reject unknown senders</string>
-    <string name="sms_screening_reject_unknown_subtitle">Silently reject texts from senders who are not saved contacts.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Silently reject texts from senders who are not saved contacts. Short codes and names are let through.</string>
     <string name="sms_screening_reject_withheld_title">Reject withheld senders</string>
     <string name="sms_screening_reject_withheld_subtitle">Silently reject texts with no sender number shown.</string>
     <string name="sms_screening_shared_lists_hint">Blocked and allowed numbers are shared with call screening. Edit them in the Call screening section.</string>

@@ -526,7 +526,7 @@
     <string name="sms_screening_enable_title">Фільтрувати вхідні тексти</string>
     <string name="sms_screening_enable_subtitle">Допомагає вирішити, які вхідні текстові повідомлення доставляються.</string>
     <string name="sms_screening_reject_unknown_title">Відхиляти невідомих відправників</string>
-    <string name="sms_screening_reject_unknown_subtitle">Беззвучно відхиляти тексти від відправників без збереженого контакту.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Беззвучно відхиляти тексти від відправників без збереженого контакту. Короткі номери та імена пропускаються.</string>
     <string name="sms_screening_reject_withheld_title">Відхиляти прихованих відправників</string>
     <string name="sms_screening_reject_withheld_subtitle">Беззвучно відхиляти тексти без показаного номера відправника.</string>
     <string name="sms_screening_shared_lists_hint">Заблоковані та дозволені номери спільні з фільтрацією дзвінків. Редагуйте їх у розділі фільтрації дзвінків.</string>

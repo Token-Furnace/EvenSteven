@@ -526,7 +526,7 @@
     <string name="sms_screening_enable_title">Filtruoti gaunamus tekstus</string>
     <string name="sms_screening_enable_subtitle">Padeda nuspręsti, kurie gaunami tekstiniai pranešimai pristatomi.</string>
     <string name="sms_screening_reject_unknown_title">Atmesti nežinomus siuntėjus</string>
-    <string name="sms_screening_reject_unknown_subtitle">Tyliai atmesti tekstus iš siuntėjų, kurie nėra įrašyti kontaktai.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Tyliai atmesti tekstus iš siuntėjų, kurie nėra įrašyti kontaktai. Trumpieji numeriai ir vardai praleidžiami.</string>
     <string name="sms_screening_reject_withheld_title">Atmesti paslėptus siuntėjus</string>
     <string name="sms_screening_reject_withheld_subtitle">Tyliai atmesti tekstus be rodomo siuntėjo numerio.</string>
     <string name="sms_screening_shared_lists_hint">Blokuoti ir leisti numeriai yra bendrinami su skambučių filtravimu. Redaguokite juos skambučių filtravimo skyriuje.</string>

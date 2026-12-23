@@ -39,7 +39,7 @@ class ScreeningNumberKeyTest {
 
     @Test
     fun hiddenAndSipNamedCallersCannotBeBlockedByNumber() {
-        for (caller in listOf("", "anonymous", "201@pbx.example")) {
+        for (caller in listOf("", "anonymous", "201@pbx.example", "alice2")) {
             assertEquals(false, canScreenNumber(caller))
             assertEquals(null, withScreenedNumber(emptySet(), emptySet(), caller, block = true))
         }

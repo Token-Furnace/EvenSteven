@@ -538,7 +538,7 @@
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>
     <string name="sms_screening_enable_subtitle">تساعد في تحديد رسائل SMS الواردة التي يتم تسليمها.</string>
     <string name="sms_screening_reject_unknown_title">رفض المرسلين غير المعروفين</string>
-    <string name="sms_screening_reject_unknown_subtitle">رفض رسائل SMS من مرسلين ليسوا جهات اتصال محفوظة بصمت.</string>
+    <string name="sms_screening_reject_unknown_subtitle">رفض رسائل SMS من مرسلين ليسوا جهات اتصال محفوظة بصمت. يُسمح بالأرقام القصيرة والأسماء.</string>
     <string name="sms_screening_reject_withheld_title">رفض المرسلين المخفيين</string>
     <string name="sms_screening_reject_withheld_subtitle">رفض رسائل SMS دون رقم مرسل ظاهر بصمت.</string>
     <string name="sms_screening_shared_lists_hint">الأرقام المحظورة والمسموح بها مشتركة مع فحص المكالمات. عدّلها في قسم فحص المكالمات.</string>

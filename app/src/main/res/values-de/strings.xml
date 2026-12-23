@@ -514,7 +514,7 @@
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>
     <string name="sms_screening_enable_subtitle">Entscheiden, welche eingehenden Textnachrichten zugestellt werden.</string>
     <string name="sms_screening_reject_unknown_title">Unbekannte Absender ablehnen</string>
-    <string name="sms_screening_reject_unknown_subtitle">SMS von Absendern ohne gespeicherten Kontakt still ablehnen.</string>
+    <string name="sms_screening_reject_unknown_subtitle">SMS von Absendern ohne gespeicherten Kontakt still ablehnen. Kurzwahlnummern und Namen werden durchgelassen.</string>
     <string name="sms_screening_reject_withheld_title">Unterdrückte Absender ablehnen</string>
     <string name="sms_screening_reject_withheld_subtitle">SMS ohne angezeigte Absendernummer still ablehnen.</string>
     <string name="sms_screening_shared_lists_hint">Blockierte und zugelassene Nummern werden mit der Anrufprüfung geteilt. Bearbeiten Sie sie im Abschnitt Anrufprüfung.</string>

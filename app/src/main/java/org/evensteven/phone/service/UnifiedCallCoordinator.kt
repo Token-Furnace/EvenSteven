@@ -101,6 +101,7 @@ import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.remote.RemoteControlDispatchContext
+import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.telecom.homeCountry
@@ -3457,7 +3458,10 @@ class UnifiedCallCoordinator(
             SipCaller.incomingCall(
                 address = address,
                 displayName = displayName,
-                identityOf = { screeningIdentity(appContext, it) },
+                // The block list alone needs no contacts, so no lookup delays the call.
+                identityOf = {
+                    if (config.enabled) screeningIdentity(appContext, it) else CallerIdentity.ContactsUnavailable
+                },
                 homeCountry = homeCountry(appContext),
                 afterEmergencyCall = settingsRepository.isAfterEmergencyCall(),
                 recentlyDialled = { config.enabled && callLogRepository.wasRecentlyDialled(it) },

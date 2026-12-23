@@ -866,7 +866,7 @@ class UnifiedCallLogRepository(
         readableDatabase.rawQuery(
             "SELECT remote_number FROM sip_call_logs WHERE direction = ? AND timestamp_ms >= ?",
             arrayOf(CallDirection.OUTGOING.name, sinceMs)
-        ).use { c -> buildList { while (c.moveToNext()) SipCaller.phoneNumber(c.getString(0))?.let(::add) } }
+        ).use { c -> buildList { while (c.moveToNext()) SipCaller.dialledNumber(c.getString(0))?.let(::add) } }
     }.getOrDefault(emptyList())
 
     private fun simNumbersDialledSince(sinceMs: String): List<String> = runCatching {

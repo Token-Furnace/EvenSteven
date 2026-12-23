@@ -514,7 +514,7 @@
     <string name="sms_screening_enable_title">كىرگەن تېكىستلەرنى سۈزمەك</string>
     <string name="sms_screening_enable_subtitle">قايسى كىرگەن تېكىست خەۋەرلىرىنىڭ يەتكۈزۈلىدىغانلىقىنى قارار قىلىشقا ياردەم بېرىدۇ.</string>
     <string name="sms_screening_reject_unknown_title">نامەلۇم ئەۋەتكۈچىلەرنى رەت قىلماق</string>
-    <string name="sms_screening_reject_unknown_subtitle">ساقلانغان ئالاقىلىشىش بولمىغان ئەۋەتكۈچىلەردىن كەلگەن تېكىستلەرنى ئۈنسىز رەت قىلماق.</string>
+    <string name="sms_screening_reject_unknown_subtitle">ساقلانغان ئالاقىلىشىش بولمىغان ئەۋەتكۈچىلەردىن كەلگەن تېكىستلەرنى ئۈنسىز رەت قىلماق. قىسقا نومۇرلار ۋە ئىسىملار ئۆتكۈزۈلىدۇ.</string>
     <string name="sms_screening_reject_withheld_title">يوشۇرۇن ئەۋەتكۈچىلەرنى رەت قىلماق</string>
     <string name="sms_screening_reject_withheld_subtitle">ئەۋەتكۈچى نومۇرى كۆرسىتىلمىگەن تېكىستلەرنى ئۈنسىز رەت قىلماق.</string>
     <string name="sms_screening_shared_lists_hint">تاقالغان ۋە رۇخسەت قىلىنغان نومۇرلار تېلېفون سۈزۈش بىلەن ئورتاق. ئۇلارنى تېلېفون سۈزۈش بۆلىكىدە تەھرىرلەڭ.</string>

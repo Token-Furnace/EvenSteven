@@ -60,4 +60,11 @@ class RecentlyDialledTest {
             decide("262966", strict.copy(explicitDeny = setOf("262966"))),
         )
     }
+
+    @Test fun `a stored SIP address gives the number that was dialled`() {
+        for (dialled in listOf("sip:9025550100@pbx.example", "sip:*679025550100@pbx.example", "9025550100,,123#")) {
+            assertTrue(dialled, RecentlyDialled.contains(listOfNotNull(SipCaller.dialledNumber(dialled)), "+19025550100"))
+        }
+        assertEquals(null, SipCaller.dialledNumber("sip:alice2@pbx.example"))
+    }
 }

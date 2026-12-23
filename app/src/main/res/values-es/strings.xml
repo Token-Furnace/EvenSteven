@@ -514,7 +514,7 @@
     <string name="sms_screening_enable_title">Filtrar SMS entrantes</string>
     <string name="sms_screening_enable_subtitle">Ayuda a decidir qué mensajes de texto entrantes se entregan.</string>
     <string name="sms_screening_reject_unknown_title">Rechazar remitentes desconocidos</string>
-    <string name="sms_screening_reject_unknown_subtitle">Rechazar en silencio SMS de remitentes que no son contactos guardados.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Rechazar en silencio SMS de remitentes que no son contactos guardados. Se permiten los números cortos y los nombres.</string>
     <string name="sms_screening_reject_withheld_title">Rechazar remitentes ocultos</string>
     <string name="sms_screening_reject_withheld_subtitle">Rechazar en silencio SMS sin número de remitente visible.</string>
     <string name="sms_screening_shared_lists_hint">Los números bloqueados y permitidos se comparten con el filtrado de llamadas. Edítalos en la sección Filtrado de llamadas.</string>

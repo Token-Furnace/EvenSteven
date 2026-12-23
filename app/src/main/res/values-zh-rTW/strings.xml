@@ -508,7 +508,7 @@
     <string name="sms_screening_enable_title">篩選收到的簡訊</string>
     <string name="sms_screening_enable_subtitle">幫助決定哪些收到的簡訊會被送達。</string>
     <string name="sms_screening_reject_unknown_title">拒絕未知寄件人</string>
-    <string name="sms_screening_reject_unknown_subtitle">悄悄拒絕來自非已存聯絡人的寄件人的簡訊。</string>
+    <string name="sms_screening_reject_unknown_subtitle">悄悄拒絕來自非已存聯絡人的寄件人的簡訊。短號碼和名稱會放行。</string>
     <string name="sms_screening_reject_withheld_title">拒絕隱藏寄件人</string>
     <string name="sms_screening_reject_withheld_subtitle">悄悄拒絕未顯示寄件人號碼的簡訊。</string>
     <string name="sms_screening_shared_lists_hint">已封鎖和允許的號碼與通話篩選共用。請在通話篩選區段中編輯它們。</string>

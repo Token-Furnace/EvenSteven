@@ -520,7 +520,7 @@
     <string name="sms_screening_enable_title">Filtrēt ienākošos tekstus</string>
     <string name="sms_screening_enable_subtitle">Palīdz izlemt, kuri ienākošie īsziņu ziņojumi tiek piegādāti.</string>
     <string name="sms_screening_reject_unknown_title">Noraidīt nezināmus sūtītājus</string>
-    <string name="sms_screening_reject_unknown_subtitle">Klusi noraidīt īsziņas no sūtītājiem, kas nav saglabāti kontakti.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Klusi noraidīt īsziņas no sūtītājiem, kas nav saglabāti kontakti. Īsie numuri un nosaukumi tiek laisti cauri.</string>
     <string name="sms_screening_reject_withheld_title">Noraidīt slēptos sūtītājus</string>
     <string name="sms_screening_reject_withheld_subtitle">Klusi noraidīt īsziņas bez redzama sūtītāja numura.</string>
     <string name="sms_screening_shared_lists_hint">Bloķētie un atļautie numuri tiek koplietoti ar zvanu filtrēšanu. Rediģējiet tos zvanu filtrēšanas sadaļā.</string>

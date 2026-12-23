@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.screening.ScreeningRules
+import org.evensteven.phone.screening.SipCaller
 
 /**
  * Immutable inputs for the call-screening settings block (#36). Mirrors the
@@ -60,11 +61,11 @@ internal fun screeningNumberKey(entry: String): String =
     ScreeningRules.canonicalNumber(ScreeningRules.normalize(entry))
 
 /**
- * Entries without ASCII digits can never match a caller. SIP-shaped text ('@')
- * is refused too: collapsing a URI to digits would block the wrong number.
+ * Only phone numbers can be screened. Names and SIP addresses are refused, even
+ * with digits in them: `alice2` read as a number would block extension 2.
  */
 internal fun canScreenNumber(entry: String): Boolean =
-    screeningNumberKey(entry).isNotEmpty() && !entry.contains('@')
+    !entry.contains('@') && SipCaller.phoneNumber(entry.replace(",", "")) != null
 
 internal fun isNumberBlocked(deny: Set<String>, number: String): Boolean =
     canScreenNumber(number) && deny.any { screeningNumberKey(it) == screeningNumberKey(number) }

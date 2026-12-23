@@ -514,7 +514,7 @@
     <string name="sms_screening_enable_title">غربال پیامک‌های ورودی</string>
     <string name="sms_screening_enable_subtitle">کمک می‌کند تصمیم بگیرد کدام پیامک‌های ورودی تحویل داده شوند.</string>
     <string name="sms_screening_reject_unknown_title">رد فرستنده‌های ناشناس</string>
-    <string name="sms_screening_reject_unknown_subtitle">رد بی‌صدا پیامک‌های فرستنده‌هایی که مخاطب ذخیره‌شده نیستند.</string>
+    <string name="sms_screening_reject_unknown_subtitle">رد بی‌صدا پیامک‌های فرستنده‌هایی که مخاطب ذخیره‌شده نیستند. شماره‌های کوتاه و نام‌ها مجازند.</string>
     <string name="sms_screening_reject_withheld_title">رد فرستنده‌های مخفی</string>
     <string name="sms_screening_reject_withheld_subtitle">رد بی‌صدا پیامک‌های بدون شماره فرستنده نشان‌داده‌شده.</string>
     <string name="sms_screening_shared_lists_hint">شماره‌های مسدود و مجاز با غربال تماس‌ها مشترک هستند. آن‌ها را در بخش غربال تماس‌ها ویرایش کنید.</string>

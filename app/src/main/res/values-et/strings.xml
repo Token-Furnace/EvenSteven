@@ -514,7 +514,7 @@
     <string name="sms_screening_enable_title">Sõelu sissetulevaid sõnumeid</string>
     <string name="sms_screening_enable_subtitle">Aitab otsustada, millised sissetulevad tekstsõnumid kohale jõuavad.</string>
     <string name="sms_screening_reject_unknown_title">Lükka tagasi tundmatud saatjad</string>
-    <string name="sms_screening_reject_unknown_subtitle">Vaikselt lükka tagasi sõnumid saatjatelt, kes pole salvestatud kontaktid.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Vaikselt lükka tagasi sõnumid saatjatelt, kes pole salvestatud kontaktid. Lühinumbrid ja nimed lubatakse läbi.</string>
     <string name="sms_screening_reject_withheld_title">Lükka tagasi varjatud saatjad</string>
     <string name="sms_screening_reject_withheld_subtitle">Vaikselt lükka tagasi sõnumid ilma saatja numbrita.</string>
     <string name="sms_screening_shared_lists_hint">Blokeeritud ja lubatud numbrid jagatakse kõnesõelumisega. Muuda neid kõnesõelumise jaotises.</string>

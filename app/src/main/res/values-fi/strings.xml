@@ -514,7 +514,7 @@
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>
     <string name="sms_screening_enable_subtitle">Auttaa päättämään, mitkä saapuvat tekstiviestit toimitetaan.</string>
     <string name="sms_screening_reject_unknown_title">Hylkää tuntemattomat lähettäjät</string>
-    <string name="sms_screening_reject_unknown_subtitle">Hylkää äänettömästi viestit lähettäjiltä, jotka eivät ole tallennettuja kontakteja.</string>
+    <string name="sms_screening_reject_unknown_subtitle">Hylkää äänettömästi viestit lähettäjiltä, jotka eivät ole tallennettuja kontakteja. Lyhytnumerot ja nimet päästetään läpi.</string>
     <string name="sms_screening_reject_withheld_title">Hylkää piilotetut lähettäjät</string>
     <string name="sms_screening_reject_withheld_subtitle">Hylkää äänettömästi viestit ilman lähettäjän numeroa.</string>
     <string name="sms_screening_shared_lists_hint">Estetyt ja sallitut numerot jaetaan puhelunseulonnan kanssa. Muokkaa niitä puhelunseulonnan osiossa.</string>

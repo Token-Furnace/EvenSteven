@@ -179,8 +179,8 @@ import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.LinesAndSettingsSheet
-import org.evensteven.phone.ui.settings.canScreenNumber
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
@@ -1635,6 +1635,8 @@ private fun EvenStevenMainScreen(
 
     // Recents call card (#846): one press on a row opens everything behind it.
     selectedCallForCard?.let { rec ->
+        // SIP calls are stored with their full address, such as sip:5550100@pbx.example.
+        val phoneNumber = SipCaller.phoneNumber(rec.remoteNumber)
         RecentsCallCardSheet(
             record = rec,
             contacts = deviceContacts,
@@ -1657,12 +1659,10 @@ private fun EvenStevenMainScreen(
                     )
                 )
             },
-            blocked = if (canScreenNumber(rec.remoteNumber)) {
-                isNumberBlocked(settings.screeningExplicitDeny, rec.remoteNumber)
-            } else null,
+            blocked = phoneNumber?.let { isNumberBlocked(settings.screeningExplicitDeny, it) },
             onSetBlocked = { block ->
                 val config = app.settingsRepository.current.screeningConfig
-                withScreenedNumber(config.explicitDeny, config.explicitAllow, rec.remoteNumber, block)
+                withScreenedNumber(config.explicitDeny, config.explicitAllow, phoneNumber.orEmpty(), block)
                     ?.let { (deny, allow) ->
                         app.settingsRepository.setScreeningConfig(
                             config.copy(explicitDeny = deny, explicitAllow = allow)
@@ -1672,7 +1672,7 @@ private fun EvenStevenMainScreen(
                         if (block) {
                             val roleMissing = screeningRoleAction == ScreeningRoleAction.REQUEST_SCREENING ||
                                 screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS
-                            val message = context.getString(R.string.history_blocked) + ": " + rec.remoteNumber +
+                            val message = context.getString(R.string.history_blocked) + ": " + phoneNumber +
                                 if (roleMissing) "\n" + context.getString(R.string.screening_role_missing) else ""
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }

@@ -22,8 +22,9 @@ import org.evensteven.phone.screening.ScreeningCallResponse
  * applies the pure policy, the shared mapping turns the outcome into
  * CallResponse flags and [respondToCall] is invoked at most once (never for
  * a non-incoming call, which returns early below). The respond-once core is
- * [screenAndRespondOnce], unit-tested on the JVM. No disk/network IO runs
- * here and no app lock is held across the response.
+ * [screenAndRespondOnce], unit-tested on the JVM. It reads contacts
+ * and call history when screening is on, never the network, and holds no app
+ * lock across the response.
  */
 class ScreeningCallScreeningService : CallScreeningService() {
 
@@ -133,6 +134,8 @@ internal fun Call.Details.toIncomingCall(
         identity = when {
             !telecomName.isNullOrBlank() -> CallerIdentity.Saved(telecomName)
             number.isNullOrBlank() -> CallerIdentity.ContactsUnavailable
+            // The block list alone needs no contacts, so no lookup delays the call.
+            !EvenStevenApp.instance.settingsRepository.current.screeningEnabled -> CallerIdentity.ContactsUnavailable
             else -> screeningIdentity(context, number)
         },
         homeCountry = homeCountry(context),
