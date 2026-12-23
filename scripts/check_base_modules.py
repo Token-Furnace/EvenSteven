@@ -14,7 +14,9 @@ ABIS = {"arm64-v8a", "armeabi-v7a"}
 # alignment proof (scripts/check-16k-native-inputs.py grades the AAR).
 BASE = {"libandroidx.graphics.path.so", "libc++_shared.so", "libsqlcipher.so"}
 EMBEDDED = {"libgojni.so"}
-SIP = set("""libZXing.so libbctoolbox.so libjpeg.so libjsoncpp.so liblinphone.so
+# libevensteven_codecs.so (#834) is part of the SIP payload, not of the cellular
+# base: it keeps Linphone's video off the CPU and leaves together with the SDK.
+SIP = set("""libZXing.so libbctoolbox.so libevensteven_codecs.so libjpeg.so libjsoncpp.so liblinphone.so
 libmediastreamer2.so libmsaaudio.so libmsamr.so libmsandroidcamera2.so
 libmswebrtc.so libortp.so libsrtp2.so libturbojpeg.so""".split())
 
