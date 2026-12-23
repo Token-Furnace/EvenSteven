@@ -43,6 +43,7 @@ data class PhoneAudio(val mode: CallAudioMode = CallAudioMode.NONE, val voiceStr
  * was going on. [sipMode]: our SIP engine set the audio mode and has not
  * released it since. It does so only when its last call is gone, and a new one
  * that already rings counts: then the mode stays for as long as that one rings.
+ * A SIM call's own mode only covers it, so nothing but no mode at all ends it.
  */
 data class RingMemory(
     val ringing: Set<String> = emptySet(),
@@ -102,7 +103,7 @@ fun decideRing(
     val silenced = memory.silenced intersect byOwner.keys
 
     val sipCall = calls.any { it.transport == RingTransport.SIP && it.occupancy != LineOccupancy.FREE }
-    val sipMode = sipCall || (memory.sipMode && audio.mode == CallAudioMode.COMMUNICATION)
+    val sipMode = sipCall || (memory.sipMode && audio.mode != CallAudioMode.NONE)
     val userOnCall = ringing.isNotEmpty() && RingPolicy.isCallWaiting(
         others = if (anotherAppTalks(calls, audio, sipMode)) {
             LineOccupancy.ENGAGED
@@ -141,6 +142,26 @@ private fun anotherAppTalks(calls: List<RingCall>, audio: PhoneAudio, sipMode: B
         CallAudioMode.CELLULAR ->
             calls.none { it.transport == RingTransport.CELLULAR && it.occupancy != LineOccupancy.FREE }
     }
+
+/**
+ * Bridges short gaps in another app's voice stream (#844): a call that changes
+ * its audio device or connects has none for a moment, and one unlucky look must
+ * not start the full ring at the ear. The price: after a call that did end the
+ * full ring comes up to [HOLD_MS] later, on the call-waiting tone until then.
+ */
+class VoiceStreamHold {
+    private var lastHeardAt: Long? = null
+
+    /** Whether somebody is to be taken as talking at [nowMs], given what is [live] right now. */
+    fun talking(live: Boolean, nowMs: Long): Boolean {
+        if (live) lastHeardAt = nowMs
+        return lastHeardAt?.let { nowMs - it < HOLD_MS } ?: false
+    }
+
+    companion object {
+        const val HOLD_MS = 2_000L
+    }
+}
 
 /** Keeps the [RingMemory] between two [decideRing] calls and notes what the user does. */
 class RingArbiter {

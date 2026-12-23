@@ -208,6 +208,36 @@ class RingArbiterTest {
         assertEquals("WAIT sip2", heard("sip2" to S.RINGING))
     }
 
+    @Test
+    fun aSimCallInBetweenDoesNotMakeTheEnginesModeAnotherApps() {
+        listOf(S.RINGING to CallAudioMode.RINGING, S.TALKING to CallAudioMode.CELLULAR).forEach { (sim, mode) ->
+            arbiter = RingArbiter()
+            audio = otherAppsMode
+            heard("sip1" to S.TALKING)
+            assertEquals("FULL sip2", heard("sip2" to S.RINGING))
+            audio = PhoneAudio(mode)
+            heard("sip2" to S.RINGING, "sim1" to sim)
+            audio = otherAppsMode
+            assertEquals("$sim", "FULL sip2", heard("sip2" to S.RINGING))
+        }
+    }
+
+    @Test
+    fun aGapInAnotherAppsVoiceDoesNotEndItsCallButSilenceDoes() {
+        val hold = VoiceStreamHold()
+        fun ring(live: Boolean, atMs: Long): String? {
+            audio = PhoneAudio(CallAudioMode.RINGING, voiceStream = hold.talking(live, atMs))
+            return heard("sim1" to S.RINGING)
+        }
+        assertEquals("WAIT sim1", ring(live = true, atMs = 10_000))
+        assertEquals("WAIT sim1", ring(live = false, atMs = 10_500))
+        assertEquals("WAIT sim1", ring(live = false, atMs = 11_500))
+        assertEquals("WAIT sim1", ring(live = true, atMs = 11_900))
+        assertEquals("WAIT sim1", ring(live = false, atMs = 13_899))
+        assertEquals("FULL sim1", ring(live = false, atMs = 13_900))
+        assertFalse(VoiceStreamHold().talking(live = false, nowMs = 0))
+    }
+
     /** A SIM call during a WhatsApp call, with our SIP call parked before or by it. */
     @Test
     fun anotherAppsCallBesideOurParkedSipCallNeverGetsTheFullRing() {

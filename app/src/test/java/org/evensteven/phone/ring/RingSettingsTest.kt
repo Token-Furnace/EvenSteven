@@ -484,4 +484,21 @@ class RingSettingsTest {
         // An unknown account resolves to the repository default.
         assertEquals(NoticeAlert.LEGACY, NoticeChannelPolicy.alertFor(AccountRingSettings.DEFAULT))
     }
+
+    @Test
+    fun onlyTheSameSimCallGoingFromTalkingToHeldIsParkedByTheUser() {
+        val phases = CallPhase.entries + null
+        for (previousId in listOf(null, "sim1", "sim2")) for (before in phases) for (after in phases) {
+            for (other in listOf(false, true)) {
+                assertEquals(
+                    "$previousId $before -> sim1 $after other=$other",
+                    previousId == "sim1" && before == CallPhase.ACTIVE && after == CallPhase.ON_HOLD && !other,
+                    RingPolicy.userParkedSimCall(previousId, before, "sim1", after, other),
+                )
+            }
+        }
+        // SIM2 rang and gave up; SIM1, held all along, is in front again.
+        assertFalse(RingPolicy.userParkedSimCall("sim2", CallPhase.INCOMING, "sim1", CallPhase.ON_HOLD, false))
+        assertFalse(RingPolicy.userParkedSimCall(null, null, null, null, false))
+    }
 }

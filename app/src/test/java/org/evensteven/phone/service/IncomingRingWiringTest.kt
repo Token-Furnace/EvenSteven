@@ -50,7 +50,10 @@ class IncomingRingWiringTest {
         assertTrue("parkedByApp = call.callId == sipParkedByApp" in coordinator)
         // Our own hold, still pending when the next SIM call comes in, is not the user's.
         assertOrder(coordinator.substringAfter("fun pauseActiveSipCallIfAny("), "sipParkedByApp != sip.callId", "setSipHold(")
-        assertTrue("if (cell?.phase == CallPhase.ON_HOLD) sipParkedByApp = null" in coordinator)
+        val snapshots = coordinator.substringAfter("var lastCellularPhase").substringBefore("crossTransportHolds.onCellularSnapshot(")
+        assertOrder(snapshots, "RingPolicy.userParkedSimCall(", "sipParkedByApp = null")
+        assertOrder(snapshots, "sipParkedByApp = null", "lastCellularPhase = cell?.phase")
+        assertTrue("otherSimCall = snap.secondary != null" in snapshots)
     }
 
     @Test

@@ -258,6 +258,21 @@ object RingPolicy {
     }
 
     /**
+     * True when the user put the SIM call [callId] on hold: the same call was
+     * talking just before, and no other SIM call is there that could be the
+     * reason. A held call that is merely in front again, because a ringing one
+     * gave up, is not a decision of the user.
+     */
+    fun userParkedSimCall(
+        previousId: String?,
+        previousPhase: CallPhase?,
+        callId: String?,
+        phase: CallPhase?,
+        otherSimCall: Boolean,
+    ): Boolean = callId != null && callId == previousId && !otherSimCall &&
+        previousPhase == CallPhase.ACTIVE && phase == CallPhase.ON_HOLD
+
+    /**
      * True when an incoming call gets the call-waiting tone instead of the full
      * ring; see [RingArbiter]. A call that was already parked leaves the phone free to ring:
      * the user may have put it down. But an active SIP call is parked by the

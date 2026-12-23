@@ -40,6 +40,7 @@ import org.evensteven.phone.ring.RingTransport
 import org.evensteven.phone.ring.RingVerdict
 import org.evensteven.phone.ring.RingerMode
 import org.evensteven.phone.ring.VibrationReassert
+import org.evensteven.phone.ring.VoiceStreamHold
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -91,6 +92,7 @@ class IncomingRingController(
 
     // #844: the single decision on who is heard, and the calls it is made from.
     private val arbiter = RingArbiter()
+    private val voiceHold = VoiceStreamHold()
     private val sources = LinkedHashMap<RingTransport, () -> List<RingCall>>()
 
     /** Android's answer per ringing call whether Do Not Disturb lets it through; null = it cannot tell. */
@@ -187,7 +189,7 @@ class IncomingRingController(
                 it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
             }
         }.getOrDefault(false)
-        return PhoneAudio(mode, voiceStream = plays || records)
+        return PhoneAudio(mode, voiceStream = voiceHold.talking(plays || records, SystemClock.elapsedRealtime()))
     }
 
     /** [environment] as it applies to [call]. */

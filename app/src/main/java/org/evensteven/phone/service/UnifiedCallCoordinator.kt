@@ -634,12 +634,19 @@ class UnifiedCallCoordinator(
         // leg ends. Snapshot-driven so CellularCallManager needs no new hook.
         scope.launch {
             var lastCellularPrimaryId: String? = null
+            var lastCellularPhase: CallPhase? = null
             cellularCallManager.snapshot.collect { snap ->
                 val cell = snap.primary
                 val previousId = lastCellularPrimaryId
                 lastCellularPrimaryId = cell?.callId
                 // #844: the user parked the SIM call too, so nobody is being listened to.
-                if (cell?.phase == CallPhase.ON_HOLD) sipParkedByApp = null
+                if (RingPolicy.userParkedSimCall(
+                        previousId, lastCellularPhase, cell?.callId, cell?.phase, otherSimCall = snap.secondary != null
+                    )
+                ) {
+                    sipParkedByApp = null
+                }
+                lastCellularPhase = cell?.phase
                 // #462: observed cellular ON_HOLD confirms swap continuations
                 // (resume SIP) and clears outgoing-SIP contingencies; a vanished
                 // tracked leg clears without touching SIP (kept held).
