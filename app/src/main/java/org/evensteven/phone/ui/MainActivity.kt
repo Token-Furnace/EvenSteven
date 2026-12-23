@@ -1922,10 +1922,12 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
         chain.telecomDescription?.takeIf { it.isNotBlank() }
             ?.takeIf { desc -> (label == null || desc != label) && desc != sipCodeLine }
     } else {
-        // Cellular/Android end: OS label/description as supplied. The
-        // reason string is deliberately excluded (not-for-display).
+        // Cellular/Android end: OS label/description as supplied; when both
+        // are empty, the network's own words from ImsReasonInfo (#833 "Done
+        // when"). The reason string is deliberately excluded (not-for-display).
         chain.telecomLabel?.takeIf { it.isNotBlank() }
             ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
+            ?: chain.imsExtraText?.takeIf { it.isNotBlank() }
     }
     val main = phrase ?: reportedCodeLine
     // Code-only shape: the code already IS the main line; blank small line

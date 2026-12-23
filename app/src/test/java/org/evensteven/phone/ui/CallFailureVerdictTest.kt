@@ -79,6 +79,14 @@ class CallFailureVerdictTest {
     }
 
     @Test
+    fun cellularEmptyAndroidText_mainIsNetworkTextFromIms_androidTextStillWins() {
+        val empty = CauseChain(telecomCode = 1, telecomLabel = "", telecomDescription = " ", imsExtraText = "Service Unavailable")
+        assertEquals("Service Unavailable", chainToFailureVerdict(empty).plainMessage)
+        assertEquals("code 1", chainToFailureVerdict(empty).exactCode)
+        assertEquals("Line busy.", chainToFailureVerdict(empty.copy(telecomLabel = "Line busy.")).plainMessage)
+    }
+
+    @Test
     fun cellularCodeOnly_mainIsReportedConstantOnce_reasonNeverDisplayText() {
         // B3: DisconnectCause.reason is not-for-display/logging only, so a
         // reason-only end falls back to the constant itself, shown once.

@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.evensteven.phone.service.SipCallTransitions
 import org.evensteven.phone.R
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
@@ -584,7 +585,7 @@ class CellularCallManager(
     private fun imsExtraTextOf(cause: android.telecom.DisconnectCause): String? =
         imsReasonInfo(cause)?.let { info ->
             runCatching { info.javaClass.getMethod("getExtraMessage").invoke(info) as String }.getOrNull()
-        }
+        }?.let(SipCallTransitions::boundedSipText) // network text: one bounded line, it can reach the screen (#833)
 
     /** API 34+: DisconnectCause.getImsReasonInfo() via reflection (never logged raw). */
     private fun imsReasonInfo(cause: android.telecom.DisconnectCause): Any? =

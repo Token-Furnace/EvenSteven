@@ -174,10 +174,12 @@ object SipCallTransitions {
                 failureFields = CallFailureFields(
                     telecomCode = disconnectCause,
                     sipStatus = endReason?.code,
-                    sipPhrase = endReason?.phrase?.takeIf { it.isNotBlank() },
-                    sipReasonProtocol = reasonHeader?.protocol,
+                    // Peer text shown in Recents: same bound as the dialog
+                    // (RFC 3261 §7.2: a reason phrase is one line).
+                    sipPhrase = endReason?.phrase?.let(::boundedSipText)?.takeIf { it.isNotBlank() },
+                    sipReasonProtocol = reasonHeader?.protocol?.let(::boundedSipText),
                     sipReasonCause = reasonHeader?.cause,
-                    sipReasonText = reasonHeader?.text,
+                    sipReasonText = reasonHeader?.text?.let(::boundedSipText),
                     provisionalOnly = noFinalResponse,
                     classKey = if (noFinalResponse) {
                         noFinalResponseClass(provisionalCodes ?: emptyList(), waitMs).classKey

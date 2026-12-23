@@ -178,6 +178,13 @@ class CallFailureDisplayTest {
     }
 
     @Test
+    fun cellularEmptyAndroidTextFallsBackToImsNetworkText() {
+        val fields = CallFailureFields(telecomCode = 1, telecomLabel = "", imsExtraText = "Service Unavailable")
+        assertEquals("Service Unavailable", CallFailureDisplay.reasonMain(fields, CallTransportType.CELLULAR))
+        assertEquals("Service Unavailable", CallFailureDisplay.verbatimRowText(fields, CallTransportType.CELLULAR))
+    }
+
+    @Test
     fun codeLineCellularInterimCodeN() {
         assertEquals("code 5",
             CallFailureDisplay.codeLine(CallFailureFields(telecomCode = 5), CallTransportType.CELLULAR))

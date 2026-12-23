@@ -3348,6 +3348,16 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun classifyEnded_peerReasonPhrase_storedAsOneBoundedLine() {
+        val phrase = "Busy\u202E\nHere" + "x".repeat(500)
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(), 1_000_000L, endReason = SipEndReason(486, phrase, null, "486 Busy")
+        )
+        assertEquals(SipCallTransitions.boundedSipText(phrase), ended.failureFields!!.sipPhrase)
+        assertTrue(ended.failureFields!!.sipPhrase!!.length <= 120)
+    }
+
+    @Test
     fun classifyEnded_outgoing603RemoteDecline_failed() {
         val info = outgoingSip()
         val endReason = SipEndReason(603, "Decline", null, "603 Decline")

@@ -56,25 +56,32 @@ class SipBusyCarryPublishTest {
 
     @Test
     fun carry_publishesBusyChainWithSipStatusFinalOnly() {
+        // Only the carry branch, without comments: the same text occurs
+        // elsewhere in the file and must not satisfy these pins.
+        val carry = body(
+            coordinator,
+            "else if (pendingEnd == null && !alreadyEnded)",
+            "val secondaryInfo = _sipSecondaryLeg.value"
+        ).lines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
         assertTrue(
             "carry must publish via reportCallFailure(CauseChain(...))",
-            coordinator.contains("reportCallFailure(") && coordinator.contains("CauseChain(")
+            carry.contains("reportCallFailure(") && carry.contains("CauseChain(")
         )
         assertTrue(
             "carry sipStatus must be endReason.code.takeIf { endReason.isFinalResponse } (E3)",
-            coordinator.contains("sipStatus = endReason.code.takeIf { endReason.isFinalResponse }")
+            carry.contains("sipStatus = endReason.code.takeIf { endReason.isFinalResponse }")
         )
         assertTrue(
             "carry telecomLabel must forward telecomText.label (\"SIP 486\")",
-            coordinator.contains("telecomLabel = telecomText.label")
+            carry.contains("telecomLabel = telecomText.label")
         )
         assertTrue(
             "carry telecomCode must forward cause (REMOTE)",
-            coordinator.contains("telecomCode = cause")
+            carry.contains("telecomCode = cause")
         )
         assertTrue(
             "carry must stamp endedAtMs",
-            coordinator.contains("endedAtMs = System.currentTimeMillis()")
+            carry.contains("endedAtMs = System.currentTimeMillis()")
         )
     }
 
@@ -96,11 +103,6 @@ class SipBusyCarryPublishTest {
 
     @Test
     fun carry_comment_statesRealTriggerNotRace() {
-        val block = body(
-            coordinator,
-            "val conn = sipConnections.remove(callKey)",
-            "val secondaryInfo = _sipSecondaryLeg.value"
-        )
         assertTrue("comment must mention conn==null never-registered paths", coordinator.contains("conn==null paths"))
         assertTrue("comment must mention remove-null trigger", coordinator.contains("remove(callKey) is null forever"))
         // E1: drop race wording

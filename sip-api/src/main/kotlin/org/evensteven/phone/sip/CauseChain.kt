@@ -12,9 +12,10 @@ package org.evensteven.phone.sip
  * pure Kotlin (no android.* imports) and host-testable on the JVM.
  *
  * Privacy rule: [telecomLabel], [telecomDescription], [telecomReason] and
- * [imsExtraText] are label/description/reason free text copied as primitives
- * for the raw-chain debug view ONLY (acceptance 3). They are never logged and
- * never surfaced to the UI. Logcat lines from the capture log cause codes and
+ * [imsExtraText] are label/description/reason free text copied as primitives.
+ * They are never logged. The failure message shows the label, else the
+ * description, else [imsExtraText] (#833); [telecomReason] is never shown as
+ * the message. Logcat lines from the capture log cause codes and
  * labels-as-enum-category only.
  *
  * All fields are nullable and defaulted except [telecomCode], which always
@@ -39,7 +40,7 @@ data class CauseChain(
     val imsCode: Int? = null,
     /** ImsReasonInfo.getExtraCode() (Int, reflection). */
     val imsExtra: Int? = null,
-    /** ImsReasonInfo.getExtraMessage() (String, debug view only, never logged). */
+    /** ImsReasonInfo.getExtraMessage() (String; shown only when label and description are empty, never logged). */
     val imsExtraText: String? = null,
     /** SIP final-response status code observed at end, if any. */
     val sipStatus: Int? = null,

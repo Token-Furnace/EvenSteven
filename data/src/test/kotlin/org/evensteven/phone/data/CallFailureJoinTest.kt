@@ -38,8 +38,8 @@ class CallFailureJoinTest {
         assertEquals(listOf(1L, 2L, 5L, 6L), kept.sorted())
 
         // A connected 30 s row: a failure ending at its start (before the
-        // talk time even elapsed) is outside; one ending right after the
-        // expected end is inside.
+        // talk time even elapsed) is outside; one ending within the 10 s
+        // tolerance before the expected end, or after it, is inside.
         val connected30 = CallFailureJoin.OutgoingRow(rowDateMs, 30L)
         val keptConnected = CallFailureJoin.inWindow(
             connected30,
@@ -50,7 +50,7 @@ class CallFailureJoinTest {
                 fail(10, rowDateMs + 35_000L),
             )
         ).map { it.id }
-        assertEquals(listOf(9L, 10L), keptConnected.sorted())
+        assertEquals(listOf(8L, 9L, 10L), keptConnected.sorted())
     }
 
     @Test
@@ -91,9 +91,10 @@ class CallFailureJoinTest {
     @Test
     fun neverConnectedOutgoingRowsClaimFailureRowsFirst() {
         val rowDateMs = 1_700_000_000_000L
-        // One scarce failure inside both rows' window: the never-connected
-        // row (durationSec == 0) claims it first, the connected row gets none.
-        val failures = listOf(fail(1, rowDateMs))
+        // One scarce failure inside both rows' window (expected ends: start
+        // and start + 30 s): the never-connected row (durationSec == 0) claims
+        // it first, though the connected row is nearer; that one gets none.
+        val failures = listOf(fail(1, rowDateMs + 30_000L))
         val rows = listOf(
             CallFailureJoin.OutgoingRow(rowDateMs, 0L),
             CallFailureJoin.OutgoingRow(rowDateMs, 30L),
