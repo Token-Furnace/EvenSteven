@@ -488,18 +488,18 @@ internal object MmsLive {
             this@MmsLive.box(c, row, box, respSt, if (onlyIfWaiting) "msg_box=${Telephony.Mms.MESSAGE_BOX_OUTBOX}" else null)
     }
 
-    private fun box(c: Context, row: Long, b: Int, respSt: Int?, where: String?) {
+    private fun box(c: Context, row: Long, b: Int, respSt: Int?, where: String?): Boolean {
         val values = ContentValues().apply {
             put("msg_box", b)
             put(Telephony.BaseMmsColumns.RESPONSE_STATUS, respSt)
         }
-        try {
-            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), values, where, null)
+        return try {
+            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), values, where, null) > 0
         } catch (e: Exception) {
             // A provider without the resp_st column must degrade to the plain
             // msg_box write instead of crashing MmsResultReceiver.
             log("SEND category=resp_st_write_failed ${e.javaClass.simpleName}")
-            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("msg_box", b) }, where, null)
+            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), ContentValues().apply { put("msg_box", b) }, where, null) > 0
         }
     }
     private fun store(c: Context, sub: Int, box: Int, type: Int, tid: String, loc: String?, from: String?, to: List<String>, parts: List<MmsWire.Part>,
