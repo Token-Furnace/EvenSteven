@@ -1,5 +1,8 @@
 package org.evensteven.phone.data
 
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.screening.ScreeningConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,8 +16,8 @@ class SettingsScreeningConfigCodecTest {
         val decoded = ScreeningConfigCodec.decode(emptyMap())
 
         assertFalse(decoded.enabled)
-        assertFalse(decoded.rejectUnknown)
-        assertFalse(decoded.rejectWithheld)
+        assertFalse(decoded.actions.actionFor(null, CallRule.NOT_CONTACT) == CallAction.REJECT)
+        assertFalse(decoded.actions.actionFor(null, CallRule.HIDDEN) == CallAction.REJECT)
         assertEquals(emptySet<String>(), decoded.foreignPrefixes)
         assertEquals(emptySet<String>(), decoded.explicitDeny)
         assertEquals(emptySet<String>(), decoded.explicitAllow)
@@ -24,8 +27,7 @@ class SettingsScreeningConfigCodecTest {
     fun `round trip encode then decode preserves flags and normalized lists`() {
         val config = ScreeningConfig(
             enabled = true,
-            rejectUnknown = true,
-            rejectWithheld = false,
+            actions = rejecting(CallRule.NOT_CONTACT),
             foreignPrefixes = setOf("+44", "  +49  ", "", "  "),
             explicitDeny = setOf(" +15551234567 ", "001234", "  "),
             explicitAllow = setOf(" +442071234567 ", "")
@@ -35,8 +37,8 @@ class SettingsScreeningConfigCodecTest {
         val decoded = ScreeningConfigCodec.decode(encoded)
 
         assertTrue(decoded.enabled)
-        assertTrue(decoded.rejectUnknown)
-        assertFalse(decoded.rejectWithheld)
+        assertTrue(decoded.actions.actionFor(null, CallRule.NOT_CONTACT) == CallAction.REJECT)
+        assertFalse(decoded.actions.actionFor(null, CallRule.HIDDEN) == CallAction.REJECT)
         assertEquals(setOf("+44", "+49"), decoded.foreignPrefixes)
         assertEquals(setOf("+15551234567", "001234"), decoded.explicitDeny)
         assertEquals(setOf("+442071234567"), decoded.explicitAllow)
@@ -60,8 +62,7 @@ class SettingsScreeningConfigCodecTest {
     fun `encode uses comma-joined trimmed form and drops blanks`() {
         val config = ScreeningConfig(
             enabled = false,
-            rejectUnknown = false,
-            rejectWithheld = true,
+            actions = rejecting(CallRule.HIDDEN),
             foreignPrefixes = setOf(" +44 ", " ", "+49"),
             explicitDeny = setOf(" 123 ", ""),
             explicitAllow = setOf(" 999 ", " ")
@@ -105,8 +106,8 @@ class SettingsScreeningConfigCodecTest {
         )
 
         assertFalse(decoded.enabled)
-        assertFalse(decoded.rejectUnknown)
-        assertFalse(decoded.rejectWithheld)
+        assertFalse(decoded.actions.actionFor(null, CallRule.NOT_CONTACT) == CallAction.REJECT)
+        assertFalse(decoded.actions.actionFor(null, CallRule.HIDDEN) == CallAction.REJECT)
         assertEquals(emptySet<String>(), decoded.foreignPrefixes)
         assertEquals(emptySet<String>(), decoded.explicitDeny)
         assertEquals(emptySet<String>(), decoded.explicitAllow)
@@ -126,8 +127,8 @@ class SettingsScreeningConfigCodecTest {
         )
 
         assertTrue(decoded.enabled)
-        assertFalse(decoded.rejectUnknown)
-        assertTrue(decoded.rejectWithheld)
+        assertFalse(decoded.actions.actionFor(null, CallRule.NOT_CONTACT) == CallAction.REJECT)
+        assertTrue(decoded.actions.actionFor(null, CallRule.HIDDEN) == CallAction.REJECT)
         assertEquals(emptySet<String>(), decoded.foreignPrefixes)
         assertEquals(emptySet<String>(), decoded.explicitDeny)
         assertEquals(emptySet<String>(), decoded.explicitAllow)
@@ -189,8 +190,7 @@ class SettingsScreeningConfigCodecTest {
 
         val config = ScreeningConfig(
             enabled = true,
-            rejectUnknown = true,
-            rejectWithheld = true,
+            actions = rejecting(CallRule.NOT_CONTACT, CallRule.HIDDEN),
             foreignPrefixes = setOf("+44"),
             explicitDeny = setOf("+15551234567"),
             explicitAllow = setOf("+442071234567"),
@@ -211,8 +211,8 @@ class SettingsScreeningConfigCodecTest {
 
         // Screening decodes exactly what was encoded.
         assertEquals(config.enabled, ScreeningConfigCodec.decode(backing).enabled)
-        assertEquals(config.rejectUnknown, ScreeningConfigCodec.decode(backing).rejectUnknown)
-        assertEquals(config.rejectWithheld, ScreeningConfigCodec.decode(backing).rejectWithheld)
+        assertEquals(config.actions, ScreeningConfigCodec.decode(backing).actions)
+        assertEquals(config.actions, ScreeningConfigCodec.decode(backing).actions)
         assertEquals(config.foreignPrefixes, ScreeningConfigCodec.decode(backing).foreignPrefixes)
         assertEquals(config.explicitDeny, ScreeningConfigCodec.decode(backing).explicitDeny)
         assertEquals(config.explicitAllow, ScreeningConfigCodec.decode(backing).explicitAllow)
@@ -220,7 +220,7 @@ class SettingsScreeningConfigCodecTest {
 
     @Test
     fun `screening encode delta never writes sms screening keys`() {
-        val config = ScreeningConfig(enabled = true, rejectUnknown = true)
+        val config = ScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT))
         val delta = ScreeningConfigCodec.encode(config)
         assertTrue(
             "encode must only write screening_* keys",
@@ -241,3 +241,11 @@ class SettingsScreeningConfigCodecTest {
         assertEquals(true, backing["sms_screening_enabled"])
     }
 }
+
+/** Refuses the callers of [rules] on every line; the other rules do nothing. */
+private fun rejecting(vararg rules: CallRule) = ScreeningActions(
+    mapOf(
+        ScreeningActions.ALL_LINES to listOf(CallRule.HIDDEN, CallRule.NOT_CONTACT, CallRule.SCAM_CODE, CallRule.COUNTRY)
+            .associateWith { if (it in rules) CallAction.REJECT else CallAction.OFF }
+    )
+)

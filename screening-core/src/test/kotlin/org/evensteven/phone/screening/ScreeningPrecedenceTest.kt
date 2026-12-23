@@ -72,7 +72,7 @@ class ScreeningPrecedenceTest {
         )
         // Allow side canonicalizes identically (beats contacts-only).
         val nationalAllow = enabled.copy(
-            rejectUnknown = true,
+            actions = rejecting(CallRule.NOT_CONTACT),
             explicitAllow = setOf("2045550199"),
         )
         assertEquals(
@@ -104,7 +104,7 @@ class ScreeningPrecedenceTest {
     @Test
     fun unsaved_on_explicit_allow_rings_despite_contacts_only() {
         val cfg = enabled.copy(
-            rejectUnknown = true,
+            actions = rejecting(CallRule.NOT_CONTACT),
             explicitAllow = setOf("+12045550199"),
         )
         assertEquals(ScreeningOutcome.Allow, coordinator(cfg).onIncomingCall(call()))
@@ -125,13 +125,13 @@ class ScreeningPrecedenceTest {
     fun withheld_rejects_only_when_opted_in() {
         val withheld = call(presentation = CallerPresentation.WITHHELD)
         assertEquals(
-            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
-            coordinator(enabled.copy(rejectWithheld = true, rejectUnknown = true))
+            ScreeningOutcome.Reject(RejectReason.WITHHELD),
+            coordinator(enabled.copy(actions = rejecting(CallRule.HIDDEN, CallRule.NOT_CONTACT)))
                 .onIncomingCall(withheld)
         )
         assertEquals(
             ScreeningOutcome.Allow,
-            coordinator(enabled.copy(rejectUnknown = true)).onIncomingCall(withheld)
+            coordinator(enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))).onIncomingCall(withheld)
         )
     }
 
@@ -160,14 +160,14 @@ class ScreeningPrecedenceTest {
 
         // reject-withheld alone decides: it wins over both lists.
         assertEquals(
-            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
-            coordinator(cfg.copy(rejectWithheld = true))
+            ScreeningOutcome.Reject(RejectReason.WITHHELD),
+            coordinator(cfg.copy(actions = rejecting(CallRule.HIDDEN)))
                 .onIncomingCall(call(presentation = CallerPresentation.WITHHELD))
         )
         // The allow list is unreachable for a withheld call too.
         assertEquals(
-            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
-            coordinator(enabled.copy(rejectWithheld = true, explicitAllow = setOf("+12045550199")))
+            ScreeningOutcome.Reject(RejectReason.WITHHELD),
+            coordinator(enabled.copy(actions = rejecting(CallRule.HIDDEN), explicitAllow = setOf("+12045550199")))
                 .onIncomingCall(call(presentation = CallerPresentation.WITHHELD))
         )
     }
@@ -212,7 +212,7 @@ class ScreeningPrecedenceTest {
 
     @Test
     fun saved_then_deleted_then_saved_on_same_coordinator() {
-        val cfg = enabled.copy(rejectUnknown = true)
+        val cfg = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))
         val c = coordinator(cfg)
         val number = "+12045550199"
 
@@ -222,7 +222,7 @@ class ScreeningPrecedenceTest {
         )
         // Contact deleted: the same number is now a confirmed unsaved caller.
         assertEquals(
-            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            ScreeningOutcome.Reject(RejectReason.UNKNOWN),
             c.onIncomingCall(call(number, identity = CallerIdentity.Unsaved))
         )
         // Contact re-added: rings again, no sticky state.
@@ -241,9 +241,9 @@ class ScreeningPrecedenceTest {
 
         assertEquals(ScreeningOutcome.Allow, c.onIncomingCall(call()))
 
-        current = enabled.copy(rejectUnknown = true)
+        current = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))
         assertEquals(
-            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
+            ScreeningOutcome.Reject(RejectReason.UNKNOWN),
             c.onIncomingCall(call())
         )
 

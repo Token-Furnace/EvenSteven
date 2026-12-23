@@ -31,7 +31,7 @@ class RecentlyDialledTest {
 
     @Test fun `somebody the user just called rings unless blocked by number`() {
         val strict = ScreeningConfig(
-            enabled = true, rejectUnknown = true, rejectScamCodes = true, allowedCountries = setOf("CA"),
+            enabled = true, actions = rejecting(CallRule.NOT_CONTACT, CallRule.SCAM_CODE), allowedCountries = setOf("CA"),
         )
         val callBack = IncomingCall("+18765550100", recentlyDialled = true)
         assertEquals(ScreeningDecision.AllowRing, ScreeningRules.decide(callBack, strict))
@@ -40,13 +40,13 @@ class RecentlyDialledTest {
             ScreeningRules.decide(callBack, strict.copy(explicitDeny = setOf("+18765550100"))),
         )
         assertEquals(
-            ScreeningDecision.SilentReject(RejectReason.UNKNOWN),
+            ScreeningDecision.Reject(RejectReason.UNKNOWN),
             ScreeningRules.decide(callBack.copy(recentlyDialled = false), strict),
         )
     }
 
     @Test fun `reject unknown lets login codes through`() {
-        val strict = SmsScreeningConfig(enabled = true, rejectUnknown = true, foreignPrefixes = setOf("44"))
+        val strict = SmsScreeningConfig(enabled = true, actions = rejecting(CallRule.NOT_CONTACT), foreignPrefixes = setOf("44"))
         fun decide(sender: String, config: SmsScreeningConfig = strict) =
             ScreeningRules.decideSms(IncomingSms(sender), config)
         for (code in listOf("729", "44398", "262966", "19000123", "Auth0")) {

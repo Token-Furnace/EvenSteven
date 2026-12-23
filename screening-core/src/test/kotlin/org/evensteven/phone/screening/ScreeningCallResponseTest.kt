@@ -43,7 +43,7 @@ class ScreeningCallResponseTest {
 
     @Test
     fun silentReject_blocksSilentlyButKeepsLog() {
-        val response = map(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN))
+        val response = map(ScreeningOutcome.Reject(RejectReason.UNKNOWN))
         assertEquals(ScreeningCallResponse.SILENT_REJECT, response)
         assertTrue(response.respond)
         assertTrue(response.disallowCall)
@@ -93,8 +93,8 @@ class ScreeningCallResponseTest {
             ScreeningOutcome.NoResponse,
             ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
             ScreeningOutcome.Reject(RejectReason.FOREIGN),
-            ScreeningOutcome.SilentReject(RejectReason.UNKNOWN),
-            ScreeningOutcome.SilentReject(RejectReason.WITHHELD),
+            ScreeningOutcome.Reject(RejectReason.UNKNOWN),
+            ScreeningOutcome.Reject(RejectReason.WITHHELD),
         )
         for (outcome in outcomes) {
             assertFalse("outcome=$outcome", map(outcome).skipCallLog)
@@ -169,7 +169,7 @@ class ScreeningCallResponseTest {
             listOf(
                 map(ScreeningOutcome.Allow),
                 map(ScreeningOutcome.Reject(RejectReason.FOREIGN)),
-                map(ScreeningOutcome.SilentReject(RejectReason.WITHHELD)),
+                map(ScreeningOutcome.Reject(RejectReason.WITHHELD)),
                 map(ScreeningOutcome.NoResponse),
             ),
         )

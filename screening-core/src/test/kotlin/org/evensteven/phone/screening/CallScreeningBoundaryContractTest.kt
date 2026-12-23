@@ -131,7 +131,7 @@ class CallScreeningBoundaryContractTest {
     private val denyNumber = "+12045550199"
     private val enabled = ScreeningConfig(enabled = true)
     private val denyConfig = enabled.copy(explicitDeny = setOf(denyNumber))
-    private val rejectUnknownConfig = enabled.copy(rejectUnknown = true)
+    private val rejectUnknownConfig = enabled.copy(actions = rejecting(CallRule.NOT_CONTACT))
 
     // ---- delegate / NoResponse boundary (screening-core side of the guard) ----
 
@@ -190,8 +190,7 @@ class CallScreeningBoundaryContractTest {
     fun disabled_screening_allows_despite_foreign_withheld_and_unknown_opts() {
         val config = ScreeningConfig(
             enabled = false,
-            rejectUnknown = true,
-            rejectWithheld = true,
+            actions = rejecting(CallRule.NOT_CONTACT, CallRule.HIDDEN),
             foreignPrefixes = setOf("+1"),
             explicitDeny = setOf(denyNumber),
         )
@@ -316,7 +315,7 @@ class CallScreeningBoundaryContractTest {
                     screeningPermissionGranted = false,
                 ),
             ),
-            config = denyConfig.copy(rejectUnknown = true),
+            config = denyConfig.copy(actions = rejecting(CallRule.NOT_CONTACT)),
             times = listOf(0L),
         ).onIncomingCall(incoming())
 
@@ -332,7 +331,7 @@ class CallScreeningBoundaryContractTest {
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
         assertSilentRejectFlags(outcome)
     }
 
@@ -364,7 +363,7 @@ class CallScreeningBoundaryContractTest {
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
         assertSilentRejectFlags(outcome)
     }
 
@@ -476,7 +475,7 @@ class CallScreeningBoundaryContractTest {
             times = listOf(5_000L, 5_000L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.UNKNOWN), outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.UNKNOWN), outcome)
     }
 
     @Test
@@ -625,11 +624,11 @@ class CallScreeningBoundaryContractTest {
         // silent-reject as WITHHELD, not as EXPLICIT_DENY.
         val outcome = boundaryCoordinator(
             snaps = listOf(snap(), snap()),
-            config = denyConfig.copy(rejectWithheld = true),
+            config = denyConfig.copy(actions = rejecting(CallRule.HIDDEN)),
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming(presentation = CallerPresentation.WITHHELD))
 
-        assertEquals(ScreeningOutcome.SilentReject(RejectReason.WITHHELD), outcome)
+        assertEquals(ScreeningOutcome.Reject(RejectReason.WITHHELD), outcome)
         assertSilentRejectFlags(outcome)
     }
 

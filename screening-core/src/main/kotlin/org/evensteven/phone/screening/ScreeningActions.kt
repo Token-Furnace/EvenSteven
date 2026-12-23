@@ -23,6 +23,8 @@ enum class CallAction(val key: String) {
     /** The call is refused. */
     REJECT("reject");
 
+    val isSilent: Boolean get() = this == SILENT_NOTIFY || this == SILENT
+
     companion object {
         fun of(key: String?): CallAction? = entries.firstOrNull { it.key == key }
     }
@@ -76,17 +78,14 @@ data class ScreeningActions(
     fun mayLookUp(line: String?, rule: CallRule): Boolean =
         line != null && rule.isLookup && actionFor(line, rule) != CallAction.OFF
 
-    /** The strictest action among the [matched] rules; OFF when none matched. */
-    fun actionFor(line: String?, matched: Collection<CallRule>): CallAction =
-        matched.maxOfOrNull { actionFor(line, it) } ?: CallAction.OFF
-
     /**
-     * Android's call screening service is not told which SIM a call is for, so
-     * it may only do what every SIM agrees on: the mildest action. The in-call
-     * service knows the SIM and applies that line's own choice.
+     * The lines a SIM call may be on while its SIM is not known: Android's call
+     * screening service is not told. [ScreeningRules.decide] then does only what
+     * all of them agree on; the in-call service knows the SIM and applies its own
+     * choice. While the SIMs cannot be read, every SIM with a choice counts.
      */
-    fun actionForAnyOf(lines: Collection<String>, matched: Collection<CallRule>): CallAction =
-        lines.minOfOrNull { actionFor(it, matched) } ?: actionFor(null, matched)
+    fun possibleSimLines(knownSims: Collection<String>): Collection<String> =
+        knownSims.ifEmpty { choices.keys.filter { it.startsWith("sim") } + ALL_LINES }
 
     /** [action] null on a line means "same as all lines". */
     fun with(line: String, rule: CallRule, action: CallAction?): ScreeningActions {

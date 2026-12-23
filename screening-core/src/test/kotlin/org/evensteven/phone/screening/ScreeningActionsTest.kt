@@ -29,16 +29,9 @@ class ScreeningActionsTest {
     }
 
     @Test
-    fun `the strictest matching rule decides`() {
-        assertEquals(CallAction.REJECT, actions.actionFor("sim:1", listOf(list, CallRule.HIDDEN)))
-        assertEquals(CallAction.OFF, actions.actionFor("sim:1", emptyList()))
-    }
-
-    @Test
-    fun `an unknown SIM gets the mildest action of all SIMs`() {
-        assertEquals(CallAction.SILENT, actions.actionForAnyOf(listOf("sim:1", "sim:2"), listOf(CallRule.HIDDEN)))
-        assertEquals(CallAction.REJECT, actions.actionForAnyOf(listOf("sim:1"), listOf(CallRule.HIDDEN)))
-        assertEquals(CallAction.SILENT, actions.actionForAnyOf(emptyList(), listOf(CallRule.HIDDEN)))
+    fun `while the SIMs cannot be read every SIM with a choice counts`() {
+        assertEquals(listOf("sim:1", "all"), actions.possibleSimLines(emptyList()).toList())
+        assertEquals(listOf("sim:2"), actions.possibleSimLines(listOf("sim:2")).toList())
     }
 
     @Test

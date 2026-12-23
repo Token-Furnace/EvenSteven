@@ -26,7 +26,7 @@ class ScreeningProcessAndConcurrencyTest {
         val after = ResponseDispatcher()
         val newToken = after.beginCall("recycled-id")!!
         var sent = 0
-        val accepted = after.dispatch(oldToken, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { sent++ }
+        val accepted = after.dispatch(oldToken, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { sent++ }
         assertFalse("a token from a dead process must never reply", accepted)
         assertEquals(0, sent)
         // The new process generation is still lawful.
@@ -111,7 +111,7 @@ class ScreeningProcessAndConcurrencyTest {
         var now = 200L
         val d = ResponseDispatcher(clockMs = { now })
         val token = d.beginCall("x", deadlineMs = 100)!!
-        assertFalse(d.dispatch(token, ScreeningOutcome.SilentReject(RejectReason.UNKNOWN)) { })
+        assertFalse(d.dispatch(token, ScreeningOutcome.Reject(RejectReason.UNKNOWN)) { })
         d.endCall(token)
         assertEquals(0, d.retainedCount())
     }

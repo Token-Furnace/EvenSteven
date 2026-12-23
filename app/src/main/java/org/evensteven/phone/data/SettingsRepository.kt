@@ -35,13 +35,11 @@ import java.util.UUID
     val AppSettings.screeningConfig: ScreeningConfig
         get() = ScreeningConfig(
             enabled = screeningEnabled,
-            rejectUnknown = screeningRejectUnknown,
-            rejectWithheld = screeningRejectWithheld,
+            actions = screeningActions,
             foreignPrefixes = screeningForeignPrefixes,
             explicitDeny = screeningExplicitDeny,
             explicitAllow = screeningExplicitAllow,
             allowedCountries = screeningAllowedCountries,
-            rejectScamCodes = screeningRejectScamCodes,
             scamCodeExceptions = screeningScamCodeExceptions,
         )
 
@@ -83,13 +81,11 @@ class SettingsRepository(context: Context) {
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
         return base.copy(
             screeningEnabled = screening.enabled,
-            screeningRejectUnknown = screening.rejectUnknown,
-            screeningRejectWithheld = screening.rejectWithheld,
+            screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
             screeningExplicitDeny = screening.explicitDeny,
             screeningExplicitAllow = screening.explicitAllow,
             screeningAllowedCountries = screening.allowedCountries,
-            screeningRejectScamCodes = screening.rejectScamCodes,
             screeningScamCodeExceptions = screening.scamCodeExceptions,
             smsScreeningEnabled = sms.enabled,
             smsScreeningRejectUnknown = sms.rejectUnknown,
@@ -421,26 +417,22 @@ class SettingsRepository(context: Context) {
         val encoded = ScreeningConfigCodec.encode(config)
         prefs.edit()
             .putBoolean(ScreeningConfigCodec.KEY_ENABLED, encoded[ScreeningConfigCodec.KEY_ENABLED] as Boolean)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_UNKNOWN, encoded[ScreeningConfigCodec.KEY_REJECT_UNKNOWN] as Boolean)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_WITHHELD, encoded[ScreeningConfigCodec.KEY_REJECT_WITHHELD] as Boolean)
+            .putString(ScreeningConfigCodec.KEY_ACTIONS, encoded[ScreeningConfigCodec.KEY_ACTIONS] as String)
             .putString(ScreeningConfigCodec.KEY_FOREIGN_PREFIXES, encoded[ScreeningConfigCodec.KEY_FOREIGN_PREFIXES] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_DENY, encoded[ScreeningConfigCodec.KEY_EXPLICIT_DENY] as String)
             .putString(ScreeningConfigCodec.KEY_EXPLICIT_ALLOW, encoded[ScreeningConfigCodec.KEY_EXPLICIT_ALLOW] as String)
             .putString(ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES, encoded[ScreeningConfigCodec.KEY_ALLOWED_COUNTRIES] as String)
-            .putBoolean(ScreeningConfigCodec.KEY_REJECT_SCAM_CODES, encoded[ScreeningConfigCodec.KEY_REJECT_SCAM_CODES] as Boolean)
             .putString(ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS, encoded[ScreeningConfigCodec.KEY_SCAM_CODE_EXCEPTIONS] as String)
             .apply()
         // Re-decode to normalize (trim/drop blanks) exactly as persisted.
         val normalized = ScreeningConfigCodec.decode(encoded)
         _settings.value = _settings.value.copy(
             screeningEnabled = normalized.enabled,
-            screeningRejectUnknown = normalized.rejectUnknown,
-            screeningRejectWithheld = normalized.rejectWithheld,
+            screeningActions = normalized.actions,
             screeningForeignPrefixes = normalized.foreignPrefixes,
             screeningExplicitDeny = normalized.explicitDeny,
             screeningExplicitAllow = normalized.explicitAllow,
             screeningAllowedCountries = normalized.allowedCountries,
-            screeningRejectScamCodes = normalized.rejectScamCodes,
             screeningScamCodeExceptions = normalized.scamCodeExceptions,
         )
     }
