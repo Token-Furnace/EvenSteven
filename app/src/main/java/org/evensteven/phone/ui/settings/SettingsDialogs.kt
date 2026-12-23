@@ -171,6 +171,7 @@ private fun EmergencyLinePickerSection(
     options: List<Pair<CallLineId?, String>>,
     selected: CallLineId?,
     removedLabel: String,
+    tagPrefix: String,
     onPick: (CallLineId?) -> Unit
 ) {
     Text(
@@ -184,7 +185,11 @@ private fun EmergencyLinePickerSection(
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RadioButton(selected = true, onClick = null)
+            RadioButton(
+                selected = true,
+                onClick = null,
+                modifier = Modifier.testTag("emergency_line_option_removed")
+            )
             Spacer(Modifier.width(6.dp))
             Text(text = removedLabel, style = MaterialTheme.typography.bodyMedium)
         }
@@ -193,12 +198,23 @@ private fun EmergencyLinePickerSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag(
+                    if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option"
+                    else "emergency_line_fail_option"
+                )
                 .clip(RoundedCornerShape(12.dp))
                 .clickable { onPick(value) }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RadioButton(selected = selected == value, onClick = { onPick(value) })
+            RadioButton(
+                selected = selected == value,
+                onClick = { onPick(value) },
+                modifier = Modifier.testTag(
+                    if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option_radio"
+                    else "emergency_line_fail_option_radio"
+                )
+            )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = if (value == null) noneLabel else label,
@@ -261,6 +277,7 @@ internal fun EmergencyRoutingAdvancedDialog(
                     options = lineOptions,
                     selected = pickedNoSim,
                     removedLabel = stringResource(R.string.emergency_advanced_removed_line),
+                    tagPrefix = "emergency_no_sim_option",
                     onPick = { pickedNoSim = it; onSetNoSimLine(it) }
                 )
                 EmergencyLinePickerSection(
@@ -270,6 +287,7 @@ internal fun EmergencyRoutingAdvancedDialog(
                     options = lineOptions,
                     selected = pickedFail,
                     removedLabel = stringResource(R.string.emergency_advanced_removed_line),
+                    tagPrefix = "emergency_line_fail_option",
                     onPick = { pickedFail = it; onSetLineFailLine(it) }
                 )
                 SettingsSwitchRow(
@@ -306,12 +324,18 @@ internal fun EmergencyRoutingAdvancedDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("emergency_advanced_close_button")
+            ) {
                 Text(stringResource(R.string.close))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("emergency_advanced_cancel_button")
+            ) {
                 Text(stringResource(R.string.cancel))
             }
         }

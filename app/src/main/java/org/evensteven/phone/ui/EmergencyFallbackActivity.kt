@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.EvenStevenApp
@@ -119,12 +120,18 @@ private fun EmergencyFallbackDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onOpenDialer) {
+            Button(
+                onClick = onOpenDialer,
+                modifier = Modifier.testTag("emergency_fallback_open_dialer_button")
+            ) {
                 Text(stringResource(R.string.emergency_fallback_open_dialer))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("emergency_fallback_close_button")
+            ) {
                 Text(stringResource(R.string.close))
             }
         }
