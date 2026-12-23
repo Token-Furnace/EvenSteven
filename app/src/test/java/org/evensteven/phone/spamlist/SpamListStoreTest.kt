@@ -337,16 +337,33 @@ class SpamListStoreTest {
         assertNull(spamRestoreResult(emptySet(), emptyList(), withPrivate = false))
     }
 
-    @Test fun plainRestoreStillSetsTheChoiceOfAListThisPhoneHas() {
+    @Test fun plainRestoreNeverChangesTheChoiceOfAListThisPhoneHas() {
         val store = twoLists()
         val backup = store.exportBackup(includePrivate = false)
-        store.lists.value.forEach { store.setBlock(it.id, false) }
-        store.restoreBackup(backup, withPrivate = false)
-        assertEquals(true, store.lists.value.first { it.offer.url == suggested.url }.block)
-        assertEquals(
-            SpamRestoreResult(lists = 2, blocking = 1, addedWithoutBlocking = false),
-            spamRestoreResult(store.lists.value.map { it.offer.url }.toSet(), store.lists.value, withPrivate = false),
-        )
+        val id = store.lists.value.first().id
+        for (local in listOf(false, true)) {
+            store.setBlock(id, local)
+            backup.getJSONObject(0).put("block", !local)
+            assertTrue(store.restoreBackup(backup, withPrivate = false))
+            assertEquals(local, store.lists.value.first().block)
+        }
+    }
+
+    @Test fun repeatingAPlainRestoreNeverStartsBlocking() {
+        val full = twoLists().exportBackup(includePrivate = true)
+        val other = elsewhere()
+        repeat(3) {
+            assertTrue(other.restoreBackup(full, withPrivate = false))
+            assertEquals(listOf(false), other.lists.value.map { it.block })
+        }
+    }
+
+    @Test fun protectedRestoreStillSetsTheChoiceOfAListThisPhoneHas() {
+        val store = twoLists()
+        val backup = store.exportBackup(includePrivate = true)
+        store.setBlock(store.lists.value.first().id, false)
+        assertTrue(store.restoreBackup(backup, withPrivate = true))
+        assertEquals(true, store.lists.value.first().block)
     }
 
     @Test fun aListThatFailedOnSizeOrFormatIsNotFetchedAtEveryStart() {

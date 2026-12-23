@@ -189,7 +189,8 @@ internal class SpamListStore(
      * Makes the lists match a backup; [refreshMissing] then downloads the new ones. A file
      * without a passphrase carries no typed addresses and is not authenticated: with
      * [withPrivate] false such entries are ignored, this phone's own typed lists stay and
-     * a list that is new to this phone does not block. A list new to this phone whose entry
+     * a list that is new to this phone does not block, and a list this phone already has keeps
+     * its own block choice, so restoring the same file again changes nothing. A list new to this phone whose entry
      * carries no terms acceptance is left out: it would be downloaded without one.
      * False when nothing could be written.
      */
@@ -208,7 +209,7 @@ internal class SpamListStore(
             val accepted = o.optLong("termsAcceptedMs")
             val own = before.firstOrNull { it.offer.url == offer.url }
             // This phone's own acceptance stays when the file has none.
-            own?.copy(block = block, termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs)
+            own?.copy(block = if (withPrivate) block else own.block, termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs)
                 ?: if (accepted <= 0) null else SubscribedSpamList(
                     UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted, block = block && withPrivate,
                     count = o.optInt("count"), coveredCount = o.optLong("coveredCount"),
