@@ -2663,9 +2663,9 @@
         "click -> download now"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:391",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:524",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:391",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:524",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2673,7 +2673,7 @@
         "parityNote": "same"
       },
       "conditions": "spam list section shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:391",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:524",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:417"
     },
     {
@@ -2694,9 +2694,9 @@
         "click -> delete list"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:392",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:525",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:392",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:525",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2704,7 +2704,7 @@
         "parityNote": "same"
       },
       "conditions": "spam list section shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:392",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:525",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:419"
     },
     {

@@ -822,8 +822,22 @@ class SettingsRepository(context: Context) {
      * (ES-SMS23 restore-split B), so it survives without the SIM.
      */
     fun exportPrefs(includeSimHandles: Boolean): JSONObject = JSONObject()
-        .put("settings", typedPrefs(textsForBackup(screeningForBackup(prefs.all, includeSimHandles), includeSimHandles)))
+        .put("settings", typedPrefs(textsForBackup(screeningForBackup(exportPrefsBase(includeSimHandles), includeSimHandles), includeSimHandles)))
         .put("smsScreening", typedPrefs(smsPrefs.all))
+
+    /**
+     * ES-PEI23 c1 privacy repair: the selected outgoing line is a SIM handle in a
+     * readable file only inside a passphrase-protected backup ([includeSimHandles]);
+     * a plain export strips the key entirely (fail-safe: no line, restore default),
+     * while SIP lines are stable identities and stay.
+     */
+    private fun exportPrefsBase(includeSimHandles: Boolean): Map<String, Any?> {
+        if (includeSimHandles) return prefs.all
+        val raw = prefs.all[KEY_SELECTED_LINE]
+        val line = (raw as? String)?.let { CallLineId.fromStorageKey(it) }
+        if (line == null || line is CallLineId.Sip) return prefs.all
+        return prefs.all.filterKeys { it != KEY_SELECTED_LINE }
+    }
 
     /**
      * ES-SMS23 restore-split B plain backup: the per-SIM Texts overrides are left out of a
