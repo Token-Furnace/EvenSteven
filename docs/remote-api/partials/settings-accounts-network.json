@@ -36,7 +36,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened from the SIP section add (+) header or a SipAccountCard edit action; AlertDialog overlay. requiresPolicyReview=true forces transport/mediaEncryption to null and hides transport changes from preset apply.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:623"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:628"
     },
     {
       "id": "sip_account_editor_title",
@@ -1020,8 +1020,8 @@
         "linphone": "get/applyAudioCodecPreferences implemented (app/src/main/java/org/evensteven/phone/sip/LinphoneEngine.kt:259)",
         "parity": "identical"
       },
-      "conditions": "Opened from the Appearance settings SIP-audio-codecs action (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:466); preferences are global and applied by whichever engine is active.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:734"
+      "conditions": "Opened from the Appearance settings SIP-audio-codecs action (app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:471); preferences are global and applied by whichever engine is active.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:739"
     },
     {
       "id": "audio_codecs_subtitle",
@@ -1345,7 +1345,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Rendered in the settings sheet network block from Settings.embeddedTailscaleEnabled plus EmbeddedTailscaleStatus and system TailscaleStatus.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:338"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:339"
     },
     {
       "id": "tailscale_card_title",
@@ -1460,7 +1460,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt:554",
       "dataSource": "Settings.embeddedTailscaleEnabled",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:155",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:161",
       "enginePaths": {
         "baresip": "global node is engine-independent; baresip refuses per-account relay (engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt:502)",
         "linphone": "global node is engine-independent; per-account relay supported",
@@ -1615,7 +1615,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opens EmbeddedTailscaleConfigDialog (hostname, auth key, control URL, sign out).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:351"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:352"
     },
     {
       "id": "tailscale_system_refresh_button",
@@ -1698,14 +1698,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:160",
       "dataSource": "Settings.embeddedTailscaleHostname / embeddedTailscaleControlUrl + stored auth key",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:160",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:166",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Opened by the Tailscale card Configure button (adjacent file included because the requested tailnet login/logout surface lives here). isRunning = EmbeddedTailscaleState.RUNNING controls Sign out visibility.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:639"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:644"
     },
     {
       "id": "embedded_tailscale_hostname_field",
@@ -1729,14 +1729,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:182",
       "dataSource": "Settings.embeddedTailscaleHostname",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:160",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:166",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Saved on Save; blank falls back to hostname 'evensteven' when starting the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:640"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:645"
     },
     {
       "id": "embedded_tailscale_auth_key_field",
@@ -1823,14 +1823,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:205",
       "dataSource": "Settings.embeddedTailscaleControlUrl",
-      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:160",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:166",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Optional custom control/headscale URL; blank uses the default Tailscale control server.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:642"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:647"
     },
     {
       "id": "embedded_tailscale_save_button",
@@ -1859,7 +1859,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Calls onSave(hostname, authKey, controlUrl) then dismisses; the sheet persists and restarts the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:644"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:649"
     },
     {
       "id": "embedded_tailscale_logout_button",
@@ -1889,7 +1889,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only while the embedded node is RUNNING; error-colored. Calls onLogout (disable + logout, deleting tsnet state) then dismisses.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:647"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:652"
     },
     {
       "id": "embedded_tailscale_cancel_button",
@@ -1947,7 +1947,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Rendered in the settings sheet network block; carries enable switch, status, endpoint copy, configure and test wake.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:358"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:359"
     },
     {
       "id": "push_card_title",
@@ -2062,7 +2062,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Checked = pushEnabled; toggle persists via SettingsRepository.setPushEnabled.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:368"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:369"
     },
     {
       "id": "push_configure_button",
@@ -2091,7 +2091,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Reuses the ts_embedded_configure string; opens PushConfigDialog (mode, distributor, ntfy server/topic/token, RFC 8599, Web Push encryption).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:378"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:379"
     },
     {
       "id": "push_copy_endpoint_button",
@@ -2121,7 +2121,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when displayEndpoint is non-blank; copies the shareable push endpoint to the clipboard.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:365"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:366"
     },
     {
       "id": "push_test_wake_button",
@@ -2151,7 +2151,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only when push is active; injects a test incoming push wake.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:384"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt:385"
     },
     {
       "id": "sip_account_editor_media_relay_policy_field",

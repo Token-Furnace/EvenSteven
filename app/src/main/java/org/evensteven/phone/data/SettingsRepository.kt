@@ -150,6 +150,12 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    /** Remembers the new-message composer's sender across restarts (#820). */
+    fun setLastMessageSender(senderId: String) {
+        prefs.edit().putString(KEY_LAST_MESSAGE_SENDER, SettingsValueEncoder.encodeString(senderId)).apply()
+        _settings.value = _settings.value.copy(lastMessageSenderId = senderId)
+    }
+
     fun setAutoStartSipOnBoot(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_START_BOOT, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(autoStartSipOnBoot = enabled)
@@ -595,6 +601,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_AUDIO_CODECS = SettingsSnapshotMapper.KEY_AUDIO_CODECS
         private const val KEY_SELECTED_LINE = SettingsSnapshotMapper.KEY_SELECTED_LINE
         private const val KEY_HAS_EVER_SELECTED = SettingsSnapshotMapper.KEY_HAS_EVER_SELECTED
+        private const val KEY_LAST_MESSAGE_SENDER = SettingsSnapshotMapper.KEY_LAST_MESSAGE_SENDER
         private const val KEY_AUTO_START_BOOT = SettingsSnapshotMapper.KEY_AUTO_START_BOOT
         private const val KEY_GLYPH_ENABLED = SettingsSnapshotMapper.KEY_GLYPH_ENABLED
         private const val KEY_RINGBACK_ENABLED = SettingsSnapshotMapper.KEY_RINGBACK_ENABLED

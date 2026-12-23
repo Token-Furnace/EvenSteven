@@ -33,7 +33,7 @@
         "tap opens the per-SIM ring settings dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:189",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:194",
       "dataSource": "RingSettingsRepository keyed by RingAccountKeys.sim(subscriptionId, slotIndex, handleId)",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:25",
       "enginePaths": {
@@ -42,7 +42,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown for every discovered SIM line; summary text is ringSummaryText(ringSettings[key]) with the same key the ring controller uses at call time. The summary names the actual preinstalled tone title and reports a vanished custom file as missing (ringing falls back to the system default). TalkBack reads ring_button_a11y with the line label and the summary.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:189"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:194"
     },
     {
       "id": "sip_ring_button",
@@ -68,7 +68,7 @@
         "tap opens the per-SIP-account ring settings dialog"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:415",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:420",
       "dataSource": "RingSettingsRepository keyed by RingAccountKeys.sip(account.id)",
       "dataRef": "app/src/main/java/org/evensteven/phone/data/RingSettingsRepository.kt:25",
       "enginePaths": {
@@ -77,7 +77,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown on every SIP account card; the key is the persisted SipAccount id. The summary names the actual preinstalled tone title and reports a vanished custom file as missing (ringing falls back to the system default). TalkBack reads ring_button_a11y with the account label and the summary.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:415"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt:420"
     },
     {
       "id": "ring_settings_dialog",

@@ -22,6 +22,10 @@ data class AppSettings(
     val audioCodecPreferences: List<AudioCodecPreference> = emptyList(),
     val selectedLineId: CallLineId? = null,
     val hasEverSelectedLine: Boolean = false,
+    // Sender last picked or used in the new-message composer (#820): a SIP
+    // account id or "carrier:<subId>". Null until the first selection.
+    // Separate from selectedLineId, which is the line for calls.
+    val lastMessageSenderId: String? = null,
     val autoStartSipOnBoot: Boolean = true,
     val nothingGlyphEnabled: Boolean = true,
     val customRingbackEnabled: Boolean = false,

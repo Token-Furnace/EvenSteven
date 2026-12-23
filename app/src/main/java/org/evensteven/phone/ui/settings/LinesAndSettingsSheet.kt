@@ -149,6 +149,7 @@ fun LinesAndSettingsSheet(
     onSetSmsScreeningRejectWithheld: (Boolean) -> Unit,
     onSetSmsSavedSendersOnly: (Boolean) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
+    onAllowSimAccess: () -> Unit = {},
     onSaveSipAccount: (SipAccount) -> Unit,
     onDeleteSipAccount: (String) -> Unit,
     onToggleSipAccount: (SipAccount, Boolean) -> Unit,
@@ -445,7 +446,11 @@ fun LinesAndSettingsSheet(
             }
 
             item(key = "sim_header", contentType = "section_header") {
-                SimSectionHeader(status = simInventory.status, hasLines = simInventory.lines.isNotEmpty())
+                SimSectionHeader(
+                    status = simInventory.status,
+                    hasLines = simInventory.lines.isNotEmpty(),
+                    onAllowAccess = onAllowSimAccess
+                )
             }
 
             items(simInventory.lines, key = { "sim_${it.id.storageKey}" }, contentType = { "sim_card" }) { sim ->
