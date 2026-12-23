@@ -1199,6 +1199,22 @@ func synthesizeSip503(reqHeaders string, reason string) []byte {
 	return synthesizeSipResponse(reqHeaders, "SIP/2.0 503 Service Unavailable", reason, true)
 }
 
+// synthesizeLocalSip503 is synthesizeSip503 for a call our own user places: the app shows the
+// status line, so its phrase names the relay fault. RFC 3261 section 7.2: "The Reason-Phrase is
+// intended for the human user. A client is not required to examine or display the Reason-Phrase."
+func synthesizeLocalSip503(reqHeaders string, reason string) []byte {
+	phrase := "Service Unavailable"
+	switch {
+	case reason == "tls-cert-date-expired":
+		phrase = "Audio relay certificate has expired"
+	case reason == "tls-cert-date-not-yet-valid":
+		phrase = "Audio relay certificate is not valid yet"
+	case strings.HasPrefix(reason, "turn-"):
+		phrase = "Audio relay unavailable or refused"
+	}
+	return synthesizeSipResponse(reqHeaders, "SIP/2.0 503 "+phrase, reason, true)
+}
+
 // synthesizeSipResponse builds a minimal RFC 3261 SIP response with
 // statusLine echoing Via/From/To/Call-ID/CSeq from headers (no
 // Contact/Record-Route/body) so blocked 3xx redirects and inbound REFERs
