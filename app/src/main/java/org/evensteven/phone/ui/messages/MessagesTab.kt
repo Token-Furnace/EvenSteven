@@ -22,6 +22,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -113,8 +115,10 @@ fun MessageThreadSheet(
     val blockedKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
     val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey
     val online = isCarrier || isOnline(account, accountStatus)
+    // The typed reply must survive rotation and other activity recreation.
+    var savedDraft by rememberSaveable(conversation.threadKey) { mutableStateOf("") }
     var threadState by remember(conversation.threadKey) {
-        mutableStateOf(ThreadUiState(isOnline = online))
+        mutableStateOf(ThreadUiState(isOnline = online, draft = savedDraft))
     }
     LaunchedEffect(online) {
         threadState = reduceThreadUiState(threadState, ThreadUiEvent.IsOnlineChanged(online))
@@ -126,6 +130,7 @@ fun MessageThreadSheet(
         line = if (isCarrier) null else app.providerMessages.lineOf(conversation.accountId)
     )
 
+    SideEffect { savedDraft = threadState.draft }
     val messageItems = remember(messages) { messages.toMessageItems() }
 
     val shown = remember(conversation.threadKey) { java.util.concurrent.atomic.AtomicBoolean(true) }
@@ -396,16 +401,36 @@ fun NewSipMessageDialog(
         defaultId = defaultAccountId(sipAccounts, sipStatuses)
     )
 
+    // Recipient, text and chosen sender survive activity recreation.
+    var savedTarget by rememberSaveable { mutableStateOf(initialTarget) }
+    var savedBody by rememberSaveable { mutableStateOf("") }
+    var savedAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var appliedTarget by rememberSaveable { mutableStateOf(initialTarget) }
+    // A started draft keeps its sender (#820), also after recreation.
+    var savedDraftStarted by rememberSaveable { mutableStateOf(false) }
     var uiState by remember {
-        mutableStateOf(
-            withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, initialTarget), senderId)
+        val fresh = initialNewMessageUiState(sipAccounts, sipStatuses, savedTarget)
+        val restored = fresh.copy(
+            body = savedBody,
+            selectedAccountId = savedAccountId ?: fresh.selectedAccountId,
+            draftStarted = savedDraftStarted
         )
+        mutableStateOf(withComposerSender(restored, senderId))
+    }
+    SideEffect {
+        savedTarget = uiState.target
+        savedBody = uiState.body
+        savedAccountId = uiState.selectedAccountId
+        savedDraftStarted = uiState.draftStarted
     }
     val shown = remember { java.util.concurrent.atomic.AtomicBoolean(true) }
     DisposableEffect(Unit) { onDispose { shown.set(false) } }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     LaunchedEffect(initialTarget) {
-        uiState = uiState.copy(target = initialTarget)
+        if (initialTarget != appliedTarget) {
+            appliedTarget = initialTarget
+            uiState = uiState.copy(target = initialTarget)
+        }
     }
     LaunchedEffect(senderId) {
         uiState = withComposerSender(uiState, senderId)

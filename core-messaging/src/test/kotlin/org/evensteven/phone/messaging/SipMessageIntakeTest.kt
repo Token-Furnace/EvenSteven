@@ -28,6 +28,15 @@ class SipMessageIntakeTest {
     }
 
     @Test
+    fun `texts without an id are all kept`() {
+        receive("a", "")
+        receive("a", "")
+        receive("a", " ")
+        assertEquals(3, rows.size)
+        assertEquals(3, announced.size)
+    }
+
+    @Test
     fun `the same id on another account is that account's own text`() {
         receive("a", "call-1")
         receive("b", "call-1")

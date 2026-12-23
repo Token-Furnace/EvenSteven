@@ -3,6 +3,7 @@ package org.evensteven.phone.messaging
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageTransport
+import java.util.UUID
 
 /**
  * Recognises a SIP MESSAGE that arrives again.
@@ -22,8 +23,11 @@ object SipMessageIntake {
     /**
      * The row id for a new text, or null when this account already has it.
      * Earlier versions stored the bare [messageId]; such a row counts too.
+     * Without an id nothing can be recognised as a repeat: every such text is new,
+     * because showing one twice is better than losing one.
      */
     fun newRowId(accountId: String, messageId: String, stored: (String) -> VoipMessage?): String? {
+        if (messageId.isBlank()) return rowId(accountId, UUID.randomUUID().toString())
         val id = rowId(accountId, messageId)
         if (stored(id) != null) return null
         val earlier = stored(messageId)?.takeIf {
