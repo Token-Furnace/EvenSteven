@@ -9866,7 +9866,8 @@
         "text": null,
         "stringResource": "R.string.messages_delete_single",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
       },
       "states": [
         "always_enabled"
@@ -10004,8 +10005,7 @@
         "stringResource": null,
         "contentDescriptionResource": "R.string.messages_send",
         "contentDescriptionText": null,
-        "stringResourceBlockedNoReply": "R.string.messages_blocked_folder_no_reply",
-        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
+        "stringResourceBlockedNoReply": "R.string.messages_blocked_folder_no_reply"
       },
       "states": [
         "enabled_online_nonblank",
@@ -10065,7 +10065,8 @@
         "text": null,
         "stringResource": "R.string.delete",
         "contentDescriptionResource": null,
-        "contentDescriptionText": null
+        "contentDescriptionText": null,
+        "stringResourceDeleteFailed": "R.string.messages_delete_failed"
       },
       "states": [
         "error colored text"

@@ -253,29 +253,18 @@ internal fun loadBlockedCarrierMessages(
     }.getOrDefault(emptyList())
 }
 
-/**
- * Deletes the private inbox copies (inbound_sms) of the SMS rows [smsIds] and,
- * when [threadKey] is given, every copy of that thread (issue #1014).
- */
-internal fun deletePrivateInboundCopies(context: Context, threadKey: String?, smsIds: Set<Long>) {
-    AndroidSmsProofDatabase(context).use { helper ->
-        val sql = SmsProofSqlDatabase(helper.writableDatabase)
-        SqliteSmsStore(sql) // creates the tables on a phone that never received a text
-        sql.transaction {
-            sql.query("SELECT id, subscription_id, sender, provider_id FROM inbound_sms")
-                .filter { row ->
-                    (row["provider_id"] as? Number)?.toLong() in smsIds || threadKey != null &&
-                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(
-                            (row.getValue("subscription_id") as Number).toInt(),
-                            row.getValue("sender") as String,
-                        ) == threadKey
-                }
-                .forEach { row ->
-                    sql.execute("DELETE FROM sms_alert WHERE message_id = ?", listOf(row["id"]))
-                    sql.execute("DELETE FROM inbound_sms WHERE id = ?", listOf(row["id"]))
-                }
-        }
-    }
+/** [org.evensteven.phone.sms.PrivateInboundCopies.remove] on the app's own database (issue #1014). */
+internal fun deletePrivateInboundCopies(
+    context: Context,
+    threadKey: String?,
+    smsIds: Set<Long>,
+    texts: Set<org.evensteven.phone.sms.InboxText>,
+): Boolean = AndroidSmsProofDatabase(context).use { helper ->
+    val sql = SmsProofSqlDatabase(helper.writableDatabase)
+    // Both create their tables on a phone that never received a text.
+    SqliteSmsStore(sql)
+    SqliteDeliveryJournal(sql)
+    org.evensteven.phone.sms.PrivateInboundCopies(sql).remove(threadKey, smsIds, texts)
 }
 
 /** Deletes one blocked text, or with a null [id] the whole blocked folder. */

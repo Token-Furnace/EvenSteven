@@ -1,10 +1,12 @@
 package org.evensteven.phone.sms
 
+import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import android.provider.Telephony
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.sms.eligibility.MmsLive
+import org.evensteven.phone.sms.eligibility.ProofMmsRuntime
 import org.evensteven.phone.sms.eligibility.deletePrivateBlockedCopies
 import org.evensteven.phone.sms.eligibility.deletePrivateInboundCopies
 import org.evensteven.phone.sms.eligibility.smsRoleLogger
@@ -40,9 +42,34 @@ internal class AndroidCarrierTextStore(private val context: Context) : CarrierTe
     }
 
     override fun forgetPrivate(threadKey: String?, smsIds: Set<Long>): Boolean = runCatching {
+        deletePrivateInboundCopies(context, threadKey, smsIds, inboxTexts(smsIds))
+    }.onFailure { smsRoleLogger("SMS_DELETE category=copy_failed error=${it.javaClass.simpleName}") }
+        .getOrDefault(false)
+        .also { if (!it) smsRoleLogger("SMS_DELETE category=copy_left") }
+
+    private fun inboxTexts(ids: Set<Long>): Set<InboxText> = buildSet {
+        ids.chunked(CHUNK).forEach { chunk ->
+            val cursor = context.contentResolver.query(
+                Telephony.Sms.Inbox.CONTENT_URI,
+                arrayOf(Telephony.Sms.SUBSCRIPTION_ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+                "_id IN (${chunk.joinToString(",")})", null, null,
+            ) ?: error("inbox unreadable")
+            cursor.use {
+                while (it.moveToNext()) {
+                    add(InboxText(it.getInt(0), it.getString(1).orEmpty(), it.getString(2).orEmpty(), it.getLong(3)))
+                }
+            }
+        }
+    }
+
+    override fun cleared(threads: Set<String>, smsIds: Set<Long>): Boolean = runCatching {
+        // The alert in the shade is a copy of the text too.
+        val shade = context.getSystemService(NotificationManager::class.java)
+        threads.forEach { shade?.cancel(it, it.hashCode()) }
         smsIds.forEach { SmsReports.of(context).forget(it) }
-        deletePrivateInboundCopies(context, threadKey, smsIds)
-    }.onFailure { smsRoleLogger("SMS_DELETE category=copy_failed error=${it.javaClass.simpleName}") }.isSuccess
+    }.onFailure { smsRoleLogger("SMS_DELETE category=cleanup_failed error=${it.javaClass.simpleName}") }.isSuccess
+
+    override fun deleteMmsCards(threadKey: String): Boolean = ProofMmsRuntime.forgetThread(threadKey)
 
     override fun deleteBlocked(id: Long?): Boolean = runCatching { deletePrivateBlockedCopies(context, id) }
         .onFailure { smsRoleLogger("SMS_DELETE category=blocked_failed error=${it.javaClass.simpleName}") }.isSuccess

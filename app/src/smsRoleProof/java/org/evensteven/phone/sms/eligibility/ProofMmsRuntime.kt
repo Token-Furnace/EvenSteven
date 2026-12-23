@@ -64,6 +64,14 @@ internal object ProofMmsRuntime {
         return registered
     }
 
+    /** Drops every record of one card thread (issue #1014). False when the thread is unknown or a record stayed. */
+    fun forgetThread(threadKey: String): Boolean {
+        val thread = registry.thread(threadKey) ?: return false
+        thread.messages.forEach { controller.forget(it.message.subscriptionId, it.message.transactionId) }
+        bumpVersion()
+        return registry.thread(threadKey) == null
+    }
+
     private const val PROOF_MAX_PART_BYTES = 1_000_000L
     private const val PROOF_MAX_MESSAGE_BYTES = 5_000_000L
 }

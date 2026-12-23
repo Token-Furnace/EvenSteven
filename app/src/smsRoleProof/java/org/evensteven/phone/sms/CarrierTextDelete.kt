@@ -11,27 +11,41 @@ internal interface CarrierTextStore {
     /**
      * Removes the app's own copies of the SMS rows [smsIds] and, when
      * [threadKey] is given, every copy of that thread. False if any stayed.
+     * Call it while the rows still exist: a copy whose link was lost is found
+     * by the row's content.
      */
     fun forgetPrivate(threadKey: String?, smsIds: Set<Long>): Boolean
+    /** Drops what the app keeps about rows that are gone: delivery reports and the [threads]' alerts. False if any stayed. */
+    fun cleared(threads: Set<String>, smsIds: Set<Long>): Boolean
     /** One blocked text, or with null the whole blocked folder. False if any stayed. */
     fun deleteBlocked(id: Long?): Boolean
+    /** A thread that only the in-memory MMS cards know (key "mms:..."). False if unknown or any stayed. */
+    fun deleteMmsCards(threadKey: String): Boolean
 }
 
 /**
  * Permanent deletion of SIM texts (issue #1014). True only when everything
  * asked for is gone: the result is read back, not taken from a delete count.
+ *
+ * The app's own copy goes first and Android's row last. The row is what the
+ * user sees, so after any failure the text is still on screen and can be
+ * deleted again; the other order would hide it with its copy left on disk.
  */
 internal class CarrierTextDelete(private val store: CarrierTextStore) {
 
     fun thread(threadKey: String): Boolean {
         if (!store.roleHeld()) return false
         if (threadKey == CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) return store.deleteBlocked(null)
+        if (threadKey.startsWith("mms:")) return store.deleteMmsCards(threadKey)
         if (!threadKey.startsWith("carrier:")) return false
-        val sms = remove(mms = false) { it.filterValues { key -> key == threadKey }.keys }
-        val mms = remove(mms = true) { it.filterValues { key -> key == threadKey }.keys }
-        val all = sms.complete && mms.complete
-        val copies = store.forgetPrivate(threadKey.takeIf { all }, sms.gone)
-        return all && copies
+        val sms = store.rows(mms = false)?.filterValues { it == threadKey } ?: return false
+        val mms = store.rows(mms = true)?.filterValues { it == threadKey } ?: return false
+        if (!store.forgetPrivate(threadKey, sms.keys)) return false
+        val smsGone = remove(mms = false, sms.keys)
+        val mmsGone = remove(mms = true, mms.keys)
+        val all = smsGone == sms.keys && mmsGone == mms.keys
+        val alerts = if (all || smsGone.isNotEmpty() || mmsGone.isNotEmpty()) setOf(threadKey) else emptySet()
+        return store.cleared(alerts, smsGone) && all
     }
 
     fun message(messageId: String): Boolean {
@@ -40,24 +54,25 @@ internal class CarrierTextDelete(private val store: CarrierTextStore) {
         val id = messageId.substringAfter(':', "").substringBefore(':').toLongOrNull() ?: return false
         return when (kind) {
             "blocked" -> store.deleteBlocked(id)
-            "mms" -> remove(mms = true) { setOf(id) }.complete
-            "carrier" -> {
-                val result = remove(mms = false) { setOf(id) }
-                val copies = store.forgetPrivate(null, result.gone)
-                result.complete && copies
-            }
+            "mms" -> row(mms = true, id)
+            "carrier" -> row(mms = false, id)
             else -> false
         }
     }
 
-    private data class Removal(val complete: Boolean, val gone: Set<Long>)
+    private fun row(mms: Boolean, id: Long): Boolean {
+        val threadKey = (store.rows(mms) ?: return false)[id]
+        if (!mms && !store.forgetPrivate(null, setOf(id))) return false
+        if (remove(mms, setOf(id)).isEmpty()) return false
+        // A text is deleted from its open thread, so that thread's alert has been read.
+        return store.cleared(setOfNotNull(threadKey), if (mms) emptySet() else setOf(id))
+    }
 
-    private fun remove(mms: Boolean, pick: (Map<Long, String>) -> Set<Long>): Removal {
-        val targets = store.rows(mms)?.let(pick)?.toSet() ?: return Removal(false, emptySet())
-        if (targets.isEmpty()) return Removal(true, emptySet())
+    /** The [targets] that are really gone afterwards; none when that cannot be read back. */
+    private fun remove(mms: Boolean, targets: Set<Long>): Set<Long> {
+        if (targets.isEmpty()) return emptySet()
         runCatching { store.delete(mms, targets) }
-        val left = store.rows(mms)?.keys ?: return Removal(false, emptySet())
-        val gone = targets - left
-        return Removal(gone.size == targets.size, gone)
+        val left = store.rows(mms)?.keys ?: return emptySet()
+        return targets - left
     }
 }

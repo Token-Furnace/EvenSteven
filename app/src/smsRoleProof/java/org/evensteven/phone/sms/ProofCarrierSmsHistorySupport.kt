@@ -119,8 +119,6 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
     override fun deleteThread(context: Context, threadKey: String): Boolean {
         val done = CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).thread(threadKey)
-        // The thread's alert in the shade is a copy of its text too.
-        if (done) context.getSystemService(android.app.NotificationManager::class.java)?.cancel(threadKey, threadKey.hashCode())
         cache = null; blockedCache = null
         return done
     }

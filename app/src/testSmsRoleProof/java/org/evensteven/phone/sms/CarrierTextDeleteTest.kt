@@ -16,6 +16,11 @@ class CarrierTextDeleteTest {
         var unreadableMms = false
         var privateOk = true
         val forgotten = mutableListOf<Pair<String?, Set<Long>>>()
+        var rowsWhenForgetting = emptySet<Long>()
+        var clearedOk = true
+        val alertsDropped = mutableListOf<String>()
+        val reportsDropped = mutableListOf<Long>()
+        val cards = mutableSetOf("mms:1:known")
         val blockedDeletes = mutableListOf<Long?>()
 
         override fun roleHeld() = held
@@ -25,9 +30,16 @@ class CarrierTextDeleteTest {
             (if (mms) this.mms else sms).keys.removeAll(ids.filter { it !in stuck }.toSet())
         }
         override fun forgetPrivate(threadKey: String?, smsIds: Set<Long>): Boolean {
+            rowsWhenForgetting = sms.keys.toSet()
             forgotten += threadKey to smsIds
             return privateOk
         }
+        override fun cleared(threads: Set<String>, smsIds: Set<Long>): Boolean {
+            alertsDropped += threads
+            reportsDropped += smsIds
+            return clearedOk
+        }
+        override fun deleteMmsCards(threadKey: String): Boolean = cards.remove(threadKey)
         override fun deleteBlocked(id: Long?): Boolean {
             blockedDeletes += id
             return true
@@ -46,23 +58,68 @@ class CarrierTextDeleteTest {
     }
 
     @Test
-    fun aRowThatStaysIsAFailureAndItsPrivateCopyIsNotCalledGone() {
+    fun aRowThatStaysIsAFailureAndKeepsItsReports() {
         store.stuck += 4L
         assertFalse(delete.thread("carrier:1|a"))
-        assertEquals(listOf<Pair<String?, Set<Long>>>(null to setOf(1L)), store.forgotten)
+        assertEquals(listOf(1L), store.reportsDropped)
+        assertFalse(delete.message("carrier:4"))
+        assertEquals(listOf(1L), store.reportsDropped)
     }
 
     @Test
-    fun anUnreadableTableIsAFailure() {
+    fun anUnreadableTableIsAFailureThatTouchesNothing() {
         store.unreadableMms = true
         assertFalse(delete.thread("carrier:1|a"))
+        assertFalse(delete.message("mms:9:0"))
+        assertEquals(4, store.sms.size)
+        assertTrue(store.forgotten.isEmpty())
     }
 
     @Test
-    fun aPrivateCopyThatStaysIsAFailure() {
+    fun aPrivateCopyThatStaysIsAFailureAndTheTextStaysVisibleForARetry() {
         store.privateOk = false
         assertFalse(delete.thread("carrier:1|a"))
         assertFalse(delete.message("carrier:2"))
+        assertEquals(4, store.sms.size)
+        assertEquals(2, store.mms.size)
+        store.privateOk = true
+        assertTrue(delete.message("carrier:2"))
+        assertEquals(setOf(1L, 3L, 4L), store.sms.keys)
+    }
+
+    @Test
+    fun thePrivateCopyGoesWhileTheRowCanStillIdentifyIt() {
+        assertTrue(delete.message("carrier:2"))
+        assertEquals(listOf<Pair<String?, Set<Long>>>(null to setOf(2L)), store.forgotten)
+        assertTrue(2L in store.rowsWhenForgetting)
+    }
+
+    @Test
+    fun theAlertOfADeletedTextLeavesTheShade() {
+        assertTrue(delete.message("carrier:2"))
+        assertTrue(delete.message("mms:1:0"))
+        assertTrue(delete.thread("carrier:2|a"))
+        assertEquals(listOf("carrier:1|b", "carrier:1|a", "carrier:2|a"), store.alertsDropped)
+    }
+
+    @Test
+    fun aCleanupThatFailsIsNotCalledDone() {
+        store.clearedOk = false
+        assertFalse(delete.message("carrier:2"))
+        assertFalse(delete.thread("carrier:1|a"))
+    }
+
+    @Test
+    fun aTextThatIsAlreadyGoneStillLosesItsCopy() {
+        assertTrue(delete.message("carrier:77"))
+        assertEquals(listOf<Pair<String?, Set<Long>>>(null to setOf(77L)), store.forgotten)
+    }
+
+    @Test
+    fun anMmsCardThreadIsDeletedFromTheCards() {
+        assertTrue(delete.thread("mms:1:known"))
+        assertFalse(delete.thread("mms:1:known"))
+        assertEquals(4, store.sms.size)
     }
 
     @Test
@@ -95,6 +152,7 @@ class CarrierTextDeleteTest {
     @Test
     fun whatCannotBeDeletedIsNeverCalledDeleted() {
         assertFalse(delete.thread("mms:1:x"))
+        assertFalse(delete.thread("sip:x"))
         assertFalse(delete.message("sip-id"))
         assertFalse(delete.message("carrier:x"))
     }
