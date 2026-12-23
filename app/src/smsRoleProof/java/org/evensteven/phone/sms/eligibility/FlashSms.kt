@@ -45,7 +45,7 @@ internal object FlashSms {
         if (body.isBlank() && sender.isBlank()) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CHANNEL_ID, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
         )
         if (!manager.areNotificationsEnabled()) return false
         if (manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
@@ -67,7 +67,8 @@ internal object FlashSms {
             .setAutoCancel(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .build()
-        manager.notify(NOTIFICATION_ID, notification)
+        // Not stored anywhere, so a second flash text must not replace the first.
+        manager.notify("flash:" + System.nanoTime(), NOTIFICATION_ID, notification)
         true
     }.getOrDefault(false)
 }

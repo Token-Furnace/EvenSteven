@@ -127,6 +127,9 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
 
 }
 
+/** Reason: EvenSteven itself could not save the text, so no copy exists. */
+internal const val STORE_SAVE_FAILED = "store_save_failed"
+
 internal class DurableSmsDelivery(
     private val store: SmsStore,
     private val journal: SqliteDeliveryJournal,
@@ -204,7 +207,7 @@ internal class DurableSmsDelivery(
             // deliver() without a terminal; refuse uncertain, no provider write follows.
             deliveryFailed("store.saveAssembled", e)
             // A text that cannot be stored must alert the user (AUDIT Q9).
-            runCatching { postStorageFailureAlert("store_save_failed") }
+            runCatching { postStorageFailureAlert(STORE_SAVE_FAILED) }
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         FlightSmsRxRecorder.emit(

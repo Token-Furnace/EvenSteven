@@ -380,11 +380,11 @@ class SmsDeliveryEligibilityReceiver internal constructor(
             // immediately and not automatically stored. Show it and stop before any
             // provider/store write. If classification is unclear, isFlash() is false
             // and the normal store-and-alert path runs (losing a text is worse).
-            if (FlashSms.isFlash(intent)) {
-                val shown = FlashSms.show(context, intent)
+            // The same when it cannot be shown (notifications off): never drop it unseen.
+            if (FlashSms.isFlash(intent) && FlashSms.show(context, intent)) {
                 FlightSmsRxRecorder.emit(
-                    if (shown) SmsRxCode.ALERT_POSTED else SmsRxCode.ALERT_SUPPRESSED,
-                    f = mapOf("flash" to true, "reason" to if (shown) "flash_displayed" else "flash_display_failed"),
+                    SmsRxCode.ALERT_POSTED,
+                    f = mapOf("flash" to true, "reason" to "flash_displayed"),
                     id = rxId,
                 )
                 FlightSmsRxRecorder.emit(SmsRxCode.FINISHED, f = mapOf("flash" to true, "total_ms" to (runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono)), id = rxId)

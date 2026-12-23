@@ -57,7 +57,11 @@ class SmsRoleLostReceiver : BroadcastReceiver() {
     }
 
     internal companion object {
-        const val CHANNEL_ID = "sms_carrier"
+        /**
+         * Own channel. Creating "sms_carrier" with a lower importance would
+         * lower it for good, and later texts would arrive without a sound.
+         */
+        const val CHANNEL_ID = "sms_role"
         const val NOTIFICATION_TAG = "sms_role_lost"
         const val NOTIFICATION_ID = 41041
     }

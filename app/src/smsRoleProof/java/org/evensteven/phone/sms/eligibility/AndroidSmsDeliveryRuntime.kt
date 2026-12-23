@@ -121,7 +121,7 @@ internal fun deliverOnAndroid(
         DurableSmsDelivery(
             store, journal, gateway, role, log = log,
             alertMode = smsAlertModeFor(context),
-            postStorageFailureAlert = { postCarrierStorageFailureAlert(context, complete) },
+            postStorageFailureAlert = { reason -> postCarrierStorageFailureAlert(context, complete, reason) },
         ) { _tag ->
             // Pure alert posting; the single ALERT_POSTED/ALERT_SUPPRESSED record is
             // DurableSmsDelivery's one-per-decision emit (spec B.5).
@@ -374,10 +374,10 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
 
 /**
  * Alerts the user when a received text could not be stored in the system inbox
- * (AUDIT Q9). The text is already in the app's own store; this is only a clear
- * notice with sender, never silent. No message body is logged.
+ * (AUDIT Q9). With [STORE_SAVE_FAILED] no copy exists anywhere, so the notice
+ * shows the text itself. Otherwise EvenSteven has it. No message body is logged.
  */
-internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOutcome.Complete): AlertOutcome {
+internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOutcome.Complete, reason: String): AlertOutcome {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -398,7 +398,11 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     }
     val sender = complete.message.key.sender
     val display = complete.message.displayName?.takeIf { it.isNotBlank() } ?: sender
-    val text = context.getString(R.string.notif_sms_storage_failed, display)
+    val text = if (reason == STORE_SAVE_FAILED) {
+        context.getString(R.string.notif_sms_not_saved) + "\n" + complete.message.body
+    } else {
+        context.getString(R.string.notif_sms_storage_failed, display)
+    }
     val open = android.app.PendingIntent.getActivity(
         context,
         ("sms_storage_failed:" + sender).hashCode(),
@@ -409,7 +413,8 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     )
     manager.notify(
         "sms_storage_failed",
-        ("sms_storage_failed:" + sender).hashCode(),
+        // One notice per unsaved text: a second must not replace the only copy of the first.
+        if (reason == STORE_SAVE_FAILED) System.nanoTime().hashCode() else ("sms_storage_failed:" + sender).hashCode(),
         Notification.Builder(context, channel)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(display)
