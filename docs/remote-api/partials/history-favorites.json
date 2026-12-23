@@ -484,7 +484,7 @@
         "numeric title: LTR text direction",
         "named title: content text direction",
         "max 1 line with ellipsis",
-        "no-identity system call-log rows show the presentation label as title instead of a name: private/payphone/unavailable from call-log NUMBER_PRESENTATION (app resolver callLogLabelRes branches app/src/main/java/org/evensteven/phone/model/LabelRes.kt:109-112, injected at app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:836, rendered via the row title at RecentsTab.kt). In-call badge never shows these (hidden when presentation is restricted)."
+        "no-identity system call-log rows show the presentation label as title instead of a name: private/payphone/unavailable from call-log NUMBER_PRESENTATION (app resolver callLogLabelRes branches app/src/main/java/org/evensteven/phone/model/LabelRes.kt:101-112, injected at app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:836, rendered via the row title at RecentsTab.kt). In-call badge never shows these (hidden when presentation is restricted)."
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",

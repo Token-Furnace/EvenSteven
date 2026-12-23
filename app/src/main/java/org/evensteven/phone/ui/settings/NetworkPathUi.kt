@@ -49,7 +49,7 @@ internal fun NetworkPathPicker(selected: NetworkPath, onSelect: (NetworkPath) ->
             label = { Text(label) },
             trailingIcon = { Icon(Icons.Rounded.ArrowDropDown, contentDescription = null) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("sip_account_editor_network_path_field"),
         )
         Box(
             Modifier
