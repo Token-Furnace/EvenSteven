@@ -248,6 +248,15 @@ class SpamListStoreTest {
         assertEquals(listOf(suggested.url, own.url), other.lists.value.map { it.offer.url })
     }
 
+    @Test fun fullPlainRestoreNeverDropsATypedList() {
+        val backup = twoLists().exportBackup(includePrivate = false)
+        val other = elsewhere()
+        repeat(SpamListStore.MAX_LISTS) { other.add(offer.copy(url = "https://example.org/$it")) }
+        val own = other.lists.value.map { it.offer.url }
+        assertTrue(other.restoreBackup(backup, withPrivate = false))
+        assertEquals(own, other.lists.value.map { it.offer.url })
+    }
+
     @Test fun undoneRestoreBringsListsAndCopiesBack() {
         val store = twoLists()
         val undo = store.checkpoint()

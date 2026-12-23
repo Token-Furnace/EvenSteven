@@ -198,7 +198,8 @@ internal class SpamListStore(
                 )
         }
         val kept = if (withPrivate) emptyList() else before.filter { isPrivate(it.offer.url) }
-        val lists = (restored + kept).distinctBy { it.offer.url }.take(MAX_LISTS)
+        // Kept lists first get their places: a restore never deletes a typed address.
+        val lists = restored.distinctBy { it.offer.url }.take(MAX_LISTS - kept.size) + kept
         try {
             replace(index(), JSONArray(lists.map(::toJson)).toString())
         } catch (e: IOException) {
@@ -311,8 +312,8 @@ internal class SpamListStore(
     }
 
     /** Discards a held snapshot: no subscription, no acceptance, no partial copy. */
-    @Synchronized
     fun dismissPendingAdd() {
+        // Not synchronized: called on the main thread, and a refresh holds the lock while it parses.
         _pendingAdd.value = null
     }
 
