@@ -23,7 +23,7 @@ class FlashSmsTest {
     @Test
     fun isFlashTrueForClass0Pdu() {
         // A class 0 GSM 7-bit SMS-DELIVER PDU (DCS 0x10 = class 0).
-        val pdu = hex("07914151551512f2040B916105551511f100006060605130308A04F4F29C0E")
+        val pdu = hex("07914151551512f2040B916105551511f100100060605130308A04F4F29C0E")
         val intent = Intent(Telephony.Sms.Intents.SMS_DELIVER_ACTION).apply {
             putExtra("pdus", arrayOf(pdu))
             putExtra("format", "3gpp")
@@ -47,7 +47,7 @@ class FlashSmsTest {
         val app: Application = RuntimeEnvironment.getApplication()
         val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val shadow = shadowOf(nm)
-        val pdu = hex("07914151551512f2040B916105551511f100006060605130308A04F4F29C0E")
+        val pdu = hex("07914151551512f2040B916105551511f100100060605130308A04F4F29C0E")
         val intent = Intent(Telephony.Sms.Intents.SMS_DELIVER_ACTION).apply {
             putExtra("pdus", arrayOf(pdu))
             putExtra("format", "3gpp")

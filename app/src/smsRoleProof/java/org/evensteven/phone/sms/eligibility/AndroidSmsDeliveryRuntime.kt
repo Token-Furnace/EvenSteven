@@ -121,6 +121,7 @@ internal fun deliverOnAndroid(
         DurableSmsDelivery(
             store, journal, gateway, role, log = log,
             alertMode = smsAlertModeFor(context),
+            postStorageFailureAlert = { postCarrierStorageFailureAlert(context, complete) },
         ) { _tag ->
             // Pure alert posting; the single ALERT_POSTED/ALERT_SUPPRESSED record is
             // DurableSmsDelivery's one-per-decision emit (spec B.5).
@@ -369,6 +370,57 @@ internal const val EXTRA_CARRIER_NOTIF_ID = "carrier_notif_id"
 
 private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean = complete.message.let {
     postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
+}
+
+/**
+ * Alerts the user when a received text could not be stored in the system inbox
+ * (AUDIT Q9). The text is already in the app's own store; this is only a clear
+ * notice with sender, never silent. No message body is logged.
+ */
+internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOutcome.Complete): AlertOutcome {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+    val manager = context.getSystemService(NotificationManager::class.java)
+        ?: return AlertOutcome.Suppressed("no_notification_manager")
+    if (!manager.areNotificationsEnabled()) return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(
+            channel,
+            context.getString(R.string.tab_messages),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ),
+    )
+    if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) {
+        return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+    }
+    val sender = complete.message.key.sender
+    val display = complete.message.displayName?.takeIf { it.isNotBlank() } ?: sender
+    val text = context.getString(R.string.notif_sms_storage_failed, display)
+    val open = android.app.PendingIntent.getActivity(
+        context,
+        ("sms_storage_failed:" + sender).hashCode(),
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        "sms_storage_failed",
+        ("sms_storage_failed:" + sender).hashCode(),
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(display)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .build(),
+    )
+    return AlertOutcome.Posted
 }
 
 internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: String, displayName: String?, body: String): Boolean {

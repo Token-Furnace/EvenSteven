@@ -136,6 +136,8 @@ internal class DurableSmsDelivery(
     // alertMode precedes postSavedAlert so trailing-lambda call sites keep
     // binding the lambda to postSavedAlert.
     private val alertMode: InboundAlertMode = InboundAlertMode.ALL,
+    // Alerts the user when a received text could not be stored (AUDIT Q9).
+    private val postStorageFailureAlert: (String) -> AlertOutcome = { AlertOutcome.Suppressed("not_configured") },
     private val postSavedAlert: (String) -> AlertOutcome,
 ) {
     fun deliver(complete: IntakeOutcome.Complete): DurableDeliveryResult {
@@ -201,6 +203,8 @@ internal class DurableSmsDelivery(
             // Fail-closed seam guard (spec B.5 row 298): a throwing store must never escape
             // deliver() without a terminal; refuse uncertain, no provider write follows.
             deliveryFailed("store.saveAssembled", e)
+            // A text that cannot be stored must alert the user (AUDIT Q9).
+            runCatching { postStorageFailureAlert("store_save_failed") }
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         FlightSmsRxRecorder.emit(
@@ -317,6 +321,16 @@ internal class DurableSmsDelivery(
                     "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
                 ),
             )
+            // A text that cannot be stored must alert the user, not only log
+            // (AUDIT Q9 / DurableSmsDelivery). The message is in the app's own
+            // store; this tells the user the system inbox did not take it.
+            run {
+                val outcome = runCatching { postStorageFailureAlert(reason) }.getOrElse { AlertOutcome.Suppressed("alert_post_failed") }
+                when (outcome) {
+                    AlertOutcome.Posted -> FlightSmsRxRecorder.emit(SmsRxCode.ALERT_POSTED, f = mapOf("storage_alert" to true, "reason" to reason))
+                    is AlertOutcome.Suppressed -> FlightSmsRxRecorder.emit(SmsRxCode.ALERT_SUPPRESSED, f = mapOf("storage_alert" to true, "reason" to reason))
+                }
+            }
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         FlightSmsRxRecorder.emit(
