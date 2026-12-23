@@ -289,6 +289,11 @@ class CallHistoryStore(context: Context) {
             CallHistorySchema.CREATE_ALL.forEach(db::execSQL)
         }
 
+        override fun onOpen(db: SQLiteDatabase) {
+            super.onOpen(db)
+            db.execSQL(CallHistorySchema.NEAR_WRITE_UP)
+        }
+
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             // The helper runs this in one transaction.
             CallHistorySchema.upgrade(oldVersion, newVersion, db::execSQL)

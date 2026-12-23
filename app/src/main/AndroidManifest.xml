@@ -197,6 +197,12 @@
             android:stopWithTask="false"
             android:foregroundServiceType="phoneCall|dataSync|camera" />
 
+        <!-- #834: writes up the saved own side after a call. On-device only. -->
+        <service
+            android:name=".service.NearWriteUpJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
