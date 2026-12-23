@@ -573,7 +573,7 @@
     <string name="remote_control_banner_subtitle">透過 %1$s 控制</string>
     <string name="remote_control_banner_tap_to_end">輕點結束工作階段</string>
     <string name="remote_control_banner_cd">遠端控制已啟用。輕點以結束工作階段。</string>
-    <string name="remote_control_settings_title">遠端控制 (#489)</string>
+    <string name="remote_control_settings_title">遠端控制</string>
     <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
     <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->

@@ -16,6 +16,13 @@ data class MoonshineConfig(
     /** Per-leg input queue: 18 x 80 ms = 1.44 s of headroom (DESIGN-B 6.1). */
     val queueCapacityChunks: Int = 18,
     /**
+     * Extra per-leg pre-roll retained while the model is still loading (#834):
+     * 20 s of audio on top of the steady capacity, so a cold load on a slower
+     * phone does not silently eat the first seconds of the call. Audio beyond
+     * this is evicted and surfaced as a `startup_overflow` gap.
+     */
+    val preRollCapacityMs: Long = 20_000,
+    /**
      * Analysis-pass wall floor: `addAudioToStream` returns immediately when no
      * update is due; only calls at least this long count as an analysis pass for
      * RTF attribution (DESIGN-B 6.2, ASSUMPTION validated by the fake-clock
