@@ -38,6 +38,9 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.sqlcipher.android)
     implementation(libs.kotlinx.coroutines.android)
+    // #851 step 3: the encrypted SIP-accounts store maps core-model's
+    // SipAccount (pure Kotlin, no Android types).
+    implementation(project(":core-model"))
 
     testImplementation(libs.junit)
 }
