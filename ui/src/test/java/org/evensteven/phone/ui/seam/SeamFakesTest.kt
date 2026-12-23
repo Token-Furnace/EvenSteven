@@ -119,16 +119,20 @@ class SeamFakesTest {
 
 
     // Android framework types cannot be constructed on the host JVM without
-    // a mocking library; allocate hollow instances (fakes never dereference
-    // them), mirroring part C's SeamRemoteFakes doubles.
-    private fun stubContext(): Context = stubInstance(Context::class.java)
+    // a mocking library; allocate hollow instances reflectively (fakes never
+    // dereference them), mirroring part C's SeamRemoteFakes doubles.
+    // Reflection-only: sun.misc.Unsafe is not compile-visible against the
+    // Android stub jar.
+    private fun stubContext(): Context = stubInstance(android.content.ContextWrapper::class.java)
     private fun stubIntent(): Intent = stubInstance(Intent::class.java)
     private fun <T> stubInstance(type: Class<T>): T {
-        val theUnsafe = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe")
-            .apply { isAccessible = true }
-        val unsafe = theUnsafe.get(null) as sun.misc.Unsafe
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val theUnsafe = unsafeClass.getDeclaredField("theUnsafe")
+        theUnsafe.isAccessible = true
+        val unsafe = theUnsafe.get(null)
+        val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
         @Suppress("UNCHECKED_CAST")
-        return unsafe.allocateInstance(type) as T
+        return allocate.invoke(unsafe, type) as T
     }
 
     // ---------- NotificationTargetSeam ----------
