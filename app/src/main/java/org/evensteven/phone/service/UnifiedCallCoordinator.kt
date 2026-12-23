@@ -634,6 +634,7 @@ class UnifiedCallCoordinator(
             }
         }
         scope.launch { _sipSecondaryLeg.collect { incomingRing.sync() } }
+        scope.launch { IncomingCallUiVisibility.visible.collect { onCallScreenVisibility() } }
         // #845/#844: while the lab WAV engine's file mode is active
         // (Core.useFiles is process-global) it is the single ring owner. The
         // toggle follows the registry's engine-confirmed active marker, so
@@ -2583,6 +2584,16 @@ class UnifiedCallCoordinator(
                 "fgs_launch_suppressed reason=${fsiLaunchSuppressionReason(isLocked, isScreenOff)} canFsi=$canFsi"
             )
         }
+    }
+
+    /**
+     * #1058: move the ringing SIP call's notification between channels when the
+     * call screen appears or goes away. Only one that was already posted.
+     */
+    private fun onCallScreenVisibility() {
+        val info = _sipActiveCall.value ?: return
+        if (info.phase != CallPhase.INCOMING || info.callId != incomingSipUiShownForCallId) return
+        SipForegroundService.showIncomingCallNotification(appContext, info)
     }
 
     // ---------------------------------------------------------------- SIP Call Control
