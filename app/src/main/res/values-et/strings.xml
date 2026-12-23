@@ -904,4 +904,5 @@
     <string name="network_path_direct_audio">Kõne heli ei kasuta seda teed. See liigub telefoni enda võrgu kaudu. Muutmiseks lisa TURN-server.</string>
     <string name="network_path_needs_tls">See tee vajab TLS-i. Vali transpordiks TLS.</string>
     <string name="network_path_needs_servers">See tee vajab SOCKS5-serverit ja TURN-serverit.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

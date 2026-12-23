@@ -904,4 +904,5 @@
     <string name="network_path_direct_audio">چاقىرىق ئاۋازى بۇ يولنى ئىشلەتمەيدۇ، تېلېفوننىڭ ئۆز تورىدىن ئۆتىدۇ. ئۆزگەرتىش ئۈچۈن TURN مۇلازىمېتىرى قوشۇڭ.</string>
     <string name="network_path_needs_tls">بۇ يولغا TLS كېرەك. يوللاش ئۇسۇلى ئۈچۈن TLS نى تاللاڭ.</string>
     <string name="network_path_needs_servers">بۇ يولغا SOCKS5 مۇلازىمېتىرى ۋە TURN مۇلازىمېتىرى كېرەك.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

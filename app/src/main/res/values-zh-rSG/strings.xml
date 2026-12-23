@@ -894,4 +894,5 @@
     <string name="network_path_direct_audio">通话声音不走此路径，而是走手机自己的网络。要改变这一点，请添加 TURN 服务器。</string>
     <string name="network_path_needs_tls">此路径需要 TLS。请选择 TLS 作为传输方式。</string>
     <string name="network_path_needs_servers">此路径需要 SOCKS5 服务器和 TURN 服务器。</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

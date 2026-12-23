@@ -924,4 +924,5 @@
     <string name="network_path_direct_audio">Гук выкліку не ідзе гэтым шляхам. Ён ідзе праз уласную сетку тэлефона. Дадайце сервер TURN, каб змяніць гэта.</string>
     <string name="network_path_needs_tls">Гэтаму шляху патрэбны TLS. Выберыце TLS як транспарт.</string>
     <string name="network_path_needs_servers">Гэтаму шляху патрэбныя сервер SOCKS5 і сервер TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

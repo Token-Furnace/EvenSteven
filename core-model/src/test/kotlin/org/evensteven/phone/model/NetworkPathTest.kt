@@ -36,6 +36,29 @@ class NetworkPathTest {
         assertFalse(direct.onNetworkPath(NetworkPath.SOCKS_TURN, keepDirectAudio = true).audioBypassesPath)
     }
 
+    @Test fun `non-canonical stored combos normalize to the shown path on save`() {
+        // RELAY_PREFERRED is advisory only (the engines treat it as direct), so
+        // saving the shown DIRECT path stores OFF.
+        assertEquals(
+            MediaRelayPolicy.OFF,
+            direct.copy(mediaRelayPolicy = MediaRelayPolicy.RELAY_PREFERRED)
+                .onNetworkPath(NetworkPath.DIRECT).mediaRelayPolicy,
+        )
+        // SOCKS5 wins over the tailscale flag in both engines, so saving the
+        // shown SOCKS+TURN path clears the masked flag.
+        assertFalse(
+            oldSocks.copy(useEmbeddedTailscale = true)
+                .onNetworkPath(NetworkPath.SOCKS_TURN, keepDirectAudio = true).useEmbeddedTailscale,
+        )
+        // RELAY_ONLY without SOCKS5 shows as SOCKS+TURN; saving there stores
+        // SOCKS5 (the editor blocks saving until the SOCKS5 server is entered).
+        val relayOnly = direct.copy(
+            mediaRelayPolicy = MediaRelayPolicy.RELAY_ONLY, turnRelayHost = "turn.example.test",
+        )
+        assertEquals(NetworkPath.SOCKS_TURN, relayOnly.networkPath)
+        assertEquals(SignalingProxyType.SOCKS5, relayOnly.onNetworkPath(NetworkPath.SOCKS_TURN).signalingProxyType)
+    }
+
     @Test fun `changing the path turns the earlier one off and keeps its servers`() {
         val moved = relayed.onNetworkPath(NetworkPath.TAILSCALE)
         assertEquals(NetworkPath.TAILSCALE, moved.networkPath)

@@ -923,4 +923,5 @@
     <string name="network_path_direct_audio">קול השיחה אינו עובר בנתיב הזה, אלא ברשת של הטלפון עצמו. כדי לשנות זאת, יש להוסיף שרת TURN.</string>
     <string name="network_path_needs_tls">הנתיב הזה דורש TLS. יש לבחור TLS כשיטת התעבורה.</string>
     <string name="network_path_needs_servers">הנתיב הזה דורש שרת SOCKS5 ושרת TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

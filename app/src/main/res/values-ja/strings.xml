@@ -894,4 +894,5 @@
     <string name="network_path_direct_audio">通話の音声はこの経路を使わず、電話機自身のネットワークを通ります。変更するにはTURNサーバーを追加してください。</string>
     <string name="network_path_needs_tls">この経路にはTLSが必要です。トランスポートにTLSを選んでください。</string>
     <string name="network_path_needs_servers">この経路にはSOCKS5サーバーとTURNサーバーが必要です。</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

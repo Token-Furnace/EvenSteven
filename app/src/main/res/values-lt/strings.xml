@@ -924,4 +924,5 @@
     <string name="network_path_direct_audio">Skambučio garsas šiuo keliu neina. Jis eina per paties telefono tinklą. Norėdami tai pakeisti, pridėkite TURN serverį.</string>
     <string name="network_path_needs_tls">Šiam keliui reikia TLS. Kaip transportą pasirinkite TLS.</string>
     <string name="network_path_needs_servers">Šiam keliui reikia SOCKS5 serverio ir TURN serverio.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

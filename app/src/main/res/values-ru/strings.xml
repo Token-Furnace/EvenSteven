@@ -937,4 +937,5 @@
     <string name="network_path_direct_audio">Звук звонка не идёт этим путём. Он идёт через собственную сеть телефона. Чтобы изменить это, добавьте сервер TURN.</string>
     <string name="network_path_needs_tls">Этому пути нужен TLS. Выберите TLS в качестве транспорта.</string>
     <string name="network_path_needs_servers">Этому пути нужны сервер SOCKS5 и сервер TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

@@ -904,4 +904,5 @@
     <string name="network_path_direct_audio">صدای تماس از این مسیر نمی‌گذرد و از شبکهٔ خود تلفن می‌رود. برای تغییر، یک سرور TURN اضافه کنید.</string>
     <string name="network_path_needs_tls">این مسیر به TLS نیاز دارد. TLS را به‌عنوان روش انتقال انتخاب کنید.</string>
     <string name="network_path_needs_servers">این مسیر به یک سرور SOCKS5 و یک سرور TURN نیاز دارد.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

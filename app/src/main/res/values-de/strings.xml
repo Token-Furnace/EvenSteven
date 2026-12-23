@@ -904,4 +904,5 @@
     <string name="network_path_direct_audio">Der Gesprächston nutzt diesen Weg nicht. Er läuft über das eigene Netz des Telefons. Trage einen TURN-Server ein, um das zu ändern.</string>
     <string name="network_path_needs_tls">Dieser Weg braucht TLS. Wähle TLS als Transport.</string>
     <string name="network_path_needs_servers">Dieser Weg braucht einen SOCKS5-Server und einen TURN-Server.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

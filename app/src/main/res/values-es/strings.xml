@@ -907,4 +907,5 @@
     <string name="network_path_direct_audio">El audio de la llamada no usa esta ruta. Va por la red propia del teléfono. Añade un servidor TURN para cambiarlo.</string>
     <string name="network_path_needs_tls">Esta ruta necesita TLS. Elige TLS como transporte.</string>
     <string name="network_path_needs_servers">Esta ruta necesita un servidor SOCKS5 y un servidor TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>

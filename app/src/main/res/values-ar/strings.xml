@@ -944,4 +944,5 @@
     <string name="network_path_direct_audio">صوت المكالمة لا يستخدم هذا المسار، بل يمر عبر شبكة الهاتف نفسها. أضف خادم TURN لتغيير ذلك.</string>
     <string name="network_path_needs_tls">يحتاج هذا المسار إلى TLS. اختر TLS كوسيلة نقل.</string>
     <string name="network_path_needs_servers">يحتاج هذا المسار إلى خادم SOCKS5 وخادم TURN.</string>
+    <string name="network_path_socks_turn">SOCKS + TURN</string>
 </resources>
