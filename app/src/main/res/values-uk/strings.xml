@@ -69,14 +69,12 @@
     <string name="call_via_line">Через %1$s</string>
     <string name="emergency_override_hint">Екстрений номер — виклик піде через мобільну мережу</string>
 
-    <string name="route_error_title">Дзвінок скасовано (суворий режим)</string>
     <string name="route_err_empty_number">Введіть номер телефону або SIP-адресу.</string>
     <string name="route_err_no_line">Лінію виклику не вибрано. Спочатку виберіть SIM або SIP.</string>
     <string name="route_err_sim_unavailable">Вибрана SIM «%1$s» недоступна або витягнута. Дзвінок скасовано без автоперемикання.</string>
     <string name="messages_sim_unavailable">SIM «%1$s» недоступна або видалена. Ваш текст не було надіслано і НЕ буде переключено на іншу SIM чи SIP.</string>
     <string name="route_err_sim_permission">Немає дозволу CALL_PHONE для дзвінків через SIM.</string>
     <string name="route_err_bluetooth_permission">Маршрут Bluetooth-аудіо відхилено: немає дозволу BLUETOOTH_CONNECT.</string>
-    <string name="route_error_title_bluetooth">Аудіо Bluetooth не підключено</string>
     <string name="route_err_bluetooth_not_connected">Маршрут аудіо Bluetooth не застосовано (%1$s). Виклик триває без Bluetooth.</string>
     <string name="route_err_sip_missing">Вибраний SIP-акаунт видалено. Дзвінок скасовано і НЕ переключиться на SIM.</string>
     <string name="route_err_sip_disabled">SIP-акаунт «%1$s» вимкнено. Дзвінок скасовано і НЕ переключиться на SIM.</string>
@@ -95,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">Виклик від %1$s відхилено: ця лінія вимагає шифрування, а абонент його не запропонував.</string>
     <string name="route_err_cellular_failed">Не вдалося здійснити дзвінок через SIM в Android Telecom.</string>
     <string name="route_err_remote_emergency">Екстрені виклики заблоковано під час віддаленого керування. Зателефонуйте з цього пристрою.</string>
+    <string name="dialpad_line_offline">%1$s не в мережі</string>
+    <string name="dialpad_sim_no_service">%1$s не має мережі</string>
+    <string name="dialpad_sim_airplane">%1$s: увімкнено режим польоту</string>
+    <string name="dialpad_sim_absent">%1$s недоступний</string>
+    <string name="dialpad_call_failed_offline">Не вдалося почати виклик: %1$s став недоступним</string>
 
     <string name="decline">Відхилити</string>
     <string name="answer">Відповісти</string>
@@ -141,7 +144,7 @@
     <string name="provider_custom_name">Інший SIP</string>
 
     <string name="settings_title">Лінії та налаштування</string>
-    <string name="settings_subtitle">SIM-карти, SIP-акаунти, сувора маршрутизація, тема</string>
+    <string name="settings_subtitle">SIM-карти, SIP-акаунти, тема</string>
     <string name="sim_rename_title">Перейменувати SIM-карту</string>
     <string name="sim_rename_hint">Власна назва (напр. Особиста / Робоча)</string>
     <string name="sim_none_detected">Немає активних SIM-ліній</string>

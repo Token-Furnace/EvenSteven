@@ -83,7 +83,7 @@ class EngineSwitchSynchronizationTest {
         assertTrue(window.contains("engineFactoryRegistry.decideSwitch"))
         assertTrue(window.contains("engineFactoryRegistry.createSelected"))
         assertTrue(window.contains("route_err_sip_engine_unavailable"))
-        assertTrue(window.contains("_lastStrictError.value = StrictErrorState(message = msg)"))
+        assertTrue(window.contains("_lastCallError.value = StrictErrorState(message = msg)"))
         assertTrue("single-lambda seam must be gone", !source.contains("createSipEngine"))
         assertTrue(
             "availability must not be hardcoded to the default kind",
@@ -154,7 +154,7 @@ class EngineSwitchSynchronizationTest {
         )
         assertTrue(
             "helper must set the strict-error state",
-            helperWindow.contains("_lastStrictError.value = StrictErrorState(message = msg)"),
+            helperWindow.contains("_lastCallError.value = StrictErrorState(message = msg)"),
         )
         assertTrue(
             "helper must feed the settings-sheet state",

@@ -283,7 +283,7 @@ class CrossTransportCoordinatorOrderingTest {
         // Issue #595: a mid-call video-upgrade rejection must not drive
         // the Strict-routing dialog; the only user-facing notice is the
         // #532 VideoFailureBanner via videoUpgradeFailed above.
-        assertTrue(Regex("_lastStrictError\\.value =").findAll(reject).count() == 0)
+        assertTrue(Regex("_lastCallError\\.value =").findAll(reject).count() == 0)
     }
 
     @Test

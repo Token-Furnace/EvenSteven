@@ -69,14 +69,12 @@
     <string name="call_via_line">از طریق %1$s</string>
     <string name="emergency_override_hint">شماره اضطراری — از طریق شبکه موبایل گرفته می‌شود</string>
 
-    <string name="route_error_title">تماس مسدود شد (حالت سخت‌گیرانه)</string>
     <string name="route_err_empty_number">لطفاً شماره تلفن یا نشانی SIP وارد کنید.</string>
     <string name="route_err_no_line">هیچ خطی انتخاب نشده است. ابتدا سیم‌کارت یا SIP انتخاب کنید.</string>
     <string name="route_err_sim_unavailable">سیم‌کارت «%1$s» در دسترس نیست. تماس بدون تغییر خط لغو شد.</string>
     <string name="messages_sim_unavailable">سیم‌کارت «%1$s» در دسترس نیست یا حذف شده است. متن شما ارسال نشد و به هیچ SIM یا SIP دیگری انتقال داده نخواهد شد.</string>
     <string name="route_err_sim_permission">مجوز CALL_PHONE برای تماس سیم‌کارت وجود ندارد.</string>
     <string name="route_err_bluetooth_permission">مسیر صوتی Bluetooth رد شد: مجوز BLUETOOTH_CONNECT وجود ندارد.</string>
-    <string name="route_error_title_bluetooth">صدای بلوتوث وصل نیست</string>
     <string name="route_err_bluetooth_not_connected">مسیر صوتی بلوتوث اعمال نشد (%1$s). تماس بدون بلوتوث ادامه می‌یابد.</string>
     <string name="route_err_sip_missing">حساب SIP انتخاب‌شده دیگر وجود ندارد. به سیم‌کارت تغییر نمی‌یابد.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» غیرفعال است. به سیم‌کارت تغییر نمی‌یابد.</string>
@@ -95,6 +93,11 @@
     <string name="sip_incoming_unencrypted_refused">تماس از %1$s رد شد: این خط به رمزنگاری نیاز دارد و تماس‌گیرنده آن را ارائه نکرد.</string>
     <string name="route_err_cellular_failed">برقراری تماس سیم‌کارت از طریق Android Telecom ناموفق بود.</string>
     <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
+    <string name="dialpad_line_offline">%1$s آفلاین است</string>
+    <string name="dialpad_sim_no_service">%1$s سرویس ندارد</string>
+    <string name="dialpad_sim_airplane">%1$s: حالت هواپیما روشن است</string>
+    <string name="dialpad_sim_absent">%1$s در دسترس نیست</string>
+    <string name="dialpad_call_failed_offline">شروع تماس ممکن نشد: %1$s آفلاین شد</string>
 
     <string name="decline">رد تماس</string>
     <string name="answer">پاسخ</string>
@@ -139,7 +142,7 @@
     <string name="provider_custom_name">SIP سفارشی</string>
 
     <string name="settings_title">خطوط و تنظیمات</string>
-    <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، مسیریابی سخت‌گیرانه، پوسته</string>
+    <string name="settings_subtitle">سیم‌کارت‌ها، حساب‌های SIP، پوسته</string>
     <string name="sim_rename_title">تغییر نام سیم‌کارت</string>
     <string name="sim_rename_hint">نام دلخواه (مثلاً شخصی / کاری)</string>
     <string name="sim_none_detected">خط سیم فعالی نیست</string>

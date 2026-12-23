@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -28,7 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.LineTransportKind
@@ -246,61 +243,6 @@ fun LinePickerDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-}
-
-/**
- * Pure display model of the strict-route error dialog: the fixed title and
- * dismiss action plus the coordinator-formatted message, exactly as shown.
- * The RouteError → message mapping itself lives in
- * UnifiedCallCoordinator.formatRouteError (Android Context bound).
- */
-internal data class StrictRouteErrorDisplay(
-    @StringRes val titleRes: Int,
-    val message: String,
-    @StringRes val confirmRes: Int
-)
-
-internal fun strictRouteErrorDisplay(
-    message: String,
-    @StringRes titleRes: Int = R.string.route_error_title,
-): StrictRouteErrorDisplay =
-    StrictRouteErrorDisplay(
-        titleRes = titleRes,
-        message = message,
-        confirmRes = R.string.close
-    )
-
-@Composable
-fun StrictRouteErrorDialog(
-    message: String,
-    @StringRes titleRes: Int = R.string.route_error_title,
-    onDismiss: () -> Unit
-) {
-    val display = strictRouteErrorDisplay(message, titleRes)
-    // Issue #489: shown-text event for the route-error banner. Only the fixed,
-    // non-personal title is emitted - the message can embed a handle, account
-    // label, number or SIP input, so it never enters the debug stream.
-    val title = stringResource(display.titleRes)
-    LaunchedEffect(title) {
-        EvenStevenEvents.text(kind = "banner", text = "route_error: $title", screen = "main")
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                Icons.Rounded.ErrorOutline,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error
-            )
-        },
-        title = { Text(stringResource(display.titleRes)) },
-        text = { Text(display.message, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(display.confirmRes))
             }
         }
     )

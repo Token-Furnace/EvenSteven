@@ -137,7 +137,6 @@ class UiBoundaryFakeProviderExercisesTest {
             showNewMessageDialog = false,
             showAddFavoriteDialog = false,
             hasEditingFavorite = false,
-            strictErrorPresent = false,
         )
         assertTrue(plan.showLinePicker)
         assertEquals(MainFabAction.OPEN_DIALPAD, plan.fabAction)
