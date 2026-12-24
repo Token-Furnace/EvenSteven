@@ -66,6 +66,14 @@ data class UnifiedCallInfo(
      */
     val requestedAudioRoute: AudioRoute? = null,
     /**
+     * #1160: true once the USER picked a route in this call (audio tile /
+     * chooser tap via the coordinator's public selectAudioRoute). Video
+     * upgrade paths must not override a user pick by forcing SPEAKER;
+     * system dispatches (video upgrade itself, preselect, auto BT moves)
+     * never set this. Per-call: a fresh call starts false.
+     */
+    val audioRouteChosenByUser: Boolean = false,
+    /**
      * Playback route the engine classified as actually applied. Null means
      * unknown: no engine event has confirmed a route (never inferred from
      * the request).

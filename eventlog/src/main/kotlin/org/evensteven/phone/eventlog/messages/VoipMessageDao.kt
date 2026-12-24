@@ -12,6 +12,7 @@ data class IdStatus(
     @ColumnInfo(name = "id") val id: String,
     @ColumnInfo(name = "status") val status: String,
     @ColumnInfo(name = "timestamp_ms") val timestampMs: Long,
+    @ColumnInfo(name = "error_detail") val errorDetail: String,
 )
 
 /** An address and the thread its texts are in, read by the account-domain thread migration. */
@@ -128,7 +129,7 @@ interface VoipMessageDao {
     fun count(): Long
 
     /** QUEUED/SENDING rows of one transport at process start (reconcile). */
-    @Query("SELECT id, status, timestamp_ms FROM voip_messages WHERE transport = :transport AND status IN (:statuses)")
+    @Query("SELECT id, status, timestamp_ms, error_detail FROM voip_messages WHERE transport = :transport AND status IN (:statuses)")
     fun rowsWithStatus(transport: String, statuses: List<String>): List<IdStatus>
 
     /** Each address and thread once, not every text: this runs in Application.onCreate. */

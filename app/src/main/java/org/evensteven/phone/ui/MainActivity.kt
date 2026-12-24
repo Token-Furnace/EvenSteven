@@ -748,6 +748,7 @@ private fun EvenStevenMainScreen(
             applyNav(snapshotNav().applyIncomingEvent(incomingEvent))
             if (incomingEvent.openMessageThreadKey.isNotBlank()) {
                 app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
+                SipForegroundService.cancelIncomingMessageNotification(context, incomingEvent.openMessageThreadKey)
             }
             onConsumeIncomingEvent()
         }
@@ -1496,6 +1497,7 @@ private fun EvenStevenMainScreen(
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
                             applyNav(snapshotNav().onConversationDeleted(key))
                             app.deleteMessageThread(key)
+                            SipForegroundService.cancelIncomingMessageNotification(context, key)
                         } else {
                             deleteCarrierTexts(
                                 app,
@@ -1977,8 +1979,10 @@ private fun EvenStevenMainScreen(
                 },
                 onDeleteMessage = { msgId ->
                     if (!isCarrier) {
-                        app.voipMessageRepository.deleteMessage(msgId)
-                        app.providerMessages.forget(listOf(msgId))
+                        // A joined bubble id names its piece rows; delete them all.
+                        val ids = org.evensteven.phone.ui.messages.resolveDeleteMessageIds(msgId)
+                        ids.forEach { app.voipMessageRepository.deleteMessage(it) }
+                        app.providerMessages.forget(ids)
                     } else {
                         deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
                             org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteMessage(app, msgId)
@@ -1990,6 +1994,7 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().closeMessageThread())
                         composerStore.clear(threadKey)
                         app.deleteMessageThread(threadKey)
+                        SipForegroundService.cancelIncomingMessageNotification(context, threadKey)
                     } else {
                         deleteCarrierTexts(
                             app,
@@ -2012,6 +2017,11 @@ private fun EvenStevenMainScreen(
                             android.os.Handler(android.os.Looper.getMainLooper())
                                 .post { carrierVersion++ }
                         }.start()
+                        // #1159: the carrier thread is read, so its notice is done
+                        // with and must not linger in the shade. postCarrierAlert
+                        // filed it under (threadKey, threadKey.hashCode()).
+                        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+                        nm?.cancel(openKey, openKey.hashCode())
                     } else if (openKey != null) {
                         app.voipMessageRepository.markThreadRead(openKey)
                         SipForegroundService.cancelIncomingMessageNotification(app, openKey)

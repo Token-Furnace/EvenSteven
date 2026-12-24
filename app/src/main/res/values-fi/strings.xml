@@ -712,6 +712,14 @@
     <string name="messages_mms_dismiss">Hylkää</string>
     <string name="messages_mms_access_unavailable">Viesti ei ole käytettävissä</string>
     <string name="messages_mms_empty_carrier_messages">Ei operaattorin viestejä</string>
+    <string name="counterjoin_sent_k_of_m">%1$d/%2$d lähetetty</string>
+    <string name="counterjoin_too_many_parts">Viesti on liian pitkä lähetettäväksi osina; lyhennä sitä</string>
+    <string name="counterjoin_pacer_refused">Liian monta viestin osaa lähetettiin äskettäin; yritä myöhemmin uudelleen</string>
+    <string name="counterjoin_offer_title">Lähetetäänkö osina?</string>
+    <string name="counterjoin_offer_sends_as">Lähetetään %1$d osaa %2$d:n sijaan</string>
+    <string name="counterjoin_offer_original">Lähetä alkuperäinen</string>
+    <string name="counterjoin_offer_replacement">Lähetä pelkistetyt merkit</string>
+    <string name="counterjoin_show_parts">Näytä alkuperäiset osat</string>
     <string name="retry_button">Yritä uudelleen</string>
     <string name="account_caller_id_name">Soittajan tunnistenimi:</string>
     <string name="account_caller_id_name_hint">Valinnainen, enintään 15 merkkiä. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>

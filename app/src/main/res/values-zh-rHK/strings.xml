@@ -946,6 +946,14 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
     <string name="exit_prompt_not_now">稍後再說</string>
+    <string name="counterjoin_sent_k_of_m">已傳送 %1$d / %2$d</string>
+    <string name="counterjoin_too_many_parts">分段數量過多</string>
+    <string name="counterjoin_pacer_refused">傳送速率受限，已拒絕傳送</string>
+    <string name="counterjoin_offer_title">分段傳送建議</string>
+    <string name="counterjoin_offer_sends_as">將分為 %1$d 段傳送，而非 %2$d 段</string>
+    <string name="counterjoin_offer_original">原始內容</string>
+    <string name="counterjoin_offer_replacement">替換內容</string>
+    <string name="counterjoin_show_parts">顯示原始分段</string>
     <string name="call_checking_security">正在檢查安全性…</string>
     <string name="unencrypted_call_title">未加密通話</string>
     <string name="unencrypted_call_audio">此通話的聲音未加密。</string>
