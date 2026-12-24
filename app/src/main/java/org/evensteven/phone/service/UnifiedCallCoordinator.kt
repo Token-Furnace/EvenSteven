@@ -485,6 +485,19 @@ class UnifiedCallCoordinator(
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
+    /**
+     * #840: any live call leg or in-flight dial anywhere keeps the in-call UI
+     * alive; a null primaryCall alone never means the call is over. Read by
+     * InCallActivity's finish guard so a transient empty composed state over a
+     * still-live leg cannot finish the in-call surface (and orphan the leg).
+     */
+    fun hasLiveCallLegs(): Boolean =
+        _sipActiveCall.value != null ||
+            _sipSecondaryLeg.value != null ||
+            cellularCallManager.snapshot.value.primary != null ||
+            cellularCallManager.snapshot.value.secondary != null ||
+            pendingSipOutgoing.isBusy()
+
     // Issue #489 debug event stream: last snapshots seen by the diff collectors
     // and the sanitized terminal reason of a call that is about to leave the
     // model (the reason itself is transient, never part of UnifiedCallInfo).
@@ -3794,6 +3807,38 @@ class UnifiedCallCoordinator(
         return _sipActiveCall.value?.takeIf { it.callId == callId }
     }
 
+    /**
+     * #840: the coordinator slot for a live engine leg can be lost over a
+     * transient empty compose (quiet-leg displacement window, engine-shutdown
+     * reentrancy, connect-slot races). Rebuild a minimal snapshot from the
+     * tracked Telecom connection so the connect/video sinks can republish
+     * instead of dropping - dropping leaves the in-call UI blank (no
+     * primaryCall, no End-call node) while the SIP leg stays engine-live and
+     * orphaned until an outside hangup.
+     */
+    private fun rebuildSipCallInfo(callKey: String): UnifiedCallInfo? {
+        if (callKey.isBlank() || callKey in endedSipCallKeys) return null
+        val conn = sipConnections[callKey] ?: return null
+        val account = (conn.accountId.takeIf { it.isNotBlank() })?.let { sipAccountRepository.getAccount(it) }
+        val info = UnifiedCallInfo(
+            callId = callKey,
+            transportType = CallTransportType.SIP,
+            lineId = account?.let { CallLineId.Sip(account.id) } ?: CallLineId.Sip(conn.accountId),
+            lineLabel = account?.effectiveLabel ?: conn.accountId,
+            remoteNumber = conn.remoteNumber,
+            remoteName = conn.remoteName,
+            isIncoming = conn.isIncoming,
+            phase = if (conn.isIncoming) CallPhase.INCOMING else CallPhase.DIALING,
+            audioRoute = engine?.currentRoute(callKey) ?: AudioRoute.EARPIECE,
+            availableRoutes = engine?.availableRoutes() ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+            availableCaptureRoutes = engine?.availableCaptureRoutes()
+                ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
+            engineCanHold = engine?.canHold() ?: true
+        )
+        publishSipCall(callKey, info)
+        return sipCallById(callKey)
+    }
+
     private fun publishSipCall(callId: String, info: UnifiedCallInfo) {
         if (_sipSecondaryLeg.value?.callId == callId) {
             _sipSecondaryLeg.value = info
@@ -3892,7 +3937,13 @@ class UnifiedCallCoordinator(
             refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)
             return
         }
-        val telecomApplied = sipConnections[info.callId]?.switchAudioRoute(route) ?: true
+        // #840: the Telecom apply runs inside engine listener dispatch (video
+        // connect routes to SPEAKER); an unwrapped throw there kills the
+        // surface instead of surfacing the failure. Wrap so a refused apply
+        // degrades instead of crashing the listener dispatch.
+        val telecomApplied = runCatching { sipConnections[info.callId]?.switchAudioRoute(route) ?: true }
+            .onFailure { e -> Log.w(TAG, "telecom route apply refused category=${e.javaClass.simpleName}") }
+            .getOrDefault(true)
         if (route == AudioRoute.BLUETOOTH && !telecomApplied) {
             // Defense in depth: the Telecom apply failed (e.g. a platform
             // SecurityException despite granted permission). Refuse before the
@@ -4564,7 +4615,13 @@ class UnifiedCallCoordinator(
     override fun onCallConnected(callKey: String, codecName: String) {
         val secondary = _sipSecondaryLeg.value
         val isSecondary = secondary?.callId == callKey
-        val info = if (isSecondary) secondary else _sipActiveCall.value
+        var info = if (isSecondary) secondary else _sipActiveCall.value
+        if (info == null) {
+            // #840: the slot was lost over a still-live engine leg - recover the
+            // snapshot from the tracked connection instead of dropping the
+            // connect (dropping leaves the UI blank and the leg orphaned).
+            info = rebuildSipCallInfo(callKey)
+        }
         info ?: return
         val updated = SipCallTransitions.connected(
             current = info,
@@ -5138,7 +5195,13 @@ class UnifiedCallCoordinator(
     ) {
         val secondary = _sipSecondaryLeg.value
         val isSecondary = secondary?.callId == callKey
-        val info = if (isSecondary) secondary else _sipActiveCall.value ?: return
+        var info = if (isSecondary) secondary else _sipActiveCall.value
+        if (info == null) {
+            // #840: same slot-loss recovery as onCallConnected - republish from
+            // the tracked connection so video state keeps reaching the UI.
+            info = rebuildSipCallInfo(callKey)
+        }
+        info ?: return
         val resolvedCodec = codecName.takeIf { it.isNotBlank() } ?: run {
             val st = engine?.getCallStats(callKey)
             if (st != null && st.videoCodec.isNotBlank()) {
