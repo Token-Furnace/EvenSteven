@@ -360,10 +360,10 @@
     <string name="messages_delete_single">メッセージを削除</string>
     <string name="messages_delete_conversation_title">会話を削除しますか？</string>
     <string name="messages_delete_conversation_message">%1$s との会話を削除しますか？すべてのメッセージが削除されます。元に戻せません。</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">ScamCallCheck に報告</string>
+    <string name="messages_report_scamcallcheck_open">レポートページを開く</string>
+    <string name="messages_report_scamcallcheck_affordance">scamcallcheck.com を開いてこの番号を報告してください。番号 %1$s は、サイトに表示されるウェブアドレス（URL）の一部になります。ScamCallCheck のレポートフォームで何を送信するかは、あなたが管理します。</string>
+    <string name="messages_report_scamcallcheck_unavailable">scamcallcheck.com を開けませんでした。</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="other">%1$d 件のメッセージが、含まれる写真とともに削除されます。</item>
     </plurals>
@@ -435,10 +435,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">ScamCallCheck に報告</string>
+    <string name="report_scamcallcheck_open">レポートページを開く</string>
+    <string name="report_scamcallcheck_affordance">scamcallcheck.com を開いてこの番号を報告してください。番号 %1$s は、サイトに表示されるウェブアドレス（URL）の一部になります。ScamCallCheck のレポートフォームで何を送信するかは、あなたが管理します。</string>
+    <string name="report_scamcallcheck_unavailable">scamcallcheck.com を開けませんでした。</string>
 
     <string name="edit_favorite_title">お気に入りを編集</string>
 
@@ -662,11 +662,11 @@
     <plurals name="scam_call_check_reports">
         <item quantity="other">%1$d 件のコミュニティ報告</item>
     </plurals>
-    <string name="scam_call_check_attribution">Powered by ScamCallCheck</string>
+    <string name="scam_call_check_attribution">ScamCallCheck 提供</string>
     <string name="scam_call_check_notification">迷惑電話の可能性: ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">ScamCallCheck のページを開く</string>
+    <string name="scam_call_check_handoff_affordance">scamcallcheck.com を開いてこの番号の ScamCallCheck ページを表示してください。ウェブアドレス（URL）%1$s は ScamCallCheck scamcallcheck.com に送られます。番号は URL の一部であるため、プロバイダ ScamCallCheck scamcallcheck.com はページを開いたときにそれを確認できます。ScamCallCheck ページで送信する内容はあなたが管理します。</string>
+    <string name="scam_call_check_handoff_open">ページを開く</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

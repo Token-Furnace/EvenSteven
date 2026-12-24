@@ -365,10 +365,10 @@
     <string name="messages_delete_single">حذف پیام</string>
     <string name="messages_delete_conversation_title">حذف گفتگو؟</string>
     <string name="messages_delete_conversation_message">گفتگو با %1$s حذف شود؟ همه پیام‌های آن حذف خواهند شد. این کار قابل بازگشت نیست.</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">گزارش به ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">باز کردن صفحه گزارش</string>
+    <string name="messages_report_scamcallcheck_affordance">scamcallcheck.com را باز کنید تا این شماره را گزارش کنید. شماره %1$s بخشی از آدرس وب (URL) خواهد بود که به سایت نشان داده می‌شود. شما کنترل می‌کنید که در فرم گزارش ScamCallCheck چه چیزی ارسال کنید.</string>
+    <string name="messages_report_scamcallcheck_unavailable">scamcallcheck.com باز نشد.</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">%1$d پیام همراه با هر تصویری که دارد حذف خواهد شد.</item>
         <item quantity="other">همهٔ %1$d پیام همراه با تصاویرشان حذف خواهند شد.</item>
@@ -442,10 +442,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">گزارش به ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">باز کردن صفحه گزارش</string>
+    <string name="report_scamcallcheck_affordance">scamcallcheck.com را باز کنید تا این شماره را گزارش کنید. شماره %1$s بخشی از آدرس وب (URL) خواهد بود که به سایت نشان داده می‌شود. شما کنترل می‌کنید که در فرم گزارش ScamCallCheck چه چیزی ارسال کنید.</string>
+    <string name="report_scamcallcheck_unavailable">scamcallcheck.com باز نشد.</string>
 
     <string name="edit_favorite_title">ویرایش برگزیده</string>
 
@@ -677,9 +677,9 @@
     </plurals>
     <string name="scam_call_check_attribution">قدرت گرفته از ScamCallCheck</string>
     <string name="scam_call_check_notification">اسپم احتمالی: ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">باز کردن صفحه ScamCallCheck</string>
+    <string name="scam_call_check_handoff_affordance">scamcallcheck.com را باز کنید تا صفحه ScamCallCheck این شماره را ببینید. آدرس وب (URL) %1$s به ScamCallCheck scamcallcheck.com می‌رود؛ شماره بخشی از URL است، بنابراین ارائه‌دهنده ScamCallCheck scamcallcheck.com آن را هنگام باز کردن صفحه می‌بیند. شما کنترل می‌کنید که در صفحه ScamCallCheck چه چیزی ارسال کنید.</string>
+    <string name="scam_call_check_handoff_open">باز کردن صفحه</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

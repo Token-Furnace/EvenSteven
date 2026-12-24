@@ -365,10 +365,10 @@
     <string name="messages_delete_single">Poista viesti</string>
     <string name="messages_delete_conversation_title">Poista keskustelu?</string>
     <string name="messages_delete_conversation_message">Poista keskustelu käyttäjän %1$s kanssa? Kaikki sen viestit poistetaan. Tätä ei voi kumota.</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">Ilmoita ScamCallCheckille</string>
+    <string name="messages_report_scamcallcheck_open">Avaa raporttisivu</string>
+    <string name="messages_report_scamcallcheck_affordance">Avaa scamcallcheck.com ilmoittaaksesi tästä numerosta. Numero %1$s on osa sivustolle näkyvää verkko-osoitetta (URL). Sinä hallitset, mitä lähetät ScamCallCheck-raporttilomakkeella.</string>
+    <string name="messages_report_scamcallcheck_unavailable">scamcallcheck.com-sivustoa ei voitu avata.</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">%1$d viesti poistetaan, mukaan lukien siinä oleva kuva.</item>
         <item quantity="other">Kaikki %1$d viestiä poistetaan kuvineen.</item>
@@ -442,10 +442,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">Ilmoita ScamCallCheckille</string>
+    <string name="report_scamcallcheck_open">Avaa raporttisivu</string>
+    <string name="report_scamcallcheck_affordance">Avaa scamcallcheck.com ilmoittaaksesi tästä numerosta. Numero %1$s on osa sivustolle näkyvää verkko-osoitetta (URL). Sinä hallitset, mitä lähetät ScamCallCheck-raporttilomakkeella.</string>
+    <string name="report_scamcallcheck_unavailable">scamcallcheck.com-sivustoa ei voitu avata.</string>
 
     <string name="edit_favorite_title">Muokkaa suosikkia</string>
 
@@ -677,9 +677,9 @@
     </plurals>
     <string name="scam_call_check_attribution">Palvelun tarjoaa ScamCallCheck</string>
     <string name="scam_call_check_notification">Mahdollinen roskaposti: ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">Avaa ScamCallCheck-sivu</string>
+    <string name="scam_call_check_handoff_affordance">Avaa scamcallcheck.com nähdäksesi ScamCallCheck-sivun tälle numerolle. Verkko-osoite (URL) %1$s menee ScamCallCheck scamcallcheck.com-sivustolle; numero on osa URL-osoitetta, joten palveluntarjoaja ScamCallCheck scamcallcheck.com näkee sen, kun avaat sivun. Sinä hallitset, mitä lähetät ScamCallCheck-sivulla.</string>
+    <string name="scam_call_check_handoff_open">Avaa sivu</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

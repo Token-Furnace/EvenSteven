@@ -365,10 +365,10 @@
     <string name="messages_delete_single">Eliminar mensaje</string>
     <string name="messages_delete_conversation_title">¿Eliminar conversación?</string>
     <string name="messages_delete_conversation_message">¿Eliminar la conversación con %1$s? Se eliminarán todos sus mensajes. Esto no se puede deshacer.</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">Reportar a ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Abrir la página de informe</string>
+    <string name="messages_report_scamcallcheck_affordance">Abre scamcallcheck.com para reportar este número. El número %1$s formará parte de la dirección web (URL) que se muestra al sitio. Tú controlas lo que envías en el formulario de informe de ScamCallCheck.</string>
+    <string name="messages_report_scamcallcheck_unavailable">No se pudo abrir scamcallcheck.com.</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">Se eliminará %1$d mensaje, junto con cualquier imagen que contenga.</item>
         <item quantity="other">Se eliminarán los %1$d mensajes, junto con sus imágenes.</item>
@@ -442,10 +442,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">Reportar a ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Abrir la página de informe</string>
+    <string name="report_scamcallcheck_affordance">Abre scamcallcheck.com para reportar este número. El número %1$s formará parte de la dirección web (URL) que se muestra al sitio. Tú controlas lo que envías en el formulario de informe de ScamCallCheck.</string>
+    <string name="report_scamcallcheck_unavailable">No se pudo abrir scamcallcheck.com.</string>
 
     <string name="edit_favorite_title">Editar favorito</string>
 
@@ -681,9 +681,9 @@
     </plurals>
     <string name="scam_call_check_attribution">Con tecnología de ScamCallCheck</string>
     <string name="scam_call_check_notification">Posible spam: ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">Abrir la página de ScamCallCheck</string>
+    <string name="scam_call_check_handoff_affordance">Abre scamcallcheck.com para ver la página de ScamCallCheck de este número. La dirección web (URL) %1$s va a ScamCallCheck scamcallcheck.com; el número es parte de la URL, por lo que el proveedor ScamCallCheck scamcallcheck.com lo ve cuando abres la página. Tú controlas lo que envías en la página de ScamCallCheck.</string>
+    <string name="scam_call_check_handoff_open">Abrir página</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

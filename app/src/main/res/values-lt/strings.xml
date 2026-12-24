@@ -375,10 +375,10 @@
     <string name="messages_delete_single">Ištrinti žinutę</string>
     <string name="messages_delete_conversation_title">Ištrinti pokalbį?</string>
     <string name="messages_delete_conversation_message">Ištrinti pokalbį su %1$s? Visos jo žinutės bus ištrintos. To negalima atšaukti.</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">Pranešti ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Atverti ataskaitos puslapį</string>
+    <string name="messages_report_scamcallcheck_affordance">Atidarykite scamcallcheck.com, kad praneštumėte apie šį numerį. Numeris %1$s bus svetainei rodomos žiniatinklio adreso (URL) dalis. Jūs kontroliuojate, ką siunčiate ScamCallCheck ataskaitos formoje.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Nepavyko atidaryti scamcallcheck.com.</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">Bus ištrinta %1$d žinutė kartu su joje esančia nuotrauka.</item>
         <item quantity="few">Bus ištrintos %1$d žinutės kartu su jose esančiomis nuotraukomis.</item>
@@ -456,10 +456,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">Pranešti ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Atverti ataskaitos puslapį</string>
+    <string name="report_scamcallcheck_affordance">Atidarykite scamcallcheck.com, kad praneštumėte apie šį numerį. Numeris %1$s bus svetainei rodomos žiniatinklio adreso (URL) dalis. Jūs kontroliuojate, ką siunčiate ScamCallCheck ataskaitos formoje.</string>
+    <string name="report_scamcallcheck_unavailable">Nepavyko atidaryti scamcallcheck.com.</string>
 
     <string name="edit_favorite_title">Redaguoti mėgstamą</string>
 
@@ -703,9 +703,9 @@
     </plurals>
     <string name="scam_call_check_attribution">Teikia ScamCallCheck</string>
     <string name="scam_call_check_notification">Galimas šlamštas: ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">Atverti ScamCallCheck puslapį</string>
+    <string name="scam_call_check_handoff_affordance">Atidarykite scamcallcheck.com, kad pamatytumėte ScamCallCheck puslapį apie šį numerį. Žiniatinklio adresas (URL) %1$s eina į ScamCallCheck scamcallcheck.com; numeris yra URL dalis, todėl teikėjas ScamCallCheck scamcallcheck.com jį mato, kai atidarote puslapį. Jūs kontroliuojate, ką siunčiate ScamCallCheck puslapyje.</string>
+    <string name="scam_call_check_handoff_open">Atverti puslapį</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

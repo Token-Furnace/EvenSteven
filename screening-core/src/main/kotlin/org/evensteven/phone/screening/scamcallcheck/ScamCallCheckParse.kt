@@ -14,7 +14,7 @@ data class ScamCallCheckLookup(
     val riskSuspicious: Boolean,
     /** community.reportCount; absent/unparsable -> 0 (count line omitted by UI). */
     val reportCount: Int,
-    /** links.canonical exactly as the provider returned it; UI validates before any tap. */
+    /** Canonical link derived from the VERIFIED digits via the fixed template; never the provider response's links.canonical. UI validates before any tap. */
     val canonicalLink: String,
     /** Attribution carried through to wherever the result is shown. */
     val attributionLabel: String = "ScamCallCheck",

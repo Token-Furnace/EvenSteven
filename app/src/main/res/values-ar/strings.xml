@@ -385,10 +385,10 @@
     <string name="messages_delete_single">حذف الرسالة</string>
     <string name="messages_delete_conversation_title">حذف المحادثة؟</string>
     <string name="messages_delete_conversation_message">حذف المحادثة مع %1$s؟ سيتم حذف جميع رسائلها. لا يمكن التراجع عن هذا.</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">الإبلاغ إلى ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">فتح صفحة التقرير</string>
+    <string name="messages_report_scamcallcheck_affordance">افتح scamcallcheck.com للإبلاغ عن هذا الرقم. سيكون الرقم %1$s جزءًا من عنوان الويب (URL) المعروض للموقع. أنت تتحكم في ما تقدّمه في نموذج تقرير ScamCallCheck.</string>
+    <string name="messages_report_scamcallcheck_unavailable">تعذّر فتح scamcallcheck.com.</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="zero">سيتم حذف %1$d من الرسائل، مع أي صورة فيها.</item>
         <item quantity="one">سيتم حذف رسالة واحدة (%1$d)، مع أي صورة فيها.</item>
@@ -470,10 +470,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">الإبلاغ إلى ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">فتح صفحة التقرير</string>
+    <string name="report_scamcallcheck_affordance">افتح scamcallcheck.com للإبلاغ عن هذا الرقم. سيكون الرقم %1$s جزءًا من عنوان الويب (URL) المعروض للموقع. أنت تتحكم في ما تقدّمه في نموذج تقرير ScamCallCheck.</string>
+    <string name="report_scamcallcheck_unavailable">تعذّر فتح scamcallcheck.com.</string>
 
     <string name="edit_favorite_title">تعديل المفضلة</string>
 
@@ -729,9 +729,9 @@
     </plurals>
     <string name="scam_call_check_attribution">مقدمة من ScamCallCheck</string>
     <string name="scam_call_check_notification">احتمال مكالمة مزعجة: ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">فتح صفحة ScamCallCheck</string>
+    <string name="scam_call_check_handoff_affordance">افتح scamcallcheck.com لرؤية صفحة ScamCallCheck لهذا الرقم. عنوان الويب (URL) %1$s يذهب إلى ScamCallCheck scamcallcheck.com؛ الرقم جزء من عنوان URL، لذا يراه المزوّد ScamCallCheck scamcallcheck.com عند فتح الصفحة. أنت تتحكم في ما تقدّمه في صفحة ScamCallCheck.</string>
+    <string name="scam_call_check_handoff_open">فتح الصفحة</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

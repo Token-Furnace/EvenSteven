@@ -360,10 +360,10 @@
     <string name="messages_delete_single">删除消息</string>
     <string name="messages_delete_conversation_title">删除对话？</string>
     <string name="messages_delete_conversation_message">删除与 %1$s 的对话？其所有消息都将被删除。此操作无法撤销。</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">向 ScamCallCheck 举报</string>
+    <string name="messages_report_scamcallcheck_open">打开报告页面</string>
+    <string name="messages_report_scamcallcheck_affordance">打开 scamcallcheck.com 举报此号码。号码 %1$s 将成为向网站显示的网址（URL）的一部分。你可以控制自己在 ScamCallCheck 报告表单中提交的内容。</string>
+    <string name="messages_report_scamcallcheck_unavailable">无法打开 scamcallcheck.com。</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="other">将删除 %1$d 条消息及其中的任何图片。</item>
     </plurals>
@@ -435,10 +435,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">向 ScamCallCheck 举报</string>
+    <string name="report_scamcallcheck_open">打开报告页面</string>
+    <string name="report_scamcallcheck_affordance">打开 scamcallcheck.com 举报此号码。号码 %1$s 将成为向网站显示的网址（URL）的一部分。你可以控制自己在 ScamCallCheck 报告表单中提交的内容。</string>
+    <string name="report_scamcallcheck_unavailable">无法打开 scamcallcheck.com。</string>
 
     <string name="edit_favorite_title">编辑收藏</string>
 
@@ -664,9 +664,9 @@
     </plurals>
     <string name="scam_call_check_attribution">由 ScamCallCheck 提供</string>
     <string name="scam_call_check_notification">疑似骚扰电话：ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">打开 ScamCallCheck 页面</string>
+    <string name="scam_call_check_handoff_affordance">打开 scamcallcheck.com 查看此号码的 ScamCallCheck 页面。网址（URL）%1$s 会转到 ScamCallCheck scamcallcheck.com；号码是 URL 的一部分，因此提供商 ScamCallCheck scamcallcheck.com 在你打开页面时会看到它。你可以控制自己在 ScamCallCheck 页面上提交的内容。</string>
+    <string name="scam_call_check_handoff_open">打开页面</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

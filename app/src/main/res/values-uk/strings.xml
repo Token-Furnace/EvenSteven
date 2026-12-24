@@ -375,10 +375,10 @@
     <string name="messages_delete_single">Видалити повідомлення</string>
     <string name="messages_delete_conversation_title">Видалити розмову?</string>
     <string name="messages_delete_conversation_message">Видалити розмову з %1$s? Усі її повідомлення буде видалено. Це не можна скасувати.</string>
-    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="messages_report_scamcallcheck_open">Open report page</string>
-    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="messages_report_scamcallcheck">Повідомити в ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Відкрити сторінку звіту</string>
+    <string name="messages_report_scamcallcheck_affordance">Відкрийте scamcallcheck.com, щоб повідомити про цей номер. Номер %1$s буде частиною веб-адреси (URL), яку буде показано сайту. Ви контролюєте, що надсилаєте у формі звіту ScamCallCheck.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Не вдалося відкрити scamcallcheck.com.</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">Буде видалено %1$d повідомлення разом із будь-яким зображенням у ньому.</item>
         <item quantity="few">Буде видалено %1$d повідомлення разом із будь-якими зображеннями в них.</item>
@@ -456,10 +456,10 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
-    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
-    <string name="report_scamcallcheck_open">Open report page</string>
-    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
-    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+    <string name="recents_call_card_report_scamcallcheck">Повідомити в ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Відкрити сторінку звіту</string>
+    <string name="report_scamcallcheck_affordance">Відкрийте scamcallcheck.com, щоб повідомити про цей номер. Номер %1$s буде частиною веб-адреси (URL), яку буде показано сайту. Ви контролюєте, що надсилаєте у формі звіту ScamCallCheck.</string>
+    <string name="report_scamcallcheck_unavailable">Не вдалося відкрити scamcallcheck.com.</string>
 
     <string name="edit_favorite_title">Редагувати обране</string>
 
@@ -703,9 +703,9 @@
     </plurals>
     <string name="scam_call_check_attribution">Працює на ScamCallCheck</string>
     <string name="scam_call_check_notification">Можливий спам: ScamCallCheck scamcallcheck.com</string>
-    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
-    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
-    <string name="scam_call_check_handoff_open">Open page</string>
+    <string name="scam_call_check_handoff_title">Відкрити сторінку ScamCallCheck</string>
+    <string name="scam_call_check_handoff_affordance">Відкрийте scamcallcheck.com, щоб переглянути сторінку ScamCallCheck для цього номера. Веб-адреса (URL) %1$s йде до ScamCallCheck scamcallcheck.com; номер є частиною URL, тому постачальник ScamCallCheck scamcallcheck.com бачить його, коли ви відкриваєте сторінку. Ви контролюєте, що надсилаєте на сторінці ScamCallCheck.</string>
+    <string name="scam_call_check_handoff_open">Відкрити сторінку</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>
