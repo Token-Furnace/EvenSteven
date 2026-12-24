@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
@@ -78,6 +79,7 @@ class InCallLocalVideoPipBoundsTest {
                             .consumeWindowInsets(WindowInsets.systemBars).padding(top = 24.dp)
                     ) {
                         PixelInCallScreen(
+                            eventsSink = AppSeamEvenStevenEventSink,
                             call = UnifiedCallInfo(
                                 callId = "call-1",
                                 transportType = CallTransportType.SIP,
