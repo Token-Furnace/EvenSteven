@@ -73,6 +73,27 @@ class InCallRecentsExclusionTest {
     }
 
     @Test
+    fun debugBuilds_skipBothCaptureBlocks_releaseKeepsThem() {
+        // Steve 2026-12-23: debug builds must allow screenshots, recording and
+        // casting of every screen, calls included; release keeps FLAG_SECURE
+        // and the Recents screenshot backstop.
+        val secureIdx = incallSrc.indexOf("window.addFlags")
+        assertTrue("FLAG_SECURE call must stay for release", secureIdx >= 0)
+        val guardIdx = incallSrc.lastIndexOf("!org.evensteven.phone.BuildConfig.DEBUG", secureIdx)
+        assertTrue(
+            "FLAG_SECURE must sit inside the !BuildConfig.DEBUG guard",
+            guardIdx >= 0 && secureIdx - guardIdx < 400
+        )
+        val recentsIdx = incallSrc.indexOf("setRecentsScreenshotEnabled(false)")
+        assertTrue("Recents backstop must stay for release", recentsIdx >= 0)
+        val recentsGuardIdx = incallSrc.lastIndexOf("!org.evensteven.phone.BuildConfig.DEBUG", recentsIdx)
+        assertTrue(
+            "setRecentsScreenshotEnabled must sit inside the same !BuildConfig.DEBUG guard",
+            recentsGuardIdx >= 0 && recentsIdx - recentsGuardIdx < 400
+        )
+    }
+
+    @Test
     fun everyLaunchSite_requestsItsOwnTask() {
         val sources = listOf(
             File("src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt"),

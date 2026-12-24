@@ -12,6 +12,24 @@ public interface TailnetBridge {
         void onRelayMediaFailed(String key, String reason);
     }
 
+    /**
+     * #1209 async relay-setup certificate-date verdict: the bridge's test
+     * connection runs off the main thread, so a wrong-date certificate
+     * surfaces here when the test completes instead of blocking the caller.
+     * code is -2 expired / -3 not yet valid (SocksTurnRelayPolicy codes).
+     */
+    interface RelayDateFailureListener {
+        void onRelaySetupDateFailure(String key, int code);
+    }
+
+    /**
+     * #1209 first-dial follow-up: remote-leg readiness (warm dial success).
+     * Diagnostics/guarded wake only; never auto re-register here.
+     */
+    interface RelayReadyListener {
+        void onRelayReady(String key);
+    }
+
     void start(String stateDirectory, String hostname, String authKey, String controlUrl,
                Listener listener);
     void updateInterfaces(String json);
@@ -78,6 +96,20 @@ public interface TailnetBridge {
     }
     default void rebindSocksTurnRelays() {}
     default void setRelayEventListener(RelayEventListener listener) {}
+    /**
+     * #1209: installs the listener for async relay-setup TLS certificate-date
+     * failures (RelayDateFailureListener.onRelaySetupDateFailure). Default
+     * no-op: bridges without the async event channel stay silent.
+     */
+    default void installRelayDateFailureListener(RelayDateFailureListener listener) {}
+    /**
+     * #1209 first-dial follow-up: installs the listener for remote-leg
+     * readiness warm-dial success (RelayReadyListener.onRelayReady).
+     * Consumers must NOT blindly re-register on it — the first loopback
+     * connection is already queued on readiness inside the bridge; a wake
+     * must be guarded against double REGISTERs.
+     */
+    default void installRelayReadyListener(RelayReadyListener listener) {}
     default String turnRelayStats() { return "{}"; }
     void rebindRelays();
     void stop();

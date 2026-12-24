@@ -91,10 +91,19 @@
     <string name="in_call_connection_lost">החיבור אבד</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">השיחה נדחתה: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">השיחה מ-%1$s נדחתה: קו זה מחייב הצפנה והמתקשר לא הציע אותה.</string>
     <string name="route_err_cellular_failed">הוצאת שיחת SIM דרך Android Telecom נכשלה.</string>
-    <string name="call_fail_title_failed">השיחה נכשלה</string>
+    <string name="call_not_connected">השיחה לא חוברה</string>
+    <string name="call_declined">השיחה נדחתה</string>
+    <string name="call_number_not_found">המספר לא נמצא</string>
+    <string name="call_failure_more_info">מידע נוסף</string>
+    <string name="call_failure_network_said">תשובת הרשת: %1$s</string>
+    <string name="call_failure_android_said">תשובת Android: %1$s</string>
+    <string name="call_again">התקשרות חוזרת</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>
     <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>
@@ -295,6 +304,8 @@
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
     <string name="messages_new">הודעת SIP חדשה</string>
     <string name="messages_from_account">שלח מחשבון SIP</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">כתובת SIP URI או מספר (למשל sip:100@pbx.local)</string>
     <string name="messages_input_hint">הודעה</string>
     <string name="messages_send">שלח</string>
@@ -310,6 +321,11 @@
     <string name="messages_composer_picture">נשלח כהודעת תמונה אחת</string>
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
     <string name="msg_err_store_unavailable">ההודעה לא נשלחה: אחסון ההודעות אינו זמין</string>
     <string name="msg_not_saved">לא נשמרה: אחסון ההודעות אינו זמין</string>
@@ -335,6 +351,8 @@
     <string name="msgserver_failed">הצימוד נכשל. יש להציג קוד חדש ולנסות שוב.</string>
     <string name="mailbox_no_number">עדיין לא יכולות להגיע לכאן הודעות: יש להזין למעלה את מספר הטלפון בן 10 הספרות (DID) של הקו הזה.</string>
     <string name="mailbox_other_number">הגיעו הודעות למספר אחר והן לא הוצגו. יש לבדוק למעלה את מספר הטלפון בן 10 הספרות (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -353,9 +371,12 @@
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
     <string name="notif_carrier_not_sent">לא נשלח: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">הזן מספר או כתובת SIP</string>
     <string name="dialpad_keyboard_open">הזן כתובת SIP</string>
     <string name="dialpad_keypad_open">הצג לוח חיוג</string>
@@ -714,6 +735,8 @@
     <string name="messages_new_picture_too_many_recipients">ניתן לשלוח תמונה ל־10 אנשים לכל היותר</string>
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
+    <string name="messages_mms_gif_still_notice">התמונה המונפשת גדולה מדי עבור ה-SIM; תישלח רק תמונה סטטית.</string>
+    <string name="messages_mms_video_too_large">הסרטון גדול מדי עבור ה-SIM; לא נשלח דבר.</string>
     <string name="messages_mms_group_reply_sender_only">הודעה קבוצתית, אבל המספר שלך אינו ידוע. התשובה תגיע רק לשולח.</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>
@@ -1018,4 +1041,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">מתקדם</string>
     <string name="emergency_advanced_removed_line">הקו שנבחר קודם — אינו זמין עוד</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

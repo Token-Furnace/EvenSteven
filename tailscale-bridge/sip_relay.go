@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -1087,6 +1088,34 @@ type sipRelayInstance struct {
 	inboundTlsViaSeq      uint64
 	cachedRemoteIP        net.IP
 	cachedResolveAt       time.Time
+
+	// #1209 async relay-setup test connection state. The TLS date probe
+	// (probeSipTlsDateCode) runs OFF the Ensure* caller's thread so the
+	// main thread never waits for network; the verdict is cached here so
+	// a later Ensure* returns the date code fail-closed without waiting,
+	// and a wrong-date cert still surfaces as the dedicated clock-skew
+	// refusal reason when the test completes (RelayDateFailureCallback).
+	// Guarded by dateMu.
+	dateMu          sync.Mutex
+	dateProbeRun    bool // single-flight: a test connection is in flight
+	dateProbeDone   bool // any test completed since creation
+	dateCode        int  // -1 healthy/non-date, -2/-3 date-bad; valid once done
+
+	// #1209 first-dial follow-up: remote-leg readiness warm dial. tsnet can
+	// report connected while the peer path (magicsock/DERP) is still coming
+	// up, so the first REGISTER's lazy dial can hang or fail and the engine
+	// burns the 503 refresher ladder. A background warm dial retries until
+	// the remote leg answers (or refuses fast: PBX down is not unreadiness);
+	// the first loopback connection waits for ready (bounded) so the first
+	// REGISTER goes through a working relay. Guarded by warmMu.
+	warmMu      sync.Mutex
+	warmReady   chan struct{}
+	warmDone    bool
+	warmStarted bool
+	warmRefused bool // fast refusal seen: path up, PBX refusing
+	// warmDialTCP overrides the warm dial's transport seam; nil falls back
+	// to dialTCPImpl (tests inject a separate counter here).
+	warmDialTCP func(ctx context.Context, target string) (net.Conn, error)
 }
 
 // redactedLogKey returns the relay key with the SOCKS username field redacted
@@ -1964,14 +1993,17 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 // probeSipTlsDateCode dials inst's remote TLS leg once and returns the
 // certificate-date failure code (-2 expired / -3 not yet valid, see
 // relayTLSDateFailureCode) plus the raw probe error; code -1 means the
-// probe succeeded or failed for a non-date reason. Shared by the eager
-// creation probe in startTlsTunnel and the #598 reuse probe in
-// EnsureSipRelay's existing-hit branch, so a certificate rotated expired
-// on a live reused relay classifies exactly like creation-time failures.
-// A successful probe connection is closed immediately; it carries no
-// frames. On handshake error dialSipRemoteTLS has already closed the
-// plain leg — never close it twice. parent bounds the whole probe
+// probe succeeded or failed for a non-date reason. Shared by the async
+// creation/reuse test connections (#1209, formerly the eager creation
+// probe in startTlsTunnel and the #598 reuse probe in EnsureSipRelay's
+// existing-hit branch), so a certificate rotated expired on a live reused
+// relay classifies exactly like creation-time failures. A successful
+// probe connection is closed immediately; it carries no frames. On
+// handshake error dialSipRemoteTLS has already closed the plain leg —
+// never close it twice. parent bounds the whole probe
 // (relayProbeTimeout); non-date failures stay lazy in both callers.
+// Callers never wait for this on their own thread: kickAsyncDateProbe
+// runs it off-thread and caches the verdict.
 func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, error) {
 	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
 	probeCtx, probeCancel := context.WithTimeout(parent, relayProbeTimeout)
@@ -1985,6 +2017,180 @@ func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, e
 		}
 	}
 	return relayTLSDateFailureCode(probeErr), probeErr
+}
+
+// startWarmDial kicks the remote-leg readiness warm dial for inst, off the
+// caller's thread, idempotent per instance (#1209 first-dial follow-up).
+// It retries a plain TCP dial to remoteHost:remotePort until success, a
+// fast refusal (path up, PBX refusing connections), or the instance closes.
+// Success or fast refusal closes warmReady so first connections stop
+// waiting; hang-style failures keep retrying (peer path still coming up).
+func startWarmDial(inst *sipRelayInstance) {
+	inst.warmMu.Lock()
+	if inst.warmStarted {
+		inst.warmMu.Unlock()
+		return
+	}
+	inst.warmStarted = true
+	if inst.warmReady == nil {
+		inst.warmReady = make(chan struct{})
+	}
+	inst.warmMu.Unlock()
+
+	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
+	warmDial := inst.dialTCPImpl
+	if inst.warmDialTCP != nil {
+		warmDial = inst.warmDialTCP
+	}
+	go func() {
+		for {
+			dialCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			conn, err := warmDial(dialCtx, remoteTarget)
+			if err == nil {
+				_ = conn.Close()
+				cancel()
+				if inst.ctx != nil && inst.ctx.Err() != nil {
+					return // instance closed mid-warm: never ready a dead relay
+				}
+				inst.warmMu.Lock()
+				if !inst.warmDone {
+					inst.warmDone = true
+					close(inst.warmReady)
+				}
+				inst.warmMu.Unlock()
+				emitRelayReady(inst.key)
+				return
+			}
+			if isConnRefused(err) {
+				cancel()
+				if inst.ctx != nil && inst.ctx.Err() != nil {
+					return
+				}
+				inst.warmMu.Lock()
+				inst.warmRefused = true
+				if !inst.warmDone {
+					inst.warmDone = true
+					close(inst.warmReady)
+				}
+				inst.warmMu.Unlock()
+				return
+			}
+			cancel()
+			if inst.ctx != nil {
+				select {
+				case <-inst.ctx.Done():
+					return
+				case <-time.After(500 * time.Millisecond):
+				}
+			} else {
+				select {
+				case <-time.After(500 * time.Millisecond):
+				}
+			}
+		}
+	}()
+}
+
+// isConnRefused reports fast-refusal dial errors (path up, peer refusing).
+func isConnRefused(err error) bool {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		inner := opErr.Err
+		if sc, ok := inner.(*os.SyscallError); ok {
+			inner = sc.Err
+		}
+		msg := strings.ToLower(fmt.Sprint(inner))
+		return strings.Contains(msg, "refused") || strings.Contains(msg, "reset")
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "refused") || strings.Contains(msg, "reset")
+}
+
+// relayWarmGateBudget bounds how long the first loopback connection waits
+// for the remote leg warm dial before falling back to the lazy dial.
+const relayWarmGateBudget = 12 * time.Second
+
+// warmReadyWait blocks the caller (a per-connection handler goroutine, never
+// the main thread) until the remote leg is ready, the instance closes, or
+// budget expires; false means proceed with the lazy dial as before.
+func (s *sipRelayInstance) warmReadyWait(ctx context.Context) bool {
+	s.warmMu.Lock()
+	ready := s.warmReady
+	done := s.warmDone
+	s.warmMu.Unlock()
+	if done || ready == nil {
+		return true
+	}
+	select {
+	case <-ready:
+		return true
+	case <-s.ctx.Done():
+		return false
+	case <-ctx.Done():
+		return false
+	case <-time.After(relayWarmGateBudget):
+		return false
+	}
+}
+
+// kickAsyncDateProbe starts the relay-setup TLS test connection for inst
+// OFF the caller's thread (#1209: the main thread never waits for network,
+// including the retest of an existing relay). Only TLS legs probe the
+// remote certificate date; TCP/UDP have no TLS leg and no-op. While one
+// test is in flight a second kick coalesces into it (quick double-calls
+// produce exactly one test connection), preserving the retest-on-each-
+// call contract asynchronously: after a completion the next Ensure kicks
+// a fresh test.
+//
+// The verdict is cached on inst (dateProbeDone/dateCode) so a later
+// EnsureSipRelay returns -2/-3 fail-closed WITHOUT waiting and without
+// network, and a wrong-date verdict emits RelayDateFailureCallback so
+// the app surfaces the dedicated clock-skew refusal when the test
+// completes (issue #598 semantics preserved). runGenAt/stopGenAt are
+// the generations captured by the Ensure* caller: a stop/start or
+// StopAllRelays that raced the test invalidates the completion (stale
+// completions are discarded, never applied to a resurrected relay).
+func kickAsyncDateProbe(inst *sipRelayInstance, runGenAt, stopGenAt uint64) {
+	if inst.transport != "TLS" {
+		return
+	}
+	inst.dateMu.Lock()
+	if inst.dateProbeRun {
+		inst.dateMu.Unlock()
+		return // coalesce: one test connection per in-flight window
+	}
+	inst.dateProbeRun = true
+	inst.dateMu.Unlock()
+
+	go func() {
+		code, probeErr := probeSipTlsDateCode(inst, context.Background())
+		inst.dateMu.Lock()
+		inst.dateProbeRun = false
+		inst.dateProbeDone = true
+		inst.dateCode = code
+		inst.dateMu.Unlock()
+		if probeErr != nil && code == -1 {
+			// Non-date test failures stay lazy, exactly as before; the
+			// line moves off the caller's thread with the test itself.
+			emitLog("SIP relay probe dial failed (continuing lazy): " + inst.redactedLogKey() + ": " + probeErr.Error())
+		}
+
+		mu.Lock()
+		stale := runGen != runGenAt || relayStopGen != stopGenAt || server == nil
+		cur, ok := relays[inst.key]
+		same := ok && cur == inst
+		mu.Unlock()
+		if stale || !same {
+			// Stop/start or StopAllRelays raced the test connection:
+			// discard the stale completion; never resurrect a closed
+			// relay nor hand its verdict to a replacement.
+			return
+		}
+		if code == -2 || code == -3 {
+			emitLog(fmt.Sprintf("SIP relay date probe failed (async): %s code=%d", inst.redactedLogKey(), code))
+			emitRelayDateFailure(inst.key, code)
+		}
+	}()
 }
 
 // startTlsTunnel accepts the plaintext loopback leg from liblinphone and
@@ -2006,22 +2212,14 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
 
 	// Issue #598 (parity with the startSocksTunnel eager probe, #625):
-	// one probe dial so a certificate-date failure on the remote TLS
-	// leg surfaces NOW as the EnsureSipRelay date code instead of being
-	// swallowed per-connection (handleTlsConnection drops dial errors)
-	// and rendering as a bare "Built-in Tailscale offline" later.
-	// Non-date probe failures (remote unreachable, slow) do NOT fail
-	// creation — the lazy per-connection dial keeps today's behavior.
-	// A successful probe connection is closed immediately; it carries
-	// no frames.
-	dateCode, probeErr := probeSipTlsDateCode(s, ctx)
-	if probeErr != nil {
-		if dateCode != -1 {
-			_ = ln.Close()
-			return probeErr
-		}
-		emitLog("SIP relay probe dial failed (continuing lazy): " + s.redactedLogKey() + ": " + probeErr.Error())
-	}
+	// one test connection classifies a certificate-date failure on the
+	// remote TLS leg. #1209: it runs OFF the caller's thread (kicked by
+	// EnsureSipRelay after insertion, coalesced single-flight), so the
+	// main thread never waits for network; the verdict is cached on the
+	// relay and a wrong-date cert surfaces as the dedicated clock-skew
+	// refusal via RelayDateFailureCallback when the test completes.
+	// Non-date test failures stay lazy exactly as before: the lazy
+	// per-connection dial keeps today's behavior either way.
 
 	go func() {
 		for {
@@ -2090,6 +2288,12 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
+	// #1209 first-dial follow-up: wait (off the main thread; this handler is
+	// a per-connection goroutine) until the remote leg warm dial reports the
+	// peer path ready, so the first REGISTER is not fired into an unready
+	// relay and burned by the 503 refresher ladder. Budget expiry falls back
+	// to the lazy dial exactly as before.
+	s.warmReadyWait(ctx)
 	// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
 	// its handshake context from it): cancelling after Dial but before the
 	// handshake fails every connection with context.Canceled (review find).
@@ -2116,8 +2320,9 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 // TLS when socksProxyTls is true), then verified SIP-over-TLS.
 // relayProbeTimeout bounds the eager setup probe in startSocksTunnel
 // (issue #625): healthy handshakes complete in milliseconds on LAN/
-// tailnet paths; the bound only caps how long Ensure* waits on a
-// hanging remote before falling back to lazy per-connection dials.
+// tailnet paths; the bound only caps how long the ASYNC test connection
+// may take before falling back to lazy per-connection dials (#1209: the
+// test connection itself never blocks the Ensure* caller).
 const relayProbeTimeout = 3 * time.Second
 
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
@@ -2659,6 +2864,9 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	}
 
 	remoteTarget := net.JoinHostPort(s.remoteHost, strconv.Itoa(s.remotePort))
+	// #1209 first-dial follow-up: wait off the main thread for the remote leg
+	// warm dial (plain TCP transport has the same unready-first-dial race).
+	s.warmReadyWait(ctx)
 	dialCtx, dialCancel := context.WithTimeout(ctx, 12*time.Second)
 	remoteConn, err := s.dialTCPImpl(dialCtx, remoteTarget)
 	dialCancel()

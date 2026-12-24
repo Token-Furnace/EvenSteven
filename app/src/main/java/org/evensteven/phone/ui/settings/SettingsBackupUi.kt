@@ -240,6 +240,7 @@ class BackupRestoreController internal constructor(
                 lines = buildList {
                     add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
                     if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_tailscale))
+                    if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_messages))
                     if (!s.withPasswords && hasTypedSpamLists()) add(stringResource(R.string.backup_plain_no_typed_lists))
                 },
                 onDone = { stage = Stage.Idle },
@@ -298,6 +299,9 @@ class BackupRestoreController internal constructor(
             add(stringResource(R.string.restore_done_spam_lists, it.lists, it.blocking))
             if (it.addedWithoutBlocking) add(stringResource(R.string.restore_done_spam_unblocked))
         }
+        s.textsShown?.let { add(stringResource(R.string.restore_done_texts, it)) }
+        s.picturesShown?.let { add(stringResource(R.string.restore_done_pictures, it)) }
+        if (s.historyFailed) add(stringResource(R.string.restore_history_failed))
         if (!s.credentialsIncluded) add(stringResource(R.string.restore_done_no_passwords))
     }
 
@@ -305,7 +309,7 @@ class BackupRestoreController internal constructor(
         "EvenSteven-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".evensteven-backup"
 
     companion object {
-        private const val MAX_READ = 8 * 1024 * 1024
+        private const val MAX_READ = 32 * 1024 * 1024
 
         /** Outlives the settings sheet: a started restore always finishes and restarts the services. */
         private val workScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -394,6 +398,7 @@ private fun BackupPassphraseDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.backup_dialog_explain), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.backup_tailscale_note), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.backup_passphrase_messages_note), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = pass, onValueChange = { pass = it }, singleLine = true,
                     label = { Text(stringResource(R.string.backup_passphrase_label)) },
@@ -507,8 +512,11 @@ private fun MessageDialog(title: String, lines: List<String>, onDone: () -> Unit
     )
 }
 
-/** Reads at most [max] bytes (InputStream.readNBytes is API 33, the minSdk floor). */
-private fun java.io.InputStream.readBounded(max: Int): ByteArray = readNBytes(max)
+/** Reads at most [max] bytes (InputStream.readNBytes is API 33, the minSdk floor on this branch). Null when the file is larger: read one extra byte to detect oversize instead of silently truncating. */
+private fun java.io.InputStream.readBounded(max: Int): ByteArray? {
+    val bytes = readNBytes(max + 1)
+    return if (bytes.size > max) null else bytes
+}
 
 /** A backup without a passphrase leaves out list addresses the user typed. */
 private fun hasTypedSpamLists() =

@@ -209,11 +209,11 @@ class CellularCallCaptureAfterDisconnectTransitionTest {
         assertEquals(
             "onCellularCallFailure(chain) must have exactly one invocation site",
             1,
-            source.split("onCellularCallFailure(chain)").size - 1
+            source.split("onCellularCallFailure(chain, ").size - 1
         )
         assertTrue(
             "publish must follow the latch",
-            order(captureBody, "callDisconnectCauses[call] = chain", "onCellularCallFailure(chain)")
+            order(captureBody, "callDisconnectCauses[call] = chain", "onCellularCallFailure(chain, ")
         )
         // The published identity survives releaseCall and teardown so late
         // re-reads cannot double-publish.
@@ -344,7 +344,7 @@ class CellularCallCaptureAfterDisconnectTransitionTest {
         )
         assertTrue(
             "dummy observation must not reach the publish branch",
-            order(captureBody, "callDisconnectCauses[call] = chain", "onCellularCallFailure(chain)") &&
+            order(captureBody, "callDisconnectCauses[call] = chain", "onCellularCallFailure(chain, ") &&
                 !notRealBranch.contains("onCellularCallFailure")
         )
         // Ctor-default telephony values are flagged so a terminal fallback

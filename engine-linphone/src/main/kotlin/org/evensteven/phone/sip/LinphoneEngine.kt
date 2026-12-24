@@ -15,6 +15,8 @@ import org.linphone.core.AudioDevice
 import org.linphone.core.Call
 import org.linphone.core.CallListener
 import org.linphone.core.CallListenerStub
+import org.linphone.core.CallParams
+import org.linphone.core.CallStats
 import org.linphone.core.ChatMessage
 import org.linphone.core.ChatMessageListenerStub
 import org.linphone.core.ChatRoom
@@ -30,12 +32,15 @@ import org.evensteven.feature.BundledFeatures
 import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AudioCodecBuildProfile
 import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.AudioCodecOffering
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.VideoStreamStats
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.SipTransport
@@ -124,6 +129,16 @@ class LinphoneEngine(
     // silent-call guard in applyAudioRoute); application context only.
     private val appContext: Context = context.applicationContext
 
+    // ABI that actually carries this APK's native libraries (split APKs:
+    // nativeLibraryDir, not Build.SUPPORTED_ABIS[0], which may be a different
+    // supported ABI). Used to decide whether the vendored libmsamr.so can be
+    // offered (issue #1186); null only when neither is available.
+    private val audioCodecAbi: String? =
+        appContext.applicationInfo?.nativeLibraryDir
+            ?.substringAfterLast('/')
+            ?.takeIf { it.isNotBlank() }
+            ?: Build.SUPPORTED_ABIS.firstOrNull()
+
     // #834: before the Factory, which loads the Linphone SDK (see VideoCodecOpener).
     private val videoCodecs = VideoCodecGuard(VIDEO_WIDTH, VIDEO_HEIGHT) { log(it) }
     private val factory: Factory = Factory.instance()
@@ -191,9 +206,15 @@ class LinphoneEngine(
     // Keys asked to report their next decoded frame, and those that did.
     private val videoFrameAskedKeys = HashSet<String>()
     private val videoFrameSeenKeys = HashSet<String>()
+    // #819: per call, how long the decoder takes for the next picture.
+    private val videoFrameProbes = HashMap<String, VideoFrameProbe>()
+    // The decoder reports no picture size between a probe request and its answer.
+    private val videoReceivedSizes = HashMap<String, Pair<Int, Int>>()
     // #819: last key-frame arm result per call key, so re-arming from the
     // 5 s tick does not log a line every tick on a stable arm.
     private val keyFrameArmResults = HashMap<String, Int>()
+    // #819: far-end RTCP report age per stream key, observation-based.
+    private val farReportAge = FarReportAgeTracker()
 
     // #834: calls that owe the user a reason for having no video.
     private val pendingVideoNotices = HashMap<String, VideoFailure>()
@@ -453,6 +474,9 @@ class LinphoneEngine(
         core.verifyServerCertificates(true)
         core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
+        // #1114: take non-text MESSAGE bodies, so the user is told about them
+        // (RFC 3428 section 7).
+        SipIncomingMessagePolicy.ACCEPTED_CONTENT_TYPES.forEach(core::addContentTypeSupport)
         core.setIpv6Enabled(false)
         core.setMtu(TUNNEL_SAFE_MTU)
         core.setVideoCaptureEnabled(true)
@@ -506,15 +530,50 @@ class LinphoneEngine(
         // keepalive above stays enabled; the tick adds the end-to-end proof
         // and the honest dead-transport verdict between registration cycles).
         scheduleKeepaliveTick()
-        // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX gateways can
-        // negotiate AMR out of the box (saved user preferences in applyAudioCodecPreferences still override).
+        // #1186: enforce the build profile before advertising anything. The pinned
+        // SDK 5.4.129 does not register the vendored libmsamr.so (no public
+        // plugin-load/register API; mspluginsDir alone is not enough), so AMR
+        // is normally absent from audioPayloadTypes and the enable block below
+        // is dormant. This removal only fires if a stale/alternate registration
+        // exposes AMR in a variant that must not offer it (fdroidWithoutAmr, or
+        // an ABI without the vendored plugin).
+        val audioProfile = audioCodecBuildProfile()
+        if (AudioCodecOffering.hidesAmr(audioProfile)) {
+            val withoutAmr = core.audioPayloadTypes.filterNot { AudioCodecOffering.isAmr(it.mimeType) }
+            if (withoutAmr.size != core.audioPayloadTypes.size) {
+                core.setAudioPayloadTypes(withoutAmr.toTypedArray())
+                log("AMR removed from core payloads: fdroidWithoutAmr=${audioProfile.fdroidWithoutAmr} abi=${audioProfile.abi}")
+            }
+        }
+        // Codecs liblinphone leaves off but providers may require (saved user preferences in
+        // applyAudioCodecPreferences still override).
         runCatching {
             core.audioPayloadTypes.forEach { pt ->
-                val mime = pt.mimeType.uppercase()
-                if (mime == "AMR" || mime == "AMR-WB") {
-                    pt.enable(true)
-                }
+                if (DefaultAudioCodecs.turnOn(pt.mimeType)) pt.enable(true)
             }
+        }
+        // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX
+        // gateways can negotiate AMR out of the box (saved user preferences in
+        // applyAudioCodecPreferences still override). DORMANT-UNTIL-LOADED with
+        // the pinned SDK 5.4.129: libmsamr.so is vendored but not registered,
+        // so the list is empty and this block is a no-op. It stays correct for
+        // builds/SDKs that do register the plugin.
+        runCatching {
+            val amr = core.audioPayloadTypes.filter { AudioCodecOffering.isAmr(it.mimeType) }
+            if (amr.isEmpty()) {
+                log("AMR dormant: libmsamr.so not registered by the pinned SDK 5.4.129 (or omitted by the build profile); AMR/AMR-WB will not be offered")
+            } else {
+                amr.forEach { it.enable(true) }
+            }
+        }
+        // G.722/GSM/iLBC are not packaged as plugins in any shipped variant.
+        // If the SDK registers them (statically or via a plugin), they may be
+        // present but disabled; enable them through the existing preferences
+        // path. No-op when they are absent (the normal case here).
+        val codecsBeforeOptional = coreAudioCodecs()
+        val optionalCodecs = AudioCodecOffering.enableRegisteredButDisabled(codecsBeforeOptional)
+        if (optionalCodecs != codecsBeforeOptional) {
+            applyAudioCodecPreferences(optionalCodecs.map { AudioCodecPreference(it.key, it.enabled) })
         }
         val videoTypes = runCatching { core.videoPayloadTypes }.getOrDefault(emptyArray())
         // #834: only codecs this phone runs in hardware. None = audio only.
@@ -535,11 +594,14 @@ class LinphoneEngine(
     // ---------------------------------------------------------------- Audio Codecs
 
     /**
-     * Returns all speech audio codecs exposed by liblinphone in their current SDP priority order
-     * (excluding DTMF/comfort-noise utility payloads such as telephone-event and CN).
+     * Returns the speech audio codecs the settings may offer, in liblinphone's
+     * current SDP priority order (excluding DTMF/comfort-noise utility payloads
+     * such as telephone-event and CN), minus AMR when the build profile cannot
+     * provide the vendored plugin (issue #1186). G.722/GSM/iLBC are included
+     * when registered; see [AudioCodecOffering.enableRegisteredButDisabled].
      */
-    override fun getAudioCodecs(): List<AudioCodecInfo> {
-        return core.audioPayloadTypes
+    private fun coreAudioCodecs(): List<AudioCodecInfo> =
+        core.audioPayloadTypes
             .filter { !isUtilityPayload(it) }
             .map { pt ->
                 AudioCodecInfo(
@@ -551,7 +613,22 @@ class LinphoneEngine(
                     description = pt.description.orEmpty()
                 )
             }
-    }
+
+    private fun audioCodecBuildProfile(): AudioCodecBuildProfile =
+        AudioCodecBuildProfile(
+            abi = audioCodecAbi,
+            fdroidWithoutAmr = fdroidWithoutAmr,
+        )
+
+    /**
+     * The speech codecs the settings dialog may offer: every non-utility
+     * payload liblinphone registers, minus AMR when the build profile cannot
+     * provide the vendored plugin (issue #1186). G.722/GSM/iLBC are kept here
+     * when registered; [AudioCodecOffering.enableRegisteredButDisabled] turns
+     * them on when they are present but disabled.
+     */
+    override fun getAudioCodecs(): List<AudioCodecInfo> =
+        AudioCodecOffering.filterForBuild(coreAudioCodecs(), audioCodecBuildProfile())
 
     /**
      * Applies user-configured codec priority order and enabled flags to liblinphone.
@@ -715,8 +792,6 @@ class LinphoneEngine(
 
     private fun handleIncomingSipMessage(chatRoom: ChatRoom, message: ChatMessage) {
         if (message.isOutgoing) return
-        val text = runCatching { message.utf8Text }.getOrNull().orEmpty()
-            .ifBlank { runCatching { message.textContent }.getOrNull().orEmpty() }
         // #1114: a text-less message meant for the user (a picture or file, or
         // one empty piece of a long text) is stored as a visible placeholder
         // row, never dropped silently; only typing notices and delivery
@@ -725,7 +800,16 @@ class LinphoneEngine(
         val parts = runCatching { message.contents.toList() }.getOrDefault(emptyList())
         val partTypes = parts.mapNotNull { runCatching { "${it.type.orEmpty()}/${it.subtype.orEmpty()}" }.getOrNull() }
         val partSizes = parts.mapNotNull { runCatching { it.size }.getOrNull() }
-        when (SipIncomingMessagePolicy.classify(text, contentType, partTypes)) {
+        // Text is read from text/plain parts only (RFC 3428 section 7); every
+        // other body is handled by type and never read as text.
+        val text = parts.mapNotNull { part ->
+            runCatching {
+                if (!"text".equals(part.type, true) || !"plain".equals(part.subtype, true)) return@runCatching null
+                part.utf8Text?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        }.joinToString("\n")
+        val kind = SipIncomingMessagePolicy.classify(text, contentType, partTypes)
+        when (kind) {
             SipIncomingMessagePolicy.Kind.NOT_FOR_USER -> {
                 log("<- SIP MESSAGE suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
                 return
@@ -748,14 +832,19 @@ class LinphoneEngine(
         val local = message.toAddress ?: chatRoom.localAddress
         val localUser = local?.username
         val localDomain = local?.domain
-        val accountId = accountMeta.entries.firstOrNull {
-            it.value.cleanUser == localUser && it.value.domain.trim().equals(localDomain, ignoreCase = true)
-        }?.key
-            ?: accountMeta.entries.firstOrNull { it.value.cleanUser == localUser }?.key
-            ?: accountMeta.keys.firstOrNull()
-            ?: ""
+        // #14: a text for a line this engine does not hold is dropped with a
+        // category log line, never filed under an unrelated first account.
+        // (Baresip suppresses unknown accounts the same way.)
+        val accountId = linphoneMessageAccountId(accountMeta, localUser, localDomain)
+        if (accountId == null) {
+            log("<- SIP MESSAGE for unknown line suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+            return
+        }
 
-        val msgId = message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
+        val nonText = kind == SipIncomingMessagePolicy.Kind.UNSUPPORTED_PLACEHOLDER &&
+            SipIncomingMessagePolicy.isNonText(contentType, partTypes)
+        val msgId = (if (nonText) SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX else "") +
+            message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
         log("<- SIP MESSAGE received")
         listener.onSipMessageReceived(
             accountId = accountId,
@@ -1424,6 +1513,7 @@ class LinphoneEngine(
                 return@postDelayed
             }
             runCatching { logVideoStats(key, call) }
+            probeVideoFrames(key)
             runCatching { checkVideoCodecs(key, call) }
                 .onFailure { log("Video codec check failed: ${it.javaClass.simpleName}") }
             // #819: the SDK's own key-frame interval is 20 s and has no setting.
@@ -1467,6 +1557,61 @@ class LinphoneEngine(
         runCatching { videoFeedback?.unarmKeyFrameRequests(call.nativePointer) }
     }
 
+    /**
+     * #819: asks the decoder for its next frame, as long as the picture is on
+     * screen. [onNextVideoFrameDecoded][CallListenerStub.onNextVideoFrameDecoded]
+     * answers once per request and asks again after a pause; the 5 s tick keeps
+     * this alive when a rebuilt decoder forgot the request.
+     */
+    private fun probeVideoFrames(key: String) {
+        val call = calls[key] ?: return
+        if (closedFlag || key in endedKeys) return
+        val probe = videoFrameProbes.getOrPut(key) { VideoFrameProbe() }
+        if (!videoPictureExpected(call)) return probe.pause()
+        probe.onRequested(SystemClock.elapsedRealtime())
+        runCatching { call.requestNotifyNextVideoFrameDecoded() }
+    }
+
+    private fun videoPictureExpected(call: Call): Boolean =
+        videoWindows.remoteBound && call.state == Call.State.StreamsRunning && receivesVideo(call) &&
+            // A PBX agrees to video before the other person does.
+            keyOf(call)?.let(videoUpgradeWatch::isWatching) != true
+
+    private fun onVideoFrameProbed(key: String) {
+        videoFrameProbes[key]?.onDecoded(SystemClock.elapsedRealtime())
+        mainHandler.postDelayed({ probeVideoFrames(key) }, VideoFrameProbe.REQUEST_INTERVAL_MS)
+    }
+
+    private fun receivedVideoSize(key: String, params: CallParams?): Pair<Int, Int>? {
+        val size = params?.receivedVideoDefinition?.let { LinphoneStatsMapping.previewSize(it.width, it.height) }
+        if (size != null) videoReceivedSizes[key] = size
+        return size ?: videoReceivedSizes[key]
+    }
+
+    private fun videoStreamStats(key: String, call: Call, stats: CallStats): VideoStreamStats {
+        val params = call.currentParams
+        val sent = params?.sentVideoDefinition
+        return VideoStreamStats(
+            packetsReceived = stats.rtpPacketRecv.toLong().coerceAtLeast(0L),
+            packetsSent = stats.rtpPacketSent.toLong().coerceAtLeast(0L),
+            downloadKbps = stats.downloadBandwidth.coerceAtLeast(0f),
+            uploadKbps = stats.uploadBandwidth.coerceAtLeast(0f),
+            lossRxPercent = stats.localLossRate.coerceAtLeast(0f),
+            lossTxPercent = stats.receiverLossRate.coerceAtLeast(0f),
+            jitterMs = (stats.senderInterarrivalJitter * 1000f).coerceAtLeast(0f),
+            receivedFps = params?.receivedFramerate?.coerceAtLeast(0f),
+            captureFps = params?.sentFramerate?.coerceAtLeast(0f),
+            receivedSize = receivedVideoSize(key, params),
+            sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+            flow = videoFrameProbes[key]?.takeIf { videoPictureExpected(call) }
+                ?.flow(SystemClock.elapsedRealtime()),
+            farReportAgeMs = farReportAge.observe(
+                "$key/video",
+                tuple = listOf(stats.receiverLossRate, stats.receiverInterarrivalJitter),
+            ),
+        )
+    }
+
     private fun logVideoStats(key: String, call: Call) {
         val asked = videoFrameAskedKeys.remove(key)
         val seen = videoFrameSeenKeys.remove(key)
@@ -1478,7 +1623,6 @@ class LinphoneEngine(
         call.requestNotifyNextVideoFrameDecoded()
         videoFrameAskedKeys.add(key)
         val codec = params.usedVideoPayloadType?.mimeType.orEmpty()
-        val received = params.receivedVideoDefinition
         val sent = params.sentVideoDefinition
         log(
             LinphoneStatsMapping.videoStatsLine(
@@ -1486,7 +1630,7 @@ class LinphoneEngine(
                 newFrame = if (asked) seen else null,
                 receivedFps = params.receivedFramerate,
                 captureFps = params.sentFramerate,
-                receivedSize = received?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                receivedSize = receivedVideoSize(key, params),
                 sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
                 decoder = videoCodecs.describe(encoder = false),
                 encoder = videoCodecs.describe(encoder = true),
@@ -1865,6 +2009,7 @@ class LinphoneEngine(
 
     override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
         runCatching { videoWindows.bind(remoteView, previewView) }
+        videoFrameProbes.keys.toList().forEach(::probeVideoFrames)
     }
 
     /**
@@ -2193,6 +2338,10 @@ class LinphoneEngine(
                 } else {
                     "unexpected media encryption"
                 }
+                // Local policy termination: there is no SIP response, so this
+                // log is the only place the "why" is recorded before the
+                // deferred finishCall publishes the generic end reason (#1212).
+                log("Media encryption terminating enc=$encName required=$reqName endText=$endText")
                 cancelEncryptionHold(key)
                 // Never terminate inline inside a core callback: on
                 // VM136 the Connected callback ran reentrantly inside
@@ -2373,7 +2522,12 @@ class LinphoneEngine(
                     LinphoneVideoUpgradeWatch.Verdict.FAILED -> {
                         cancelVideoUpgradeWatch(key)
                         if (pendingVideoUpgradeKeys.remove(key)) {
-                            refuseVideoUpgrade(key, call, "video upgrade rejected")
+                            // Issue #532: reuse endReasonText(call, ...) exactly
+                            // like the settled StreamsRunning verdict below, so a
+                            // 488-class rejection carries code+phrase when
+                            // errorInfo has them; the generic fallback stays when
+                            // it does not. No other watch semantics change.
+                            refuseVideoUpgrade(key, call, endReasonText(call, "video upgrade rejected"))
                         }
                     }
                     LinphoneVideoUpgradeWatch.Verdict.NONE -> Unit
@@ -2412,6 +2566,7 @@ class LinphoneEngine(
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
                 videoFrameSeenKeys.add(key)
                 videoUpgradeWatch.onFrameDecoded(key)
+                onVideoFrameProbed(key)
             }
 
             override fun onCameraNotWorking(call: Call, cameraName: String) {
@@ -2525,6 +2680,16 @@ class LinphoneEngine(
                 else it.receiverInterarrivalJitter * 1000f
             } ?: 0f
             val rttMs = ((audio?.roundTripDelay ?: 0f) * 1000f).coerceAtLeast(0f)
+            // #819: far-end RTCP report block age for the audio stream, observed before
+            // the snapshot is built so a throw below cannot skip the observation.
+            // Null audio stats observe nothing: a zeros tuple here would stamp
+            // a false fresh on the transient-null poll (checker residual).
+            val farAudioAgeMs = audio?.let {
+                farReportAge.observe(
+                    "$key/audio",
+                    tuple = listOf(it.receiverLossRate, it.receiverInterarrivalJitter),
+                )
+            }
             SipCallStatsSnapshot(
                 remotePeer = runCatching { call.remoteAddress?.asStringUriOnly() }.getOrNull().orEmpty(),
                 sipCallId = runCatching { call.callLog?.callId }.getOrNull().orEmpty(),
@@ -2534,13 +2699,14 @@ class LinphoneEngine(
                 encryption = encText,
                 downloadKbps = (audio?.downloadBandwidth ?: 0f).coerceAtLeast(0f),
                 uploadKbps = (audio?.uploadBandwidth ?: 0f).coerceAtLeast(0f),
-                packetsRecv = (audio?.rtpPacketRecv ?: 0).coerceAtLeast(0),
-                packetsSent = (audio?.rtpPacketSent ?: 0).coerceAtLeast(0),
-                bytesRecv = (audio?.rtpRecv ?: 0).coerceAtLeast(0),
-                bytesSent = (audio?.rtpSent ?: 0).coerceAtLeast(0),
+                packetsRecv = (audio?.rtpPacketRecv ?: 0).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                packetsSent = (audio?.rtpPacketSent ?: 0).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                bytesRecv = (audio?.rtpRecv ?: 0).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+                bytesSent = (audio?.rtpSent ?: 0).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                 lossRateRxPercent = (audio?.localLossRate ?: 0f).coerceAtLeast(0f),
-                lossRateTxPercent = (audio?.senderLossRate ?: 0f).coerceAtLeast(0f),
-                discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
+                // What the far end reports back; senderLossRate is our own receive loss.
+                lossRateTxPercent = (audio?.receiverLossRate ?: 0f).coerceAtLeast(0f),
+                discardedPackets = (audio?.rtpDiscarded ?: 0).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                 jitterMs = jitterMs.coerceAtLeast(0f),
                 roundTripMs = rttMs,
                 // #754: RTCP RX bandwidth (oRTP 1 s sliding window) is the
@@ -2566,7 +2732,10 @@ class LinphoneEngine(
                 cameraHeight = previewSize?.second,
                 // #831 G1 mic flags (pinned 5.4.129; null on SDK throw).
                 micEnabled = micEnabled,
-                microphoneMuted = microphoneMuted
+                microphoneMuted = microphoneMuted,
+                engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
+                videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
+                farReportAgeMs = farAudioAgeMs,
             )
         }.getOrNull()
     }
@@ -3988,6 +4157,7 @@ class LinphoneEngine(
                     publishVideoNotice(key, call)
                     if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
                     armKeyFrameRequests(call)
+                    probeVideoFrames(key)
                 }
             }
 
@@ -4174,6 +4344,11 @@ class LinphoneEngine(
         if (lastCall) videoCodecs.forget()
         cancelVideoUpgradeWatch(key)
         refusedVideoPackets.remove(key)
+        videoFrameProbes.remove(key)
+        videoReceivedSizes.remove(key)
+        // #819: far-end RTCP report age bookkeeping dies with the call.
+        farReportAge.forget("$key/audio")
+        farReportAge.forget("$key/video")
         remoteHeldKeys.remove(key)
         localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)
@@ -4406,6 +4581,20 @@ class LinphoneEngine(
  */
 internal fun linphoneIdentityUri(user: String, spec: SignalingRoute.Spec): String =
     "sip:$user@${spec.identityHostBracketed}"
+
+/**
+ * Account a received SIP MESSAGE belongs to (#14): exact user+domain match,
+ * else user-only match, else null — never an unrelated first account.
+ * Pure so the resolution is table-testable without a liblinphone Core.
+ */
+internal fun linphoneMessageAccountId(
+    accounts: Map<String, SipAccount>,
+    localUser: String?,
+    localDomain: String?,
+): String? =
+    accounts.entries.firstOrNull {
+        it.value.cleanUser == localUser && it.value.domain.trim().equals(localDomain, ignoreCase = true)
+    }?.key ?: accounts.entries.firstOrNull { it.value.cleanUser == localUser }?.key
 
 /**
  * Issue #49: the INVITE-time identity/policy snapshot. [meta] is the captured

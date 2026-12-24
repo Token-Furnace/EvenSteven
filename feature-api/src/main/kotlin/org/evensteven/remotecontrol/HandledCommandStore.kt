@@ -46,11 +46,23 @@ data class HandledCommandRecord(
  * identifiers through it so a fresh guard instance seeded from the store
  * refuses cross-restart replays inside the TTL.
  *
+ * Fail-closed load contract (#854): [loadRecords] returns an empty list ONLY for
+ * a legitimately empty ledger — file absent, or truly empty (0 bytes). Anything
+ * it cannot prove intact (parse failure, truncated JSON, whitespace-only text,
+ * IO error other than a missing file) throws
+ * [HandledCommandStoreUnavailableException] instead of degrading to empty; the
+ * guard latches refuse-accepts on it rather than seeding a silent empty ledger
+ * that would re-execute handled commands.
+ *
  * Implementations must be safe to call from the guard's evaluate path
  * (file-backed stores: atomic tmp+rename, best-effort).
  */
 interface HandledCommandStore {
-    /** All persisted records, including already-expired ones; callers drop expired. */
+    /**
+     * All persisted records, including already-expired ones; callers drop expired.
+     * @throws HandledCommandStoreUnavailableException when the persisted ledger is
+     *   corrupt or unreadable (never return a degraded empty list for it).
+     */
     fun loadRecords(): List<HandledCommandRecord>
 
     /** Atomically replace the persisted ledger with [records]. */

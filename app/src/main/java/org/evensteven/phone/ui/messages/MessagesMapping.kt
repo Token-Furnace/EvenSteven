@@ -180,14 +180,24 @@ private fun VoipMessage.presentedStatus(): MessageStatusKind {
  */
 fun List<VoipMessage>.toMessageItems(): List<MessageItemUi> {
     val stableKeys = stableMessageKeys(map { it.id })
+    val lostParts = lostPartPlaceholderFlags()
     return mapIndexed { index, message ->
-        val item = message.toMessageItemUi(stableKey = stableKeys[index])
-        val previous = getOrNull(index - 1)
-        item.copy(
-            lostPartPlaceholder = previous != null && message.isLostPartPlaceholderAfter(previous),
-        )
+        message.toMessageItemUi(stableKey = stableKeys[index])
+            .copy(lostPartPlaceholder = lostParts[index])
     }
 }
+
+/**
+ * #1145 signature 1 flags, index-aligned with this list: true for a blank
+ * plain-SIP row that sits in the burst of readable incoming text. Both the
+ * plain row mapping and the joiner presentation read the same flags, so the
+ * lost-part notice surfaces identically on every thread kind.
+ */
+internal fun List<VoipMessage>.lostPartPlaceholderFlags(): List<Boolean> =
+    mapIndexed { index, message ->
+        val previous = getOrNull(index - 1)
+        previous != null && message.isLostPartPlaceholderAfter(previous)
+    }
 
 /** Burst window for the 640-cut signature (#1145): the `SmsCopies` pairing window. */
 internal const val LOST_PART_BURST_MS = 10 * 60_000L
@@ -200,6 +210,8 @@ internal const val LOST_PART_BURST_MS = 10 * 60_000L
  */
 internal fun VoipMessage.isLostPartPlaceholderAfter(previous: VoipMessage): Boolean =
     body.isBlank() &&
+        // #1114: a picture or file is not a lost piece of the text before it.
+        ":${org.evensteven.phone.sip.SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX}" !in id &&
         transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE &&
         direction == org.evensteven.phone.model.VoipMessageDirection.INCOMING &&
         previous.body.isNotBlank() &&
@@ -274,14 +286,29 @@ fun List<VoipMessage>.toJoinPresentedItems(stages: Map<String, JoinStage> = empt
     val setByFirstPiece = sets.associateBy { it.pieceRowIds.first() }
     val otherPieces = sets.flatMapTo(HashSet()) { it.pieceRowIds.drop(1) }
     val rowById = associateBy { it.id }
+    // #1145 signature 1: the same flags as the plain row mapping, so a blank
+    // plain-SIP row in the burst of readable incoming text says part was lost
+    // on the SIP (joiner) presentation too.
+    val lostParts = lostPartPlaceholderFlags()
+    val lostPartById = buildMap {
+        forEachIndexed { index, message -> putIfAbsent(message.id, lostParts[index]) }
+    }
     // Bubbles keep the stored (insertion) order of #609: joinPresentation sorts
     // by wall clock for its time window, which must not reorder the thread.
-    val bubbles = filter { it.id !in otherPieces }.flatMap { row ->
+    val bubbles = mapIndexedNotNull { index, row ->
+        if (row.id in otherPieces) null else index to row
+    }.flatMap { (index, row) ->
         val set = setByFirstPiece[row.id]
         when {
-            set == null -> listOf(row.id to row.toMessageItemUi(stableKey = ""))
+            set == null -> listOf(
+                row.id to row.toMessageItemUi(stableKey = "")
+                    .copy(lostPartPlaceholder = lostParts[index])
+            )
             stages[joinBubbleId(set.pieceRowIds)] == JoinStage.ORDERED ->
-                set.pieceRowIds.mapNotNull { rowById[it] }.map { it.id to it.toMessageItemUi(stableKey = "") }
+                set.pieceRowIds.mapNotNull { rowById[it] }.map {
+                    it.id to it.toMessageItemUi(stableKey = "")
+                        .copy(lostPartPlaceholder = lostPartById[it.id] ?: false)
+                }
             else -> listOf(row.id to joinedMessageItemUi(set, this))
         }
     }

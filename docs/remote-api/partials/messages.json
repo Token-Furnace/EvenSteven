@@ -948,7 +948,7 @@
       "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|viewerPart=part`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
       ]
     },
     {
@@ -981,7 +981,7 @@
       "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|viewerPart=part`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
       ]
     },
     {
@@ -1063,6 +1063,11 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_picture_not_ready",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
@@ -1087,6 +1092,39 @@
       },
       "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`endConferenceParticipant` (msg_err_invalid_target) and app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`executeDecision` (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer` via ThreadUiState.visibleSendError.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadUiState`"
+    },
+    {
+      "id": "messages_mms_gif_still_notice",
+      "parent": "messages_composer",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": "oversize GIF still-only notice",
+        "stringResource": "R.string.messages_mms_gif_still_notice",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_when_no_oversize_gif",
+        "visible_when_gif_exceeds_carrier_room"
+      ],
+      "actions": [
+        "remove_picture: clears the attachment and the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`",
+      "dataSource": "GifStillNotice.stillOnly/stillOnlyNow over the attached picture and draft size (carrier cap via CarrierMessageSizeCap)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown only for a SIM (carrier) line when an attached animated GIF exceeds the carrier room, so only a still picture would be sent (#1150); Send is blocked while it shows. Also rendered in the new-message window (MessagesNewMessageDialog.kt).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+      ]
     },
     {
       "id": "messages_composer_input",
@@ -1368,7 +1406,34 @@
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
-      "conditions": "Always rendered as the AlertDialog title.",
+      "conditions": "Always rendered as the AlertDialog title: R.string.messages_new (SIP-only window) or R.string.messages_new_any_line when a SIM line can be chosen (#1143).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "messages_new_dialog_title_any_line",
+      "parent": "messages_new_message_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_new_any_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sim_line_choosable"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "dataSource": "newMessageWindowWording(simLineChoosable)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Neutral AlertDialog title (#1143) replacing New SIP Message when a SIM line can be chosen beside SIP lines.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1422,7 +1487,34 @@
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
-      "conditions": "Rendered only when accountOptions is not empty.",
+      "conditions": "Rendered only when accountOptions is not empty: R.string.messages_from_account (SIP-only window) or R.string.messages_from_any_line when a SIM line can be chosen (#1143).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "messages_new_from_account_label_any_line",
+      "parent": "messages_new_message_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_from_any_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sim_line_choosable"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "dataSource": "newMessageWindowWording(simLineChoosable)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Neutral label above the line chips (#1143) replacing Send via SIP account when a SIM line can be chosen beside SIP lines.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1456,7 +1548,7 @@
         "linphone": "No engine call; only reads account labels and registration kinds.",
         "parity": "engine-neutral"
       },
-      "conditions": "One chip per enabled account, horizontally scrollable; selection updates selectedRegistration and clears errorText.",
+      "conditions": "One chip per enabled account, wrapped onto further rows when they do not fit (#1143); selection updates selectedRegistration and clears errorText.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1591,6 +1683,11 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_picture_not_ready",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
@@ -1699,7 +1796,9 @@
         "stringResourcePictureMessage": "R.string.messages_mms_picture_message",
         "stringResourcePictureNotDownloaded": "R.string.messages_mms_picture_not_downloaded",
         "stringResourcePictureNotSent": "R.string.messages_mms_picture_not_sent",
-        "stringResourceTapToRetry": "R.string.messages_mms_tap_to_retry"
+        "stringResourceTapToRetry": "R.string.messages_mms_tap_to_retry",
+        "stringResourceAttachmentPlaceholder": "R.string.messages_mms_attachment_placeholder",
+        "stringResourceVideoTooLarge": "R.string.messages_mms_video_too_large"
       },
       "states": [
         "pending_download",
@@ -2028,7 +2127,7 @@
       "actions": [
         "tap"
       ],
-      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageAndVideo)) }) for carrier SMS conversation; testTag messages_add_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:TextButton|onClick={pick.launch(}`",
       "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
@@ -2213,7 +2312,7 @@
       "actions": [
         "tap"
       ],
-      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for SIP line conversation; testTag line_messages_add_picture",
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageAndVideo)) }) for SIP line conversation; testTag line_messages_add_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:TextButton|onClick={pick.launch(}`",
       "dataSource": "conversation.transport != CARRIER_SMS && app.providerMessages.isReady(accountId)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
@@ -2666,6 +2765,148 @@
       },
       "conditions": "Shown when a SIM picture names over 10 distinct people (#1106); Send stays off until the recipients fit one group MMS. Nothing was sent.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "sms_role_lost_notice_title",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Title of the lost-SMS-role notice (#1103); names the cause and the fix.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_body",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Body of the lost-SMS-role notice (#1103).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_set_default",
+      "parent": "messages_tab",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.set_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: request default SMS role"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_set_default.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`"
+    },
+    {
+      "id": "sms_role_lost_notice_dismiss",
+      "parent": "messages_tab",
+      "kind": "icon_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.close",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: dismiss notice for this composition"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Close button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_dismiss.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`"
+    },
+    {
+      "id": "messages_mms_video_attachment",
+      "parent": "messages_mms_row",
+      "kind": "row",
+      "role": "video attachment row",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_attachment_placeholder",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: MMS video part cannot decode as a picture",
+        "tap-opens-video-viewer"
+      ],
+      "actions": [
+        "tap: openVideoPart(ctx, part, contentType) (ACTION_VIEW on content://mms/part)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`VideoAttachmentRow|mod:clickable|openVideoPart(ctx,part,contentType)`",
+      "dataSource": "MMS row video part (video/* content type) that fails picture decode",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`openVideoPart`",
+      "enginePaths": {
+        "baresip": "Not involved: carrier MMS video attachment row, no SIP engine call.",
+        "linphone": "Not involved: carrier MMS video attachment row, no SIP engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown in place of a picture when a row has a video part that does not decode as a picture; caption text remains visible separately.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`VideoAttachmentRow`"
     }
   ]
 }
