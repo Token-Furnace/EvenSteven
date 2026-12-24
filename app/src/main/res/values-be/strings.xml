@@ -322,6 +322,7 @@
     <string name="messages_composer_picture">адпраўляецца адным паведамленнем з выявай</string>
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>

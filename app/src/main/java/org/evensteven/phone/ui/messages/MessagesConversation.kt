@@ -336,6 +336,7 @@ private fun providerDetailText(item: MessageItemUi, detail: String): String = wh
     ProviderDetailKind.NO_SOURCE -> stringResource(R.string.msg_err_no_source)
     ProviderDetailKind.RELAY_REFUSED -> stringResource(R.string.msg_err_relay_refused)
     ProviderDetailKind.RELAY_AUTH_REFUSED -> stringResource(R.string.msg_err_relay_auth)
+    ProviderDetailKind.PICTURE_NOT_READY -> stringResource(R.string.msg_err_picture_not_ready)
     ProviderDetailKind.RAW -> detail
 }
 
