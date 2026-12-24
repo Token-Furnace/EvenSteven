@@ -128,7 +128,7 @@ fun NewMessageDialogUi(
                             text = notice,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.testTag("messages_mms_gif_still_notice")
+                            modifier = Modifier.testTag("messages_new_mms_gif_still_notice")
                         )
                     }
 
