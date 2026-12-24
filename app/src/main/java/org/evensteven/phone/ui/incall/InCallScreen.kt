@@ -786,7 +786,7 @@ internal fun PixelInCallScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .testTag(InCallTags.SECONDARY_BANNER)
-                            .clickable(enabled = canSwapWith(secondaryInfo)) {
+                            .clickable(enabled = canSwapWith(secondaryInfo, call.phase)) {
                                 eventsSink.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }
@@ -813,7 +813,7 @@ internal fun PixelInCallScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (canSwapWith(secondaryInfo)) TextButton(onClick = {
+                            if (canSwapWith(secondaryInfo, call.phase)) TextButton(onClick = {
                                 eventsSink.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }) {

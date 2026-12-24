@@ -2666,6 +2666,118 @@
       },
       "conditions": "Shown when a SIM picture names over 10 distinct people (#1106); Send stays off until the recipients fit one group MMS. Nothing was sent.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "sms_role_lost_notice_title",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Title of the lost-SMS-role notice (#1103); names the cause and the fix.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_body",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Body of the lost-SMS-role notice (#1103).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_set_default",
+      "parent": "messages_tab",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.set_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: request default SMS role"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_set_default.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`"
+    },
+    {
+      "id": "sms_role_lost_notice_dismiss",
+      "parent": "messages_tab",
+      "kind": "icon_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.close",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: dismiss notice for this composition"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Close button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_dismiss.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`"
     }
   ]
 }
