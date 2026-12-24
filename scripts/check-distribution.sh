@@ -46,8 +46,13 @@ for abi in ("arm64-v8a", "armeabi-v7a"):
         raise SystemExit("Unexpected libgojni.so in AAR-less build")
     if argv[2] == "standard" and names.count(f"lib/{abi}/libmsamr.so") != 1:
         raise SystemExit(f"Missing or duplicate AMR for {abi}")
+    if argv[2] == "standard" and names.count(f"lib/{abi}/libmsbcg729.so") != 1:
+        raise SystemExit(f"Missing or duplicate G.729 for {abi}")
 if argv[2] == "fdroid" and any(n.split("/")[-1] == "libmsamr.so" for n in names):
     raise SystemExit("Unexpected AMR in F-Droid variant")
+# F-Droid builds G.729 into the SDK (-DENABLE_G729=ON), never from the prebuilt plugin.
+if argv[2] == "fdroid" and any(n.split("/")[-1] == "libmsbcg729.so" for n in names):
+    raise SystemExit("Unexpected prebuilt G.729 plugin in F-Droid variant")
 # Both variants ship the embedded Tailscale bridge; fail closed if no dex
 # is collected (an empty dex cannot contain the tsbridge prefix).
 # Intentionally no GMS/Firebase substring floor here: the prebuilt
