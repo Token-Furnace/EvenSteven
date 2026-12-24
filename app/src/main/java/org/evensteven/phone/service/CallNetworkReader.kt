@@ -1,6 +1,8 @@
 package org.evensteven.phone.service
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -161,7 +163,12 @@ internal class CallNetworkReader(context: Context) {
         var cellLevel: Int? = null
         var cellDbm: Int? = null
         var cellType: CellularType? = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // Telephony reads need READ_PHONE_STATE (a phone app holds it once
+        // granted); without it every cellular field simply stays unknown.
+        val phoneState = androidx.core.content.ContextCompat.checkSelfPermission(
+            appContext, Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
+        if (phoneState && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val ss = runCatching { telephony.signalStrength }.getOrNull()
             if (ss != null) {
                 cellLevel = runCatching { ss.level.takeIf { it in 0..4 } }.getOrNull()
@@ -183,7 +190,7 @@ internal class CallNetworkReader(context: Context) {
                 }
             }
         }
-        if (cellType == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (phoneState && cellType == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             cellType = runCatching {
                 when (telephony.dataNetworkType) {
                     TelephonyManager.NETWORK_TYPE_LTE -> CellularType.LTE
