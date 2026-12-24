@@ -3343,17 +3343,17 @@ class LinphoneEngine(
             ?: runCatching { core.getPlaybackGainDb() }.getOrDefault(0f)
         heldPlaybackByKey[key] = HeldPlayback(SystemClock.elapsedRealtime(), previousGainDb)
         runCatching { core.setPlaybackGainDb(-80f) }
-        log("playback hold started: key=$key")
+        log("playback hold started")
     }
 
-    private fun releaseLocalPlayback(key: String, reason: String) {
+    private fun releaseLocalPlayback(key: String, why: String) {
         val removed = heldPlaybackByKey.remove(key) ?: return
         playbackHoldTasks.remove(key)?.let { mainHandler.removeCallbacks(it) }
         if (heldPlaybackByKey.isEmpty()) {
             runCatching { core.setPlaybackGainDb(removed.previousGainDb) }
         }
         val heldMs = SystemClock.elapsedRealtime() - removed.startedMs
-        log("playback hold released: key=$key reason=$reason heldMs=$heldMs")
+        log("playback hold released: cause=$why heldMs=$heldMs")
     }
 
     private fun releaseAllPlaybackHolds(reason: String) {
@@ -3400,7 +3400,7 @@ class LinphoneEngine(
             selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
         }
         if (selection.output == null) {
-            log("bluetooth preselect skipped: no BT output listed key=$key")
+            log("bluetooth preselect skipped: no BT output listed")
             return
         }
         applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
