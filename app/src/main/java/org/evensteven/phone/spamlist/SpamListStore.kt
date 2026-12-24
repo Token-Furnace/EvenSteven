@@ -470,10 +470,15 @@ internal class SpamListStore(
 
     @Synchronized
     fun remove(id: String) {
+        val removedUrl = _lists.value.firstOrNull { it.id == id }?.offer?.url
         // Not removed unless the index could be written; [saveFailed] says so.
         runCatching { save(_lists.value.filterNot { it.id == id }) }.getOrElse { return }
         numbers = numbers - id
         copyOf(id).delete()
+        // A prompt still open for the removed list is dead: dismiss it cleanly
+        // so no dialog outlives the item it belongs to.
+        if (_pendingReview.value?.listId == id) _pendingReview.value = null
+        if (removedUrl != null && _pendingAdd.value?.offer?.url == removedUrl) _pendingAdd.value = null
     }
 
     fun setBlock(id: String, block: Boolean) {
@@ -508,12 +513,12 @@ internal class SpamListStore(
             // Without a readable copy a 304 answer would leave the list empty for good.
             fetchInTime(if (id in numbers) list else list.copy(etag = null, lastModified = null))
         } catch (e: TooLargeException) {
-            return failUnless(superseded(), id, SpamListError.TOO_LARGE)
+            return fetchFailed(id, superseded(), SpamListError.TOO_LARGE)
         } catch (e: IOException) {
-            return failUnless(superseded(), id, SpamListError.NETWORK)
+            return fetchFailed(id, superseded(), SpamListError.NETWORK)
         } catch (e: IllegalArgumentException) {
             // An address Java cannot connect to, such as a port above 65535.
-            return failUnless(superseded(), id, SpamListError.NETWORK)
+            return fetchFailed(id, superseded(), SpamListError.NETWORK)
         }
         synchronized(this) {
             if (superseded()) return
@@ -521,8 +526,30 @@ internal class SpamListStore(
         }
     }
 
+    /**
+     * A download that never arrived changes nothing: the refresh turn it took
+     * stays issued (turn IDs are never reused), a held review keeps binding its
+     * own refresh by identity, and the reviewed dialog stays actionable instead
+     * of rejecting every tap. The row still says why the refresh failed.
+     */
+    private fun fetchFailed(id: String, superseded: Boolean, error: SpamListError) {
+        if (!superseded) fail(id, error, keepReview = true)
+    }
+
     private fun apply(list: SubscribedSpamList, response: SpamListResponse, userAsked: Boolean, turn: Int) {
         val id = list.id
+        // Same-body continuity (#958 repair): a refresh that fetched exactly the
+        // download already held for review changes nothing. The review stays held
+        // with its diff preserved and keeps authorizing this very download by
+        // identity. A different body proceeds: every path below invalidates the
+        // stale review, and a prior approval bound to the reviewed hash never
+        // authorizes a different download.
+        val held = _pendingReview.value
+        if (held?.listId == id && response.code == HttpURLConnection.HTTP_OK && response.body != null &&
+            held.contentHash == sha256(response.body)
+        ) {
+            return
+        }
         // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
         if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED && id in numbers) {
             update(id) { it.copy(updatedMs = nowMs(), error = null) }
@@ -530,9 +557,9 @@ internal class SpamListStore(
             return
         }
         val body = response.body
-        if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER)
+        if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER, keepReview = true)
         when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
-            is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
+            is SpamListValidation.Failed -> return fail(id, errorFor(result.problem), body)
             is SpamListValidation.Accepted -> {
                 val shrunk = result.valid.size * 2 < list.count
                 val exploded = grew(list, result.valid)
@@ -542,7 +569,7 @@ internal class SpamListStore(
                     else -> {
                         // A refresh installs the readable rows at once; the invalid
                         // ones are only counted for the settings note.
-                        dropStaleReview(id)
+                        dropStaleReview(id, response.body)
                         store(id, result.valid, response.etag, response.lastModified, result.rejectedCount)
                     }
                 }
@@ -550,9 +577,17 @@ internal class SpamListStore(
         }
     }
 
-    /** A download for [id] overtook a held review: its warning is stale and cannot authorize anything. */
-    private fun dropStaleReview(id: String) {
-        if (_pendingReview.value?.listId == id) _pendingReview.value = null
+    /**
+     * A download for [id] overtook a held review: its warning is stale and cannot
+     * authorize anything. A download whose bytes are exactly the reviewed ones
+     * is the same download already held for review: continuity keeps it held
+     * and actionable instead of discarding the user's review.
+     */
+    private fun dropStaleReview(id: String, body: ByteArray? = null) {
+        val held = _pendingReview.value ?: return
+        if (held.listId != id) return
+        if (body != null && held.contentHash == sha256(body)) return
+        _pendingReview.value = null
     }
 
     /**
@@ -573,9 +608,8 @@ internal class SpamListStore(
         turn: Int,
         error: SpamListError,
     ) {
-        fail(id, error)
+        fail(id, error, response.body)
         if (!userAsked) {
-            if (_pendingReview.value?.listId == id) _pendingReview.value = null
             return
         }
         val body = response.body ?: return
@@ -597,18 +631,27 @@ internal class SpamListStore(
     /**
      * The user accepted the reviewed change: install exactly the reviewed
      * download, nothing else. The acceptance binds THIS download — the very
-     * instance the warning showed, with its content hash and refresh turn — so
-     * a stale warning from another download, replaced or superseded, cannot
-     * authorize an install.
+     * instance the warning showed, with its content hash — so a stale warning
+     * from another download, replaced or superseded, cannot authorize an
+     * install. A failed save installs nothing: false comes back, the review
+     * stays held for a retry and the failure is surfaced, never a silent
+     * success.
      */
     @Synchronized
     fun confirmReview(expected: PendingReview): Boolean {
         val held = _pendingReview.value ?: return false
         if (held !== expected || held.contentHash != expected.contentHash) return false
-        if (refreshes[held.listId] != held.turn) return false
+        if (_lists.value.none { it.id == held.listId }) {
+            _pendingReview.value = null
+            return false
+        }
+        if (!store(held.listId, held.snapshot, held.etag, held.lastModified, held.rejectedCount)) {
+            // Nothing was installed: the save failed. The review stays held so
+            // the user can retry the acceptance (re-prompt retry) and the
+            // failure is surfaced - never a silent success.
+            return false
+        }
         _pendingReview.value = null
-        if (_lists.value.none { it.id == held.listId }) return false
-        store(held.listId, held.snapshot, held.etag, held.lastModified, held.rejectedCount)
         return true
     }
 
@@ -654,15 +697,15 @@ internal class SpamListStore(
         }
 
     @Synchronized
-    private fun store(id: String, parsed: SpamList, etag: String?, lastModified: String?, skipped: Int) {
+    private fun store(id: String, parsed: SpamList, etag: String?, lastModified: String?, skipped: Int): Boolean {
         // Removed while the download ran.
-        if (_lists.value.none { it.id == id }) return
+        if (_lists.value.none { it.id == id }) return false
         val old = numbers[id]
         try {
             replace(copyOf(id), parsed.toText())
         } catch (e: IOException) {
-            fail(id, SpamListError.SAVE_FAILED)
-            return
+            fail(id, SpamListError.SAVE_FAILED, keepReview = true)
+            return false
         }
         numbers = numbers + (id to parsed)
         val saved = update(id) {
@@ -672,7 +715,7 @@ internal class SpamListStore(
                 skipped = skipped,
             )
         }
-        if (saved) return
+        if (saved) return true
         // The index still describes the old copy, so put that back.
         if (old == null) {
             numbers = numbers - id
@@ -681,16 +724,12 @@ internal class SpamListStore(
             numbers = numbers + (id to old)
             runCatching { replace(copyOf(id), old.toText()) }
         }
+        return false
     }
 
-    @Synchronized
-    private fun failUnless(superseded: Boolean, id: String, error: SpamListError) {
-        if (!superseded) fail(id, error)
-    }
-
-    private fun fail(id: String, error: SpamListError) {
+    private fun fail(id: String, error: SpamListError, body: ByteArray? = null, keepReview: Boolean = false) {
         update(id) { it.copy(error = error) }
-        dropStaleReview(id)
+        if (!keepReview) dropStaleReview(id, body)
     }
 
     @Synchronized

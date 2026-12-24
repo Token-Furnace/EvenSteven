@@ -152,6 +152,9 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         },
         pendingReview = pendingReview,
         // The reviewed warning holds THIS download; accepting installs exactly it.
+        // False means nothing was installed: the review stays held for a retry
+        // while the save failed (re-prompt retry), or the flows already closed an
+        // invalidated warning - the failure is surfaced, never a silent success.
         onConfirmReview = { review -> background { store.confirmReview(review) } },
         onDismissReview = { store.dismissReview() },
     )

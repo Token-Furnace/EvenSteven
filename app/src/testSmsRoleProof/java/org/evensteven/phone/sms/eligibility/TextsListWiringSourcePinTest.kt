@@ -97,6 +97,37 @@ class TextsListWiringSourcePinTest {
     }
 
     @Test
+    fun smsOffChoiceSkipsDownloadedListMatch() {
+        // ES958-TEXT: a downloaded list that blocks calls must not match
+        // SMS when its Texts choice resolves OFF — the scan skips the
+        // list before any number comparison (loaded-numbers check below
+        // is reached only for choice != OFF lists).
+        val source = readSource()
+        val scan = source.substringAfter("internal fun textsScan(")
+            .substringBefore("private fun textsChoiceFrom(")
+        assertTrue(
+            "choice OFF must skip the list before matching",
+            scan.contains("TextsListChoice.OFF) continue"),
+        )
+        val offSkip = scan.indexOf("TextsListChoice.OFF) continue")
+        val loadedCheck = scan.indexOf("loadedNumbers[list.id] ?: continue")
+        assertTrue("OFF skip must precede the loaded-numbers match", offSkip in 0 until loadedCheck)
+    }
+
+    @Test
+    fun manualExplicitListsAreTheOnlyCallSharing() {
+        // ES958-TEXT distinction: PERSONALLY ENTERED explicit deny/allow
+        // numbers are shared call<->SMS by design (union in configProvider);
+        // downloaded lists reach SMS only through the Texts choice above.
+        val source = readSource()
+        val provider = source.substringAfter("configProvider = {")
+            .substringBefore("clockMs = { android.os.SystemClock.elapsedRealtime() }")
+        assertTrue(provider.contains("withSharedCallScreeningLists(call)"))
+        assertTrue(provider.contains("SmsScreeningConfigCodec.decode"))
+        assertTrue(provider.contains("ScreeningConfigCodec.decode"))
+    }
+
+    @Test
     fun listsNotLoadedFailOpenNoMatch() {
         val source = readSource()
         val scan = source.substringAfter("internal fun textsScan(")

@@ -9,10 +9,12 @@ import org.evensteven.phone.screening.RoleSnapshotSource
 import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.ScreeningOutcome
 import org.evensteven.phone.screening.ScreeningRules
+import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningCoordinator
 import org.evensteven.phone.screening.TextsListAction
 import org.evensteven.phone.screening.TextsListChoice
+import org.evensteven.phone.screening.withSharedCallScreeningLists
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -98,6 +100,106 @@ class TextsListAppWiringTest {
             sms(identity = CallerIdentity.Saved("Mom")), TextsListAction.MoveToBlocked,
         )
         assertEquals(ScreeningOutcome.Allow, outcome)
+    }
+
+    // ---------- ES958-TEXT gap tests: protections x list actions ----------
+
+    @Test
+    fun lookupFailureFailsOpenAgainstBothListActions() {
+        // Contacts unattributable: never blocked, never warned by a list
+        // match while the lookup itself is unreadable.
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator().onIncomingSms(
+                sms(identity = CallerIdentity.ContactsUnavailable), TextsListAction.MoveToBlocked,
+            ),
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator().onIncomingSms(
+                sms(identity = CallerIdentity.LookupError), TextsListAction.Warn,
+            ),
+        )
+    }
+
+    @Test
+    fun explicitAllowWinsOverBothListActions() {
+        val allowed = SmsScreeningConfig(enabled = true, explicitAllow = setOf("+12045550199"))
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(configProvider = { allowed }).onIncomingSms(sms(), TextsListAction.MoveToBlocked),
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(configProvider = { allowed }).onIncomingSms(sms(), TextsListAction.Warn),
+        )
+    }
+
+    @Test
+    fun masterSwitchOffAllowsEvenExplicitDeny() {
+        val offWithDeny = SmsScreeningConfig(
+            enabled = false,
+            explicitDeny = setOf("+12045550199"),
+            rejectUnknown = true,
+            rejectWithheld = true,
+        )
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(configProvider = { offWithDeny }).onIncomingSms(sms(), TextsListAction.MoveToBlocked),
+        )
+    }
+
+    // ---------- ES958-TEXT: manual explicit numbers vs downloaded lists ----------
+
+    @Test
+    fun manualExplicitDenyBlocksSmsEvenWithEveryListOff() {
+        // Personally entered numbers are shared by design: with no list
+        // action at all (every downloaded list resolved OFF in the scan),
+        // a manual deny still blocks the text.
+        val manual = SmsScreeningConfig(enabled = true, explicitDeny = setOf("+12045550199"))
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(configProvider = { manual }).onIncomingSms(sms()),
+        )
+    }
+
+    @Test
+    fun downloadedListSenderDeliversWhenTextsChoiceOff() {
+        // Coordinator half of the wiring pin (TextsListWiringSourcePinTest.
+        // smsOffChoiceSkipsDownloadedListMatch): choice OFF makes the scan
+        // skip the downloaded list entirely, so the action is null and the
+        // text delivers normally — the same sender in a call-blocking
+        // downloaded list is unaffected for SMS.
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator().onIncomingSms(sms(), null),
+        )
+    }
+
+    @Test
+    fun smsMasterOffAllowsEvenSharedManualDeny() {
+        // The SMS master switch governs SMS delivery: shared manual lists
+        // arrive via the union, but enabled=false allows first.
+        val callDeny = ScreeningConfig(enabled = true, explicitDeny = setOf("+12045550199"))
+        val merged = disabled.withSharedCallScreeningLists(callDeny)
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator(configProvider = { merged }).onIncomingSms(sms(), TextsListAction.MoveToBlocked),
+        )
+    }
+
+    @Test
+    fun sharedCallListsUnionEvenWhenCallSwitchOffButTogglesStaySmsLocal() {
+        // Independence pin (ES958-TEXT): the union shares ONLY the explicit
+        // lists — call enabled=false does not stop its deny list reaching
+        // SMS, and call toggles never leak into the merged SMS config.
+        val callOff = ScreeningConfig(enabled = false, explicitDeny = setOf("+12045550199"))
+        val merged = enabled.withSharedCallScreeningLists(callOff)
+        assertEquals(true, merged.enabled)
+        assertEquals(
+            ScreeningOutcome.Reject(RejectReason.EXPLICIT_DENY),
+            coordinator(configProvider = { merged }).onIncomingSms(sms()),
+        )
     }
 
     @Test
@@ -192,6 +294,25 @@ class TextsListAppWiringTest {
         )
         assertEquals(TextsListChoice.OFF, shared(1, "list-9", all))
         assertEquals(TextsListChoice.OFF, shared(1, "other", all))
+    }
+
+    @Test
+    fun resolverNullOrUnknownSubscriptionResolvesNull() {
+        // ES958-TEXT gap: delivery maps null -> OFF (no match at all);
+        // an unknown/invalid subscription must never inherit a choice.
+        val all = mapOf("sms_texts_all_default" to "MOVE_TO_BLOCKED")
+        assertNull(org.evensteven.phone.data.SettingsRepository.resolveTextsChoice(null, "list-1", all))
+        assertNull(org.evensteven.phone.data.SettingsRepository.resolveTextsChoice(-1, "list-1", all))
+        assertNull(org.evensteven.phone.data.SettingsRepository.resolveTextsChoice(Int.MAX_VALUE, "list-1", all))
+        assertEquals(TextsListChoice.OFF, shared(-1, "list-1", all))
+    }
+
+    @Test
+    fun allLineDefaultMalformedAloneResolvesOff() {
+        val all = mapOf("sms_texts_all_default" to 42)
+        assertEquals(TextsListChoice.OFF, shared(1, "list-1", all))
+        val unknown = mapOf("sms_texts_all_default" to "BLOCK_EVERYTHING")
+        assertEquals(TextsListChoice.OFF, shared(1, "list-1", unknown))
     }
 
     @Test
