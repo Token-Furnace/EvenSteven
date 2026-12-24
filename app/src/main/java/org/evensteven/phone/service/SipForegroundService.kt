@@ -1045,7 +1045,7 @@ class SipForegroundService : Service() {
                 text = cs(Notification.EXTRA_TEXT),
                 subText = cs(Notification.EXTRA_SUB_TEXT),
                 infoText = cs(Notification.EXTRA_INFO_TEXT),
-                smallIconResId = notif.getSmallIcon()?.resId ?: notif.icon,
+                smallIconResId = notif.icon,
                 ongoing = notif.flags and Notification.FLAG_ONGOING_EVENT != 0,
                 category = notif.category,
                 priority = notif.priority,
