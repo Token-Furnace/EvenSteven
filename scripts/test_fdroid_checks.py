@@ -177,6 +177,58 @@ class MutationTests(Case):
             )
         self.fails("ci_release_gate_requires_amr")
 
+    def test_ci_release_gate_loses_linphone_requirement(self):
+        # Remove BOTH requirement forms everywhere: the checker counts the
+        # bare "--require-lib liblinphone.so" (>= 4 engine-full sites) plus
+        # the ABI-qualified "--require-lib arm64-v8a/liblinphone.so"
+        # (>= 3), so removing only the exact form can leave the count in a
+        # merged tree.
+        self.mutate(".github/workflows/android-ci.yml", "--require-lib liblinphone.so", "", count=100)
+        ci = self.root / ".github/workflows/android-ci.yml"
+        if "--require-lib arm64-v8a/liblinphone.so" in ci.read_text():
+            self.mutate(
+                ".github/workflows/android-ci.yml",
+                "--require-lib arm64-v8a/liblinphone.so",
+                "",
+                count=100,
+            )
+        self.fails("ci_release_gate_requires_linphone")
+
+    def test_ci_enginefree_gains_linphone_requirement(self):
+        # Inject the bare requirement into the engine-free job's arm64 APK
+        # verify: engine-free drops Linphone by design, so requiring it
+        # there would fail a correct build.
+        old = (
+            "--require-lib libgojni.so --require-lib libmsamr.so \\\n"
+            "            --require-zipalign app/build/outputs/apk/release/"
+            "app-arm64-v8a-release-unsigned.apk"
+        )
+        new = (
+            "--require-lib libgojni.so --require-lib libmsamr.so "
+            "--require-lib liblinphone.so \\\n"
+            "            --require-zipalign app/build/outputs/apk/release/"
+            "app-arm64-v8a-release-unsigned.apk"
+        )
+        self.mutate(".github/workflows/android-ci.yml", old, new)
+        self.fails("ci_enginefree_requires_no_linphone")
+
+    def test_ci_enginefree_gains_linphone_abi_requirement(self):
+        # Inject the ABI-qualified requirement into the engine-free job's
+        # bundle-split verify (same reason: engine-free drops Linphone).
+        old = (
+            "--require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so "
+            "--require-lib arm64-v8a/libsqlcipher.so \\\n"
+            '            "$RUNNER_TEMP/ef-arm64.apks"'
+        )
+        new = (
+            "--require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so "
+            "--require-lib arm64-v8a/libsqlcipher.so "
+            "--require-lib arm64-v8a/liblinphone.so \\\n"
+            '            "$RUNNER_TEMP/ef-arm64.apks"'
+        )
+        self.mutate(".github/workflows/android-ci.yml", old, new)
+        self.fails("ci_enginefree_requires_no_linphone")
+
     def test_ci_fdroid_step_property_dropped(self):
         self.mutate(".github/workflows/android-ci.yml", "-PfdroidWithoutAmr=true", "")
         self.fails("ci_fdroid_step_sets_property")

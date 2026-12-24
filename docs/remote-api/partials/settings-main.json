@@ -8567,6 +8567,97 @@
       "conditions": "visible only when no SIM lines are listed and the reason is PERMISSION_REQUIRED",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SimSectionHeader`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
+    },
+    {
+      "id": "settings_routing_emergency_advanced_button",
+      "parent": "settings_routing_section",
+      "kind": "button",
+      "role": "button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.emergency_advanced",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click -> showEmergencyAdvanced = true"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection|call:OutlinedButton|onClick=onEmergencyAdvancedClick`",
+      "dataSource": "sheet state showEmergencyAdvanced; opens settings_emergency_advanced_dialog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "always visible under the force-emergency-via-SIM switch",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection`"
+    },
+    {
+      "id": "settings_emergency_advanced_dialog",
+      "parent": "settings_routing_section",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.emergency_advanced_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "introResource": "R.string.emergency_advanced_intro",
+        "noSimTitleResource": "R.string.emergency_advanced_no_sim_title",
+        "noSimNoneResource": "R.string.emergency_advanced_no_sim_none",
+        "noSimNoteResource": "R.string.emergency_advanced_no_sim_note",
+        "removedLineResource": "R.string.emergency_advanced_removed_line",
+        "internetFailTitleResource": "R.string.emergency_advanced_internet_fail_title",
+        "internetFailNoneResource": "R.string.emergency_advanced_internet_fail_none",
+        "internetFailNoteResource": "R.string.emergency_advanced_internet_fail_note",
+        "allowUnencryptedTitleResource": "R.string.emergency_advanced_allow_unencrypted_title",
+        "allowUnencryptedSubtitleResource": "R.string.emergency_advanced_allow_unencrypted_subtitle",
+        "allowPathSkipTitleResource": "R.string.emergency_advanced_allow_path_skip_title",
+        "allowPathSkipSubtitleResource": "R.string.emergency_advanced_allow_path_skip_subtitle",
+        "locationNoteResource": "R.string.emergency_advanced_location_note",
+        "knownGapsResource": "R.string.emergency_advanced_known_gaps"
+      },
+      "states": [
+        "intro = R.string.emergency_advanced_intro",
+        "no-SIM section title = R.string.emergency_advanced_no_sim_title",
+        "no-SIM none label = R.string.emergency_advanced_no_sim_none",
+        "no-SIM note = R.string.emergency_advanced_no_sim_note",
+        "removed picked line label = R.string.emergency_advanced_removed_line",
+        "internet-fail title = R.string.emergency_advanced_internet_fail_title",
+        "internet-fail none label = R.string.emergency_advanced_internet_fail_none",
+        "internet-fail note = R.string.emergency_advanced_internet_fail_note",
+        "unencrypted switch title = R.string.emergency_advanced_allow_unencrypted_title",
+        "unencrypted switch subtitle = R.string.emergency_advanced_allow_unencrypted_subtitle",
+        "path-skip switch title = R.string.emergency_advanced_allow_path_skip_title",
+        "path-skip switch subtitle = R.string.emergency_advanced_allow_path_skip_subtitle",
+        "location note = R.string.emergency_advanced_location_note",
+        "known gaps = R.string.emergency_advanced_known_gaps"
+      ],
+      "actions": [
+        "pick no-SIM line -> onSetNoSimLine (immediate)",
+        "pick line-fail line -> onSetLineFailLine (immediate)",
+        "allow-unencrypted switch -> onSetAllowUnencrypted",
+        "allow-path-skip switch -> onSetAllowPathSkip",
+        "Close/Cancel -> onDismiss"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog`",
+      "dataSource": "AppSettings emergencyNoSimLine/emergencyLineFailLine/emergencyAllowUnencrypted/emergencyAllowPathSkip via SettingsRepository setters; SimInventory lines and SipAccounts",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "shown when showEmergencyAdvanced is true",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|mod:clickable|onPick(value)`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick={onPick(value)}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={unencrypted=it}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={pathSkip=it}`",
+      "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:Button|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:TextButton|onClick=onDismiss`"
     }
   ]
 }

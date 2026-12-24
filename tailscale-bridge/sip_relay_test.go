@@ -242,16 +242,16 @@ func TestDialSocksRemoteCertDateCode(t *testing.T) {
 			}()
 			_, socksAddr := startFakeSocksServer(t, tlsAddr, "accept")
 			inst := &sipRelayInstance{
-				transport:      "SOCKS5TLS",
-				remoteHost:     "127.0.0.1",
-				remotePort:     5061,
-				localPort:      5060,
-				tlsRootCAs:     pool,
-				socksMode:      true,
-				socksProxy:     socksAddr,
-				socksUser:      "socks-user",
-				socksPassword:  "socks-pass",
-				key:            "socks-certdate-test",
+				transport:     "SOCKS5TLS",
+				remoteHost:    "127.0.0.1",
+				remotePort:    5061,
+				localPort:     5060,
+				tlsRootCAs:    pool,
+				socksMode:     true,
+				socksProxy:    socksAddr,
+				socksUser:     "socks-user",
+				socksPassword: "socks-pass",
+				key:           "socks-certdate-test",
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 			defer cancel()
@@ -1145,6 +1145,7 @@ type fakePacketConn struct {
 	queue      []fakePacket
 	writeErr   error
 	writes     int
+	writeSizes []int
 	closedCh   chan struct{}
 	closeOnce  sync.Once
 }
@@ -1187,10 +1188,17 @@ func (f *fakePacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.writes++
+	f.writeSizes = append(f.writeSizes, len(p))
 	if f.writeErr != nil {
 		return 0, f.writeErr
 	}
 	return len(p), nil
+}
+
+func (f *fakePacketConn) writeSizesSnapshot() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]int(nil), f.writeSizes...)
 }
 
 func (f *fakePacketConn) Close() error {
@@ -1256,6 +1264,126 @@ func TestPumpTxWriteErrorLoggedOnce(t *testing.T) {
 			t.Fatalf("TX write error never logged (writes=%d)", tail.writeCount())
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestPumpTxOversizeDroppedForTailnet pins the fragmentation guard:
+// a payload over maxTailnetUDPPayload must never reach a tsnet tail
+// conn (the embedded stack would IP-fragment it with Identification
+// 0 and the peer would drop the colliding reassembly), while a
+// payload exactly at the limit passes unchanged.
+func TestPumpTxOversizeDroppedForTailnet(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	tail := newFakePacketConn()
+	defer func() { _ = tail.Close() }()
+
+	relay := &rtpRelay{
+		localConn:    localConn,
+		tailConn:     tail,
+		localPort:    localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive:   time.Now(),
+		kind:         "video-rtp",
+		remoteTarget: &net.UDPAddr{IP: net.ParseIP("100.64.0.2"), Port: 20000},
+	}
+	go relay.pumpLocalToTailnet()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	dst := localConn.LocalAddr().(*net.UDPAddr)
+	for _, pkt := range [][]byte{
+		make([]byte, maxTailnetUDPPayload+1), // oversize: must be dropped
+		make([]byte, maxTailnetUDPPayload),   // exactly at limit: passes
+		[]byte("up"),                         // small: passes
+	} {
+		if _, err := phoneSock.WriteToUDP(pkt, dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if relay.txDropBig.Load() == 1 && tail.writeCount() == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("oversize never dropped or passes never landed: dropbig=%d writes=%d sizes=%v",
+				relay.txDropBig.Load(), tail.writeCount(), tail.writeSizesSnapshot())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	sizes := tail.writeSizesSnapshot()
+	if len(sizes) != 2 {
+		t.Fatalf("tail writes = %v, want exactly the at-limit and small packets", sizes)
+	}
+	for _, s := range sizes {
+		if s > maxTailnetUDPPayload {
+			t.Fatalf("oversize packet reached tail conn: sizes=%v limit=%d", sizes, maxTailnetUDPPayload)
+		}
+	}
+	if got := relay.txBig.Load(); got != 1 {
+		t.Fatalf("txBig = %d, want 1 (the dropped oversize packet)", got)
+	}
+	relay.mu.Lock()
+	logged := relay.loggedTxOversize
+	relay.mu.Unlock()
+	if !logged {
+		t.Fatal("oversize drop was never logged")
+	}
+}
+
+// TestPumpTxOversizeAllowedWhenTailSkipsLimit pins the TURN exemption:
+// a relay flagged tailSkipFragLimit (newTurnRtpRelay, whose leg never
+// traverses the tsnet TUN) forwards oversize payloads unchanged.
+func TestPumpTxOversizeAllowedWhenTailSkipsLimit(t *testing.T) {
+	localConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = localConn.Close() }()
+	tail := newFakePacketConn()
+	defer func() { _ = tail.Close() }()
+
+	relay := &rtpRelay{
+		localConn:         localConn,
+		tailConn:          tail,
+		localPort:         localConn.LocalAddr().(*net.UDPAddr).Port,
+		lastActive:        time.Now(),
+		kind:              "video-rtp",
+		remoteTarget:      &net.UDPAddr{IP: net.ParseIP("192.0.2.2"), Port: 20000},
+		tailSkipFragLimit: true,
+	}
+	go relay.pumpLocalToTailnet()
+
+	phoneSock, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = phoneSock.Close() }()
+	big := make([]byte, 2000)
+	if _, err := phoneSock.WriteToUDP(big, localConn.LocalAddr().(*net.UDPAddr)); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for tail.writeCount() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("oversize packet never reached TURN-flagged tail (dropbig=%d)", relay.txDropBig.Load())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if sizes := tail.writeSizesSnapshot(); len(sizes) != 1 || sizes[0] != 2000 {
+		t.Fatalf("tail writes = %v, want one 2000-byte packet", sizes)
+	}
+	if got := relay.txDropBig.Load(); got != 0 {
+		t.Fatalf("txDropBig = %d, want 0 for a limit-skipping tail", got)
 	}
 }
 
@@ -1327,6 +1455,7 @@ func TestRelayStatsWindow(t *testing.T) {
 	relay.txSpoof.Add(1)
 	relay.txNil.Add(1)
 	relay.txWerr.Add(1)
+	relay.txDropBig.Add(1)
 	// RX: one packet, one drop of each kind.
 	relay.rxPkts.Add(1)
 	relay.rxBytes.Add(640)
@@ -1347,7 +1476,8 @@ func TestRelayStatsWindow(t *testing.T) {
 		"txPkts": relay.txPkts.Load(), "txBytes": relay.txBytes.Load(),
 		"txBig": relay.txBig.Load(), "txMax": relay.txMax.Load(),
 		"txSpoof": relay.txSpoof.Load(), "txNil": relay.txNil.Load(), "txWerr": relay.txWerr.Load(),
-		"rxPkts": relay.rxPkts.Load(), "rxBytes": relay.rxBytes.Load(),
+		"txDropBig": relay.txDropBig.Load(),
+		"rxPkts":    relay.rxPkts.Load(), "rxBytes": relay.rxBytes.Load(),
 		"rxBig": relay.rxBig.Load(), "rxMax": relay.rxMax.Load(),
 		"rxSpoof": relay.rxSpoof.Load(), "rxNil": relay.rxNil.Load(), "rxWerr": relay.rxWerr.Load(),
 	} {
@@ -1397,6 +1527,28 @@ func TestRelayStatsWindow(t *testing.T) {
 	relayLiveMu.Unlock()
 	if tracked {
 		t.Fatal("closed relay still tracked after orphan-window idle flush")
+	}
+
+	// Dropbig-only window: an oversize drop with no successful TX in
+	// the window must emit, not be discarded as idle.
+	trackRelayLive(relay)
+	relay.txDropBig.Add(2)
+	relay.flushRelayStats()
+	if got := relay.txDropBig.Load(); got != 0 {
+		t.Fatalf("txDropBig = %d after dropbig-only flush, want 0 (emitted, not dropped)", got)
+	}
+	relayLiveMu.Lock()
+	_, tracked = relayLive[relay]
+	relayLiveMu.Unlock()
+	if !tracked {
+		t.Fatal("relay unregistered despite emitting dropbig window")
+	}
+	relay.flushRelayStats()
+	relayLiveMu.Lock()
+	_, tracked = relayLive[relay]
+	relayLiveMu.Unlock()
+	if tracked {
+		t.Fatal("closed relay still tracked after dropbig idle flush")
 	}
 
 	// Empty window flush is a harmless no-op.

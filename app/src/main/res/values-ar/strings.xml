@@ -342,7 +342,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -357,6 +357,9 @@
     <string name="msg_status_not_confirmed">غير مؤكد</string>
     <string name="notif_carrier_reply">رد</string>
     <string name="notif_carrier_not_sent">لم يُرسل: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">أدخل رقمًا أو عنوان SIP</string>
     <string name="dialpad_keyboard_open">أدخل عنوان SIP</string>
     <string name="dialpad_keypad_open">إظهار لوحة الأرقام</string>
@@ -369,6 +372,26 @@
     <string name="messages_delete_single">حذف الرسالة</string>
     <string name="messages_delete_conversation_title">حذف المحادثة؟</string>
     <string name="messages_delete_conversation_message">حذف المحادثة مع %1$s؟ سيتم حذف جميع رسائلها. لا يمكن التراجع عن هذا.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="zero">سيتم حذف %1$d من الرسائل، مع أي صورة فيها.</item>
+        <item quantity="one">سيتم حذف رسالة واحدة (%1$d)، مع أي صورة فيها.</item>
+        <item quantity="two">سيتم حذف رسالتين (%1$d)، مع أي صورة فيهما.</item>
+        <item quantity="few">سيتم حذف %1$d رسائل، مع أي صور فيها.</item>
+        <item quantity="many">سيتم حذف %1$d رسالة، مع أي صور فيها.</item>
+        <item quantity="other">سيتم حذف جميع الرسائل البالغ عددها %1$d، مع صورها.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="zero">حذف %1$d رسالة</item>
+        <item quantity="one">حذف رسالة واحدة (%1$d)</item>
+        <item quantity="two">حذف رسالتين (%1$d)</item>
+        <item quantity="few">حذف %1$d رسائل</item>
+        <item quantity="many">حذف %1$d رسالة</item>
+        <item quantity="other">حذف %1$d من الرسائل</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">تتم إزالتها من هذا الهاتف نهائيًا. قد يحتفظ مزوّد الخدمة أو الشخص الآخر بنسخ.</string>
+    <string name="messages_delete_conversation_sim">تتم إزالتها من مخزن الرسائل المشترك على هذا الهاتف، لذا ستفقدها التطبيقات الأخرى أيضًا. قد يحتفظ مشغّل الشبكة أو الشخص الآخر بنسخ.</string>
+    <string name="messages_delete_not_default_title">لا يمكن حذف هذه الرسائل النصية</string>
+    <string name="messages_delete_not_default_message">لا يستطيع EvenSteven حذف المحادثة مع %1$s إلا عندما يكون تطبيق الرسائل النصية الافتراضي لديك. لم يتم حذف أي شيء. يمكنك حذفها من تطبيق الرسائل النصية.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">بلا</string>
@@ -714,6 +737,7 @@
     <string name="messages_mms_group_reply_sender_only">رسالة جماعية، لكن رقمك غير معروف. يصل الرد إلى المرسِل فقط.</string>
     <string name="messages_mms_picture_unavailable">الصورة غير متاحة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">مرسل غير معروف</string>
     <string name="messages_unreadable_body">وصلت رسالة نصية لكن تعذرت قراءتها. قد تجدها على موقع مزود الخدمة.</string>
     <string name="messages_mms_picture_not_downloaded">لم يتم تنزيل رسالة الصورة</string>
@@ -974,8 +998,35 @@
     <string name="exit_prompt_title">توقف EvenSteven بشكل غير متوقع</string>
     <string name="exit_prompt_body">يساعد تقرير قصير في إصلاح المشكلة. يمكنك قراءته قبل إرسال أي شيء.</string>
     <string name="exit_prompt_not_now">ليس الآن</string>
+    <string name="call_checking_security">جارٍ التحقق من الأمان…</string>
+    <string name="unencrypted_call_title">مكالمة غير مشفرة</string>
+    <string name="unencrypted_call_audio">صوت هذه المكالمة غير مشفر.</string>
+    <string name="unencrypted_call_sip_and_audio">اتصال SIP غير مشفر، وهذه المكالمة أيضًا غير مشفرة.</string>
     <string name="channel_incoming_unavailable">المكالمات الواردة غير متاحة</string>
     <string name="notif_incoming_off_title">لا يمكنك استقبال مكالمات الإنترنت</string>
     <string name="notif_incoming_off_start_blocked">لم يسمح Android لتطبيق EvenSteven بالاستمرار في العمل في الخلفية. افتح التطبيق لإعادة الاتصال.</string>
     <string name="notif_incoming_off_time_limit">تم بلوغ الحد الزمني للعمل في الخلفية في Android. افتح التطبيق لإعادة الاتصال.</string>
+    <string name="emergency_advanced_title">Emergency calling — Advanced</string>
+    <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
+    <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
+    <string name="emergency_advanced_no_sim_none">None (hand to the phone itself, which can call emergency numbers without a SIM — today\'s behaviour)</string>
+    <string name="emergency_advanced_no_sim_every_sim">every SIM (%1$s)</string>
+    <string name="emergency_advanced_no_sim_every_sip">every enabled SIP account</string>
+    <string name="emergency_advanced_no_sim_note">a SIM shown out of service can still often place emergency calls via another network (&quot;emergency calls only&quot;); if the picked line is removed/disabled/offline at call time you get a message, never another line.</string>
+    <string name="emergency_advanced_internet_fail_title">If the internet line fails or is refused</string>
+    <string name="emergency_advanced_internet_fail_none">None (&quot;Show the reason and a button that opens the phone dialer — you press Call yourself&quot;)</string>
+    <string name="emergency_advanced_internet_fail_note">a picked line is tried once only; no chain.</string>
+    <string name="emergency_advanced_allow_unencrypted_title">Allow unencrypted emergency call</string>
+    <string name="emergency_advanced_allow_unencrypted_subtitle">UNENCRYPTED CALL</string>
+    <string name="emergency_advanced_allow_path_skip_title">Allow skipping the network path (relay) for emergency calls</string>
+    <string name="emergency_advanced_allow_path_skip_subtitle">lets an emergency call go through even when the line normally requires its relay/VPN path</string>
+    <string name="emergency_advanced_location_note">Internet emergency calls may not send your location to emergency services.</string>
+    <string name="emergency_advanced_known_gaps">Known-gaps: a line kept offline by account checks counts as &quot;line failed&quot;; an incoming unencrypted callback to a secure-only line can be refused by the far end; the Baresip engine does not apply (d)/(e) (per-account requirements).</string>
+    <string name="emergency_fallback_title">Emergency fallback</string>
+    <string name="emergency_fallback_reason">Reason: %1$s</string>
+    <string name="emergency_fallback_tried_picked_line">Tried your picked line: %1$s</string>
+    <string name="emergency_fallback_open_dialer">Open the phone dialer</string>
+    <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
+    <string name="emergency_advanced">متقدم</string>
+    <string name="emergency_advanced_removed_line">السطر المختار سابقًا — لم يعد متاحًا</string>
 </resources>

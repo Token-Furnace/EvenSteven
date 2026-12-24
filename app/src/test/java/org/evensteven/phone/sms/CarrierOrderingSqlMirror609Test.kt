@@ -62,14 +62,24 @@ class CarrierOrderingSqlMirror609Test {
      * selection get the live constant, or SIM 1 for the subscription.
      */
     private val mmsCappedQueries: List<Pair<String, String>> by lazy {
-        Regex("query\\(MMS,\\s*arrayOf\\([^)]*\\)\\s*,\\s*\"([^\"]*)\"\\s*,\\s*null\\s*,\\s*\"([^\"]*)\"")
+        val literal = Regex("query\\(MMS,\\s*arrayOf\\([^)]*\\)\\s*,\\s*\"([^\"]*)\"\\s*,\\s*null\\s*,\\s*\"([^\"]*)\"")
             .findAll(mmsSource).map { it.groupValues[1] to it.groupValues[2] }
             .filter { it.second.contains("LIMIT") }
             .map { (selection, sort) ->
                 selection.replace("\${MmsRules.INCOMPLETE}", incompletePrefix).replace("\$sub", "1") to sort
-            }.toList().also {
-                assertEquals("MmsLive rows/retryPending/ownNumbers capped queries", 3, it.size)
-            }
+            }.toList()
+        // rows() (#1110) keeps its newest-40 default as a literal pair over a
+        // shared `base` selection (the include-ids backfill reuses the same
+        // base); pin that pair the same way, following the producer code.
+        val rowsSection = mmsSource.substringAfter("fun rows(")
+        val base = Regex("val base = \"([^\"]+)\"").find(rowsSection)?.groupValues?.get(1)
+            ?: error("MmsLive rows() must keep its literal base selection")
+        val rowsSort = Regex("\"(_id DESC LIMIT \\d+)\"").find(rowsSection)?.groupValues?.get(1)
+            ?: error("MmsLive rows() must keep its literal newest-40 sort")
+        val rowsQuery = base.replace("\${MmsRules.INCOMPLETE}", incompletePrefix) to rowsSort
+        (literal + rowsQuery).also {
+            assertEquals("MmsLive rows/retryPending/ownNumbers capped queries", 3, it.size)
+        }
     }
 
     /** Live marker in ct_l of a received row that is still being written. */

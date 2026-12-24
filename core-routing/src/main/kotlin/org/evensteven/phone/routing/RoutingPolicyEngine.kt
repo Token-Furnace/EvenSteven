@@ -57,6 +57,22 @@ object RoutingPolicyEngine {
         val emergencyCandidate = DialStringNormalizer.extractEmergencyCandidate(cleaned)
         val isEmergency = emergencyCandidate.isNotEmpty() && isEmergencyNumber(emergencyCandidate)
 
+        // Rule 0: Emergency via fallback line when no cellular available (if emergencyNoSimLine is set).
+        if (isEmergency && policy.emergencyNoSimLine != null && policy.emergencyNoSimLine != RoutingLineRef.None
+            && !lines.hasUsableCellular
+        ) {
+            return when (val picked = policy.emergencyNoSimLine) {
+                is RoutingLineRef.SipRef -> routeViaSip(cleaned, picked, lines, isEmergencyLike = true)
+                is RoutingLineRef.SimRef -> {
+                    val exact = lines.findSim(picked.storageKey)
+                    if (exact == null || !lines.simUsable(exact.serviceState)) {
+                        RoutingOutcome.Rejected(RoutingRejection.SimUnavailable(picked.handleId))
+                    } else RoutingOutcome.Cellular(sim = exact, number = emergencyCandidate, isEmergency = true)
+                }
+                else -> RoutingOutcome.Rejected(RoutingRejection.NoLineSelected)
+            }
+        }
+
         // Rule 1: Forced emergency via cellular when safety toggle is ON.
         // Unknown requested SIM still yields EmergencyCellular with first SIM preferred.
         if (policy.forceEmergencyViaSim && isEmergency) {

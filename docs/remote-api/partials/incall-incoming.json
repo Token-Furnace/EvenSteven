@@ -1919,7 +1919,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.localVideoPip",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=call.canSwitchCamera`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=InCallLogic.shouldShowSwitchCame`",
       "dataSource": "showVideoStage + UnifiedCallInfo.localVideoEnabled + canSwitchCamera",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`availableCaptureRoutes`",
       "enginePaths": {
@@ -1930,10 +1930,10 @@
       },
       "conditions": "showVideoStage && call.localVideoEnabled.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
-      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=call.canSwitchCamera`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=InCallLogic.shouldShowSwitchCame`",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`availableCaptureRoutes`, core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`mediaEncryption`; app/src/main/java/org/evensteven/phone/ui/incall/InCallLogic.kt#`shouldShowLocalVideoPip`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=call.canSwitchCamera`"
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|mod:clickable|enabled=InCallLogic.shouldShowSwitchCame`"
       ]
     },
     {
@@ -3745,6 +3745,78 @@
       },
       "conditions": "The selected SIP account no longer exists.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`shouldRefuseRemoteEmergency`; app/src/main/java/org/evensteven/phone/ui/components/LinePickerDialog.kt#`LinePickerDialog`"
+    },
+    {
+      "id": "incall_unencrypted_banner",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "banner",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.unencrypted_call_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "audioResource": "R.string.unencrypted_call_audio",
+        "sipAndAudioResource": "R.string.unencrypted_call_sip_and_audio",
+        "checkingResource": "R.string.call_checking_security"
+      },
+      "states": [
+        "detail = R.string.unencrypted_call_audio",
+        "detail = R.string.unencrypted_call_sip_and_audio",
+        "checking = R.string.call_checking_security"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/UnencryptedCallBanner.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/UnencryptedCallBanner.kt#`UnencryptedCallBanner`",
+      "dataSource": "CallProtection state of the primary SIP call",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/UnencryptedCallBanner.kt#`UnencryptedCallBanner`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "shown while the call is unencrypted or protection is still checking; no close button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/UnencryptedCallBanner.kt#`UnencryptedCallBanner`"
+    },
+    {
+      "id": "emergency_fallback_dialog",
+      "parent": "incall_screen",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.emergency_fallback_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "reasonResource": "R.string.emergency_fallback_reason",
+        "triedPickedLineResource": "R.string.emergency_fallback_tried_picked_line",
+        "openDialerResource": "R.string.emergency_fallback_open_dialer",
+        "toastResource": "R.string.emergency_fallback_toast_failed"
+      },
+      "states": [
+        "reason = R.string.emergency_fallback_reason",
+        "tried picked line = R.string.emergency_fallback_tried_picked_line",
+        "dialer button = R.string.emergency_fallback_open_dialer",
+        "dialer failure toast = R.string.emergency_fallback_toast_failed"
+      ],
+      "actions": [
+        "Open phone dialer -> ACTION_DIAL to the system dialer package first, plain ACTION_DIAL fallback, never ACTION_CALL",
+        "Close/dismiss -> consumeEmergencyFallback"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackDialog`",
+      "dataSource": "UnifiedCallCoordinator.emergencyFallback StateFlow (EmergencyFallbackUi)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackActivity`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "shown when the coordinator publishes an emergency fallback; activity finishes when state clears",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackDialog`",
+      "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackDialog|call:Button|onClick=onOpenDialer`, app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackDialog|call:TextButton|onClick=onDismiss`"
     }
   ]
 }
