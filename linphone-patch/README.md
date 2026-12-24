@@ -1,6 +1,6 @@
 # linphone-patch: #831 call-volume step on audio route switches
 
-The pinned prebuilt Linphone SDK (`org.linphone:linphone-sdk-android:5.4.129`,
+The pinned prebuilt Linphone SDK (`org.linphone:linphone-sdk-android:5.5.52`,
 declared by `:engine-linphone`) runs an
 `adjustSuggestedStreamVolume` + `adjustStreamVolume` pair from native
 soundcard open: `msaaudio_player.cpp` schedules
@@ -18,21 +18,22 @@ land on different devices, so the call volume steps instead:
 - Bluetooth -> speaker was measured 2 of 2 lowering the speaker level 5 -> 4;
 - one return to Bluetooth left the earpiece at 3 instead of 1.
 
-No SDK configuration, Java method or native flag disables it (searched the
-5.4.129 sources and the AAR classes), and an app-side snapshot/restore repair was
+No SDK switch disabled it in the 5.4 line this patch was first written for.
+5.5 has `sound/android_disable_volume_workaround`; the patch is kept so the
+behaviour does not depend on a setting. An an app-side snapshot/restore repair was
 device-proven worse (the snapshot is taken mid-pair, so it restores the wrong
 device's volume) and was removed.
 
 ## The patch
 
-`MediastreamerAndroidContext.java` is the 5.4.129 source with only the body of
+`MediastreamerAndroidContext.java` is the 5.5.52 source with only the body of
 `hackVolumeOnStream(int)` replaced by a no-op. The signature stays, because the
 native `GetStaticMethodID("hackVolumeOnStream", "(I)V")` must keep resolving;
 the native libraries are not rebuilt and stay byte-identical.
 
 `build-linphone-aar.py` takes the upstream AAR, compiles the patched source
 against its `classes.jar` + the compile SDK's `android.jar`, replaces exactly
-that one class in `classes.jar`, and repacks the AAR with fixed entry order and
+that one class in `classes.jar` (nested classes stay upstream), and repacks the AAR with fixed entry order and
 timestamps (same inputs, same bytes). It refuses to write an AAR whose patched
 class still references `adjustStreamVolume` or `adjustSuggestedStreamVolume`.
 
@@ -53,9 +54,9 @@ in an engine-free build where the SDK is absent.
 
 ```
 python3 linphone-patch/build-linphone-aar.py \
-    --upstream /path/to/linphone-sdk-android-5.4.129.aar \
+    --upstream /path/to/linphone-sdk-android-5.5.52.aar \
     --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
-    --output /tmp/linphone-sdk-android-5.4.129-volume-hack.aar
+    --output /tmp/linphone-sdk-android-5.5.52-volume-hack.aar
 ```
 
 The upstream AAR is the pinned Maven artifact (its POM declares no

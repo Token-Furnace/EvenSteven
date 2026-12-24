@@ -46,7 +46,7 @@ cc -O2 -pthread -o /tmp/test_pcm_tap_ring engine-baresip/src/test/cpp/test_pcm_t
 The Linphone SDK AAR ships `.so` files but no headers, so `ms_abi.h` carries the
 exact layout of the few structs we touch, and `tap_jni.c` reads `AudioStream`
 fields at offsets derived from the pinned SDK headers. Both are pinned to
-`linphone = "5.4.129"` (`gradle/libs.versions.toml`):
+`linphone = "5.5.52"` (`gradle/libs.versions.toml`):
 
 - re-run `tests/audio_stream_offsets_probe.c` against a Linphone SDK source
   tree and compare with the constants in `tap_jni.c` on any SDK bump;
