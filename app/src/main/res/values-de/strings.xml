@@ -322,7 +322,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -337,6 +337,9 @@
     <string name="msg_status_not_confirmed">Nicht bestätigt</string>
     <string name="notif_carrier_reply">Antworten</string>
     <string name="notif_carrier_not_sent">Nicht gesendet: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Nummer oder SIP-Adresse eingeben</string>
     <string name="dialpad_keyboard_open">SIP-Adresse eingeben</string>
     <string name="dialpad_keypad_open">Tastatur anzeigen</string>
@@ -349,6 +352,18 @@
     <string name="messages_delete_single">Nachricht löschen</string>
     <string name="messages_delete_conversation_title">Konversation löschen?</string>
     <string name="messages_delete_conversation_message">Die Konversation mit %1$s löschen? Alle Nachrichten werden gelöscht. Das kann nicht rückgängig gemacht werden.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d Nachricht wird gelöscht, einschließlich eines eventuell enthaltenen Bilds.</item>
+        <item quantity="other">Alle %1$d Nachrichten werden gelöscht, einschließlich ihrer Bilder.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">%1$d Nachricht löschen</item>
+        <item quantity="other">%1$d Nachrichten löschen</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Sie werden endgültig von diesem Telefon entfernt. Ihr Anbieter oder die andere Person kann noch Kopien aufbewahren.</string>
+    <string name="messages_delete_conversation_sim">Sie werden aus dem gemeinsamen Nachrichtenspeicher dieses Telefons entfernt, sodass auch andere Apps sie verlieren. Ihr Mobilfunkanbieter oder die andere Person kann noch Kopien aufbewahren.</string>
+    <string name="messages_delete_not_default_title">Diese Nachrichten können nicht gelöscht werden</string>
+    <string name="messages_delete_not_default_message">EvenSteven kann die Konversation mit %1$s nur löschen, solange es Ihre Standard-SMS-App ist. Es wurde nichts gelöscht. Sie können sie in Ihrer SMS-App löschen.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Keine</string>
@@ -666,6 +681,9 @@
     <string name="reconnect_all_button">Alle erneut verbinden</string>
     <string name="messages_mms_download_failed">Bild konnte nicht heruntergeladen werden</string>
     <string name="messages_mms_add_picture">Bild hinzufügen</string>
+    <string name="messages_mms_picture_attached">Bild angehängt</string>
+    <string name="messages_mms_remove_picture">Bild entfernen</string>
+    <string name="messages_new_picture_too_many_recipients">Ein Bild kann an höchstens 10 Personen gesendet werden</string>
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
     <string name="messages_mms_group_reply_sender_only">Gruppennachricht, aber deine eigene Nummer ist unbekannt. Eine Antwort geht nur an den Absender.</string>
@@ -901,7 +919,6 @@
     <string name="report_share">Teilen</string>
     <string name="report_github">Auf GitHub öffnen (öffentlich)</string>
     <string name="report_github_note">Dein Browser öffnet GitHub mit dem ausgefüllten Bericht. Sobald du ihn dort absendest, kann ihn jeder lesen.</string>
-    <string name="report_github_too_long">Dieser Bericht ist zu lang für GitHub. Nutze stattdessen „Teilen“.</string>
     <string name="report_handed_over">An die andere App übergeben. EvenSteven kann nicht erkennen, ob der Bericht gesendet wurde.</string>
     <string name="report_no_app">Keine App auf diesem Telefon kann das öffnen.</string>
     <string name="report_save_draft">Entwurf speichern</string>
@@ -910,6 +927,27 @@
     <string name="report_load_draft">Entwurf laden</string>
     <string name="report_preview_title">Genau dieser Text wird geteilt</string>
     <string name="report_sanitized_warning">Einige eingegebene Angaben wurden aus Datenschutzgründen entfernt.</string>
+    <string name="report_send">Senden</string>
+    <string name="report_send_note">„Senden“ schickt genau diesen Text an das EvenSteven-Team unter %1$s. Er ist nicht öffentlich und wird nach 30 Tagen gelöscht.</string>
+    <string name="report_sending">Wird gesendet…</string>
+    <string name="report_send_received">Angekommen und gespeichert. Noch hat ihn niemand gelesen. Beleg: %1$s</string>
+    <string name="report_copy_receipt">Beleg kopieren</string>
+    <string name="report_send_unknown">Es kam kein Beleg zurück. Der Bericht ist vielleicht angekommen, vielleicht nicht. Ein neuer Versuch speichert ihn nie doppelt.</string>
+    <string name="report_send_failed">Der Bericht wurde nicht zugestellt. Es wurde nichts gespeichert.</string>
+    <string name="report_send_no_connection">Der Berichtsserver hat nicht geantwortet. Du kannst es später noch einmal versuchen.</string>
+    <string name="report_send_refused">Der Berichtsserver kann diesen Bericht gerade nicht annehmen. Nutze stattdessen GitHub oder „Teilen“.</string>
+    <string name="report_send_too_long">Dieser Bericht ist zu lang, um ihn hier zu senden. Kürze ihn oder nutze stattdessen „Teilen“.</string>
+    <string name="report_path_github">Ich habe ein GitHub-Konto</string>
+    <string name="report_path_private">Ich habe kein GitHub-Konto</string>
+    <string name="report_github_public_warning">Dieser Bericht wird ÖFFENTLICH auf GitHub sein. Jeder kann ihn lesen, und er wird unter deinem Kontonamen veröffentlicht.</string>
+    <string name="report_github_copy">Bericht kopieren und GitHub öffnen</string>
+    <string name="report_github_paste_body">Bitte füge den Bericht hier ein.</string>
+    <string name="report_github_copy_note">Der Bericht liegt in der Zwischenablage. Öffne GitHub und füge ihn in das Berichtsfeld ein.</string>
+    <string name="report_github_clipboard_error">In die Zwischenablage konnte nicht kopiert werden. Kopiere den Bericht selbst.</string>
+    <string name="report_email_label">Kontakt-E-Mail (optional — damit wir dir antworten können)</string>
+    <string name="report_email_error">Das ist keine gültige E-Mail-Adresse. Lasse das Feld leer, wenn du keine hast.</string>
+    <string name="report_review_email_line">Kontakt-E-Mail (mit dem Bericht gesendet): %1$s</string>
+    <string name="report_private_unavailable">Dieser Build kann Berichte nicht privat senden. Teile den Bericht stattdessen, zum Beispiel per E-Mail.</string>
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>

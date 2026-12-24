@@ -332,7 +332,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -347,6 +347,9 @@
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
     <string name="notif_carrier_not_sent">Не адпраўлена: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Увядзіце нумар або SIP-адрас</string>
     <string name="dialpad_keyboard_open">Увядзіце SIP-адрас</string>
     <string name="dialpad_keypad_open">Паказаць клавіятуру</string>
@@ -359,6 +362,22 @@
     <string name="messages_delete_single">Выдаліць паведамленне</string>
     <string name="messages_delete_conversation_title">Выдаліць размову?</string>
     <string name="messages_delete_conversation_message">Выдаліць размову з %1$s? Усе яе паведамленні будуць выдалены. Гэта нельга адмяніць.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Будзе выдалена %1$d паведамленне разам з любым малюнкам у ім.</item>
+        <item quantity="few">Будуць выдалены %1$d паведамленні разам з любымі малюнкамі ў іх.</item>
+        <item quantity="many">Будуць выдалены %1$d паведамленняў разам з любымі малюнкамі ў іх.</item>
+        <item quantity="other">Будуць выдалены ўсе паведамленні (%1$d) разам з іх малюнкамі.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Выдаліць %1$d паведамленне</item>
+        <item quantity="few">Выдаліць %1$d паведамленні</item>
+        <item quantity="many">Выдаліць %1$d паведамленняў</item>
+        <item quantity="other">Выдаліць паведамленні (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Яны назаўжды выдаляюцца з гэтага тэлефона. Ваш правайдэр або суразмоўца могуць захоўваць копіі.</string>
+    <string name="messages_delete_conversation_sim">Яны выдаляюцца з агульнага сховішча паведамленняў гэтага тэлефона, таму іншыя праграмы таксама іх страцяць. Ваш аператар або суразмоўца могуць захоўваць копіі.</string>
+    <string name="messages_delete_not_default_title">Нельга выдаліць гэтыя тэксты</string>
+    <string name="messages_delete_not_default_message">EvenSteven можа выдаліць размову з %1$s, толькі калі гэта ваша праграма для тэкставых паведамленняў па змаўчанні. Нічога не выдалена. Вы можаце выдаліць яе ў сваёй праграме для паведамленняў.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Няма</string>
@@ -686,6 +705,9 @@
     <string name="reconnect_all_button">Перападключыць усе</string>
     <string name="messages_mms_download_failed">Спампоўка фота не ўдалася</string>
     <string name="messages_mms_add_picture">Дадаць фота</string>
+    <string name="messages_mms_picture_attached">Відарыс далучаны</string>
+    <string name="messages_mms_remove_picture">Выдаліць відарыс</string>
+    <string name="messages_new_picture_too_many_recipients">Фотаздымак можна даслаць не больш чым 10 людзям</string>
     <string name="messages_mms_tap_to_retry">Націсніце, каб паўтарыць спампоўку</string>
     <string name="messages_mms_picture_not_sent">Фота нельга даслаць</string>
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
@@ -921,7 +943,6 @@
     <string name="report_share">Абагуліць</string>
     <string name="report_github">Адкрыць на GitHub (публічна)</string>
     <string name="report_github_note">Браўзер адкрые GitHub з запоўненай справаздачай. Пасля адпраўкі там яе зможа прачытаць любы.</string>
-    <string name="report_github_too_long">Справаздача задоўгая для GitHub. Скарыстайцеся кнопкай «Абагуліць».</string>
     <string name="report_handed_over">Перададзена іншай праграме. EvenSteven не ведае, ці была яна адпраўлена.</string>
     <string name="report_no_app">На гэтым тэлефоне няма праграмы, якая можа гэта адкрыць.</string>
     <string name="report_save_draft">Захаваць чарнавік</string>
@@ -930,6 +951,27 @@
     <string name="report_load_draft">Загрузіць чарнавік</string>
     <string name="report_preview_title">Менавіта гэты тэкст будзе перададзены</string>
     <string name="report_sanitized_warning">Некаторыя ўведзеныя звесткі выдалены дзеля прыватнасці.</string>
+    <string name="report_send">Адправіць</string>
+    <string name="report_send_note">«Адправіць» дастаўляе менавіта гэты тэкст камандзе EvenSteven на %1$s. Ён не публічны і выдаляецца праз 30 дзён.</string>
+    <string name="report_sending">Адпраўка…</string>
+    <string name="report_send_received">Атрымана і захавана. Яшчэ ніхто не прачытаў. Квітанцыя: %1$s</string>
+    <string name="report_copy_receipt">Капіяваць квітанцыю</string>
+    <string name="report_send_unknown">Квітанцыя не прыйшла. Справаздача магла дайсці, а магла і не дайсці. Паўторная спроба ніколі не захавае яе двойчы.</string>
+    <string name="report_send_failed">Справаздача не дастаўлена. Нічога не захавана.</string>
+    <string name="report_send_no_connection">Сервер справаздач не адказаў. Можна паспрабаваць пазней.</string>
+    <string name="report_send_refused">Сервер справаздач зараз не можа прыняць гэту справаздачу. Скарыстайцеся GitHub або кнопкай «Абагуліць».</string>
+    <string name="report_send_too_long">Справаздача задоўгая, каб адправіць яе тут. Скараціце яе або скарыстайцеся кнопкай «Абагуліць».</string>
+    <string name="report_path_github">У мяне ёсць акаўнт GitHub</string>
+    <string name="report_path_private">У мяне няма акаўнта GitHub</string>
+    <string name="report_github_public_warning">Гэты справаздача будзе ПУБЛІЧНАЙ на GitHub. Любы можа яе прачытаць, і яна будзе апублікавана пад імем вашага акаўнта.</string>
+    <string name="report_github_copy">Скапіраваць справаздачу і адкрыць GitHub</string>
+    <string name="report_github_paste_body">Калі ласка, устаўце справаздачу тут.</string>
+    <string name="report_github_copy_note">Справаздача скапіравана ў буфер абмену. Адкрыйце GitHub і ўстаўце яе ў поле справаздачы.</string>
+    <string name="report_github_clipboard_error">Не атрымалася скапіраваць у буфер абмену. Скапіруйце справаздачу самі.</string>
+    <string name="report_email_label">Кантактны e-mail (неабавязкова, каб мы маглі адказаць вам)</string>
+    <string name="report_email_error">Гэта несапраўдны адрас e-mail. Пакіньце поле пустым, калі ў вас яго няма.</string>
+    <string name="report_review_email_line">Кантактны e-mail (адпраўлены са справаздачай): %1$s</string>
+    <string name="report_private_unavailable">Гэты збор не можа адпраўляць справаздачы прыватна. Падзяліцеся справаздачай, напрыклад па e-mail.</string>
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>

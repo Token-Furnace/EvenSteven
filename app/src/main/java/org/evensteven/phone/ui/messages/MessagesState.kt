@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.messages
 
 import androidx.compose.runtime.Immutable
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.LineMessaging
 import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SmsLength
@@ -188,10 +189,15 @@ data class ThreadUiState(
     /** The line's provider sources, or null when it has none (also for carrier threads). */
     val line: LineMessaging? = null,
     /** A picture is being picked or sent together with [draft]. */
-    val hasPicture: Boolean = false
+    val hasPicture: Boolean = false,
+    /** Uri of the picture waiting in the composer (#974); it leaves only on Send. */
+    val attachedPicture: String? = null,
+    /** The attached picture is being sent; Send is off until the result is known. */
+    val sendingPicture: Boolean = false
 ) {
-    /** Original send-button enablement: `isOnline && draft.isNotBlank()`. */
-    val canSend: Boolean get() = isOnline && draft.isNotBlank()
+    /** Send needs words, or a picture waiting to leave with them (#974). */
+    val canSend: Boolean
+        get() = isOnline && !sendingPicture && (draft.isNotBlank() || attachedPicture != null)
 
     /** Original call-button enablement. */
     val canCall: Boolean get() = isOnline
@@ -205,24 +211,22 @@ data class ThreadUiState(
      * send itself, so the hint and the send cannot disagree.
      *
      * A line with only the direct token refuses a text over 160 characters
-     * without a picture (VoipMsDirectPort), so that is shown as too long. For
-     * its shorter texts no byte limit is claimed: characters and parts only.
+     * without a picture (VoipMsDirectPort); [SmsLength.composerHint] applies
+     * that same character limit when the chosen way is the provider, so a
+     * text that goes by SIP instead is not flagged for it (#949).
      */
     val composerHint: ComposerHint
         get() {
             val text = trimmedDraft
-            val directOnly = line?.token == true && !line.relay
             val chosen = when {
                 line == null -> ProviderSendPolicy.Way.SIP // no provider, or a carrier thread
                 else -> ProviderSendPolicy.choose(peer, text, if (hasPicture) listOf(0) else emptyList(), providerReady = true)
             }
-            val refusedByDirect = directOnly && !hasPicture &&
-                chosen == ProviderSendPolicy.Way.PROVIDER && text.length > SmsLength.SINGLE_GSM7
             return SmsLength.composerHint(
                 text = text,
                 hasPicture = hasPicture,
-                line = line.takeUnless { directOnly && !hasPicture },
-                way = if (refusedByDirect) ProviderSendPolicy.Way.TOO_LARGE else chosen
+                line = line,
+                way = chosen
             )
         }
 
@@ -252,17 +256,41 @@ data class NewMessageUiState(
     /** True once the user picked a sender or typed: the sender is then theirs (#820). */
     val draftStarted: Boolean = false,
     /** Waiting for the outcome of the text shown: a second press must not send it twice. */
-    val sending: Boolean = false
+    val sending: Boolean = false,
+    /** Uri of the picture waiting in the dialog (#1106); it leaves only on Send. */
+    val attachedPicture: String? = null
 ) {
+    /** A SIM line is the carrier line: its picture goes as one group MMS (#1106). */
+    val isCarrierLine: Boolean get() = selectedAccountId.startsWith("carrier:")
+
     /**
-     * Exact original rule (untrimmed `isNotBlank` checks):
-     * selected id non-blank && REGISTERED && target non-blank && body non-blank.
+     * Recipients of a SIM picture: 1..10 distinct people, as the group MMS
+     * behind [attachedPicture] carries them. A SIP line has no such count
+     * here: its provider send validates the single target itself.
+     */
+    val simPictureRecipientCount: Int?
+        get() = if (attachedPicture != null && isCarrierLine) {
+            CarrierSmsHistoryMapper.distinctRecipients(target).size
+        } else {
+            null
+        }
+
+    /** True when a SIM picture names more people than one group MMS carries. */
+    val showTooManyPictureRecipientsWarning: Boolean
+        get() = (simPictureRecipientCount ?: 0) > CarrierSmsHistoryMapper.MAX_GROUP_MMS_RECIPIENTS
+
+    /**
+     * Original rule (untrimmed `isNotBlank` checks), plus a picture: selected
+     * id non-blank && REGISTERED && target non-blank && (body non-blank or a
+     * picture attached) && a SIM picture within the 1..10 recipient count.
      */
     val canSend: Boolean
         get() = !sending && selectedAccountId.isNotBlank() &&
             selectedRegistration == RegistrationKind.REGISTERED &&
             target.isNotBlank() &&
-            body.isNotBlank()
+            (body.isNotBlank() || attachedPicture != null) &&
+            (simPictureRecipientCount == null ||
+                simPictureRecipientCount in 1..CarrierSmsHistoryMapper.MAX_GROUP_MMS_RECIPIENTS)
 
     val trimmedTarget: String get() = target.trim()
     val trimmedBody: String get() = body.trim()
@@ -275,14 +303,20 @@ data class NewMessageUiState(
 
     /** Send arguments (trimmed target/body, as original), or null while [!canSend]. */
     fun sendPayloadOrNull(): NewMessageSendPayload? =
-        if (canSend) NewMessageSendPayload(selectedAccountId, trimmedTarget, trimmedBody) else null
+        if (canSend) {
+            NewMessageSendPayload(selectedAccountId, trimmedTarget, trimmedBody, attachedPicture)
+        } else {
+            null
+        }
 }
 
 @Immutable
 data class NewMessageSendPayload(
     val accountId: String,
     val target: String,
-    val body: String
+    val body: String,
+    /** Picture waiting to leave with [body] on Send (#1106); null for a text only. */
+    val pictureUri: String? = null
 )
 
 // ---------------------------------------------------------------------------
@@ -296,8 +330,16 @@ sealed interface ThreadUiEvent {
     /** External availability (account present + enabled + REGISTERED) changed. */
     data class IsOnlineChanged(val isOnline: Boolean) : ThreadUiEvent
 
-    /** The picture picker opened (true), or it was cancelled or its send ended (false). */
+    /** Whether a picture goes with the draft; false also removes the attached one. */
     data class PictureChanged(val hasPicture: Boolean) : ThreadUiEvent
+
+    /** The user picked a picture; nothing is sent yet. */
+    data class PictureAttached(val uri: String) : ThreadUiEvent
+
+    data object PictureSendStarted : ThreadUiEvent
+
+    /** Result of sending the attached picture with [words]. */
+    data class PictureSendSettled(val words: String, val outcome: SendOutcome) : ThreadUiEvent
 
     /**
      * A send attempt finished. [clearDraftOnSuccess] is true for the composer
@@ -337,7 +379,24 @@ fun reduceThreadUiState(state: ThreadUiState, event: ThreadUiEvent): ThreadUiSta
     when (event) {
         is ThreadUiEvent.DraftChanged -> state.copy(draft = event.text, sendError = null)
         is ThreadUiEvent.IsOnlineChanged -> state.copy(isOnline = event.isOnline)
-        is ThreadUiEvent.PictureChanged -> state.copy(hasPicture = event.hasPicture)
+        is ThreadUiEvent.PictureChanged -> state.copy(
+            hasPicture = event.hasPicture,
+            attachedPicture = state.attachedPicture.takeIf { event.hasPicture }
+        )
+        is ThreadUiEvent.PictureAttached ->
+            state.copy(hasPicture = true, attachedPicture = event.uri, sendError = null)
+        ThreadUiEvent.PictureSendStarted -> state.copy(sendingPicture = true, sendError = null)
+        is ThreadUiEvent.PictureSendSettled -> when (val outcome = event.outcome) {
+            is SendOutcome.Dispatched -> state.copy(
+                // Words typed while the picture was leaving stay.
+                draft = if (state.draft.trim() == event.words) "" else state.draft,
+                hasPicture = false,
+                attachedPicture = null,
+                sendingPicture = false
+            )
+            // Picture and words stay, so Send can be tried again.
+            is SendOutcome.Failed -> state.copy(sendError = outcome.reason, sendingPicture = false)
+        }
         is ThreadUiEvent.SendOutcomeReceived ->
             applyThreadSendOutcome(state, event.outcome, event.clearDraftOnSuccess)
         ThreadUiEvent.SendStarted -> state.copy(draft = "", sendError = null)
@@ -391,6 +450,11 @@ sealed interface NewMessageUiEvent {
 
     data class TargetChanged(val text: String) : NewMessageUiEvent
     data class BodyChanged(val text: String) : NewMessageUiEvent
+
+    /** The user picked a picture; nothing is sent yet (#1106). */
+    data class PictureAttached(val uri: String) : NewMessageUiEvent
+
+    data object PictureRemoved : NewMessageUiEvent
     data object SendStarted : NewMessageUiEvent
     data class SendFailed(val reason: String) : NewMessageUiEvent
 
@@ -412,10 +476,16 @@ fun reduceNewMessageUiState(state: NewMessageUiState, event: NewMessageUiEvent):
             state.copy(target = event.text, errorText = null, draftStarted = true)
         is NewMessageUiEvent.BodyChanged ->
             state.copy(body = event.text, errorText = null, draftStarted = true)
+        is NewMessageUiEvent.PictureAttached ->
+            state.copy(attachedPicture = event.uri, errorText = null, draftStarted = true)
+        NewMessageUiEvent.PictureRemoved ->
+            state.copy(attachedPicture = null, errorText = null)
         NewMessageUiEvent.SendStarted -> state.copy(errorText = null, sending = true)
         is NewMessageUiEvent.SendFailed -> state.copy(errorText = event.reason, sending = false)
         is NewMessageUiEvent.SendOutcomeReceived -> when (val outcome = event.outcome) {
-            is SendOutcome.Dispatched -> state.copy(errorText = null, sending = false)
+            is SendOutcome.Dispatched ->
+                state.copy(errorText = null, sending = false, attachedPicture = null)
+            // Picture and words stay, so Send can be tried again.
             is SendOutcome.Failed -> state.copy(errorText = outcome.reason, sending = false)
         }
     }

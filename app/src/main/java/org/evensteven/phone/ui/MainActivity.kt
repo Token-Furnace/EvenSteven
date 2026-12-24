@@ -136,6 +136,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
@@ -247,6 +248,11 @@ class MainActivity : ComponentActivity() {
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.USER_INTERACTION)
     }
 
+    override fun onResume() {
+        super.onResume()
+        SipForegroundService.onAppVisible(this)
+    }
+
     // #833: while this screen is up it shows a failed call itself.
     // Issue #828: a number or call to act on comes first; the crash prompt then
     // waits for the next time the app is opened.
@@ -340,6 +346,8 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
+    val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(selectedTab, carrierVersion) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
@@ -1441,16 +1449,6 @@ private fun EvenStevenMainScreen(
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
-                        if (conv.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
-                            Thread {
-                                org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                    .markRead(app, conv.threadKey)
-                                android.os.Handler(android.os.Looper.getMainLooper())
-                                    .post { carrierVersion++ }
-                            }.start()
-                        } else {
-                            app.voipMessageRepository.markThreadRead(conv.threadKey)
-                        }
                     },
                     onDeleteConversation = { key ->
                         val conv = conversations.firstOrNull { it.threadKey == key }
@@ -1955,6 +1953,17 @@ private fun EvenStevenMainScreen(
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
+                    // On screen (opened, or back from Home or the lock screen, #1155): read.
+                    if (openKey != null && isCarrier) {
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(app, openKey)
+                            android.os.Handler(android.os.Looper.getMainLooper())
+                                .post { carrierVersion++ }
+                        }.start()
+                    } else if (openKey != null) {
+                        app.voipMessageRepository.markThreadRead(openKey)
+                        SipForegroundService.cancelIncomingMessageNotification(app, openKey)
+                    }
                 },
                 onDismiss = {
                     applyNav(snapshotNav().closeMessageThread())
@@ -1993,13 +2002,56 @@ private fun EvenStevenMainScreen(
                     emptyList()
                 }
             },
-            onSend = { accountId, target, body, onResult ->
+            pictureLineReady = { accountId ->
+                accountId.startsWith("carrier:") || app.providerMessages.isReady(accountId)
+            },
+            onSend = { accountId, target, body, pictureUri, onResult ->
                 if (accountId.startsWith("carrier:")) {
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                     sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
-                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                            .send(app, subId, target, body)
-                        sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                        if (pictureUri != null) {
+                            // One group MMS for every recipient, picture and words together (#1106):
+                            // one call, with the de-duplicated recipient list as one address.
+                            val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                                .distinctRecipients(target).joinToString(";")
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
+                            if (sent) {
+                                VoipMessageSendResult.Dispatched(
+                                    "carrier-mms",
+                                    org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                )
+                            } else {
+                                VoipMessageSendResult.Failed("picture_not_sent")
+                            }
+                        } else {
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                .send(app, subId, target, body)
+                            sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                        }
+                    }
+                } else if (pictureUri != null) {
+                    // SIP line: the conversation sheet's rule — a picture leaves only through
+                    // the line's provider service, read off the main thread (#1106).
+                    // NonCancellable, as in the conversation sheet: disposing the dialog
+                    // mid-send must neither drop the picture nor lose its outcome (#1106 review).
+                    newMessagePictureScope.launch(
+                        kotlinx.coroutines.NonCancellable,
+                        start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED,
+                    ) {
+                        val picture = withContext(Dispatchers.IO) {
+                            org.evensteven.phone.ui.messages.readPictureForSending(app, Uri.parse(pictureUri))
+                        }
+                        val result = if (picture == null) {
+                            VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_picture_not_sent))
+                        } else {
+                            app.callCoordinator.sendPictures(accountId, target, body, "", listOf(picture))
+                        }
+                        // A dialog closed meanwhile cannot show the failure: say it on a toast.
+                        if (!onResult(result) && result is VoipMessageSendResult.Failed) {
+                            android.widget.Toast.makeText(app, result.reason, android.widget.Toast.LENGTH_LONG).show()
+                            org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = result.reason)
+                        }
                     }
                 } else {
                     onResult(app.callCoordinator.sendSipMessage(accountId, target, body))

@@ -1,5 +1,17 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.sms.CarrierSmsHistoryHolder
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.EvenStevenApp
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.content.Context
+import androidx.compose.foundation.layout.ColumnScope
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -77,7 +89,7 @@ internal fun registrationKindColor(kind: RegistrationKind, errorColor: Color, ou
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ThreadConversation(
+fun ColumnScope.ThreadConversation(
     title: String,
     headerSubtitle: String,
     registrationKind: RegistrationKind,
@@ -89,6 +101,7 @@ fun ThreadConversation(
     onCall: () -> Unit,
     onDeleteThread: () -> Unit,
     canDeleteThread: Boolean = true,
+    threadKey: String = "",
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
@@ -177,7 +190,9 @@ fun ThreadConversation(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 200.dp, max = 380.dp)
+            // #973: the list takes only the space left, so the composer stays above the keyboard.
+            .weight(1f, fill = false)
+            .heightIn(max = 380.dp)
     ) {
         items(items, key = { it.stableKey }) { msg ->
             MessageBubble(
@@ -194,6 +209,7 @@ fun ThreadConversation(
     if (showDeleteConfirm) {
         DeleteConversationConfirmDialog(
             conversationTitle = title,
+            threadKey = threadKey,
             onConfirm = {
                 showDeleteConfirm = false
                 onDeleteThread()
@@ -213,21 +229,68 @@ fun ThreadConversation(
 fun DeleteConversationConfirmDialog(
     conversationTitle: String,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    threadKey: String = ""
 ) {
+    val context = LocalContext.current
+    val carrier = threadKey.startsWith("carrier:") || threadKey.startsWith("mms:")
+    val sim = carrier && threadKey != CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+    // Null until counted; the dialog then still says that everything goes.
+    val facts by produceState<DeleteFacts?>(null, threadKey) {
+        value = withContext(Dispatchers.IO) { deleteFacts(context, threadKey) }
+    }
+    if (facts?.allowed == false) {
+        // Without the default texting app role Android refuses the delete: say so, offer no Delete.
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.messages_delete_not_default_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.messages_delete_not_default_message, conversationTitle),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("messages_delete_not_default_cancel_button")
+                ) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+        return
+    }
+    val count = facts?.count?.takeIf { it > 0 }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.messages_delete_conversation_title)) },
         text = {
-            Text(stringResource(R.string.messages_delete_conversation_message, conversationTitle))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.messages_delete_conversation_message, conversationTitle))
+                if (count != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        pluralStringResource(R.plurals.messages_delete_conversation_count, count, count),
+                        modifier = Modifier.testTag("messages_delete_conversation_count")
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(
+                        if (sim) R.string.messages_delete_conversation_sim
+                        else R.string.messages_delete_conversation_local
+                    )
+                )
+            }
         },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
+                enabled = facts != null,
                 modifier = Modifier.testTag("messages_delete_conversation_confirm_button")
             ) {
                 Text(
-                    stringResource(R.string.delete),
+                    if (count == null) stringResource(R.string.delete)
+                    else pluralStringResource(R.plurals.messages_delete_conversation_confirm, count, count),
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -242,6 +305,22 @@ fun DeleteConversationConfirmDialog(
         }
     )
 }
+
+/** What the delete dialog says: how many messages, and whether Android lets us delete them. */
+private data class DeleteFacts(val count: Int?, val allowed: Boolean)
+
+/** Blocking: off the main thread only. */
+private fun deleteFacts(context: Context, threadKey: String): DeleteFacts? = runCatching {
+    if (threadKey.startsWith("carrier:") || threadKey.startsWith("mms:")) {
+        DeleteFacts(
+            CarrierSmsHistoryHolder.threadSize(context, threadKey),
+            CarrierSmsHistoryHolder.canDelete(context)
+        )
+    } else {
+        val app = context.applicationContext as EvenStevenApp
+        DeleteFacts(app.voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).size, true)
+    }
+}.getOrNull()
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

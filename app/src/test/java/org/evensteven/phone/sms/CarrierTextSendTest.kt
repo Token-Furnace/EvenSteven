@@ -49,6 +49,15 @@ class CarrierTextSendTest {
     }
 
     @Test
+    fun `a lost SMS role is reported in plain words`() {
+        // #1103: not the internal category echoed back ("sms role not held").
+        assertEquals(
+            "Failed (EvenSteven is not the SMS app)",
+            carrierFailureText(VoipMessageSendResult.Failed("sms_role_not_held"), "Failed", "Not confirmed"),
+        )
+    }
+
+    @Test
     fun `nothing is reported before the radio has answered`() {
         var work: (() -> Unit)? = null
         sendCarrierText({ work = it }, { it() }, { it.reason }, { notices += it }, { results += it; true }) {
