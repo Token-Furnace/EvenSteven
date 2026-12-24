@@ -382,7 +382,9 @@ object RingAccountKeys {
     fun sip(accountId: String): String = SIP_PREFIX + accountId
 
     fun sim(subscriptionId: Int?, slotIndex: Int?, handleId: String?): String = when {
+        subscriptionId != null && subscriptionId == Int.MAX_VALUE -> SIM_UNKNOWN
         subscriptionId != null && subscriptionId >= 0 -> SIM_PREFIX + subscriptionId
+        slotIndex != null && slotIndex == Int.MAX_VALUE -> SIM_UNKNOWN
         slotIndex != null && slotIndex >= 0 -> SIM_SLOT_PREFIX + slotIndex
         !handleId.isNullOrBlank() -> SIM_HANDLE_PREFIX + handleId
         else -> SIM_UNKNOWN
