@@ -216,12 +216,16 @@ class RemoteControlPipeline(
                         outcome = RemoteControlAuditOutcome.DUPLICATE_IDEMPOTENT,
                         durationMs = (end - started).coerceAtLeast(0),
                     )
+                    // #854: a duplicate whose cached reply is unavailable (cross-restart
+                    // seed after a service restart, or in-process cache expiry) refuses as
+                    // REPLAY_REFUSED instead of IDEMPOTENCY_CONFLICT; a same-id
+                    // different-payload conflict keeps IDEMPOTENCY_CONFLICT below.
                     val resp = RemoteControlEnvelopeJson.encodeResponse(
                         id = env.requestId,
                         ok = false,
                         resultJson = null,
-                        errorCode = "IDEMPOTENCY_CONFLICT",
-                        errorMessage = "duplicate request, cached response expired",
+                        errorCode = "REPLAY_REFUSED",
+                        errorMessage = "duplicate request across restart; cached reply unavailable",
                     )
                     return resp.toByteArray(StandardCharsets.UTF_8)
                 }

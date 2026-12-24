@@ -673,7 +673,12 @@ class RemoteControlTransportAdversarialTest {
         val jsonB = str(request(serverB.boundPort, bytes))
         assertTrue(
             "restart with persisted ledger must refuse the identical envelope, got: $jsonB",
-            !jsonB.contains("\"result\"") && jsonStringField(jsonB, "code") != null,
+            !jsonB.contains("\"result\""),
+        )
+        assertEquals(
+            "cross-restart duplicate without cached reply must be REPLAY_REFUSED (#854), got: $jsonB",
+            "REPLAY_REFUSED",
+            jsonStringField(jsonB, "code"),
         )
         assertEquals("handler must run exactly once across restart", 1, counter.get())
         assertEquals(
