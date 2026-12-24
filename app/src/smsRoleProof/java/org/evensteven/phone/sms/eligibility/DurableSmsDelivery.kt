@@ -105,6 +105,29 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
             listOf(wireIdentity))
     }
 
+    fun providerRowId(wireIdentity: String): Long? = database.transaction {
+        database.query(
+            "SELECT provider_id FROM sms_delivery_v1 WHERE wire_identity = ? LIMIT 1",
+            listOf(wireIdentity)
+        ).singleOrNull()?.let { row ->
+            (row as? Map<String, Any?>)?.get("provider_id") as? Long
+        }
+    }
+
+    /** Real provider row id plus the journal's own delivery generation (exact
+     * durable identity; never firstPartAt proxy). */
+    fun providerRowAndGeneration(wireIdentity: String): Pair<Long, Long>? = database.transaction {
+        database.query(
+            "SELECT provider_id, generation FROM sms_delivery_v1 WHERE wire_identity = ? LIMIT 1",
+            listOf(wireIdentity)
+        ).singleOrNull()?.let { row ->
+            val map = row as? Map<String, Any?>
+            val providerId = map?.get("provider_id") as? Long
+            val generation = map?.get("generation") as? Long
+            if (providerId != null && providerId > 0L && generation != null) providerId to generation else null
+        }
+    }
+
     /** Commit the ACK and consume the alert decision before external posting. */
     fun acknowledge(wireIdentity: String, providerId: Long): Acknowledgment = database.transaction {
         require(providerId > 0)

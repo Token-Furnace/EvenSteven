@@ -43,7 +43,7 @@ class TextsListWiringSourcePinTest {
         val notice = source.substringAfter("private fun postTextsWarnNotice(")
             .substringBefore("\nprivate const val TEXTS_WARN_NOTIF_ID")
         assertTrue(notice.contains("setOnlyAlertOnce(true)"))
-        assertTrue(notice.contains("\"sms-texts-warn:\$sender\""))
+        assertTrue(notice.contains("\"sms-texts-warn:\$subscriptionId:\$sender\""))
         assertTrue(notice.contains("R.string.spam_warning, listName"))
         assertTrue("single chosen name, never per-list duplicates", notice.contains("listName)"))
         assertFalse("notice content never carries the message body", notice.contains("getContentText(body") || notice.contains(".body"))

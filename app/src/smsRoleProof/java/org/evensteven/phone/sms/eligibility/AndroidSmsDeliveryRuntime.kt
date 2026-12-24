@@ -1,6 +1,7 @@
 package org.evensteven.phone.sms.eligibility
 
 import org.evensteven.phone.sms.isUnconfirmedSend
+import org.evensteven.smsinbound.toSenderContactOutcome
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -178,6 +179,7 @@ internal fun deliverOnAndroid(
                 log.logSafely("TEXTS_WARN_BANNER category=failed error=${failure.javaClass.simpleName}")
             }
         }
+
         // Alert mode from the same persisted setting the intake used
         // (default OFF = alert all senders; §1-B.5 + missing-notification
         // fix). Screening suppression still applies upstream via
@@ -190,8 +192,11 @@ internal fun deliverOnAndroid(
             // DurableSmsDelivery's one-per-decision emit (spec B.5).
             when (role.checkHeld("delivery_runtime", log)) {
                 GateCheck.HELD -> {
-                    val posted = postCarrierSmsAlert(context, complete)
+                    val coldPending = complete.wireIdentity != null &&
+                        org.evensteven.phone.sms.eligibility.ColdTextsPending.hasPendingFor(complete.wireIdentity)
+                    val posted = if (coldPending) false else postCarrierSmsAlert(context, complete)
                     if (posted) AlertOutcome.Posted
+                    else if (coldPending) AlertOutcome.Suppressed("cold_pending_deferred")
                     else AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
                 }
                 GateCheck.ROLE_LOST -> {
@@ -202,7 +207,34 @@ internal fun deliverOnAndroid(
                     AlertOutcome.Suppressed("gate_exception")
                 }
             }
-        }.deliver(complete)
+        }.deliver(complete).let { durableResult ->
+        if (complete.wireIdentity != null &&
+            org.evensteven.phone.sms.eligibility.ColdTextsPending.hasPendingFor(complete.wireIdentity)
+        ) {
+            val wire = complete.wireIdentity
+            when (durableResult.status) {
+                org.evensteven.phone.sms.eligibility.DeliveryStatus.STORED -> {
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.setInDelivery(wire, false)
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.processEntry(context.applicationContext, wire)
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.removeInflight(wire)
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.setInDelivery(wire, false)
+                }
+                org.evensteven.phone.sms.eligibility.DeliveryStatus.DUPLICATE -> {
+                    smsRoleLogger.logSafely("COLD_CONVERGE category=duplicate_already_durable_no_alert")
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.clearMarkers(wire)
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.setInDelivery(wire, false)
+                }
+                org.evensteven.phone.sms.eligibility.DeliveryStatus.HELD_UNCERTAIN -> {
+                    smsRoleLogger.logSafely("COLD_CONVERGE category=held_uncertain_retry_retained_no_alert")
+                }
+                org.evensteven.phone.sms.eligibility.DeliveryStatus.ROLE_LOST -> {
+                    smsRoleLogger.logSafely("COLD_CONVERGE category=role_lost_normal_fallback_no_stored_convergence")
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.clearMarkers(wire)
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.setInDelivery(wire, false)
+                }
+            }
+        }
+        }
     }
 }
 
@@ -226,6 +258,268 @@ internal data class SmsScreeningResult(
  * SMS gates; call-screening fields stay neutral (SMS screening is
  * independent of CALL_SCREENING by design).
  */
+internal fun coldScreenComplete(
+    context: Context,
+    complete: org.evensteven.phone.sms.eligibility.IntakeOutcome.Complete,
+): org.evensteven.phone.sms.eligibility.SmsScreeningResult =
+    screenIncomingSms(context, complete)
+
+/**
+ * Safe cold-Move relocation (STOP-defect fix): delete by the REAL provider row
+ * id captured at delivery (journal provider_id keyed by wire digest - the
+ * digest itself is never a row id), durable Blocked save BEFORE removal,
+ * save-failure leaves the inbox row untouched (logged, retryable/idempotent),
+ * user-deleted row is a no-op success, strict row-id scope, no transient alert.
+ */
+internal fun safeRelocateBlocked(
+    context: Context,
+    complete: org.evensteven.phone.sms.eligibility.IntakeOutcome.Complete,
+): Boolean {
+    val wire = complete.wireIdentity
+    if (wire.isNullOrEmpty()) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=no_wire_identity")
+        return false
+    }
+    val rowIdGen = runCatching {
+        AndroidSmsProofDatabase(context).use { helper ->
+            val sql = org.evensteven.phone.sms.eligibility.SmsProofSqlDatabase(helper.writableDatabase)
+            org.evensteven.phone.sms.eligibility.SqliteDeliveryJournal(sql).providerRowAndGeneration(wire)
+        }
+    }.getOrNull()
+    if (rowIdGen == null) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=no_provider_row")
+        return false
+    }
+    val rowId = rowIdGen.first
+    val journalGeneration = rowIdGen.second
+    if (rowId <= 0L) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=no_provider_row")
+        return false
+    }
+    val existsCursor = runCatching {
+        context.contentResolver.query(
+            android.net.Uri.parse("content://sms/$rowId"), null, null, null, null
+        )
+    }.getOrNull()
+    if (existsCursor == null) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=query_error_abort")
+        return false
+    }
+    val exists = runCatching { existsCursor.use { it.count > 0 } }
+        .onFailure { failure ->
+            smsRoleLogger.logSafely("COLD_RELOCATE category=count_error_abort error=${failure.javaClass.simpleName}")
+        }.getOrNull() ?: run {
+            existsCursor.close()
+            return false
+        }
+    if (!exists) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=row_already_gone_noop")
+        return true
+    }
+    var rowIdentityReadOk = true
+    fun rowIdentityMatches(context: Context, rowId: Long, complete: org.evensteven.phone.sms.eligibility.IntakeOutcome.Complete): Boolean =
+        runCatching {
+            context.contentResolver.query(
+                android.net.Uri.parse("content://sms/$rowId"),
+                arrayOf("address", "body", "sub_id"), null, null, null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val address = cursor.getString(cursor.getColumnIndexOrThrow("address"))
+                    val body = cursor.getString(cursor.getColumnIndexOrThrow("body"))
+                    val subId = cursor.getInt(cursor.getColumnIndexOrThrow("sub_id"))
+                    val senderOk = (complete.message.key.sender?.removePrefix("+") ?: "") ==
+                        (address?.removePrefix("+") ?: "")
+                    val bodyOk = (complete.message.body ?: "") == (body ?: "")
+                    val subOk = subId == complete.message.key.subscriptionId
+                    senderOk && bodyOk && subOk
+                } else false
+            } ?: false
+        }.onFailure { rowIdentityReadOk = false }.getOrDefault(false)
+
+    rowIdentityReadOk = true
+    val identity = rowIdentityMatches(context, rowId, complete)
+    if (!rowIdentityReadOk) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=identity_readback_unconfirmed_retain_both")
+        return false
+    }
+    if (!identity) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=identity_mismatch_abort")
+        return false
+    }
+    val savedResult = runCatching {
+        AndroidSmsProofDatabase(context).use { helper ->
+            val sql = org.evensteven.phone.sms.eligibility.SmsProofSqlDatabase(helper.writableDatabase)
+            org.evensteven.smspersistence.SqliteSmsStore(sql).saveBlockedSms(
+                org.evensteven.smspersistence.StoredMessage(
+                    subscriptionId = complete.message.key.subscriptionId,
+                    sender = complete.message.key.sender,
+                    reference = complete.message.key.reference,
+                    body = complete.message.body,
+                    receivedAt = complete.message.completedAt,
+                    generation = journalGeneration,
+                ),
+            )
+        }
+    }.onFailure { failure ->
+        smsRoleLogger.logSafely("COLD_RELOCATE category=save_failed error=${failure.javaClass.simpleName}")
+    }.getOrNull()
+    val saved = savedResult != null
+    val savedInserted = savedResult == org.evensteven.smspersistence.InsertResult.INSERTED
+
+    fun undoBlockedCopy(
+        context: Context,
+        complete: org.evensteven.phone.sms.eligibility.IntakeOutcome.Complete,
+        journalGeneration: Long,
+        savedInserted: Boolean,
+    ): Boolean {
+        if (!savedInserted) return true
+        val undoResult = runCatching {
+            AndroidSmsProofDatabase(context).use { helper ->
+                helper.writableDatabase.delete(
+                    "blocked_sms",
+                    "subscription_id = ? AND sender = ? AND reference = ? AND generation = ?",
+                    arrayOf(
+                        complete.message.key.subscriptionId.toString(),
+                        complete.message.key.sender ?: "",
+                        complete.message.key.reference.toString(),
+                        journalGeneration.toString(),
+                    ),
+                )
+            }
+        }
+        val threw = undoResult.exceptionOrNull() != null
+        val count = undoResult.getOrDefault(-1)
+        if (threw || count != 1) {
+            smsRoleLogger.logSafely("COLD_RELOCATE category=undo_failed_retain_both threw=$threw count=$count")
+        }
+        return !threw && count == 1
+    }
+    if (savedResult == org.evensteven.smspersistence.InsertResult.DUPLICATE) {
+        val preexistingBody = runCatching {
+            AndroidSmsProofDatabase(context).use { helper ->
+                helper.writableDatabase.query(
+                    false, "blocked_sms", arrayOf("body"),
+                    "subscription_id = ? AND sender = ? AND reference = ? AND generation = ?",
+                    arrayOf(
+                        complete.message.key.subscriptionId.toString(),
+                        complete.message.key.sender ?: "",
+                        complete.message.key.reference.toString(),
+                        journalGeneration.toString(),
+                    ), null, null, null, null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }
+        }.getOrNull()
+        if (preexistingBody != complete.message.body) {
+            smsRoleLogger.logSafely("COLD_RELOCATE category=collision_abort_preexisting_untouched")
+            return false
+        }
+    }
+    if (!saved) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=save_failed_inbox_untouched")
+        return false
+    }
+    val stillCursor = runCatching {
+        context.contentResolver.query(
+            android.net.Uri.parse("content://sms/$rowId"), null, null, null, null
+        )
+    }.getOrNull()
+    if (stillCursor == null) {
+        undoBlockedCopy(context, complete, journalGeneration, savedInserted)
+        smsRoleLogger.logSafely("COLD_RELOCATE category=query_error_after_save_undo")
+        return false
+    }
+    val stillOk = runCatching { stillCursor.use { it.count > 0 } }
+        .onFailure { failure ->
+            smsRoleLogger.logSafely("COLD_RELOCATE category=count_error_after_save_undo error=${failure.javaClass.simpleName}")
+        }.getOrNull() ?: run {
+            undoBlockedCopy(context, complete, journalGeneration, savedInserted)
+            return false
+        }
+    val stillExists = stillOk
+    if (!stillExists) {
+        undoBlockedCopy(context, complete, journalGeneration, savedInserted)
+        smsRoleLogger.logSafely("COLD_RELOCATE category=user_deleted_between_undo")
+        return false
+    }
+    rowIdentityReadOk = true
+    val identityNow = rowIdentityMatches(context, rowId, complete)
+    if (!rowIdentityReadOk) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=identity_readback_unconfirmed_retain_both")
+        return false
+    }
+    if (!identityNow) {
+        undoBlockedCopy(context, complete, journalGeneration, savedInserted)
+        smsRoleLogger.logSafely("COLD_RELOCATE category=identity_changed_abort_undo")
+        return false
+    }
+    val deleteAttempt = runCatching {
+        context.contentResolver.delete(
+            android.net.Uri.parse("content://sms/$rowId"),
+            "_id = ? AND sub_id = ? AND address = ? AND body = ?",
+            arrayOf(
+                rowId.toString(),
+                complete.message.key.subscriptionId.toString(),
+                complete.message.key.sender ?: "",
+                complete.message.body ?: "",
+            ),
+        )
+    }
+    val deleted = deleteAttempt.getOrDefault(-1)
+    val deleteThrew = deleteAttempt.exceptionOrNull() != null
+    if (deleteThrew) {
+        smsRoleLogger.logSafely("COLD_RELOCATE category=delete_exception error=${deleteAttempt.exceptionOrNull()?.javaClass?.simpleName}")
+    }
+    if (deleteThrew || deleted < 0) {
+        val rowCountResult = runCatching {
+            context.contentResolver.query(
+                android.net.Uri.parse("content://sms/$rowId"), null, null, null, null
+            )?.use { it.count > 0 } ?: throw IllegalStateException("null cursor readback")
+        }
+        val rowCountUnknown = rowCountResult.exceptionOrNull() != null
+        val rowCount = rowCountResult.getOrDefault(false)
+        if (rowCountUnknown) {
+            smsRoleLogger.logSafely("COLD_RELOCATE category=unconfirmed_recoverable_retain_both")
+            return false
+        }
+        if (!rowCount) {
+            rowIdentityReadOk = true
+            val rowStillRead = rowIdentityMatches(context, rowId, complete)
+            if (!rowIdentityReadOk) {
+                smsRoleLogger.logSafely("COLD_RELOCATE category=readback_unconfirmed_retain_both_no_success")
+                return false
+            }
+            if (!rowStillRead) {
+                smsRoleLogger.logSafely("COLD_RELOCATE category=delete_committed_then_threw_blocked_kept")
+                return true
+            }
+            smsRoleLogger.logSafely("COLD_RELOCATE category=committed_readback_row_present_retain_both")
+            return false
+        }
+        rowIdentityReadOk = true
+        val rowStillConfirmed = rowIdentityMatches(context, rowId, complete)
+        if (!rowIdentityReadOk) {
+            smsRoleLogger.logSafely("COLD_RELOCATE category=readback_unconfirmed_retain_both_no_success")
+            return false
+        }
+        if (rowStillConfirmed) {
+            undoBlockedCopy(context, complete, journalGeneration, savedInserted)
+            smsRoleLogger.logSafely("COLD_RELOCATE category=delete_not_applied_abort_undo")
+            return false
+        }
+        smsRoleLogger.logSafely("COLD_RELOCATE category=ambiguous_retain_both_failure")
+        return false
+    }
+    if (deleted == 0) {
+        undoBlockedCopy(context, complete, journalGeneration, savedInserted)
+        smsRoleLogger.logSafely("COLD_RELOCATE category=zero_rows_rollback_failure")
+        return false
+    }
+    smsRoleLogger.logSafely("COLD_RELOCATE category=relocated rows=$deleted")
+    return true
+}
+
 private fun screenIncomingSms(
     context: Context,
     complete: IntakeOutcome.Complete,
@@ -265,13 +559,59 @@ private fun screenIncomingSms(
         },
         clockMs = { android.os.SystemClock.elapsedRealtime() },
     )
+    val coldStore = org.evensteven.phone.EvenStevenApp.instance.spamLists
+    if (coldStore.onLoaded == null) {
+        val appContext = context.applicationContext
+        coldStore.onLoaded = {
+            org.evensteven.phone.sms.eligibility.ColdTextsPending.process(appContext)
+        }
+    }
+    val loadingBeforeScan = coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.LOADING
+    val activeBeforeScan = runCatching {
+        context.getSystemService(android.telephony.SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
+            .map { it.subscriptionId }.toSet()
+    }.getOrDefault(emptySet()).isEmpty()
+    val bindingsBeforeScan = runCatching {
+        org.evensteven.phone.EvenStevenApp.instance.simRepository.inventory.value.bindings
+    }.getOrDefault(emptyList()).isEmpty()
     val scan = textsScan(context, complete.message.key.subscriptionId, complete.message.key.sender)
+    val coldWindow = loadingBeforeScan || activeBeforeScan || bindingsBeforeScan
+    val activeIdsNow = runCatching {
+        context.getSystemService(android.telephony.SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
+            .map { it.subscriptionId }.toSet()
+    }.getOrDefault(emptySet())
+    val targetSubUnknown = complete.message.key.subscriptionId !in activeIdsNow
+    val targetUnbound = !org.evensteven.phone.sms.eligibility.ColdTextsPending.targetSimReadyPublic(context, complete.message.key.subscriptionId)
+    val unresolvedDegradedAll = coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.DEGRADED &&
+        coldStore.lists.value.isNotEmpty() &&
+        coldStore.lists.value.none { coldStore.listCopyReady(it.id) }
+    var coldPendingEnqueued = false
+    if (scan.action == null && (coldWindow || targetSubUnknown || targetUnbound || unresolvedDegradedAll)) {
+        coldPendingEnqueued = true
+        val pendingId = complete.wireIdentity ?: (
+            complete.message.key.subscriptionId.toString() + ":" +
+                complete.message.key.reference + ":" + complete.message.firstPartAt
+            )
+        org.evensteven.phone.sms.eligibility.ColdTextsPending.enqueue(
+            org.evensteven.phone.sms.eligibility.ColdTextsPending.Pending(
+                id = pendingId,
+                complete = complete,
+            ),
+        )
+    }
+
+    val smsHomeCountry = runCatching {
+        android.telephony.SubscriptionManager.from(context).activeSubscriptionInfoList
+            ?.firstOrNull { it.subscriptionId == complete.message.key.subscriptionId }?.getCountryIso()
+            ?.takeIf { it.isNotBlank() }?.uppercase(java.util.Locale.ROOT)
+    }.getOrNull()
     val outcome = coordinator.onIncomingSms(
         org.evensteven.phone.screening.IncomingSms(
             sender = complete.message.key.sender,
             presentation = smsPresentation(complete.message.key.sender),
             identity = complete.contact.toScreeningIdentity(complete.message.displayName),
             body = complete.message.body,
+            homeCountry = smsHomeCountry,
         ),
         scan.action,
     )
@@ -312,32 +652,68 @@ internal fun textsScan(
     val store = EvenStevenApp.instance.spamLists
     // Belt: unknown subscription / unresolvable line -> no filtering match at all.
     if (subscriptionId < 0 || subscriptionId == SubscriptionManager.DEFAULT_SUBSCRIPTION_ID) {
+        smsRoleLogger.logSafely("TEXTS_SCAN category=invalid_subscription_id")
         return@runCatching TextsScan(null, null)
     }
     val active = runCatching {
         context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
             .map { it.subscriptionId }.toSet()
+    }.onFailure { failure ->
+        smsRoleLogger.logSafely(
+            "TEXTS_SCAN category=active_exception error=${failure.javaClass.simpleName}"
+        )
     }.getOrDefault(emptySet())
-    if (subscriptionId !in active) return@runCatching TextsScan(null, null)
-    val bindings = runCatching { EvenStevenApp.instance.simRepository.inventory.value.bindings }
-        .getOrDefault(emptyList())
-    if (bindings.none { it.subscriptionId == subscriptionId }) return@runCatching TextsScan(null, null)
+    smsRoleLogger.logSafely("TEXTS_SCAN category=active_count count=${active.size}")
+    if (subscriptionId !in active) {
+        smsRoleLogger.logSafely("TEXTS_SCAN category=delivery_not_active_member")
+        return@runCatching TextsScan(null, null)
+    }
+    val bindings = runCatching {
+        EvenStevenApp.instance.simRepository.inventory.value.bindings
+    }.getOrDefault(emptyList())
+    smsRoleLogger.logSafely("TEXTS_SCAN category=binding_member ok=${!bindings.none { it.subscriptionId == subscriptionId }}")
+    if (bindings.none { it.subscriptionId == subscriptionId }) {
+        smsRoleLogger.logSafely("TEXTS_SCAN category=binding_miss")
+        return@runCatching TextsScan(null, null)
+    }
+
+    // Mixed-list consumption: local matching availability = bound copies
+    // healthy/last-good per copy; global health never suppresses a healthy
+    // bound copy. All bound copies degraded/absent => bounded normal
+    // fallback (no match, normal policy at the gate, exactly once).
+    val copiesReadyAny = store.lists.value.any { store.listCopyReady(it.id) }
+    smsRoleLogger.logSafely("TEXTS_SCAN category=bound_copy_ready any=$copiesReadyAny lists=${store.lists.value.size}")
+    if (!copiesReadyAny) {
+        smsRoleLogger.logSafely("TEXTS_SCAN category=all_bound_degraded_normal_fallback")
+        return@runCatching TextsScan(null, null)
+    }
 
     val perLineIso = runCatching {
         SubscriptionManager.from(context).activeSubscriptionInfoList
             ?.firstOrNull { it.subscriptionId == subscriptionId }?.getCountryIso()
             ?.takeIf { it.isNotBlank() }?.uppercase(java.util.Locale.ROOT)
+    }.onFailure { failure ->
+        smsRoleLogger.logSafely(
+            "TEXTS_SCAN category=permission_denied_linecountry error=${failure.javaClass.simpleName}"
+        )
     }.getOrNull()
     val callingCode = if (perLineIso != null) {
         org.evensteven.phone.screening.CallerCountry.callingCode(perLineIso)
     } else {
         // Per-line country uncertain: national-format senders stay unattributable
         // (no match action); explicit '+' international remains unambiguous.
-        if (sender.orEmpty().trimStart().startsWith("+")) null else return@runCatching TextsScan(null, null)
+        if (sender.orEmpty().trimStart().startsWith("+")) null else {
+            smsRoleLogger.logSafely("TEXTS_SCAN category=line_country_unknown")
+            return@runCatching TextsScan(null, null)
+        }
     }
     // Reuse the existing sender normalization (#455/#580): unattributable sender -> no match.
     val digits = org.evensteven.phone.screening.SpamListParser.internationalDigits(sender.orEmpty(), callingCode)
-        ?: return@runCatching TextsScan(null, null)
+        ?: run {
+            smsRoleLogger.logSafely("TEXTS_SCAN category=sender_unattributable")
+            return@runCatching TextsScan(null, null)
+        }
+    smsRoleLogger.logSafely("TEXTS_SCAN category=sender_normalized ok=true")
 
     val lists = store.lists.value
     val matching = mutableListOf<Pair<String, org.evensteven.phone.screening.TextsListChoice>>()
@@ -349,6 +725,11 @@ internal fun textsScan(
         val choice = repoChoice?.let { org.evensteven.phone.screening.TextsListChoice.entries.firstOrNull { it.name == repoChoice.name } }
             ?: org.evensteven.phone.screening.TextsListChoice.OFF
         if (choice == org.evensteven.phone.screening.TextsListChoice.OFF) continue
+        // Mixed-list consumption: local matching is per-bound-copy ready —
+        // a degraded/corrupt sibling copy never suppresses a healthy bound
+        // copy's match; the degraded copy itself skips (bounded normal
+        // fallback at the convergence gate).
+        if (!org.evensteven.phone.EvenStevenApp.instance.spamLists.listCopyReady(list.id)) continue
         // Lists not yet loaded (or unreadable) -> no match for this list, fail open.
         val numbers = store.loadedNumbers[list.id] ?: continue
         if (!numbers.contains(digits)) continue
@@ -537,6 +918,17 @@ internal const val EXTRA_CARRIER_SUBSCRIPTION_ID = "carrier_subscription_id"
 internal const val EXTRA_CARRIER_ADDRESS = "carrier_address"
 internal const val EXTRA_CARRIER_NOTIF_ID = "carrier_notif_id"
 
+internal fun postCarrierSmsAlertPublic(context: Context, complete: IntakeOutcome.Complete): Boolean {
+    val contactOutcome = complete.contact.toSenderContactOutcome()
+    val allowed = complete.alertAllowed &&
+        org.evensteven.smsinbound.decideInboundAlert(smsAlertModeFor(context), contactOutcome)
+    if (!allowed) {
+        smsRoleLogger.logSafely("CARRIER_ALERT category=policy_suppressed_saved_only")
+        return false
+    }
+    return postCarrierSmsAlert(context, complete)
+}
+
 private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Complete): Boolean = complete.message.let {
     postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
 }
@@ -693,6 +1085,15 @@ internal fun postCarrierSendResult(
  * replaces the same notice, and setOnlyAlertOnce(true) suppresses repeat
  * alerting. Fail-open: a notice failure never disturbs delivery.
  */
+internal fun convergeWarnNotice(
+    context: Context,
+    subscriptionId: Int,
+    sender: String?,
+    listName: String,
+) {
+    postTextsWarnNotice(context, subscriptionId, sender, listName)
+}
+
 private fun postTextsWarnNotice(context: Context, subscriptionId: Int, sender: String?, listName: String) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     // #1159-style active-thread suppression (unified with postCarrierAlert): the
@@ -742,8 +1143,10 @@ private fun postTextsWarnNotice(context: Context, subscriptionId: Int, sender: S
         }
         .build()
     // Per-sender tag + stable id: same sender replaces its notice instead of
-    // stacking duplicates; different senders keep separate notices.
-    manager.notify("sms-texts-warn:$sender", TEXTS_WARN_NOTIF_ID, notification)
+    // stacking duplicates; different senders keep separate notices. The tag
+    // carries the subscription line too (area6): the same sender on two lines
+    // keeps independent warning notices, never shared state.
+    manager.notify("sms-texts-warn:$subscriptionId:$sender", TEXTS_WARN_NOTIF_ID, notification)
 }
 
 private const val TEXTS_WARN_NOTIF_ID = 959

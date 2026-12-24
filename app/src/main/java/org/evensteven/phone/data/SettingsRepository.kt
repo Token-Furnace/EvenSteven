@@ -808,11 +808,27 @@ class SettingsRepository(context: Context) {
                     // A SIM this phone does not have (or cannot be proven to have): its choices are
                     // dropped, and an explicit OFF must not come back as an inherited MOVE, so the
                     // list is off for all lines.
+                    // Area6 blocking witness: when the list itself is live-restored under the same
+                    // UUID (here == old), per-line local keys for subscriptions absent here are
+                    // PRESERVED - the file's unmapped value for an absent subscription is ignored
+                    // and the local explicit choice keeps governing that line; default MOVE applies
+                    // only to genuinely choice-less lines.
+                    val listLiveSameUuid = here != null && here == old
+                    if (listLiveSameUuid && prefs.contains(k)) continue
                     removes += k
                     if (off && here != null) puts[KEY_TEXTS_CHOICE(here)] = TextsChoice.OFF.name
                 }
                 here == null -> removes += k
                 here == old && hereSub == sub -> if (replaceAll) puts[KEY_TEXTS_SIM(hereSub!!, here)] = stagedTextsValue(raw) else Unit
+                subRemap[sub] != null && hereSub != sub -> {
+                    // Area6 additive remap: the identity-mapped subscription's choice moves to
+                    // its new line WITHOUT deleting local per-SIM keys under the old integer
+                    // when the list itself is live-restored under the same UUID (different SIM
+                    // keeps its own explicit choice); otherwise the old file key moves.
+                    puts[KEY_TEXTS_SIM(hereSub!!, here)] = stagedTextsValue(raw)
+                    val listLiveSameUuid = here != null && here == old
+                    if (!(listLiveSameUuid && prefs.contains(k))) removes += k
+                }
                 else -> {
                     removes += k
                     puts[KEY_TEXTS_SIM(hereSub!!, here)] = stagedTextsValue(raw)
@@ -848,6 +864,10 @@ class SettingsRepository(context: Context) {
             for (key in textsPrefsSnapshot().keys) {
                 val k = key as? String ?: continue
                 if (!isTextsKey(k) || k in fileTexts || k in puts) continue
+                // Area6 per-list scoped: local per-SIM keys are preserved unless the file
+                // carries that exact key; keys for lists/subscriptions the file does not
+                // carry stay untouched (effective choices preserved per line).
+                if (k.startsWith(SIM_PREFIX)) continue
                 removes += k
             }
         }

@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -92,7 +93,9 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     val repo = EvenStevenApp.instance.settingsRepository
     val settings by repo.settings.collectAsState()
     val textsTick by repo.textsSignal.collectAsState()
-    val textsTickRead = remember(textsTick) { textsTick }
+    // Genuine consumption: reading the tick in composition subscribes the chips and
+    // effective labels to Texts writes so taps update same frame without reopening.
+    @Suppress("UNUSED_VARIABLE") val tickConsumed = textsTick
     val roleAction = SmsRoleSupportHolder.actionFor(context)
     // Master-gate cascade honesty (ES-SMS23 slice C): the Texts controls are
     // live only while master SMS screening is on and the SMS role is held.
@@ -507,9 +510,8 @@ private fun SubscribedList(
         ) {
             Text(stringResource(R.string.spam_list_texts_per_line))
         }
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(top = 4.dp).testTag("spam_list_texts_choice"),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(

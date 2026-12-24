@@ -196,29 +196,58 @@ internal class SpamListStore(
     /**
      * ES-PEI23 carry: cold-convergence hook set by the SMS delivery runtime so a
      * pending first arrival during load converges once the copies are loaded.
-     * Fires exactly once per load transition, inside the critical section after
-     * the health commit and signal, with the current-generation snapshot already
-     * published. Overlapping loads are serialized by [storeLock], so one load()
-     * call yields exactly one transition and one hook fire.
+     * Fires exactly once per load transition, AFTER the store lock is released
+     * (snapshot published and health committed first, signal outside the lock,
+     * then the hook outside the lock) so subscriber callbacks doing SMS
+     * provider I/O never run under storeLock; reentrancy-safe if the callback
+     * re-enters the store. Overlapping loads are serialized by [storeLock], so
+     * one load() call yields exactly one transition and one hook fire.
      */
     var onLoaded: (() -> Unit)? = null
 
     /**
-     * ES-PEI23 carry: per-subscription readiness query for the SMS runtime's
-     * target-SIM convergence (their any-SIM bug fix consumes this). True only
-     * when the store is READY and that subscription's copy is readable; a
-     * degraded/loading store answers false fail-closed per subscription.
+     * ES-PEI23 carry (corrected): per-LIST-COPY readiness keyed by list-copy id
+     * with LAST-GOOD semantics. The store holds list copies only - no SIM
+     * inventory, no telephony; SMS owns the SIM dimension (binding/action
+     * inheritance). A copy whose refresh failed but still holds last-good data
+     * counts available-for-local-matching true; an unreadable/degraded copy
+     * answers false. Independent of global health: the zero-GET remote gate
+     * stays global-health (DEGRADED => zero GET unchanged); local matching is
+     * per-copy.
      */
-    fun subscriptionReady(subscriptionId: String): Boolean {
+    fun listCopyReady(listId: String): Boolean {
         storeLock.lock()
         try {
-            if (healthState != Health.READY) return false
-            return _lists.value.any { it.id == subscriptionId && it.hasCopy }
+            val list = _lists.value.find { it.id == listId } ?: return false
+            // ready-for-local-matching: readable copy OR last-good numbers
+            // restored from the previous snapshot while this copy is missing/
+            // unreadable (refresh-failed-but-last-good counts available).
+            return list.hasCopy || numbers.containsKey(listId)
         } finally {
             storeLock.unlock()
         }
     }
     private fun needsLoad(): Boolean = healthState == Health.NOT_READY || healthState == Health.LOADING
+
+    private var lastRowsDropped = false
+
+    /**
+     * ES-PEI23 independent integration: recompute global health from current
+     * per-copy unresolved causes after repair/remove mutations. The remote-GET
+     * gate recovers remote-allowed ONLY after ALL unresolved causes clear; a
+     * remaining corrupt sibling keeps remote closed while healthy copies match
+     * locally (per-copy readiness unchanged). Signal inside the lock.
+     */
+    private fun recomputeHealth() {
+        storeLock.lock()
+        try {
+            val bad = _lists.value.any { !it.hasCopy && it.error != SpamListError.NEEDS_REVIEW && !it.copyInvalidated }
+            healthState = if (bad || lastRowsDropped) Health.DEGRADED else Health.READY
+            completed.signalAll()
+        } finally {
+            storeLock.unlock()
+        }
+    }
 
     /**
      * ES-PEI23 obs3 per-state wait: READY answers true immediately even at
@@ -265,10 +294,13 @@ internal class SpamListStore(
             val ok = runCatching { readSaved() }.getOrDefault(false)
             healthState = if (ok) Health.READY else Health.DEGRADED
             completed.signalAll()
-            onLoaded?.invoke()
         } finally {
             storeLock.unlock()
         }
+        // Snapshot published, health committed and waiters signalled inside the
+        // critical section; only the cold-convergence hook fires outside the
+        // lock so SMS provider I/O never runs under storeLock (reentrancy-safe).
+        onLoaded?.invoke()
     }
 
     private fun readSaved(): Boolean {
@@ -369,6 +401,7 @@ internal class SpamListStore(
         numbers = newNumbers
         _lists.value = newLists
         val blocked = brokenLists.isNotEmpty() || rowsDropped
+        lastRowsDropped = rowsDropped
         return !blocked
         } finally {
             storeLock.unlock()
@@ -387,9 +420,10 @@ internal class SpamListStore(
      * like the other secrets that need a passphrase.
      */
     fun exportBackup(includePrivate: Boolean): JSONArray {
+    val need = run { storeLock.lock(); try { needsLoad() } finally { storeLock.unlock() } }
+    if (need) load()
             storeLock.lock()
             try {
-        if (needsLoad()) load()
         return JSONArray(_lists.value.filter { includePrivate || !isPrivate(it.offer.url) }.map {
             JSONObject()
                 .put("id", it.id).put("offOnSim", it.actions.isOffOnSim())
@@ -417,9 +451,10 @@ internal class SpamListStore(
 
     /** Puts the lists as they are now back, copies included. */
     fun checkpoint(): () -> Unit {
+    val need = run { storeLock.lock(); try { needsLoad() } finally { storeLock.unlock() } }
+    if (need) load()
             storeLock.lock()
             try {
-        if (needsLoad()) load()
         val lists = _lists.value
         val copies = numbers
         return {
@@ -448,9 +483,10 @@ internal class SpamListStore(
      * False when nothing could be written.
      */
     fun restoreBackup(saved: JSONArray, withPrivate: Boolean): Boolean {
+    val need = run { storeLock.lock(); try { needsLoad() } finally { storeLock.unlock() } }
+    if (need) load()
             storeLock.lock()
             try {
-        if (needsLoad()) load()
         val before = _lists.value
         // ES958 repair review: provenance for the post-restore SIM
         // remap. A list's actions count as imported only when they
@@ -612,10 +648,11 @@ internal class SpamListStore(
         importedListIds: Set<String>,
         fileLinesByList: Map<String, Set<String>> = emptyMap(),
     ): Boolean {
+        if (importedListIds.isEmpty()) { storeLock.lock(); try { return true } finally { storeLock.unlock() } }
+    val need = run { storeLock.lock(); try { needsLoad() } finally { storeLock.unlock() } }
+    if (need) load()
             storeLock.lock()
             try {
-        if (importedListIds.isEmpty()) return true
-        if (needsLoad()) load()
         val remapped = _lists.value.map { list ->
             // Local-only lists (not restored from the file) keep their
             // choices byte-identical: the file never carried them, so
@@ -676,10 +713,11 @@ internal class SpamListStore(
 
     /** Called only after the user accepted the publisher's terms. Null when [refusal] applies. */
     fun add(offer: SpamListOffer): SubscribedSpamList? {
+    val need = run { storeLock.lock(); try { needsLoad() } finally { storeLock.unlock() } }
+    if (need) load()
             storeLock.lock()
             try {
         // Saving before the saved lists were read would overwrite them.
-        if (needsLoad()) load()
         if (refusal(_lists.value, offer) != null) return null
         return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs(), scopeCountries = offer.scopeCountries, hasCopy = false)
             .also { save(_lists.value + it) }
@@ -853,6 +891,7 @@ internal class SpamListStore(
         // so no dialog outlives the item it belongs to.
         if (_pendingReview.value?.listId == id) _pendingReview.value = null
         if (removedUrl != null && _pendingAdd.value?.offer?.url == removedUrl) _pendingAdd.value = null
+        recomputeHealth()
             } finally {
                 storeLock.unlock()
             }
@@ -1148,7 +1187,7 @@ internal class SpamListStore(
                 copyInvalidated = false,
             )
         }
-        if (saved) return true
+        if (saved) { recomputeHealth(); return true }
         // The index still describes the old copy, so put that back.
         if (old == null) {
             numbers = numbers - id

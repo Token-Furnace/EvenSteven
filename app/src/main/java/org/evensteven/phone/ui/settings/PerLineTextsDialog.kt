@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,7 +38,7 @@ internal fun PerLineTextsDialog(
     val app = EvenStevenApp.instance
     // Observe the same State flows: writes bump textsSignal; inventory changes re-derive lines live.
     val tick by repo.textsSignal.collectAsState()
-    val tickRead = remember(tick) { tick }
+    @Suppress("UNUSED_VARIABLE") val tickConsumed = tick
     val inventory by app.simRepository.inventory.collectAsState()
     val lines = inventory.bindings
         .filter { it.subscriptionId != null && it.subscriptionId!! >= 0 && it.subscriptionId != Int.MAX_VALUE }
@@ -45,7 +47,7 @@ internal fun PerLineTextsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.spam_list_texts_per_line)) },
         text = {
-            Column(Modifier_padding()) {
+            Column(Modifier_padding().verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.spam_list_texts_apply_note))
                 if (lines.isEmpty()) {
                     Text(stringResource(R.string.spam_list_texts_no_lines))

@@ -88,6 +88,8 @@ data class IncomingSms(
     val presentation: CallerPresentation = CallerPresentation.ALLOWED,
     val identity: CallerIdentity = CallerIdentity.Unsaved,
     val body: String = "",
+    /** ISO country of the receiving line when known; emergency local-core classification uses it. */
+    val homeCountry: String? = null,
 )
 
 /** SMS screening configuration (Issue #448). */
@@ -354,7 +356,7 @@ object ScreeningRules {
         // so this check deliberately sits ABOVE the withheld rule below.
         val normalizedEmergency = normalize(sms.sender)
         if (normalizedEmergency.isNotEmpty() &&
-            isEmergencyDigits(normalizedEmergency.removePrefix("+"))
+            isEmergencyDigits(normalizedEmergency.removePrefix("+"), sms.homeCountry)
         ) {
             return ScreeningDecision.AllowRing
         }
@@ -472,19 +474,9 @@ object ScreeningRules {
      * emergency sender, and nothing longer that merely starts with a core
      * (a 10-digit number beginning 911…) matches.
      */
-    private fun isEmergencyDigits(digits: String): Boolean {
-        if (digits.isEmpty()) return false
-        val cores = setOf("911", "112", "999", "000")
-        if (digits in cores) return true
-        val stripped = digits.trimStart('0')
-        if (stripped in cores) return true
-        if (stripped.length > 3 && stripped.startsWith("1") &&
-            stripped.substring(1) in cores
-        ) {
-            return true
-        }
-        return false
-    }
+    private fun isEmergencyDigits(digits: String, homeCountry: String?): Boolean =
+        org.evensteven.phone.screening.scamcallcheck.ScamCallCheckEmergency.isEmergencyDigits(digits) ||
+            org.evensteven.phone.screening.scamcallcheck.ScamCallCheckEmergency.knownLocalCoreCountry(digits, homeCountry) != null
 
     /**
      * ES-SMS23 immunity gate: true when the texts spam-list action must be
