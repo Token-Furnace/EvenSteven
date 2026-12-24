@@ -239,6 +239,21 @@ interface SipEngine {
         withVideo: Boolean = false,
         onCreated: (String) -> Unit = {}
     ): String?
+    /**
+     * An emergency call goes through even where the line asks for encrypted or
+     * relayed media; the caller is then warned that the call is not encrypted.
+     * RFC 6881 section 3: an emergency call is not blocked by optional settings.
+     * Default implementation ignores [allowUnencrypted] and [allowPathSkip] flags
+     * (Baresip per-account requirements; known gap for default impl).
+     */
+    fun makeEmergencyCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean = false,
+        allowUnencrypted: Boolean = true,
+        allowPathSkip: Boolean = true,
+        onCreated: (String) -> Unit = {}
+    ): String? = makeCall(accountId, target, withVideo, onCreated)
     fun answer(key: String, withVideo: Boolean = false)
     fun setVideoWindows(remoteView: Any?, previewView: Any?)
     fun setVideoEnabled(key: String, enabled: Boolean)
@@ -393,4 +408,10 @@ interface SipEngine {
      * Default no-op for engines/fakes without plugin-relayed calls.
      */
     fun terminateRelayCallsOnFailure(relayKey: String, reason: String) = Unit
+
+    /**
+     * Whether the engine may end a call by itself because no audio arrives.
+     * Applies to all its calls. Default no-op for engines without such a timer.
+     */
+    fun setHangUpOnSilence(enabled: Boolean) = Unit
 }

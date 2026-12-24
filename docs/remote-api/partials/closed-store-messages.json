@@ -153,16 +153,16 @@
       ],
       "actions": [],
       "codePath": "R.string.msg_not_saved",
-      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`withSipReason`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`onSipVideoUpgradeRejected`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`withSipReason`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`onSipVideoUpgradeRejected`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`withSipReason`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`onSipVideoUpgradeRejected`"
     },
     {
       "id": "closed_store_msg_err_store_unavailable",
