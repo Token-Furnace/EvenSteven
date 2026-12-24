@@ -301,10 +301,10 @@
     <string name="messages_composer_picture">بىر رەسىملىك ئۇچۇر سۈپىتىدە ئەۋەتىلىدۇ</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">بۇ ئۇچۇرنى ئەۋەتكىلى بولمىدى.</string>
+    <string name="msg_err_no_source">بۇ ئۇچۇر ئۈچۈن ئەۋەتىش لىنىيىسى تەڭشەلمىدى.</string>
+    <string name="msg_err_relay_refused">Relay بۇ ئۇچۇرنى ئەۋەتەلمىدى.</string>
+    <string name="msg_err_relay_auth">Relay بۇ ئۇچۇرنى رەت قىلدى (كىرىش مەسىلىسى).</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
     <string name="msg_err_store_unavailable">ئۇچۇر يوللانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="msg_not_saved">ساقلانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
@@ -681,19 +681,18 @@
     <string name="scam_call_check_handoff_affordance">scamcallcheck.com نى ئېچىپ بۇ نومۇر ئۈچۈن ScamCallCheck بېتىنى كۆرۈڭ. تور ئادرېسى (URL) %1$s ScamCallCheck scamcallcheck.com غا بارىدۇ؛ نومۇر URL نىڭ بىر قىسمى، شۇڭا تەمىنلىگۈچى ScamCallCheck scamcallcheck.com ئۇنى بەتنى ئاچقىنىڭىزدا كۆرىدۇ. ScamCallCheck بېتىدە نېمە ئەۋەتكەنلىكىڭىزنى ئۆزىڭىز كونترول قىلىسىز.</string>
     <string name="scam_call_check_handoff_open">بەتنى ئېچىش</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">ScamCallCheck ئىزدەش</string>
+        <string name="consent_lookup_subtitle">چاقىرغۇچىنىڭ نومۇرى ScamCallCheck scamcallcheck.com غا ئەۋەتىلىشى مۇمكىن، مۇۋاپىق كىرگۈزۈلگەن چاقىرىقلاردا ئىزدەش ئېلىپ بېرىلىدۇ، رۇخسەت قىلغىنىڭىزدا.</string>
+        <string name="consent_lookup_terms">سانلىق مەلۇماتلار تولۇق بولماسلىقى ياكى خاتا بولۇشى مۇمكىن؛ ھېچقانداق قارارنىڭ بىردىنبىر ئاساسى دەپ ئۇنىڭغا تايانماڭ.</string>
+        <string name="consent_all_lines">بارلىق لىنىيىلەر</string>
+        <string name="consent_choice_off">تاق</string>
+        <string name="consent_choice_warn">ئاگاھلاندۇر</string>
+        <string name="consent_same_as_all">بارلىق لىنىيىلەر بىلەن ئوخشاش</string>
+        <string name="consent_set_per_line">لىنىيە بويىچە تەڭشەك</string>
+        <string name="consent_master_off_note">چاقىرغۇچى ئىزدەشلىرى پەقەت تېلېفون سۈزۈش يېقىلغاندا ئاندىن ئىشلەيدۇ.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck ئىزدەش %1$s ئۈچۈن</string>
+            <string name="consent_line_prev">ئالدىنقى لىنىيە</string>
+            <string name="consent_line_next">كېيىنكى لىنىيە</string>
     <string name="sms_screening_section_title">SMS سۈزۈش</string>
     <string name="sms_screening_enable_title">كىرگەن تېكىستلەرنى سۈزمەك</string>
     <string name="sms_screening_enable_subtitle">قايسى كىرگەن تېكىست خەۋەرلىرىنىڭ يەتكۈزۈلىدىغانلىقىنى قارار قىلىشقا ياردەم بېرىدۇ.</string>

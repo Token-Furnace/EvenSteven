@@ -321,10 +321,10 @@
     <string name="messages_composer_picture">تُرسل كرسالة مصورة واحدة</string>
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">تعذّر إرسال هذه الرسالة.</string>
+    <string name="msg_err_no_source">لم يُضبط أي خط إرسال لهذه الرسالة.</string>
+    <string name="msg_err_relay_refused">لم يتمكن relay من إرسال هذه الرسالة.</string>
+    <string name="msg_err_relay_auth">رفض relay هذه الرسالة (مشكلة في تسجيل الدخول).</string>
     <string name="msg_err_too_large">الرسالة أطول أو أكبر من أن تُرسل عبر هذا الخط</string>
     <string name="msg_err_store_unavailable">لم تُرسل الرسالة: تخزين الرسائل غير متاح</string>
     <string name="msg_not_saved">لم تُحفظ: تخزين الرسائل غير متاح</string>
@@ -733,19 +733,18 @@
     <string name="scam_call_check_handoff_affordance">افتح scamcallcheck.com لرؤية صفحة ScamCallCheck لهذا الرقم. عنوان الويب (URL) %1$s يذهب إلى ScamCallCheck scamcallcheck.com؛ الرقم جزء من عنوان URL، لذا يراه المزوّد ScamCallCheck scamcallcheck.com عند فتح الصفحة. أنت تتحكم في ما تقدّمه في صفحة ScamCallCheck.</string>
     <string name="scam_call_check_handoff_open">فتح الصفحة</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">بحث ScamCallCheck</string>
+        <string name="consent_lookup_subtitle">يمكن إرسال رقم المتصل إلى ScamCallCheck scamcallcheck.com لإجراء بحث في المكالمات الواردة المؤهلة عندما تسمح بذلك.</string>
+        <string name="consent_lookup_terms">قد تكون البيانات غير كاملة أو خاطئة؛ لا تعتمد عليها كأساس وحيد لأي قرار.</string>
+        <string name="consent_all_lines">كل الخطوط</string>
+        <string name="consent_choice_off">إيقاف</string>
+        <string name="consent_choice_warn">تحذير</string>
+        <string name="consent_same_as_all">مثل كل الخطوط</string>
+        <string name="consent_set_per_line">ضبط لكل خط</string>
+        <string name="consent_master_off_note">عمليات بحث المتصلين تعمل فقط أثناء تشغيل فحص المكالمات.</string>
+        <string name="consent_line_dialog_title">بحث ScamCallCheck لـ %1$s</string>
+            <string name="consent_line_prev">الخط السابق</string>
+            <string name="consent_line_next">الخط التالي</string>
     <string name="sms_screening_section_title">فحص الرسائل النصية</string>
     <string name="sms_screening_enable_title">فحص الرسائل النصية الواردة</string>
     <string name="sms_screening_enable_subtitle">تساعد في تحديد رسائل SMS الواردة التي يتم تسليمها.</string>

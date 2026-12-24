@@ -301,10 +301,10 @@
     <string name="messages_composer_picture">lähetetään yhtenä kuvaviestinä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">Tätä viestiä ei voitu lähettää.</string>
+    <string name="msg_err_no_source">Tälle viestille ei ole asetettu lähetyslinjaa.</string>
+    <string name="msg_err_relay_refused">Relay ei voinut lähettää tätä viestiä.</string>
+    <string name="msg_err_relay_auth">Relay kieltäytyi tästä viestistä (kirjautumisongelma).</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
     <string name="msg_err_store_unavailable">Viestiä ei lähetetty: viestivarasto ei ole käytettävissä</string>
     <string name="msg_not_saved">Ei tallennettu: viestivarasto ei ole käytettävissä</string>
@@ -681,19 +681,18 @@
     <string name="scam_call_check_handoff_affordance">Avaa scamcallcheck.com nähdäksesi ScamCallCheck-sivun tälle numerolle. Verkko-osoite (URL) %1$s menee ScamCallCheck scamcallcheck.com-sivustolle; numero on osa URL-osoitetta, joten palveluntarjoaja ScamCallCheck scamcallcheck.com näkee sen, kun avaat sivun. Sinä hallitset, mitä lähetät ScamCallCheck-sivulla.</string>
     <string name="scam_call_check_handoff_open">Avaa sivu</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">ScamCallCheck-haku</string>
+        <string name="consent_lookup_subtitle">Soittajan numero voidaan lähettää ScamCallCheck scamcallcheck.com-sivustolle hakua varten kelvollisissa saapuvissa puheluissa, kun sallit sen.</string>
+        <string name="consent_lookup_terms">Tiedot voivat olla puutteellisia tai vääriä; älä luota niihin minkään päätöksen ainoana perusteena.</string>
+        <string name="consent_all_lines">Kaikki linjat</string>
+        <string name="consent_choice_off">Pois</string>
+        <string name="consent_choice_warn">Varoita</string>
+        <string name="consent_same_as_all">Sama kuin kaikki linjat</string>
+        <string name="consent_set_per_line">Aseta linjakohtaisesti</string>
+        <string name="consent_master_off_note">Soittajahaut toimivat vain, kun puhelunseulonta on päällä.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck-haku: %1$s</string>
+            <string name="consent_line_prev">Edellinen linja</string>
+            <string name="consent_line_next">Seuraava linja</string>
     <string name="sms_screening_section_title">SMS-seulonta</string>
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>
     <string name="sms_screening_enable_subtitle">Auttaa päättämään, mitkä saapuvat tekstiviestit toimitetaan.</string>

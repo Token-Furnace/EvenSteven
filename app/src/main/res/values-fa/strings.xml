@@ -301,10 +301,10 @@
     <string name="messages_composer_picture">به‌صورت یک پیام تصویری ارسال می‌شود</string>
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">این پیام ارسال نشد.</string>
+    <string name="msg_err_no_source">برای این پیام هیچ خط ارسالی تنظیم نشده است.</string>
+    <string name="msg_err_relay_refused">relay نتوانست این پیام را ارسال کند.</string>
+    <string name="msg_err_relay_auth">relay این پیام را رد کرد (مشکل ورود).</string>
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
     <string name="msg_err_store_unavailable">پیام ارسال نشد: حافظه پیام‌ها در دسترس نیست</string>
     <string name="msg_not_saved">ذخیره نشد: حافظه پیام‌ها در دسترس نیست</string>
@@ -681,19 +681,18 @@
     <string name="scam_call_check_handoff_affordance">scamcallcheck.com را باز کنید تا صفحه ScamCallCheck این شماره را ببینید. آدرس وب (URL) %1$s به ScamCallCheck scamcallcheck.com می‌رود؛ شماره بخشی از URL است، بنابراین ارائه‌دهنده ScamCallCheck scamcallcheck.com آن را هنگام باز کردن صفحه می‌بیند. شما کنترل می‌کنید که در صفحه ScamCallCheck چه چیزی ارسال کنید.</string>
     <string name="scam_call_check_handoff_open">باز کردن صفحه</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">جستجوی ScamCallCheck</string>
+        <string name="consent_lookup_subtitle">شماره تماس‌گیرنده ممکن است به ScamCallCheck scamcallcheck.com ارسال شود تا در تماس‌های دریافتی واجد شرایط جستجو انجام شود، اگر اجازه دهید.</string>
+        <string name="consent_lookup_terms">داده‌ها ممکن است ناقص یا اشتباه باشند؛ به آن‌ها به‌عنوان تنها مبنای هیچ تصمیمی تکیه نکنید.</string>
+        <string name="consent_all_lines">همه خطوط</string>
+        <string name="consent_choice_off">خاموش</string>
+        <string name="consent_choice_warn">هشدار</string>
+        <string name="consent_same_as_all">مانند همه خطوط</string>
+        <string name="consent_set_per_line">تنظیم برای هر خط</string>
+        <string name="consent_master_off_note">جستجوی تماس‌گیرندگان فقط زمانی اجرا می‌شود که غربال تماس‌ها روشن باشد.</string>
+        <string name="consent_line_dialog_title">جستجوی ScamCallCheck برای %1$s</string>
+            <string name="consent_line_prev">خط قبلی</string>
+            <string name="consent_line_next">خط بعدی</string>
     <string name="sms_screening_section_title">غربال پیامک‌ها</string>
     <string name="sms_screening_enable_title">غربال پیامک‌های ورودی</string>
     <string name="sms_screening_enable_subtitle">کمک می‌کند تصمیم بگیرد کدام پیامک‌های ورودی تحویل داده شوند.</string>

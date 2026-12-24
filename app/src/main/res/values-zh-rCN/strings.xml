@@ -296,10 +296,10 @@
     <string name="messages_composer_picture">作为一条图片消息发送</string>
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">此消息未能发送。</string>
+    <string name="msg_err_no_source">未为此消息设置发送线路。</string>
+    <string name="msg_err_relay_refused">relay 无法发送此消息。</string>
+    <string name="msg_err_relay_auth">relay 拒绝了此消息（登录问题）。</string>
     <string name="msg_err_too_large">内容过长或过大，无法通过此线路发送</string>
     <string name="msg_err_store_unavailable">消息未发送：消息存储不可用</string>
     <string name="msg_not_saved">未保存：消息存储不可用</string>
@@ -668,19 +668,18 @@
     <string name="scam_call_check_handoff_affordance">打开 scamcallcheck.com 查看此号码的 ScamCallCheck 页面。网址（URL）%1$s 会转到 ScamCallCheck scamcallcheck.com；号码是 URL 的一部分，因此提供商 ScamCallCheck scamcallcheck.com 在你打开页面时会看到它。你可以控制自己在 ScamCallCheck 页面上提交的内容。</string>
     <string name="scam_call_check_handoff_open">打开页面</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">ScamCallCheck 查询</string>
+        <string name="consent_lookup_subtitle">主叫方的号码在符合条件的来电中，经你允许后，可能会发送到 ScamCallCheck scamcallcheck.com 进行查询。</string>
+        <string name="consent_lookup_terms">数据可能不完整或有误；请勿将其作为任何决策的唯一依据。</string>
+        <string name="consent_all_lines">所有线路</string>
+        <string name="consent_choice_off">关闭</string>
+        <string name="consent_choice_warn">警告</string>
+        <string name="consent_same_as_all">与所有线路相同</string>
+        <string name="consent_set_per_line">按线路设置</string>
+        <string name="consent_master_off_note">主叫方查询仅在通话筛选开启时运行。</string>
+        <string name="consent_line_dialog_title">ScamCallCheck 查询：%1$s</string>
+            <string name="consent_line_prev">上一条线路</string>
+            <string name="consent_line_next">下一条线路</string>
     <string name="sms_screening_section_title">SMS筛选</string>
     <string name="sms_screening_enable_title">筛选收到的短信</string>
     <string name="sms_screening_enable_subtitle">帮助决定哪些收到的短信会被送达。</string>

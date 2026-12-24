@@ -738,7 +738,6 @@
     <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
     <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
     <string name="scam_call_check_handoff_open">Open page</string>
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>
         <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
         <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>

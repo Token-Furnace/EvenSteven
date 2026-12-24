@@ -301,10 +301,10 @@
     <string name="messages_composer_picture">saadetakse ühe pildisõnumina</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">Seda sõnumit ei saanud saata.</string>
+    <string name="msg_err_no_source">Selle sõnumi jaoks pole saatmisliini seadistatud.</string>
+    <string name="msg_err_relay_refused">Relay ei saanud seda sõnumit saata.</string>
+    <string name="msg_err_relay_auth">Relay keeldus sellest sõnumist (sisenemisprobleem).</string>
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
     <string name="msg_err_store_unavailable">Sõnumit ei saadetud: sõnumite hoidla pole saadaval</string>
     <string name="msg_not_saved">Salvestamata: sõnumite hoidla pole saadaval</string>
@@ -681,19 +681,18 @@
     <string name="scam_call_check_handoff_affordance">Ava scamcallcheck.com, et näha selle numbri ScamCallCheck lehte. Veebiaadress (URL) %1$s läheb ScamCallCheck scamcallcheck.com-ile; number on URL-i osa, nii et pakkuja ScamCallCheck scamcallcheck.com näeb seda lehe avamisel. Sina kontrollid, mida ScamCallCheck lehel esitad.</string>
     <string name="scam_call_check_handoff_open">Ava leht</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">ScamCallCheck otsing</string>
+        <string name="consent_lookup_subtitle">Helistaja number võidakse saata ScamCallCheck scamcallcheck.com-ile, et teha otsing sobivatel sissetulevatel kõnedel, kui sa seda lubad.</string>
+        <string name="consent_lookup_terms">Andmed võivad olla puudulikud või valed; ära tugine neile kui ainsale alusele ühegi otsuse tegemisel.</string>
+        <string name="consent_all_lines">Kõik liinid</string>
+        <string name="consent_choice_off">Väljas</string>
+        <string name="consent_choice_warn">Hoiatama</string>
+        <string name="consent_same_as_all">Sama mis kõik liinid</string>
+        <string name="consent_set_per_line">Seadista liiniti</string>
+        <string name="consent_master_off_note">Helistajaotsingud käivad ainult siis, kui kõnesõelumine on sisse lülitatud.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck otsing %1$s jaoks</string>
+            <string name="consent_line_prev">Eelmine liin</string>
+            <string name="consent_line_next">Järgmine liin</string>
     <string name="sms_screening_section_title">SMS-sõelumine</string>
     <string name="sms_screening_enable_title">Sõelu sissetulevaid sõnumeid</string>
     <string name="sms_screening_enable_subtitle">Aitab otsustada, millised sissetulevad tekstsõnumid kohale jõuavad.</string>

@@ -311,10 +311,10 @@
     <string name="messages_composer_picture">siunčiama viena vaizdo žinute</string>
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">Šios žinutės nepavyko išsiųsti.</string>
+    <string name="msg_err_no_source">Šiai žinutei nenustatyta siuntimo linija.</string>
+    <string name="msg_err_relay_refused">Relay negalėjo išsiųsti šios žinutės.</string>
+    <string name="msg_err_relay_auth">Relay atmetė šią žinutę (prisijungimo problema).</string>
     <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
     <string name="msg_err_store_unavailable">Žinutė neišsiųsta: žinučių saugykla nepasiekiama</string>
     <string name="msg_not_saved">Neišsaugota: žinučių saugykla nepasiekiama</string>
@@ -707,19 +707,18 @@
     <string name="scam_call_check_handoff_affordance">Atidarykite scamcallcheck.com, kad pamatytumėte ScamCallCheck puslapį apie šį numerį. Žiniatinklio adresas (URL) %1$s eina į ScamCallCheck scamcallcheck.com; numeris yra URL dalis, todėl teikėjas ScamCallCheck scamcallcheck.com jį mato, kai atidarote puslapį. Jūs kontroliuojate, ką siunčiate ScamCallCheck puslapyje.</string>
     <string name="scam_call_check_handoff_open">Atverti puslapį</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">ScamCallCheck paieška</string>
+        <string name="consent_lookup_subtitle">Skambinančiojo numeris gali būti siunčiamas į ScamCallCheck scamcallcheck.com paieškai dėl tinkamų gaunamų skambučių, kai jūs tai leidžiate.</string>
+        <string name="consent_lookup_terms">Duomenys gali būti neišsamūs arba klaidingi; nepasikliaukite jais kaip vieninteliu pagrindu priimant bet kokį sprendimą.</string>
+        <string name="consent_all_lines">Visos linijos</string>
+        <string name="consent_choice_off">Išjungta</string>
+        <string name="consent_choice_warn">Įspėti</string>
+        <string name="consent_same_as_all">Tas pats kaip visos linijos</string>
+        <string name="consent_set_per_line">Nustatyti pagal liniją</string>
+        <string name="consent_master_off_note">Skambinančiųjų paieškos veikia tik kol įjungtas skambučių filtravimas.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck paieška: %1$s</string>
+            <string name="consent_line_prev">Ankstesnė linija</string>
+            <string name="consent_line_next">Kita linija</string>
     <string name="sms_screening_section_title">SMS filtravimas</string>
     <string name="sms_screening_enable_title">Filtruoti gaunamus tekstus</string>
     <string name="sms_screening_enable_subtitle">Padeda nuspręsti, kurie gaunami tekstiniai pranešimai pristatomi.</string>

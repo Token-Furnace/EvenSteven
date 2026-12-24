@@ -301,10 +301,10 @@
     <string name="messages_composer_picture">wird als eine Bildnachricht gesendet</string>
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">Diese Nachricht konnte nicht gesendet werden.</string>
+    <string name="msg_err_no_source">Für diese Nachricht ist keine Sendeleitung eingerichtet.</string>
+    <string name="msg_err_relay_refused">Das Relay konnte diese Nachricht nicht senden.</string>
+    <string name="msg_err_relay_auth">Das Relay hat diese Nachricht abgelehnt (Anmeldeproblem).</string>
     <string name="msg_err_too_large">Zu lang oder zu groß zum Senden über diese Leitung</string>
     <string name="msg_err_store_unavailable">Nachricht nicht gesendet: Nachrichtenspeicher ist nicht verfügbar</string>
     <string name="msg_not_saved">Nicht gespeichert: Nachrichtenspeicher ist nicht verfügbar</string>
@@ -681,19 +681,18 @@
     <string name="scam_call_check_handoff_affordance">Öffne scamcallcheck.com, um die ScamCallCheck-Seite für diese Nummer zu sehen. Die Webadresse (URL) %1$s geht an ScamCallCheck scamcallcheck.com; die Nummer ist Teil der URL, daher sieht der Anbieter ScamCallCheck scamcallcheck.com sie, wenn du die Seite öffnest. Du kontrollierst, was du auf der ScamCallCheck-Seite übermittelst.</string>
     <string name="scam_call_check_handoff_open">Seite öffnen</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">ScamCallCheck-Lookup</string>
+        <string name="consent_lookup_subtitle">Die Rufnummer des Anrufers kann an ScamCallCheck scamcallcheck.com gesendet werden, um bei berechtigten eingehenden Anrufen eine Abfrage durchzuführen, wenn Sie es erlauben.</string>
+        <string name="consent_lookup_terms">Daten können unvollständig oder falsch sein; verlassen Sie sich nicht darauf als alleinige Grundlage für eine Entscheidung.</string>
+        <string name="consent_all_lines">Alle Leitungen</string>
+        <string name="consent_choice_off">Aus</string>
+        <string name="consent_choice_warn">Warnen</string>
+        <string name="consent_same_as_all">Wie alle Leitungen</string>
+        <string name="consent_set_per_line">Pro Leitung festlegen</string>
+        <string name="consent_master_off_note">Anruferabfragen laufen nur, solange die Anrufprüfung eingeschaltet ist.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck-Lookup für %1$s</string>
+            <string name="consent_line_prev">Vorherige Leitung</string>
+            <string name="consent_line_next">Nächste Leitung</string>
     <string name="sms_screening_section_title">SMS-Prüfung</string>
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>
     <string name="sms_screening_enable_subtitle">Entscheiden, welche eingehenden Textnachrichten zugestellt werden.</string>

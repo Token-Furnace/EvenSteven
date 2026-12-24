@@ -296,10 +296,10 @@
     <string name="messages_composer_picture">1通の画像メッセージとして送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">このメッセージは送信できませんでした。</string>
+    <string name="msg_err_no_source">このメッセージを送信する回線が設定されていません。</string>
+    <string name="msg_err_relay_refused">relayはこのメッセージを送信できませんでした。</string>
+    <string name="msg_err_relay_auth">relayはこのメッセージを拒否しました（ログインの問題）。</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
     <string name="msg_err_store_unavailable">メッセージは送信されませんでした: メッセージの保存領域を利用できません</string>
     <string name="msg_not_saved">保存されていません: メッセージの保存領域を利用できません</string>
@@ -668,19 +668,18 @@
     <string name="scam_call_check_handoff_affordance">scamcallcheck.com を開いてこの番号の ScamCallCheck ページを表示してください。ウェブアドレス（URL）%1$s は ScamCallCheck scamcallcheck.com に送られます。番号は URL の一部であるため、プロバイダ ScamCallCheck scamcallcheck.com はページを開いたときにそれを確認できます。ScamCallCheck ページで送信する内容はあなたが管理します。</string>
     <string name="scam_call_check_handoff_open">ページを開く</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">ScamCallCheck 検索</string>
+        <string name="consent_lookup_subtitle">発信者の番号は、対象となる着信通話において、許可した場合に ScamCallCheck scamcallcheck.com に送信され、検索が行われます。</string>
+        <string name="consent_lookup_terms">データは不完全または誤っている可能性があります。いかなる決定の唯一の根拠としても依存しないでください。</string>
+        <string name="consent_all_lines">すべての回線</string>
+        <string name="consent_choice_off">オフ</string>
+        <string name="consent_choice_warn">警告</string>
+        <string name="consent_same_as_all">すべての回線と同じ</string>
+        <string name="consent_set_per_line">回線ごとに設定</string>
+        <string name="consent_master_off_note">発信者検索は、通話選別がオンの場合にのみ実行されます。</string>
+        <string name="consent_line_dialog_title">ScamCallCheck 検索: %1$s</string>
+            <string name="consent_line_prev">前の回線</string>
+            <string name="consent_line_next">次の回線</string>
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>
     <string name="sms_screening_enable_subtitle">どの受信テキストメッセージを配信するかの判断に役立ちます。</string>

@@ -311,10 +311,10 @@
     <string name="messages_composer_picture">надсилається одним повідомленням із зображенням</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
-    <string name="msg_err_send_error">This text could not be sent</string>
-    <string name="msg_err_no_source">No sending line is set up for this text</string>
-    <string name="msg_err_relay_refused">The relay could not send this text</string>
-    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
+    <string name="msg_err_send_error">Це повідомлення не вдалося надіслати.</string>
+    <string name="msg_err_no_source">Для цього повідомлення не налаштовано лінію відправлення.</string>
+    <string name="msg_err_relay_refused">Relay не зміг надіслати це повідомлення.</string>
+    <string name="msg_err_relay_auth">Relay відхилив це повідомлення (проблема входу).</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
     <string name="msg_err_store_unavailable">Повідомлення не надіслано: сховище повідомлень недоступне</string>
     <string name="msg_not_saved">Не збережено: сховище повідомлень недоступне</string>
@@ -707,19 +707,18 @@
     <string name="scam_call_check_handoff_affordance">Відкрийте scamcallcheck.com, щоб переглянути сторінку ScamCallCheck для цього номера. Веб-адреса (URL) %1$s йде до ScamCallCheck scamcallcheck.com; номер є частиною URL, тому постачальник ScamCallCheck scamcallcheck.com бачить його, коли ви відкриваєте сторінку. Ви контролюєте, що надсилаєте на сторінці ScamCallCheck.</string>
     <string name="scam_call_check_handoff_open">Відкрити сторінку</string>
 
-        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
-        <string name="consent_lookup_title">ScamCallCheck lookup</string>
-        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
-        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
-        <string name="consent_all_lines">All lines</string>
-        <string name="consent_choice_off">Off</string>
-        <string name="consent_choice_warn">Warn</string>
-        <string name="consent_same_as_all">Same as all lines</string>
-        <string name="consent_set_per_line">Set per line</string>
-        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
-        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
-            <string name="consent_line_prev">Previous line</string>
-            <string name="consent_line_next">Next line</string>
+        <string name="consent_lookup_title">Пошук ScamCallCheck</string>
+        <string name="consent_lookup_subtitle">Номер того, хто дзвонить, може бути надісланий до ScamCallCheck scamcallcheck.com для пошуку за відповідними вхідними викликами, якщо ви це дозволяєте.</string>
+        <string name="consent_lookup_terms">Дані можуть бути неповними або неправильними; не покладайтеся на них як на єдину підставу для будь-якого рішення.</string>
+        <string name="consent_all_lines">Усі лінії</string>
+        <string name="consent_choice_off">Вимк.</string>
+        <string name="consent_choice_warn">Попереджати</string>
+        <string name="consent_same_as_all">Так само, як усі лінії</string>
+        <string name="consent_set_per_line">Задати для лінії</string>
+        <string name="consent_master_off_note">Пошуки тих, хто дзвонить, працюють лише поки ввімкнено фільтрацію дзвінків.</string>
+        <string name="consent_line_dialog_title">Пошук ScamCallCheck для %1$s</string>
+            <string name="consent_line_prev">Попередня лінія</string>
+            <string name="consent_line_next">Наступна лінія</string>
     <string name="sms_screening_section_title">Фільтрація SMS</string>
     <string name="sms_screening_enable_title">Фільтрувати вхідні тексти</string>
     <string name="sms_screening_enable_subtitle">Допомагає вирішити, які вхідні текстові повідомлення доставляються.</string>
