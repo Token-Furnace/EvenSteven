@@ -1058,7 +1058,7 @@
             "lastEnd": {
               "type": "object",
               "additionalProperties": true,
-              "description": "#532: single-slot summary of the most recent ended SIP call, process-lifetime (never cleared when a new call starts; order it with endedAtMs/endedElapsedMs). Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id, reason phrase or Server value is carried: only the numeric SIP code survives from the engine's ended text.",
+              "description": "#532: single-slot summary of the most recent ended SIP call, process-lifetime (never cleared when a new call starts; order it with endedAtMs/endedElapsedMs). Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id, reason phrase or Server value is carried: only the numeric SIP code survives from the engine's ended text; requestType/rejectedMedia are coordinator-side call facts (never engine free text), filled only for the known cases and absent otherwise.",
               "properties": {
                 "code": {
                   "type": "integer",
@@ -1087,6 +1087,15 @@
                 "endedElapsedMs": {
                   "type": "integer",
                   "description": "Monotonic (elapsedRealtime) end time; for duration math."
+                },
+                "requestType": {
+                  "type": "string",
+                  "description": "Request type of the recorded end: \"invite\" when the rejected request was the initial INVITE (placement, never connected), \"reinvite\" for a mid-call media re-INVITE rejection on a connected call; absent when unknown or locally ended."
+                },
+                "rejectedMedia": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Media types rejected with this end (SDP m-line media, e.g. [\"video\"] when the video offer was refused); absent when unknown."
                 }
               }
             }

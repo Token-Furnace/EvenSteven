@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">La cuenta SIP seleccionada ya no existe. Sin desvío a SIM.</string>
     <string name="route_err_sip_disabled">La cuenta SIP «%1$s» está desactivada. Sin desvío a SIM.</string>
     <string name="route_err_sip_offline">La cuenta SIP «%1$s» no está en línea (%2$s). Llamada cancelada — NO usará SIM.</string>
-    <string name="msg_err_sip_missing">La cuenta SIP seleccionada ya no existe. No se envió el mensaje.</string>
-    <string name="msg_err_sip_disabled">La cuenta SIP «%1$s» está desactivada. No se envió el mensaje.</string>
-    <string name="msg_err_sip_offline">La cuenta SIP «%1$s» no está en línea (%2$s). No se envió el mensaje.</string>
-    <string name="msg_err_sip_engine">El motor SIP no pudo enviar el mensaje.</string>
     <string name="route_err_sip_busy">Ya hay una llamada SIP activa.</string>
     <string name="route_err_sip_engine">El motor SIP no pudo iniciar la llamada. NO usará SIM.</string>
     <string name="route_err_sip_engine_unavailable">El motor SIP seleccionado no está disponible en esta compilación. Las llamadas SIP se cancelaron y NO pasarán a otro motor ni a la SIM.</string>
@@ -305,6 +301,10 @@
     <string name="messages_composer_picture">se envía como un solo mensaje con imagen</string>
     <string name="msg_err_invalid_target">Introduce una URI SIP o número válido</string>
     <string name="msg_err_empty_body">El mensaje no puede estar vacío</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Demasiado largo o grande para enviarlo por esta línea</string>
     <string name="msg_err_store_unavailable">Mensaje no enviado: el almacén de mensajes no está disponible</string>
     <string name="msg_not_saved">No guardado: el almacén de mensajes no está disponible</string>
@@ -351,6 +351,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Introduce un número o una dirección SIP</string>
     <string name="dialpad_keyboard_open">Escribe una dirección SIP</string>
     <string name="dialpad_keypad_open">Mostrar teclado</string>
@@ -700,6 +702,7 @@
     <string name="messages_new_picture_too_many_recipients">Una imagen puede enviarse a un máximo de 10 personas</string>
     <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
     <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
+    <string name="messages_mms_gif_still_notice">La imagen animada es demasiado grande para la SIM; solo se enviará una imagen fija.</string>
     <string name="messages_mms_group_reply_sender_only">Mensaje de grupo, pero no se conoce tu propio número. La respuesta llega solo al remitente.</string>
     <string name="messages_mms_picture_unavailable">Imagen no disponible</string>
     <string name="messages_mms_picture_message">Mensaje con imagen</string>

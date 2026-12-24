@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">حساب SIP المختار لم يعد موجوداً. لن يتم التحويل إلى SIM.</string>
     <string name="route_err_sip_disabled">حساب SIP «%1$s» معطّل. لن يتم التحويل إلى SIM.</string>
     <string name="route_err_sip_offline">حساب SIP «%1$s» غير متصل (%2$s). تم إلغاء المكالمة ولن تتحول إلى SIM.</string>
-    <string name="msg_err_sip_missing">حساب SIP المختار لم يعد موجوداً. لم تُرسل الرسالة.</string>
-    <string name="msg_err_sip_disabled">حساب SIP «%1$s» معطّل. لم تُرسل الرسالة.</string>
-    <string name="msg_err_sip_offline">حساب SIP «%1$s» غير متصل (%2$s). لم تُرسل الرسالة.</string>
-    <string name="msg_err_sip_engine">تعذّر على محرك SIP إرسال الرسالة. لم تُرسل الرسالة.</string>
     <string name="route_err_sip_busy">توجد مكالمة SIP نشطة بالفعل.</string>
     <string name="route_err_sip_engine">فشل محرك SIP في بدء المكالمة ولن يتحول إلى SIM.</string>
     <string name="route_err_sip_engine_unavailable">محرك SIP المحدد غير متوفر في هذا الإصدار. تم إلغاء مكالمات SIP ولن تتراجع إلى محرك آخر أو شريحة SIM.</string>
@@ -325,6 +321,10 @@
     <string name="messages_composer_picture">تُرسل كرسالة مصورة واحدة</string>
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">الرسالة أطول أو أكبر من أن تُرسل عبر هذا الخط</string>
     <string name="msg_err_store_unavailable">لم تُرسل الرسالة: تخزين الرسائل غير متاح</string>
     <string name="msg_not_saved">لم تُحفظ: تخزين الرسائل غير متاح</string>
@@ -371,6 +371,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">أدخل رقمًا أو عنوان SIP</string>
     <string name="dialpad_keyboard_open">أدخل عنوان SIP</string>
     <string name="dialpad_keypad_open">إظهار لوحة الأرقام</string>
@@ -745,6 +747,7 @@
     <string name="messages_new_picture_too_many_recipients">يمكن إرسال رسالة الصورة إلى 10 أشخاص كحد أقصى</string>
     <string name="messages_mms_tap_to_retry">انقر لإعادة تنزيل الصورة</string>
     <string name="messages_mms_picture_not_sent">تعذّر إرسال الصورة</string>
+    <string name="messages_mms_gif_still_notice">الصورة المتحركة كبيرة جدًا لشريحة الاتصال؛ لن يتم إرسال سوى صورة ثابتة.</string>
     <string name="messages_mms_group_reply_sender_only">رسالة جماعية، لكن رقمك غير معروف. يصل الرد إلى المرسِل فقط.</string>
     <string name="messages_mms_picture_unavailable">الصورة غير متاحة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>

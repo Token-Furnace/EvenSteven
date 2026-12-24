@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">تاللانغان SIP ھېساباتى مەۋجۇت ئەمەس. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_disabled">SIP ھېساباتى «%1$s» تاقالغان. SIM غا ئالماشتۇرۇلمايدۇ.</string>
     <string name="route_err_sip_offline">SIP ھېساباتى «%1$s» توردا ئەمەس (%2$s). بىكار قىلىندى — SIM غا ئۆتمەيدۇ.</string>
-    <string name="msg_err_sip_missing">تاللانغان SIP ھېساباتى مەۋجۇت ئەمەس. ئۇچۇر يوللانمىدى.</string>
-    <string name="msg_err_sip_disabled">SIP ھېساباتى «%1$s» تاقالغان. ئۇچۇر يوللانمىدى.</string>
-    <string name="msg_err_sip_offline">SIP ھېساباتى «%1$s» توردا ئەمەس (%2$s). ئۇچۇر يوللانمىدى.</string>
-    <string name="msg_err_sip_engine">SIP ماتورى ئۇچۇرنى يوللىيالمىدى.</string>
     <string name="route_err_sip_busy">ھازىر باشقا بىر SIP سۆزلىشىش داۋاملىشىۋاتىدۇ.</string>
     <string name="route_err_sip_engine">SIP ماتورى ئۇلىنالمىدى — SIM غا ئۆتمەيدۇ.</string>
     <string name="route_err_sip_engine_unavailable">تاللانغان SIP ماتورى بۇ بايراقتا بار ئەمەس. SIP تېلېفونلىرى بىكار قىلىندى ۋە باشقا ماتور ياكى SIM غا ئالماشتۇرۇلمايدۇ.</string>
@@ -305,6 +301,10 @@
     <string name="messages_composer_picture">بىر رەسىملىك ئۇچۇر سۈپىتىدە ئەۋەتىلىدۇ</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
     <string name="msg_err_store_unavailable">ئۇچۇر يوللانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="msg_not_saved">ساقلانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
@@ -351,6 +351,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">نومۇر ياكى SIP ئادرېسى كىرگۈزۈڭ</string>
     <string name="dialpad_keyboard_open">SIP ئادرېسى كىرگۈزۈڭ</string>
     <string name="dialpad_keypad_open">نومۇر تاختىسىنى كۆرسىتىش</string>
@@ -697,6 +699,7 @@
     <string name="messages_new_picture_too_many_recipients">رەسىم ئەڭ كۆپ 10 ئادەمگە ئەۋەتىلىدۇ</string>
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
+    <string name="messages_mms_gif_still_notice">ھەرىكەتلىك سۈرەت SIM كارتىسى ئۈچۈن بەك چوڭ؛ پەقەت مۇقىم سۈرەت ئەۋەتىلىدۇ.</string>
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>

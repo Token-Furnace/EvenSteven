@@ -1063,6 +1063,10 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
@@ -1081,12 +1085,45 @@
       "dataSource": "ThreadUiState.visibleSendError",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadUiState`",
       "enginePaths": {
-        "baresip": "Reason comes from VoipMessageSendResult.Failed (e.g. msg_err_sip_offline).",
+        "baresip": "Reason comes from VoipMessageSendResult.Failed (e.g. route_err_sip_offline).",
         "linphone": "Reason comes from VoipMessageSendResult.Failed or the SIP error detail.",
         "parity": "identical"
       },
       "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`endConferenceParticipant` (msg_err_invalid_target) and app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`executeDecision` (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer` via ThreadUiState.visibleSendError.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadUiState`"
+    },
+    {
+      "id": "messages_mms_gif_still_notice",
+      "parent": "messages_composer",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": "oversize GIF still-only notice",
+        "stringResource": "R.string.messages_mms_gif_still_notice",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_when_no_oversize_gif",
+        "visible_when_gif_exceeds_carrier_room"
+      ],
+      "actions": [
+        "remove_picture: clears the attachment and the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`",
+      "dataSource": "GifStillNotice.stillOnly/stillOnlyNow over the attached picture and draft size (carrier cap via CarrierMessageSizeCap)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown only for a SIM (carrier) line when an attached animated GIF exceeds the carrier room, so only a still picture would be sent (#1150); Send is blocked while it shows. Also rendered in the new-message window (MessagesNewMessageDialog.kt).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+      ]
     },
     {
       "id": "messages_composer_input",
@@ -1551,90 +1588,6 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi|call:OutlinedTextField|onValueChange={onEvent(NewMessageUiEvent.BodyCh},label={Text(stringResource(R.string.mes}`"
     },
     {
-      "id": "messages_new_send_error_sip_engine",
-      "parent": "messages_new_message_dialog",
-      "kind": "text",
-      "role": "Text",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.msg_err_sip_engine",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "hidden_until_send",
-        "visible_after_refused_send"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:1",
-      "dataSource": "VoipMessageSendResult.Failed reason when the chosen SIP engine could not start (also shown above the thread composer)",
-      "enginePaths": {
-        "baresip": "No engine call; reflects registration state.",
-        "linphone": "No engine call; reflects registration state.",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown after Send is refused because the SIP engine could not start.",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1892",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1892"
-    },
-    {
-      "id": "messages_new_send_error_sip_missing",
-      "parent": "messages_new_message_dialog",
-      "kind": "text",
-      "role": "Text",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.msg_err_sip_missing",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "hidden_until_send",
-        "visible_after_refused_send"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:1",
-      "dataSource": "VoipMessageSendResult.Failed reason when the chosen SIP account is missing (also shown above the thread composer)",
-      "enginePaths": {
-        "baresip": "No engine call; reflects registration state.",
-        "linphone": "No engine call; reflects registration state.",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown after Send is refused because the SIP account is missing.",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1861",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1861"
-    },
-    {
-      "id": "messages_new_send_error_sip_disabled",
-      "parent": "messages_new_message_dialog",
-      "kind": "text",
-      "role": "Text",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.msg_err_sip_disabled",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "hidden_until_send",
-        "visible_after_refused_send"
-      ],
-      "actions": [],
-      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt:1",
-      "dataSource": "VoipMessageSendResult.Failed reason when the chosen SIP account is disabled (also shown above the thread composer)",
-      "enginePaths": {
-        "baresip": "No engine call; reflects registration state.",
-        "linphone": "No engine call; reflects registration state.",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Shown after Send is refused because the SIP account is disabled.",
-      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1864",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt:1864"
-    },
-    {
       "id": "messages_new_offline_warning",
       "parent": "messages_new_message_dialog",
       "kind": "text",
@@ -1675,6 +1628,10 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
@@ -2750,6 +2707,118 @@
       },
       "conditions": "Shown when a SIM picture names over 10 distinct people (#1106); Send stays off until the recipients fit one group MMS. Nothing was sent.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "sms_role_lost_notice_title",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Title of the lost-SMS-role notice (#1103); names the cause and the fix.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_body",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Body of the lost-SMS-role notice (#1103).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_set_default",
+      "parent": "messages_tab",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.set_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: request default SMS role"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_set_default.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`"
+    },
+    {
+      "id": "sms_role_lost_notice_dismiss",
+      "parent": "messages_tab",
+      "kind": "icon_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.close",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: dismiss notice for this composition"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Close button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_dismiss.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`"
     }
   ]
 }

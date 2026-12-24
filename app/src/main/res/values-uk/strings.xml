@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">Вибраний SIP-акаунт видалено. Дзвінок скасовано і НЕ переключиться на SIM.</string>
     <string name="route_err_sip_disabled">SIP-акаунт «%1$s» вимкнено. Дзвінок скасовано і НЕ переключиться на SIM.</string>
     <string name="route_err_sip_offline">SIP-акаунт «%1$s» не в мережі (%2$s). Дзвінок скасовано і НЕ піде через SIM.</string>
-    <string name="msg_err_sip_missing">Вибраний SIP-акаунт видалено. Повідомлення не надіслано.</string>
-    <string name="msg_err_sip_disabled">SIP-акаунт «%1$s» вимкнено. Повідомлення не надіслано.</string>
-    <string name="msg_err_sip_offline">SIP-акаунт «%1$s» не в мережі (%2$s). Повідомлення не надіслано.</string>
-    <string name="msg_err_sip_engine">SIP-рушій не зміг надіслати повідомлення.</string>
     <string name="route_err_sip_busy">Вже триває активний SIP-дзвінок.</string>
     <string name="route_err_sip_engine">SIP-рушію не вдалося почати дзвінок. Дзвінок скасовано і НЕ піде через SIM.</string>
     <string name="route_err_sip_engine_unavailable">Вибраний SIP-рушій недоступний у цій збірці. SIP-дзвінки скасовано, і вони не перенаправлятимуться на інший рушій або SIM.</string>
@@ -315,6 +311,10 @@
     <string name="messages_composer_picture">надсилається одним повідомленням із зображенням</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
     <string name="msg_err_store_unavailable">Повідомлення не надіслано: сховище повідомлень недоступне</string>
     <string name="msg_not_saved">Не збережено: сховище повідомлень недоступне</string>
@@ -361,6 +361,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Введіть номер або SIP-адресу</string>
     <string name="dialpad_keyboard_open">Введіть SIP-адресу</string>
     <string name="dialpad_keypad_open">Показати клавіатуру</string>
@@ -721,6 +723,7 @@
     <string name="messages_new_picture_too_many_recipients">Картинку можна надіслати щонайбільше 10 людям</string>
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
+    <string name="messages_mms_gif_still_notice">Анімоване зображення завелике для SIM-картки; буде надіслано лише статичне зображення.</string>
     <string name="messages_mms_group_reply_sender_only">Групове повідомлення, але ваш власний номер невідомий. Відповідь отримає лише відправник.</string>
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>

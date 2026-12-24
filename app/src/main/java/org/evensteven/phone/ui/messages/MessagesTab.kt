@@ -34,6 +34,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -340,6 +341,19 @@ internal fun Blocked.plain(context: Context): String {
             context.getString(R.string.msg_status_not_confirmed),
         )
         SimLossReasonKind.AmbiguousRequiresChoice -> context.getString(R.string.choose_line)
+        // #1153: without the phone role every SIM is invisible, so "no
+        // eligible SIM" names the cause and the fix instead of a bare
+        // unavailable-line notice.
+        SimLossReasonKind.NoneEligible ->
+            if (org.evensteven.phone.telecom.DefaultDialerHelper.phoneRoleBlocksSimAccess(context)) {
+                carrierFailureText(
+                    VoipMessageSendResult.Failed("phone_role_not_held"),
+                    context.getString(R.string.msg_status_failed),
+                    context.getString(R.string.msg_status_not_confirmed),
+                )
+            } else {
+                context.getString(R.string.messages_sim_unavailable, label)
+            }
         else -> context.getString(R.string.messages_sim_unavailable, label)
     }
 }
@@ -558,13 +572,16 @@ fun MessageThreadSheet(
         onStopOrDispose { onActiveThreadChanged(null) }
     }
 
-    LaunchedEffect(messageItems.size) {
-        if (messageItems.isNotEmpty()) {
-            listState.animateScrollToItem(messageItems.lastIndex)
-            kotlinx.coroutines.delay(500) // pictures load after the first layout
-            listState.scrollToItem(messageItems.lastIndex, Int.MAX_VALUE / 2)
-        }
-    }
+    // Issue #1118: scroll only when the user is already at the bottom, or when
+    // their own outgoing message just landed; never on delete or same-size
+    // updates. The decision is captured during composition (before the new
+    // items layout) so `canScrollForward` still reflects the pre-insert
+    // position, mirroring the #837 capture-before-layout pattern in RecentsTab.
+    ConversationScrollToBottom(
+        items = messageItems,
+        listState = listState,
+        threadKey = conversation.threadKey
+    )
 
     // #973: the keyboard shrinks the list; keep the newest message in view.
     val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -640,22 +657,37 @@ fun MessageThreadSheet(
                         app.providerMessages.retry(item.id)
                         return@retry
                     }
-                    if (isCarrier && item.id.startsWith("mms:")) {
-                        Thread {
-                            if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)) {
-                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
-                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(kind = "toast", text = notSent)
-                                }
-                            }
-                        }.start()
-                        return@retry
-                    }
-                    // Before the failed row is taken: a blocked retry must leave it there (Refs #41).
+                    // #1153: a role-absent retry must name the cause before any
+                    // carrier retry is attempted; a blocked retry leaves the row.
                     val gate = computeSimLossGate()
                     if (gate is Blocked) {
                         blockSend(gate)
+                        return@retry
+                    }
+                    if (isCarrier && item.id.startsWith("mms:")) {
+                        Thread {
+                            val retryResult = org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)
+                            if (retryResult !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    // #1153 sibling: a lost-role refusal names
+                                    // itself; other refusals keep generic words.
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    val words = when (val failure = retryResult as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
+                                        null -> notSent
+                                        else -> when (failure.reason) {
+                                            "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
+                                                failure,
+                                                context.getString(R.string.msg_status_failed),
+                                                context.getString(R.string.msg_status_not_confirmed),
+                                            )
+                                            else -> notSent
+                                        }
+                                    }
+                                    Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = words)
+                                }
+                            }
+                        }.start()
                         return@retry
                     }
                     if (isCarrier) {
@@ -739,21 +771,47 @@ fun MessageThreadSheet(
                     }
                     val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
                     Thread {
-                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
-                            context, sub, conversation.remoteAddress, picked, words,
-                        )
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            val notSent = context.getString(R.string.messages_mms_picture_not_sent)
-                            threadState = reduceThreadUiState(
-                                threadState,
-                                ThreadUiEvent.PictureSendSettled(
-                                    words,
-                                    if (sent) SendOutcome.Dispatched() else SendOutcome.Failed(notSent),
-                                ),
+                        // #1150: an oversize animated GIF must not leave silently as a still JPEG.
+                        val textBytes = words.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+                        if (runCatching { GifStillNotice.stillOnlyNow(context, picked.toString(), textBytes, sub) }.getOrElse { false }) {
+                            val notice = context.getString(R.string.messages_mms_gif_still_notice)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
+                            }
+                        } else {
+                            val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                                context, sub, conversation.remoteAddress, picked, words,
                             )
-                            if (!sent) {
-                                Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                                EvenStevenEvents.text(kind = "toast", text = notSent)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                // #1153: a role-absent refusal names the cause and
+                                // the fix; every other failure keeps the generic words.
+                                val failedReason = when (val failure = result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
+                                    null -> null
+                                    else -> when (failure.reason) {
+                                        "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
+                                            failure,
+                                            context.getString(R.string.msg_status_failed),
+                                            context.getString(R.string.msg_status_not_confirmed),
+                                        )
+                                        else -> notSent
+                                    }
+                                }
+                                threadState = reduceThreadUiState(
+                                    threadState,
+                                    ThreadUiEvent.PictureSendSettled(
+                                        words,
+                                        if (result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                            SendOutcome.Dispatched()
+                                        } else {
+                                            SendOutcome.Failed(failedReason ?: notSent)
+                                        },
+                                    ),
+                                )
+                                if (result !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                    Toast.makeText(context, failedReason ?: notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = failedReason ?: notSent)
+                                }
                             }
                         }
                     }.start()
@@ -802,12 +860,23 @@ fun MessageThreadSheet(
                 effectiveState
             }
 
+            val gifStillNotice by produceState<String?>(null, composerState.attachedPicture, composerState.draft, composerState.sendError, simLossLatch.chosenLineId) {
+                value = if (simPictures && composerState.attachedPicture != null && composerState.sendError == null) {
+                    val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
+                    val textBytes = effectiveState.draftForSendOrNull()?.toByteArray()?.size ?: 0
+                    if (GifStillNotice.stillOnly(context, composerState.attachedPicture, textBytes, sub)) {
+                        context.getString(R.string.messages_mms_gif_still_notice)
+                    } else null
+                } else null
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
             ) {
                 MessageComposer(
                     state = composerState,
+                    gifStillNotice = gifStillNotice,
                     onDraftChanged = { text ->
                         threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(text))
                         if (isSimLossBlocked) {
@@ -924,6 +993,42 @@ fun MessageThreadSheet(
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.ActionDismissed)
             }
         )
+    }
+}
+
+/**
+ * Issue #1118 scroll wiring for one open conversation: jump to the bottom only
+ * when the decision says so. Extracted from [MessageThreadSheet] so the list
+ * host in the androidTest can drive it with a hoisted [listState]; production
+ * wiring (same arguments, same place in composition) is unchanged.
+ */
+@Composable
+internal fun ConversationScrollToBottom(
+    items: List<MessageItemUi>,
+    listState: LazyListState,
+    threadKey: String
+) {
+    val previousMessageSize = remember(threadKey) { mutableStateOf<Int?>(null) }
+    // Captured during COMPOSITION (before the new items layout) so
+    // `canScrollForward` still reflects the pre-insert position: keyed retention
+    // shifts firstVisibleItemIndex after layout, which would hide "was at bottom".
+    val shouldScrollToBottom = remember(threadKey, items.size) {
+        conversationScrollDecision(
+            previousSize = previousMessageSize.value,
+            newSize = items.size,
+            wasAtBottom = !listState.canScrollForward,
+            lastItemIsOwn = items.lastOrNull()?.isOutgoing == true
+        )
+    }
+    LaunchedEffect(threadKey, items.size) {
+        // Record before animating: a change landing while this effect is
+        // suspended must still compare against the size it replaced.
+        previousMessageSize.value = items.size
+        if (shouldScrollToBottom) {
+            listState.animateScrollToItem(items.lastIndex)
+            kotlinx.coroutines.delay(500) // pictures load after the first layout
+            listState.scrollToItem(items.lastIndex, Int.MAX_VALUE / 2)
+        }
     }
 }
 
@@ -1097,9 +1202,20 @@ fun NewSipMessageDialog(
         if (picked != null) onEvent(NewMessageUiEvent.PictureAttached(picked.toString()))
     }
 
+    val gifStillNotice by produceState<String?>(null, uiState.attachedPicture, uiState.body, uiState.selectedAccountId) {
+        value = if (uiState.attachedPicture != null && uiState.selectedAccountId.startsWith("carrier:")) {
+            val sub = uiState.selectedAccountId.removePrefix("carrier:").toIntOrNull() ?: -1
+            val textBytes = uiState.body.trim().toByteArray().size
+            if (GifStillNotice.stillOnly(dialogContext, uiState.attachedPicture, textBytes, sub)) {
+                dialogContext.getString(R.string.messages_mms_gif_still_notice)
+            } else null
+        } else null
+    }
+
     NewMessageDialogUi(
         state = dialogState,
         accountOptions = accountOptions,
+        gifStillNotice = gifStillNotice,
         // The warning is worded for SIP accounts; a lost SIM has its own reason.
         offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
         onEvent = onEvent,

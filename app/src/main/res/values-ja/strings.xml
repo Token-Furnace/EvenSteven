@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">選択したSIPアカウントが見つかりません。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_disabled">SIPアカウント「%1$s」は無効です。SIMへフォールバックせず中止しました。</string>
     <string name="route_err_sip_offline">SIPアカウント「%1$s」はオフラインです（%2$s）。SIMへは切り替えず発信を中止しました。</string>
-    <string name="msg_err_sip_missing">選択したSIPアカウントが見つかりません。メッセージは送信されませんでした。</string>
-    <string name="msg_err_sip_disabled">SIPアカウント「%1$s」は無効です。メッセージは送信されませんでした。</string>
-    <string name="msg_err_sip_offline">SIPアカウント「%1$s」はオフラインです（%2$s）。メッセージは送信されませんでした。</string>
-    <string name="msg_err_sip_engine">SIPエンジンがメッセージを送信できませんでした。</string>
     <string name="route_err_sip_busy">別のSIP通話がすでに進行中です。</string>
     <string name="route_err_sip_engine">SIPエンジンが発信を開始できませんでした。SIMへフォールバックしません。</string>
     <string name="route_err_sip_engine_unavailable">選択したSIPエンジンはこのビルドでは利用できません。SIP通話はキャンセルされ、別のエンジンやSIMにフォールバックしません。</string>
@@ -300,6 +296,10 @@
     <string name="messages_composer_picture">1通の画像メッセージとして送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
     <string name="msg_err_store_unavailable">メッセージは送信されませんでした: メッセージの保存領域を利用できません</string>
     <string name="msg_not_saved">保存されていません: メッセージの保存領域を利用できません</string>
@@ -346,6 +346,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">番号またはSIPアドレスを入力</string>
     <string name="dialpad_keyboard_open">SIPアドレスを入力</string>
     <string name="dialpad_keypad_open">ダイヤルパッドを表示</string>
@@ -685,6 +687,7 @@
     <string name="messages_new_picture_too_many_recipients">写真は最大10人に送信できます</string>
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
+    <string name="messages_mms_gif_still_notice">アニメーション画像はSIMには大きすぎます。静止画のみ送信されます。</string>
     <string name="messages_mms_group_reply_sender_only">グループメッセージですが、自分の番号が不明です。返信は送信者だけに届きます。</string>
     <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>

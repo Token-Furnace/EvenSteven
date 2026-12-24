@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_offline">חשבון ה-SIP ”%1$s“ אינו מחובר (%2$s). השיחה בוטלה ולא תעבור ל-SIM.</string>
-    <string name="msg_err_sip_missing">חשבון ה-SIP שנבחר אינו קיים עוד. ההודעה לא נשלחה.</string>
-    <string name="msg_err_sip_disabled">חשבון ה-SIP ”%1$s“ מושבת. ההודעה לא נשלחה.</string>
-    <string name="msg_err_sip_offline">חשבון ה-SIP ”%1$s“ אינו מחובר (%2$s). ההודעה לא נשלחה.</string>
-    <string name="msg_err_sip_engine">מנוע ה-SIP לא הצליח לשלוח את ההודעה.</string>
     <string name="route_err_sip_busy">קיימת כבר שיחת SIP פעילה.</string>
     <string name="route_err_sip_engine">מנוע ה-SIP נכשל בהוצאת השיחה. לא יתבצע מעבר ל-SIM.</string>
     <string name="route_err_sip_engine_unavailable">מנוע ה-SIP שנבחר אינו זמין בבנייה זו. שיחות SIP בוטלו ולא יעברו למנוע אחר או ל-SIM.</string>
@@ -314,6 +310,10 @@
     <string name="messages_composer_picture">נשלח כהודעת תמונה אחת</string>
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
     <string name="msg_err_store_unavailable">ההודעה לא נשלחה: אחסון ההודעות אינו זמין</string>
     <string name="msg_not_saved">לא נשמרה: אחסון ההודעות אינו זמין</string>
@@ -360,6 +360,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">הזן מספר או כתובת SIP</string>
     <string name="dialpad_keyboard_open">הזן כתובת SIP</string>
     <string name="dialpad_keypad_open">הצג לוח חיוג</string>
@@ -718,6 +720,7 @@
     <string name="messages_new_picture_too_many_recipients">ניתן לשלוח תמונה ל־10 אנשים לכל היותר</string>
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
+    <string name="messages_mms_gif_still_notice">התמונה המונפשת גדולה מדי עבור ה-SIM; תישלח רק תמונה סטטית.</string>
     <string name="messages_mms_group_reply_sender_only">הודעה קבוצתית, אבל המספר שלך אינו ידוע. התשובה תגיע רק לשולח.</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>

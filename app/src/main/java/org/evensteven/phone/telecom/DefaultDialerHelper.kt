@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
+import android.telephony.SubscriptionManager
 
 object DefaultDialerHelper {
 
@@ -32,6 +33,30 @@ object DefaultDialerHelper {
     fun hasCallLogAccess(context: Context): Boolean =
         isDefaultDialer(context) &&
             context.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * True when EvenSteven is not the default phone app while SIM or phone
+     * accounts exist: without the role (or phone-number access) the phone
+     * accounts' metadata cannot be read, so every SIM line is dropped as
+     * unverifiable and texting has no SIM to send on (#1153). The refusal
+     * must name this cause and the fix instead of a bare send failure.
+     */
+    fun phoneRoleBlocksSimAccess(context: Context): Boolean {
+        if (isDefaultDialer(context)) return false
+        val active = runCatching {
+            context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
+        }.getOrDefault(emptyList())
+        if (active.isNotEmpty()) return true
+        val handles = runCatching {
+            (context.getSystemService(TelecomManager::class.java))?.callCapablePhoneAccounts.orEmpty()
+        }.getOrDefault(emptyList())
+        // Own SIP/self-managed accounts never count: mirror SimDiscovery's
+        // own-package exclusion so a SIM-less device cannot false-positive.
+        return handles.any {
+            it.userHandle == android.os.Process.myUserHandle() &&
+                it.componentName.packageName != context.packageName
+        }
+    }
 
     fun createRequestDefaultDialerIntent(context: Context): Intent? {
         return runCatching {

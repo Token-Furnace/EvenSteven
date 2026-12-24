@@ -193,6 +193,8 @@ import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
+import org.evensteven.phone.ui.messages.SmsRoleLostNotice
+import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -498,6 +500,25 @@ private fun EvenStevenMainScreen(
         mutableStateOf(SmsRoleSupportHolder.actionFor(context))
     }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
+    // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
+    // restored role clears the dismiss so the next loss re-shows it.
+    var smsRoleLostNoticeDismissed by remember { mutableStateOf(false) }
+
+    // #1103 ongoing leg: SIM/phone accounts exist on this device, so SIM texts
+    // would be shown while the SMS role is held; re-derived when the role or the
+    // provider version moves.
+    var accountsTick by remember { mutableIntStateOf(0) }
+    val accountsExist = remember(smsRoleAction, carrierVersion, accountsTick) {
+        if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.UNAVAILABLE) false
+        else simOrPhoneAccountsExist(context)
+    }
+    // #1103: a restored SMS role clears the notice dismiss, so the notice is
+    // persistent across role losses instead of dismissable once forever.
+    LaunchedEffect(smsRoleAction) {
+        if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD) {
+            smsRoleLostNoticeDismissed = false
+        }
+    }
 
     // Hoisted scroll states preserve smooth scroll position across tab switches
     val favoritesGridState = rememberLazyGridState()
@@ -638,6 +659,7 @@ private fun EvenStevenMainScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+        accountsTick++
     }
 
     // Camera permission is requested on demand when the user places a SIP video call
@@ -785,6 +807,7 @@ private fun EvenStevenMainScreen(
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
                 smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+                accountsTick++
                 refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
@@ -1363,8 +1386,11 @@ private fun EvenStevenMainScreen(
             }
         },
         bottomBar = {
-            // #983: cap the label scale so each tab name stays on one line (#963 wrapper kept).
-            NavLabelFontScale {
+            // #983: cap the label scale so each tab name stays on one line.
+            val density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density.density, navLabelFontScale(density.fontScale))
+            ) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     NavigationBarItem(
                         selected = selectedTab == 0,
@@ -1479,7 +1505,15 @@ private fun EvenStevenMainScreen(
                     }
                 )
 
-                MainTab.MESSAGES -> WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
+                MainTab.MESSAGES -> Column {
+                    SmsRoleLostNotice(
+                        action = smsRoleAction,
+                        accountsExist = accountsExist,
+                        dismissed = smsRoleLostNoticeDismissed,
+                        onDismiss = { smsRoleLostNoticeDismissed = true },
+                        onRequestSmsRole = requestSmsRole,
+                    )
+                    WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
                     previousNewestKey = messagesPreviousNewestKey,
@@ -1506,6 +1540,7 @@ private fun EvenStevenMainScreen(
                     },
                     onComposeNew = { showNewMessageDialog = true }
                 ) }
+                }
             }
         }
     }
@@ -2011,6 +2046,11 @@ private fun EvenStevenMainScreen(
                             android.os.Handler(android.os.Looper.getMainLooper())
                                 .post { carrierVersion++ }
                         }.start()
+                        // #1159: the carrier thread is read, so its notice is done
+                        // with and must not linger in the shade. postCarrierAlert
+                        // filed it under (threadKey, threadKey.hashCode()).
+                        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+                        nm?.cancel(openKey, openKey.hashCode())
                     } else if (openKey != null) {
                         app.voipMessageRepository.markThreadRead(openKey)
                         SipForegroundService.cancelIncomingMessageNotification(app, openKey)
@@ -2061,19 +2101,30 @@ private fun EvenStevenMainScreen(
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                     sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
                         if (pictureUri != null) {
-                            // One group MMS for every recipient, picture and words together (#1106):
-                            // one call, with the de-duplicated recipient list as one address.
-                            val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
-                                .distinctRecipients(target).joinToString(";")
-                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
-                            if (sent) {
-                                VoipMessageSendResult.Dispatched(
-                                    "carrier-mms",
-                                    org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
-                                )
+                            // #1150: an oversize animated GIF must not leave silently as a still JPEG.
+                            val textBytes = body.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+                            val gifBlocked = runCatching {
+                                org.evensteven.phone.ui.messages.GifStillNotice.stillOnlyNow(app, pictureUri, textBytes, subId)
+                            }.getOrElse { false }
+                            if (gifBlocked) {
+                                VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_gif_still_notice))
                             } else {
-                                VoipMessageSendResult.Failed("picture_not_sent")
+                                // One group MMS for every recipient, picture and words together (#1106):
+                                // one call, with the de-duplicated recipient list as one address.
+                                val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                                    .distinctRecipients(target).joinToString(";")
+                                val pictureResult = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                    .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
+                                if (pictureResult is VoipMessageSendResult.Dispatched) {
+                                    VoipMessageSendResult.Dispatched(
+                                        "carrier-mms",
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                    )
+                                } else {
+                                    // #1153: the holder's category travels on (a lost
+                                    // role names itself) instead of a generic code.
+                                    pictureResult
+                                }
                             }
                         } else {
                             val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
@@ -2344,6 +2395,9 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
         rawChainEcho = rawEcho
     )
 }
+
+/** #983: largest font scale at which four tab labels fit a 360 dp screen. */
+internal fun navLabelFontScale(fontScale: Float): Float = fontScale.coerceAtMost(1.15f)
 
 /**
  * Runs a SIM text deletion off the main thread; anything left behind is said,

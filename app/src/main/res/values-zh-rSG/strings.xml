@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">所选 SIP 账户不存在。已取消呼叫，不会切换至 SIM。</string>
     <string name="route_err_sip_disabled">SIP 账户“%1$s”已停用。已取消呼叫，不会切换至 SIM。</string>
     <string name="route_err_sip_offline">SIP 账户“%1$s”不在线（%2$s）。已取消呼叫，绝不切换至 SIM。</string>
-    <string name="msg_err_sip_missing">所选 SIP 账户不存在。消息未发送。</string>
-    <string name="msg_err_sip_disabled">SIP 账户“%1$s”已停用。消息未发送。</string>
-    <string name="msg_err_sip_offline">SIP 账户“%1$s”不在线（%2$s）。消息未发送。</string>
-    <string name="msg_err_sip_engine">SIP 引擎无法发送消息。消息未发送。</string>
     <string name="route_err_sip_busy">当前已有进行中的 SIP 通话。</string>
     <string name="route_err_sip_engine">SIP 引擎未能发起呼叫，不会切换至 SIM。</string>
     <string name="route_err_sip_engine_unavailable">所选 SIP 引擎在此版本中不可用。SIP 通话已取消，不会切换到其他引擎或 SIM 卡。</string>
@@ -300,6 +296,10 @@
     <string name="messages_composer_picture">作为一条图片消息发送</string>
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">内容过长或过大，无法通过此线路发送</string>
     <string name="msg_err_store_unavailable">消息未发送：消息存储不可用</string>
     <string name="msg_not_saved">未保存：消息存储不可用</string>
@@ -346,6 +346,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">输入号码或 SIP 地址</string>
     <string name="dialpad_keyboard_open">输入 SIP 地址</string>
     <string name="dialpad_keypad_open">显示拨号键盘</string>
@@ -685,6 +687,7 @@
     <string name="messages_new_picture_too_many_recipients">图片消息最多可发送给10人</string>
     <string name="messages_mms_tap_to_retry">点按重新下载图片</string>
     <string name="messages_mms_picture_not_sent">图片发送失败</string>
+    <string name="messages_mms_gif_still_notice">动态图片对于 SIM 卡过大，将只发送静态图片。</string>
     <string name="messages_mms_group_reply_sender_only">群组信息，但您自己的号码未知。回复只会发送给发件人。</string>
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>

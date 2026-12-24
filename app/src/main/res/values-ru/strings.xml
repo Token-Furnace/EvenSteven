@@ -85,10 +85,6 @@
     <string name="route_err_sip_missing">Выбранный SIP-аккаунт удалён. Вызов отменён и НЕ переключится на SIM.</string>
     <string name="route_err_sip_disabled">SIP-аккаунт «%1$s» отключён. Вызов отменён и НЕ переключится на SIM.</string>
     <string name="route_err_sip_offline">SIP-аккаунт «%1$s» не в сети (%2$s). Вызов отменён и НЕ пойдёт через SIM.</string>
-    <string name="msg_err_sip_missing">Выбранный SIP-аккаунт удалён. Сообщение не отправлено.</string>
-    <string name="msg_err_sip_disabled">SIP-аккаунт «%1$s» отключён. Сообщение не отправлено.</string>
-    <string name="msg_err_sip_offline">SIP-аккаунт «%1$s» не в сети (%2$s). Сообщение не отправлено.</string>
-    <string name="msg_err_sip_engine">SIP-движок не смог отправить сообщение.</string>
     <string name="route_err_sip_busy">Уже идёт активный SIP-вызов.</string>
     <string name="route_err_sip_engine">SIP-движку не удалось начать вызов. Вызов отменён и НЕ пойдёт через SIM.</string>
     <string name="route_err_sip_engine_unavailable">Выбранный SIP-движок недоступен в этой сборке. SIP-вызовы отменены и не будут перенаправлены на другой движок или SIM.</string>
@@ -328,6 +324,10 @@
     <string name="messages_composer_picture">отправляется одним сообщением с картинкой</string>
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
     <string name="msg_err_store_unavailable">Сообщение не отправлено: хранилище сообщений недоступно</string>
     <string name="msg_not_saved">Не сохранено: хранилище сообщений недоступно</string>
@@ -374,6 +374,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Введите номер или SIP-адрес</string>
     <string name="dialpad_keyboard_open">Введите SIP-адрес</string>
     <string name="dialpad_keypad_open">Показать клавиатуру</string>
@@ -734,6 +736,7 @@
     <string name="messages_new_picture_too_many_recipients">Картинку можно отправить не более чем 10 людям</string>
     <string name="messages_mms_tap_to_retry">Нажмите, чтобы повторить загрузку</string>
     <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
+    <string name="messages_mms_gif_still_notice">Анимированное изображение слишком велико для SIM-карты; будет отправлено только статичное изображение.</string>
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>

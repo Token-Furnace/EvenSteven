@@ -223,10 +223,11 @@ class LinphoneEngine(
     private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
-    // Issue #1102: keys whose end was initiated on this phone (hangup/
-    // decline). A peer final response racing our own hangup keeps its
-    // code+phrase rendering; only remote ends get the Q.850 suppression.
-    private val locallyEndedKeys = HashSet<String>()
+    // Issue #1102: keys the peer ANSWERED (Connected/StreamsRunning
+    // observed), marked independently of the encryption Forward so a
+    // BYE landing inside the encryption-settle window still counts as
+    // answered for the Q.850 suppression verdict. Removed at call end.
+    private val q850AnsweredKeys = HashSet<String>()
     // Issue #532: keys with a sent-but-unsettled mid-call video upgrade
     // re-INVITE. The next settled StreamsRunning (or an Error) resolves it:
     // video params enabled = accepted; otherwise the upgrade was rejected
@@ -455,6 +456,9 @@ class LinphoneEngine(
         core.verifyServerCertificates(true)
         core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
+        // #1114: take non-text MESSAGE bodies, so the user is told about them
+        // (RFC 3428 section 7).
+        SipIncomingMessagePolicy.ACCEPTED_CONTENT_TYPES.forEach(core::addContentTypeSupport)
         core.setIpv6Enabled(false)
         core.setMtu(TUNNEL_SAFE_MTU)
         core.setVideoCaptureEnabled(true)
@@ -717,8 +721,6 @@ class LinphoneEngine(
 
     private fun handleIncomingSipMessage(chatRoom: ChatRoom, message: ChatMessage) {
         if (message.isOutgoing) return
-        val text = runCatching { message.utf8Text }.getOrNull().orEmpty()
-            .ifBlank { runCatching { message.textContent }.getOrNull().orEmpty() }
         // #1114: a text-less message meant for the user (a picture or file, or
         // one empty piece of a long text) is stored as a visible placeholder
         // row, never dropped silently; only typing notices and delivery
@@ -727,7 +729,16 @@ class LinphoneEngine(
         val parts = runCatching { message.contents.toList() }.getOrDefault(emptyList())
         val partTypes = parts.mapNotNull { runCatching { "${it.type.orEmpty()}/${it.subtype.orEmpty()}" }.getOrNull() }
         val partSizes = parts.mapNotNull { runCatching { it.size }.getOrNull() }
-        when (SipIncomingMessagePolicy.classify(text, contentType, partTypes)) {
+        // Text is read from text/plain parts only (RFC 3428 section 7); every
+        // other body is handled by type and never read as text.
+        val text = parts.mapNotNull { part ->
+            runCatching {
+                if (!"text".equals(part.type, true) || !"plain".equals(part.subtype, true)) return@runCatching null
+                part.utf8Text?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        }.joinToString("\n")
+        val kind = SipIncomingMessagePolicy.classify(text, contentType, partTypes)
+        when (kind) {
             SipIncomingMessagePolicy.Kind.NOT_FOR_USER -> {
                 log("<- SIP MESSAGE suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
                 return
@@ -757,7 +768,10 @@ class LinphoneEngine(
             ?: accountMeta.keys.firstOrNull()
             ?: ""
 
-        val msgId = message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
+        val nonText = kind == SipIncomingMessagePolicy.Kind.UNSUPPORTED_PLACEHOLDER &&
+            SipIncomingMessagePolicy.isNonText(contentType, partTypes)
+        val msgId = (if (nonText) SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX else "") +
+            message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
         log("<- SIP MESSAGE received")
         listener.onSipMessageReceived(
             accountId = accountId,
@@ -2293,6 +2307,8 @@ class LinphoneEngine(
             // settle timer must still fire first-connect — the Connected
             // observation was held, so no StreamsRunning may ever follow.
             val forwarded = emitEncryptionState(key, call, settled = true)
+            // #1102: answered marking independent of the Forward verdict.
+            q850AnsweredKeys.add(key)
             if (forwarded && connectedKeys.add(key)) {
                 val badge = connectedBadge(call)
                 log("SIP connected ($badge)")
@@ -2373,7 +2389,12 @@ class LinphoneEngine(
                     LinphoneVideoUpgradeWatch.Verdict.FAILED -> {
                         cancelVideoUpgradeWatch(key)
                         if (pendingVideoUpgradeKeys.remove(key)) {
-                            refuseVideoUpgrade(key, call, "video upgrade rejected")
+                            // Issue #532: reuse endReasonText(call, ...) exactly
+                            // like the settled StreamsRunning verdict below, so a
+                            // 488-class rejection carries code+phrase when
+                            // errorInfo has them; the generic fallback stays when
+                            // it does not. No other watch semantics change.
+                            refuseVideoUpgrade(key, call, endReasonText(call, "video upgrade rejected"))
                         }
                     }
                     LinphoneVideoUpgradeWatch.Verdict.NONE -> Unit
@@ -2441,13 +2462,11 @@ class LinphoneEngine(
 
     override fun decline(key: String, busy: Boolean): Boolean {
         val call = calls[key] ?: return false
-        locallyEndedKeys.add(key)
         return runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) == 0 }.getOrDefault(false)
     }
 
     override fun hangup(key: String): Boolean {
         val call = calls[key] ?: return false
-        locallyEndedKeys.add(key)
         val accepted = runCatching { call.terminate() == 0 }.getOrDefault(false)
         if (accepted) cancelBluetoothRetry(key)
         return accepted
@@ -3804,7 +3823,10 @@ class LinphoneEngine(
             .map { toAudioDeviceKind(it.type) }.toSet()
         return AudioRoute.entries.filter { route -> typesOf(route).any { it in types } }
             .toSet()
-            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+            // #1165: never fabricate EARPIECE when the device list has no
+            // earpiece playback (transient empty list included); the
+            // coordinator unions Telecom routes for real handsets.
+            .ifEmpty { setOf(AudioRoute.SPEAKER) }
     }
 
     // #178 F12: capture availability is record-capability based, mirroring
@@ -3816,7 +3838,8 @@ class LinphoneEngine(
         return AudioRoute.entries
             .filter { route -> SipAudioDevicePolicy.inputTypes(route).any { it in types } }
             .toSet()
-            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+            // #1165: mirror of availableRoutes — do not fabricate EARPIECE.
+            .ifEmpty { setOf(AudioRoute.SPEAKER) }
     }
 
     override fun currentRoute(key: String?): AudioRoute? {
@@ -3960,6 +3983,10 @@ class LinphoneEngine(
                 val forwarded = emitEncryptionState(
                     key, call, settled = state == Call.State.StreamsRunning
                 )
+                // #1102: answered marking independent of the Forward
+                // verdict — a BYE inside the encryption-settle window
+                // (Forward held) must still count as answered.
+                q850AnsweredKeys.add(key)
                 if (forwarded) {
                     if (connectedKeys.add(key)) {
                         val badge = connectedBadge(call)
@@ -4124,23 +4151,29 @@ class LinphoneEngine(
      * no primary SIP final response) inside the peer-final-response class
      * 300..699 - liblinphone maps cause 0 to protocolCode 400 there, and
      * downstream would read the rendered "SIP <code>" prefix as a peer
-     * final SIP response. Suppressed only for a call that WAS answered
-     * ([connectedKeys] membership), a remote end (not one of our own
-     * hangup/decline keys), and never on the Error state (transport/media
-     * failure ends keep today's rendering).
+     * final SIP response. The verdict itself is the pure
+     * [q850SipPrefixSuppressed]; answered-ness reads [q850AnsweredKeys]
+     * (marked at Connected/StreamsRunning independent of the encryption
+     * Forward, so a BYE inside the settle window still counts). A
+     * Q.850-derived code is never a peer final response whoever hung up
+     * first, so locally-ended keys deliberately do not gate here —
+     * genuine SIP finals racing our hangup keep their prefix via the
+     * protocol check.
      */
     private fun q850ReasonPrefixSuppressed(key: String, call: Call, state: Call.State): Boolean {
-        if (state == Call.State.Error) return false
-        if (key !in connectedKeys || key in locallyEndedKeys) return false
         val info = runCatching { call.errorInfo }.getOrNull() ?: return false
-        if (info.protocol?.equals("Q.850", ignoreCase = true) != true) return false
         val code = runCatching { info.protocolCode }.getOrNull() ?: return false
-        return code in 300..699
+        return q850SipPrefixSuppressed(
+            protocol = runCatching { info.protocol }.getOrNull(),
+            protocolCode = code,
+            answered = key in q850AnsweredKeys,
+            isErrorState = state == Call.State.Error
+        )
     }
 
     private fun finishCall(key: String, reason: String) {
         unbindTap(key)
-        locallyEndedKeys.remove(key)
+        q850AnsweredKeys.remove(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         // #831: the SDK stops the streams before it reports the end. Inside the
@@ -4169,6 +4202,7 @@ class LinphoneEngine(
         relayRequiredByKey.remove(key)
         relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
+        q850AnsweredKeys.remove(key)
         pendingVideoUpgradeKeys.remove(key) // #532
         pendingVideoNotices.remove(key)
         offeredVideoKeys.remove(key)
@@ -4454,6 +4488,27 @@ internal fun callEndReasonText(
         if (code > 0 && !suppressSipPrefix) append("SIP $code ")
         append(phrase.ifBlank { message })
     }.trim()
+
+/**
+ * Issue #1102: pure suppression verdict for a terminal errorInfo whose
+ * code liblinphone derived from a `Reason: Q.850;...` header (BYE/CANCEL
+ * on an answered call) instead of a SIP final response. Suppressed only
+ * when ALL hold: the call was answered, not the Error state
+ * (transport/media failure ends keep today's rendering), the protocol
+ * is Q.850 (case-insensitive — genuine SIP finals carry protocol
+ * "SIP"), and the derived code sits in the peer-final-response class
+ * 300..699 that downstream would otherwise read as a failed call.
+ * Locally-ended keys deliberately do not gate: a Q.850-derived code is
+ * never a peer final response, whoever hung up first.
+ */
+internal fun q850SipPrefixSuppressed(
+    protocol: String?,
+    protocolCode: Int,
+    answered: Boolean,
+    isErrorState: Boolean
+): Boolean = !isErrorState && answered &&
+    protocol?.equals("Q.850", ignoreCase = true) == true &&
+    protocolCode in 300..699
 
 /**
  * Issue #365: registration-failure detail published in AccountStatus. Keeps

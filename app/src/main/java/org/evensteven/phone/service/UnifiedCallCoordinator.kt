@@ -564,6 +564,11 @@ class UnifiedCallCoordinator(
     // a manually held primary is never touched.
     private var mergeStagedPrimaryCallId: String? = null
 
+    // #1050: callId of the ringing leg the user flipped to front with
+    // Swap while both legs ring. The composer honors it only while both
+    // legs still ring and the id matches a live leg (self-healing).
+    private val ringingFrontCallId = MutableStateFlow<String?>(null)
+
     private val _sipLogs = MutableStateFlow<List<String>>(emptyList())
     val sipLogs: StateFlow<List<String>> = _sipLogs.asStateFlow()
 
@@ -651,9 +656,13 @@ class UnifiedCallCoordinator(
     val callState: StateFlow<UnifiedCallState> = combine(
         cellularCallManager.snapshot,
         _sipActiveCall,
-        _sipSecondaryLeg
-    ) { cellSnap, sipCall, sipSecondary ->
-        val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
+        _sipSecondaryLeg,
+        ringingFrontCallId
+    ) { cellSnap, sipCall, sipSecondary, ringingFront ->
+        val composed = UnifiedCallComposer.compose(
+            cellSnap.primary, cellSnap.secondary, sipCall,
+            ringingFrontCallId = ringingFront
+        )
         // #59 fix-4: surface same-account second SIP leg via existing secondary channel when free.
         val withSecondary =
             if (sipSecondary != null && sipCall != null && composed.secondaryCall == null) {
@@ -1407,7 +1416,16 @@ class UnifiedCallCoordinator(
     ) {
         val targetTransport = resolveTransport(callId, transportHint) ?: return
         when (targetTransport) {
-            CallTransportType.CELLULAR -> cellularCallManager.answer(callId)
+            CallTransportType.CELLULAR -> {
+                // #1178 answering is exactly the call-state change whose Telecom
+                // mute re-deliveries must stay artefacts: drop any stale
+                // genuine-unmute transition before the cellular answer dispatch
+                // (covers every app-side answer funnel: in-call UI buttons,
+                // notification/lock-screen ACTION_ANSWER intents through
+                // CallActionReceiver/InCallActivity, automation).
+                telecomServiceUnmuted = false
+                cellularCallManager.answer(callId)
+            }
             CallTransportType.SIP -> {
                 val id = callId ?: _sipActiveCall.value?.callId ?: _sipSecondaryLeg.value?.callId ?: return
                 answerSipCall(id, withVideo = withVideo)
@@ -1470,7 +1488,9 @@ class UnifiedCallCoordinator(
         val state = callState.value
         val primary = state.primaryCall ?: return
         val secondary = state.secondaryCall ?: return
-        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType, secondary.phase)) {
+        when (UnifiedCallActionPlanner.planSwap(
+            primary.transportType, secondary.transportType, secondary.phase, primary.phase
+        )) {
             UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
                 // #449/#462: hold cellular first; resume SIP only once Telecom reports
@@ -1529,6 +1549,61 @@ class UnifiedCallCoordinator(
                     }
                     else -> Unit
                 }
+            }
+            UnifiedCallActionPlanner.SwapAction.SIP_SWAP -> {
+                // #1056: SIP+SIP swap — hold the active SIP leg first and
+                // resume the other only on CONFIRMED hold (the same
+                // never-act-before-confirmed rule as cross-transport).
+                // Register BEFORE issuing the hold so a reentrant
+                // confirmation completes it. Full leg infos live in the
+                // SIP slots (callState's secondary is a light summary);
+                // direction keys on the active slot's confirmed hold.
+                val primarySip = _sipActiveCall.value?.takeIf { it.callId == primary.callId }
+                val secondarySip = _sipSecondaryLeg.value?.takeIf { it.callId == secondary.callId }
+                if (primarySip != null && secondarySip != null) {
+                val heldLeg = if (primarySip.isOnHold) secondarySip else primarySip
+                val resumeLeg = if (primarySip.isOnHold) primarySip else secondarySip
+                when (UnifiedCallActionPlanner.CrossTransportSwapPolicy.sipPrimaryStep(
+                    sipIsOnHold = heldLeg.isOnHold,
+                    sipHoldPending = heldLeg.holdPending
+                )) {
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.TOGGLE_CELLULAR -> {
+                        // Held leg already confirmed held: resume the other now.
+                        setSipHold(resumeLeg.callId, false)
+                    }
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.WAIT_SIP_HOLD -> {
+                        val token = crossTransportHolds.register(
+                            kind = CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME,
+                            sipCallId = heldLeg.callId,
+                            cellularCallId = null,
+                            secondarySipCallId = resumeLeg.callId
+                        )
+                        scheduleCrossTransportTimeout(token)
+                    }
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.HOLD_SIP_FIRST -> {
+                        val token = crossTransportHolds.register(
+                            kind = CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME,
+                            sipCallId = heldLeg.callId,
+                            cellularCallId = null,
+                            secondarySipCallId = resumeLeg.callId
+                        )
+                        scheduleCrossTransportTimeout(token)
+                        if (!setSipHold(heldLeg.callId, true)) {
+                            crossTransportHolds.cancel(token)
+                        }
+                    }
+                    else -> Unit
+                }
+                }
+            }
+            UnifiedCallActionPlanner.SwapAction.FLIP_RINGING_FRONT -> {
+                // #1050: both legs ringing — flip which call Answer/Decline
+                // act on by recording the secondary (non-front) leg as
+                // front. No hold/resume is issued (resuming a ringing SIP
+                // leg would answer it). Repeated taps toggle: after the
+                // flip the other leg is secondary. The composer honors
+                // the front id only while both legs still ring.
+                ringingFrontCallId.value = secondary.callId
             }
             UnifiedCallActionPlanner.SwapAction.NONE -> Unit
         }
@@ -1858,7 +1933,19 @@ class UnifiedCallCoordinator(
         val primary = callState.value.primaryCall ?: return
         when (primary.transportType) {
             CallTransportType.CELLULAR -> cellularCallManager.selectAudioRoute(route)
-            CallTransportType.SIP -> selectSipAudioRoute(route)
+            CallTransportType.SIP -> {
+                // #1160: this public entry is the user's own route pick
+                // (tile/chooser). Record it for this call so the video
+                // upgrade paths never override it with SPEAKER; system
+                // dispatches go through selectSipAudioRoute directly
+                // and never set this.
+                _sipActiveCall.value?.let { sip ->
+                    if (sip.callId == primary.callId && !sip.audioRouteChosenByUser) {
+                        _sipActiveCall.value = sip.copy(audioRouteChosenByUser = true)
+                    }
+                }
+                selectSipAudioRoute(route)
+            }
         }
     }
 
@@ -2655,6 +2742,10 @@ class UnifiedCallCoordinator(
         withVideo: Boolean = false,
         asSecondaryLeg: Boolean = false
     ): Boolean {
+        // #1178 dialing (second call creation) is a call-state change whose
+        // Telecom mute re-deliveries must stay artefacts: drop any stale
+        // genuine-unmute transition before the new call exists.
+        telecomServiceUnmuted = false
         // Telecom took its time: a quiet call may have come in since the dial.
         leaveQuietSipCallToDial()
         val activeSip = _sipActiveCall.value
@@ -2771,6 +2862,9 @@ class UnifiedCallCoordinator(
     }
 
     fun acceptIncomingConnection(callId: String, conn: VoipConnection): Boolean {
+        // #1178 a second incoming call is a call-state change whose Telecom
+        // mute re-deliveries to the live call must stay artefacts.
+        telecomServiceUnmuted = false
         val current = _sipActiveCall.value
         val alreadyBound = sipConnections[callId]?.let { it !== conn } ?: false
         // #55: validate the LIVE engine call (not just the snapshot) and the
@@ -2855,6 +2949,10 @@ class UnifiedCallCoordinator(
         }
 
     fun answerSipCall(callId: String, withVideo: Boolean = false) {
+        // #1178 answering is exactly the call-state change whose Telecom mute
+        // re-deliveries must stay artefacts: drop any stale genuine-unmute
+        // transition before the answer is published or dispatched.
+        telecomServiceUnmuted = false
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
         // #55: never publish CONNECTING for an incoming call the engine no
@@ -3221,15 +3319,79 @@ class UnifiedCallCoordinator(
         )
     }
 
+    /**
+     * #1178 ack oracle: Telecom's live muted state as the bound default-dialer
+     * InCallService reports it (InCallService.getCallAudioState — deprecated in
+     * API 34, but still the live framework truth at query time; the API 34+
+     * replacement onMuteStateChanged feeds the callback-side ack writers).
+     * CellularCallManager.isMuted was rejected as oracle: it is private, its own
+     * snapshot KDoc (:191-197) says it is NOT framework truth until the first
+     * onAudioStateChanged callback arrives, and toggleMute flips it
+     * optimistically before any echo (:838) — a false ack.
+     */
+    @Suppress("DEPRECATION")
+    private fun telecomOracleMuted(): Boolean =
+        EvenStevenApp.instance.cellularCallManager.inCallService?.callAudioState?.isMuted == true
+
+    /**
+     * #1178 Telecom muted=true true-echo off the bound InCallService (API 34+
+     * InCallService.onMuteStateChanged, routed through CellularCallManager's
+     * stale-binding guard). Marks the active SIP connection's Telecom ack so
+     * the mute push is established; Telecom mute is service-wide, and the
+     * primary SIP leg is the one whose mute the reverse sync pushed. False
+     * echoes are never forwarded here (Telecom's own unmute state reaches the
+     * connection-side callbacks; revoking an ack is the genuine-unmute reset).
+     */
+    fun onInCallServiceMuteEcho() {
+        telecomServiceUnmuted = false
+        val id = _sipActiveCall.value?.callId ?: return
+        sipConnections[id]?.recordTelecomMutedAck()
+    }
+
+    /**
+     * #1178 genuine-unmute origin flag: set only while Telecom's service-wide
+     * muted state actually transitioned true -> false off the bound InCallService
+     * (InCallService.onMuteStateChanged(false), API 34+, or the deprecated
+     * onCallAudioStateChanged snapshot flip), stale-binding-guarded. Telecom
+     * re-delivers its mute state to connection callbacks on call-state changes
+     * (hold/resume/second-call creation/route change) WITHOUT any true->false
+     * transition; those re-deliveries are artefacts and must never unmute an
+     * in-app-muted call even when the connection's Telecom ack
+     * ([VoipConnection.telecomAckedMuted]) still reads true. Consumed by the
+     * primary SIP leg's next Telecom mute forward; cleared on every app mute
+     * toggle, true echo, hold/resume entry and dial so a stale flag can never
+     * bless a later artefact.
+     */
+    private var telecomServiceUnmuted: Boolean = false
+
+    fun onInCallServiceUnmuteEcho() {
+        telecomServiceUnmuted = true
+    }
+
     private fun toggleSipMute() {
         val info = _sipActiveCall.value ?: return
+        // #1178 an app toggle re-arms mute state from the UI: any pending
+        // genuine-unmute transition belongs to the toggle's own echo, not to a
+        // later artefact.
+        telecomServiceUnmuted = false
         val next = !info.isMuted
         applySipMute(next)
         // #599 reverse sync: push the UI-originated mute into Telecom so the
         // system/headset UI state agrees with engine + in-call UI. Telecom's
-        // echo of the honored request lands back on onSipTelecomMuteUpdated,
-        // which no-ops while the state is already equal (no toggle loop).
-        sipConnections[info.callId]?.setMuted(next)
+        // echo of an honored request lands back on onSipTelecomMuteUpdated;
+        // while already equal it no-ops (no toggle loop), and while our
+        // mute=true is unacked a Telecom false echo is suppressed instead of
+        // forward-unmuting (#1178 acked semantics).
+        // #1178: record the push result on the connection. A muted=true push
+        // counts as acked only when Telecom accepted it AND already reports
+        // muted=true (ack oracle); otherwise the connection stays unacked and
+        // Telecom false re-deliveries cannot forward-unmute it. A muted=false
+        // push that Telecom already reflects clears the mute=true ack
+        // (applySipMute reset it first); a refused push leaves unacked.
+        val pushAccepted = sipConnections[info.callId]?.setMuted(next) == true
+        sipConnections[info.callId]?.let { connection ->
+            connection.telecomAckedMuted = pushAccepted && telecomOracleMuted()
+        }
     }
 
     /**
@@ -3237,7 +3399,12 @@ class UnifiedCallCoordinator(
      * engine call (same ordering as the route F1 precedent) so a
      * synchronous engine callback never reads stale mute state.
      * Idempotent: the setMute transition no-ops when already equal, so an
-     * echo of our own setMuted cannot re-apply or re-drive the engine.
+     * echo of our own setMuted cannot re-apply or re-drive the engine; a
+     * Telecom false echo that would forward-unmute a muted call while our
+     * mute=true is unacked never reaches here (#1178 seam suppression).
+     * A genuine unmute applied here (muted=false off a muted call) resets
+     * the connection's Telecom mute ack: Telecom false has revoked our
+     * muted=true ack, so a later re-mute re-establishes it through the push.
      * There is no Connection.setMuted API to push back into Telecom
      * (javap android-35/36: only onMuteStateChanged callback); the
      * reverse sync push therefore lives in toggleSipMute via
@@ -3249,6 +3416,11 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
+        // #1178 genuine unmute applied off a muted call: our Telecom mute=true
+        // ack no longer holds for this connection. (Equal echoes never reach
+        // here — onSipTelecomMuteUpdated's equal guard returns first — so this
+        // reset fires exactly on the true->false transition.)
+        if (!muted && info.isMuted) sipConnections[updated.callId]?.telecomAckedMuted = false
         // #834 mute privacy gate (K3 ordering): on MUTE close the queue gate
         // FIRST, then the engine/capture gate - anything drained in between is
         // classified muted and dropped. On UNMUTE open the queue gate LAST:
@@ -3269,14 +3441,55 @@ class UnifiedCallCoordinator(
      * mute, #599). Idempotent: ignores echoes of state we already
      * applied. Primary-leg only — a mute arriving on the secondary
      * leg's connection must not flip the primary (review R2).
+     * #1178 acked semantics: a Telecom false that would forward-unmute a
+     * muted call is applied only while Telecom has acked our mute=true for
+     * that connection; unacked it is suppressed (privacy fail-safe) and our
+     * mute is re-pushed to re-establish the ack. Genuine Telecom mute=true
+     * always applies.
+     * #1178 artefact gate: Telecom re-delivers its mute state to the
+     * connection callbacks on call-state changes (hold/resume, second-call
+     * creation, route change) without any service-wide true->false
+     * transition; such a re-delivered false is an artefact and must not
+     * forward-unmute an in-app-muted call even while the connection's ack
+     * still reads true (the ack can be armed by our own push echo or a
+     * headset mute echo long before the state change). A Telecom false
+     * therefore reaches the seam only while [telecomServiceUnmuted] says
+     * Telecom itself transitioned muted true -> false off the bound
+     * InCallService (genuine Telecom-origin unmute: headset/system unmute).
      */
     fun onSipTelecomMuteUpdated(callId: String, muted: Boolean) {
         val info = _sipActiveCall.value ?: return
-        if (info.callId != callId || info.isMuted == muted) return
+        if (info.callId != callId) return
+        // #1178 consume the genuine-unmute origin flag on every primary-leg
+        // delivery (equal echoes included) so it can never bless a later
+        // artefact re-delivery.
+        val genuineUnmute = telecomServiceUnmuted
+        telecomServiceUnmuted = false
+        if (info.isMuted == muted) return
+        val connection = sipConnections[callId]
+        val acked = connection?.telecomAckedMuted == true
+        val seamOk = SipCallTransitions.shouldApplyTelecomMute(info, muted, acked)
+        val apply = seamOk && (muted || genuineUnmute)
+        if (!apply) {
+            // #1178 suppressed: Telecom false while this call is muted and
+            // either our mute=true is unacked or Telecom never transitioned
+            // muted true->false service-wide (echo/state-change artefact).
+            // Never forward-unmute on it (privacy fail-safe). Re-push our mute
+            // to re-establish the ack — bounded: once per forward event, and
+            // events are state-change driven, so re-deliveries retry but
+            // nothing loops on its own echo (the equal guard above already
+            // returned for equal echoes).
+            connection?.setMuted(true)
+            return
+        }
         applySipMute(muted)
     }
 
     fun setSipHold(callId: String, hold: Boolean, source: VoipConnection? = null): Boolean {
+        // #1178 hold/resume is exactly the call-state change whose Telecom
+        // mute re-delivery must stay an artefact: drop any stale genuine-unmute
+        // transition before Telecom reports the new call state.
+        telecomServiceUnmuted = false
         val operation = if (hold) "hold" else "resume"
         val liveEngine = engine
         if (liveEngine == null) {
@@ -3866,6 +4079,32 @@ class UnifiedCallCoordinator(
             )
             return
         }
+        // #1165: on a device with no earpiece playback the engine never
+        // offers EARPIECE, but Telecom keeps reporting its default
+        // EARPIECE route. Recording + dispatching that echo overwrote a
+        // user's SPEAKER choice (requested=EARPIECE, confirmed null ->
+        // tile stuck on "Phone" while sound stayed on the loudspeaker).
+        // Skip record+dispatch for an unoffered EARPIECE while the
+        // engine list is non-empty; still refresh the clamped offered
+        // set below so the chooser stops offering Phone.
+        val engRoutesEarly = engine?.availableRoutes().orEmpty()
+        if (engRoutesEarly.isNotEmpty() && current == AudioRoute.EARPIECE &&
+            AudioRoute.EARPIECE !in engRoutesEarly
+        ) {
+            Log.i(
+                "EvenStevenSip",
+                "audio_route_dispatch_skip wanted=EARPIECE engineRoutes=$engRoutesEarly"
+            )
+            val afterSkip = _sipActiveCall.value
+            if (afterSkip?.callId == info.callId) {
+                SipCallTransitions.audioRouteUpdated(
+                    afterSkip, afterSkip.audioRoute,
+                    (available + engRoutesEarly) - AudioRoute.EARPIECE,
+                    availableCaptureRoutes = engine?.availableCaptureRoutes() ?: afterSkip.availableCaptureRoutes
+                )?.let { _sipActiveCall.value = it }
+            }
+            return
+        }
         // #178 residual F1 (second site, mirrors selectSipAudioRoute): record
         // the framework route as the current request BEFORE the engine call,
         // so a synchronous engine report for this route is accepted instead
@@ -3884,8 +4123,16 @@ class UnifiedCallCoordinator(
         if (after?.callId == info.callId) {
             // #178 F12: capture set is engine truth — Telecom `available` is
             // playback-only info and must not be merged into capture availability.
+            // #1165: clamp the union so a device-less EARPIECE (Telecom
+            // mask/default) is never offered when the engine list —
+            // non-empty here — has no earpiece playback device.
+            val clampedAvailable = if (engRoutes.isNotEmpty() && AudioRoute.EARPIECE !in engRoutes) {
+                (available + engRoutes) - AudioRoute.EARPIECE
+            } else {
+                available + engRoutes
+            }
             SipCallTransitions.audioRouteUpdated(
-                after, current, available + engRoutes,
+                after, current, clampedAvailable,
                 availableCaptureRoutes = engine?.availableCaptureRoutes() ?: after.availableCaptureRoutes
             )?.let {
                 _sipActiveCall.value = it
@@ -5174,6 +5421,9 @@ class UnifiedCallCoordinator(
     }
 
     private fun clearSipActiveCall(callKey: String) {
+        // #1178 a call end is a state boundary: no Telecom mute re-delivery of
+        // the ended call may bless a later call's artefact.
+        telecomServiceUnmuted = false
         // #754: the media watchdog only ever belongs to the primary call.
         if (mediaWatchdogKey == callKey) stopMediaWatchdog()
         // Issue #60: ending the recorded call stops its recording first.

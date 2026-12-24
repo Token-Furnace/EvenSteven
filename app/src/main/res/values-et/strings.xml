@@ -79,10 +79,6 @@
     <string name="route_err_sip_missing">Valitud SIP-konto on kustutatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_disabled">SIP-konto „%1$s“ on keelatud. SIM-ile ei lülituta ümber.</string>
     <string name="route_err_sip_offline">SIP-konto „%1$s“ pole võrgus (%2$s). Kõne tühistati — EI lülitu SIM-ile.</string>
-    <string name="msg_err_sip_missing">Valitud SIP-konto on kustutatud. Sõnumit ei saadetud.</string>
-    <string name="msg_err_sip_disabled">SIP-konto „%1$s“ on keelatud. Sõnumit ei saadetud.</string>
-    <string name="msg_err_sip_offline">SIP-konto „%1$s“ pole võrgus (%2$s). Sõnumit ei saadetud.</string>
-    <string name="msg_err_sip_engine">SIP-mootor ei saanud sõnumit saata.</string>
     <string name="route_err_sip_busy">Teine SIP-kõne on juba aktiivne.</string>
     <string name="route_err_sip_engine">SIP-mootor ei suutnud kõnet alustada. EI lülitu SIM-ile.</string>
     <string name="route_err_sip_engine_unavailable">Valitud SIP-mootor pole selles järgus saadaval. SIP-kõned tühistati ega suunata teisele mootorile ega SIM-ile ümber.</string>
@@ -305,6 +301,10 @@
     <string name="messages_composer_picture">saadetakse ühe pildisõnumina</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
     <string name="msg_err_store_unavailable">Sõnumit ei saadetud: sõnumite hoidla pole saadaval</string>
     <string name="msg_not_saved">Salvestamata: sõnumite hoidla pole saadaval</string>
@@ -351,6 +351,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Sisesta number või SIP-aadress</string>
     <string name="dialpad_keyboard_open">Sisesta SIP-aadress</string>
     <string name="dialpad_keypad_open">Näita klaviatuuri</string>
@@ -697,6 +699,7 @@
     <string name="messages_new_picture_too_many_recipients">Pilti saab saata kõige rohkem 10 inimesele</string>
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
+    <string name="messages_mms_gif_still_notice">Animeeritud pilt on SIM-kaardi jaoks liiga suur; saadetakse ainult liikumatu pilt.</string>
     <string name="messages_mms_group_reply_sender_only">Rühmasõnum, kuid sinu enda number pole teada. Vastus läheb ainult saatjale.</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>

@@ -145,6 +145,29 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** Held texts, by row id, that look like a second copy: announced only if they turn out to be new. */
     private val unannounced = ConcurrentHashMap<String, (VoipMessage, SipTextKept) -> Unit>()
 
+    /**
+     * #950: texts whose notice already went out while they had no row yet (HELD/MEMORY_ONLY).
+     * Their row must not be announced again when it is stored later; the preference is the
+     * crash-safe copy of the same fact.
+     */
+    private val heldAnnounced = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val heldAnnouncePrefs = appContext.getSharedPreferences("sip_announce_held", Context.MODE_PRIVATE)
+
+    /** #950: where an announce intent that survived a crash is delivered; null defers the sweep. */
+    @Volatile
+    var pendingAnnounceSink: ((VoipMessage) -> Unit)? = null
+
+    /**
+     * #950: announce a held text that a later start stores. The caller's announce
+     * ([receiveSipText]) died with the process that spooled the text, so the start
+     * that drains the spool has nobody to tell; the app wires this to its notice.
+     * Buffered while the drain runs before the app could wire it (the repository
+     * is constructed before the coordinator): [flushPendingHeldAnnounces] delivers.
+     */
+    var onHeldTextAnnounce: ((VoipMessage, SipTextKept) -> Unit)? = null
+
+    private val pendingHeldAnnounces = mutableListOf<Pair<VoipMessage, SipTextKept>>()
+
     /** Opens when the first copy of the old texts has ended, whether it worked or not. */
     private val firstImport = CountDownLatch(1)
     private val startedAtMs = System.currentTimeMillis()
@@ -238,12 +261,14 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         try {
             reconcileInterruptedSipSends()
             refreshConversations()
-            if (storeHeld) statusLock.withLock { storeHeldSipTexts() }
+            if (storeHeld) statusLock.withLock { storeHeldSipTexts(fromStart = true) }
         } catch (e: Exception) {
             // Opening reads no message page, so damage can surface here. This runs in
             // Application.onCreate: refuse the store instead of crashing every launch.
             if (isDamagedDatabase(e)) quarantine("read_failed type=${e.javaClass.simpleName}") else disable(e)
         }
+        // #950: texts stored but never announced (crash between the two) get their notice at startup.
+        announcePendingAnnounces()
     }
 
     /** User action: opens the store again and brings waiting old texts over. Not on the main thread. */
@@ -258,10 +283,12 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                         // The old texts were not there yet when start() did this.
                         reconcileInterruptedSipSends(sentBeforeMs = startedAtMs)
                         refreshConversations()
-                        storeHeldSipTexts()
+                        storeHeldSipTexts(fromStart = true)
                     }.onFailure(::disable)
                 }
             }
+            // #950: held texts stored by this retry may carry an announce intent that never went out.
+            announcePendingAnnounces()
         }
     }
 
@@ -431,6 +458,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         database = null
         dao = null
         pendingStatusUpdates.clear()
+        pendingHeldAnnounces.clear()
         try {
             keyManager.reset()
         } catch (e: Exception) {
@@ -455,6 +483,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             unannounced.clear()
             unsavedTexts.clear()
             unsavedStatuses.clear()
+            heldAnnounced.clear()
+            pendingHeldAnnounces.clear()
         }
     }
 
@@ -492,7 +522,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     fun <T> oneCopyAtATime(block: () -> T): T = statusLock.withLock {
         storeTextsFromMemory()
-        storeHeldSipTexts()
+        storeHeldSipTexts(fromStart = true)
         block()
     }
 
@@ -598,7 +628,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     statusLock.withLock {
                         storeHeldSipTexts()
                         // Still undecided, the store does not work: one notice too many is better than none.
-                        unannounced.remove(rowId)?.invoke(sipMessage(text, rowId, remote), SipTextKept.HELD)
+                        val fired = unannounced.remove(rowId)?.invoke(sipMessage(text, rowId, remote), SipTextKept.HELD)
+                        // #950: the notice went out for a text without a row; remember it so the row is never announced again.
+                        if (fired != null) noteAnnounceFired(rowId, SipTextKept.HELD)
                     }
                 }
                 return
@@ -609,6 +641,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 statusLock.withLock { if (held) storeHeldSipTexts() else keepSipTextLocked(text) }
             }
             announce(sipMessage(text, rowId, remote), if (held) SipTextKept.HELD else SipTextKept.MEMORY_ONLY)
+            // #950: the notice went out; spend the announce intent (a rowless text is remembered for when its row lands).
+            noteAnnounceFired(rowId, if (held) SipTextKept.HELD else SipTextKept.MEMORY_ONLY)
             return
         }
         val result = try {
@@ -617,6 +651,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             statusLock.unlock()
         }
         result?.let { announce(it.first, it.second) }
+        // #950: the notice went out (STORED) or waits for its row (HELD/MEMORY_ONLY); either way the intent is spent here.
+        result?.let { noteAnnounceFired(it.first.id, it.second) }
     }
 
     private fun isSecondSipCopy(text: IncomingSipText, rowId: String, record: Boolean) =
@@ -656,6 +692,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         if (storeNow(msg)) {
             sipSpool.remove(rowId)
             unsavedTexts.remove(rowId)
+            settleHeldAnnounce(rowId)
             return msg to SipTextKept.STORED
         }
         planUnsavedRetry()
@@ -665,14 +702,105 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /** Brings held texts into the store; a file goes only when its row is there. Caller holds [statusLock]. */
-    private fun storeHeldSipTexts() {
+    private fun storeHeldSipTexts(fromStart: Boolean = false) {
         if (dao == null) return
         for (text in sipSpool.all()) {
             val result = keepSipTextLocked(text)
-            val announce = unannounced.remove(SipMessageIntake.rowId(text.accountId, text.messageId))
+            val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
+            val announce = unannounced.remove(rowId)
             if (result == null) continue
-            announce?.invoke(result.first, result.second)
+            val caller = announce ?: heldAnnounceFor(text, fromStart)
+            if (caller != null) {
+                caller.invoke(result.first, result.second)
+                // #950 durable intent: spend it for this notice (live-held and restart-held paths alike).
+                noteAnnounceFired(rowId, result.second)
+                settleHeldAnnounce(rowId)
+            } else if (fromStart && text.receivedAtMs < startedAtMs) {
+                pendingHeldAnnounces.add(result.first to result.second)
+            }
             if (result.second != SipTextKept.STORED) break
+        }
+    }
+
+    /** #950: the restart's own announce for a text that predates this process, or null while it lives here. */
+    private fun heldAnnounceFor(text: IncomingSipText, fromStart: Boolean): ((VoipMessage, SipTextKept) -> Unit)? =
+        if (fromStart && text.receivedAtMs < startedAtMs) onHeldTextAnnounce else null
+
+    /** #950: delivers the held texts a start stored before [onHeldTextAnnounce] was wired; keeps them while unwired. */
+    fun flushPendingHeldAnnounces() {
+        statusLock.withLock {
+            val hook = onHeldTextAnnounce ?: return@withLock
+            val batch = pendingHeldAnnounces.toList()
+            pendingHeldAnnounces.clear()
+            for ((message, kept) in batch) {
+                hook.invoke(message, kept)
+                // #950 durable intent: spend it so the sweep never re-announces this held text.
+                noteAnnounceFired(message.id, kept)
+                settleHeldAnnounce(message.id)
+            }
+        }
+    }
+
+    /**
+     * #950: the notice for [rowId] went out while its row was not there yet (HELD/MEMORY_ONLY).
+     * Remembered in memory and on disk; when the row is stored it is marked announced at once.
+     */
+    private fun rememberHeldAnnounce(rowId: String) {
+        heldAnnounced += rowId
+        heldAnnouncePrefs.edit().putBoolean("held:$rowId", true).commit()
+    }
+
+    /** #950: the row of a remembered notice is stored: spend the intent now, never announce it again. */
+    private fun settleHeldAnnounce(rowId: String) {
+        if (rowId !in heldAnnounced && !heldAnnouncePrefs.getBoolean("held:$rowId", false)) return
+        // Checker #2: while the row does not exist yet the settle must not erase the
+        // suppression - the pref is what stops the sweep re-announcing this notice
+        // when the row lands later. Erase only once the row is really there.
+        if (dao?.byId(rowId) == null) return
+        heldAnnounced -= rowId
+        heldAnnouncePrefs.edit().remove("held:$rowId").commit()
+        writableDao("announced")?.markAnnounced(rowId)
+    }
+
+    /** #950: [announce] ran for [rowId]; the intent is spent unless a crash between the two loses it to the sweep. */
+    private fun noteAnnounceFired(rowId: String, kept: SipTextKept) {
+        if (kept == SipTextKept.STORED || dao?.byId(rowId) != null) {
+            writableDao("announced")?.markAnnounced(rowId)
+            heldAnnouncePrefs.edit().remove("held:$rowId").commit()
+        } else {
+            rememberHeldAnnounce(rowId)
+        }
+    }
+
+    /**
+     * #950: announces every incoming SIP text whose notice never went out — the crash between
+     * storing it and announcing it. Exactly once per text: the row's [announced] flag is the intent,
+     * spent by the live intake as soon as its notice went out, by this sweep as soon as it delivered.
+     * A text whose thread is on screen follows the decide path like any live arrival.
+     */
+    fun announcePendingAnnounces() {
+        val sink = pendingAnnounceSink ?: return // not wired yet: the flag keeps the intent until it is
+        if (dao == null) return // store closed: #936 reopen retries and the sweep with it
+        // Checker #4: query/mark go through logFailedWrite like every other store
+        // write, so a damaged DB quarantines instead of crashing startup. Checker
+        // #1: drain in batches until a short page - a batch that marks nothing
+        // (decide path throwing, or marks failing) stops the loop for this sweep.
+        while (true) {
+            val rows = statusLock.withLock {
+                var fetched: List<org.evensteven.phone.eventlog.messages.VoipMessageRow> = emptyList()
+                logFailedWrite { fetched = dao?.unannouncedIncomingSip(200).orEmpty() }
+                fetched
+            }
+            if (rows.isEmpty()) return
+            var marked = 0
+            for (row in rows) {
+                val message = VoipMessageRowMapper.fromRow(row) ?: continue
+                val delivered = runCatching { sink(message) }.isSuccess
+                if (!delivered) continue // the decide path threw: leave the intent, the next sweep retries it
+                val ok = statusLock.withLock { logFailedWrite { dao?.markAnnounced(row.id) } }
+                if (ok) marked++
+            }
+            if (rows.size < 200 || marked == 0) return
         }
     }
 
@@ -768,7 +896,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             if (dao == null || !logFailedWrite { applyStatus(rowId, outcome.first, outcome.second) }) break
             unsavedStatuses.remove(rowId)
         }
-        storeHeldSipTexts()
+        storeHeldSipTexts(fromStart = true)
         if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty() || !sipSpool.isEmpty) planUnsavedRetry()
     }
 
@@ -781,6 +909,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                     isSecondCopy(msg.accountId, SmsCopies.Way.SIP, msg.id, msg.remoteAddress, msg.body, msg.timestampMs)
             }.getOrDefault(false)
             if (!known && !storeNow(msg)) break
+            // #950: a rowless text whose notice already went out must not be announced again now that it is stored.
+            settleHeldAnnounce(msg.id)
             unsavedTexts.remove(msg.id)
         }
     }
@@ -1116,7 +1246,13 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             // The marks that are not part of a message stay too.
             writableDao("insert")?.let { dao ->
                 val old = dao.byId(row.id)
-                dao.upsert(if (old == null) row else row.copy(sendAttemptStarted = old.sendAttemptStarted, copyId = old.copyId))
+                dao.upsert(
+                    if (old == null) row else row.copy(
+                        sendAttemptStarted = old.sendAttemptStarted,
+                        copyId = old.copyId,
+                        announced = old.announced,
+                    )
+                )
             }
             pendingStatusUpdates.remove(msg.id)
         }
