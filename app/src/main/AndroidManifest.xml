@@ -32,8 +32,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- The Linphone AAR asks for these; no service here uses either type. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" tools:node="remove" />
+    <!-- A call keeps the microphone while the app is off screen only with this service type (#1128). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- The Linphone AAR asks for this; no service here uses the type. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
 
     <uses-feature
@@ -139,7 +140,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:screenOrientation="fullSensor"
+            android:screenOrientation="fullUser"
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
             android:taskAffinity="org.evensteven.phone.incall"
@@ -199,7 +200,7 @@
             android:name=".service.SipForegroundService"
             android:exported="false"
             android:stopWithTask="false"
-            android:foregroundServiceType="phoneCall|specialUse|camera">
+            android:foregroundServiceType="phoneCall|specialUse|camera|microphone">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's SIP account registered with their own provider so incoming VoIP calls ring." />
@@ -249,5 +250,15 @@
             android:name="ai.moonshine.voice.MicrophonePermissionActivity"
             tools:ignore="MissingClass"
             tools:node="remove" />
+
+        <!-- Emergency fallback activity -->
+        <activity
+            android:name=".ui.EmergencyFallbackActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:finishOnTaskLaunch="false"
+            android:theme="@style/Theme.EvenSteven.Transparent"
+        />
     </application>
 </manifest>

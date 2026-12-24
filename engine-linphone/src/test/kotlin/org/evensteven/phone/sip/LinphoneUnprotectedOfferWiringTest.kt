@@ -31,7 +31,10 @@ class LinphoneUnprotectedOfferWiringTest {
     @Test
     fun plainRetryIsSwitchedOffBeforeTheInviteIsSent() {
         val switch = index("\"sip\", \"retry_invite_after_offeranswer_failure\"")
-        index("if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1", switch)
+        index(
+            "if ((requiredMode != null || requiredByKey.isNotEmpty()) && !(emergencyDialing && emergencyAllowUnencrypted)) 0 else 1",
+            switch
+        )
         assertTrue(switch < index("core.inviteAddressWithParams(address, params)"))
     }
 }

@@ -14,7 +14,7 @@ SMS opt-ins (see `docs/SMS-NONPLAY-RELEASE.md`).
 | `fdroidWithoutAmr` | `false` | `BuildConfig.FDROID_WITHOUT_AMR`; 16 KiB gate stops requiring `libmsamr.so`; `AMR_CODEC` reported omitted. **Does not remove the library** — CI/recipe `rm` does that. |
 | `smsRoleProof` | `false` | Creates the only flavor (`smsRoleProof`, dimension `smsRoleScope`, appId suffix `.smsroleproof`), links `:sms-inbound/:sms-persistence/:sms-provider`, `BuildConfig.SMS_ROLE_PROOF`. |
 | `smsProofShip` | `false` | Requires `smsRoleProof` (configuration fails otherwise). Drops the appId suffix (ship installs as `org.evensteven.phone`) and enables the proof **release** variant. |
-| `withoutEmbeddedTailscale` | `false` | `BuildConfig.WITHOUT_EMBEDDED_TAILSCALE`; **reporting-only** — the bridge AAR still ships in every build. |
+| `withoutEmbeddedTailscale` | `false` | `BuildConfig.WITHOUT_EMBEDDED_TAILSCALE`; when `true` the gomobile bridge AAR, its source set, and the 16 KiB `libgojni.so` requirement are all omitted (CI selector `TS_STANDARD`/`TS_FDROID`, default bundled). |
 | `googlePush` (#708 / #727) | absent/`false` = OFF | bare/empty or `=true` (any case) = ON — documented bare opt-in preserved; any other value rejected at configuration. `BuildConfig.GOOGLE_PUSH`; `:feature-push-google` module + `firebase-messaging` confined under `if (googlePush)`. `fdroidWithoutAmr=true` + Google ON rejected before building (incl. inherited `gradle.properties`). |
 | `shellOnly` | absent | Presence-based (`-PshellOnly=false` still triggers): excludes `:app`, `:feature-api`, `:screening-core`, `:data`, `:sip-api`, `:telecom-sim`, `:engine-baresip`, `:sms-*` from the build. |
 
@@ -37,9 +37,10 @@ Debug builds use the AGP debug signer.
 
 | Feature | Play release | F-Droid recipe build | Non-Play SMS ship | Lab debug | Shell-only |
 |---|---|---|---|---|---|
-| AMR codec | Bundled (`libmsamr.so` both ABIs) | Omitted (recipe deletes lib + sets property) | Bundled | Bundled | None (`:app` excluded) |
+| AMR codec | Vendored (`libmsamr.so` both ABIs) but not registered by SDK 5.4.129, so not offered | Omitted (recipe deletes lib + sets property; filter hides AMR) | Vendored, not registered/offered | Vendored, not registered/offered | None (`:app` excluded) |
+| G.729 codec | Bundled (`libmsbcg729.so` both ABIs) | Built into the SDK from source (`ENABLE_G729`) | Bundled | Bundled | None |
 | SMS role proof | Absent (no flavor/permissions/components) | Absent (recipe sets neither property) | **Bundled** (flavor+release, main package, `-smsproof` versionName) | Only with `-PsmsRoleProof=true` (debug, `.smsroleproof` app) | None |
-| Embedded Tailscale | Bundled (AAR always ships; report flag only via property) | Bundled, built from source by recipe | Bundled | Bundled | None |
+| Embedded Tailscale | Bundled by default (CI `TS_STANDARD`; `aarless` omits AAR+bridge) | Bundled, built from source by recipe (CI `TS_FDROID`) | Bundled | Bundled | None |
 | Linphone engine | Bundled (SDK 5.4.129) | Bundled (source-built by recipe) | Bundled | Bundled | None |
 | Baresip engine (`:engine-baresip`) | Module linked, factory registered fail-closed; native payload not built/packaged by default | Same | Same | Same | Module excluded |
 | Push (UnifiedPush/ntfy) | Bundled (`:feature-push` unconditional), runtime toggles default off | Same | Same | Same | Not on shell classpath |
@@ -74,10 +75,19 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
 
 ## Known mismatches / unknowns
 
-- `fdroidWithoutAmr` and `withoutEmbeddedTailscale` are reporting flags:
-  neither removes its payload by itself (AMR removal is the CI/recipe
-  `rm`; the Tailscale AAR ships regardless). The capability report can
+- `fdroidWithoutAmr` is a reporting flag: it does not remove its payload
+  by itself (AMR removal is the CI/recipe `rm`); the capability report can
   say "omitted" while the APK still contains the payload.
+  `withoutEmbeddedTailscale` is functional: `true` removes the AAR
+  dependency, the bridge source set, and the 16 KiB gojni requirement
+  at build time (verifiers then forbid instead of require).
+- `libmsamr.so` is packaged in standard/direct builds, but SDK 5.4.129 does
+  not register it (no public plugin-load API), so AMR/AMR-WB are not offered
+  even though the library is present. `AudioCodecOffering.filterForBuild`
+  hides AMR per ABI/variant, and `LinphoneEngine` removes any AMR payload
+  from the core in a profile that must not offer it (fdroidWithoutAmr or an
+  ABI without the vendored plugin). This is the honest #1186 outcome, not a
+  claim that the plugin is loadable.
 - Baresip native packaging path (`libbaresip.so` staging into the APK) is
   opt-in via `-PbaresipNative`: it adds the gitignored
   `engine-baresip/src/main/jniLibs/` (output of `scripts/build-baresip.sh`)
