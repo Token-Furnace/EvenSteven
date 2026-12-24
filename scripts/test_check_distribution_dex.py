@@ -75,8 +75,7 @@ class TestCheckDistributionDex(unittest.TestCase):
         elf = elf64_aarch64()
         entries = {
             "lib/arm64-v8a/liblinphone.so": elf,
-<            "lib/arm64-v8a/libevensteven_codecs.so": elf,
-            "lib/armeabi-v7a/libgojni.so": b"",
+            "lib/arm64-v8a/libevensteven_codecs.so": elf,
             "lib/armeabi-v7a/liblinphone.so": b"",
         }
         if gojni:

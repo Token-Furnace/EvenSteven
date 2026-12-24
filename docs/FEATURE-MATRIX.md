@@ -77,7 +77,7 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
 - `fdroidWithoutAmr` is a reporting flag: it does not remove its payload
   by itself (AMR removal is the CI/recipe `rm`); the capability report can
   say "omitted" while the APK still contains the payload.
-<  `withoutEmbeddedTailscale` is functional: `true` removes the AAR
+  `withoutEmbeddedTailscale` is functional: `true` removes the AAR
   dependency, the bridge source set, and the 16 KiB gojni requirement
   at build time (verifiers then forbid instead of require).
 - Baresip native packaging path (`libbaresip.so` staging into the APK) is

@@ -379,7 +379,7 @@ android {
                 java.srcDir("src/engineFull/java")
                 resources.srcDir("src/engineFull/resources")
             }
-<            if (!engineFree && baresipNative) {
+            if (!engineFree && baresipNative) {
                 // Issue #44: scripts/build-baresip.sh output (gitignored,
                 // never committed - .gitignore:19) is otherwise consumed by
                 // nothing: :engine-baresip is a java-library, so AGP never
@@ -695,7 +695,7 @@ dependencies {
             exclude(group = "com.google.android.material", module = "material")
         }
     }
-<    if (mlkitEngine) {
+    if (mlkitEngine) {
         // Issue #834: ML Kit GenAI speech recognition (Basic + Advanced share
         // this one BETA artifact). Only this guarded block may name it; the
         // default/engineFree/F-Droid builds never resolve it.
@@ -779,7 +779,7 @@ androidComponents.onVariants { variant ->
                 .map { it.asFile }.filter { it.exists() }
             val command = mutableListOf("python3", checkerScript.absolutePath)
             val shipped64 = shippedAbis.filter { it == "arm64-v8a" || it == "x86_64" }
-<            command += listOf("--abi", shipped64.joinToString(","))
+            command += listOf("--abi", shipped64.joinToString(","))
             if (withEmbeddedTailscale) {
                 command += listOf("--require-lib", "libgojni.so")
             } else {

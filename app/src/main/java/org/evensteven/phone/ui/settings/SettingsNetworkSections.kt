@@ -531,7 +531,7 @@ internal fun TailscaleSettingsCard(
                                 .background(tsDotColor)
                         )
                     }
-<                    // Issue #23: in AAR-less builds the bridge can never start;
+                    // Issue #23: in AAR-less builds the bridge can never start;
                     // show the existing unavailable detail instead of STOPPED.
                     val statusText = if (!state.embeddedAvailable) {
                         stringResource(
@@ -559,7 +559,7 @@ internal fun TailscaleSettingsCard(
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-<                        color = if (!state.embeddedAvailable || derived.kind == EmbeddedTailscaleStatusTextKind.ERROR) {
+                        color = if (!state.embeddedAvailable || derived.kind == EmbeddedTailscaleStatusTextKind.ERROR) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant

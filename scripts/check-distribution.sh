@@ -3,7 +3,7 @@
 set -euo pipefail
 apk=${1:?APK path required}
 variant=${2:?standard or fdroid required}
-<# Issue #23: WITHOUT_EMBEDDED_TAILSCALE=true verifies an AAR-less build
+# Issue #23: WITHOUT_EMBEDDED_TAILSCALE=true verifies an AAR-less build
 # (gojni/tsbridge forbidden instead of required). Default false keeps the
 # historical bundled behavior for every existing caller.
 tailscale=${WITHOUT_EMBEDDED_TAILSCALE:-false}
