@@ -210,6 +210,8 @@ internal const val LOST_PART_BURST_MS = 10 * 60_000L
  */
 internal fun VoipMessage.isLostPartPlaceholderAfter(previous: VoipMessage): Boolean =
     body.isBlank() &&
+        // #1114: a picture or file is not a lost piece of the text before it.
+        ":${org.evensteven.phone.sip.SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX}" !in id &&
         transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE &&
         direction == org.evensteven.phone.model.VoipMessageDirection.INCOMING &&
         previous.body.isNotBlank() &&

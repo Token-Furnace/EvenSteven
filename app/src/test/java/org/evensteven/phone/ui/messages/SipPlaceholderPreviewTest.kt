@@ -157,4 +157,14 @@ class SipPlaceholderPreviewTest {
         assertFalse(items.first().lostPartPlaceholder)
         assertTrue(items.last().lostPartPlaceholder)
     }
+
+    @Test
+    fun pictureAfterATextIsNotALostPart() {
+        val rows = listOf(
+            message("m1", "look at this", 1_000L),
+            message("sip-in:acc-1:non-text:abc", "", 25_000L),
+        )
+        assertFalse(rows.toMessageItems().last().lostPartPlaceholder)
+        assertFalse(rows.toJoinPresentedItems().last().lostPartPlaceholder)
+    }
 }

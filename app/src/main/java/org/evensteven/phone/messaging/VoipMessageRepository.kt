@@ -157,6 +157,17 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     @Volatile
     var pendingAnnounceSink: ((VoipMessage) -> Unit)? = null
 
+    /**
+     * #950: announce a held text that a later start stores. The caller's announce
+     * ([receiveSipText]) died with the process that spooled the text, so the start
+     * that drains the spool has nobody to tell; the app wires this to its notice.
+     * Buffered while the drain runs before the app could wire it (the repository
+     * is constructed before the coordinator): [flushPendingHeldAnnounces] delivers.
+     */
+    var onHeldTextAnnounce: ((VoipMessage, SipTextKept) -> Unit)? = null
+
+    private val pendingHeldAnnounces = mutableListOf<Pair<VoipMessage, SipTextKept>>()
+
     /** Opens when the first copy of the old texts has ended, whether it worked or not. */
     private val firstImport = CountDownLatch(1)
     private val startedAtMs = System.currentTimeMillis()
@@ -250,7 +261,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         try {
             reconcileInterruptedSipSends()
             refreshConversations()
-            if (storeHeld) statusLock.withLock { storeHeldSipTexts() }
+            if (storeHeld) statusLock.withLock { storeHeldSipTexts(fromStart = true) }
         } catch (e: Exception) {
             // Opening reads no message page, so damage can surface here. This runs in
             // Application.onCreate: refuse the store instead of crashing every launch.
@@ -272,7 +283,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                         // The old texts were not there yet when start() did this.
                         reconcileInterruptedSipSends(sentBeforeMs = startedAtMs)
                         refreshConversations()
-                        storeHeldSipTexts()
+                        storeHeldSipTexts(fromStart = true)
                     }.onFailure(::disable)
                 }
             }
@@ -447,6 +458,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         database = null
         dao = null
         pendingStatusUpdates.clear()
+        pendingHeldAnnounces.clear()
         try {
             keyManager.reset()
         } catch (e: Exception) {
@@ -472,6 +484,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             unsavedTexts.clear()
             unsavedStatuses.clear()
             heldAnnounced.clear()
+            pendingHeldAnnounces.clear()
         }
     }
 
@@ -509,7 +522,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     fun <T> oneCopyAtATime(block: () -> T): T = statusLock.withLock {
         storeTextsFromMemory()
-        storeHeldSipTexts()
+        storeHeldSipTexts(fromStart = true)
         block()
     }
 
@@ -689,18 +702,42 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /** Brings held texts into the store; a file goes only when its row is there. Caller holds [statusLock]. */
-    private fun storeHeldSipTexts() {
+    private fun storeHeldSipTexts(fromStart: Boolean = false) {
         if (dao == null) return
         for (text in sipSpool.all()) {
             val result = keepSipTextLocked(text)
             val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
             val announce = unannounced.remove(rowId)
             if (result == null) continue
-            announce?.invoke(result.first, result.second)
-            // #950: the notice went out here, so the intent is spent; a pre-crash notice for a rowless text stays spent too.
-            if (announce != null) noteAnnounceFired(rowId, result.second)
-            settleHeldAnnounce(rowId)
+            val caller = announce ?: heldAnnounceFor(text, fromStart)
+            if (caller != null) {
+                caller.invoke(result.first, result.second)
+                // #950 durable intent: spend it for this notice (live-held and restart-held paths alike).
+                noteAnnounceFired(rowId, result.second)
+                settleHeldAnnounce(rowId)
+            } else if (fromStart && text.receivedAtMs < startedAtMs) {
+                pendingHeldAnnounces.add(result.first to result.second)
+            }
             if (result.second != SipTextKept.STORED) break
+        }
+    }
+
+    /** #950: the restart's own announce for a text that predates this process, or null while it lives here. */
+    private fun heldAnnounceFor(text: IncomingSipText, fromStart: Boolean): ((VoipMessage, SipTextKept) -> Unit)? =
+        if (fromStart && text.receivedAtMs < startedAtMs) onHeldTextAnnounce else null
+
+    /** #950: delivers the held texts a start stored before [onHeldTextAnnounce] was wired; keeps them while unwired. */
+    fun flushPendingHeldAnnounces() {
+        statusLock.withLock {
+            val hook = onHeldTextAnnounce ?: return@withLock
+            val batch = pendingHeldAnnounces.toList()
+            pendingHeldAnnounces.clear()
+            for ((message, kept) in batch) {
+                hook.invoke(message, kept)
+                // #950 durable intent: spend it so the sweep never re-announces this held text.
+                noteAnnounceFired(message.id, kept)
+                settleHeldAnnounce(message.id)
+            }
         }
     }
 
@@ -859,7 +896,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             if (dao == null || !logFailedWrite { applyStatus(rowId, outcome.first, outcome.second) }) break
             unsavedStatuses.remove(rowId)
         }
-        storeHeldSipTexts()
+        storeHeldSipTexts(fromStart = true)
         if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty() || !sipSpool.isEmpty) planUnsavedRetry()
     }
 

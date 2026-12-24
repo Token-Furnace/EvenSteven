@@ -68,10 +68,13 @@ class EmbeddedTailscaleManager(
     private val onNetworkRecovered: () -> Unit = {},
     private val onSocksTurnRebound: (String) -> Unit = {},
     private val onSocksTurnMediaFailed: (String, String) -> Unit = { _, _ -> },
-    // Null factory or bridgePresent == false means the feature split was not
-    // delivered; only TailscaleDeliveryGate.Decision.START (or explicit
-    // SOCKS/SOCKS+TURN plugin relays) may invoke it.
-    bridgeFactory: (() -> TailnetBridge)? = { BundledTailnetBridge() },
+    // Null factory or bridgePresent == false means the gomobile bridge is
+    // absent (feature split not delivered, or an AAR-less #23 build where
+    // EvenStevenApp discovers no provider); only
+    // TailscaleDeliveryGate.Decision.START (or explicit SOCKS/SOCKS+TURN
+    // plugin relays) may invoke it. Default null: main never names the
+    // gomobile adapter class, which lives in the withTailscale source set.
+    bridgeFactory: (() -> TailnetBridge)? = null,
     bridgePresent: Boolean = bridgeFactory != null
 ) {
     private val appContext = context.applicationContext

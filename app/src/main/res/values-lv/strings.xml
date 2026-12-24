@@ -306,6 +306,10 @@
     <string name="messages_composer_picture">tiek sūtīts kā viena attēla ziņa</string>
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
     <string name="msg_err_store_unavailable">Ziņojums netika nosūtīts: ziņojumu krātuve nav pieejama</string>
     <string name="msg_not_saved">Nav saglabāts: ziņojumu krātuve nav pieejama</string>
@@ -707,6 +711,7 @@
     <string name="messages_new_picture_too_many_recipients">Attēlu var nosūtīt ne vairāk kā 10 cilvēkiem</string>
     <string name="messages_mms_tap_to_retry">Pieskarieties, lai mēģinātu lejupielādēt vēlreiz</string>
     <string name="messages_mms_picture_not_sent">Attēlu nevarēja nosūtīt</string>
+    <string name="messages_mms_gif_still_notice">Animēts attēls ir pārāk liels SIM kartei; tiks nosūtīts tikai nekustīgs attēls.</string>
     <string name="messages_mms_group_reply_sender_only">Grupas ziņa, bet jūsu numurs nav zināms. Atbildi saņems tikai sūtītājs.</string>
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>

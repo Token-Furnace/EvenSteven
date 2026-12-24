@@ -326,6 +326,10 @@
     <string name="messages_composer_picture">sent as one picture message</string>
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
     <string name="msg_err_store_unavailable">Message not sent: message storage is unavailable</string>
     <string name="msg_not_saved">Not saved: message storage is unavailable</string>
@@ -734,6 +738,7 @@
     <string name="messages_mms_tap_to_retry">Tap to retry download</string>
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>
+    <string name="messages_mms_gif_still_notice">The animated picture is too large for the SIM; only a still picture will go.</string>
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
