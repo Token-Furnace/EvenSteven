@@ -294,7 +294,7 @@ injected at the composition root (MainActivity passes impls at the sheet
 invocation, trailing named args after `eventsSink`), rows receive seams as
 params from the sheet.
 
-Census re-verified on the slice-5 tree before editing (slice-5 tip `7d61238db`
+Census re-verified on the slice-5 tree before editing (slice-5 tip `da412d4db`
 over slice-4 base `b99ab81ce`): every count matched the audit design exactly —
 LinesAndSettingsSheet 32 sites (30 `app.*` + 2 instance), MailboxRow 10,
 VoipMsDidRow 7, MessageServerRow 7, VoipMsTokenRow 7, SettingsBackupUi 7
@@ -357,6 +357,14 @@ the audit's host list: messages/MessagesTab.kt:392 keeps an out-of-scope
 `org.evensteven.phone.EvenStevenApp.instance` app use (OUT OF SCOPE this slice),
 so the exemption extends to `messages/MessagesTab.kt` as a documented
 out-of-scope blocker — without it the clean-tree check would fail today.
+Rebase prep onto rebased slice5 tip `da412d4db` (base merge `1d2113cef` chain)
+brought main-side app-ui files with direct EvenStevenApp uses outside this
+slice's settings-family cut: `EmergencyFallbackActivity.kt` keeps
+`EvenStevenApp.instance.callCoordinator` as composition-root ownership (host
+exempt path-exact beside the three) and `messages/MessagesConversation.kt`
+keeps import :5 + applicationContext cast :320 as out-of-scope blockers
+exempt beside MessagesTab — without both the clean-tree check fails
+4 violations.
 SEAM_IFACES gains all 9 new iface names (anti-resurrection app-side);
 SEAM_ALLOWED_IMPORTS needed no additions (seam files import only phone.model/
 phone.ui prefixes already allowlisted); SEAM_PROJECTS unchanged (:data not
@@ -364,8 +372,8 @@ added). 10 new mutation cases in scripts/test_check_ui_module.py (resurrection
 import/FQ/simple/remember/alias fail; comment mention clean; host exemptions
 positive; MessagesTab blocker positive; seam-iface app-side resurrection fail).
 
-Hosts: MainActivity/InCallActivity/CallIntentActivity keep EvenStevenApp.instance
-(exempt). androidTest SettingsBackupRestoreFlowTest hosts
+Hosts: MainActivity/InCallActivity/CallIntentActivity/EmergencyFallbackActivity keep
+EvenStevenApp.instance (exempt). androidTest SettingsBackupRestoreFlowTest hosts
 SettingsBackupSection(backupSeam = AppSeamBackup) slice-4 precedent; test-side
 app get() setup untouched. Source-pin markers kept verbatim
 (onTurnOnBuiltInTailscale/builtInTailscaleEnabled/embeddedEnabled lines
@@ -380,7 +388,9 @@ generated files uncommitted); check_dep_guard PASS; check_testtags 0 violations;
 check_event_stream_gate clean; check_ui_screens 0 violations.
 
 What stays blocked (next slices): MessagesTab.kt:392 EvenStevenApp app use
-(out-of-scope, exempted in check 14); MainActivity chrome EvenStevenApp sites;
+(out-of-scope, exempted in check 14); MessagesConversation.kt:320
+applicationContext cast + :5 import (out-of-scope, exempted beside MessagesTab
+rebase prep); MainActivity chrome EvenStevenApp sites;
 InCallActivity glue; SipEngineSettingsState flow param; RegisterRemoteControlHost;
 CarrierSmsHistoryHolder chrome; R-resource blockers.
 
