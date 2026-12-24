@@ -1,6 +1,6 @@
 package org.evensteven.phone.ui.messages
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
@@ -61,7 +61,7 @@ class MessagesConversationScrollTest {
         threadKeyState: MutableState<String> = mutableStateOf("acc-1|alice@pbx.local")
     ) {
         MaterialTheme {
-            Box(Modifier.height(350.dp).fillMaxWidth()) {
+            Column(Modifier.height(350.dp).fillMaxWidth()) {
                 ConversationScrollToBottom(
                     items = itemsState.value,
                     listState = listState,
