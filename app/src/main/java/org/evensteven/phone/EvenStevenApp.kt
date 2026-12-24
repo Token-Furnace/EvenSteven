@@ -590,6 +590,13 @@ class EvenStevenApp : Application() {
                     callCoordinator.onSocksTurnRelayMediaFailed(relayKey, reason)
                 }
             },
+            onRelaySetupDateFailure = { relayKey, code ->
+                // #1209: async wrong-date verdict; re-run the account gate so
+                // the cached fail-closed code renders the clock-skew refusal.
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
+                }
+            },
             bridgeFactory = tailnetBridgeFactory,
             bridgePresent = tailnetBridgeFactory != null
         )

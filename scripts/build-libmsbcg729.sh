@@ -61,6 +61,14 @@ APP_MIN_SDK="$(awk -F'= *' '/^[[:space:]]*minSdk[[:space:]]*=/{gsub(/[[:space:]]
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/evensteven-msbcg729.XXXXXX")"
 unzip -q "$LINPHONE_AAR" 'jni/*' -d "$WORK/aar"
+
+# Hardening: apply the payload-length guard to a copy of the decoder
+# filter (the pinned original above is verified first and left untouched).
+mkdir -p "$WORK/patch-tree/mediastreamer2/src/audiofilters"
+cp "${FILTER}" "$WORK/patch-tree/mediastreamer2/src/audiofilters/g729.c"
+patch --no-backup-if-mismatch -p1 -d "$WORK/patch-tree" \
+  < "${ROOT_DIR}/linphone-patch/msbcg729/g729-payload-guard.patch"
+G729_C_SRC="$WORK/patch-tree/mediastreamer2/src/audiofilters/g729.c"
 BIN="$(echo "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/bin)"
 
 for abi in "${ABIS[@]}"; do
@@ -69,8 +77,8 @@ for abi in "${ABIS[@]}"; do
     -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$abi" -DANDROID_PLATFORM="android-${APP_MIN_SDK}" -DANDROID_STL=none \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_FLAGS="-ffile-prefix-map=${BCG729_SRC}=bcg729 -ffile-prefix-map=${LINPHONE_SDK_SRC}=linphone-sdk -ffile-prefix-map=${ROOT_DIR}=evensteven" \
-    -DBCG729_SRC="$BCG729_SRC" -DSDK_SRC="$LINPHONE_SDK_SRC" -DSDK_LIBS="$WORK/aar/jni/$abi" >"$WORK/$abi.log" 2>&1 \
+    -DCMAKE_C_FLAGS="-ffile-prefix-map=${BCG729_SRC}=bcg729 -ffile-prefix-map=${LINPHONE_SDK_SRC}=linphone-sdk -ffile-prefix-map=${WORK}/patch-tree=linphone-sdk -ffile-prefix-map=${ROOT_DIR}=evensteven" \
+    -DBCG729_SRC="$BCG729_SRC" -DSDK_SRC="$LINPHONE_SDK_SRC" -DSDK_LIBS="$WORK/aar/jni/$abi" -DG729_C_SRC="$G729_C_SRC" >"$WORK/$abi.log" 2>&1 \
     || { tail -30 "$WORK/$abi.log" >&2; exit 1; }
   "$CMAKE" --build "$WORK/$abi" --target msbcg729 >>"$WORK/$abi.log" 2>&1 \
     || { tail -30 "$WORK/$abi.log" >&2; exit 1; }

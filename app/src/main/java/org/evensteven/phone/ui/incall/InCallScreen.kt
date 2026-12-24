@@ -241,6 +241,13 @@ internal fun PixelInCallScreen(
     /** How this call is captioned (#834); null while captions are off. */
     captionPlan: CaptionPlan? = null,
     onSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
+    /**
+     * #1221: true when the primary SIP call is answered/active without
+     * RECORD_AUDIO: the far side cannot hear us and the card says so.
+     */
+    showMicNotice: Boolean = false,
+    /** #1221: allow the microphone (request, or App info when Android no longer asks). */
+    onAllowMic: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -866,6 +873,48 @@ internal fun PixelInCallScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                         )
+                    }
+                }
+
+                // #1221: SIP call answered/active without RECORD_AUDIO — the far
+                // side cannot hear us and nothing else on screen says so. Card in
+                // the header banner family (screening-notice slot precedent);
+                // inside the scroll header it is counted by the spare-height
+                // accounting automatically. State-derived: no dismiss, clears by
+                // itself when the permission comes back. Wording PROPOSED for
+                // #1221, awaiting Shri's final text decision.
+                if (showMicNotice) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.testTag(InCallTags.MIC_NOTICE)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mic_missing_notice_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.mic_missing_notice_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
+                            TextButton(
+                                onClick = {
+                                    onAllowMic()
+                                    EvenStevenEvents.press(InCallTags.MIC_NOTICE_ALLOW)
+                                },
+                                modifier = Modifier.testTag(InCallTags.MIC_NOTICE_ALLOW)
+                            ) {
+                                Text(stringResource(R.string.mic_missing_notice_allow))
+                            }
+                        }
                     }
                 }
 
