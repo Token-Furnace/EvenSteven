@@ -57,16 +57,22 @@ internal object ColdTextsPending {
         queue.any { it.id == wireIdentity } || claimedInFlight.contains(wireIdentity)
 
     @Synchronized
-    fun removeInflight(id: String) {
+    fun removeInflight(id: String, token: Long?) {
+        if (token == null) return
+        if (claimTokens[id] != token) return
         claimedInFlight = claimedInFlight - id
+        inDeliveryIds.remove(id)
+        claimTokens.remove(id)
     }
 
     @Synchronized
-    fun clearMarkers(id: String) {
+    fun clearMarkers(id: String, token: Long? = null) {
+        if (token != null && claimTokens[id] != token) return
         cancelWake(id)
         queue = queue.filterNot { it.id == id }
         claimedInFlight = claimedInFlight - id
         inDeliveryIds.remove(id)
+        claimTokens.remove(id)
     }
 
     @Synchronized
@@ -90,20 +96,31 @@ internal object ColdTextsPending {
     @Volatile
     private var claimedInFlight: Set<String> = emptySet()
 
+    private val claimTokens = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var tokenSeq = 0L
+
+    /** Ownership claim: registers a per-claim generation token; single-winner per id. */
     @Synchronized
-    fun claimEntry(id: String): Boolean {
+    fun claimEntry(id: String): Long? {
         val present = queue.any { it.id == id }
         val already = claimedInFlight.contains(id)
         if (present && !already) {
             claimedInFlight = claimedInFlight + id
             inDeliveryIds.add(id)
+            tokenSeq++
+            claimTokens[id] = tokenSeq
+            return tokenSeq
         }
-        return present && !already
+        return null
     }
+
+    /** Current live claim token for [id], null when unclaimed. */
+    @Synchronized
+    fun currentClaimToken(id: String): Long? = claimTokens[id]
 
     @Synchronized
     fun cancel(id: String) {
-        clearMarkers(id)
+        clearMarkers(id, null)
     }
 
     @Synchronized
@@ -114,6 +131,7 @@ internal object ColdTextsPending {
         queue = emptyList()
         claimedInFlight = emptySet()
         inDeliveryIds.clear()
+        claimTokens.clear()
     }
 
     private val inDeliveryIds: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
@@ -156,15 +174,15 @@ internal object ColdTextsPending {
         )
     }
 
-    private fun preConvergeGate(context: Context, entry: Pending): Boolean {
+    private fun preConvergeGate(context: Context, entry: Pending, token: Long?): Boolean {
         val targetReady = targetSimReadyPublic(context, entry.complete.message.key.subscriptionId)
         if (!targetReady) {
             smsRoleLogger.logSafely("COLD_CONVERGE category=target_sim_not_ready_defer")
             if (boundedExpiryPassed(entry)) {
                 normalPolicyFallback(context, entry.complete)
-                clearMarkers(entry.id)
+                clearMarkers(entry.id, token)
             } else {
-                releaseClaim(entry.id)
+                releaseClaim(entry.id, token)
             }
             return true
         }
@@ -175,31 +193,33 @@ internal object ColdTextsPending {
             if (health == org.evensteven.phone.spamlist.SpamListStore.Health.READY) {
                 smsRoleLogger.logSafely("COLD_CONVERGE category=ready_empty_immediate_normal")
                 normalPolicyFallback(context, entry.complete)
-                clearMarkers(entry.id)
+                clearMarkers(entry.id, token)
                 return true
             }
             smsRoleLogger.logSafely("COLD_CONVERGE category=stored_not_ready_defer")
             if (boundedExpiryPassed(entry)) {
                 normalPolicyFallback(context, entry.complete)
-                clearMarkers(entry.id)
+                clearMarkers(entry.id, token)
             } else {
-                releaseClaim(entry.id)
+                releaseClaim(entry.id, token)
             }
             return true
         }
         if (!copiesReadyAny) {
             smsRoleLogger.logSafely("COLD_CONVERGE category=all_bound_degraded_bounded_fallback")
             normalPolicyFallback(context, entry.complete)
-            clearMarkers(entry.id)
+            clearMarkers(entry.id, token)
             return true
         }
         return false
     }
 
     @Synchronized
-    private fun releaseClaim(id: String) {
+    private fun releaseClaim(id: String, token: Long?) {
+        if (token == null || claimTokens[id] != token) return
         claimedInFlight = claimedInFlight - id
         inDeliveryIds.remove(id)
+        claimTokens.remove(id)
     }
 
     fun process(context: Context) {
@@ -217,18 +237,29 @@ internal object ColdTextsPending {
         var relocatedCount = 0
         var moveOwed = 0
         var other = 0
+        var terminalCleaned = 0
         for (p in pending) {
             if (isInDelivery(p.id)) {
                 skippedInDelivery++
                 continue
             }
-            val claimed = claimEntry(p.id)
-            if (!claimed) {
+            val token = claimEntry(p.id)
+            if (token == null) {
                 claimedSkipped++
                 continue
             }
-            if (preConvergeGate(context, p)) {
+            if (queue.none { it.id == p.id }) {
+                terminalCleaned++
+                clearMarkers(p.id, token)
+                continue
+            }
+            if (preConvergeGate(context, p, token)) {
                 handledSkipped++
+                continue
+            }
+            if (queue.none { it.id == p.id }) {
+                terminalCleaned++
+                clearMarkers(p.id, token)
                 continue
             }
             runCatching {
@@ -267,10 +298,10 @@ internal object ColdTextsPending {
             }.onFailure { failure ->
                 smsRoleLogger.logSafely("COLD_CONVERGE category=failed error=${failure.javaClass.simpleName}")
             }
-            clearMarkers(p.id)
+            clearMarkers(p.id, token)
         }
         smsRoleLogger.logSafely(
-            "COLD_CONVERGE category=summary warn_posted=$warnPosted normal_posted=$normalPostedCount normal_owed=$normalOwed claimed_skipped=$claimedSkipped skipped_in_delivery=$skippedInDelivery relocated=$relocatedCount move_relocation_owed=$moveOwed other=$other"
+            "COLD_CONVERGE category=summary warn_posted=$warnPosted normal_posted=$normalPostedCount normal_owed=$normalOwed claimed_skipped=$claimedSkipped skipped_in_delivery=$skippedInDelivery relocated=$relocatedCount move_relocation_owed=$moveOwed other=$other terminal_cleaned=$terminalCleaned"
         )
     }
 }

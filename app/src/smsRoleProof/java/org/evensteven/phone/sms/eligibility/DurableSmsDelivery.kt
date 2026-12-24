@@ -128,6 +128,24 @@ internal class SqliteDeliveryJournal(private val database: SqlDatabase) {
         }
     }
 
+    /** Provider row id -> journal wire identity (exact key, SMS namespace only).
+     * Exactly one journal wire may carry this provider row; ambiguous mappings
+     * resolve to null (logged) so a delete never guess-matches another wire. */
+    fun wireIdentityByProviderRowId(providerId: Long): String? = database.transaction {
+        val rows = database.query(
+            "SELECT wire_identity FROM sms_delivery_v1 WHERE provider_id = ?",
+            listOf(providerId)
+        )
+        when {
+            rows.size == 1 -> (rows.single()["wire_identity"] as? String)
+            rows.size > 1 -> {
+                smsRoleLogger.logSafely("CARRIER_DELETE category=journal_ambiguous_provider_row noop")
+                null
+            }
+            else -> null
+        }
+    }
+
     /** Commit the ACK and consume the alert decision before external posting. */
     fun acknowledge(wireIdentity: String, providerId: Long): Acknowledgment = database.transaction {
         require(providerId > 0)

@@ -216,7 +216,7 @@ internal fun deliverOnAndroid(
                 org.evensteven.phone.sms.eligibility.DeliveryStatus.STORED -> {
                     org.evensteven.phone.sms.eligibility.ColdTextsPending.setInDelivery(wire, false)
                     org.evensteven.phone.sms.eligibility.ColdTextsPending.processEntry(context.applicationContext, wire)
-                    org.evensteven.phone.sms.eligibility.ColdTextsPending.removeInflight(wire)
+                    org.evensteven.phone.sms.eligibility.ColdTextsPending.removeInflight(wire, null)
                     org.evensteven.phone.sms.eligibility.ColdTextsPending.setInDelivery(wire, false)
                 }
                 org.evensteven.phone.sms.eligibility.DeliveryStatus.DUPLICATE -> {
@@ -871,6 +871,29 @@ internal fun deletePrivateBlockedCopies(context: Context, id: Long?) {
         val sql = SmsProofSqlDatabase(helper.writableDatabase)
         SqliteSmsStore(sql)
         if (id == null) sql.execute("DELETE FROM blocked_sms") else sql.execute("DELETE FROM blocked_sms WHERE id = ?", listOf(id))
+    }
+}
+
+/** User deleted one carrier SMS provider row: correlate the delivery journal's
+ * provider row -> wire identity (exact key) and cancel that wire's cold-pending
+ * entry only. Unresolved or ambiguous rows are a logged no-op - never a
+ * guess-match by suffix or digest substrings. SMS namespace only; MMS wires
+ * stay type-scoped and untouched here. */
+internal fun cancelColdPendingForDeletedCarrierRow(context: Context, providerId: Long) {
+    if (providerId <= 0L) {
+        smsRoleLogger.logSafely("CARRIER_DELETE category=invalid_row_noop")
+        return
+    }
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        val journal = SqliteDeliveryJournal(sql)
+        val wire = journal.wireIdentityByProviderRowId(providerId)
+        if (wire == null) {
+            smsRoleLogger.logSafely("CARRIER_DELETE category=journal_unresolved_noop")
+        } else {
+            org.evensteven.phone.sms.eligibility.ColdTextsPending.cancelWhere { it == wire }
+            smsRoleLogger.logSafely("CARRIER_DELETE category=wire_cancelled")
+        }
     }
 }
 

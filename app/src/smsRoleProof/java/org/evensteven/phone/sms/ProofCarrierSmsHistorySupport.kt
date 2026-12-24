@@ -147,8 +147,12 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         }
         val done = deleter.message(messageId)
         if (done && before != null) {
-            val rowId = id?.toString() ?: ""
-            org.evensteven.phone.sms.eligibility.ColdTextsPending.cancelWhere { it == rowId || it.endsWith(":$rowId") }
+            if (kind == "carrier") {
+                val providerId = id ?: -1L
+                org.evensteven.phone.sms.eligibility.cancelColdPendingForDeletedCarrierRow(
+                    context.applicationContext, providerId,
+                )
+            }
             org.evensteven.phone.sms.TextsWarnBannerStore.drop(context, before)
         }
         cache = null; blockedCache = null
