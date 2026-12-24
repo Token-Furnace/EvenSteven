@@ -50,7 +50,12 @@ object DefaultDialerHelper {
         val handles = runCatching {
             (context.getSystemService(TelecomManager::class.java))?.callCapablePhoneAccounts.orEmpty()
         }.getOrDefault(emptyList())
-        return handles.isNotEmpty()
+        // Own SIP/self-managed accounts never count: mirror SimDiscovery's
+        // own-package exclusion so a SIM-less device cannot false-positive.
+        return handles.any {
+            it.userHandle == android.os.Process.myUserHandle() &&
+                it.componentName.packageName != context.packageName
+        }
     }
 
     fun createRequestDefaultDialerIntent(context: Context): Intent? {

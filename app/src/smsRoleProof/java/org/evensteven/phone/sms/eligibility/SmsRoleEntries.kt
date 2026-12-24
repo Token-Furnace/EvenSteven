@@ -356,7 +356,7 @@ internal fun sendPictureFromEntry(
                 sendPicture(chosen.subscriptionId, people.joinToString(";"), body, pictureUri)
             } catch (_: RuntimeException) {
                 show(chosen.subscriptionId, VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true))
-                return "failed"
+                return CARRIER_SEND_UNKNOWN
             }
             if (result is VoipMessageSendResult.Dispatched) {
                 "dispatched"
@@ -364,7 +364,7 @@ internal fun sendPictureFromEntry(
                 // #1153: the refusal's category travels on (a lost role names
                 // itself) instead of being flattened to the generic code.
                 show(chosen.subscriptionId, result)
-                "failed"
+                (result as? VoipMessageSendResult.Failed)?.reason ?: "failed"
             }
         }
     }
@@ -733,9 +733,7 @@ private fun entrySim(context: Context, requested: Int?): EntrySim {
             },
         )
         is SmsSubscriptionEligibilityDecision.AmbiguousRequiresChoice -> EntrySim.None("ambiguous_requires_choice")
-        is SmsSubscriptionEligibilityDecision.SelectionStale -> EntrySim.None(
-            if (org.evensteven.phone.telecom.DefaultDialerHelper.phoneRoleBlocksSimAccess(context)) "phone_role_not_held" else "selection_stale",
-        )
+        is SmsSubscriptionEligibilityDecision.SelectionStale -> EntrySim.None("selection_stale")
         is SmsSubscriptionEligibilityDecision.NotReady -> EntrySim.None("not_ready")
     }
 }
