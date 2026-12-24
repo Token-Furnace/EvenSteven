@@ -1,5 +1,9 @@
 # Clean offline rebuild of libmsamr.so (16 KiB)
 
+Note: the app now ships Linphone SDK 5.5.52. This recipe and the checked-in
+`libmsamr.so` are still from 5.4.129; 5.5 keeps the modules below inside the SDK
+repository, so the per-module pin checks need rework before a 5.5 rebuild.
+
 Rebuilds the arm64 `libmsamr.so` plugin with its pinned Linphone 5.4.129
 dependency prefix from pinned local sources. Use separate, empty prefix and work directories.
 Keep the prefix in place while building the plugin.
