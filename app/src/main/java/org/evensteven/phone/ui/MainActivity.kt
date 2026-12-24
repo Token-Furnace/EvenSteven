@@ -2118,21 +2118,30 @@ private fun EvenStevenMainScreen(
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                     sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
                         if (pictureUri != null) {
-                            // One group MMS for every recipient, picture and words together (#1106):
-                            // one call, with the de-duplicated recipient list as one address.
-                            val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
-                                .distinctRecipients(target).joinToString(";")
-                            val pictureResult = org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
-                            if (pictureResult is VoipMessageSendResult.Dispatched) {
-                                VoipMessageSendResult.Dispatched(
-                                    "carrier-mms",
-                                    org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
-                                )
+                            // #1150: an oversize animated GIF must not leave silently as a still JPEG.
+                            val textBytes = body.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+                            val gifBlocked = runCatching {
+                                org.evensteven.phone.ui.messages.GifStillNotice.stillOnlyNow(app, pictureUri, textBytes, subId)
+                            }.getOrElse { false }
+                            if (gifBlocked) {
+                                VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_gif_still_notice))
                             } else {
-                                // #1153: the holder's category travels on (a lost
-                                // role names itself) instead of a generic code.
-                                pictureResult
+                                // One group MMS for every recipient, picture and words together (#1106):
+                                // one call, with the de-duplicated recipient list as one address.
+                                val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                                    .distinctRecipients(target).joinToString(";")
+                                val pictureResult = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                    .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
+                                if (pictureResult is VoipMessageSendResult.Dispatched) {
+                                    VoipMessageSendResult.Dispatched(
+                                        "carrier-mms",
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                    )
+                                } else {
+                                    // #1153: the holder's category travels on (a lost
+                                    // role names itself) instead of a generic code.
+                                    pictureResult
+                                }
                             }
                         } else {
                             val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder

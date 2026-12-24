@@ -296,6 +296,10 @@
     <string name="messages_composer_picture">以一則圖片訊息傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
     <string name="msg_err_store_unavailable">訊息未傳送：無法使用訊息儲存空間</string>
     <string name="msg_not_saved">未儲存：無法使用訊息儲存空間</string>
@@ -720,6 +724,7 @@
     <string name="messages_new_picture_too_many_recipients">圖片訊息最多可傳送給10人</string>
     <string name="messages_mms_tap_to_retry">按一下重新下載圖片</string>
     <string name="messages_mms_picture_not_sent">圖片傳送失敗</string>
+    <string name="messages_mms_gif_still_notice">動態圖片對於 SIM 卡過大，將只傳送靜態圖片。</string>
     <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件人。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>

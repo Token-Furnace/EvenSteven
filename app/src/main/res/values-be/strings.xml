@@ -311,6 +311,10 @@
     <string name="messages_composer_picture">адпраўляецца адным паведамленнем з выявай</string>
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Занадта доўгае або вялікае для адпраўкі па гэтай лініі</string>
     <string name="msg_err_store_unavailable">Паведамленне не адпраўлена: сховішча паведамленняў недаступнае</string>
     <string name="msg_not_saved">Не захавана: сховішча паведамленняў недаступнае</string>
@@ -759,6 +763,7 @@
     <string name="messages_new_picture_too_many_recipients">Фотаздымак можна даслаць не больш чым 10 людзям</string>
     <string name="messages_mms_tap_to_retry">Націсніце, каб паўтарыць спампоўку</string>
     <string name="messages_mms_picture_not_sent">Фота нельга даслаць</string>
+    <string name="messages_mms_gif_still_notice">Анімаваны малюнак занадта вялікі для SIM; будзе адпраўлены толькі нерухомы малюнак.</string>
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>

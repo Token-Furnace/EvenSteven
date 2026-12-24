@@ -301,6 +301,10 @@
     <string name="messages_composer_picture">lähetetään yhtenä kuvaviestinä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
     <string name="msg_err_store_unavailable">Viestiä ei lähetetty: viestivarasto ei ole käytettävissä</string>
     <string name="msg_not_saved">Ei tallennettu: viestivarasto ei ole käytettävissä</string>
@@ -733,6 +737,7 @@
     <string name="messages_new_picture_too_many_recipients">Kuva voidaan lähettää enintään 10 henkilölle</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
+    <string name="messages_mms_gif_still_notice">Animoitu kuva on liian suuri SIM-kortille; vain still-kuva lähetetään.</string>
     <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>

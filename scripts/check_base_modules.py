@@ -166,7 +166,7 @@ def _inspect_standin(name, abi, data):
                 f"(stand-in stub instead of the real library?)")
 
 
-def check(path, require_cellular_base=False):
+def check(path, require_cellular_base=False, allow_embedded=True):
     prefix = "base/" if path.suffix == ".aab" else ""
     seen = set()
     offenders = []
@@ -176,8 +176,9 @@ def check(path, require_cellular_base=False):
             if not name.startswith(prefix) or not name.lower().endswith(".so"):
                 continue
             parts = name[len(prefix):].split("/")
+            allowed = BASE | SIP | (EMBEDDED if allow_embedded else set())
             if (len(parts) != 3 or parts[0] != "lib" or parts[1] not in ABIS
-                    or parts[2] not in BASE | EMBEDDED | SIP):
+                    or parts[2] not in allowed):
                 raise ValueError(f"Unexpected base library {name}. Isolate optional code in a feature.")
             if name in seen:
                 raise ValueError(f"Duplicate base library {name}")
@@ -200,12 +201,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--require-cellular-base", action="store_true",
                         help="Reject legacy SIP and embedded networking libraries in the base")
+    parser.add_argument("--forbid-embedded", action="store_true",
+                        help="Reject embedded networking libraries (libgojni.so) as unexpected (issue #23 AAR-less legs)")
     parser.add_argument("artifacts", nargs="+", type=Path)
     args = parser.parse_intermixed_args()
     failed = False
     for artifact in args.artifacts:
         try:
-            count = check(artifact, args.require_cellular_base)
+            count = check(artifact, args.require_cellular_base,
+                          allow_embedded=not args.forbid_embedded)
             print(artifact, count, "base libraries")
         except ValueError as exc:
             print(f"{artifact}: {exc}", file=sys.stderr)

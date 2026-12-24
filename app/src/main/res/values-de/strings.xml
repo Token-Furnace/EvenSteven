@@ -301,6 +301,10 @@
     <string name="messages_composer_picture">wird als eine Bildnachricht gesendet</string>
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Zu lang oder zu groß zum Senden über diese Leitung</string>
     <string name="msg_err_store_unavailable">Nachricht nicht gesendet: Nachrichtenspeicher ist nicht verfügbar</string>
     <string name="msg_not_saved">Nicht gespeichert: Nachrichtenspeicher ist nicht verfügbar</string>
@@ -733,6 +737,7 @@
     <string name="messages_new_picture_too_many_recipients">Ein Bild kann an höchstens 10 Personen gesendet werden</string>
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
+    <string name="messages_mms_gif_still_notice">Das animierte Bild ist zu groß für die SIM; es wird nur ein Standbild gesendet.</string>
     <string name="messages_mms_group_reply_sender_only">Gruppennachricht, aber deine eigene Nummer ist unbekannt. Eine Antwort geht nur an den Absender.</string>
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>

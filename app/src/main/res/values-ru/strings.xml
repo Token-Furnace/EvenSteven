@@ -324,6 +324,10 @@
     <string name="messages_composer_picture">отправляется одним сообщением с картинкой</string>
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
     <string name="msg_err_store_unavailable">Сообщение не отправлено: хранилище сообщений недоступно</string>
     <string name="msg_not_saved">Не сохранено: хранилище сообщений недоступно</string>
@@ -772,6 +776,7 @@
     <string name="messages_new_picture_too_many_recipients">Картинку можно отправить не более чем 10 людям</string>
     <string name="messages_mms_tap_to_retry">Нажмите, чтобы повторить загрузку</string>
     <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
+    <string name="messages_mms_gif_still_notice">Анимированное изображение слишком велико для SIM-карты; будет отправлено только статичное изображение.</string>
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>

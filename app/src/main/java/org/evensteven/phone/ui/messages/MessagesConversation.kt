@@ -349,6 +349,16 @@ private fun deleteFacts(context: Context, threadKey: String): DeleteFacts? = run
     }
 }.getOrNull()
 
+/** Plain localized sentence for internal provider category codes; stored sentences pass through (#1145 signature 4). */
+@Composable
+private fun providerDetailText(item: MessageItemUi, detail: String): String = when (item.visibleErrorDetailKind) {
+    ProviderDetailKind.SEND_ERROR -> stringResource(R.string.msg_err_send_error)
+    ProviderDetailKind.NO_SOURCE -> stringResource(R.string.msg_err_no_source)
+    ProviderDetailKind.RELAY_REFUSED -> stringResource(R.string.msg_err_relay_refused)
+    ProviderDetailKind.RELAY_AUTH_REFUSED -> stringResource(R.string.msg_err_relay_auth)
+    ProviderDetailKind.RAW -> detail
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -495,7 +505,7 @@ private fun MessageBubble(
                                 )
                                 item.visibleErrorDetail?.let { detail ->
                                     Text(
-                                        text = detail,
+                                        text = providerDetailText(item, detail),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         // Wraps: the whole reason stays readable. The weight
@@ -529,7 +539,7 @@ private fun MessageBubble(
                                 // retry is offered for UNKNOWN.
                                 item.visibleErrorDetail?.let { detail ->
                                     Text(
-                                        text = detail,
+                                        text = providerDetailText(item, detail),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.weight(1f, fill = false)
