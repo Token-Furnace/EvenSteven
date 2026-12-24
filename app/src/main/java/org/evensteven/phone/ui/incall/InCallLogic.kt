@@ -363,6 +363,20 @@ fun callerNameAllowsNameFor(info: UnifiedCallInfo?): Boolean =
 fun nextAudioRoute(current: AudioRoute): AudioRoute =
     if (current == AudioRoute.SPEAKER) AudioRoute.EARPIECE else AudioRoute.SPEAKER
 
+/**
+ * #1165: offered-aware tile cycle. Never cycles TO a route the device
+ * does not offer (e.g. EARPIECE on an earpiece-less device would stick
+ * the tile on "Phone" while sound stays on the loudspeaker): stay on
+ * the current route when offered, else SPEAKER when offered, else the
+ * legacy next. Null [offeredRoutes] keeps the legacy cycle.
+ */
+fun nextAudioRoute(current: AudioRoute, offeredRoutes: Set<AudioRoute>?): AudioRoute {
+    val next = nextAudioRoute(current)
+    if (offeredRoutes == null || next in offeredRoutes) return next
+    return if (current in offeredRoutes) current
+    else AudioRoute.SPEAKER.takeIf { it in offeredRoutes } ?: next
+}
+
 /** More than two available routes need the picker dialog instead of cycling. */
 fun needsAudioRouteDialog(availableRoutes: Collection<AudioRoute>): Boolean =
     availableRoutes.size > 2
@@ -504,7 +518,12 @@ fun reportedRouteDisplay(
     confirmedAtMs: Long? = null,
     requestedAtMs: Long? = null,
     engineReportUnavailable: Boolean = false,
-    actualAtMs: Long? = null
+    actualAtMs: Long? = null,
+    // #1165: routes the device actually offers (playback); null keeps the
+    // legacy display byte-identical. When EARPIECE is absent from the
+    // set, EARPIECE actual samples are suppressed and EARPIECE is never
+    // shown as primary (no earpiece hardware to play on).
+    offeredRoutes: Set<AudioRoute>? = null
 ): ReportedRouteDisplay {
     // #56 slice 6: stale actual observations expire after the settle window;
     // expired sides are treated as null everywhere below (selection, pending,
@@ -513,6 +532,15 @@ fun reportedRouteDisplay(
     val actualExpired = actualOverrideExpired(actualAgeMs)
     var effectiveActualPlayback = if (actualExpired) null else actualPlayback
     var effectiveActualCapture = if (actualExpired) null else actualCapture
+    // #1165: an EARPIECE actual sample on a device with no earpiece
+    // playback is the framework comm-device default, not the playing
+    // route (the SDK stream can be on the loudspeaker while the comm
+    // device still reads earpiece) — never let it win the display.
+    val earpieceUnoffered = offeredRoutes != null && AudioRoute.EARPIECE !in offeredRoutes
+    if (earpieceUnoffered) {
+        if (effectiveActualPlayback == AudioRoute.EARPIECE) effectiveActualPlayback = null
+        if (effectiveActualCapture == AudioRoute.EARPIECE) effectiveActualCapture = null
+    }
     // #831 D2 rule A (UNAVAILABLE guard): while the engine published
     // UNAVAILABLE (or nothing is confirmed at all against a live request) the
     // engine truth is absent, so a stuck Bluetooth actual must not win: show
@@ -579,7 +607,16 @@ fun reportedRouteDisplay(
         // this branch is exactly the unavailable state, so the request is
         // pending "Waiting for route", not settled).
         return ReportedRouteDisplay(
-            primary = requested ?: legacyFallback,
+            // #1165: never show EARPIECE as primary on a device that
+            // does not offer it — fall to SPEAKER when offered.
+            primary = if (earpieceUnoffered &&
+                (requested ?: legacyFallback) == AudioRoute.EARPIECE &&
+                AudioRoute.SPEAKER in offeredRoutes!!
+            ) {
+                AudioRoute.SPEAKER
+            } else {
+                requested ?: legacyFallback
+            },
             capture = null,
             mismatch = false,
             // Rule A (incl. Q2 expired detection) and Q1 request-stamp
@@ -591,7 +628,15 @@ fun reportedRouteDisplay(
     // #831 D2 rule A: the blocked stuck-Bluetooth actual must not win even
     // against a still-standing confirmation; the request (or legacy fallback)
     // is the display truth while the engine report is unavailable.
-    val primary = if (ruleABtPlaybackBlocked) requested ?: legacyFallback else primaryRaw
+    val primaryAfterRuleA = if (ruleABtPlaybackBlocked) requested ?: legacyFallback else primaryRaw
+    // #1165: mirror of the null-null guard for the derived primary.
+    val primary = if (earpieceUnoffered && primaryAfterRuleA == AudioRoute.EARPIECE &&
+        AudioRoute.SPEAKER in offeredRoutes!!
+    ) {
+        AudioRoute.SPEAKER
+    } else {
+        primaryAfterRuleA
+    }
     // Playback-only pending request (#56 slice 2): requested, shown
     // differently, and neither actual nor confirmed playback reports the
     // requested route as applied. Capture sides are deliberately excluded
@@ -1200,6 +1245,10 @@ object InCallLogic {
     fun nextAudioRoute(current: AudioRoute): AudioRoute =
         org.evensteven.phone.ui.incall.nextAudioRoute(current)
 
+    /** Offered-aware tile cycle (#1165); delegates to the top-level overload. */
+    fun nextAudioRoute(current: AudioRoute, offeredRoutes: Set<AudioRoute>?): AudioRoute =
+        org.evensteven.phone.ui.incall.nextAudioRoute(current, offeredRoutes)
+
     /** Delegates to the top-level [needsAudioRouteDialog] count form. */
     fun needsAudioRouteDialog(routeCount: Int): Boolean =
         org.evensteven.phone.ui.incall.needsAudioRouteDialog(routeCount)
@@ -1222,7 +1271,8 @@ object InCallLogic {
         confirmedAtMs: Long? = null,
         requestedAtMs: Long? = null,
         engineReportUnavailable: Boolean = false,
-        actualAtMs: Long? = null
+        actualAtMs: Long? = null,
+        offeredRoutes: Set<AudioRoute>? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
@@ -1235,7 +1285,8 @@ object InCallLogic {
             confirmedAtMs = confirmedAtMs,
             requestedAtMs = requestedAtMs,
             engineReportUnavailable = engineReportUnavailable,
-            actualAtMs = actualAtMs
+            actualAtMs = actualAtMs,
+            offeredRoutes = offeredRoutes
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */

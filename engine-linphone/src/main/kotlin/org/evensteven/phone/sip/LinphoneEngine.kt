@@ -3756,7 +3756,10 @@ class LinphoneEngine(
             .map { toAudioDeviceKind(it.type) }.toSet()
         return AudioRoute.entries.filter { route -> typesOf(route).any { it in types } }
             .toSet()
-            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+            // #1165: never fabricate EARPIECE when the device list has no
+            // earpiece playback (transient empty list included); the
+            // coordinator unions Telecom routes for real handsets.
+            .ifEmpty { setOf(AudioRoute.SPEAKER) }
     }
 
     // #178 F12: capture availability is record-capability based, mirroring
@@ -3768,7 +3771,8 @@ class LinphoneEngine(
         return AudioRoute.entries
             .filter { route -> SipAudioDevicePolicy.inputTypes(route).any { it in types } }
             .toSet()
-            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+            // #1165: mirror of availableRoutes — do not fabricate EARPIECE.
+            .ifEmpty { setOf(AudioRoute.SPEAKER) }
     }
 
     override fun currentRoute(key: String?): AudioRoute? {
