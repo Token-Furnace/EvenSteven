@@ -732,6 +732,7 @@
     <string name="messages_new_picture_too_many_recipients">Картинку можно отправить не более чем 10 людям</string>
     <string name="messages_mms_tap_to_retry">Нажмите, чтобы повторить загрузку</string>
     <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
+    <string name="messages_mms_gif_still_notice">Анимированное изображение слишком велико для SIM-карты; будет отправлено только статичное изображение.</string>
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>

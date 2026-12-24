@@ -1089,6 +1089,39 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadUiState`"
     },
     {
+      "id": "messages_mms_gif_still_notice",
+      "parent": "messages_composer",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": "oversize GIF still-only notice",
+        "stringResource": "R.string.messages_mms_gif_still_notice",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_when_no_oversize_gif",
+        "visible_when_gif_exceeds_carrier_room"
+      ],
+      "actions": [
+        "remove_picture: clears the attachment and the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`",
+      "dataSource": "GifStillNotice.stillOnly/stillOnlyNow over the attached picture and draft size (carrier cap via CarrierMessageSizeCap)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown only for a SIM (carrier) line when an attached animated GIF exceeds the carrier room, so only a still picture would be sent (#1150); Send is blocked while it shows. Also rendered in the new-message window (MessagesNewMessageDialog.kt).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+      ]
+    },
+    {
       "id": "messages_composer_input",
       "parent": "messages_composer",
       "kind": "text_field",

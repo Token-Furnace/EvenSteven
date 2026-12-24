@@ -80,15 +80,18 @@ internal object MmsLive {
         val cap = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
         // Text and headers share the limit with the picture.
         val room = cap - 20_000 - (wordsPart?.data?.size ?: 0)
-        val jpeg = image?.let { shrink(c, it, room) ?: run { log("SEND category=unreadable_picture"); return false } }
+        // What the picker says the picture is; the shrink decides what the bytes really are.
+        val declared = image?.let { c.contentResolver.getType(it).orEmpty() } ?: ""
+        val shrunk = image?.let { shrink(c, it, room, declared) ?: run { log("SEND category=unreadable_picture"); return false } }
+        val picture = shrunk?.let { MmsWire.Part(it.type, MmsWire.fileNameOf(it.type), null, it.bytes) }
         val row = synchronized(rowLock) {
             store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
-                listOfNotNull(jpeg?.let { MmsWire.Part("image/jpeg", "image.jpg", null, it) }, wordsPart))
+                listOfNotNull(picture, wordsPart))
                 .also { if (it >= 0) outbox.started(it) }
         }
         // Without a row a later failure would have nowhere to show.
         if (row < 0) return false
-        return transmit(c, manager, sub, row, tid, to, words, jpeg)
+        return transmit(c, manager, sub, row, tid, to, words, picture)
     }
 
     private fun newTid() = "T" + System.currentTimeMillis().toString(16) + UUID.randomUUID().toString().take(4)
@@ -112,7 +115,7 @@ internal object MmsLive {
     }
 
     /** Hand one stored row to the platform; every failure leaves the row FAILED. */
-    private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, jpeg: ByteArray?): Boolean {
+    private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, picture: MmsWire.Part?): Boolean {
         if (!sendSmsOpAllowed(c)) {
             log("SEND category=send_sms_op_ignored")
             settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
@@ -120,7 +123,7 @@ internal object MmsLive {
         }
         val f = file(c)
         return runCatching {
-            f.writeBytes(MmsWire.sendReq(tid, to, text, jpeg))
+            f.writeBytes(MmsWire.sendReq(tid, to, text, picture?.data, picture?.type ?: "image/jpeg", picture?.name))
             log("SEND category=start bytes=${f.length()} to=${to.size}")
             manager.sendMultimediaMessage(c, uri(c, f), null, null, pending(c, "SENT", f, row, sub)); true
         }.getOrElse { log("SEND category=${it.javaClass.simpleName}"); f.delete(); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); false }
@@ -141,12 +144,16 @@ internal object MmsLive {
         val sub = outbox.claim(sentRows(c, tid), row) ?: return false
         val manager = runCatching { AndroidSmsSender.smsManagerFor(c, sub) }.getOrNull()
         val to = addresses(c, row).filter { it.second == 151 }.map { it.first }
-        var words: String? = null; var picture: ByteArray? = null
+        var words: String? = null; var picture: MmsWire.Part? = null
         val readable = runCatching {
-            c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$row", null, "seq")!!.use { p ->
+            c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text", "name"), "mid=$row", null, "seq")!!.use { p ->
                 while (p.moveToNext()) when (p.getString(1)) {
                     "text/plain" -> words = p.getString(2)
-                    "image/jpeg" -> picture = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
+                    "image/jpeg", "image/gif" -> {
+                        val ct = p.getString(1)
+                        val bytes = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
+                        picture = MmsWire.Part(ct, p.getString(3)?.takeIf(String::isNotBlank) ?: MmsWire.fileNameOf(ct), null, bytes)
+                    }
                 }
             }
         }.onFailure { log("RESEND category=${it.javaClass.simpleName}") }.isSuccess
@@ -183,11 +190,19 @@ internal object MmsLive {
         log("NOTIFY category=${if (unconfirmed) "unconfirmed" else "failed"}")
     }
 
-    private fun shrink(c: Context, u: Uri, cap: Int): ByteArray? = runCatching {
+    private class Shrunk(val bytes: ByteArray, val type: String)
+
+    private fun shrink(c: Context, u: Uri, cap: Int, declared: String): Shrunk? = runCatching {
         fun open() = c.contentResolver.openInputStream(u)!!
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; open().use { BitmapFactory.decodeStream(it, null, o) }
         // A small enough JPEG goes out byte-identical; the read stops at the cap.
-        if (o.outMimeType == "image/jpeg" && cap > 0) open().use { MmsWire.readBounded(it, cap) }?.let { return it }
+        if (o.outMimeType == "image/jpeg" && cap > 0) open().use { MmsWire.readBounded(it, cap) }?.let { return Shrunk(it, "image/jpeg") }
+        // A GIF the carrier limit can carry goes out byte-identical as image/gif
+        // (#1150): re-encoding it would keep only its first still frame, as JPEG.
+        // The picker's declared type must not disagree with what the bounds
+        // decode found, so a mislabelled pick cannot slip through as GIF.
+        if (o.outMimeType == "image/gif" && cap > 0 && declared.takeIf { it.isNotBlank() }?.let { it == "image/gif" } ?: true)
+            open().use { MmsWire.readBounded(it, cap) }?.let { return Shrunk(it, "image/gif") }
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
         // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
@@ -202,10 +217,11 @@ internal object MmsLive {
             open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = MmsRules.sampleSize(o.outWidth, o.outHeight) }) }!!
         }
         val long = maxOf(bmp.width, bmp.height)
-        MmsRules.fit(cap, long) { edge ->
+        val still = MmsRules.fit(cap, long) { edge ->
             val at = if (long <= edge) bmp else Bitmap.createScaledBitmap(bmp, maxOf(1, bmp.width * edge / long), maxOf(1, bmp.height * edge / long), true)
             ({ q -> ByteArrayOutputStream().also { at.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray() })
-        }
+        } ?: return null
+        Shrunk(still, "image/jpeg")
     }.onFailure { log("SHRINK category=${it.javaClass.simpleName}") }.getOrNull()
 
     fun arrived(c: Context, i: Intent) {
