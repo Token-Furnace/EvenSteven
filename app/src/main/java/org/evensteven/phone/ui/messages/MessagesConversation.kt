@@ -764,10 +764,14 @@ internal fun reportLineCountry(context: android.content.Context, item: MessageIt
 
 internal fun scamCallCheckReportDigits(item: MessageItemUi, homeCountry: String?): String? {
     if (item.isOutgoing) return null
-    val sender = item.remoteAddress.trim()
+    val rawSender = item.remoteAddress
+    // Raw guard on the untrimmed sender first: leading/trailing controls
+    // (tab/newline/NUL) and other non-allowlisted characters must reject
+    // before trim or normalization can collapse them into digits.
+    if (ScamCallCheck.isNonDialable(rawSender)) return null
+    val sender = rawSender.trim()
     if (ScamCallCheck.isAnonymous(sender)) return null
-    if (ScamCallCheck.isNonDialable(sender)) return null
-    val digits = ScamCallCheck.canonicalInternationalDigits(sender, homeCountry) ?: return null
+    val digits = ScamCallCheck.canonicalInternationalDigits(rawSender, homeCountry) ?: return null
     if (ScamCallCheck.isAmbiguous(sender, homeCountry)) return null
     val rawDigits = sender.filter { it in '0'..'9' }
     if (ScamCallCheck.isEmergencyDigits(rawDigits) || ScamCallCheck.isEmergencyDigits(digits)) {

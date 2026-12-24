@@ -502,11 +502,15 @@ private fun addEditContact(
  */
 fun scamCallCheckReportDigits(record: UnifiedCallRecord, homeCountry: String?): String? {
     if (record.direction != CallDirection.INCOMING) return null
-    val number = record.remoteNumber.trim()
+    val rawNumber = record.remoteNumber
+    // Raw guard on the untrimmed number first: leading/trailing controls
+    // (tab/newline/NUL) and other non-allowlisted characters must reject
+    // before trim or normalization can collapse them into digits.
+    if (ScamCallCheck.isNonDialable(rawNumber)) return null
+    val number = rawNumber.trim()
     if (ScamCallCheck.isAnonymous(number)) return null
-    if (ScamCallCheck.isNonDialable(number)) return null
     if (ScamCallCheck.isAmbiguous(number, homeCountry)) return null
-    val digits = ScamCallCheck.canonicalInternationalDigits(number, homeCountry) ?: return null
+    val digits = ScamCallCheck.canonicalInternationalDigits(rawNumber, homeCountry) ?: return null
     val rawDigits = number.filter { it in '0'..'9' }
     if (ScamCallCheck.isEmergencyDigits(rawDigits) ||
         ScamCallCheck.isEmergencyDigits(digits)

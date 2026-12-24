@@ -44,16 +44,17 @@ object ScamCallCheck {
         return canonicalInternationalDigits(raw, homeCountry) == null
     }
 
-    /** Non-dialable sender: letters or characters that never collapse to digits. */
+    /**
+     * Non-dialable sender: any character outside the shared raw dialing
+     * allowlist rejects BEFORE trim/normalization, including controls at
+     * either edge. Shares the lookup guard's allowlist via
+     * [ScamCallCheckNumbers.hasDialableCharacters]: digits, space, '-', '.',
+     * '(', ')', and a single leading '+' (leading spaces may precede it;
+     * inner or repeated '+' rejects). Trailing spaces stay formatting.
+     */
     fun isNonDialable(number: String?): Boolean {
         val raw = number ?: return false
-        val trimmed = raw.trim()
-        if (trimmed.any { it.isLetter() }) return true
-        // Raw guard per class: # * pause/wait p/w/, must never silently
-        // transform into a different dialable number - ineligible fail-closed.
-        if (trimmed.any { it in "#*,;/" }) return true
-        val dialable = trimmed.all { it in '0'..'9' || it in "+-.() " }
-        return !dialable
+        return !ScamCallCheckNumbers.hasDialableCharacters(raw)
     }
 
     /** Emergency-sender digit test: bare cores plus dialing variants (911/112/999/000). */

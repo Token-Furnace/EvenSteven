@@ -84,13 +84,35 @@ object ScamCallCheckNumbers {
         canonicalInternationalDigits(number, homeCountry)
 
     /**
-     * Raw guard per class: letters (incl. pause/wait p P w W), # * , ; / never
-     * collapse silently; such a caller/sender is ineligible fail-closed.
+     * Raw allowlist shared by this lookup guard and the app report guard
+     * (ScamCallCheck.isNonDialable). Only
+     * legitimate dialing characters pass untouched: ASCII digits, space,
+     * '-', '.', '(', ')', and a single leading '+' (leading spaces may
+     * precede it; an inner or repeated '+' rejects). Every other character -
+     * letters, pause/wait, URI/query punctuation, quotes, brackets, backslash,
+     * controls (tab/NUL/newline) and non-ASCII - rejects fail-closed BEFORE
+     * any trim or normalization can collapse it into digits.
      */
-    private fun rawBlocked(number: String?): Boolean {
-        val raw = number ?: return false
-        return raw.any { it.isLetter() || it in "#*,;/" }
+    fun hasDialableCharacters(raw: String): Boolean {
+        val firstNonSpace = raw.indexOfFirst { it != ' ' }
+        for ((index, ch) in raw.withIndex()) {
+            val allowed = when {
+                ch in '0'..'9' || ch == ' ' || ch == '-' || ch == '.' ||
+                    ch == '(' || ch == ')' -> true
+                ch == '+' -> index == firstNonSpace
+                else -> false
+            }
+            if (!allowed) return false
+        }
+        return true
     }
+
+    /**
+     * Raw allowlist guard before normalization: only legitimate dialing
+     * characters pass; such a caller/sender is ineligible fail-closed.
+     */
+    private fun rawBlocked(number: String?): Boolean =
+        number != null && !hasDialableCharacters(number)
 
     /**
      * The skip matrix, pure code (ES-PEI23 ENGINE spec line 11).
