@@ -1069,7 +1069,9 @@ fun NewSipMessageDialog(
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
     /** #1152: a shared picture pre-attached at open; nothing leaves until Send. */
     initialPictureUri: String? = null,
-    initialCaption: String? = null
+    initialCaption: String? = null,
+    /** #1152 round3: this share delivery's id; marks share-initiated even without fields. */
+    initialShareId: String? = null
 ) {
     val withCounterJoinOffer = rememberCounterJoinOffer(org.evensteven.phone.EvenStevenApp.instance)
     val dialogContext = LocalContext.current
@@ -1107,7 +1109,7 @@ fun NewSipMessageDialog(
         // #1152 D4: a share-initiated dialog starts fresh — empty recipient, caption
         // words in the body — regardless of any stored draft; normal dialogs keep
         // the draft restore unchanged.
-        val shareInitiated = initialPictureUri != null || initialCaption != null
+        val shareInitiated = initialPictureUri != null || initialCaption != null || initialShareId != null
         val base = if (shareInitiated) {
             seedNewMessageUiState(
                 fresh = withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, ""), senderId),
@@ -1127,9 +1129,9 @@ fun NewSipMessageDialog(
     }
 
     // #1152 D2: the saveable dialog state is keyed on the share identity, so a NEW
-    // share (different uri or words) re-seeds fresh and the latest share wins
-    // visibly; the same identity resharing an open dialog keeps its state.
-    val shareIdentity = (initialPictureUri ?: "") + "|" + (initialCaption ?: "")
+    // share (different uri, words or delivery) re-seeds fresh and the latest share
+    // wins visibly; the same identity resharing an open dialog keeps its state.
+    val shareIdentity = (initialPictureUri ?: "") + "|" + (initialCaption ?: "") + "|" + (initialShareId ?: "")
     var uiState by rememberSaveable(
         shareIdentity,
         stateSaver = Saver(

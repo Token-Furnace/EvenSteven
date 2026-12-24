@@ -88,17 +88,20 @@ class ShareEntryTest {
         val path = "src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt"
         val source = listOf(java.io.File(path), java.io.File("app/$path")).first { it.exists() }.readText()
         val entry = source.substringAfter("private fun shareFromEntry(intent: Intent)").substringBefore("override fun onSaveInstanceState(")
-        assertTrue(entry.contains("shareCachePicture(entry.uri, type.orEmpty().lowercase())"))
-        assertTrue(entry.contains("shareOpenCompose(cache, entry.caption)"))
+        assertTrue(entry.contains("shareCachePicture(entry.uri, type.orEmpty().lowercase(), deliveryId)"))
+        assertTrue(entry.contains("shareOpenCompose(cache, entry.caption, deliveryId)"))
         assertTrue(entry.indexOf("shareCachePicture(") < entry.indexOf("startActivity("))
         assertFalse(entry.contains("EXTRA_SHARE_STREAM, entry.uri"))
         assertTrue(source.contains("putExtra(MainActivity.EXTRA_SHARE_STREAM, uri)"))
         assertTrue(source.contains("putExtra(MainActivity.EXTRA_SHARE_CAPTION, words ?: \"\")"))
-        assertTrue(source.contains("putExtra(MainActivity.EXTRA_SHARE_ID, UUID.randomUUID().toString())"))
+        assertTrue(source.contains("putExtra(MainActivity.EXTRA_SHARE_ID, deliveryId)"))
         assertTrue(source.contains("MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)"))
         assertTrue(source.contains("FileProvider.getUriForFile(this, packageName + \".mmspdu\""))
-        assertTrue(source.contains("writeBytes(bytes)"))
+        assertTrue(source.contains("file.writeBytes(bytes)"))
         assertTrue(source.contains("internal const val SHARE_COPY_MAX_BYTES = 16 * 1024 * 1024"))
+        // round3: per-delivery cache file (unique uri per reshare) and empty bytes refuse.
+        assertTrue(source.contains("File(dir, \"share_picture_\${deliveryId.take(12)}.\$ext\")"))
+        assertTrue(source.contains("if (bytes.isEmpty()) return@runCatching null"))
     }
 
     /** #1152 D5: refusal is Toast plus finish, nothing forwarded. */
@@ -110,6 +113,11 @@ class ShareEntryTest {
         assertTrue(refused.contains("Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()"))
         assertTrue(refused.contains("finish()"))
         assertFalse(refused.contains("startActivity"))
+        // round3: the unreadable/oversize/empty copy branch refuses with the same visible message.
+        val unreadable = source.substringAfter("SHARE category=unreadable_picture").substringBefore("shareOpenCompose(cache")
+        assertTrue(unreadable.contains("Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()"))
+        assertTrue(unreadable.contains("finish()"))
+        assertFalse(unreadable.contains("startActivity"))
     }
 
     /** #1152 D3/D5: consume-once delivery id, parse precedence, cache cleanup on dismiss. */
@@ -127,13 +135,24 @@ class ShareEntryTest {
         assertTrue(main.contains("ShareRequest(uri, caption, id)"))
         assertTrue(main.contains("deliveryId?.let { shareRememberConsumed(it) }"))
         assertTrue(main.contains("\"evensteven_share_consumed\""))
-        assertTrue(main.contains("clearShareCache(context)"))
-        assertTrue(main.contains("share_picture."))
+        assertTrue(main.contains("SHARE_CONSUMED_KEPT = 32"))
+        assertTrue(main.contains("putStringSet(\"consumed\", kept).commit()"))
+        assertTrue(main.contains("share_picture"))
+        assertTrue(main.contains("startsWith(\"share_picture\")"))
+        // round3: the dismiss path defers cache clear while a send is in flight.
+        val dismiss = main.substringAfter("showNewMessageDialog = false").substringBefore("simInventory = simInventory,")
+        assertTrue(dismiss.contains("clearShareCache(context)"))
+        assertTrue(dismiss.contains("NewMessageSends.shared.hasOutstandingSend()"))
+        assertTrue(dismiss.contains("NewMessageSends.shared.onSettle { clearShareCache(context) }"))
+        assertTrue(main.contains("initialShareId = shareDeliveryId"))
         val tab = read("messages/MessagesTab.kt")
-        assertTrue(tab.contains("val shareIdentity = (initialPictureUri ?: \"\") + \"|\" + (initialCaption ?: \"\")"))
+        assertTrue(tab.contains("""val shareIdentity = (initialPictureUri ?: "") + "|" + (initialCaption ?: "") + "|" + (initialShareId ?: "")"""))
         assertTrue(tab.contains("rememberSaveable(\n        shareIdentity,"))
         assertTrue(tab.contains("record = null,"))
         assertTrue(tab.contains("out.copy(attachedPicture = initialPictureUri, draftStarted = true)"))
         assertTrue(tab.contains("out.copy(body = initialCaption)"))
+        assertTrue(tab.contains("initialShareId != null"))
+        val composer = read("messages/MessagesComposer.kt")
+        assertTrue(composer.contains("produceState<ImageBitmap?>(null, uri)"))
     }
 }

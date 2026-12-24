@@ -69,8 +69,21 @@ internal class NewMessageSends {
         val listener = send.listener
         send.listener = null
         dropOldOutcomes()
-        return listener != null && listener(send.payload, result)
+        val showed = listener != null && listener(send.payload, result)
+        settleHook?.invoke()
+        settleHook = null
+        return showed
     }
+
+    /** True while any send is in flight (listener attached, outcome unknown). */
+    fun hasOutstandingSend(): Boolean = sends.values.any { it.listener != null && it.outcome == null }
+
+    /** One-shot: run [hook] when the next in-flight send settles. Main thread only. */
+    fun onSettle(hook: () -> Unit) {
+        settleHook = hook
+    }
+
+    private var settleHook: (() -> Unit)? = null
 
     private fun dropOldOutcomes() {
         val settled = sends.filterValues { it.outcome != null }.keys

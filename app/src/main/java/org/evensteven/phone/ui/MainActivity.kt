@@ -195,6 +195,7 @@ import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
+import org.evensteven.phone.ui.messages.NewMessageSends
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
 import org.evensteven.phone.ui.messages.plain
@@ -288,10 +289,10 @@ class MainActivity : ComponentActivity() {
         sharePrefs().getStringSet("consumed", emptySet()).orEmpty().contains(id)
 
     private fun shareRememberConsumed(id: String) {
-        sharePrefs().edit().putStringSet(
-            "consumed",
-            (sharePrefs().getStringSet("consumed", emptySet()).orEmpty() + id).toSet()
-        ).apply()
+        // Synchronous persist, bounded to the last 32 deliveries (round3).
+        val kept = ((sharePrefs().getStringSet("consumed", emptySet()).orEmpty() + id).toList())
+            .takeLast(SHARE_CONSUMED_KEPT).toSet()
+        sharePrefs().edit().putStringSet("consumed", kept).commit()
     }
 
     private fun parseIntent(intent: Intent?) {
@@ -299,8 +300,9 @@ class MainActivity : ComponentActivity() {
         // with the stream uri and caption words; it opens new-message compose, never
         // a dialpad route, and nothing leaves before the dialog's own Send.
         if (intent != null && (intent.hasExtra(EXTRA_SHARE_STREAM) || intent.hasExtra(EXTRA_SHARE_CAPTION))) {
-            // #1152 D3 consume-once: this delivery's id is recorded before anything
-            // opens, so a replay (process death, Recents restore) never reopens it.
+            // #1152 D3 consume-once: a delivery whose id was already recorded when
+            // its dialog opened (onShareConsumed) is a replay (process death,
+            // Recents restore) and never reopens.
             val id = runCatching { intent.getStringExtra(EXTRA_SHARE_ID) }.getOrDefault(null)
             if (id != null && shareDeliveryConsumed(id)) return
             val uri = runCatching { intent.getStringExtra(EXTRA_SHARE_STREAM) }
@@ -341,10 +343,13 @@ class MainActivity : ComponentActivity() {
 /** #1152: a share another app handed to the messaging entry activity. */
 data class ShareRequest(val streamUri: String?, val caption: String?, val deliveryId: String? = null)
 
+/** #1152 round3: consumed-delivery ids kept for replay detection. */
+private const val SHARE_CONSUMED_KEPT = 32
+
 /** #1152: the share cache copy lives only while its compose dialog is open. */
 private fun clearShareCache(context: android.content.Context) {
     runCatching {
-        File(context.cacheDir, "mms").listFiles()?.filter { it.name.startsWith("share_picture.") }?.forEach { it.delete() }
+        File(context.cacheDir, "mms").listFiles()?.filter { it.name.startsWith("share_picture") }?.forEach { it.delete() }
     }
 }
 
@@ -520,6 +525,7 @@ private fun EvenStevenMainScreen(
     // stays saveable so a recreation keeps it until the dialog is dismissed.
     var shareStreamUri by rememberSaveable { mutableStateOf<String?>(null) }
     var shareCaption by rememberSaveable { mutableStateOf<String?>(null) }
+    var shareDeliveryId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingLinePick by rememberSaveable(
         stateSaver = Saver(
             save = { pick ->
@@ -839,6 +845,7 @@ private fun EvenStevenMainScreen(
         if (sharePending != null) {
             shareStreamUri = sharePending.streamUri
             shareCaption = sharePending.caption
+            shareDeliveryId = sharePending.deliveryId
             showNewMessageDialog = true
             onShareConsumed()
         }
@@ -2244,11 +2251,19 @@ private fun EvenStevenMainScreen(
                 showNewMessageDialog = false
                 shareStreamUri = null
                 shareCaption = null
-                clearShareCache(context)
+                shareDeliveryId = null
+                // #1152 round3: never clear the cache under an in-flight send that
+                // has not read it yet; defer to the send's settle instead.
+                if (!NewMessageSends.shared.hasOutstandingSend()) {
+                    clearShareCache(context)
+                } else {
+                    NewMessageSends.shared.onSettle { clearShareCache(context) }
+                }
             },
             simInventory = simInventory,
             initialPictureUri = shareStreamUri,
             initialCaption = shareCaption,
+            initialShareId = shareDeliveryId,
         )
     }
 

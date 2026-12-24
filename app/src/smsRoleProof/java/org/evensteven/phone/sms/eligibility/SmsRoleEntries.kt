@@ -532,16 +532,20 @@ class ComposeEligibilityActivity : Activity() {
                 finish()
             }
             is ShareEntry.Picture -> {
-                val cache = shareCachePicture(entry.uri, type.orEmpty().lowercase())
+                val deliveryId = UUID.randomUUID().toString()
+                val cache = shareCachePicture(entry.uri, type.orEmpty().lowercase(), deliveryId)
                 if (cache == null) {
                     smsRoleLogger.logSafely("SHARE category=unreadable_picture")
                     Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()
                     finish()
                 } else {
-                    shareOpenCompose(cache, entry.caption)
+                    shareOpenCompose(cache, entry.caption, deliveryId)
                 }
             }
-            is ShareEntry.Text -> shareOpenCompose(null, entry.caption)
+            is ShareEntry.Text -> {
+                val deliveryId = UUID.randomUUID().toString()
+                shareOpenCompose(null, entry.caption, deliveryId)
+            }
         }
     }
 
@@ -553,28 +557,33 @@ class ComposeEligibilityActivity : Activity() {
      * oversize is a refusal, nothing attached. Returns the cache copy's
      * FileProvider uri (own provider, no grant needed later) or null.
      */
-    private fun shareCachePicture(senderUri: String, mime: String): String? = runCatching {
+    private fun shareCachePicture(senderUri: String, mime: String, deliveryId: String): String? = runCatching {
         val source = Uri.parse(senderUri) ?: return@runCatching null
         val bytes = contentResolver.openInputStream(source)?.use { input ->
             MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)
         } ?: return@runCatching null
+        // #1152 round3: empty bytes attach nothing, and every delivery gets its own
+        // cache file, so a reshare re-seeds (unique uri) and the preview bytes are
+        // exactly the bytes Send re-reads from the same uri.
+        if (bytes.isEmpty()) return@runCatching null
         val dir = File(cacheDir, "mms").apply { mkdirs() }
         val ext = when (mime.lowercase()) {
             "image/jpeg" -> "jpg"
             "image/gif" -> "gif"
             else -> "bin"
         }
-        File(dir, "share_picture.$ext").apply { delete(); writeBytes(bytes) }
-        FileProvider.getUriForFile(this, packageName + ".mmspdu", File(dir, "share_picture.$ext")).toString()
+        val file = File(dir, "share_picture_${deliveryId.take(12)}.$ext")
+        file.writeBytes(bytes)
+        FileProvider.getUriForFile(this, packageName + ".mmspdu", file).toString()
     }.getOrNull()
 
     /** #1152: open the app's new-message compose; nothing leaves until its own Send. */
-    private fun shareOpenCompose(uri: String?, words: String?) {
+    private fun shareOpenCompose(uri: String?, words: String?, deliveryId: String) {
         startActivity(
             Intent(this, MainActivity::class.java).apply {
                 if (uri != null) putExtra(MainActivity.EXTRA_SHARE_STREAM, uri)
                 putExtra(MainActivity.EXTRA_SHARE_CAPTION, words ?: "")
-                putExtra(MainActivity.EXTRA_SHARE_ID, UUID.randomUUID().toString())
+                putExtra(MainActivity.EXTRA_SHARE_ID, deliveryId)
             }
         )
         finish()
