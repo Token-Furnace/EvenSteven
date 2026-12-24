@@ -50,6 +50,37 @@ import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.ui.incall.InCallActivity
 
+/**
+ * #1187: user-visible content of the line-status notification (id 1001) that
+ * decides whether reposting it changes anything on screen. Extracted from the
+ * built Notification by the thin adapter [SipForegroundService.statusNotificationFingerprint];
+ * equality means the shade already shows exactly this, so notify() would only
+ * repost the same content.
+ */
+internal data class StatusNotificationFingerprint(
+    val channelId: String?,
+    val title: String?,
+    val text: String?,
+    val subText: String?,
+    val infoText: String?,
+    val smallIconResId: Int,
+    val ongoing: Boolean,
+    val category: String?,
+    val priority: Int,
+    val defaults: Int
+)
+
+/**
+ * #1187: true when [next] shows exactly what [previous] already posted, so
+ * [SipForegroundService.updateStatusNotification] must skip notify(). A null
+ * [previous] — nothing posted by this path yet, e.g. first call after a
+ * service restart — always posts.
+ */
+internal fun statusNotificationUnchanged(
+    previous: StatusNotificationFingerprint?,
+    next: StatusNotificationFingerprint
+): Boolean = previous != null && previous == next
+
 class SipForegroundService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -100,6 +131,10 @@ class SipForegroundService : Service() {
         if (started) {
             recordFgsType(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType)
             IncomingUnavailableNotice.clear(this)
+            // #1187: startForeground just posted id 1001 with exactly this
+            // content; remember it so an equal-content updateStatusNotification
+            // can safely skip instead of reposting the same notification.
+            lastPostedStatusFingerprint = statusNotificationFingerprint(statusNotif)
         } else {
             recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType, attempt.exceptionOrNull())
         }
@@ -220,7 +255,13 @@ class SipForegroundService : Service() {
     override fun onDestroy() {
         fgsRetryRunnable?.let { mainHandler.removeCallbacks(it) }
         fgsRetryRunnable = null
-        if (activeInstance === this) activeInstance = null
+        if (activeInstance === this) {
+            activeInstance = null
+            // #1187: the service (and its foreground notification) is gone;
+            // the next instance starts from startForeground again, so the
+            // cache must not suppress its first post (null previous posts).
+            lastPostedStatusFingerprint = null
+        }
         // #489 B2 amendment: remote-control server stops BEFORE the
         // embedded tailnet (below), so no tsnet-proxied connection can
         // reach a live listener after the node goes down.
@@ -417,6 +458,14 @@ class SipForegroundService : Service() {
         @Volatile
         private var activeInstance: SipForegroundService? = null
 
+        // #1187: fingerprint of the line-status notification (id 1001) last
+        // posted by updateStatusNotification's notify, seeded when
+        // startForeground posts it. null until then (and reset on destroy), so
+        // the first call after a service start always posts even when its
+        // content equals the startForeground post.
+        @Volatile
+        private var lastPostedStatusFingerprint: StatusNotificationFingerprint? = null
+
         private const val TAG = "SipForegroundService"
         private const val CHANNEL_SIP_STATUS = "evensteven_sip_status"
         // #843: v2 - the old "evensteven_sip_incoming" channel had the ringtone
@@ -438,7 +487,6 @@ class SipForegroundService : Service() {
         private const val CALL_NOTIFICATION_ID = 1002
         private const val MISSED_NOTIFICATION_ID = 1003
         private const val ONGOING_FOREGROUND_NOTIFICATION_ID = 1004
-        private const val MESSAGE_NOTIFICATION_BASE_ID = 2000
 
         // One structured greppable line per successful transition; the same
         // values are recorded on the service instance (activeFgsType).
@@ -484,8 +532,20 @@ class SipForegroundService : Service() {
             if (activeInstance == null) return
             val active = EvenStevenApp.instance.callCoordinator.callState.value.primaryCall
             if (active?.transportType == CallTransportType.SIP) return
+            val notif = runCatching { buildStatusNotification(context) }.getOrElse { return }
+            val next = statusNotificationFingerprint(notif)
+            // #1187: repost only when the shown content changes. Renewal emits
+            // Refreshing + registered pairs with identical content; reposting
+            // those twice a minute churns notification 1001 although nothing
+            // changed. Equal content is already on screen (startForeground
+            // posts id 1001, or this path posted it before), so skipping is a
+            // no-op for the user. A null previous (first call after start,
+            // cache reset on destroy) always posts.
+            if (statusNotificationUnchanged(lastPostedStatusFingerprint, next)) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            runCatching { nm.notify(STATUS_NOTIFICATION_ID, buildStatusNotification(context)) }
+            if (runCatching { nm.notify(STATUS_NOTIFICATION_ID, notif) }.isSuccess) {
+                lastPostedStatusFingerprint = next
+            }
         }
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
@@ -878,6 +938,9 @@ class SipForegroundService : Service() {
         /**
          * #878: message notice for [lineLabel]. [accountKey] is the thread's
          * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
+         *
+         * #1158: tag+id+requestCode are derived from the thread key so two
+         * conversations never share a notification slot or PendingIntent.
          */
         fun showIncomingMessageNotification(
             context: Context,
@@ -885,13 +948,14 @@ class SipForegroundService : Service() {
             senderName: String,
             body: String,
             threadKey: String,
-            accountKey: String? = null
+            accountKey: String? = null,
+            tag: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val notifId = MESSAGE_NOTIFICATION_BASE_ID + (threadKey.hashCode() and 0x0FFF)
+            val identity = SipMessageNotificationIdentity.of(threadKey)
             val openThread = PendingIntent.getActivity(
                 context,
-                notifId,
+                identity.requestCode,
                 Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra(MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
@@ -908,7 +972,30 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
-            runCatching { nm.notify(notifId, notif) }
+            // #1155: an unsaved text is not in its thread, so the caller tags it
+            // with the message id and the next text must not replace it. #1158:
+            // saved texts use the thread-key identity instead (tag + full-hash
+            // id/requestCode), so two conversations never share a slot.
+            val effectiveTag = tag ?: identity.tag
+            if (tag == null) {
+                // Remove a pre-#1158 notification for this same thread (posted
+                // with no tag and the old colliding numeric id) so an upgrade
+                // does not leave a duplicate/stale slot behind.
+                runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
+            }
+            runCatching { nm.notify(effectiveTag, identity.id, notif) }
+        }
+
+        /**
+         * #1155/#1158: the thread is on screen, read, or deleted — its notice has
+         * done its work. Cancels the tagged #1158 identity and also clears any
+         * pre-#1158 notification for this thread (no tag, legacy colliding id).
+         */
+        fun cancelIncomingMessageNotification(context: Context, threadKey: String) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val identity = SipMessageNotificationIdentity.of(threadKey)
+            runCatching { nm.cancel(identity.tag, identity.id) }
+            runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
         }
 
         /**
@@ -958,6 +1045,10 @@ class SipForegroundService : Service() {
             }
             if (restored.isSuccess) {
                 recordFgsType(service, FgsTypePolicy.State.TEARDOWN_RESTORE, fgsType)
+                // #1187: startForeground just posted id 1001 with exactly this
+                // content; remember it so an equal-content updateStatusNotification
+                // can safely skip instead of reposting the same notification.
+                lastPostedStatusFingerprint = statusNotificationFingerprint(statusNotif)
                 // The service owns the idle notification again. The call banner can now be removed.
                 nm.cancel(ONGOING_FOREGROUND_NOTIFICATION_ID)
             } else {
@@ -968,6 +1059,34 @@ class SipForegroundService : Service() {
                 runCatching { nm.cancel(ONGOING_FOREGROUND_NOTIFICATION_ID) }
                 Log.w(TAG, "clearCallNotification: restore failed, stuck fgs type mask=${service.activeFgsType}")
             }
+        }
+
+        /**
+         * #1187: thin adapter — the user-visible fields of the built status
+         * notification that decide whether reposting id 1001 changes anything.
+         * Platform/NotificationCompat builders write title/text/subText/infoText
+         * into extras (android.title/android.text/android.subText/android.infoText)
+         * and the channel id onto the notification, so reading them back is the
+         * same content the shade renders. Everything the builder pins
+         * (small icon, ongoing, category, priority, defaults) is compared too so
+         * a future builder change cannot hide behind equal text.
+         */
+        @Suppress("DEPRECATION")
+        private fun statusNotificationFingerprint(notif: Notification): StatusNotificationFingerprint {
+            val extras = notif.extras
+            fun cs(key: String): String? = extras?.getCharSequence(key)?.toString()
+            return StatusNotificationFingerprint(
+                channelId = notif.channelId,
+                title = cs(Notification.EXTRA_TITLE),
+                text = cs(Notification.EXTRA_TEXT),
+                subText = cs(Notification.EXTRA_SUB_TEXT),
+                infoText = cs(Notification.EXTRA_INFO_TEXT),
+                smallIconResId = notif.icon,
+                ongoing = notif.flags and Notification.FLAG_ONGOING_EVENT != 0,
+                category = notif.category,
+                priority = notif.priority,
+                defaults = notif.defaults
+            )
         }
 
         private fun buildStatusNotification(context: Context): Notification {

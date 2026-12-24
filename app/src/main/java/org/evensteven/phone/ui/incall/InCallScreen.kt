@@ -137,6 +137,7 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.protection
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.audioRouteLabelRes
@@ -276,7 +277,10 @@ internal fun PixelInCallScreen(
         actualAtMs = actualRoutesObservedAtElapsedMs,
         confirmedAtMs = confirmedAtMs,
         requestedAtMs = requestedAtMs,
-        engineReportUnavailable = engineReportUnavailable
+        engineReportUnavailable = engineReportUnavailable,
+        // #1165: device-truth offered set so an earpiece-less device
+        // never displays/reports EARPIECE as the playing route.
+        offeredRoutes = call.availableRoutes
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
@@ -484,6 +488,8 @@ internal fun PixelInCallScreen(
                 .padding(horizontal = 24.dp, vertical = if (compactHeader) 4.dp else if (transcript && shortWindow) 8.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Outside the scrolling part, so it can never leave the screen (#50).
+            UnencryptedCallBanner(call.protection)
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
             // above takes the height that is left and scrolls when it does
@@ -779,7 +785,7 @@ internal fun PixelInCallScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .testTag(InCallTags.SECONDARY_BANNER)
-                            .clickable(enabled = canSwapWith(secondaryInfo)) {
+                            .clickable(enabled = canSwapWith(secondaryInfo, call.phase)) {
                                 EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }
@@ -806,7 +812,7 @@ internal fun PixelInCallScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (canSwapWith(secondaryInfo)) TextButton(onClick = {
+                            if (canSwapWith(secondaryInfo, call.phase)) TextButton(onClick = {
                                 EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }) {
@@ -1347,7 +1353,7 @@ internal fun PixelInCallScreen(
                                             if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
                                                 showAudioDialog = true
                                             } else {
-                                                onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
+                                                onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary, call.availableRoutes))
                                             }
                                         }
                                     )
@@ -1402,7 +1408,7 @@ internal fun PixelInCallScreen(
                                             onToggleVideo()
                                         }
                                     )
-                                    if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
+                                    if (InCallLogic.shouldShowSwitchCameraTile(call)) {
                                         PixelControlTile(
                                             icon = Icons.Rounded.Cameraswitch,
                                             label = stringResource(R.string.switch_camera),
@@ -1467,8 +1473,8 @@ internal fun PixelInCallScreen(
                     .statusBarsPadding()
                     .padding(top = 64.dp, end = 16.dp)
                     .size(width = 104.dp, height = 148.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(enabled = call.canSwitchCamera) {
+                    .clip(RoundedCornerShape(18.dp)).testTag("incall_local_video_pip")
+                    .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
                         EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
                         onSwitchCamera()
                     }

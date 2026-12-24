@@ -483,7 +483,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow|call:IconButton|onClick=onDelete`",
       "dataSource": "ThreadListItemUi.threadKey -> onDeleteConversation -> VoipMessageRepository.deleteThread",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`nextStatusUpdate`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`deleteThread`",
       "enginePaths": {
         "baresip": "No engine call; local repository delete only.",
         "linphone": "No engine call; local repository delete only.",
@@ -512,7 +512,7 @@
         "dismiss: close thread"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`",
       "dataSource": "Selected VoipConversation, its List<VoipMessage> from VoipMessageRepository.getMessagesForThread, SipAccount + AccountStatus",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`updateStatus`",
       "enginePaths": {
@@ -686,14 +686,17 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick={showDeleteConfirm=true}`",
       "dataSource": "VoipMessageRepository.deleteThread(threadKey)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`nextStatusUpdate`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`deleteThread`",
       "enginePaths": {
         "baresip": "No engine call; local delete.",
         "linphone": "No engine call; local delete.",
         "parity": "engine-neutral"
       },
       "conditions": "Red-tinted delete icon; tap opens the shared delete-conversation confirmation dialog (#962); deletion runs only on explicit confirm.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick={showDeleteConfirm=true}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick={showDeleteConfirm=true}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick=onCall`"
+      ]
     },
     {
       "id": "messages_offline_banner",
@@ -768,7 +771,8 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceCannotShow": "R.string.messages_sip_cannot_show"
+        "stringResourceCannotShow": "R.string.messages_sip_cannot_show",
+        "stringResourcePartLost": "R.string.messages_sip_part_lost"
       },
       "states": [
         "incoming_start_aligned",
@@ -975,7 +979,10 @@
         "parityNote": "Shared UI identical; outgoing SENT/DELIVERED/SENDING states are unreachable on the shipped baresip port (app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt#`NativeBaresipPort` Unsupported SIP_MESSAGE) — h-check note."
       },
       "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|viewerPart=part`"
+      ]
     },
     {
       "id": "messages_message_retry_button",
@@ -1008,7 +1015,8 @@
       "conditions": "Visible only for outgoing FAILED; IconButton enabled = isOnline. Retry does not clear the composer draft (clearDraftOnSuccess = false).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick=onRetry`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|call:IconButton|onClick=onRetry`",
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`"
       ]
     },
     {
@@ -1079,6 +1087,39 @@
       },
       "conditions": "Cleared on any draft change; set on failed send/retry. Pre-dispatch validation reasons are produced in app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`endConferenceParticipant` (msg_err_invalid_target) and app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`executeDecision` (msg_err_empty_body) and rendered here at app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer` via ThreadUiState.visibleSendError.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`ThreadUiState`"
+    },
+    {
+      "id": "messages_mms_gif_still_notice",
+      "parent": "messages_composer",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": "oversize GIF still-only notice",
+        "stringResource": "R.string.messages_mms_gif_still_notice",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "hidden_when_no_oversize_gif",
+        "visible_when_gif_exceeds_carrier_room"
+      ],
+      "actions": [
+        "remove_picture: clears the attachment and the notice"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesComposer.kt#`MessageComposer`",
+      "dataSource": "GifStillNotice.stillOnly/stillOnlyNow over the attached picture and draft size (carrier cap via CarrierMessageSizeCap)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown only for a SIM (carrier) line when an attached animated GIF exceeds the carrier room, so only a still picture would be sent (#1150); Send is blocked while it shows. Also rendered in the new-message window (MessagesNewMessageDialog.kt).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/GifStillNotice.kt#`GifStillNotice`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+      ]
     },
     {
       "id": "messages_composer_input",
@@ -1199,10 +1240,12 @@
         "linphone": "No engine call.",
         "parity": "engine-neutral"
       },
-      "conditions": "Clipboard label is the constant 'SIP Message'; no message content is logged.",
+      "conditions": "Clipboard label is the constant 'SIP Message'; no message content is logged. Rendered as the copy Surface row inside the dialog text Column (app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|call:TextButton|onClick={showPieces=true}`).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|onCopy(item)`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|onCopy(item)`",
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog`",
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|call:TextButton|onClick={showPieces=true}`"
       ]
     },
     {
@@ -1260,10 +1303,12 @@
         "linphone": "No engine call; local DB delete.",
         "parity": "engine-neutral"
       },
-      "conditions": "Error-colored text; no confirmation dialog.",
+      "conditions": "Error-colored text; no confirmation dialog. Rendered as the delete Surface row inside the dialog text Column when showDelete (app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|onCopy(item)`).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|onDelete(item)`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|onDelete(item)`",
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog`",
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|onCopy(item)`"
       ]
     },
     {
@@ -1295,7 +1340,8 @@
       "conditions": "dismissButton of the AlertDialog; confirmButton is empty.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|call:TextButton|onClick=onDismiss`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|call:TextButton|onClick=onDismiss`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|call:TextButton|onClick=onDismiss`",
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|onDelete(item)`"
       ]
     },
     {
@@ -2302,6 +2348,238 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt#`onCreate`"
     },
     {
+      "id": "counterjoin_offer_dialog",
+      "parent": "messages_tab",
+      "kind": "dialog",
+      "role": "Dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_offer_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "open",
+        "dismissed_without_send"
+      ],
+      "actions": [
+        "confirm original: send original body over SIP",
+        "dismiss replacement: send plain-characters replacement over SIP",
+        "back/outside: dismiss without sending"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer`",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`recordCounterJoinProgress`",
+      "enginePaths": {
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer`"
+    },
+    {
+      "id": "counterjoin_offer_sends_as",
+      "parent": "counterjoin_offer_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_offer_sends_as",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_visible_in_offer"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer`",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`recordCounterJoinProgress`",
+      "enginePaths": {
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer`"
+    },
+    {
+      "id": "counterjoin_offer_original",
+      "parent": "counterjoin_offer_dialog",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_offer_original",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_visible_in_offer"
+      ],
+      "actions": [
+        "tap: send the text as typed"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer|call:TextButton|onClick={asked.chooseOriginal(ask.key)}`",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`recordCounterJoinProgress`",
+      "enginePaths": {
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer`"
+    },
+    {
+      "id": "counterjoin_show_original_parts",
+      "parent": "messages_action_dialog",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_show_parts",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_only_for_a_joined_bubble"
+      ],
+      "actions": [
+        "tap: list the original pieces as they arrived, with their times"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|call:TextButton|onClick={showPieces=true}`",
+      "dataSource": "originalPiecesOf(item.id, rows) in MessagesMapping (stored rows of the join id, arrival order)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesMapping.kt#`originalPiecesOf`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Only on a joined bubble (originalPieces non-empty). Display only: stored rows are never changed by joining.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog`"
+    },
+    {
+      "id": "counterjoin_offer_replacement",
+      "parent": "counterjoin_offer_dialog",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_offer_replacement",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_visible_in_offer"
+      ],
+      "actions": [
+        "tap: send the text with plain characters"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer|call:TextButton|onClick={asked.chooseReplacement(ask.key)}`",
+      "dataSource": "UnifiedCallCoordinator.counterJoinOffer (Analysis)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`recordCounterJoinProgress`",
+      "enginePaths": {
+        "baresip": "Compose UI and pure text analysis only.",
+        "linphone": "Compose UI and pure text analysis only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown before a send on a plain SIP line when plain characters save pieces; dismissing sends nothing and keeps the draft.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/CounterJoinOfferDialog.kt#`rememberCounterJoinOffer`"
+    },
+    {
+      "id": "counterjoin_too_many_parts",
+      "parent": "messages_composer",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_too_many_parts",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "send_refused_before_any_piece",
+        "over_m20_cap_or_other_split_refusal"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`sendSipMessage`",
+      "dataSource": "Plan.Refused from the splitter, before any send",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`sendSipMessage`",
+      "enginePaths": {
+        "baresip": "Split refusal is engine-neutral and pre-dispatch; it happens before any engine send.",
+        "linphone": "Split refusal is engine-neutral and pre-dispatch; it happens before any engine send.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Failed send result, shown in the composer or the new-message dialog; nothing was sent.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`sendSipMessage`"
+    },
+    {
+      "id": "counterjoin_pacer_refused",
+      "parent": "messages_message_error_detail",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_pacer_refused",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "pre_send_rate_refused",
+        "mid_run_rate_refused"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`recordCounterJoinProgress`",
+      "dataSource": "CounterJoinProgress.Failed with StopReason.PacerRefused",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`recordCounterJoinProgress`",
+      "enginePaths": {
+        "baresip": "Pacer verdict is engine-neutral; it gates piece dispatch regardless of engine.",
+        "linphone": "Pacer verdict is engine-neutral; it gates piece dispatch regardless of engine.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Error detail of the single row of the long text, after the k of m count.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`recordCounterJoinProgress`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`onCallEnded`"
+    },
+    {
+      "id": "counterjoin_sent_k_of_m",
+      "parent": "messages_message_error_detail",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.counterjoin_sent_k_of_m",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "run_stopped_partial",
+        "error_detail_on_unsent_failed_pieces",
+        "send_failed_reason"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`sendCounterJoinPieces`",
+      "dataSource": "CounterJoinProgress kSent and m",
+      "dataRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`sendCounterJoinPieces`",
+      "enginePaths": {
+        "baresip": "Stop reasons (PacerRefused/EngineRefused/sequencer Stopped) are engine-neutral gates; the text itself is static.",
+        "linphone": "Stop reasons (PacerRefused/EngineRefused/sequencer Stopped) are engine-neutral gates; the text itself is static.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Error detail of the single row of the long text: FAILED, or UNKNOWN when only the last piece is unanswered.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`sendCounterJoinPieces`"
+    },
+    {
       "id": "messages_new_add_picture",
       "parent": "messages_new_message_dialog",
       "kind": "button",
@@ -2421,6 +2699,118 @@
       },
       "conditions": "Shown when a SIM picture names over 10 distinct people (#1106); Send stays off until the recipients fit one group MMS. Nothing was sent.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "sms_role_lost_notice_title",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Title of the lost-SMS-role notice (#1103); names the cause and the fix.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_body",
+      "parent": "messages_tab",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sms_role_lost_notice_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Body of the lost-SMS-role notice (#1103).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`"
+    },
+    {
+      "id": "sms_role_lost_notice_set_default",
+      "parent": "messages_tab",
+      "kind": "text_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.set_default",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: request default SMS role"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_set_default.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:TextButton|onClick=onRequestSmsRole`"
+    },
+    {
+      "id": "sms_role_lost_notice_dismiss",
+      "parent": "messages_tab",
+      "kind": "icon_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.close",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "sms_role_lost_notice_visible"
+      ],
+      "actions": [
+        "tap: dismiss notice for this composition"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice`",
+      "enginePaths": {
+        "baresip": "No engine call; static notice text.",
+        "linphone": "No engine call; static notice text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Close button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_dismiss.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`"
     }
   ]
 }

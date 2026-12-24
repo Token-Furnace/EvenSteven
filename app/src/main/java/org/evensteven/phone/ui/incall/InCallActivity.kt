@@ -230,6 +230,8 @@ class InCallActivity : ComponentActivity() {
                 }
             }
 
+            CallOrientationEffect(this@InCallActivity, InCallLogic.showVideoStage(primary))
+
             // Smart proximity sensor lock: active only when on earpiece during live/dialing audio call and keypad closed
             LaunchedEffect(primary?.phase, primary?.audioRoute, primary?.isVideoCall, showKeypad) {
                 val shouldLockProximity = primary != null &&

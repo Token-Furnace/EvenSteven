@@ -8,6 +8,10 @@
 # Without this keep rule R8 would strip them from a release build.
 -keep class * implements org.evensteven.phone.sip.SipEngineFactoryProvider { *; }
 
+# Issue #23: the bundled bridge is discovered via META-INF/services
+# (ServiceLoader) in withTailscale builds; keep its provider like #25's.
+-keep class * implements org.evensteven.feature.TailnetBridgeProvider { *; }
+
 # Embedded userspace Tailscale (gomobile / tsnet) JNI bindings
 -keep class org.evensteven.tsbridge.** { *; }
 -keep class go.** { *; }

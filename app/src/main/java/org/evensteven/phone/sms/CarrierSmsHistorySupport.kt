@@ -76,8 +76,14 @@ interface CarrierSmsHistorySupport {
      * the Messages screen. Returns a handle whose close() unregisters;
      * null when observation is unavailable (release build).
      */
-    /** Send one picture, with optional text, on the thread's SIM. Off-main-thread only. */
-    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean = false
+    /**
+     * Send one picture, with optional text, on the thread's SIM. Off-main-thread only.
+     * The outcome names the cause: a closed SMS-role gate is
+     * [VoipMessageSendResult.Failed] with reason `sms_role_not_held` (#1153),
+     * never a bare false that the caller can only report generically.
+     */
+    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): VoipMessageSendResult =
+        VoipMessageSendResult.Failed("picture_not_sent")
 
     /**
      * Retry a pending picture download (row kept after a failed fetch;
@@ -88,10 +94,13 @@ interface CarrierSmsHistorySupport {
 
     /**
      * Send one FAILED picture or group message (`mms:<row>:...`) again, from its
-     * stored parts and in the same row. False when it may already have gone
-     * out (not confirmed) or could not be started. Off-main-thread only.
+     * stored parts and in the same row. Not dispatched when it may already have
+     * gone out (not confirmed) or could not be started; a closed SMS-role gate
+     * is [VoipMessageSendResult.Failed] with reason `sms_role_not_held`
+     * (#1153), never a bare false. Off-main-thread only.
      */
-    fun retryPictureSend(context: Context, messageId: String): Boolean = false
+    fun retryPictureSend(context: Context, messageId: String): VoipMessageSendResult =
+        VoipMessageSendResult.Failed("picture_not_sent")
 
     fun startObserving(context: Context, onChange: () -> Unit): AutoCloseable? = null
 
@@ -192,11 +201,13 @@ object CarrierSmsHistoryHolder {
     fun takeFailed(context: Context, messageId: String): Boolean =
         impl?.takeFailed(context, messageId) ?: false
 
-    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
-        impl?.sendPicture(context, subscriptionId, address, picture, text) ?: false
+    fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): VoipMessageSendResult =
+        impl?.sendPicture(context, subscriptionId, address, picture, text)
+            ?: VoipMessageSendResult.Failed("picture_not_sent")
 
-    fun retryPictureSend(context: Context, messageId: String): Boolean =
-        impl?.retryPictureSend(context, messageId) ?: false
+    fun retryPictureSend(context: Context, messageId: String): VoipMessageSendResult =
+        impl?.retryPictureSend(context, messageId)
+            ?: VoipMessageSendResult.Failed("picture_not_sent")
 
     fun retryPictureDownload(context: Context, messageId: String): Boolean =
         impl?.retryPictureDownload(context, messageId) ?: false
