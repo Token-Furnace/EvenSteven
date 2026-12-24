@@ -287,7 +287,7 @@ class CallQualityTrackerTest {
         videoCodec = "", encryption = "SRTP", downloadKbps = 40f, uploadKbps = 40f,
         packetsRecv = packetsRecv, packetsSent = packetsSent,
         bytesRecv = bytes, bytesSent = bytes, lossRateRxPercent = 0f, lossRateTxPercent = 0f,
-        discardedPackets = 0, jitterMs = jitterMs, roundTripMs = rttMs,
+        discardedPackets = 0, jitterMs = jitterMs, roundTripMs = rttMs, farReportAgeMs = 1_000,
         lateRatePercent = 0f, micSilenced = false, videoStream = null,
     )
 
