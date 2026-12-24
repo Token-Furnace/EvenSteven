@@ -327,6 +327,13 @@
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
+    <string name="msg_err_store_unavailable">Message not sent: message storage is unavailable</string>
+    <string name="msg_not_saved">Not saved: message storage is unavailable</string>
+    <string name="msg_store_closed">Your texts cannot be opened. They are still on this phone. New texts are not saved.</string>
+    <string name="msg_store_old_pending">Older texts could not be loaded yet. They are still on this phone.</string>
+    <string name="msg_store_start_fresh">Start fresh, keep the old file</string>
+    <string name="msg_store_restart_hint">If Retry does not help, restart your phone and try again.</string>
+    <string name="msg_store_fresh_warning">The app starts with an empty message list. Your old texts are kept on this phone in a separate file, but nobody can read them if their key is really gone.</string>
     <string name="msg_err_account_missing">Text not sent. The SIP account no longer exists.\n%1$s</string>
     <string name="msg_err_account_disabled">Text not sent. SIP account “%1$s” is disabled.\n%2$s</string>
     <string name="msg_err_account_offline">Text not sent. SIP account “%1$s” is not online.\n%2$s</string>
@@ -347,7 +354,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -362,6 +369,9 @@
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Enter number or SIP address</string>
     <string name="dialpad_keyboard_open">Type a SIP address</string>
     <string name="dialpad_keypad_open">Show dialpad</string>
@@ -373,7 +383,19 @@
     <string name="messages_copied">Copied to clipboard</string>
     <string name="messages_delete_single">Delete message</string>
     <string name="messages_delete_conversation_title">Delete conversation?</string>
-    <string name="messages_delete_conversation_message">Delete the conversation with %1$s? All its messages will be deleted. This cannot be undone.</string>
+    <string name="messages_delete_conversation_message">Delete the whole conversation with %1$s? This cannot be undone.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d message will be deleted, with any picture in it.</item>
+        <item quantity="other">All %1$d messages will be deleted, with their pictures.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Delete %1$d message</item>
+        <item quantity="other">Delete %1$d messages</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">They are removed from this phone for good. Your provider or the other person may still keep copies.</string>
+    <string name="messages_delete_conversation_sim">They are removed from this phone\'s shared message store, so other apps lose them too. Your carrier or the other person may still keep copies.</string>
+    <string name="messages_delete_not_default_title">Can\'t delete these texts</string>
+    <string name="messages_delete_not_default_message">EvenSteven can delete the conversation with %1$s only while it is your default texting app. Nothing was deleted. You can delete it in your texting app.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">None</string>
@@ -704,12 +726,17 @@
     <string name="generate_topic_button">Generate random topic</string>
     <string name="reconnect_all_button">Reconnect all</string>
     <string name="messages_mms_add_picture">Add picture</string>
+    <string name="messages_mms_picture_attached">Picture attached</string>
+    <string name="messages_mms_remove_picture">Remove picture</string>
+    <string name="messages_new_picture_too_many_recipients">A picture message can go to at most 10 people.</string>
     <string name="messages_mms_tap_to_retry">Tap to retry download</string>
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Unknown sender</string>
     <string name="messages_unreadable_body">A text message arrived but could not be read. Your provider\'s website may still show it.</string>
     <string name="messages_mms_picture_not_downloaded">Picture message not downloaded</string>
@@ -730,6 +757,14 @@
     <string name="messages_mms_dismiss">Dismiss</string>
     <string name="messages_mms_access_unavailable">Message unavailable</string>
     <string name="messages_mms_empty_carrier_messages">No carrier messages</string>
+    <string name="counterjoin_sent_k_of_m">%1$d of %2$d sent</string>
+    <string name="counterjoin_too_many_parts">Message too long to send in parts; shorten it</string>
+    <string name="counterjoin_pacer_refused">Too many message parts sent recently; try again later</string>
+    <string name="counterjoin_offer_title">Send as parts?</string>
+    <string name="counterjoin_offer_sends_as">Sends as %1$d pieces instead of %2$d</string>
+    <string name="counterjoin_offer_original">Send original</string>
+    <string name="counterjoin_offer_replacement">Send plain characters</string>
+    <string name="counterjoin_show_parts">Show original parts</string>
     <string name="sip_signaling_proxy_tls_title">Use TLS to the SOCKS5 proxy</string>
     <string name="sip_signaling_proxy_tls_subtitle">Verified TLS wraps the proxy connection before authentication</string>
     <string name="media_relay_policy_label">Media relay</string>
@@ -993,4 +1028,31 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="call_checking_security">Checking security…</string>
+    <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
+    <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP is not encrypted, and neither is this call.</string>
+    <string name="emergency_fallback_title">Emergency fallback</string>
+    <string name="emergency_fallback_reason">Reason: %1$s</string>
+    <string name="emergency_fallback_tried_picked_line">Tried your picked line: %1$s</string>
+    <string name="emergency_fallback_open_dialer">Open the phone dialer</string>
+    <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
+    <string name="emergency_advanced_title">Emergency calling — Advanced</string>
+    <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
+    <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
+    <string name="emergency_advanced_no_sim_none">None (hand to the phone itself, which can call emergency numbers without a SIM — today\'s behaviour)</string>
+    <string name="emergency_advanced_no_sim_every_sim">every SIM (%1$s)</string>
+    <string name="emergency_advanced_no_sim_every_sip">every enabled SIP account</string>
+    <string name="emergency_advanced_no_sim_note">a SIM shown out of service can still often place emergency calls via another network (&quot;emergency calls only&quot;); if the picked line is removed/disabled/offline at call time you get a message, never another line.</string>
+    <string name="emergency_advanced_internet_fail_title">If the internet line fails or is refused</string>
+    <string name="emergency_advanced_internet_fail_none">None (&quot;Show the reason and a button that opens the phone dialer — you press Call yourself&quot;)</string>
+    <string name="emergency_advanced_internet_fail_note">a picked line is tried once only; no chain.</string>
+    <string name="emergency_advanced_allow_unencrypted_title">Allow unencrypted emergency call</string>
+    <string name="emergency_advanced_allow_unencrypted_subtitle">UNENCRYPTED CALL</string>
+    <string name="emergency_advanced_allow_path_skip_title">Allow skipping the network path (relay) for emergency calls</string>
+    <string name="emergency_advanced_allow_path_skip_subtitle">lets an emergency call go through even when the line normally requires its relay/VPN path</string>
+    <string name="emergency_advanced_location_note">Internet emergency calls may not send your location to emergency services.</string>
+    <string name="emergency_advanced_known_gaps">Known-gaps: a line kept offline by account checks counts as &quot;line failed&quot;; an incoming unencrypted callback to a secure-only line can be refused by the far end; the Baresip engine does not apply (d)/(e) (per-account requirements).</string>
+    <string name="emergency_advanced">Advanced</string>
+    <string name="emergency_advanced_removed_line">Previously picked line — no longer available</string>
 </resources>

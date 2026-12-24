@@ -307,6 +307,13 @@
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
     <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
+    <string name="msg_err_store_unavailable">Ziņojums netika nosūtīts: ziņojumu krātuve nav pieejama</string>
+    <string name="msg_not_saved">Nav saglabāts: ziņojumu krātuve nav pieejama</string>
+    <string name="msg_store_closed">Jūsu ziņojumus nevar atvērt. Tie joprojām ir šajā tālrunī. Jauni ziņojumi netiek saglabāti.</string>
+    <string name="msg_store_old_pending">Vecākus ziņojumus vēl neizdevās ielādēt. Tie joprojām ir šajā tālrunī.</string>
+    <string name="msg_store_start_fresh">Sākt no jauna, paturēt veco failu</string>
+    <string name="msg_store_restart_hint">Ja atkārtota mēģināšana nepalīdz, restartējiet tālruni un mēģiniet vēlreiz.</string>
+    <string name="msg_store_fresh_warning">Lietotne sāks ar tukšu ziņu sarakstu. Vecās ziņas paliks šajā tālrunī atsevišķā failā, bet neviens tās nevarēs izlasīt, ja to atslēga tiešām ir zudusi.</string>
     <string name="msg_err_account_missing">Ziņa nav nosūtīta. SIP konts vairs neeksistē.\n%1$s</string>
     <string name="msg_err_account_disabled">Ziņa nav nosūtīta. SIP konts «%1$s» ir atspējots.\n%2$s</string>
     <string name="msg_err_account_offline">Ziņa nav nosūtīta. SIP konts «%1$s» ir bezsaistē.\n%2$s</string>
@@ -327,7 +334,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -342,6 +349,9 @@
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
     <string name="notif_carrier_reply">Atbildēt</string>
     <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Ievadiet numuru vai SIP adresi</string>
     <string name="dialpad_keyboard_open">Ievadiet SIP adresi</string>
     <string name="dialpad_keypad_open">Rādīt tastatūru</string>
@@ -354,6 +364,20 @@
     <string name="messages_delete_single">Dzēst ziņu</string>
     <string name="messages_delete_conversation_title">Dzēst sarunu?</string>
     <string name="messages_delete_conversation_message">Dzēst sarunu ar %1$s? Visi tās ziņojumi tiks dzēsti. To nevar atsaukt.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="zero">Tiks dzēsti %1$d ziņojumi, tostarp jebkurš attēls tajos.</item>
+        <item quantity="one">Tiks dzēsts %1$d ziņojums, tostarp jebkurš attēls tajā.</item>
+        <item quantity="other">Tiks dzēsti visi %1$d ziņojumi, tostarp to attēli.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="zero">Dzēst %1$d ziņojumus</item>
+        <item quantity="one">Dzēst %1$d ziņojumu</item>
+        <item quantity="other">Dzēst %1$d ziņojumus</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Tie tiek neatgriezeniski noņemti no šī tālruņa. Jūsu pakalpojumu sniedzējs vai otra persona joprojām varētu glabāt kopijas.</string>
+    <string name="messages_delete_conversation_sim">Tie tiek noņemti no šī tālruņa koplietotās ziņojumu krātuves, tāpēc arī citas lietotnes tos zaudēs. Jūsu operators vai otra persona joprojām varētu glabāt kopijas.</string>
+    <string name="messages_delete_not_default_title">Šos tekstus nevar dzēst</string>
+    <string name="messages_delete_not_default_message">EvenSteven var dzēst sarunu ar %1$s tikai tad, ja tā ir jūsu noklusējuma īsziņu lietotne. Nekas netika dzēsts. Varat to dzēst savā īsziņu lietotnē.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nav</string>
@@ -676,11 +700,16 @@
     <string name="reconnect_all_button">Atkārtoti savienot visus</string>
     <string name="messages_mms_download_failed">Attēla lejupielāde neizdevās</string>
     <string name="messages_mms_add_picture">Pievienot attēlu</string>
+    <string name="messages_mms_picture_attached">Attēls pievienots</string>
+    <string name="messages_mms_remove_picture">Noņemt attēlu</string>
+    <string name="messages_new_picture_too_many_recipients">Attēlu var nosūtīt ne vairāk kā 10 cilvēkiem</string>
     <string name="messages_mms_tap_to_retry">Pieskarieties, lai mēģinātu lejupielādēt vēlreiz</string>
     <string name="messages_mms_picture_not_sent">Attēlu nevarēja nosūtīt</string>
     <string name="messages_mms_group_reply_sender_only">Grupas ziņa, bet jūsu numurs nav zināms. Atbildi saņems tikai sūtītājs.</string>
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Nezināms sūtītājs</string>
     <string name="messages_unreadable_body">Saņemta īsziņa, taču to neizdevās nolasīt. Iespējams, tā vēl ir redzama jūsu pakalpojumu sniedzēja vietnē.</string>
     <string name="messages_mms_picture_not_downloaded">Attēlu ziņojums nav lejupielādēts</string>
@@ -980,8 +1009,43 @@
     <string name="exit_prompt_title">EvenSteven negaidīti apstājās</string>
     <string name="exit_prompt_body">Īss ziņojums palīdz to novērst. Varat to izlasīt, pirms kaut kas tiek nosūtīts.</string>
     <string name="exit_prompt_not_now">Ne tagad</string>
+    <string name="counterjoin_sent_k_of_m">Nosūtīts %1$d no %2$d</string>
+    <string name="counterjoin_too_many_parts">Ziņa ir pārāk gara — būtu jāsadala vairāk nekā 20 daļās</string>
+    <string name="counterjoin_pacer_refused">Nosūtīšana liegta nosūtīšanas tempa ierobežojuma dēļ</string>
+    <string name="counterjoin_offer_title">Ziņa tiks nosūtīta pa daļām</string>
+    <string name="counterjoin_offer_sends_as">Tiks nosūtīts kā %1$d daļas, nevis %2$d</string>
+    <string name="counterjoin_offer_original">Oriģināls</string>
+    <string name="counterjoin_offer_replacement">Aizstājējs</string>
+    <string name="counterjoin_show_parts">Rādīt sākotnējās daļas</string>
+    <string name="call_checking_security">Pārbauda drošību…</string>
+    <string name="unencrypted_call_title">NEŠIFRĒTS ZVANS</string>
+    <string name="unencrypted_call_audio">Šī zvana skaņa nav šifrēta.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP nav šifrēts, un šis zvans arī nav.</string>
     <string name="channel_incoming_unavailable">Ienākošie zvani nav pieejami</string>
     <string name="notif_incoming_off_title">Jūs nevarat saņemt interneta zvanus</string>
     <string name="notif_incoming_off_start_blocked">Android neļāva EvenSteven darboties fonā. Atveriet lietotni, lai atjaunotu savienojumu.</string>
     <string name="notif_incoming_off_time_limit">Sasniegts Android fona darbības laika ierobežojums. Atveriet lietotni, lai atjaunotu savienojumu.</string>
+    <string name="emergency_advanced_title">Emergency calling — Advanced</string>
+    <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
+    <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
+    <string name="emergency_advanced_no_sim_none">None (hand to the phone itself, which can call emergency numbers without a SIM — today\'s behaviour)</string>
+    <string name="emergency_advanced_no_sim_every_sim">every SIM (%1$s)</string>
+    <string name="emergency_advanced_no_sim_every_sip">every enabled SIP account</string>
+    <string name="emergency_advanced_no_sim_note">a SIM shown out of service can still often place emergency calls via another network (&quot;emergency calls only&quot;); if the picked line is removed/disabled/offline at call time you get a message, never another line.</string>
+    <string name="emergency_advanced_internet_fail_title">If the internet line fails or is refused</string>
+    <string name="emergency_advanced_internet_fail_none">None (&quot;Show the reason and a button that opens the phone dialer — you press Call yourself&quot;)</string>
+    <string name="emergency_advanced_internet_fail_note">a picked line is tried once only; no chain.</string>
+    <string name="emergency_advanced_allow_unencrypted_title">Allow unencrypted emergency call</string>
+    <string name="emergency_advanced_allow_unencrypted_subtitle">UNENCRYPTED CALL</string>
+    <string name="emergency_advanced_allow_path_skip_title">Allow skipping the network path (relay) for emergency calls</string>
+    <string name="emergency_advanced_allow_path_skip_subtitle">lets an emergency call go through even when the line normally requires its relay/VPN path</string>
+    <string name="emergency_advanced_location_note">Internet emergency calls may not send your location to emergency services.</string>
+    <string name="emergency_advanced_known_gaps">Known-gaps: a line kept offline by account checks counts as &quot;line failed&quot;; an incoming unencrypted callback to a secure-only line can be refused by the far end; the Baresip engine does not apply (d)/(e) (per-account requirements).</string>
+    <string name="emergency_fallback_title">Emergency fallback</string>
+    <string name="emergency_fallback_reason">Reason: %1$s</string>
+    <string name="emergency_fallback_tried_picked_line">Tried your picked line: %1$s</string>
+    <string name="emergency_fallback_open_dialer">Open the phone dialer</string>
+    <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
+    <string name="emergency_advanced">Papildu</string>
+    <string name="emergency_advanced_removed_line">Iepriekš izvēlētā līnija — vairs nav pieejama</string>
 </resources>

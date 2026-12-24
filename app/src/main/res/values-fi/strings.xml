@@ -302,6 +302,13 @@
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
+    <string name="msg_err_store_unavailable">Viestiä ei lähetetty: viestivarasto ei ole käytettävissä</string>
+    <string name="msg_not_saved">Ei tallennettu: viestivarasto ei ole käytettävissä</string>
+    <string name="msg_store_closed">Viestejäsi ei voi avata. Ne ovat yhä tässä puhelimessa. Uusia viestejä ei tallenneta.</string>
+    <string name="msg_store_old_pending">Vanhempia viestejä ei voitu vielä ladata. Ne ovat yhä tässä puhelimessa.</string>
+    <string name="msg_store_start_fresh">Aloita alusta, säilytä vanha tiedosto</string>
+    <string name="msg_store_restart_hint">Jos uudelleen yrittäminen ei auta, käynnistä puhelin uudelleen ja yritä sitten uudestaan.</string>
+    <string name="msg_store_fresh_warning">Sovellus alkaa tyhjällä viestiluettelolla. Vanhat viestisi säilyvät tässä puhelimessa erillisessä tiedostossa, mutta kukaan ei voi lukea niitä, jos niiden avain on todella kadonnut.</string>
     <string name="msg_err_account_missing">Viestiä ei lähetetty. SIP-tiliä ei enää ole.\n%1$s</string>
     <string name="msg_err_account_disabled">Viestiä ei lähetetty. SIP-tili ”%1$s” on poistettu käytöstä.\n%2$s</string>
     <string name="msg_err_account_offline">Viestiä ei lähetetty. SIP-tili ”%1$s” ei ole verkossa.\n%2$s</string>
@@ -322,7 +329,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -337,6 +344,9 @@
     <string name="msg_status_not_confirmed">Ei vahvistettu</string>
     <string name="notif_carrier_reply">Vastaa</string>
     <string name="notif_carrier_not_sent">Ei lähetetty: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Anna numero tai SIP-osoite</string>
     <string name="dialpad_keyboard_open">Anna SIP-osoite</string>
     <string name="dialpad_keypad_open">Näytä näppäimistö</string>
@@ -349,6 +359,18 @@
     <string name="messages_delete_single">Poista viesti</string>
     <string name="messages_delete_conversation_title">Poista keskustelu?</string>
     <string name="messages_delete_conversation_message">Poista keskustelu käyttäjän %1$s kanssa? Kaikki sen viestit poistetaan. Tätä ei voi kumota.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d viesti poistetaan, mukaan lukien siinä oleva kuva.</item>
+        <item quantity="other">Kaikki %1$d viestiä poistetaan kuvineen.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Poista %1$d viesti</item>
+        <item quantity="other">Poista %1$d viestiä</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Ne poistetaan tästä puhelimesta pysyvästi. Palveluntarjoajasi tai toinen osapuoli voi säilyttää kopioita.</string>
+    <string name="messages_delete_conversation_sim">Ne poistetaan tämän puhelimen yhteisestä viestitallennuksesta, joten myös muut sovellukset menettävät ne. Operaattorisi tai toinen osapuoli voi säilyttää kopioita.</string>
+    <string name="messages_delete_not_default_title">Näitä viestejä ei voi poistaa</string>
+    <string name="messages_delete_not_default_message">EvenSteven voi poistaa keskustelun käyttäjän %1$s kanssa vain, kun se on oletusviestisovelluksesi. Mitään ei poistettu. Voit poistaa sen viestisovelluksessasi.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Ei mitään</string>
@@ -666,11 +688,16 @@
     <string name="reconnect_all_button">Yhdistä kaikki uudelleen</string>
     <string name="messages_mms_download_failed">Kuvan lataus epäonnistui</string>
     <string name="messages_mms_add_picture">Lisää kuva</string>
+    <string name="messages_mms_picture_attached">Kuva liitetty</string>
+    <string name="messages_mms_remove_picture">Poista kuva</string>
+    <string name="messages_new_picture_too_many_recipients">Kuva voidaan lähettää enintään 10 henkilölle</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
     <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Tuntematon lähettäjä</string>
     <string name="messages_unreadable_body">Tekstiviesti saapui, mutta sitä ei voitu lukea. Se saattaa vielä näkyä palveluntarjoajan verkkosivustolla.</string>
     <string name="messages_mms_picture_not_downloaded">Kuvaa ei ladattu</string>
@@ -685,6 +712,14 @@
     <string name="messages_mms_dismiss">Hylkää</string>
     <string name="messages_mms_access_unavailable">Viesti ei ole käytettävissä</string>
     <string name="messages_mms_empty_carrier_messages">Ei operaattorin viestejä</string>
+    <string name="counterjoin_sent_k_of_m">%1$d/%2$d lähetetty</string>
+    <string name="counterjoin_too_many_parts">Viesti on liian pitkä lähetettäväksi osina; lyhennä sitä</string>
+    <string name="counterjoin_pacer_refused">Liian monta viestin osaa lähetettiin äskettäin; yritä myöhemmin uudelleen</string>
+    <string name="counterjoin_offer_title">Lähetetäänkö osina?</string>
+    <string name="counterjoin_offer_sends_as">Lähetetään %1$d osaa %2$d:n sijaan</string>
+    <string name="counterjoin_offer_original">Lähetä alkuperäinen</string>
+    <string name="counterjoin_offer_replacement">Lähetä pelkistetyt merkit</string>
+    <string name="counterjoin_show_parts">Näytä alkuperäiset osat</string>
     <string name="retry_button">Yritä uudelleen</string>
     <string name="account_caller_id_name">Soittajan tunnistenimi:</string>
     <string name="account_caller_id_name_hint">Valinnainen, enintään 15 merkkiä. Näytetään soittajanimenä. Jätä tyhjäksi operaattorin haulle.</string>
@@ -970,8 +1005,35 @@
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
+    <string name="call_checking_security">Tarkistetaan suojausta…</string>
+    <string name="unencrypted_call_title">SALAAMATON PUHELU</string>
+    <string name="unencrypted_call_audio">Tämän puhelun ääntä ei ole salattu.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP-yhteyttä ei ole salattu, eikä tätä puhelua.</string>
     <string name="channel_incoming_unavailable">Saapuvat puhelut eivät ole käytettävissä</string>
     <string name="notif_incoming_off_title">Et voi vastaanottaa internetpuheluita</string>
     <string name="notif_incoming_off_start_blocked">Android ei antanut EvenStevenin toimia taustalla. Avaa sovellus yhdistääksesi uudelleen.</string>
     <string name="notif_incoming_off_time_limit">Androidin taustatoiminnan aikaraja täyttyi. Avaa sovellus yhdistääksesi uudelleen.</string>
+    <string name="emergency_advanced_title">Emergency calling — Advanced</string>
+    <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
+    <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
+    <string name="emergency_advanced_no_sim_none">None (hand to the phone itself, which can call emergency numbers without a SIM — today\'s behaviour)</string>
+    <string name="emergency_advanced_no_sim_every_sim">every SIM (%1$s)</string>
+    <string name="emergency_advanced_no_sim_every_sip">every enabled SIP account</string>
+    <string name="emergency_advanced_no_sim_note">a SIM shown out of service can still often place emergency calls via another network (&quot;emergency calls only&quot;); if the picked line is removed/disabled/offline at call time you get a message, never another line.</string>
+    <string name="emergency_advanced_internet_fail_title">If the internet line fails or is refused</string>
+    <string name="emergency_advanced_internet_fail_none">None (&quot;Show the reason and a button that opens the phone dialer — you press Call yourself&quot;)</string>
+    <string name="emergency_advanced_internet_fail_note">a picked line is tried once only; no chain.</string>
+    <string name="emergency_advanced_allow_unencrypted_title">Allow unencrypted emergency call</string>
+    <string name="emergency_advanced_allow_unencrypted_subtitle">UNENCRYPTED CALL</string>
+    <string name="emergency_advanced_allow_path_skip_title">Allow skipping the network path (relay) for emergency calls</string>
+    <string name="emergency_advanced_allow_path_skip_subtitle">lets an emergency call go through even when the line normally requires its relay/VPN path</string>
+    <string name="emergency_advanced_location_note">Internet emergency calls may not send your location to emergency services.</string>
+    <string name="emergency_advanced_known_gaps">Known-gaps: a line kept offline by account checks counts as &quot;line failed&quot;; an incoming unencrypted callback to a secure-only line can be refused by the far end; the Baresip engine does not apply (d)/(e) (per-account requirements).</string>
+    <string name="emergency_fallback_title">Emergency fallback</string>
+    <string name="emergency_fallback_reason">Reason: %1$s</string>
+    <string name="emergency_fallback_tried_picked_line">Tried your picked line: %1$s</string>
+    <string name="emergency_fallback_open_dialer">Open the phone dialer</string>
+    <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
+    <string name="emergency_advanced">Lisäasetukset</string>
+    <string name="emergency_advanced_removed_line">Aiemmin valittu linja — ei enää saatavilla</string>
 </resources>
