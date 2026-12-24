@@ -419,5 +419,75 @@ class UiModuleBoundary(unittest.TestCase):
         self.assertNotEqual(uimod.problems(self.root), [])
 
 
+class ScreenEventSinkBan(unittest.TestCase):
+    """#20 slice 4 check 13: migrated screens emit only through the injected
+    EvenStevenEventSinkSeam; direct EvenStevenEvents references are banned
+    (comment-stripped, so KDoc stays exempt)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="uimod-sink-")
+        self.root = copy_tree(self.tmp)
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def mutate(self, rel, old, new):
+        p = self.root / rel
+        text = p.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_screen_events_import_fails(self):
+        self.mutate(
+            f"{APP_UI}/contacts/ContactCardSheet.kt",
+            "import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam",
+            "import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam\n"
+            "import org.evensteven.phone.diagnostics.EvenStevenEvents",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_screen_events_fully_qualified_fails(self):
+        self.mutate(
+            f"{APP_UI}/messages/MessagesTab.kt",
+            'eventsSink.text(kind = "toast", text = notSent)',
+            'org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = notSent)',
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_screen_events_simple_name_call_fails(self):
+        self.mutate(
+            f"{APP_UI}/incall/InCallScreen.kt",
+            'eventsSink.press(InCallTags.ANSWER_VIDEO, before = "phase=${call.phase.name}")',
+            'EvenStevenEvents.press(InCallTags.ANSWER_VIDEO, before = "phase=${call.phase.name}")',
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_screen_events_alias_import_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam",
+            "import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam\n"
+            "import org.evensteven.phone.diagnostics.EvenStevenEvents as ESE",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_screen_events_dispatcher_fq_fails(self):
+        self.mutate(
+            f"{APP_UI}/incall/InCallControlTile.kt",
+            "dispatcher = eventsSink.dispatcher,",
+            "dispatcher = org.evensteven.phone.diagnostics.EvenStevenEvents.dispatcher,",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_screen_events_comment_mention_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/contacts/ContactCardSheet.kt",
+            "eventsSink: EvenStevenEventSinkSeam,",
+            "eventsSink: EvenStevenEventSinkSeam, // EvenStevenEvents stays behind the seam",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+
 if __name__ == "__main__":
     unittest.main()

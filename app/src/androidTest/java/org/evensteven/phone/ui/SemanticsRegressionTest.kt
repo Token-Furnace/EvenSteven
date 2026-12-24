@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import androidx.compose.ui.test.performScrollTo
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -61,14 +62,16 @@ class SemanticsRegressionTest {
                         label = "Mute",
                         active = true,
                         stateDescription = "On",
-                        onClick = {}
+                        onClick = {},
+                        eventsSink = AppSeamEvenStevenEventSink
                     )
                     PixelControlTile(
                         icon = Icons.Filled.Close,
                         label = "Speaker",
                         active = false,
                         stateDescription = "Off",
-                        onClick = {}
+                        onClick = {},
+                        eventsSink = AppSeamEvenStevenEventSink
                     )
                 }
             }
@@ -100,7 +103,8 @@ class SemanticsRegressionTest {
                         icon = Icons.Filled.Call,
                         label = "Mute",
                         active = false,
-                        onClick = {}
+                        onClick = {},
+                        eventsSink = AppSeamEvenStevenEventSink
                     )
                 }
             }
@@ -237,6 +241,7 @@ class SemanticsRegressionTest {
         composeRule.setContent {
             MaterialTheme {
                 PixelInCallScreen(
+                    eventsSink = AppSeamEvenStevenEventSink,
                     call = UnifiedCallInfo(
                         callId = "call-1",
                         transportType = CallTransportType.CELLULAR,
@@ -272,7 +277,7 @@ class SemanticsRegressionTest {
                     onSelectAudioRoute = { _ -> },
                     dtmfTyped = "",
                     onDtmfDigit = onDtmfDigit,
-                    presentationAllowsName = true
+                    presentationAllowsName = true,
                 )
             }
         }
