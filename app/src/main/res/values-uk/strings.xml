@@ -627,8 +627,8 @@
     <string name="spam_list_error_download">Останнє завантаження не вдалося. Попередня копія, якщо вона є, і далі використовується.</string>
     <string name="spam_list_error_large">Список завеликий. Попередня копія, якщо вона є, і далі використовується.</string>
     <string name="spam_list_error_unreadable">Завантажений файл не є читабельним списком номерів. Попередня копія, якщо вона є, і далі використовується.</string>
-    <string name="spam_list_error_shrank">Новий список менший за половину попереднього розміру, тому використовується попередня копія. Натисніть «Оновити зараз», щоб прийняти його.</string>
-    <string name="spam_list_error_grew">Новий список значно більший за попередній, тому використовується попередня копія. Натисніть «Оновити зараз», щоб прийняти його.</string>
+    <string name="spam_list_error_shrank">Новий список менший за половину попереднього розміру, тому використовується попередня копія. Перегляньте зміну, щоб прийняти її.</string>
+    <string name="spam_list_error_grew">Новий список значно більший за попередній, тому використовується попередня копія. Перегляньте зміну, щоб прийняти її.</string>
     <string name="spam_list_error_unsupported">У новому списку немає номерів із підтримуваної країни (US, CA, CL, CO, PY). Попередня копія, якщо вона є, далі використовується.</string>
     <string name="spam_list_error_save">Не вдалося зберегти список на цьому телефоні. Перевірте вільне місце та повторіть спробу.</string>
     <string name="screening_reason_spam_list">у спам-списку</string>
@@ -974,7 +974,7 @@
     <string name="spam_list_texts_close">Close</string>
     <string name="spam_list_texts_no_lines">No SIM lines available.</string>
     <string name="spam_list_texts_reset">Same as all lines</string>
-    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
-    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
-    <string name="spam_list_review_accept">Accept this change</string>
+    <string name="spam_list_review_diff">У цьому завантаженні %1$d номерів, тоді як у списку було %2$d.</string>
+    <string name="spam_list_review_attest">Натискаючи «Прийняти цю зміну», ви підтверджуєте, що переглянули зміну в цьому завантаженні; EvenSteven встановить саме це завантаження.</string>
+    <string name="spam_list_review_accept">Прийняти цю зміну</string>
 </resources>

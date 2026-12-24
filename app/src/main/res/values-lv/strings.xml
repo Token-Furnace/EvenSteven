@@ -620,8 +620,8 @@
     <string name="spam_list_error_download">Pēdējā lejupielāde neizdevās. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_large">Saraksts ir pārāk liels. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
-    <string name="spam_list_error_shrank">Jaunais saraksts ir mazāks par pusi no iepriekšējā, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
-    <string name="spam_list_error_grew">Jaunais saraksts ir daudz lielāks par iepriekšējo, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pieskarieties “Atjaunināt tagad”, lai to pieņemtu.</string>
+    <string name="spam_list_error_shrank">Jaunais saraksts ir mazāks par pusi no iepriekšējā, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pārskatiet izmaiņu, lai tai piekristu.</string>
+    <string name="spam_list_error_grew">Jaunais saraksts ir daudz lielāks par iepriekšējo, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pārskatiet izmaiņu, lai tai piekristu.</string>
     <string name="spam_list_error_unsupported">Jaunajā sarakstā nav atbalstītas valsts (US, CA, CL, CO, PY) numuru. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_save">Šajā tālrunī sarakstu neizdevās saglabāt. Pārbaudiet brīvo vietu un mēģiniet vēlreiz.</string>
     <string name="screening_reason_spam_list">surogātzvanu sarakstā</string>
@@ -963,7 +963,7 @@
     <string name="spam_list_texts_close">Close</string>
     <string name="spam_list_texts_no_lines">No SIM lines available.</string>
     <string name="spam_list_texts_reset">Same as all lines</string>
-    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
-    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
-    <string name="spam_list_review_accept">Accept this change</string>
+    <string name="spam_list_review_diff">Šajā lejupielādē ir %1$d numuru, bet sarakstā bija %2$d.</string>
+    <string name="spam_list_review_attest">Pieskaroties “Piekrist šai izmaiņai”, jūs apstiprināt, ka pārskatījāt šīs lejupielādes izmaiņu; EvenSteven instalēs tieši šo lejupielādi.</string>
+    <string name="spam_list_review_accept">Piekrist šai izmaiņai</string>
 </resources>

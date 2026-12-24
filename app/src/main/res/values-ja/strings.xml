@@ -606,8 +606,8 @@
     <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_large">リストが大きすぎます。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
-    <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
-    <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
+    <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。この変更を確認して同意してください。</string>
+    <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。この変更を確認して同意してください。</string>
     <string name="spam_list_error_unsupported">新しいリストには対応している国（US, CA, CL, CO, PY）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
     <string name="spam_list_error_save">この端末にリストを保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
     <string name="screening_reason_spam_list">迷惑電話リストの番号</string>
@@ -941,7 +941,7 @@
     <string name="spam_list_texts_close">Close</string>
     <string name="spam_list_texts_no_lines">No SIM lines available.</string>
     <string name="spam_list_texts_reset">Same as all lines</string>
-    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
-    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
-    <string name="spam_list_review_accept">Accept this change</string>
+    <string name="spam_list_review_diff">このダウンロードには %1$d 件の番号がありますが、リストには %2$d 件ありました。</string>
+    <string name="spam_list_review_attest">「この変更に同意」をタップすると、このダウンロードの変更を確認したことになります。EvenStevenはこのダウンロードをそのままインストールします。</string>
+    <string name="spam_list_review_accept">この変更に同意</string>
 </resources>

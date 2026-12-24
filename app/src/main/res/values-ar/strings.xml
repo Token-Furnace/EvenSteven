@@ -641,8 +641,8 @@
     <string name="spam_list_error_download">فشل آخر تنزيل. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_large">القائمة كبيرة جدًا. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_unreadable">الملف الذي تم تنزيله ليس قائمة أرقام قابلة للقراءة. لا تزال أي نسخة سابقة مستخدمة.</string>
-    <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
-    <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. اضغط «التحديث الآن» لقبولها.</string>
+    <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. راجع هذا التغيير لقبوله.</string>
+    <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. راجع هذا التغيير لقبوله.</string>
     <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (US, CA, CL, CO, PY). لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_save">تعذّر على هذا الهاتف حفظ القائمة. تحقق من مساحة التخزين المتاحة وحاول مرة أخرى.</string>
     <string name="screening_reason_spam_list">في قائمة أرقام مزعجة</string>
@@ -996,7 +996,7 @@
     <string name="spam_list_texts_close">Close</string>
     <string name="spam_list_texts_no_lines">No SIM lines available.</string>
     <string name="spam_list_texts_reset">Same as all lines</string>
-    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
-    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
-    <string name="spam_list_review_accept">Accept this change</string>
+    <string name="spam_list_review_diff">هذا التحميل يحتوي على %1$d رقم، في حين كانت القائمة تحتوي على %2$d رقم.</string>
+    <string name="spam_list_review_attest">عند الضغط على «قبول هذا التغيير»، تؤكد أنك راجعت تغيير هذا التحميل؛ يقوم EvenSteven بتثبيت هذا التحميل بالضبط.</string>
+    <string name="spam_list_review_accept">قبول هذا التغيير</string>
 </resources>

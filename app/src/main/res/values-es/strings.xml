@@ -613,8 +613,8 @@
     <string name="spam_list_error_download">La última descarga falló. Se sigue usando la copia anterior, si la hay.</string>
     <string name="spam_list_error_large">La lista es demasiado grande. Se sigue usando la copia anterior, si la hay.</string>
     <string name="spam_list_error_unreadable">La descarga no era una lista de números legible. Se sigue usando la copia anterior, si la hay.</string>
-    <string name="spam_list_error_shrank">La nueva lista tiene menos de la mitad del tamaño, así que se sigue usando la copia anterior. Toca «Actualizar ahora» para aceptarla.</string>
-    <string name="spam_list_error_grew">La nueva lista es mucho más grande que la anterior, así que se sigue usando la copia anterior. Toca «Actualizar ahora» para aceptarla.</string>
+    <string name="spam_list_error_shrank">La nueva lista tiene menos de la mitad del tamaño, así que se sigue usando la copia anterior. Revisa el cambio para aceptarlo.</string>
+    <string name="spam_list_error_grew">La nueva lista es mucho más grande que la anterior, así que se sigue usando la copia anterior. Revisa el cambio para aceptarlo.</string>
     <string name="spam_list_error_unsupported">La lista nueva no tiene números de un país admitido (US, CA, CL, CO, PY). Se sigue usando la copia anterior, si la hay.</string>
     <string name="spam_list_error_save">Este teléfono no pudo guardar la lista. Comprueba el espacio libre e inténtalo de nuevo.</string>
     <string name="screening_reason_spam_list">en una lista de spam</string>
@@ -956,7 +956,7 @@
     <string name="spam_list_texts_close">Close</string>
     <string name="spam_list_texts_no_lines">No SIM lines available.</string>
     <string name="spam_list_texts_reset">Same as all lines</string>
-    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
-    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
-    <string name="spam_list_review_accept">Accept this change</string>
+    <string name="spam_list_review_diff">Esta descarga contiene %1$d números, mientras que la lista anterior tenía %2$d.</string>
+    <string name="spam_list_review_attest">Al tocar «Aceptar este cambio», confirmas que has revisado el cambio de esta descarga; EvenSteven instala exactamente esta descarga.</string>
+    <string name="spam_list_review_accept">Aceptar este cambio</string>
 </resources>

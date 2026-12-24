@@ -627,8 +627,8 @@
     <string name="spam_list_error_download">Paskutinis atsisiuntimas nepavyko. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_large">Sąrašas per didelis. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_unreadable">Atsisiųstas failas nebuvo nuskaitomas numerių sąrašas. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
-    <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
-    <string name="spam_list_error_grew">Naujas sąrašas yra daug didesnis nei ankstesnis, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
+    <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Peržiūrėkite pakeitimą, kad su juo sutiktumėte.</string>
+    <string name="spam_list_error_grew">Naujas sąrašas yra daug didesnis nei ankstesnis, todėl vis dar naudojama ankstesnė kopija. Peržiūrėkite pakeitimą, kad su juo sutiktumėte.</string>
     <string name="spam_list_error_unsupported">Naujame sąraše nėra palaikomos šalies (US, CA, CL, CO, PY) numerių. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_save">Šiame telefone nepavyko išsaugoti sąrašo. Patikrinkite laisvą vietą ir bandykite dar kartą.</string>
     <string name="screening_reason_spam_list">brukalų sąraše</string>
@@ -974,7 +974,7 @@
     <string name="spam_list_texts_close">Close</string>
     <string name="spam_list_texts_no_lines">No SIM lines available.</string>
     <string name="spam_list_texts_reset">Same as all lines</string>
-    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
-    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
-    <string name="spam_list_review_accept">Accept this change</string>
+    <string name="spam_list_review_diff">Šiame atsisiuntime yra %1$d numerių, o sąraše buvo %2$d.</string>
+    <string name="spam_list_review_attest">Bakstelėdami „Sutikti su šiuo pakeitimu“ patvirtinate, kad peržiūrėjote šio atsisiuntimo pakeitimą; EvenSteven įdiegs būtent šį atsisiuntimą.</string>
+    <string name="spam_list_review_accept">Sutikti su šiuo pakeitimu</string>
 </resources>

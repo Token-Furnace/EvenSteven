@@ -613,8 +613,8 @@
     <string name="spam_list_error_download">ئاخىرقى چۈشۈرۈش مەغلۇپ بولدى. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
     <string name="spam_list_error_large">تىزىملىك بەك چوڭ. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
     <string name="spam_list_error_unreadable">چۈشۈرۈلگەن ھۆججەت ئوقۇغىلى بولىدىغان نومۇر تىزىملىكى ئەمەس. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
-    <string name="spam_list_error_shrank">يېڭى تىزىملىكنىڭ چوڭلۇقى يېرىمىغىمۇ يەتمەيدۇ، شۇڭا ئىلگىرىكى نۇسخا يەنىلا ئىشلىتىلىدۇ. ئۇنى قوبۇل قىلىش ئۈچۈن «ھازىر يېڭىلاش» نى چېكىڭ.</string>
-    <string name="spam_list_error_grew">يېڭى تىزىملىك ئىلگىرىكىدىن بەك چوڭ، شۇڭا ئىلگىرىكى نۇسخا يەنىلا ئىشلىتىلىدۇ. ئۇنى قوبۇل قىلىش ئۈچۈن «ھازىر يېڭىلاش» نى چېكىڭ.</string>
+    <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Review the change to accept it.</string>
+    <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Review the change to accept it.</string>
     <string name="spam_list_error_unsupported">يېڭى تىزىملىكتە قوللىنىدىغان دۆلەتنىڭ (US, CA, CL, CO, PY) نومۇرى يوق. ئىلگىرىكى نۇسخا بولسا يەنىلا ئىشلىتىلىدۇ.</string>
     <string name="spam_list_error_save">بۇ تېلېفون تىزىملىكنى ساقلىيالمىدى. بوش بوشلۇقنى تەكشۈرۈپ قايتا سىناڭ.</string>
     <string name="screening_reason_spam_list">ئەخلەت تېلېفون تىزىملىكىدە</string>
