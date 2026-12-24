@@ -557,6 +557,17 @@ internal fun carrierSendProblem(
     (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
         ?.reason == "sms_role_not_held" ->
         context.getString(R.string.notif_sms_role_not_held_not_sent, text)
+    // The entry gate reports the lost SMS role under its own category; same
+    // plain words (#1153).
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "role_lost" ->
+        context.getString(R.string.notif_sms_role_not_held_not_sent, text)
+    // #1153: without the phone role every SIM is invisible (unreadable
+    // phone-account metadata), so the refusal names the cause and the fix
+    // instead of a bare "Not sent".
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "phone_role_not_held" ->
+        "Not sent (EvenSteven is not the default phone app, so it cannot see the SIM; set EvenSteven as default phone app): " + text
     else -> context.getString(R.string.notif_carrier_not_sent, text)
 }
 

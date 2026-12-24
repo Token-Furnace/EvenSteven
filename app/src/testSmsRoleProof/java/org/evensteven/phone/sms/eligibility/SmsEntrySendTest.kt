@@ -61,7 +61,7 @@ class SmsEntrySendTest {
         body: String = "",
         picture: String? = "content://pic/1",
         sim: EntrySim = EntrySim.Use(3),
-        send: () -> Boolean = { true },
+        send: () -> VoipMessageSendResult = { VoipMessageSendResult.Dispatched("x", "t") },
     ) = sendPictureFromEntry(
         to, body, picture, { sim },
         { sub, address, text, pic ->
@@ -112,8 +112,8 @@ class SmsEntrySendTest {
 
     @Test
     fun aRefusedOrUncertainPictureSendIsShownNeverSilent() {
-        assertEquals("failed", runPicture(send = { false }))
-        assertEquals("failed", runPicture(send = { throw IllegalStateException() }))
+        assertEquals("picture_not_sent", runPicture(send = { VoipMessageSendResult.Failed("picture_not_sent") }))
+        assertEquals(CARRIER_SEND_UNKNOWN, runPicture(send = { throw IllegalStateException() }))
         assertEquals(2, shown.size)
         val refused = shown[0] as VoipMessageSendResult.Failed
         assertEquals("picture_not_sent", refused.reason)

@@ -2077,15 +2077,17 @@ private fun EvenStevenMainScreen(
                             // one call, with the de-duplicated recipient list as one address.
                             val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
                                 .distinctRecipients(target).joinToString(";")
-                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                            val pictureResult = org.evensteven.phone.sms.CarrierSmsHistoryHolder
                                 .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
-                            if (sent) {
+                            if (pictureResult is VoipMessageSendResult.Dispatched) {
                                 VoipMessageSendResult.Dispatched(
                                     "carrier-mms",
                                     org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
                                 )
                             } else {
-                                VoipMessageSendResult.Failed("picture_not_sent")
+                                // #1153: the holder's category travels on (a lost
+                                // role names itself) instead of a generic code.
+                                pictureResult
                             }
                         } else {
                             val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
