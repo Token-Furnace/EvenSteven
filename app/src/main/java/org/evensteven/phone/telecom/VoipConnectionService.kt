@@ -325,11 +325,15 @@ class VoipConnection(
     }
 
     /**
-     * Issue #532: fills Telecom's disconnect Label/Description/Reason for a
-     * remote SIP rejection so the system call UI and call log show the SIP
-     * code only (per #595 R4 the builder chain emits code-only
-     * "SIP <code>" for label/description/reason, not the phrase) instead of an
-     * empty `(REMOTE)` cause. The four-argument [DisconnectCause] constructor
+     * Issue #532, layout per #833 (Steve+Shri): fills Telecom's disconnect
+     * Label/Description/Reason for a remote SIP rejection instead of an empty
+     * `(REMOTE)` cause: label = the code line (`SIP <code>`, + `Q.850 <n>`
+     * only when the engine's Reason header carried it), description = the
+     * reason phrase exactly as received (bounded; code-only fallback when the
+     * phrase is blank), reason = the code line. The SIP `Server` value is
+     * never copied, and a locally ended call suppresses the SIP text even
+     * when the engine still reports the network's final response for it.
+     * The four-argument [DisconnectCause] constructor
      * is API 23+, below this app's minSdk, so no version guard is needed.
      * Callers without text keep the old single-argument behaviour.
      */

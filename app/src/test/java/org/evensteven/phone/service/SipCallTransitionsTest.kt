@@ -2838,6 +2838,40 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun seenEndRequestType_fillsOnlyTheKnownInviteAndReinviteCases() {
+        // Never connected + peer final response -> the rejected request was
+        // the initial INVITE placement.
+        assertEquals("invite", SipCallTransitions.seenEndRequestType(488, false, false))
+        assertEquals("invite", SipCallTransitions.seenEndRequestType(486, false, false))
+        // Connected + media-negotiation refusal -> mid-call media re-INVITE.
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(488, true, false))
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(415, true, false))
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(606, true, false))
+        // Connected outside the media-rejection class stays unknown.
+        assertNull(SipCallTransitions.seenEndRequestType(486, true, false))
+        assertNull(SipCallTransitions.seenEndRequestType(503, true, false))
+        // Unknown connected state, non-final codes and locally ended ends stay absent.
+        assertNull(SipCallTransitions.seenEndRequestType(488, null, false))
+        assertNull(SipCallTransitions.seenEndRequestType(180, false, false))
+        assertNull(SipCallTransitions.seenEndRequestType(null, false, false))
+        assertNull(SipCallTransitions.seenEndRequestType(488, false, true))
+        assertNull(SipCallTransitions.seenEndRequestType(488, true, true))
+    }
+
+    @Test
+    fun seenEndRejectedMedia_recordsVideoOnlyWhenTheVideoOfferWasRefused() {
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(488, true, false))
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(415, true, false))
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(606, true, false))
+        // No video offer, non-media codes, unknown video and locally ended stay absent.
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, false, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(486, true, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, null, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, true, true))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(null, true, false))
+    }
+
+    @Test
     fun isAudioOnlyProviderDomain_voipMsForms() {        assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("voip.ms"))
         assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("toronto3.voip.ms"))
         assertTrue(SipCallTransitions.isAudioOnlyProviderDomain("sip.voip.ms:5061"))
