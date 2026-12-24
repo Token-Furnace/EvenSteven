@@ -442,6 +442,7 @@ class LinphoneEngine(
         core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
         core.setIpv6Enabled(false)
+        core.setMtu(TUNNEL_SAFE_MTU)
         core.setVideoCaptureEnabled(true)
         core.setVideoDisplayEnabled(true)
         core.videoActivationPolicy?.let { policy ->
@@ -1775,11 +1776,13 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Video & Encryption Controls
 
+    private val videoWindows = VideoWindowBinder(
+        setRemote = { core.nativeVideoWindowId = it },
+        setPreview = { core.nativePreviewWindowId = it }
+    )
+
     override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
-        runCatching {
-            core.nativeVideoWindowId = remoteView
-            core.nativePreviewWindowId = previewView
-        }
+        runCatching { videoWindows.bind(remoteView, previewView) }
     }
 
     /**
@@ -1992,8 +1995,12 @@ class LinphoneEngine(
         val next = cameras[(idx + 1) % cameras.size]
         return runCatching {
             core.videoDevice = next
+            // #819/#825: the restarted camera needs its preview attached again.
+            videoWindows.rebindPreview()
             log("Camera switched")
             true
+        }.onFailure { err ->
+            log("Camera switch error: ${err.javaClass.simpleName}")
         }.getOrDefault(false)
     }
 

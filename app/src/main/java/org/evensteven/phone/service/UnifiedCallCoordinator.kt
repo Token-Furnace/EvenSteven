@@ -2639,7 +2639,11 @@ class UnifiedCallCoordinator(
     }
 
     fun switchSipCamera() {
+        // The camera is paused on hold; a flip there would restart it.
+        if (_sipActiveCall.value?.isOnHold == true) return
         engine?.switchCamera()
+        // The flip binds the preview again, which removes its frame counter.
+        evenStevenEventStream.reattachRendererWindows()
     }
 
     fun verifyZrtpSas(verified: Boolean) {
