@@ -324,9 +324,14 @@ class ScamCallCheckRaceFoldTest {
             File("src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt"),
             File("app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt")
         ).first { it.exists() }.readText()
-        val region = src.substringAfter("whenCompleteAsync")
+        // ES958-RING: capture scheduling extracted to scheduleSimScamCheckLookup;
+        // the worker mirror read now lives in the arm delegate lambda, while the
+        // completion continuation itself must stay off the unsynchronized map.
+        val armRegion = src.substringAfter("private fun armSimScamCheckLookup(")
             .substringBefore("private fun connectedElapsedStampFor(")
-        assertTrue("worker same-ownership read must use the confined mirror", region.contains("sccOwnership[call] == id"))
+        val region = src.substringAfter("whenCompleteAsync")
+            .substringBefore("/** Snapshot of the current SIM line binding")
+        assertTrue("worker same-ownership read must use the confined mirror", armRegion.contains("sccOwnership[call] == id"))
         assertTrue("worker must not read the unsynchronized main HashMap callIds", !region.contains("callIds[call]"))
     }
 
@@ -336,9 +341,13 @@ class ScamCallCheckRaceFoldTest {
             File("src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt"),
             File("app/src/main/java/org/evensteven/phone/telecom/CellularCallManager.kt")
         ).first { it.exists() }.readText()
-        val region = src.substringAfter("whenCompleteAsync")
+        // ES958-RING: see above — binding re-resolve lives in the arm delegate
+        // lambda; gate/order pins live in the schedule continuation.
+        val armRegion = src.substringAfter("private fun armSimScamCheckLookup(")
             .substringBefore("private fun connectedElapsedStampFor(")
-        assertTrue("completion re-resolves the current binding", region.contains("currentSimLineBinding(call)"))
+        val region = src.substringAfter("whenCompleteAsync")
+            .substringBefore("/** Snapshot of the current SIM line binding")
+        assertTrue("completion re-resolves the current binding", armRegion.contains("currentSimLineBinding(call)"))
         assertTrue("completion binds captured identity match", region.contains("bindingStill"))
         assertTrue("completion binds current consent of the CURRENT line", region.contains("consentStill"))
         assertTrue("completion binds the bumped capture generation", region.contains("generationStill"))

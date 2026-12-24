@@ -38,7 +38,16 @@ class ScamCallCheckSimFoldOrderTest {
         source.substringAfter("private fun refreshState(").substringBefore("private fun ringCalls(")
 
     private fun arm(): String =
-        source.substringAfter("private fun armSimScamCheckLookup(").substringBefore("private fun connectedElapsedStampFor(")
+        source.substringAfter("private fun armSimScamCheckLookup(").substringBefore("private fun connectedElapsedStampFor(") +
+            "\n" + schedule()
+
+    // ES958-RING: the SIM scam-capture scheduling body was extracted from
+    // armSimScamCheckLookup into the internal scheduleSimScamCheckLookup seam
+    // (arm computes live inputs and delegates). Guard assertions run over the
+    // combined arm+schedule text so the original ordering pins are preserved.
+    private fun schedule(): String =
+        source.substringAfter("internal fun scheduleSimScamCheckLookup(")
+            .substringBefore("/** Snapshot of the current SIM line binding")
 
     @Test
     fun simPublishBeforeArmAndLookupStart() {
@@ -58,7 +67,7 @@ class ScamCallCheckSimFoldOrderTest {
 
     @Test
     fun simOffUnknownUnreadableBranchZeroWait() {
-        val fold = arm()
+        val fold = schedule()
         val offBranch = fold.substringAfter("} else {").substringBefore("ScamCallCheckLookups.start(")
         assertTrue("off branch present", offBranch.isNotBlank())
         assertFalse("off branch must build no LookupBudget", offBranch.contains("LookupBudget()"))
@@ -72,8 +81,9 @@ class ScamCallCheckSimFoldOrderTest {
         val onBranch = fold.substringAfter("if (sccConsented) {").substringBefore("} else {")
         assertTrue("consented branch captures identity off the callback thread", onBranch.contains("CompletableFuture.supplyAsync"))
         assertTrue("consented branch keeps the bounded caller budget", onBranch.contains("LookupBudget()"))
-        assertTrue("consented branch resolves identityOf inside the capture", onBranch.contains("screeningIdentity(context, sccNumber)"))
-        assertTrue("capture runs on the capture executor", onBranch.contains("sccCaptureExecutor"))
+        assertTrue("consented branch resolves identityOf inside the capture", onBranch.contains("resolveIdentity()"))
+        assertTrue("arm supplies the real identity resolver", fold.contains("screeningIdentity(context, sccNumber)"))
+        assertTrue("capture runs on the capture executor", fold.contains("executor = sccCaptureExecutor"))
         assertFalse("the capture future is never joined on the callback/UI thread", fold.contains(".get("))
         assertFalse("no blocking join on the arm path", arm().contains("future.get()"))
     }
@@ -84,8 +94,10 @@ class ScamCallCheckSimFoldOrderTest {
         val continuation = fold.substringAfter("whenCompleteAsync")
         assertBefore(continuation, "stillRingingNow", "ScamCallCheckLookups.start(", "ended gate before lookup start")
         assertBefore(continuation, "consentStill", "ScamCallCheckLookups.start(", "revoked gate before lookup start")
-        assertTrue("ended gate checks the ringing phase", continuation.contains("mapPhase(call.stateCompat()) == CallPhase.INCOMING"))
-        assertTrue("revoked gate re-reads consent", continuation.contains("ScamCallCheckLineConsent.forLine("))
+        assertTrue("ended gate checks the ringing phase", fold.contains("mapPhase(call.stateCompat()) == CallPhase.INCOMING"))
+        assertTrue("revoked gate re-reads consent", fold.contains("ScamCallCheckLineConsent.forLine("))
+        assertBefore(continuation, "consentStillForCurrentLine(current.lineKey)", "ScamCallCheckLookups.start(", "live consent re-read invoked before lookup start")
+        assertTrue("live re-read delegate reads current config at invocation", fold.contains("consentStillForCurrentLine = { lineKey ->") && fold.contains("settingsRepository.current.screeningConfig"))
         assertTrue("fetch-time stillRinging gate kept", fold.contains("stillRinging = stillRinging"))
     }
 
