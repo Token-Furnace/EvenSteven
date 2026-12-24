@@ -322,6 +322,13 @@
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
     <string name="msg_err_too_large">الرسالة أطول أو أكبر من أن تُرسل عبر هذا الخط</string>
+    <string name="msg_err_store_unavailable">لم تُرسل الرسالة: تخزين الرسائل غير متاح</string>
+    <string name="msg_not_saved">لم تُحفظ: تخزين الرسائل غير متاح</string>
+    <string name="msg_store_closed">تعذّر فتح رسائلك. لا تزال على هذا الهاتف. لا تُحفظ الرسائل الجديدة.</string>
+    <string name="msg_store_old_pending">تعذّر تحميل الرسائل الأقدم حتى الآن. لا تزال على هذا الهاتف.</string>
+    <string name="msg_store_start_fresh">البدء من جديد مع الاحتفاظ بالملف القديم</string>
+    <string name="msg_store_restart_hint">إذا لم تنجح إعادة المحاولة، فأعد تشغيل هاتفك وحاول مرة أخرى.</string>
+    <string name="msg_store_fresh_warning">يبدأ التطبيق بقائمة رسائل فارغة. تبقى رسائلك القديمة على هذا الهاتف في ملف منفصل، لكن لا يمكن لأحد قراءتها إذا كان مفتاحها مفقودًا فعلًا.</string>
     <string name="msg_err_account_missing">لم تُرسل الرسالة. حساب SIP لم يعد موجوداً.\n%1$s</string>
     <string name="msg_err_account_disabled">لم تُرسل الرسالة. حساب SIP «%1$s» معطّل.\n%2$s</string>
     <string name="msg_err_account_offline">لم تُرسل الرسالة. حساب SIP «%1$s» غير متصل.\n%2$s</string>
