@@ -17,11 +17,13 @@ internal val scamCallCheckLookup: CallRule
 /**
  * Mirror of the engine's well-formed line-key gate (fail-closed): the UI offers
  * a control only for a well-formed key, exactly the keys the engine can ever
- * resolve. Unknown (`sim:unknown`) and malformed keys get no control at all.
+ * resolve. Unknown (`sim:unknown`), malformed keys and physical-slot keys
+ * (`sim-slot:<n>`, which the engine's consent never resolves) get no control.
  */
 internal fun lineKeyWellFormed(key: String?): Boolean {
     val id = key?.takeIf { it.isNotBlank() } ?: return false
     if (id == RingAccountKeys.SIM_UNKNOWN) return false
+    if (id.startsWith(RingAccountKeys.SIM_SLOT_PREFIX)) return false // slot keys never resolve consent
     val wellFormed = when {
         id.startsWith(RingAccountKeys.SIP_PREFIX) && id.length > RingAccountKeys.SIP_PREFIX.length -> {
             val r = id.substring(RingAccountKeys.SIP_PREFIX.length)
@@ -29,10 +31,6 @@ internal fun lineKeyWellFormed(key: String?): Boolean {
         }
         id.startsWith(RingAccountKeys.SIM_PREFIX) && id.length > RingAccountKeys.SIM_PREFIX.length -> {
             val r = id.substring(RingAccountKeys.SIM_PREFIX.length)
-            r.isNotEmpty() && r.all { it.isDigit() } && r == r.toIntOrNull()?.toString() && (r.toIntOrNull() ?: -1) >= 0
-        }
-        id.startsWith(RingAccountKeys.SIM_SLOT_PREFIX) && id.length > RingAccountKeys.SIM_SLOT_PREFIX.length -> {
-            val r = id.substring(RingAccountKeys.SIM_SLOT_PREFIX.length)
             r.isNotEmpty() && r.all { it.isDigit() } && r == r.toIntOrNull()?.toString() && (r.toIntOrNull() ?: -1) >= 0
         }
         id.startsWith(RingAccountKeys.SIM_HANDLE_PREFIX) && id.length > RingAccountKeys.SIM_HANDLE_PREFIX.length -> {
@@ -86,11 +84,14 @@ internal sealed class LineLookupEditorChoice {
 
 /** Which editor choice the store currently says for [line]. */
 internal fun editorChoiceFor(actions: ScreeningActions, line: String): LineLookupEditorChoice {
-    val cell = lineLookupOverride(actions, line)
+    val cell = actions.choices[line]?.get(scamCallCheckLookup)
     return when (cell) {
         CallAction.OFF -> LineLookupEditorChoice.Off
         CallAction.WARN -> LineLookupEditorChoice.Warn
-        else -> LineLookupEditorChoice.SameAsAllLines
+        null -> LineLookupEditorChoice.SameAsAllLines
+        // A corrupt cell (anything but Off/Warn) behaves fail-closed OFF; the
+        // editor shows Off until the user chooses again (ES-PEI23 obs4 repair).
+        else -> LineLookupEditorChoice.Off
     }
 }
 
@@ -99,11 +100,15 @@ internal enum class LineLookupSummary { OFF, WARN, INHERIT }
 
 /** One row's summary: the override when set, else the inherit marker. */
 internal fun lineLookupSummary(actions: ScreeningActions, line: String): LineLookupSummary {
-    val override = lineLookupOverride(actions, line)
-    return when (override) {
+    val cell = actions.choices[line]?.get(scamCallCheckLookup)
+    return when (cell) {
         CallAction.OFF -> LineLookupSummary.OFF
         CallAction.WARN -> LineLookupSummary.WARN
-        else -> LineLookupSummary.INHERIT
+        null -> LineLookupSummary.INHERIT
+        // A cell holding anything else is corrupt: the model caps a lookup at
+        // WARN, so behaviour is fail-closed OFF however all lines read. Never
+        // claim inherit (ES-PEI23 obs4 repair: summary accurate post-restore).
+        else -> LineLookupSummary.OFF
     }
 }
 
@@ -117,13 +122,18 @@ internal fun LineLookupSummary.res(): Int = when (this) {
  * The lines the consent controls list, in settings order: SIM lines first,
  * then SIP accounts. A line whose key is unknown or malformed gets no control
  * (the engine fails closed for it regardless), so it is left out entirely.
+ * A SIM line is keyed by its subscription id, else its SIM handle id — never
+ * the physical slot — so consent stays the SIM's own line across SIM swaps
+ * (ES-PEI23 obs4 repair).
  */
 internal fun consentLookupLines(
     simInventory: org.evensteven.phone.data.SimInventory,
     sipAccounts: List<org.evensteven.phone.model.SipAccount>
 ): List<ConsentLookupLine> =
     simInventory.bindings.mapNotNull { bound ->
-        val key = bound.ringAccountKey
+        val key = org.evensteven.phone.ui.ring.RingAccountKeys.consentSim(
+            bound.subscriptionId, bound.descriptor.id.handleId
+        )
         key.takeIf(::lineKeyWellFormed)?.let { ConsentLookupLine(it, bound.descriptor.effectiveLabel) }
     } + sipAccounts.mapNotNull { acc ->
         val key = org.evensteven.phone.ui.ring.RingAccountKeys.sip(acc.id)

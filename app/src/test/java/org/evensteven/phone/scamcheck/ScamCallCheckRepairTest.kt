@@ -29,6 +29,20 @@ import java.util.concurrent.atomic.AtomicReference
  * eligible otherwise. Transport counts only; made-up numbers (555) throughout.
  */
 class ScamCallCheckRepairTest {
+    private var store: org.evensteven.phone.spamlist.SpamListStore? = null
+
+    @org.junit.Before fun setUpRealStore() {
+        val dir = java.nio.file.Files.createTempDirectory("pei-repair-store").toFile()
+        store = org.evensteven.phone.spamlist.SpamListStore(
+            dir, { throw java.io.IOException("no network in test") }, { System.currentTimeMillis() },
+        ).apply { load() }
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = { store }
+    }
+
+    @org.junit.After fun tearDownRealStore() {
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = null
+        store = null
+    }
 
     /** Async transport: the fetch task blocks on [gate] before the recheck, so the test controls when "immediately before the GET" happens. */
     private class Gated : ScamCallCheckTransport {

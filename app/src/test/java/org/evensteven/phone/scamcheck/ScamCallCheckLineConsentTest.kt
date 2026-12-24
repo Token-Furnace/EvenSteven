@@ -16,8 +16,9 @@ import org.junit.Test
  * ScreeningConfig.actions.mayLookUp (claude-screening per-line Calls):
  * ENABLED only for a well-formed line with an explicit WARN (line cell or all
  * lines) while calls screening is enabled; unknown/malformed identities,
- * unresolved handle/slot fallback and unclear/OFF consent never send
- * (fail-closed), including all-lines Warn for an unknown line sentinel.
+ * unresolved handle/slot fallback, physical-slot keys and unclear/OFF consent
+ * never send (fail-closed), including all-lines Warn for an unknown line or
+ * slot sentinel (obs4 repair: consent keyed per line, never physical slot).
  * No debug override, no testOverride in any prod path.
  */
 class ScamCallCheckLineConsentTest {
@@ -93,7 +94,18 @@ class ScamCallCheckLineConsentTest {
         val cfg = config(all = CallAction.WARN)
         assert(!enabled("sim:-1", cfg))
         assert(!enabled("sim:007", cfg))
-        assert(enabled("sim-slot:0", cfg)) // well-formed slot line inherits all-lines Warn
+        assert(!enabled("sim-slot:0", cfg)) // physical slot never a consent line (obs4 repair)
+    }
+
+    @Test fun `a slot cell never sends even explicit warn`() {
+        val cfg = config(line = "sim-slot:0", action = CallAction.WARN, all = CallAction.OFF)
+        assert(!enabled("sim-slot:0", cfg))
+        assertNull(ScamCallCheckLineConsent.forLine("sim-slot:0", cfg))
+        // The same cell under the SIM's own handle line would send; the slot
+        // alias must not transfer it to whichever SIM sits in the slot.
+        val handleCfg = config(line = "sim-handle:hA", action = CallAction.WARN, all = CallAction.OFF)
+        assert(enabled("sim-handle:hA", handleCfg))
+        assert(!enabled("sim-handle:hB", handleCfg))
     }
 
     @Test fun `lookup capped at warn never sends other actions`() {

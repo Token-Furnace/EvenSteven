@@ -677,6 +677,9 @@
     </plurals>
     <string name="scam_call_check_attribution">Con tecnología de ScamCallCheck</string>
     <string name="scam_call_check_notification">Posible spam: ScamCallCheck scamcallcheck.com</string>
+    <string name="scam_call_check_handoff_title">Open ScamCallCheck page</string>
+    <string name="scam_call_check_handoff_affordance">Open scamcallcheck.com to see the ScamCallCheck page for this number. The web address (URL) %1$s goes to ScamCallCheck scamcallcheck.com; the number is part of the URL, so the provider ScamCallCheck scamcallcheck.com sees it when you open the page. You control what you submit on the ScamCallCheck page.</string>
+    <string name="scam_call_check_handoff_open">Open page</string>
 
         <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
         <string name="consent_lookup_title">ScamCallCheck lookup</string>

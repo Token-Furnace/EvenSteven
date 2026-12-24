@@ -177,75 +177,201 @@ internal class SpamListStore(
     /** ES-SMS23 read-only accessor (shared by main and proof source sets; owner-A single-writer hunk flagged). */
     internal val loadedNumbers: Map<String, SpamList> get() = numbers
 
-    private val loaded = CountDownLatch(1)
+    /**
+     * ES-PEI23 obs3 privacy: load health, readable at fetch time. READY is the
+     * only state that permits a lookup GET; NOT_READY/LOADING/DEGRADED all
+     * fail closed. A degraded reload keeps the last-good snapshot (local
+     * matching stays protected) while the lookup stays closed.
+     */
+    enum class Health { NOT_READY, LOADING, READY, DEGRADED }
 
-    /** Waits until [load] has finished, at most [timeoutMs]. */
-    fun awaitLoaded(timeoutMs: Long): Boolean = loaded.await(timeoutMs, TimeUnit.MILLISECONDS)
+    private val storeLock = java.util.concurrent.locks.ReentrantLock()
+    private val completed = storeLock.newCondition()
+    @Volatile
+    private var healthState = Health.NOT_READY
 
-    fun load() = try {
-        readSaved()
-    } finally {
-        loaded.countDown()
+    fun health(): Health = healthState
+    fun isReady(): Boolean = healthState == Health.READY
+
+    /**
+     * ES-PEI23 carry: cold-convergence hook set by the SMS delivery runtime so a
+     * pending first arrival during load converges once the copies are loaded.
+     * Fires exactly once per load transition, inside the critical section after
+     * the health commit and signal, with the current-generation snapshot already
+     * published. Overlapping loads are serialized by [storeLock], so one load()
+     * call yields exactly one transition and one hook fire.
+     */
+    var onLoaded: (() -> Unit)? = null
+
+    /**
+     * ES-PEI23 carry: per-subscription readiness query for the SMS runtime's
+     * target-SIM convergence (their any-SIM bug fix consumes this). True only
+     * when the store is READY and that subscription's copy is readable; a
+     * degraded/loading store answers false fail-closed per subscription.
+     */
+    fun subscriptionReady(subscriptionId: String): Boolean {
+        storeLock.lock()
+        try {
+            if (healthState != Health.READY) return false
+            return _lists.value.any { it.id == subscriptionId && it.hasCopy }
+        } finally {
+            storeLock.unlock()
+        }
+    }
+    private fun needsLoad(): Boolean = healthState == Health.NOT_READY || healthState == Health.LOADING
+
+    /**
+     * ES-PEI23 obs3 per-state wait: READY answers true immediately even at
+     * zero wait; DEGRADED / NOT_READY / LOADING answer false; a positive
+     * timeout waits on the completion signal (no busy-spin) and rechecks,
+     * bounded end-to-end including lock acquisition, never past the deadline.
+     */
+    fun awaitLoaded(timeoutMs: Long): Boolean {
+        when (healthState) {
+            Health.READY -> return true
+            Health.DEGRADED -> return false
+            else -> Unit
+        }
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(0))
+        var remaining = deadline - System.nanoTime()
+        if (remaining <= 0) return false
+        if (!storeLock.tryLock(remaining, TimeUnit.NANOSECONDS)) return false
+        try {
+            while (true) {
+                if (healthState == Health.READY) return true
+                if (healthState == Health.DEGRADED) return false
+                remaining = deadline - System.nanoTime()
+                if (remaining <= 0) return false
+                completed.await(remaining, TimeUnit.NANOSECONDS)
+            }
+        } finally {
+            storeLock.unlock()
+        }
     }
 
-    @Synchronized
-    private fun readSaved() {
-        val saved = runCatching { JSONArray(index().readText()) }.getOrNull()
+    /**
+     * ES-PEI23 obs3 privacy reload: one load generation under the store's own
+     * lock - LOADING, the serialized readSaved publication, then READY only
+     * for a healthy commit or DEGRADED keeping the last-good snapshot, all
+     * inside the critical section so health and the published lists can never
+     * desync across a concurrent reload or mutation. A degraded or failed
+     * load stays not-ready for the lookup (fail-closed zero GET) until a
+     * healthy reload; local last-good matching stays intact either way.
+     */
+    fun load() {
+        storeLock.lock()
+        try {
+            healthState = Health.LOADING
+            val ok = runCatching { readSaved() }.getOrDefault(false)
+            healthState = if (ok) Health.READY else Health.DEGRADED
+            completed.signalAll()
+            onLoaded?.invoke()
+        } finally {
+            storeLock.unlock()
+        }
+    }
+
+    private fun readSaved(): Boolean {
+        storeLock.lock()
+        try {
+        val indexFile = index()
+        if (!indexFile.exists()) {
+            // Genuinely fresh phone, no subscriptions: legitimately valid empty.
+            if (_lists.value.isEmpty() && numbers.isEmpty()) {
+                numbers = emptyMap()
+                _lists.value = emptyList()
+                return true
+            }
+            // Missing index after known-good: keep the last-good snapshot
+            // (local filtering stays protected) and fail closed for the lookup.
+            return false
+        }
+        val saved = runCatching { JSONArray(indexFile.readText()) }.getOrNull()
         if (saved == null) {
             // ES958 repair: a corrupt index used to load as empty and the
             // next save() then overwrote the only copy of every saved
             // subscription. Preserve the bytes first (best effort) so
             // the subscriptions stay recoverable from lists.json.corrupt.
+            // ES-PEI23 obs3 privacy: corruption keeps the last-good snapshot
+            // and fails the lookup closed until a healthy load retries it open.
             preserveCorruptIndex()
-            return
+            return false
         }
         val lists = (0 until saved.length()).mapNotNull { runCatching { fromJson(saved.getJSONObject(it)) }.getOrNull() }
         // Rows dropped as malformed would vanish from the index at the
         // next save; keep the original bytes beside it the same way.
+        // ES-PEI23 obs3 privacy: dropped rows block the lookup (broken entry
+        // visible, repairable) but never block healthy siblings.
         if (lists.size != saved.length()) preserveCorruptIndex()
         val legacyStampable = mutableSetOf<String>()
-        numbers = lists.mapNotNull { list ->
-            val text = runCatching { copyOf(list.id).readText() }.getOrNull() ?: return@mapNotNull null
-            // ES958 repair review: three copy states. Stamped copies are
-            // trusted only under the scope they were stamped with. A
-            // legacy index (no stamp field at all, from before stamps
-            // existed) has its copy re-validated under the current scope
-            // — valid rows keep matching, out-of-scope rows never do —
-            // instead of dropping every existing subscription on upgrade.
-            // An explicitly invalidated copy is never trusted, whatever
-            // bytes are on disk.
-            val parsed = when {
-                list.copyInvalidated -> null
-                list.copyScope != null ->
-                    if (list.copyScope == list.scopeCountries) {
-                        (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.list
-                    } else {
-                        null
-                    }
-                else -> (SpamListParser.parseValidated(text, list.scopeCountries, list.offer.countryCode)
-                    as? SpamListValidation.Accepted)?.valid?.also { valid ->
-                    // The stamp must certify the bytes on disk, not just
-                    // the in-memory subset: rewrite the copy with exactly
-                    // the validated rows first. If the rewrite fails, no
-                    // stamp — the next load simply re-validates.
-                    if (runCatching { replace(copyOf(list.id), valid.toText()) }.isSuccess) {
-                        legacyStampable += list.id
-                    }
+        val oldNumbers = numbers
+        val newNumbers = mutableMapOf<String, SpamList>()
+        val brokenLists = mutableListOf<String>() // lookup-blocking per-list failures
+        val pendingLists = mutableListOf<String>() // expected re-downloads: never block healthy
+        val rowsDropped = lists.size != saved.length()
+        val mappedLists = lists.map { list ->
+            val text = runCatching { copyOf(list.id).readText() }.getOrNull()
+            if (text == null) {
+                // missing or unreadable copy: unresolved local status blocks
+                // the lookup, but healthy siblings still publish and match.
+                // A held needs-review list waits for its review and never
+                // blocks healthy siblings.
+                if (list.error == SpamListError.NEEDS_REVIEW) pendingLists += list.id
+                else brokenLists += list.id
+                list.copy(hasCopy = false)
+            } else {
+                // ES958 repair review: three copy states. Stamped copies are
+                // trusted only under the scope they were stamped with. A
+                // legacy index (no stamp field at all, from before stamps
+                // existed) has its copy re-validated under the current scope
+                // — valid rows keep matching, out-of-scope rows never do —
+                // instead of dropping every existing subscription on upgrade.
+                // An explicitly invalidated copy is never trusted, whatever
+                // bytes are on disk; it waits for its re-download and never
+                // blocks healthy siblings (distinct from corrupt/missing).
+                val parsed = when {
+                    list.copyInvalidated -> { pendingLists += list.id; null }
+                    list.copyScope != null ->
+                        if (list.copyScope == list.scopeCountries) {
+                            (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.list
+                                ?: run { brokenLists += list.id; null }
+                        } else {
+                            brokenLists += list.id
+                            null
+                        }
+                    else -> (SpamListParser.parseValidated(text, list.scopeCountries, list.offer.countryCode)
+                        as? SpamListValidation.Accepted)?.valid?.also { valid ->
+                        // The stamp must certify the bytes on disk, not just
+                        // the in-memory subset: rewrite the copy with exactly
+                        // the validated rows first. If the rewrite fails, no
+                        // stamp — the next load simply re-validates.
+                        if (runCatching { replace(copyOf(list.id), valid.toText()) }.isSuccess) {
+                            legacyStampable += list.id
+                        }
+                    } ?: run { brokenLists += list.id; null }
                 }
+                if (parsed != null) newNumbers[list.id] = parsed
+                list.copy(
+                    hasCopy = parsed != null,
+                    coveredCount = parsed?.coveredCount ?: list.coveredCount,
+                    copyScope = if (list.id in legacyStampable) list.scopeCountries else list.copyScope,
+                )
             }
-            parsed?.let { list.id to it }
-        }.toMap()
-        _lists.value = lists.map { list ->
-            val copy = numbers[list.id]
-            list.copy(
-                hasCopy = copy != null,
-                coveredCount = copy?.coveredCount ?: list.coveredCount,
-                // A legacy copy that just validated AND was rewritten
-                // earns its stamp now, so the next save persists it and
-                // later loads take the fast stamped path over bytes that
-                // actually match the stamp.
-                copyScope = if (list.id in legacyStampable) list.scopeCountries else list.copyScope,
-            )
+        }
+        // ES-PEI23 obs3 privacy: per-list health - healthy lists publish and
+        // match even when a sibling is broken; a broken list keeps its
+        // last-good numbers entry (local filtering stays protected) while the
+        // lookup fails closed until repaired. copyInvalidated and held
+        // needs-review entries wait for their re-download/review and never
+        // block healthy siblings.
+        brokenLists.forEach { id -> oldNumbers[id]?.let { newNumbers[id] = it } }
+        val newLists = mappedLists
+        numbers = newNumbers
+        _lists.value = newLists
+        val blocked = brokenLists.isNotEmpty() || rowsDropped
+        return !blocked
+        } finally {
+            storeLock.unlock()
         }
     }
 
@@ -260,9 +386,10 @@ internal class SpamListStore(
      * An address the user typed may hold an access key, so only [includePrivate] takes it,
      * like the other secrets that need a passphrase.
      */
-    @Synchronized
     fun exportBackup(includePrivate: Boolean): JSONArray {
-        if (loaded.count > 0) load()
+            storeLock.lock()
+            try {
+        if (needsLoad()) load()
         return JSONArray(_lists.value.filter { includePrivate || !isPrivate(it.offer.url) }.map {
             JSONObject()
                 .put("id", it.id).put("offOnSim", it.actions.isOffOnSim())
@@ -280,25 +407,35 @@ internal class SpamListStore(
                 .apply { if (it.error == SpamListError.NEEDS_REVIEW) put("needsReview", true) }
                 .put("count", it.count).put("coveredCount", it.coveredCount)
         })
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     fun canRestoreBackup(saved: JSONArray): Boolean =
         (0 until saved.length()).all { saved.optJSONObject(it)?.opt("url") is String }
 
     /** Puts the lists as they are now back, copies included. */
-    @Synchronized
     fun checkpoint(): () -> Unit {
-        if (loaded.count > 0) load()
+            storeLock.lock()
+            try {
+        if (needsLoad()) load()
         val lists = _lists.value
         val copies = numbers
         return {
-            synchronized(this) {
+            storeLock.lock()
+            try {
                 numbers = copies
                 copies.forEach { (id, list) -> runCatching { replace(copyOf(id), list.toText()) } }
                 // Best effort: [saveFailed] tells the user when this write fails too.
                 runCatching { save(lists) }
+            } finally {
+                storeLock.unlock()
             }
         }
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     /**
@@ -310,9 +447,10 @@ internal class SpamListStore(
      * to this phone whose entry carries no terms acceptance is left out: it would be downloaded without one.
      * False when nothing could be written.
      */
-    @Synchronized
     fun restoreBackup(saved: JSONArray, withPrivate: Boolean): Boolean {
-        if (loaded.count > 0) load()
+            storeLock.lock()
+            try {
+        if (needsLoad()) load()
         val before = _lists.value
         // ES958 repair review: provenance for the post-restore SIM
         // remap. A list's actions count as imported only when they
@@ -430,6 +568,9 @@ internal class SpamListStore(
         restoredFileActionLines = lists.filter { it.offer.url in fromFileUrls }
             .associate { it.id to (fromFileLinesByUrl[it.offer.url] ?: emptySet()) }
         return true
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     /**
@@ -463,7 +604,6 @@ internal class SpamListStore(
      * the list's all-lines choice instead of landing on whichever SIM
      * now holds that integer here. False when nothing could be written.
      */
-    @Synchronized
     fun remapSimActionsAfterRestore(
         trustedSame: Set<Int>,
         subRemap: Map<Int, Int>,
@@ -472,8 +612,10 @@ internal class SpamListStore(
         importedListIds: Set<String>,
         fileLinesByList: Map<String, Set<String>> = emptyMap(),
     ): Boolean {
+            storeLock.lock()
+            try {
         if (importedListIds.isEmpty()) return true
-        if (loaded.count > 0) load()
+        if (needsLoad()) load()
         val remapped = _lists.value.map { list ->
             // Local-only lists (not restored from the file) keep their
             // choices byte-identical: the file never carried them, so
@@ -498,6 +640,9 @@ internal class SpamListStore(
         } catch (_: IOException) {
             false
         }
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     /**
@@ -530,13 +675,17 @@ internal class SpamListStore(
     private fun Map<String, CallAction>.isOffOnSim() = any { (line, action) -> RingAccountKeys.isSim(line) && action == CallAction.OFF }
 
     /** Called only after the user accepted the publisher's terms. Null when [refusal] applies. */
-    @Synchronized
     fun add(offer: SpamListOffer): SubscribedSpamList? {
+            storeLock.lock()
+            try {
         // Saving before the saved lists were read would overwrite them.
-        if (loaded.count > 0) load()
+        if (needsLoad()) load()
         if (refusal(_lists.value, offer) != null) return null
         return SubscribedSpamList(UUID.randomUUID().toString(), offer, termsAcceptedMs = nowMs(), scopeCountries = offer.scopeCountries, hasCopy = false)
             .also { save(_lists.value + it) }
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     /**
@@ -553,7 +702,7 @@ internal class SpamListStore(
         _addRefusal.value = null
         _pendingAdd.value = null
         // Saving before the saved lists were read would overwrite them.
-        if (loaded.count > 0) load()
+        if (needsLoad()) load()
         return try {
             refusal(_lists.value, offer)?.let { return refuseByRule(it) }
             fetchAndAdd(offer)
@@ -616,8 +765,9 @@ internal class SpamListStore(
      * newer download replaced the pending snapshot, the stale confirm is a
      * no-op instead of installing numbers the user never saw (#958 review).
      */
-    @Synchronized
     fun confirmAddValid(expected: PendingAdd): SubscribedSpamList? {
+            storeLock.lock()
+            try {
         val pending = _pendingAdd.value ?: return null
         if (pending !== expected) return null
         _pendingAdd.value = null
@@ -626,6 +776,9 @@ internal class SpamListStore(
             skipped = pending.rejectedCount,
         )
         return (outcome as? AddOutcome.Installed)?.list
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     /** Discards a held snapshot: no subscription, no acceptance, no partial copy. */
@@ -635,7 +788,6 @@ internal class SpamListStore(
     }
 
     /** Checks the rules again: another list may have been added during the download. */
-    @Synchronized
     private fun install(
         offer: SpamListOffer,
         parsed: SpamList,
@@ -643,12 +795,17 @@ internal class SpamListStore(
         lastModified: String?,
         skipped: Int = 0,
     ): AddOutcome {
+            storeLock.lock()
+            try {
         refusal(_lists.value, offer)?.let { return refuseByRule(it) }
         return try {
             AddOutcome.Installed(installSnapshot(offer, parsed, etag, lastModified, skipped))
         } catch (e: IOException) {
             refuseAdd(SpamListError.SAVE_FAILED)
         }
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     private fun installSnapshot(
@@ -684,8 +841,9 @@ internal class SpamListStore(
         return list
     }
 
-    @Synchronized
     fun remove(id: String) {
+            storeLock.lock()
+            try {
         val removedUrl = _lists.value.firstOrNull { it.id == id }?.offer?.url
         // Not removed unless the index could be written; [saveFailed] says so.
         runCatching { save(_lists.value.filterNot { it.id == id }) }.getOrElse { return }
@@ -695,6 +853,9 @@ internal class SpamListStore(
         // so no dialog outlives the item it belongs to.
         if (_pendingReview.value?.listId == id) _pendingReview.value = null
         if (removedUrl != null && _pendingAdd.value?.offer?.url == removedUrl) _pendingAdd.value = null
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     fun setBlock(id: String, block: Boolean) {
@@ -742,7 +903,8 @@ internal class SpamListStore(
             // An address Java cannot connect to, such as a port above 65535.
             return fetchFailed(id, superseded(), SpamListError.NETWORK)
         }
-        synchronized(this) {
+        storeLock.lock()
+        try {
             if (superseded()) return
             // ES958 repair review: a restore during the fetch may have
             // changed this list's scope. The body was fetched/validated
@@ -752,6 +914,8 @@ internal class SpamListStore(
             val current = _lists.value.firstOrNull { it.id == id }
             if (current == null || current.scopeCountries != list.scopeCountries) return
             apply(list, response, userAsked, turn)
+        } finally {
+            storeLock.unlock()
         }
     }
 
@@ -866,8 +1030,9 @@ internal class SpamListStore(
      * stays held for a retry and the failure is surfaced, never a silent
      * success.
      */
-    @Synchronized
     fun confirmReview(expected: PendingReview): Boolean {
+            storeLock.lock()
+            try {
         val held = _pendingReview.value ?: return false
         if (held !== expected || held.contentHash != expected.contentHash) return false
         if (_lists.value.none { it.id == held.listId }) {
@@ -882,6 +1047,9 @@ internal class SpamListStore(
         }
         _pendingReview.value = null
         return true
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     /** The user declined the reviewed change: nothing is installed, the earlier copy stays. */
@@ -904,11 +1072,28 @@ internal class SpamListStore(
 
     fun refreshAll() = _lists.value.forEach { refresh(it.id) }
 
-    /** Every list naming this number. */
+    /** Every list naming this number; reads the live collections directly (one coherent source). */
     fun find(number: String?, homeCountryCode: String?): List<SubscribedSpamList> {
         val digits = SpamListParser.internationalDigits(number ?: return emptyList(), homeCountryCode) ?: return emptyList()
         val loaded = numbers
         return _lists.value.filter { loaded[it.id]?.contains(digits) == true }
+    }
+
+    /**
+     * ES-PEI23 obs3 privacy lookup decision: READY checked together with the
+     * live collections under one lock - no stale second source, no half-applied
+     * publish. null = lookup closed (zero GET).
+     */
+    fun lookupHits(number: String?, homeCountryCode: String?): List<SubscribedSpamList>? {
+        val digits = number?.let { SpamListParser.internationalDigits(it, homeCountryCode) } ?: return null
+        if (!storeLock.tryLock()) return null // lock held (loading/mutation): fail closed zero GET this fetch
+        try {
+            if (healthState != Health.READY) return null
+            val loaded = numbers
+            return _lists.value.filter { loaded[it.id]?.contains(digits) == true }
+        } finally {
+            storeLock.unlock()
+        }
     }
 
     /** Scope of a list saved before scopes were recorded: what the catalog declares for that address. */
@@ -941,8 +1126,9 @@ internal class SpamListStore(
             else -> SpamListError.NOT_A_LIST
         }
 
-    @Synchronized
     private fun store(id: String, parsed: SpamList, etag: String?, lastModified: String?, skipped: Int): Boolean {
+            storeLock.lock()
+            try {
         // Removed while the download ran.
         if (_lists.value.none { it.id == id }) return false
         val old = numbers[id]
@@ -972,6 +1158,9 @@ internal class SpamListStore(
             runCatching { replace(copyOf(id), old.toText()) }
         }
         return false
+            } finally {
+                storeLock.unlock()
+            }
     }
 
     private fun fail(id: String, error: SpamListError, body: ByteArray? = null, keepReview: Boolean = false) {
@@ -979,9 +1168,14 @@ internal class SpamListStore(
         if (!keepReview) dropStaleReview(id, body)
     }
 
-    @Synchronized
-    private fun update(id: String, change: (SubscribedSpamList) -> SubscribedSpamList): Boolean =
-        runCatching { save(_lists.value.map { if (it.id == id) change(it) else it }) }.isSuccess
+    private fun update(id: String, change: (SubscribedSpamList) -> SubscribedSpamList): Boolean {
+        storeLock.lock()
+        try {
+            return runCatching { save(_lists.value.map { if (it.id == id) change(it) else it }) }.isSuccess
+        } finally {
+            storeLock.unlock()
+        }
+    }
 
     /** Writes the index first: when that fails the lists in memory stay as they were. */
     @Throws(IOException::class)

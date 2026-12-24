@@ -132,8 +132,8 @@ class ConsentLookupLogicTest {
     fun `well-formed line keys get controls`() {
         assertTrue(lineKeyWellFormed("sim:1"))
         assertTrue(lineKeyWellFormed("sim:0"))
-        assertTrue(lineKeyWellFormed("sim-slot:0"))
-        assertTrue(lineKeyWellFormed("sim-slot:12"))
+        assertFalse(lineKeyWellFormed("sim-slot:0")) // slot keys never resolve consent
+        assertFalse(lineKeyWellFormed("sim-slot:12"))
         assertTrue(lineKeyWellFormed("sim-handle:abc._-9"))
         assertTrue(lineKeyWellFormed("sip:acc-1"))
         assertTrue(lineKeyWellFormed("sip:a.b_c-d"))

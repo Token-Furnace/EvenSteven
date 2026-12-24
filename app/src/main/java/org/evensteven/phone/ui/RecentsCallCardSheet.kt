@@ -512,8 +512,8 @@ fun scamCallCheckReportDigits(record: UnifiedCallRecord, homeCountry: String?): 
     if (ScamCallCheck.isAmbiguous(number, homeCountry)) return null
     val digits = ScamCallCheck.canonicalInternationalDigits(rawNumber, homeCountry) ?: return null
     val rawDigits = number.filter { it in '0'..'9' }
-    if (ScamCallCheck.isEmergencyDigits(rawDigits) ||
-        ScamCallCheck.isEmergencyDigits(digits)
+    if (ScamCallCheck.isEmergencyDigits(rawDigits, homeCountry) ||
+        ScamCallCheck.isEmergencyDigits(digits, homeCountry)
     ) {
         return null
     }

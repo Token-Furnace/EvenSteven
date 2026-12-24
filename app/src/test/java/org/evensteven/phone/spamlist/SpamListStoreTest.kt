@@ -639,7 +639,10 @@ class SpamListStoreTest {
 
     @Test fun aBrokenIndexDoesNotKeepCallsWaiting() {
         folder.root.resolve("lists.json").writeText("broken")
-        assertTrue(open().awaitLoaded(0))
+        // ES-PEI23 obs3 per-state: a broken index answers DEGRADED false at zero
+        // wait (never keeps calls waiting) and the lookup fails closed until a
+        // healthy reload.
+        assertFalse(open().awaitLoaded(0))
     }
 
     @Test fun sipRingsWhenTheListsAreNotReadInTime() {

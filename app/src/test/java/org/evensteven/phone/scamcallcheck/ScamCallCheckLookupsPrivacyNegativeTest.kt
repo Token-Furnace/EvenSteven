@@ -22,6 +22,20 @@ import java.util.concurrent.atomic.AtomicInteger
  * eligible GET carries digits-only canonical digits. Made-up 555 numbers only.
  */
 class ScamCallCheckLookupsPrivacyNegativeTest {
+    private var store: org.evensteven.phone.spamlist.SpamListStore? = null
+
+    @org.junit.Before fun setUpRealStore() {
+        val dir = java.nio.file.Files.createTempDirectory("pei-privacy-neg-store").toFile()
+        store = org.evensteven.phone.spamlist.SpamListStore(
+            dir, { throw java.io.IOException("no network in test") }, { System.currentTimeMillis() },
+        ).apply { load() }
+        ScamCallCheckLookups.localListStillStore = { store }
+    }
+
+    @org.junit.After fun tearDownRealStore() {
+        ScamCallCheckLookups.localListStillStore = null
+        store = null
+    }
 
     private class Counting : ScamCallCheckTransport {
         val queued = AtomicInteger()

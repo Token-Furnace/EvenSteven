@@ -57,6 +57,7 @@ import org.evensteven.phone.model.ScamCallCheckVerdict
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.sip.CauseChain
+import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.IncomingCallUiVisibility
@@ -1295,9 +1296,11 @@ class CellularCallManager(
         val handle = details.accountHandle ?: return
         val simLine = handle.let(::simLineId)
         val simBinding = simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == simLine }
-        val sccLineKey = org.evensteven.phone.ui.ring.RingAccountKeys.sim(
+        // ES-PEI23 obs4 repair: consent keyed per line never physical slot
+        // (subscription id, else the SIM handle id); a slot key would alias
+        // whichever SIM sits in the slot across SIM swaps.
+        val sccLineKey = org.evensteven.phone.ui.ring.RingAccountKeys.consentSim(
             subscriptionId = simBinding?.subscriptionId,
-            slotIndex = simBinding?.descriptor?.slotIndex,
             handleId = simLine.handleId,
         )
         // consent-first gate BEFORE any budget build / identityOf
@@ -1311,6 +1314,10 @@ class CellularCallManager(
         )
         val afterEmergencyCall = settingsRepository.isAfterEmergencyCall()
         val config = settingsRepository.current.screeningConfig
+        // ES-PEI23 obs3: the subscribed spam lists that name this caller, so
+        // the lookup skip class refuses spam-listed callers even under Warn
+        // consent (block-list deny rides the config itself).
+        val spamListRules = spamListHits(context, sccNumber).map { it.rule }
         val capturedHandleId = handle.id
         // ES-PEI23 RACE-FOLD PRIVACY RACE: the fetch-time stillRinging gate binds
         // the CURRENT identity line+digits live (any mismatch, e.g. a refine
@@ -1356,6 +1363,7 @@ class CellularCallManager(
                 ) == org.evensteven.phone.screening.scamcallcheck.LineLookupConsent.ENABLED
             },
             stillRinging = stillRinging,
+            spamLists = spamListRules,
         )
     }
 
@@ -1377,9 +1385,9 @@ class CellularCallManager(
         val accountHandle = details.accountHandle ?: return null
         val simLine = accountHandle.let(::simLineId)
         val simBinding = simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == simLine }
-        val lineKey = org.evensteven.phone.ui.ring.RingAccountKeys.sim(
+        // ES-PEI23 obs4 repair: consent line key per line never physical slot.
+        val lineKey = org.evensteven.phone.ui.ring.RingAccountKeys.consentSim(
             subscriptionId = simBinding?.subscriptionId,
-            slotIndex = simBinding?.descriptor?.slotIndex,
             handleId = simLine.handleId,
         )
         SimLineBinding(handleId = accountHandle.id, digits = digits, lineKey = lineKey)
@@ -1975,7 +1983,7 @@ class CellularCallManager(
 internal fun scheduleSimScamCheckLookup(
     id: String,
     sccNumber: String,
-    sccLineKey: String,
+    sccLineKey: String?,
     sccConsented: Boolean,
     capturedHandleId: String?,
     presentation: org.evensteven.phone.screening.CallerPresentation,
@@ -1992,6 +2000,8 @@ internal fun scheduleSimScamCheckLookup(
     currentBinding: () -> SimLineBindingSnapshot?,
     consentStillForCurrentLine: (String?) -> Boolean,
     stillRinging: () -> Boolean,
+    /** ES-PEI23 obs3: subscribed spam-list rules naming this caller. */
+    spamLists: List<org.evensteven.phone.screening.CallRule> = emptyList(),
 ) {
     if (sccConsented) {
         val future = identityFutures.computeIfAbsent(memoKey) { _ ->
@@ -2052,6 +2062,7 @@ internal fun scheduleSimScamCheckLookup(
                     identity = resolved,
                     homeCountry = homeCountry,
                     afterEmergencyCall = afterEmergencyCall,
+                    spamLists = spamLists,
                 )
                 runCatching {
                     org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.start(

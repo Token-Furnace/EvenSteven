@@ -4299,6 +4299,9 @@ class UnifiedCallCoordinator(
         val sccConsented = ScamCallCheckLineConsent.forLine(
             sccLineKey, settingsRepository.current.screeningConfig
         ) == LineLookupConsent.ENABLED
+        // ES-PEI23 obs3: subscribed spam-list rules naming this caller, so the
+        // lookup skip class refuses spam-listed callers even under Warn consent.
+        val spamListRules = spamListHits(appContext, SipCaller.phoneNumber(number)).map { it.rule }
         runCatching {
             armSipScamCheckLookup(
                 callKey = callKey,
@@ -4319,6 +4322,7 @@ class UnifiedCallCoordinator(
                 resolveIdentity = { screeningIdentity(appContext, it) },
                 gens = sipSccCaptureGens,
                 executor = sipSccCaptureExecutor,
+                spamListRules = spamListRules,
             )
         }
     }
@@ -5922,6 +5926,8 @@ internal fun armSipScamCheckLookup(
     resolveIdentity: (String) -> CallerIdentity,
     gens: ConcurrentHashMap<String, Long>,
     executor: java.util.concurrent.ExecutorService,
+    /** ES-PEI23 obs3: subscribed spam-list rules naming this caller. */
+    spamListRules: List<org.evensteven.phone.screening.CallRule> = emptyList(),
 ) {
     if (sccConsented) {
         // Deferred capture: enqueue identity resolution on the capture worker
@@ -5942,7 +5948,7 @@ internal fun armSipScamCheckLookup(
                     identityOf = { lookups.within(CallerIdentity.LookupError) { resolveIdentity(it) } },
                     homeCountry = capturedHome,
                     afterEmergencyCall = capturedAfterEmergency,
-                )
+                ).copy(spamLists = spamListRules)
                 ScamCallCheckLookups.callerOf(sipCall, sipAddress = number)
             },
             executor,

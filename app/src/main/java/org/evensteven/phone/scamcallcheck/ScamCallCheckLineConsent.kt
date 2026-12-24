@@ -13,6 +13,12 @@ import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
  * consent never send (fail-closed); only an explicit WARN on the line or on all
  * lines transmits, while calls screening is enabled at all.
  *
+ * ES-PEI23 obs4 repair: a physical-slot key (`sim-slot:<n>`) is never a consent
+ * line. The slot is not the SIM's identity: across SIM swaps whichever SIM sits
+ * in the slot would inherit the cell, so slot keys fail closed here even with an
+ * explicit slot cell or all-lines Warn. Consent lines are per line only: the
+ * subscription id or the SIM handle id ([RingAccountKeys.consentSim]).
+ *
  * No debug override, no testOverride in any prod path: the seam is a pure
  * read of the owner store; lab/test harnesses set the owner store itself.
  */
@@ -23,11 +29,13 @@ object ScamCallCheckLineConsent {
      * the caller's number may be sent (explicit WARN for this line or all
      * lines, master calls screening enabled). null/OFF/unknown/malformed =>
      * null (never send, fail-closed) so callers treat anything unclear as off.
+     * A slot key fails closed whatever the store says (see object doc).
      */
     fun forLine(lineKey: String?, config: ScreeningConfig?): LineLookupConsent? {
         if (config == null) return null // owner store absent: fail-closed, never send
         if (!config.enabled) return null // master gate off: no lookup anywhere
         val id = lineKey?.takeIf { it.isNotBlank() } ?: return null
+        if (id.startsWith(RingAccountKeys.SIM_SLOT_PREFIX)) return null // physical slot: never a consent line
         if (!lineWellFormed(id)) return null // malformed/unknown per class: never send
         // Owner contract ScreeningActions.mayLookUp(line, rule): line != null &&
         // line != UNKNOWN_SIM && rule.isLookup && actionFor(line, rule) == WARN.

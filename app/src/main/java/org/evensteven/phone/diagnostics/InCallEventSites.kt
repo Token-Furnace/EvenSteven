@@ -118,6 +118,8 @@ object InCallTags {
     const val RECORDING = "incall_recording_button"
     const val CAMERA_PIP = "incall_camera_pip"
     const val SCAM_CHECK_ATTRIBUTION = "incall_scam_check_attribution"
+    const val SCAM_CHECK_DIALOG_CONFIRM = "incall_scam_check_dialog_confirm"
+    const val SCAM_CHECK_DIALOG_CANCEL = "incall_scam_check_dialog_cancel"
 
     const val ZRTP_DIALOG_CONFIRM = "incall_zrtp_dialog_confirm"
     const val ZRTP_DIALOG_REJECT = "incall_zrtp_dialog_reject"
@@ -141,6 +143,7 @@ object InCallTags {
         ZRTP_DIALOG_CONFIRM, ZRTP_DIALOG_REJECT, STATS_DIALOG_CLOSE,
         AUDIO_ROUTE_ROW, AUDIO_DIALOG_CLOSE,
         RECORDING_CONSENT_START, RECORDING_CONSENT_CANCEL,
+        SCAM_CHECK_ATTRIBUTION, SCAM_CHECK_DIALOG_CONFIRM, SCAM_CHECK_DIALOG_CANCEL,
         DTMF_KEY,
     )
 }

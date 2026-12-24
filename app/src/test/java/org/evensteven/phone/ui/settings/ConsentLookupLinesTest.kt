@@ -7,6 +7,7 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -27,7 +28,7 @@ class ConsentLookupLinesTest {
         )
 
     @Test
-    fun `SIM lines list by subscription slot handle fallback keys, unknown excluded`() {
+    fun `SIM lines list by subscription handle fallback keys never slot, unknown excluded`() {
         val inventory = SimInventory(
             status = SimStatus.READY,
             bindings = listOf(
@@ -40,12 +41,12 @@ class ConsentLookupLinesTest {
         assertEquals(2, lines.size)
         assertEquals("sim:3", lines[0].key)
         assertEquals("SIM 1", lines[0].label)
-        assertEquals("sim-slot:1", lines[1].key)
+        assertEquals("sim-handle:h2", lines[1].key)
         assertEquals("SIM 2", lines[1].label)
     }
 
     @Test
-    fun `slot fallback key when no subscription and no handle`() {
+    fun `no subscription and no handle gets no consent control fail-closed`() {
         val inventory = SimInventory(
             status = SimStatus.READY,
             bindings = listOf(
@@ -60,9 +61,43 @@ class ConsentLookupLinesTest {
                 )
             )
         )
-        val lines = consentLookupLines(inventory, emptyList())
-        assertEquals(1, lines.size)
-        assertEquals("sim-slot:2", lines[0].key)
+        // The SIM cannot be named per line (no subscription, blank handle id):
+        // the physical slot must never become its consent line, so there is no
+        // control at all and consent fails closed (ES-PEI23 obs4 repair).
+        assertTrue(consentLookupLines(inventory, emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `SIM swap keeps every SIM its own consent line never the slot`() {
+        // Two SIMs, subscription ids unavailable: consent lines are the SIM
+        // handle ids, so swapping the SIMs between slots leaves each consent
+        // cell on its own SIM (ES-PEI23 obs4 repair).
+        val before = SimInventory(
+            status = SimStatus.READY,
+            bindings = listOf(
+                sim(null, 0, "hA", "SIM A"),
+                sim(null, 1, "hB", "SIM B"),
+            )
+        )
+        val afterSwap = SimInventory(
+            status = SimStatus.READY,
+            bindings = listOf(
+                sim(null, 1, "hA", "SIM A"),
+                sim(null, 0, "hB", "SIM B"),
+            )
+        )
+        assertEquals(
+            listOf("sim-handle:hA", "sim-handle:hB"),
+            consentLookupLines(before, emptyList()).map { it.key }
+        )
+        assertEquals(
+            listOf("sim-handle:hA", "sim-handle:hB"),
+            consentLookupLines(afterSwap, emptyList()).map { it.key }
+        )
+        assertEquals(
+            listOf("SIM A", "SIM B"),
+            consentLookupLines(afterSwap, emptyList()).map { it.label }
+        )
     }
 
     @Test

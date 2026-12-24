@@ -39,6 +39,20 @@ import java.util.concurrent.atomic.AtomicLong
  * Made-up numbers only (555 fiction).
  */
 class ScamCallCheckSipRepairTimingTest {
+    private var store: org.evensteven.phone.spamlist.SpamListStore? = null
+
+    @org.junit.Before fun setUpRealStore() {
+        val dir = java.nio.file.Files.createTempDirectory("pei-siprepair-store").toFile()
+        store = org.evensteven.phone.spamlist.SpamListStore(
+            dir, { throw java.io.IOException("no network in test") }, { System.currentTimeMillis() },
+        ).apply { load() }
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = { store }
+    }
+
+    @org.junit.After fun tearDownRealStore() {
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = null
+        store = null
+    }
 
     private val callId = "sip-repair-timing-1"
     private val number = "+18005550143" // 555 fiction, toll-free NPA eligible without country

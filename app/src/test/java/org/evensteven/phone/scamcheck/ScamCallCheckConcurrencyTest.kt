@@ -22,6 +22,20 @@ import java.util.concurrent.atomic.AtomicInteger
  * different lineKeys) upgrades the gate in place and never starts a second GET.
  */
 class ScamCallCheckConcurrencyTest {
+    private var store: org.evensteven.phone.spamlist.SpamListStore? = null
+
+    @org.junit.Before fun setUpRealStore() {
+        val dir = java.nio.file.Files.createTempDirectory("pei-conc-store").toFile()
+        store = org.evensteven.phone.spamlist.SpamListStore(
+            dir, { throw java.io.IOException("no network in test") }, { System.currentTimeMillis() },
+        ).apply { load() }
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = { store }
+    }
+
+    @org.junit.After fun tearDownRealStore() {
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = null
+        store = null
+    }
 
     private class CountingTransport : ScamCallCheckTransport {
         val gets = AtomicInteger()

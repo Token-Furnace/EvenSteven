@@ -60,6 +60,16 @@ object ScamCallCheck {
     /** Emergency-sender digit test: bare cores plus dialing variants (911/112/999/000). */
     fun isEmergencyDigits(digits: String): Boolean = ScamCallCheckEmergency.isEmergencyDigits(digits)
 
+    /**
+     * Protected-emergency sender test for the sender's locale: global cores
+     * and dialing variants, known local cores of the device's home country or
+     * of the number itself (CL 133/131, CO 123, …), and - fail-safe - any
+     * unknown locale's core-shaped digits (review #1180 gap5). Never looked
+     * up, never reported, never documented as sent.
+     */
+    fun isEmergencyDigits(digits: String, homeCountry: String?): Boolean =
+        ScamCallCheckEmergency.isProtectedEmergencyDigits(digits, homeCountry)
+
     private const val REPORT_URL_PREFIX = "https://scamcallcheck.com/number/"
     private const val REPORT_URL_SUFFIX = "#report"
     private val VALIDATED_DIGITS = Regex("^[0-9]{8,15}$")

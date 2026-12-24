@@ -64,13 +64,83 @@ class ScamCallCheckWiringTest {
         // tappable only in the validated branch; exactly one clickable in the chip
         assertTrue(chip.contains(".clickable {"))
         assertTrue(occurrences(chip, ".clickable {") == 1)
-        assertTrue(chip.contains("browser.openUri(canonical)"))
+        assertTrue(chip.contains("browser.openUri(frozen.canonical)"))
         assertTrue(chip.contains("runCatching"))
         assertTrue(chip.contains("EvenStevenEvents.press(InCallTags.SCAM_CHECK_ATTRIBUTION)"))
         // attribution rendered in both branches (plain text when invalid); the
         // plain branch carries its own unique tag (duplicate-tag rule)
         assertTrue(occurrences(chip, "testTag(\"scam_check_attribution\")") == 1)
         assertTrue(chip.contains("testTag(\"scam_check_attribution_plain\")"))
+        // clickable semantics unchanged: label exactly once, single Role.Button,
+        // semantics chained after clickable so label+role land on the clickable node
+        assertTrue(occurrences(chip, "contentDescription = attribution") == 1)
+        assertTrue(occurrences(chip, "role = Role.Button") == 1)
+        assertTrue(chip.contains(".semantics { contentDescription = attribution; role = Role.Button }"))
+        assertTrue(chip.indexOf(".semantics {") > chip.indexOf(".clickable {"))
+    }
+
+    @Test
+    fun attributionTapGatedByInformedHandoffDialog() {
+        val chip = src("org/evensteven/phone/ui/incall/ScamCallCheckChip.kt")
+        // REVIEW obs1 informed handoff: the attribution tap opens the confirm
+        // dialog, never the browser by itself; dialog state KEYED per call
+        // instance so a pending dialog never carries into another call
+        assertTrue(chip.contains("remember(call.callId) { mutableStateOf<HandoffTap?>(null) }"))
+        assertTrue(chip.contains("HandoffTap(call.callId, verdict, canonical)"))
+        val tap = chip.substringAfter(".clickable {").substringBefore(".semantics")
+        assertTrue(tap.contains("EvenStevenEvents.press(InCallTags.SCAM_CHECK_ATTRIBUTION)"))
+        assertTrue(tap.contains("HandoffTap(call.callId, verdict, canonical)"))
+        assertFalse(tap.contains("openUri"))
+        assertTrue(chip.contains("ScamCallCheckHandoffDialog("))
+        // dialog renders only while the frozen snapshot still matches the live call
+        assertTrue(chip.contains("pending != null && handoffStillValid(pending, call, canonical)"))
+        // invalidation watches the canonical gate OUTSIDE the non-null branch, so
+        // a null-canonical gap or any verdict/call/phase transition resets the
+        // pending state and the dialog never reappears without a fresh tap
+        assertTrue(chip.contains("LaunchedEffect(tap, call.callId, call.scamVerdict, call.phase, canonical)"))
+        assertTrue(chip.contains("if (pending != null && !handoffStillValid(pending, call, canonical)) tap = null"))
+        assertTrue(chip.indexOf("LaunchedEffect(tap, call.callId") < chip.indexOf("if (canonical != null)"))
+        // fail-closed revalidation gates: null/restored-URL canonical transition,
+        // verdict withdrawn or changed, call ended/answered/swapped
+        assertTrue(chip.contains("if (canonicalNow == null || canonicalNow != tap.canonical) return false"))
+        assertTrue(chip.contains("if (current == null || current != tap.verdict) return false"))
+        assertTrue(chip.contains("if (!ScamCallCheckSurface.chipVisible(current, call.phase)) return false"))
+        // confirm opens the browser only, after recording the dialog choice, and
+        // only while the frozen snapshot revalidates: no open on swap/withdrawn/
+        // ended/null-gap; the FROZEN url opens, never a recomposed substitution
+        assertTrue(chip.contains("EvenStevenEvents.press(InCallTags.SCAM_CHECK_DIALOG_CONFIRM)"))
+        assertTrue(chip.contains("if (frozen != null && handoffStillValid(frozen, call, canonical))"))
+        assertTrue(chip.contains("runCatching { browser.openUri(frozen.canonical) }"))
+        assertTrue(chip.indexOf("SCAM_CHECK_DIALOG_CONFIRM") < chip.indexOf("browser.openUri(frozen.canonical)"))
+        assertTrue(occurrences(chip, "openUri") == 1)
+        // cancel records the dialog choice and sends nothing: the single browser
+        // open sits before the cancel press, so the cancel path opens nothing
+        assertTrue(chip.contains("EvenStevenEvents.press(InCallTags.SCAM_CHECK_DIALOG_CANCEL)"))
+        assertTrue(chip.indexOf("browser.openUri(frozen.canonical)") < chip.indexOf("SCAM_CHECK_DIALOG_CANCEL"))
+        assertFalse(chip.substringAfter("SCAM_CHECK_DIALOG_CANCEL").contains("openUri"))
+        // dialog buttons carry their own unique tags; dismiss (back) sends nothing
+        assertTrue(chip.contains("testTag(\"scam_check_handoff_open\")"))
+        assertTrue(chip.contains("testTag(\"scam_check_handoff_cancel\")"))
+        assertTrue(occurrences(chip, "testTag(\"scam_check_handoff_open\")") == 1)
+        assertTrue(occurrences(chip, "testTag(\"scam_check_handoff_cancel\")") == 1)
+    }
+
+    @Test
+    fun handoffDialogDisclosesDestinationUrlProvider() {
+        val chip = src("org/evensteven/phone/ui/incall/ScamCallCheckChip.kt")
+        assertTrue(chip.contains("stringResource(R.string.scam_call_check_handoff_title)"))
+        assertTrue(chip.contains("stringResource(R.string.scam_call_check_handoff_affordance, canonical)"))
+        assertTrue(chip.contains("stringResource(R.string.scam_call_check_handoff_open)"))
+        assertTrue(chip.contains("stringResource(R.string.cancel)"))
+        val values = res("values/strings.xml")
+        assertTrue(values.contains("name=\"scam_call_check_handoff_title\""))
+        assertTrue(values.contains("name=\"scam_call_check_handoff_affordance\""))
+        assertTrue(values.contains("name=\"scam_call_check_handoff_open\""))
+        // disclosure: destination scamcallcheck.com, digits in the URL, provider sharing notice
+        val affordance = values.substringAfter("scam_call_check_handoff_affordance\"").substringBefore("</string>")
+        assertTrue(affordance.contains("scamcallcheck.com"))
+        assertTrue(affordance.contains("%1\$s"))
+        assertTrue(affordance.contains("ScamCallCheck"))
     }
 
     @Test

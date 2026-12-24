@@ -59,6 +59,20 @@ object ScamCallCheckLookups {
      */
     internal var ownerStore: (() -> ScreeningConfig?)? = null
 
+    /**
+     * ES-PEI23 obs3 privacy recheck seam (kept for existing harness use; the
+     * deny real-check always runs before it, so a true result never bypasses
+     * the deny production check).
+     */
+    internal var localListStillSeam: (() -> Boolean)? = null
+
+    /**
+     * ES-PEI23 obs3 real-store seam: points the fetch-time decision at a real
+     * SpamListStore instance (test source only) so contention/lifecycle tests
+     * exercise the actual store; production leaves it null and reads the app store.
+     */
+    internal var localListStillStore: (() -> org.evensteven.phone.spamlist.SpamListStore?)? = null
+
     /** Test seam: fake transport counts GETs without network (mock synthetic only). */
     internal var testTransport: org.evensteven.phone.screening.scamcallcheck.ScamCallCheckTransport? = null
 
@@ -220,7 +234,10 @@ object ScamCallCheckLookups {
         }
         val generation = engine().startLookup(
             callId, digits, carryWrapper,
-            recheck = { consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging) },
+            recheck = {
+                val localOk = localListStill(caller)
+                localOk && consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging)
+            },
             token = token,
         )
         val preGate = synchronized(lock) { startedCalls[callId] }
@@ -257,6 +274,46 @@ object ScamCallCheckLookups {
     private fun gateStillCurrent(callId: String, stillRinging: (() -> Boolean)?): Boolean = synchronized(lock) {
         val gate = startedCalls[callId]
         gate != null && gate.started && gate.ringing && (stillRinging ?: { true })()
+    }
+
+    /**
+     * ES-PEI23 obs3 privacy recheck immediately before the GET: the CURRENT
+     * local deny-list state and the live spam-list store decide, not the
+     * start snapshot - a number blocked or listed while the lookup was queued
+     * cancels with zero transmission, and a list store that is not ready
+     * (cold load still pending) fails closed with zero GET until it is ready
+     * and known. In-memory reads only, never awaited at ring/publish time.
+     */
+    private fun localListStill(caller: ScamCallCheckCaller): Boolean {
+        // Deny list: real-check always, live owner store, fail-closed; a seam
+        // result never bypasses it.
+        val live = runCatching {
+            val read = ownerStore ?: { EvenStevenApp.instance.settingsRepository.current.screeningConfig }
+            read()
+        }.getOrNull() ?: return false
+        if (ScamCallCheckNumbers.locallyBlocked(caller, live)) return false
+        // Spam-list store readiness/hits: existing Boolean seam (deny already
+        // rechecked above; it never bypasses the deny production check), else
+        // an explicitly supplied store is authoritative and consulted regardless
+        // of app-instance presence; with no supplied store the live app store
+        // decides and a missing app context fails closed without claiming a
+        // store was consulted.
+        val seam = localListStillSeam
+        if (seam != null) return runCatching { seam() }.getOrDefault(false)
+        val supplied = localListStillStore?.invoke()
+        val app = runCatching { EvenStevenApp.instance }.getOrNull()
+        val store = supplied ?: app?.spamLists ?: return false
+        val code = caller.homeCountry?.let(org.evensteven.phone.screening.CallerCountry::callingCode)
+        val hits = try {
+            // ES-PEI23 obs3 reload: READY and this generation's hits read together
+            // under one lock - null (not READY / loading / degraded) fails closed
+            // zero GET even if an older load once completed.
+            store.lookupHits(caller.number, code)
+        } catch (t: Throwable) {
+            return false // lookup decision failure fails closed zero GET
+        }
+        if (hits == null || hits.isNotEmpty()) return false
+        return true
     }
 
     /** The gate's resolved lineKey consent binding (refinement upgrades it in place). */
@@ -334,5 +391,6 @@ object ScamCallCheckLookups {
             homeCountry = call.homeCountry,
             afterEmergencyCall = call.afterEmergencyCall,
             sipAddress = sipAddress,
+            spamLists = call.spamLists,
         )
 }

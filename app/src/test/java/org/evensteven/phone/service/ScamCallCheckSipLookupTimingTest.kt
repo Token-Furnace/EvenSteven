@@ -36,6 +36,20 @@ import org.junit.Test
  * Synthetic only: fake transport (no network), made-up 555 numbers, no real contacts/telecom.
  */
 class ScamCallCheckSipLookupTimingTest {
+    private var store: org.evensteven.phone.spamlist.SpamListStore? = null
+
+    @org.junit.Before fun setUpRealStore() {
+        val dir = java.nio.file.Files.createTempDirectory("pei-siptiming-store").toFile()
+        store = org.evensteven.phone.spamlist.SpamListStore(
+            dir, { throw java.io.IOException("no network in test") }, { System.currentTimeMillis() },
+        ).apply { load() }
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = { store }
+    }
+
+    @org.junit.After fun tearDownRealStore() {
+        org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.localListStillStore = null
+        store = null
+    }
 
     private val callKey = "sip:acct:+18005550143"
     private val lineKey = "sip:acct"

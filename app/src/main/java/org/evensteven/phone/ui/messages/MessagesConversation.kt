@@ -801,7 +801,9 @@ internal fun scamCallCheckReportDigits(item: MessageItemUi, homeCountry: String?
     val digits = ScamCallCheck.canonicalInternationalDigits(rawSender, homeCountry) ?: return null
     if (ScamCallCheck.isAmbiguous(sender, homeCountry)) return null
     val rawDigits = sender.filter { it in '0'..'9' }
-    if (ScamCallCheck.isEmergencyDigits(rawDigits) || ScamCallCheck.isEmergencyDigits(digits)) {
+    if (ScamCallCheck.isEmergencyDigits(rawDigits, homeCountry) ||
+        ScamCallCheck.isEmergencyDigits(digits, homeCountry)
+    ) {
         return null
     }
     return digits

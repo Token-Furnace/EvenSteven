@@ -392,6 +392,21 @@ object RingAccountKeys {
 
     fun isSim(key: String): Boolean = key.startsWith(SIM_PREFIX) ||
         key.startsWith(SIM_SLOT_PREFIX) || key.startsWith(SIM_HANDLE_PREFIX)
+
+    /**
+     * Consent-only SIM line key (ES-PEI23 obs4 repair): the subscription id
+     * when it names this SIM, else the SIM handle id — NEVER the physical slot.
+     * A slot key follows whichever SIM sits in the slot, so consent keyed by it
+     * would alias lines across SIM swaps; the handle id is the SIM's own
+     * identity and stays with it wherever it is moved. null when neither names
+     * the SIM: consent then has no line at all and fails closed (never send).
+     */
+    fun consentSim(subscriptionId: Int?, handleId: String?): String? = when {
+        subscriptionId != null && subscriptionId >= 0 && subscriptionId != Int.MAX_VALUE ->
+            SIM_PREFIX + subscriptionId
+        !handleId.isNullOrBlank() -> SIM_HANDLE_PREFIX + handleId
+        else -> null
+    }
 }
 
 /**

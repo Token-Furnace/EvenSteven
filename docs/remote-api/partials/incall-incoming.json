@@ -3859,10 +3859,10 @@
         "contentDescriptionText": null
       },
       "states": [
-        "chip shown; tappable only after canonical validation"
+        "chip shown; tappable only after canonical validation; tap opens the handoff confirm dialog"
       ],
       "actions": [
-        "user tap opens validated canonical link only; invalid -> plain text, no tap"
+        "user tap opens the informed-handoff confirm dialog; confirm opens the validated canonical link in the browser only; invalid -> plain text, no tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckChip|mod:clickable|EvenStevenEvents.press(InCallTags.SCAM_C`",
@@ -3877,6 +3877,119 @@
       "conditions": "https + host scamcallcheck.com exactly; http downgrade/lookalike/missing plain text",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckChip|mod:clickable|EvenStevenEvents.press(InCallTags.SCAM_C`",
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckChip`"
+    },
+    {
+      "id": "scam_check_handoff",
+      "parent": "incoming_scam_check_warning",
+      "kind": "dialog",
+      "role": "informed_handoff_confirm",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.scam_call_check_handoff_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: attribution tap while chip shown, canonical validated"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#ScamCallCheckHandoffDialog",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog`",
+      "dataSource": "local showHandoff inside ScamCallCheckChip",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckChip`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "attribution tap while chip shown; confirm opens browser only, cancel/back sends nothing",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onConfirm`; app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onCancel`"
+    },
+    {
+      "id": "scam_check_handoff_body",
+      "parent": "scam_check_handoff",
+      "kind": "text",
+      "role": "handoff_disclosure",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.scam_call_check_handoff_affordance",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#ScamCallCheckHandoffDialog.body",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog`",
+      "dataSource": "static resource with canonical URL format arg",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Visible inside the handoff dialog.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog`"
+    },
+    {
+      "id": "scam_check_handoff_open",
+      "parent": "scam_check_handoff",
+      "kind": "button",
+      "role": "open_page_confirmed",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.scam_call_check_handoff_open",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#ScamCallCheckHandoffDialog.open",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onConfirm`",
+      "dataSource": "confirm: press incall_scam_check_dialog_confirm then browser.openUri(canonical) only",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Visible inside the handoff dialog.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onConfirm`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onConfirm`"
+    },
+    {
+      "id": "scam_check_handoff_cancel",
+      "parent": "scam_check_handoff",
+      "kind": "button",
+      "role": "decline_handoff",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#ScamCallCheckHandoffDialog.cancel",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onCancel`",
+      "dataSource": "cancel: press incall_scam_check_dialog_cancel; opens nothing, sends nothing",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "Visible inside the handoff dialog; dismiss without opening.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onCancel`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/ScamCallCheckChip.kt#`ScamCallCheckHandoffDialog|call:TextButton|onClick=onCancel`"
     },
     {
       "id": "incall_unencrypted_banner",

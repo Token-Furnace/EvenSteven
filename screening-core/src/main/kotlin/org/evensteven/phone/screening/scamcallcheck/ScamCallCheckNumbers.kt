@@ -3,6 +3,7 @@ package org.evensteven.phone.screening.scamcallcheck
 import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningRules
 import org.evensteven.phone.screening.SipCaller
@@ -24,7 +25,11 @@ enum class ScamCallCheckSkip {
     WITHHELD_OR_ANONYMOUS,
     /** Presentation unknown/unavailable: the call cannot be attributed. */
     UNATTRIBUTABLE_PRESENTATION,
-    /** Emergency digits (911/112/999/000 and dialing variants). */
+    /**
+     * Emergency digits: global cores 911/112/999/000 and dialing variants,
+     * known local cores of the caller's country (CL 133/131, CO 123, …) and,
+     * fail-safe, unknown locales' core-shaped digits (review #1180 gap5).
+     */
     EMERGENCY,
     /** Telecom-resolved saved contact. */
     SAVED_CONTACT,
@@ -32,6 +37,11 @@ enum class ScamCallCheckSkip {
     UNVERIFIED_CONTACT,
     /** Number on the user's explicit allow list. */
     ALLOWED_NUMBER,
+    /**
+     * Locally blocked (user block list) or on a subscribed spam list: refused
+     * locally, so its digits never leave even under Warn lookup consent.
+     */
+    BLOCKED_SPAM_LIST,
     /** Non-dialable / short / invalid formats. */
     INELIGIBLE_NUMBER,
 }
@@ -46,6 +56,11 @@ data class ScamCallCheckCaller(
     val afterEmergencyCall: Boolean = false,
     /** SIP From address user part when the call is SIP; null otherwise. */
     val sipAddress: String? = null,
+    /**
+     * [CallRule.spamList] of every subscribed list that names this number
+     * (mirrors [IncomingCall.spamLists]); non-empty means spam-listed.
+     */
+    val spamLists: List<CallRule> = emptyList(),
 ) {
     /** SIP callers hiding behind RFC 3323 anonymity are withheld-class. */
     val sipHidden: Boolean get() = sipAddress?.let(SipCaller::isAnonymous) == true
@@ -135,9 +150,18 @@ object ScamCallCheckNumbers {
 
         val normalized = ScreeningRules.normalize(caller.number)
         val digits = normalized.removePrefix("+")
-        if (digits.isNotEmpty() && ScamCallCheckEmergency.isEmergencyDigits(digits)) {
+        if (digits.isNotEmpty() &&
+            ScamCallCheckEmergency.isProtectedEmergencyDigits(digits, caller.homeCountry)
+        ) {
             return ScamCallCheckSkip.EMERGENCY
         }
+
+        // ES-PEI23 obs3 (review gap4): locally blocked callers are refused on
+        // every line and deny wins over an explicit allow and over a saved
+        // contact, so their digits never leave even under Warn lookup consent -
+        // zero lookup, zero transport, checked before any lookup start. The
+        // emergency/withheld/unattributable classes above stay intact.
+        if (locallyBlocked(caller, screeningConfig)) return ScamCallCheckSkip.BLOCKED_SPAM_LIST
 
         when (caller.identity) {
             is CallerIdentity.Saved -> return ScamCallCheckSkip.SAVED_CONTACT
@@ -155,10 +179,33 @@ object ScamCallCheckNumbers {
             if (allowMatch) return ScamCallCheckSkip.ALLOWED_NUMBER
         }
 
+        // ES-PEI23 obs3 (review gap4): a caller on a subscribed spam list is
+        // refused locally by screening; its digits never leave even under Warn
+        // lookup consent - zero lookup, zero transport, before any lookup
+        // start. Saved/allowed/unverified classes above stay intact (screening
+        // lets them ring ahead of the spam lists).
+        if (caller.spamLists.isNotEmpty()) return ScamCallCheckSkip.BLOCKED_SPAM_LIST
+
         val canonical = canonicalInternationalDigits(caller.number, caller.homeCountry)
         if (canonical == null) return ScamCallCheckSkip.INELIGIBLE_NUMBER
         if (!dialableShape(canonical)) return ScamCallCheckSkip.INELIGIBLE_NUMBER
         return null // eligible
+    }
+
+    /**
+     * The user's own block list (ES-PEI23 obs3, review gap4): the same
+     * NANP-canonical equality as the screening deny rule, so a blocked caller
+     * is refused locally whatever the lookup consent says. An empty or
+     * unattributable number never matches (fail open, mirroring screening).
+     * Public so the fetch-time recheck revalidates the live deny state.
+     */
+    fun locallyBlocked(caller: ScamCallCheckCaller, config: ScreeningConfig?): Boolean {
+        val number = caller.number ?: return false
+        val normalized = ScreeningRules.normalize(number)
+        if (normalized.isEmpty()) return false
+        val canonicalDigits = ScreeningRules.canonicalNumber(normalized)
+        val deny = config ?: return false
+        return deny.explicitDeny.any { ScreeningRules.canonicalNumber(ScreeningRules.normalize(it)) == canonicalDigits }
     }
 
     /**
