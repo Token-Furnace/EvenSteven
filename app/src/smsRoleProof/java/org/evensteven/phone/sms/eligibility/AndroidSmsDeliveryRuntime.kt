@@ -493,7 +493,14 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
     postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
 }
 
-internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: String, displayName: String?, body: String): Boolean {
+internal fun postCarrierAlert(
+    context: Context,
+    subscriptionId: Int,
+    sender: String,
+    displayName: String?,
+    body: String,
+    failureNotice: Boolean = false,
+): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -516,6 +523,24 @@ internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: Str
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
         .carrierThreadKey(subscriptionId, sender)
     val notifId = threadKey.hashCode()
+
+    // #1159: a SIM text for the conversation that is on screen is read, not
+    // announced. The coordinator's key is null while the activity is stopped
+    // (#1155), so a text arriving behind Home or the lock screen still posts
+    // its notice and stays unread; anything else (another thread, no activity)
+    // falls through to the normal notification below. Failure notices (an MMS
+    // download that never arrived) always post: they are not a text the user
+    // can already see in the thread.
+    val activeThreadKey = runCatching {
+        (context.applicationContext as? org.evensteven.phone.EvenStevenApp)
+            ?.callCoordinator?.activeMessageThreadKey
+    }.getOrNull()
+    if (!failureNotice && activeThreadKey == threadKey) {
+        runCatching {
+            org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(context, threadKey)
+        }
+        return false
+    }
 
     val openIntent = android.content.Intent(
         context,
