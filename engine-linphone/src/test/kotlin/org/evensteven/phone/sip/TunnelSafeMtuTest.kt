@@ -5,14 +5,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TunnelSafeMtuTest {
-    /** Mediastreamer keeps 60 bytes of the MTU free, then adds the RTP header and the SRTP tag. */
+    /**
+     * Worst modelled mediastreamer sizing: payload budget = MTU - 40
+     * (IPv4+UDP+RTP reserved), SRTP tag appended after sizing. The full
+     * on-wire IPv4 packet must fit the 1280-byte tunnel even with a 12-byte
+     * RTP header extension and a 16-byte AES-GCM tag, with margin to spare
+     * in the baseline (HMAC-SHA1-80, no extension) case.
+     */
     @Test
     fun fullVideoPacketFitsTheTunnelWithoutSplitting() {
-        val payload = TUNNEL_SAFE_MTU - 60
+        val mediaPayload = TUNNEL_SAFE_MTU - 40
         val rtpHeader = 12
-        val srtpTag = 10
         val ipv4AndUdpHeaders = 28
-        assertTrue(payload + rtpHeader + srtpTag + ipv4AndUdpHeaders <= 1280)
+        for (srtpTag in listOf(10, 16)) {
+            for (rtpExtension in listOf(0, 12)) {
+                val wire = mediaPayload + rtpHeader + rtpExtension + srtpTag + ipv4AndUdpHeaders
+                assertTrue("wire=$wire tag=$srtpTag ext=$rtpExtension", wire <= 1280)
+            }
+        }
+        val baselineWire = mediaPayload + rtpHeader + 10 + ipv4AndUdpHeaders
+        assertTrue("baseline wire=$baselineWire", baselineWire <= 1280 - 20)
     }
 
     @Test

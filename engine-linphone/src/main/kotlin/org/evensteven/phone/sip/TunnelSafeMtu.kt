@@ -11,5 +11,14 @@ package org.evensteven.phone.sip
  * and UDP headers, so they had to be split in the tunnel. On the Galaxy S20
  * packets of that size stopped arriving after one to three minutes of video,
  * while smaller ones kept coming.
+ *
+ * The value stays well under 1280 rather than equalling it: mediastreamer's
+ * reserved overhead is not fully certain (it may size payloads against
+ * IPv4+UDP+RTP only, 40 bytes, and append the SRTP tag afterwards), and RTP
+ * header extensions or a 16-byte AES-GCM tag can add bytes the simple
+ * 1280-minus-headers arithmetic does not budget. At 1240 the worst modelled
+ * IPv4 wire size (media 1200 + RTP 12 + extension 12 + GCM tag 16 + IPv4/UDP
+ * 28) is 1268 bytes. Inner IPv6 is disabled in the engine
+ * (setIpv6Enabled(false)); if it is ever enabled, revisit this value.
  */
-internal const val TUNNEL_SAFE_MTU = 1280
+internal const val TUNNEL_SAFE_MTU = 1240
