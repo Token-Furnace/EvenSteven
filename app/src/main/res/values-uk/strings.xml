@@ -101,6 +101,8 @@
     <string name="call_failure_network_said">Відповідь мережі: %1$s</string>
     <string name="call_failure_android_said">Відповідь Android: %1$s</string>
     <string name="call_failure_server_said">Відповідь сервера: %1$s</string>
+    <string name="video_call_not_connected">Відеовиклик не з’єднано</string>
+    <string name="video_call_not_connected_server_said">Відеовиклик не з’єднано. Відповідь сервера: \"%1$s\"</string>
     <string name="call_failure_server">Сервер</string>
     <string name="call_failure_connection">З’єднання</string>
     <string name="connection_wifi">Wi-Fi</string>

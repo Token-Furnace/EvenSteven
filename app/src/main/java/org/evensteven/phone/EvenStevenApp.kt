@@ -1,5 +1,6 @@
 package org.evensteven.phone
 
+import org.evensteven.phone.ui.withRefusedVideo
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.CallNotices
 import org.evensteven.phone.service.MainScreenVisibility
@@ -708,7 +709,7 @@ class EvenStevenApp : Application() {
                 show = { chain ->
                     val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
                         chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
-                    )
+                    ).withRefusedVideo(this@EvenStevenApp, chain, callCoordinator.placedWithVideo(chain), short = true)
                     val text = org.evensteven.phone.ui.components.callFailureLine(verdict)
                     Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
                 },

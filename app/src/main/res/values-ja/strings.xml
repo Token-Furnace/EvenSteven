@@ -101,6 +101,8 @@
     <string name="call_failure_network_said">ネットワークの応答: %1$s</string>
     <string name="call_failure_android_said">Android の応答: %1$s</string>
     <string name="call_failure_server_said">サーバーの応答: %1$s</string>
+    <string name="video_call_not_connected">ビデオ通話がつながりませんでした</string>
+    <string name="video_call_not_connected_server_said">ビデオ通話がつながりませんでした。サーバーの応答: 「%1$s」</string>
     <string name="call_failure_server">サーバー</string>
     <string name="call_failure_connection">接続</string>
     <string name="connection_wifi">Wi-Fi</string>

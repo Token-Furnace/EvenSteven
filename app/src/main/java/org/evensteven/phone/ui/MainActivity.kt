@@ -2229,9 +2229,9 @@ private fun EvenStevenMainScreen(
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
         val context = LocalContext.current
-        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current)).copy(
-            details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs)
-        )
+        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
+            .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
+            .copy(details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs))
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2334,6 +2334,23 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
     declined = context.getString(R.string.call_declined),
     numberNotFound = context.getString(R.string.call_number_not_found),
 )
+
+/**
+ * A video call the other side refused with 488, RFC 3261 §21.4.26: "some aspects of
+ * the session description ... were not acceptable". The message then says that the
+ * video call wasn't connected and what the server said (Shri, 24 December 2026).
+ * [short] is for the toast and banner, which cut a long main line: the server's
+ * words go before the code there.
+ */
+internal fun FailureVerdict.withRefusedVideo(
+    context: Context, chain: CauseChain, placedWithVideo: Boolean, short: Boolean = false
+): FailureVerdict {
+    if (!placedWithVideo || chain.sipStatus != 488) return this
+    val main = context.getString(R.string.video_call_not_connected)
+    val said = serverSaid ?: return copy(plainMessage = main)
+    return if (short) copy(plainMessage = main, exactCode = "$said · $exactCode")
+    else copy(plainMessage = context.getString(R.string.video_call_not_connected_server_said, said))
+}
 
 /** The app's own facts as lines for "More info": line, server, time and connection, each only when known. */
 internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedAtMs: Long): List<String> = listOf(

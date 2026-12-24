@@ -2351,7 +2351,9 @@
         "stringResource": "R.string.call_not_connected",
         "alternativeStringResources": [
           "R.string.call_declined",
-          "R.string.call_number_not_found"
+          "R.string.call_number_not_found",
+          "R.string.video_call_not_connected",
+          "R.string.video_call_not_connected_server_said"
         ],
         "contentDescriptionResource": null,
         "contentDescriptionText": null

@@ -101,6 +101,8 @@
     <string name="call_failure_network_said">Tinklas pranešė: %1$s</string>
     <string name="call_failure_android_said">„Android“ pranešė: %1$s</string>
     <string name="call_failure_server_said">Serveris pranešė: %1$s</string>
+    <string name="video_call_not_connected">Vaizdo skambutis nesujungtas</string>
+    <string name="video_call_not_connected_server_said">Vaizdo skambutis nesujungtas. Serveris pranešė: \"%1$s\"</string>
     <string name="call_failure_server">Serveris</string>
     <string name="call_failure_connection">Ryšys</string>
     <string name="connection_wifi">„Wi-Fi“</string>

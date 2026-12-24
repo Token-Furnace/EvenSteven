@@ -101,6 +101,8 @@
     <string name="call_failure_network_said">תשובת הרשת: %1$s</string>
     <string name="call_failure_android_said">תשובת Android: %1$s</string>
     <string name="call_failure_server_said">תשובת השרת: %1$s</string>
+    <string name="video_call_not_connected">שיחת הווידאו לא חוברה</string>
+    <string name="video_call_not_connected_server_said">שיחת הווידאו לא חוברה. תשובת השרת: \"%1$s\"</string>
     <string name="call_failure_server">שרת</string>
     <string name="call_failure_connection">חיבור</string>
     <string name="connection_wifi">Wi-Fi</string>

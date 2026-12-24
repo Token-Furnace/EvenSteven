@@ -101,6 +101,8 @@
     <string name="call_failure_network_said">Netz meldet: %1$s</string>
     <string name="call_failure_android_said">Android meldet: %1$s</string>
     <string name="call_failure_server_said">Server meldet: %1$s</string>
+    <string name="video_call_not_connected">Videoanruf nicht verbunden</string>
+    <string name="video_call_not_connected_server_said">Videoanruf nicht verbunden. Server meldet: \"%1$s\"</string>
     <string name="call_failure_server">Server</string>
     <string name="call_failure_connection">Verbindung</string>
     <string name="connection_wifi">WLAN</string>

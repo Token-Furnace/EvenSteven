@@ -101,6 +101,8 @@
     <string name="call_failure_network_said">网络回应：%1$s</string>
     <string name="call_failure_android_said">Android 回应：%1$s</string>
     <string name="call_failure_server_said">服务器回应：%1$s</string>
+    <string name="video_call_not_connected">视频通话未接通</string>
+    <string name="video_call_not_connected_server_said">视频通话未接通。服务器回应：“%1$s”</string>
     <string name="call_failure_server">服务器</string>
     <string name="call_failure_connection">连接</string>
     <string name="connection_wifi">Wi-Fi</string>

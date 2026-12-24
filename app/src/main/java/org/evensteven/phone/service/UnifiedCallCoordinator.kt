@@ -885,6 +885,10 @@ class UnifiedCallCoordinator(
     @Volatile
     private var failedCallTarget: Pair<CauseChain, FailedCallTarget>? = null
 
+    /** True when [failure] is of a call placed with video (#833). */
+    fun placedWithVideo(failure: CauseChain): Boolean =
+        failedCallTarget?.takeIf { it.first === failure }?.second?.withVideo == true
+
     /** What the app knew when the newest failure happened, paired with that failure ("More info"). */
     @Volatile
     private var failedCallFacts: Pair<CauseChain, FailedCallFacts>? = null

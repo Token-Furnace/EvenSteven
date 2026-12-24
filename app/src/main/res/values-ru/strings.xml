@@ -107,6 +107,8 @@
     <string name="call_failure_network_said">Ответ сети: %1$s</string>
     <string name="call_failure_android_said">Ответ Android: %1$s</string>
     <string name="call_failure_server_said">Ответ сервера: %1$s</string>
+    <string name="video_call_not_connected">Видеовызов не соединён</string>
+    <string name="video_call_not_connected_server_said">Видеовызов не соединён. Ответ сервера: \"%1$s\"</string>
     <string name="call_failure_server">Сервер</string>
     <string name="call_failure_connection">Соединение</string>
     <string name="connection_wifi">Wi-Fi</string>
