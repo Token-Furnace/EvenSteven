@@ -154,27 +154,29 @@ class CarrierSmsHistoryOrdering609Test {
     }
 
     @Test
-    fun conversationsCollidingMaxIdsAcrossTablesRankMmsNewerFirst() {
-        // Thread 101's last row is an SMS _id 7 (rank 0); thread 102's last row
-        // is an MMS _id 7 (rank 1) stamped older by a backward jump. Max keys
-        // collide across tables: the table-rank tie (MMS rank 1 newer side)
-        // orders 102 first; wall alone would put 101 first.
+    fun conversationsCollidingIdsAcrossTablesOrderByDateNotId() {
+        // #1104 supersedes the old table-rank collision rule: SMS _id 7 and
+        // MMS _id 7 are independent counters, so the collision means
+        // nothing. The unified key orders by (monotonicized) date across
+        // tables: thread 101's SMS row (date 1000) is newer than thread
+        // 102's MMS row (date 500), so 101 lists first.
         val rows = listOf(
             row(7, address = "+12125550101", dateMs = 1000L, body = "sms-last", externalId = null),
             row(7, address = "+12125550102", dateMs = 500L, body = "mms-last", externalId = "mms:7:0"),
         )
         val (conversations, _) = CarrierSmsHistoryMapper.mapHistory(rows)
         assertEquals(
-            listOf("carrier:1|2125550102", "carrier:1|2125550101"),
+            listOf("carrier:1|2125550101", "carrier:1|2125550102"),
             conversations.map { it.threadKey },
         )
     }
 
     @Test
-    fun threadTableRankSmsBeforeMmsOnCollidingProviderId() {
-        // One thread holds an SMS _id 5 and an MMS _id 5 (collision across
-        // tables). Ascending insert order puts SMS rank 0 first; wall stamps
-        // disagree (MMS stamped earlier) and must not reorder.
+    fun threadOrdersCollidingIdsAcrossTablesByDate() {
+        // #1104: one thread holds SMS _id 5 (date 1000) and MMS _id 5
+        // (date 400). The ids collide but are incomparable across tables;
+        // the MMS row happened earlier, so it displays first and the SMS
+        // row is the preview pick.
         val rows = listOf(
             row(5, dateMs = 1000L, body = "sms-row", externalId = null),
             row(5, dateMs = 400L, body = "mms-row", externalId = "mms:5:1"),
@@ -182,11 +184,78 @@ class CarrierSmsHistoryOrdering609Test {
         val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
         val threadKey = conversations.single().threadKey
         assertEquals(
-            listOf("sms-row", "mms-row"),
+            listOf("mms-row", "sms-row"),
             byThread.getValue(threadKey).map { it.body },
         )
-        // latest-inserted pick = MMS row (rank 1 newer side of the collision).
-        assertEquals("mms-row", conversations.single().lastMessagePreview)
-        assertEquals(400L, conversations.single().lastTimestampMs)
+        assertEquals("sms-row", conversations.single().lastMessagePreview)
+        assertEquals(1000L, conversations.single().lastTimestampMs)
+    }
+
+    @Test
+    fun newerPictureSortsBelowOlderTextsInThread() {
+        // #1104 regression: a thread with high SMS ids sends a picture.
+        // The MMS _id is low (independent counter) but its date is newest,
+        // so the picture must be last in the thread and supply the preview.
+        val rows = listOf(
+            row(900, dateMs = 1000L, body = "first", externalId = null),
+            row(901, dateMs = 2000L, body = "second", externalId = null),
+            row(3, dateMs = 3000L, body = "picture", externalId = "mms:3:7"),
+        )
+        val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+        val threadKey = conversations.single().threadKey
+        assertEquals(
+            listOf("first", "second", "picture"),
+            byThread.getValue(threadKey).map { it.body },
+        )
+        assertEquals("picture", conversations.single().lastMessagePreview)
+        assertEquals(3000L, conversations.single().lastTimestampMs)
+    }
+
+    @Test
+    fun backwardJumpInsideOneTableStillKeepsInsertOrderAcrossTables() {
+        // #609 + #1104 together: SMS rows inserted 40 (date 900) then 41
+        // (date 100 after a backward jump) keep insert order via the
+        // monotonicized date; a later MMS row (date 950) lands after both.
+        val rows = listOf(
+            row(40, dateMs = 900L, body = "first-inserted", externalId = null),
+            row(41, dateMs = 100L, body = "second-inserted", externalId = null),
+            row(9, dateMs = 950L, body = "picture-after", externalId = "mms:9:2"),
+        )
+        val (conversations, byThread) = CarrierSmsHistoryMapper.mapHistory(rows)
+        val threadKey = conversations.single().threadKey
+        assertEquals(
+            listOf("first-inserted", "second-inserted", "picture-after"),
+            byThread.getValue(threadKey).map { it.body },
+        )
+        assertEquals("picture-after", conversations.single().lastMessagePreview)
+    }
+
+    @Test
+    fun skeletonLatestPerThreadAndMissingIds() {
+        // #1110 pure core: from a light id scan, each thread's latest id;
+        // backfill only the threads the capped full load missed.
+        val skeleton = listOf(
+            CarrierSmsHistoryMapper.ThreadSkeletonRow(11, 1, "+12125550101"),
+            CarrierSmsHistoryMapper.ThreadSkeletonRow(25, 1, "+12125550101"),
+            CarrierSmsHistoryMapper.ThreadSkeletonRow(7, 1, "+12125550102"),
+            CarrierSmsHistoryMapper.ThreadSkeletonRow(9, 2, "+12125550101"),
+        )
+        val latest = CarrierSmsHistoryMapper.latestProviderIdPerThread(skeleton)
+        assertEquals(
+            mapOf(
+                "carrier:1|2125550101" to 25L,
+                "carrier:1|2125550102" to 7L,
+                "carrier:2|2125550101" to 9L,
+            ),
+            latest,
+        )
+        assertEquals(
+            listOf(7L, 9L),
+            CarrierSmsHistoryMapper.missingLatestIds(latest, setOf("carrier:1|2125550101")),
+        )
+        assertEquals(
+            emptyList<Long>(),
+            CarrierSmsHistoryMapper.missingLatestIds(latest, latest.keys),
+        )
     }
 }

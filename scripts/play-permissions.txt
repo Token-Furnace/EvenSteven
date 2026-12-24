@@ -9,9 +9,9 @@ android.permission.CAMERA
 android.permission.CHANGE_WIFI_MULTICAST_STATE
 android.permission.FOREGROUND_SERVICE
 android.permission.FOREGROUND_SERVICE_CAMERA
-android.permission.FOREGROUND_SERVICE_DATA_SYNC
 android.permission.FOREGROUND_SERVICE_MICROPHONE
 android.permission.FOREGROUND_SERVICE_PHONE_CALL
+android.permission.FOREGROUND_SERVICE_SPECIAL_USE
 android.permission.INTERNET
 android.permission.MANAGE_OWN_CALLS
 android.permission.MODIFY_AUDIO_SETTINGS

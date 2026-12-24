@@ -1,12 +1,15 @@
 package org.evensteven.phone.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import androidx.activity.ComponentActivity
+import androidx.core.content.ContextCompat
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.userIdFromHandleString
@@ -76,6 +79,7 @@ class CallIntentActivity : ComponentActivity() {
                 openMain(number = rawNumber, openPicker = true)
                 return
             }
+            if (micMissingBlocks(rawNumber)) return
             val result = coordinator.placeCall(rawNumber, simId, rawNumber)
             if (result is CallPlacementResult.Blocked) {
                 openMain(number = rawNumber, openPicker = true)
@@ -91,6 +95,7 @@ class CallIntentActivity : ComponentActivity() {
                 CallRouter.isLineSelectable(selected, coordinator.currentLinesSnapshot()) &&
                 settings.listTapBehavior != org.evensteven.phone.model.ListTapBehavior.ALWAYS_ASK
             ) {
+                if (micMissingBlocks(fullTarget)) return
                 val res = coordinator.placeCall(fullTarget, selected, rawNumber.substringBefore('@'))
                 if (res is CallPlacementResult.Blocked) {
                     openMain(number = fullTarget, openPicker = true)
@@ -105,6 +110,7 @@ class CallIntentActivity : ComponentActivity() {
         val decision = coordinator.resolveListTap(TapSource.Contact(rawNumber, rawNumber))
         when (decision) {
             is ListTapDecision.DialWithLine -> {
+                if (micMissingBlocks(rawNumber)) return
                 val res = coordinator.placeCall(rawNumber, decision.lineId, rawNumber)
                 if (res is CallPlacementResult.Blocked) {
                     openMain(number = rawNumber, openPicker = true)
@@ -114,6 +120,22 @@ class CallIntentActivity : ComponentActivity() {
                 openMain(number = rawNumber, openPicker = true)
             }
         }
+    }
+
+    // #1105: the microphone is a first-need permission, never a startup ask.
+    // An external dial whose mic is missing (and that is not an emergency)
+    // redirects to Main, where the ask happens at placement; granted or
+    // emergency dials place directly. Emergency dials never wait for a prompt.
+    private fun micMissingBlocks(number: String): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        if (CallRouter.reachesEmergencyNumber(number) {
+                EvenStevenApp.instance.callCoordinator.emergencyDetector.isEmergencyNumber(it)
+            }
+        ) return false
+        openMain(number = number, openPicker = true)
+        return true
     }
 
     // A refused request opens the picker, never the dialpad on another line;
