@@ -155,13 +155,28 @@ class SipSignInMessageTest {
     }
 
     @Test
-    fun authorizationText_isDropped() {
-        val phrase = refused(code = 403, phrase = "Authorization required")
-        assertEquals(SipSignInKind.REFUSED_NO_REASON, phrase?.kind)
-        assertNull(phrase?.serverPhrase)
-        val detail = refused(detail = "password expired", hasInternet = true)
-        assertEquals(SipSignInKind.NO_ANSWER, detail?.kind)
-        assertNull(detail?.technicalDetail)
+    fun serverPhrase_isShownVerbatim_evenWhenItMentionsPassword() {
+        // #864 session correction: "Wrong password" is the server's own
+        // wording, not a secret; dropping it would falsely say no reason.
+        val m = refused(detail = "SIP 403 Wrong password")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, m?.kind)
+        assertEquals("Wrong password", m?.serverPhrase)
+        assertEquals(403, m?.meaningCode)
+        val auth = refused(code = 403, phrase = "Authorization required")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, auth?.kind)
+        assertEquals("Authorization required", auth?.serverPhrase)
+    }
+
+    @Test
+    fun secretShapedTechnicalDetail_isDropped_wordsAloneAreNot() {
+        val header = refused(detail = "Authorization: Digest username=\"1001\", response=\"abc\"", hasInternet = true)
+        assertEquals(SipSignInKind.NO_ANSWER, header?.kind)
+        assertNull(header?.technicalDetail)
+        val assignment = refused(detail = "password=hunter2", hasInternet = true)
+        assertNull(assignment?.technicalDetail)
+        val words = refused(detail = "password expired", hasInternet = true)
+        assertEquals(SipSignInKind.NO_ANSWER, words?.kind)
+        assertEquals("password expired", words?.technicalDetail)
     }
 
     @Test

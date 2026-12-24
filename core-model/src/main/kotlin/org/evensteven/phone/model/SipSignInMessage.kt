@@ -60,6 +60,9 @@ object SipSignInMessageFactory {
 
     private val MEANING_CODES = setOf(401, 403, 404, 503)
 
+    /** `password=<value>` / `password: <value>` shapes in a technical detail. */
+    private val SECRET_ASSIGNMENT = Regex("password\\s*[:=]", RegexOption.IGNORE_CASE)
+
     /**
      * Decides the sign-in message for one registration state. null means "say
      * nothing": not an ERROR state, a first 401/407-style challenge before any
@@ -88,18 +91,25 @@ object SipSignInMessageFactory {
         // the login was sent; only a refusal after that is a sign-in failure.
         if ((code == 401 || code == 407) && !input.authSent) return null
 
-        val unsafe = { text: String? -> text?.contains("authorization", ignoreCase = true) == true ||
-            text?.contains("password", ignoreCase = true) == true }
+        // The server's reason phrase is shown EXACTLY as sent, whatever words
+        // it contains — "Wrong password" is the server's wording, not a
+        // secret (#864 session correction). Only a technical detail shaped
+        // like a header dump / credential assignment is dropped: an actual
+        // Authorization header value or password must never be shown.
+        val secretShaped = { text: String? ->
+            text != null && (text.contains("authorization:", ignoreCase = true) ||
+                SECRET_ASSIGNMENT.containsMatchIn(text))
+        }
 
         if (code != null && code in 400..699) {
-            val phraseSafe = phrase?.takeIf { !unsafe(phrase) }
+            val phraseSafe = phrase
             if (phrase.equals("io error", ignoreCase = true)) {
                 // Transport-shaped words, not a refusal: the server never answered.
                 return SipSignInMessage(
                     kind = SipSignInKind.NO_ANSWER,
                     sipCode = code,
                     serverPhrase = null,
-                    technicalDetail = detailStripped.takeIf { !unsafe(detailStripped) },
+                    technicalDetail = detailStripped.takeIf { !secretShaped(detailStripped) },
                     meaningCode = null,
                 )
             }
@@ -119,9 +129,9 @@ object SipSignInMessageFactory {
             input.hasInternet == false -> {
                 val fromInternet = input.internetDetail?.takeIf { it.isNotBlank() }
                     ?: detailStripped.takeIf { it.isNotBlank() }
-                fromInternet?.takeIf { !unsafe(fromInternet) }
+                fromInternet?.takeIf { !secretShaped(fromInternet) }
             }
-            else -> detailStripped.takeIf { it.isNotBlank() }?.takeIf { !unsafe(detailStripped) }
+            else -> detailStripped.takeIf { it.isNotBlank() }?.takeIf { !secretShaped(detailStripped) }
         }
         val kind = if (input.hasInternet == false) SipSignInKind.NO_INTERNET else SipSignInKind.NO_ANSWER
         return SipSignInMessage(
