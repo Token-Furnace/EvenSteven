@@ -249,6 +249,11 @@ class MainActivity : ComponentActivity() {
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.USER_INTERACTION)
     }
 
+    override fun onResume() {
+        super.onResume()
+        SipForegroundService.onAppVisible(this)
+    }
+
     // #833: while this screen is up it shows a failed call itself.
     // Issue #828: a number or call to act on comes first; the crash prompt then
     // waits for the next time the app is opened.
@@ -500,6 +505,7 @@ private fun EvenStevenMainScreen(
     val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
+    val messagesPreviousNewestKey = remember { mutableStateOf<String?>(null) }
 
     var hasContactsPermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
@@ -1439,20 +1445,11 @@ private fun EvenStevenMainScreen(
                 MainTab.MESSAGES -> WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
+                    previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
-                        if (conv.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
-                            Thread {
-                                org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                    .markRead(app, conv.threadKey)
-                                android.os.Handler(android.os.Looper.getMainLooper())
-                                    .post { carrierVersion++ }
-                            }.start()
-                        } else {
-                            app.voipMessageRepository.markThreadRead(conv.threadKey)
-                        }
                     },
                     onDeleteConversation = { key ->
                         val conv = conversations.firstOrNull { it.threadKey == key }
@@ -1957,6 +1954,17 @@ private fun EvenStevenMainScreen(
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
+                    // On screen (opened, or back from Home or the lock screen, #1155): read.
+                    if (openKey != null && isCarrier) {
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(app, openKey)
+                            android.os.Handler(android.os.Looper.getMainLooper())
+                                .post { carrierVersion++ }
+                        }.start()
+                    } else if (openKey != null) {
+                        app.voipMessageRepository.markThreadRead(openKey)
+                        SipForegroundService.cancelIncomingMessageNotification(app, openKey)
+                    }
                 },
                 onDismiss = {
                     applyNav(snapshotNav().closeMessageThread())

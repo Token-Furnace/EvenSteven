@@ -339,7 +339,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -354,6 +354,9 @@
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
     <string name="notif_carrier_not_sent">Не адпраўлена: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Увядзіце нумар або SIP-адрас</string>
     <string name="dialpad_keyboard_open">Увядзіце SIP-адрас</string>
     <string name="dialpad_keypad_open">Паказаць клавіятуру</string>
@@ -366,6 +369,22 @@
     <string name="messages_delete_single">Выдаліць паведамленне</string>
     <string name="messages_delete_conversation_title">Выдаліць размову?</string>
     <string name="messages_delete_conversation_message">Выдаліць размову з %1$s? Усе яе паведамленні будуць выдалены. Гэта нельга адмяніць.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Будзе выдалена %1$d паведамленне разам з любым малюнкам у ім.</item>
+        <item quantity="few">Будуць выдалены %1$d паведамленні разам з любымі малюнкамі ў іх.</item>
+        <item quantity="many">Будуць выдалены %1$d паведамленняў разам з любымі малюнкамі ў іх.</item>
+        <item quantity="other">Будуць выдалены ўсе паведамленні (%1$d) разам з іх малюнкамі.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Выдаліць %1$d паведамленне</item>
+        <item quantity="few">Выдаліць %1$d паведамленні</item>
+        <item quantity="many">Выдаліць %1$d паведамленняў</item>
+        <item quantity="other">Выдаліць паведамленні (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Яны назаўжды выдаляюцца з гэтага тэлефона. Ваш правайдэр або суразмоўца могуць захоўваць копіі.</string>
+    <string name="messages_delete_conversation_sim">Яны выдаляюцца з агульнага сховішча паведамленняў гэтага тэлефона, таму іншыя праграмы таксама іх страцяць. Ваш аператар або суразмоўца могуць захоўваць копіі.</string>
+    <string name="messages_delete_not_default_title">Нельга выдаліць гэтыя тэксты</string>
+    <string name="messages_delete_not_default_message">EvenSteven можа выдаліць размову з %1$s, толькі калі гэта ваша праграма для тэкставых паведамленняў па змаўчанні. Нічога не выдалена. Вы можаце выдаліць яе ў сваёй праграме для паведамленняў.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Няма</string>
@@ -701,6 +720,7 @@
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Невядомы адпраўнік</string>
     <string name="messages_unreadable_body">Прыйшло тэкставае паведамленне, але яго не ўдалося прачытаць. Магчыма, яно ёсць на сайце вашага аператара.</string>
     <string name="messages_mms_picture_not_downloaded">Фотапаведамленне не спампавана</string>

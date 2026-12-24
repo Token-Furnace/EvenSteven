@@ -885,17 +885,29 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /**
-     * Durable "attempt started" mark for a provider send (see SendAttemptLog). Throws when it
-     * cannot be stored, also when the row is not there (yet): then the text must not leave.
+     * Durable "attempt started" mark for a provider send (see SendAttemptLog).
+     * Stored values: 0 = no mark, 1 = attempt on a route that must not repeat
+     * after no answer, 2 = attempt on a retry-safe route (same reference may
+     * repeat there). Marks written before the kind was recorded stay 1 and
+     * fail closed. Throws when it cannot be stored, also when the row is not
+     * there (yet): then the text must not leave.
      */
-    fun markSendAttemptStarted(clientRef: String) {
-        val marked = statusLock.withLock { writableDao("send_attempt")?.setSendAttemptStarted(clientRef, 1) }
+    fun markSendAttemptStarted(clientRef: String, retriesNoAnswer: Boolean = false) {
+        val marked = statusLock.withLock {
+            writableDao("send_attempt")?.setSendAttemptStarted(clientRef, if (retriesNoAnswer) 2 else 1)
+        }
         check(marked == 1) { "send attempt could not be recorded" }
     }
 
+    fun isSendAttemptStarted(clientRef: String): Boolean = sendAttemptStartedValue(clientRef) != 0
+
+    /** True when the marked attempt was made on a retry-safe route (value 2). */
+    fun sendAttemptStartedOnRetrySafeRoute(clientRef: String): Boolean =
+        sendAttemptStartedValue(clientRef) == 2
+
     /** Throws while the store is closed: an unknown mark must not count as "never sent". */
-    fun isSendAttemptStarted(clientRef: String): Boolean =
-        checkNotNull(dao) { "send attempts cannot be read" }.sendAttemptStarted(clientRef) == 1
+    private fun sendAttemptStartedValue(clientRef: String): Int =
+        checkNotNull(dao) { "send attempts cannot be read" }.sendAttemptStarted(clientRef) ?: 0
 
     fun clearSendAttemptStarted(clientRef: String) {
         statusLock.withLock { writableDao("send_attempt")?.setSendAttemptStarted(clientRef, 0) }

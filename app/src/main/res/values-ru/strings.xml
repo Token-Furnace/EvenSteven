@@ -352,7 +352,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -367,6 +367,9 @@
     <string name="msg_status_not_confirmed">Не подтверждено</string>
     <string name="notif_carrier_reply">Ответить</string>
     <string name="notif_carrier_not_sent">Не отправлено: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Введите номер или SIP-адрес</string>
     <string name="dialpad_keyboard_open">Введите SIP-адрес</string>
     <string name="dialpad_keypad_open">Показать клавиатуру</string>
@@ -379,6 +382,22 @@
     <string name="messages_delete_single">Удалить сообщение</string>
     <string name="messages_delete_conversation_title">Удалить разговор?</string>
     <string name="messages_delete_conversation_message">Удалить разговор с %1$s? Все его сообщения будут удалены. Это действие нельзя отменить.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Будет удалено %1$d сообщение вместе с любым изображением в нём.</item>
+        <item quantity="few">Будут удалены %1$d сообщения вместе с любыми изображениями в них.</item>
+        <item quantity="many">Будут удалены %1$d сообщений вместе с любыми изображениями в них.</item>
+        <item quantity="other">Все сообщения (%1$d) будут удалены вместе с их изображениями.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Удалить %1$d сообщение</item>
+        <item quantity="few">Удалить %1$d сообщения</item>
+        <item quantity="many">Удалить %1$d сообщений</item>
+        <item quantity="other">Удалить сообщения (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Они навсегда удаляются с этого телефона. Ваш оператор или собеседник могут по-прежнему хранить копии.</string>
+    <string name="messages_delete_conversation_sim">Они удаляются из общего хранилища сообщений на этом телефоне, поэтому другие приложения тоже их потеряют. Ваш оператор связи или собеседник могут по-прежнему хранить копии.</string>
+    <string name="messages_delete_not_default_title">Эти сообщения нельзя удалить</string>
+    <string name="messages_delete_not_default_message">EvenSteven может удалить разговор с %1$s, только пока он является приложением для SMS по умолчанию. Ничего не удалено. Вы можете удалить его в своём приложении для сообщений.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Нет</string>
@@ -714,6 +733,7 @@
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Неизвестный отправитель</string>
     <string name="messages_unreadable_body">Пришло текстовое сообщение, но его не удалось прочитать. Возможно, оно ещё есть на сайте вашего оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>

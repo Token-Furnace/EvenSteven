@@ -329,7 +329,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -344,6 +344,9 @@
     <string name="msg_status_not_confirmed">تأییدنشده</string>
     <string name="notif_carrier_reply">پاسخ</string>
     <string name="notif_carrier_not_sent">ارسال نشد: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">شماره یا نشانی SIP را وارد کنید</string>
     <string name="dialpad_keyboard_open">نشانی SIP را وارد کنید</string>
     <string name="dialpad_keypad_open">نمایش صفحه‌شماره‌گیر</string>
@@ -356,6 +359,18 @@
     <string name="messages_delete_single">حذف پیام</string>
     <string name="messages_delete_conversation_title">حذف گفتگو؟</string>
     <string name="messages_delete_conversation_message">گفتگو با %1$s حذف شود؟ همه پیام‌های آن حذف خواهند شد. این کار قابل بازگشت نیست.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">%1$d پیام همراه با هر تصویری که دارد حذف خواهد شد.</item>
+        <item quantity="other">همهٔ %1$d پیام همراه با تصاویرشان حذف خواهند شد.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">حذف %1$d پیام</item>
+        <item quantity="other">حذف %1$d پیام</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">این پیام‌ها برای همیشه از این گوشی حذف می‌شوند. ارائه‌دهندهٔ خدمات یا شخص مقابل ممکن است همچنان نسخه‌هایی نگه دارند.</string>
+    <string name="messages_delete_conversation_sim">این پیام‌ها از مخزن مشترک پیام‌های این گوشی حذف می‌شوند، بنابراین برنامه‌های دیگر هم آن‌ها را از دست می‌دهند. اپراتور یا شخص مقابل ممکن است همچنان نسخه‌هایی نگه دارند.</string>
+    <string name="messages_delete_not_default_title">نمی‌توان این پیام‌ها را حذف کرد</string>
+    <string name="messages_delete_not_default_message">EvenSteven فقط زمانی می‌تواند گفتگوی %1$s را حذف کند که برنامهٔ پیش‌فرض پیام‌رسانی شما باشد. هیچ چیزی حذف نشد. می‌توانید آن را در برنامهٔ پیام‌رسانی خود حذف کنید.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">هیچ‌کدام</string>
@@ -681,6 +696,7 @@
     <string name="messages_mms_group_reply_sender_only">پیام گروهی است، اما شماره خود شما مشخص نیست. پاسخ فقط به فرستنده می‌رسد.</string>
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">فرستنده ناشناس</string>
     <string name="messages_unreadable_body">یک پیامک رسید اما خوانده نشد. شاید هنوز در وب‌سایت ارائه‌دهنده شما دیده شود.</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>

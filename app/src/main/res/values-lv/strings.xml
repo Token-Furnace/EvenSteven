@@ -334,7 +334,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -349,6 +349,9 @@
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
     <string name="notif_carrier_reply">Atbildēt</string>
     <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">Ievadiet numuru vai SIP adresi</string>
     <string name="dialpad_keyboard_open">Ievadiet SIP adresi</string>
     <string name="dialpad_keypad_open">Rādīt tastatūru</string>
@@ -361,6 +364,20 @@
     <string name="messages_delete_single">Dzēst ziņu</string>
     <string name="messages_delete_conversation_title">Dzēst sarunu?</string>
     <string name="messages_delete_conversation_message">Dzēst sarunu ar %1$s? Visi tās ziņojumi tiks dzēsti. To nevar atsaukt.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="zero">Tiks dzēsti %1$d ziņojumi, tostarp jebkurš attēls tajos.</item>
+        <item quantity="one">Tiks dzēsts %1$d ziņojums, tostarp jebkurš attēls tajā.</item>
+        <item quantity="other">Tiks dzēsti visi %1$d ziņojumi, tostarp to attēli.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="zero">Dzēst %1$d ziņojumus</item>
+        <item quantity="one">Dzēst %1$d ziņojumu</item>
+        <item quantity="other">Dzēst %1$d ziņojumus</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Tie tiek neatgriezeniski noņemti no šī tālruņa. Jūsu pakalpojumu sniedzējs vai otra persona joprojām varētu glabāt kopijas.</string>
+    <string name="messages_delete_conversation_sim">Tie tiek noņemti no šī tālruņa koplietotās ziņojumu krātuves, tāpēc arī citas lietotnes tos zaudēs. Jūsu operators vai otra persona joprojām varētu glabāt kopijas.</string>
+    <string name="messages_delete_not_default_title">Šos tekstus nevar dzēst</string>
+    <string name="messages_delete_not_default_message">EvenSteven var dzēst sarunu ar %1$s tikai tad, ja tā ir jūsu noklusējuma īsziņu lietotne. Nekas netika dzēsts. Varat to dzēst savā īsziņu lietotnē.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Nav</string>
@@ -691,6 +708,7 @@
     <string name="messages_mms_group_reply_sender_only">Grupas ziņa, bet jūsu numurs nav zināms. Atbildi saņems tikai sūtītājs.</string>
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">Nezināms sūtītājs</string>
     <string name="messages_unreadable_body">Saņemta īsziņa, taču to neizdevās nolasīt. Iespējams, tā vēl ir redzama jūsu pakalpojumu sniedzēja vietnē.</string>
     <string name="messages_mms_picture_not_downloaded">Attēlu ziņojums nav lejupielādēts</string>

@@ -57,6 +57,13 @@ class CarrierTextDeleteTest {
     private val delete = CarrierTextDelete(store)
 
     @Test
+    fun theDialogCountIsExactlyWhatADeleteRemoves() {
+        assertEquals(3, delete.size("carrier:1|a"))
+        store.unreadableMms = true
+        assertEquals(null, delete.size("carrier:1|a"))
+    }
+
+    @Test
     fun aThreadLosesItsOwnRowsInBothTablesAndNoOthers() {
         assertTrue(delete.thread("carrier:1|a"))
         assertEquals(setOf(2L, 3L), store.sms.keys)

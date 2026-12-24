@@ -120,6 +120,17 @@ class SmsCopiesTest {
     }
 
     @Test
+    fun `blank arrivals are never paired away`() {
+        // #1114: a blank SIP arrival is a placeholder row (a text-less user
+        // message, or one empty piece of a long text). It must keep its own
+        // row even when another blank from the same sender is stored.
+        assertTrue(mailbox("m1", "", noon))
+        assertTrue("blank SIP piece keeps its row", sip("s1", "", noon + 1_000))
+        assertTrue("a second blank piece keeps its row too", sip("s2", "  ", noon + 2_000))
+        assertEquals(3, shown())
+    }
+
+    @Test
     fun `an equal text outside the time, from another sender or on another line is shown`() {
         assertTrue(mailbox("m1", "ok", noon))
         assertTrue("later than any SIP delay", sip("s1", "ok", noon + SmsCopies.MAX_SIP_DELAY_MS + 1))

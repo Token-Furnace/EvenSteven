@@ -336,7 +336,7 @@ class UnifiedCallCoordinator(
     // already logged for the running engine; category-only, no raw stored value.
     private var lastEngineSwitchDecisionKey: Triple<EngineSelection.EngineSwitchDecision, SipEngineKind, Boolean>? = null
 
-    /** Thread key currently open in the foreground UI (suppresses redundant notifications for that thread). */
+    /** Thread key on screen now, null while the activity is stopped (#1155). Its texts are read at once, without a notice. */
     @Volatile
     var activeMessageThreadKey: String? = null
 
@@ -416,6 +416,7 @@ class UnifiedCallCoordinator(
     val accountStatuses: StateFlow<Map<String, AccountStatus>> = _accountStatuses.asStateFlow()
 
     private val _sipActiveCall = MutableStateFlow<UnifiedCallInfo?>(null)
+    internal val sipActiveCall: UnifiedCallInfo? get() = _sipActiveCall.value
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
@@ -2644,7 +2645,11 @@ class UnifiedCallCoordinator(
     }
 
     fun switchSipCamera() {
+        // The camera is paused on hold; a flip there would restart it.
+        if (_sipActiveCall.value?.isOnHold == true) return
         engine?.switchCamera()
+        // The flip binds the preview again, which removes its frame counter.
+        evenStevenEventStream.reattachRendererWindows()
     }
 
     fun verifyZrtpSas(verified: Boolean) {
@@ -4657,7 +4662,16 @@ class UnifiedCallCoordinator(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
-                body = saved.body.ifBlank { appContext.getString(R.string.messages_mms_picture_message) },
+                body = saved.body.ifBlank {
+                    // #1114: a text-less SIP message is stored as a placeholder
+                    // row; the shade must say it cannot be shown, not call it
+                    // a picture. Blank provider rows really are pictures.
+                    if (saved.transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE) {
+                        appContext.getString(R.string.messages_sip_cannot_show)
+                    } else {
+                        appContext.getString(R.string.messages_mms_picture_message)
+                    }
+                },
                 threadKey = saved.threadKey,
                 accountKey = account?.let { RingAccountKeys.sip(it.id) },
                 tag = if (unsaved) saved.id else null

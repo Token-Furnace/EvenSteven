@@ -324,7 +324,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -339,6 +339,9 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">返信</string>
     <string name="notif_carrier_not_sent">未送信: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">番号またはSIPアドレスを入力</string>
     <string name="dialpad_keyboard_open">SIPアドレスを入力</string>
     <string name="dialpad_keypad_open">ダイヤルパッドを表示</string>
@@ -351,6 +354,16 @@
     <string name="messages_delete_single">メッセージを削除</string>
     <string name="messages_delete_conversation_title">会話を削除しますか？</string>
     <string name="messages_delete_conversation_message">%1$s との会話を削除しますか？すべてのメッセージが削除されます。元に戻せません。</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="other">%1$d 件のメッセージが、含まれる写真とともに削除されます。</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="other">%1$d 件のメッセージを削除</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">この端末から完全に削除されます。通信事業者や相手側にはコピーが残っている場合があります。</string>
+    <string name="messages_delete_conversation_sim">この端末の共有メッセージストアから削除されるため、他のアプリからも失われます。通信事業者や相手側にはコピーが残っている場合があります。</string>
+    <string name="messages_delete_not_default_title">これらのテキストは削除できません</string>
+    <string name="messages_delete_not_default_message">%1$s との会話は、EvenStevenが既定のSMSアプリである間のみ削除できます。何も削除されませんでした。SMSアプリで削除してください。</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">なし</string>
@@ -671,6 +684,7 @@
     <string name="messages_mms_group_reply_sender_only">グループメッセージですが、自分の番号が不明です。返信は送信者だけに届きます。</string>
     <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
     <string name="messages_unreadable_sender">不明な送信者</string>
     <string name="messages_unreadable_body">テキストメッセージが届きましたが、読み取れませんでした。プロバイダのウェブサイトで確認できる場合があります。</string>
     <string name="messages_mms_picture_not_downloaded">写真メッセージがダウンロードされていません</string>
