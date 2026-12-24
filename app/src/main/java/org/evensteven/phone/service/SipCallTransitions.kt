@@ -1270,6 +1270,10 @@ object SipCallTransitions {
     fun mediaExpected(info: UnifiedCallInfo?): Boolean =
         info != null && info.phase == CallPhase.ACTIVE && !info.isOnHold && !info.holdPending
 
+    /** The call with sound other than [watchedKey], for example after a swap (#819). */
+    fun otherTalkingCall(watchedKey: String, vararg calls: UnifiedCallInfo?): UnifiedCallInfo? =
+        calls.firstOrNull { it != null && it.callId != watchedKey && mediaExpected(it) }
+
     /**
      * Issue #754: the call is still up but no RTP/RTCP arrived from the peer
      * for the whole inactivity window. Move the visible state to

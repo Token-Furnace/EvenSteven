@@ -3415,6 +3415,15 @@ class SipCallTransitionsTest {
     // ------------------------------------------------- #754 media inactivity
 
     @Test
+    fun afterASwapTheSecondCallIsTheOneWithSound() {
+        val held = sipCall(localHold = LocalHoldState.HELD).copy(callId = "a")
+        val talking = sipCall().copy(callId = "b")
+        assertEquals("b", SipCallTransitions.otherTalkingCall("a", held, talking)?.callId)
+        assertNull(SipCallTransitions.otherTalkingCall("b", held, talking))
+        assertNull(SipCallTransitions.otherTalkingCall("a", held, null))
+    }
+
+    @Test
     fun mediaExpected_onlyForAFullyActiveUnheldCall() {
         assertTrue(SipCallTransitions.mediaExpected(sipCall()))
         assertFalse("null call", SipCallTransitions.mediaExpected(null))

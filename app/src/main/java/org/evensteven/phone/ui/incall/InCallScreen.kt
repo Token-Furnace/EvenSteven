@@ -1543,11 +1543,12 @@ internal fun PixelInCallScreen(
                 // problem line included), never a fixed number, so it can never
                 // cover header text or buttons however tall the header grows.
                 // A notice above the call moves this whole screen down, so count from its own top.
-                val topPx = (headerEdge - screenTopPx).toInt() + gapPx
+                val topPx = (headerEdge - screenTopPx).toInt().coerceAtLeast(0) + gapPx
                 val ceiling = controlsEdge?.minus(screenTopPx)?.toInt()?.minus(gapPx) ?: Int.MAX_VALUE
-                // Shrink only when the header leaves no room for the full height,
-                // and never past zero: the deck top stays clear either way.
-                val heightPx = (ceiling - topPx).coerceIn(0, fullHeightPx)
+                // Shrink when there is too little room, and disappear rather than show a
+                // sliver. The view itself stays, because a new one would lose the picture.
+                val heightPx = (ceiling - topPx).coerceAtMost(fullHeightPx)
+                    .let { if (it < with(density) { 48.dp.roundToPx() }) 0 else it }
                 pipBase = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = 16.dp)

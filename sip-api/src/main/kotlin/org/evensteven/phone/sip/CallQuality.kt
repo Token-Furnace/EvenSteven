@@ -156,6 +156,8 @@ class CallQualityTracker {
     private var videoCodec = ""
     private var lastFlow: VideoFlow? = null
     private var lastBytesRecv = -1L
+    private var rateCodec = ""
+    private var ratePackets = 0
     private val rateWindow = ArrayDeque<Long>()
     private var rateWindowSum = 0L
     private var maxAvgPayloadKbps: Float? = null
@@ -181,14 +183,17 @@ class CallQualityTracker {
         if (rtt != null) { rttSum += rtt; rttCount++ }
 
         // Payload bit rate: highest average over any 5 s, because the encoder uses less in pauses.
-        // A lower counter means a new stream.
+        // A lower counter or another codec means a new stream.
+        // oRTP counts the fixed 12-byte RTP header (RFC 3550 section 5.1) into the bytes.
         val bytes = stats.bytesRecv.toLong()
-        if (lastBytesRecv < 0L || bytes < lastBytesRecv) {
+        if (lastBytesRecv < 0L || bytes < lastBytesRecv || stats.audioCodec != rateCodec) {
+            rateCodec = stats.audioCodec
+            maxAvgPayloadKbps = null
             lastBytesRecv = bytes
             rateWindow.clear()
             rateWindowSum = 0L
         } else {
-            val delta = bytes - lastBytesRecv
+            val delta = (bytes - lastBytesRecv - RTP_HEADER_BYTES * (stats.packetsRecv - ratePackets)).coerceAtLeast(0L)
             lastBytesRecv = bytes
             rateWindow.addLast(delta)
             rateWindowSum += delta
@@ -198,6 +203,7 @@ class CallQualityTracker {
                 maxAvgPayloadKbps = maxOf(maxAvgPayloadKbps ?: 0f, kbps)
             }
         }
+        ratePackets = stats.packetsRecv
 
         if (picture != VideoHealthState.NOT_EXPECTED) {
             pictureSeconds++
@@ -328,6 +334,7 @@ class CallQualityTracker {
         const val RTT_FAIR = 200f
         const val RTT_POOR = 300f
         const val RATE_WINDOW_S = 5
+        const val RTP_HEADER_BYTES = 12L
         const val DEVICE_DELAY_MS = 30f
     }
 }

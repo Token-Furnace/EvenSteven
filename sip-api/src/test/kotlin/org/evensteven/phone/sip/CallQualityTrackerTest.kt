@@ -224,22 +224,35 @@ class CallQualityTrackerTest {
         val t = CallQualityTracker()
         var packets = 0
         var bytes = 0
-        // 5 seconds at 16 kbit/s (2000 bytes/s), then 5 seconds at 32 kbit/s (4000 bytes/s)
-        repeat(5) { packets += 50; bytes += 2000; t.onSample(sample("opus", 48000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
-        repeat(5) { packets += 50; bytes += 4000; t.onSample(sample("opus", 48000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        // 16 kbit/s, then 32 kbit/s: 2000 and 4000 bytes of sound a second, plus 50 headers of 12 bytes
+        repeat(5) { packets += 50; bytes += 2600; t.onSample(sample("opus", 48000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        repeat(5) { packets += 50; bytes += 4600; t.onSample(sample("opus", 48000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
         val high = t.summary()!!.estimatedScore!! // should reflect 32 kbit/s, not 16
         val tLow = CallQualityTracker()
         var p2 = 0; var b2 = 0
-        repeat(10) { p2 += 50; b2 += 2000; tLow.onSample(sample("opus", 48000, p2, b2, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        repeat(10) { p2 += 50; b2 += 2600; tLow.onSample(sample("opus", 48000, p2, b2, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
         val low = tLow.summary()!!.estimatedScore!!
         assertTrue("high=$high low=$low", high > low)
+    }
+
+    @Test
+    fun `a new stream forgets the bit rate of the old one`() {
+        val restarted = CallQualityTracker()
+        val low = CallQualityTracker()
+        repeat(7) { restarted.onSample(sample("opus", 48000, 50 * (it + 1), 6600 * (it + 1), 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        repeat(7) {
+            val next = sample("opus", 48000, 1000 + 50 * it, 2600 * (it + 1), 40f, 20f)
+            restarted.onSample(next, VideoHealthState.NOT_EXPECTED, false)
+            low.onSample(next, VideoHealthState.NOT_EXPECTED, false)
+        }
+        assertEquals(low.summary()!!.estimatedScore!!, restarted.summary()!!.estimatedScore!!, 0.001f)
     }
 
     @Test
     fun `estimated score unknown codec is null`() {
         val t = CallQualityTracker()
         var packets = 0; var bytes = 0
-        repeat(10) { packets += 50; bytes += 4000; t.onSample(sample("G726", 8000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        repeat(10) { packets += 50; bytes += 4600; t.onSample(sample("G726", 8000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
         assertNull(t.summary()!!.estimatedScore)
         assertTrue(t.summary()!!.report().contains("Estimated sound score: unknown"))
     }
