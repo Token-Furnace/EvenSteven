@@ -709,6 +709,7 @@ private fun EvenStevenMainScreen(
             applyNav(snapshotNav().applyIncomingEvent(incomingEvent))
             if (incomingEvent.openMessageThreadKey.isNotBlank()) {
                 app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
+                SipForegroundService.cancelMessageNotification(context, incomingEvent.openMessageThreadKey)
             }
             onConsumeIncomingEvent()
         }
@@ -1458,6 +1459,7 @@ private fun EvenStevenMainScreen(
                             }.start()
                         } else {
                             app.voipMessageRepository.markThreadRead(conv.threadKey)
+                            SipForegroundService.cancelMessageNotification(context, conv.threadKey)
                         }
                     },
                     onDeleteConversation = { key ->
@@ -1465,6 +1467,7 @@ private fun EvenStevenMainScreen(
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
                             applyNav(snapshotNav().onConversationDeleted(key))
                             app.deleteMessageThread(key)
+                            SipForegroundService.cancelMessageNotification(context, key)
                         } else {
                             deleteCarrierTexts(
                                 app,
@@ -1948,6 +1951,7 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().closeMessageThread())
                         composerStore.clear(threadKey)
                         app.deleteMessageThread(threadKey)
+                        SipForegroundService.cancelMessageNotification(context, threadKey)
                     } else {
                         deleteCarrierTexts(
                             app,

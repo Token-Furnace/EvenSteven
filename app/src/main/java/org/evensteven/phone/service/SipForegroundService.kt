@@ -438,7 +438,6 @@ class SipForegroundService : Service() {
         private const val CALL_NOTIFICATION_ID = 1002
         private const val MISSED_NOTIFICATION_ID = 1003
         private const val ONGOING_FOREGROUND_NOTIFICATION_ID = 1004
-        private const val MESSAGE_NOTIFICATION_BASE_ID = 2000
 
         // One structured greppable line per successful transition; the same
         // values are recorded on the service instance (activeFgsType).
@@ -847,6 +846,9 @@ class SipForegroundService : Service() {
         /**
          * #878: message notice for [lineLabel]. [accountKey] is the thread's
          * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
+         *
+         * #1158: tag+id+requestCode are derived from the thread key so two
+         * conversations never share a notification slot or PendingIntent.
          */
         fun showIncomingMessageNotification(
             context: Context,
@@ -857,10 +859,10 @@ class SipForegroundService : Service() {
             accountKey: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val notifId = MESSAGE_NOTIFICATION_BASE_ID + (threadKey.hashCode() and 0x0FFF)
+            val identity = SipMessageNotificationIdentity.of(threadKey)
             val openThread = PendingIntent.getActivity(
                 context,
-                notifId,
+                identity.requestCode,
                 Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra(MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
@@ -877,7 +879,19 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
-            runCatching { nm.notify(notifId, notif) }
+            // Remove a pre-#1158 notification for this same thread (posted with no tag and the
+            // old colliding numeric id) so an upgrade does not leave a duplicate/stale slot behind.
+            runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
+            runCatching { nm.notify(identity.tag, identity.id, notif) }
+        }
+
+        /** Cancels the SIP/voip.ms message notification for [threadKey], if any. */
+        fun cancelMessageNotification(context: Context, threadKey: String) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val identity = SipMessageNotificationIdentity.of(threadKey)
+            runCatching { nm.cancel(identity.tag, identity.id) }
+            // Also clear a pre-#1158 notification for this thread (no tag, legacy id).
+            runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
         }
 
         /**

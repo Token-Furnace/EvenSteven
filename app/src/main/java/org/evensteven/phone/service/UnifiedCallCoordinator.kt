@@ -4638,6 +4638,8 @@ class UnifiedCallCoordinator(
     fun announceIncomingMessage(saved: VoipMessage) {
         if (activeMessageThreadKey == saved.threadKey) {
             voipMessageRepository?.markThreadRead(saved.threadKey)
+            // #1158: clear any existing notice for the thread the user is already reading.
+            SipForegroundService.cancelMessageNotification(appContext, saved.threadKey)
         } else {
             val account = sipAccountRepository.getAccount(saved.accountId)
             val lineLabel = account?.effectiveLabel ?: "SIP"
