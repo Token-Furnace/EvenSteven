@@ -97,6 +97,9 @@
     <string name="call_not_connected">Zvans nav savienots</string>
     <string name="call_declined">Zvans noraidīts</string>
     <string name="call_number_not_found">Numurs nav atrasts</string>
+    <string name="call_failure_more_info">Plašāka informācija</string>
+    <string name="call_failure_network_said">Tīkls ziņoja: %1$s</string>
+    <string name="call_failure_android_said">Android ziņoja: %1$s</string>
     <string name="call_again">Zvanīt vēlreiz</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>

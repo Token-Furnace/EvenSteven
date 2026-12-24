@@ -97,6 +97,9 @@
     <string name="call_not_connected">تېلېفون ئۇلانمىدى</string>
     <string name="call_declined">تېلېفون رەت قىلىندى</string>
     <string name="call_number_not_found">نومۇر تېپىلمىدى</string>
+    <string name="call_failure_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
+    <string name="call_failure_network_said">تور جاۋابى: %1$s</string>
+    <string name="call_failure_android_said">Android جاۋابى: %1$s</string>
     <string name="call_again">قايتا تېلېفون قىلىش</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
     <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>

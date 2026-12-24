@@ -97,6 +97,9 @@
     <string name="call_not_connected">通話がつながりませんでした</string>
     <string name="call_declined">通話が拒否されました</string>
     <string name="call_number_not_found">番号が見つかりません</string>
+    <string name="call_failure_more_info">詳細</string>
+    <string name="call_failure_network_said">ネットワークの応答: %1$s</string>
+    <string name="call_failure_android_said">Android の応答: %1$s</string>
     <string name="call_again">もう一度発信</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
     <string name="dialpad_line_offline">%1$s はオフラインです</string>

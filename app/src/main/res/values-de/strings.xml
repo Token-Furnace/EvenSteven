@@ -97,6 +97,9 @@
     <string name="call_not_connected">Anruf nicht verbunden</string>
     <string name="call_declined">Anruf abgelehnt</string>
     <string name="call_number_not_found">Nummer nicht gefunden</string>
+    <string name="call_failure_more_info">Mehr Infos</string>
+    <string name="call_failure_network_said">Netz meldet: %1$s</string>
+    <string name="call_failure_android_said">Android meldet: %1$s</string>
     <string name="call_again">Erneut anrufen</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>

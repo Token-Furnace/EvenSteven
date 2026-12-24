@@ -14,9 +14,9 @@ package org.evensteven.phone.model
  *   from the Reason header, where a Q.850-protocol Reason actually carried
  *   it (RFC 3326 §2; RFC 3398 §7.2.4.1 maps Q.850 to SIP, this only echoes
  *   what was received), is appended as a labelled received cause.
- * - CELLULAR transport: Android DisconnectCause label/description OS-localized
- *   as the OS supplied: label, else description, else the network's own
- *   words (ImsReasonInfo extra message), else the telecomCode fallback
+ * - CELLULAR transport: the network's own words (ImsReasonInfo extra message),
+ *   else Android's DisconnectCause label, else its description, as the OS
+ *   supplied them, else the telecomCode fallback
  *   "code N". The DisconnectCause reason string is NOT used as
  *   display text (Android documents it as not-for-display/logging); it
  *   stays in the raw fields for the details view only. Never empty:
@@ -79,9 +79,10 @@ object CallFailureDisplay {
         // supplied. The reason string is deliberately NOT display text:
         // Android documents DisconnectCause.reason as not intended for
         // display (logging only); it remains available in raw fields.
-        val osSupplied = fields?.telecomLabel?.takeIf { it.isNotBlank() }
+        // The network's own words come first (Shri, 24 December 2026).
+        val osSupplied = fields?.imsExtraText?.takeIf { it.isNotBlank() }
+            ?: fields?.telecomLabel?.takeIf { it.isNotBlank() }
             ?: fields?.telecomDescription?.takeIf { it.isNotBlank() }
-            ?: fields?.imsExtraText?.takeIf { it.isNotBlank() }
 
         return osSupplied?.takeIf { it.isNotBlank() } ?: "code $code"
     }
@@ -123,8 +124,8 @@ object CallFailureDisplay {
      * SIP: the SIP reason phrase exactly as received (e.g. "Busy Here").
      * No phrase -> null (the bare status belongs on the code line only).
      * Without a SIP status, this app's own reason ("Connection lost") comes first.
-     * CELLULAR: the Android DisconnectCause label, else description, as
-     * the OS supplied it, else the ImsReasonInfo extra message. The reason string is never main-line text
+     * CELLULAR: the network's own words (ImsReasonInfo extra message), else
+     * the Android DisconnectCause label, else description. The reason string is never main-line text
      * (Android: not-for-display/logging; raw details view only).
      */
     fun reasonMain(fields: CallFailureFields?, transport: CallTransportType): String? =
@@ -133,9 +134,9 @@ object CallFailureDisplay {
                 fields?.telecomDescription?.takeIf { fields.sipStatus == null && it.isNotBlank() }
                     ?: fields?.sipPhrase?.takeIf { it.isNotBlank() }
             CallTransportType.CELLULAR -> fields?.let {
-                it.telecomLabel?.takeIf { it.isNotBlank() }
+                it.imsExtraText?.takeIf { it.isNotBlank() }
+                    ?: it.telecomLabel?.takeIf { it.isNotBlank() }
                     ?: it.telecomDescription?.takeIf { it.isNotBlank() }
-                    ?: it.imsExtraText?.takeIf { it.isNotBlank() }
             }
         }
 

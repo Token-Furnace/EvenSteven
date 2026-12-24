@@ -1,6 +1,8 @@
 package org.evensteven.phone.ui.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
@@ -9,10 +11,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.R
@@ -60,17 +68,16 @@ fun CallFailureDialog(
                 tint = MaterialTheme.colorScheme.error
             )
         },
-        // Two lines only (Shri): the reason is the title, the code is under it.
+        // Two lines (Shri): the reason is the title, the code is under it. Any other
+        // received text is one tap away, never left out (Shri and Steve, 24 December 2026).
         title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium) },
         text = verdict.exactCode.takeIf { it.isNotBlank() }?.let { code ->
             {
                 // Centred like the title above it.
-                Text(
-                    code,
-                    style = MaterialTheme.typography.labelMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(code, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                    if (verdict.hasMoreInfo) MoreInfo(verdict)
+                }
             }
         },
         confirmButton = {
@@ -87,6 +94,30 @@ fun CallFailureDialog(
         },
         dismissButton = onCallAgain?.let { { CloseButton(onDismiss) } }
     )
+}
+
+/** "More info", replaced on tap by what the network and Android each said. */
+@Composable
+private fun MoreInfo(verdict: FailureVerdict) {
+    var shown by rememberSaveable(verdict) { mutableStateOf(false) }
+    if (!shown) {
+        TextButton(
+            onClick = { shown = true },
+            modifier = Modifier.testTag("call_failure_more_info")
+        ) {
+            Text(stringResource(R.string.call_failure_more_info))
+        }
+        return
+    }
+    Column(
+        Modifier.padding(top = 12.dp).testTag("call_failure_said"),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        listOfNotNull(
+            verdict.networkSaid?.let { stringResource(R.string.call_failure_network_said, it) },
+            verdict.androidSaid?.let { stringResource(R.string.call_failure_android_said, it) }
+        ).forEach { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
+    }
 }
 
 @Composable

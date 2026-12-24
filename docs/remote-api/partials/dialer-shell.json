@@ -2524,6 +2524,40 @@
       },
       "conditions": "call_failure_dialog is shown and trying again is not certainly pointless (offersCallAgain, #833)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:TextButton|onClick=onCallAgain`"
+    },
+    {
+      "id": "call_failure_more_info",
+      "parent": "call_failure_dialog",
+      "kind": "button",
+      "role": "expand",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "alternativeStringResources": [
+          "R.string.call_failure_network_said",
+          "R.string.call_failure_android_said"
+        ]
+      },
+      "states": [
+        "button",
+        "after a tap: what the network said and what Android said"
+      ],
+      "actions": [
+        "click: shows the received texts in place of the button"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`",
+      "dataSource": "verdict.networkSaid, verdict.androidSaid",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "call_failure_dialog is shown and a received text is not in its two lines (#833)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`"
     }
   ]
 }

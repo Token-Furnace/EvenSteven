@@ -97,6 +97,9 @@
     <string name="call_not_connected">通話未接通</string>
     <string name="call_declined">通話已被拒接</string>
     <string name="call_number_not_found">找不到該號碼</string>
+    <string name="call_failure_more_info">更多資訊</string>
+    <string name="call_failure_network_said">網絡回應：%1$s</string>
+    <string name="call_failure_android_said">Android 回應：%1$s</string>
     <string name="call_again">再次致電</string>
     <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>

@@ -5,6 +5,7 @@ import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.ui.components.callFailureLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -38,7 +39,10 @@ class CallFailureVerdictTest {
             )
         )
         assertEquals("Call not connected", verdict.plainMessage)
-        assertEquals("Number not valid · SIP 404", verdict.exactCode)
+        assertEquals("Not Found · SIP 404", verdict.exactCode)
+        // Android's text is one tap away, never left out.
+        assertTrue(verdict.hasMoreInfo)
+        assertEquals("Not Found" to "Number not valid", verdict.networkSaid to verdict.androidSaid)
     }
 
     @Test
@@ -213,11 +217,30 @@ class CallFailureVerdictTest {
     }
 
     @Test
-    fun cellularEmptyAndroidText_mainIsNetworkTextFromIms_androidTextStillWins() {
+    fun sim_networkTextFirst_moreInfoOnlyWhenAndroidSaidSomethingElse() {
         val empty = CauseChain(telecomCode = 1, telecomLabel = "", telecomDescription = " ", imsExtraText = "Service Unavailable")
         assertEquals("Service Unavailable", chainToFailureVerdict(empty).plainMessage)
         assertEquals("code 1", chainToFailureVerdict(empty).exactCode)
-        assertEquals("Line busy.", chainToFailureVerdict(empty.copy(telecomLabel = "Line busy.")).plainMessage)
+        assertFalse(chainToFailureVerdict(empty).hasMoreInfo)
+        val both = chainToFailureVerdict(empty.copy(telecomLabel = "Line busy.", imsExtraText = "Busy Here"))
+        assertEquals("Busy Here", both.plainMessage)
+        assertEquals("Line busy.", both.androidSaid)
+        assertTrue(both.hasMoreInfo)
+        val androidOnly = chainToFailureVerdict(CauseChain(telecomCode = 1, telecomLabel = "Line busy."))
+        assertEquals("Line busy.", androidOnly.plainMessage)
+        assertFalse(androidOnly.hasMoreInfo)
+    }
+
+    @Test
+    fun sipServersOwnWords_areOneTapAway_whenOursReplaceThem() {
+        fun verdict(status: Int, phrase: String) = chainToFailureVerdict(
+            CauseChain(telecomCode = 3, telecomLabel = "SIP $status", telecomDescription = phrase, sipStatus = status))
+        assertEquals("Does Not Exist Anywhere", verdict(604, "Does Not Exist Anywhere").networkSaid)
+        assertTrue(verdict(604, "Does Not Exist Anywhere").hasMoreInfo)
+        for ((status, phrase) in listOf(486 to "Busy Here", 603 to "Decline", 404 to "Not Found")) {
+            assertFalse(phrase, verdict(status, phrase).hasMoreInfo)
+            assertEquals(null, verdict(status, phrase).androidSaid)
+        }
     }
 
     @Test

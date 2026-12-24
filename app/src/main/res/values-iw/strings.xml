@@ -97,6 +97,9 @@
     <string name="call_not_connected">השיחה לא חוברה</string>
     <string name="call_declined">השיחה נדחתה</string>
     <string name="call_number_not_found">המספר לא נמצא</string>
+    <string name="call_failure_more_info">מידע נוסף</string>
+    <string name="call_failure_network_said">תשובת הרשת: %1$s</string>
+    <string name="call_failure_android_said">תשובת Android: %1$s</string>
     <string name="call_again">התקשרות חוזרת</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>

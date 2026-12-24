@@ -2365,6 +2365,10 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
     val reportedCodeLine = sipCodeLine
         ?: CallFailureDisplay.networkSipStatus(chain.imsCode, chain.imsExtra)?.let { "SIP $it" }
         ?: "code ${chain.telecomCode}"
+    val networkText = chain.imsExtraText?.takeIf { it.isNotBlank() }
+    // The reason string is deliberately excluded (Android: not for display).
+    val androidText = chain.telecomLabel?.takeIf { it.isNotBlank() }
+        ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
     val phrase = if (chain.sipStatus != null) {
         // SIP end: reason phrase exactly as received (description), unless
         // description is just the code-line label repeated (code-only end).
@@ -2372,12 +2376,9 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         chain.telecomDescription?.takeIf { it.isNotBlank() }
             ?.takeIf { desc -> (label == null || desc != label) && desc != sipCodeLine }
     } else {
-        // Cellular/Android end: OS label/description as supplied; when both
-        // are empty, the network's own words from ImsReasonInfo (#833 "Done
-        // when"). The reason string is deliberately excluded (not-for-display).
-        chain.telecomLabel?.takeIf { it.isNotBlank() }
-            ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
-            ?: chain.imsExtraText?.takeIf { it.isNotBlank() }
+        // SIM call: the network's own words first (ImsReasonInfo), then
+        // Android's (Shri, 24 December 2026).
+        networkText ?: androidText
     }
     val (main, codeLine) = CallFailureDisplay.lines(
         reported = phrase,
@@ -2415,7 +2416,9 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         exactCode = codeLine ?: reportedCodeLine,
         retryAdvice = retryAdvice,
         blame = blame,
-        rawChainEcho = rawEcho
+        rawChainEcho = rawEcho,
+        networkSaid = if (chain.sipStatus != null) phrase else networkText,
+        androidSaid = androidText.takeIf { chain.sipStatus == null },
     )
 }
 

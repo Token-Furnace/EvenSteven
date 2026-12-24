@@ -148,6 +148,25 @@ class CallFailureDialogTest {
         assertEquals(1, dismisses)
     }
 
+    @Test
+    fun moreInfo_showsWhatNetworkAndAndroidSaid_afterOneTap() {
+        val network = context.getString(R.string.call_failure_network_said, "Not Found")
+        val android = context.getString(R.string.call_failure_android_said, "Number not valid")
+        setDialog(failure("Call not connected", "Not Found · SIP 404")
+            .copy(networkSaid = "Not Found", androidSaid = "Number not valid"))
+        assertEquals(0, nodeCount(android))
+        composeRule.onNodeWithText(str(R.string.call_failure_more_info)).performClick()
+        composeRule.onNodeWithText(network).assertIsDisplayed()
+        composeRule.onNodeWithText(android).assertIsDisplayed()
+        assertEquals(0, nodeCount(str(R.string.call_failure_more_info)))
+    }
+
+    @Test
+    fun moreInfo_absentWhenNothingIsLeftOut() {
+        setDialog(failure("Busy Here", "SIP 486").copy(networkSaid = "Busy Here"))
+        assertEquals(0, nodeCount(str(R.string.call_failure_more_info)))
+    }
+
     // ---- b-fix3 red-on-old-code behavioural pins ----
 
     @Test
