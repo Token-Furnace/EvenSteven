@@ -164,16 +164,11 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
                     if (hold) entry.toggleCellular() else null
                 Kind.SIP_HOLD_FOR_CELLULAR_DIAL ->
                     if (hold) null else entry.rollbackCellularDial()
-                // #1056: confirmed hold of the tracked leg resumes the
-                // other SIP leg (executor revalidates via setSipHold).
+                // #1056 (#1064): confirmed hold of the tracked leg resumes the
+                // other SIP leg; the executor brings it to the front first
+                // (mute carries over), then unholds it.
                 Kind.SIP_HOLD_THEN_SIP_RESUME ->
-                    if (hold) {
-                        entry.secondarySipCallId?.let { resumeId ->
-                            Action(ActionKind.RESUME_SIP, sipCallId = resumeId)
-                        }
-                    } else {
-                        null
-                    }
+                    if (hold) entry.resumeOtherSip() else null
                 else -> null
             }
         }
@@ -296,6 +291,12 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
 
     private fun Kind.isCellularKeyed(): Boolean =
         this == Kind.CELLULAR_HOLD_THEN_SIP_RESUME || this == Kind.CELLULAR_HOLD_FOR_SIP_DIAL
+
+    private fun Pending.resumeOtherSip(): Action = Action(
+        kind = ActionKind.RESUME_OTHER_SIP,
+        sipCallId = sipCallId,
+        secondarySipCallId = secondarySipCallId
+    )
 
     private fun Pending.toggleCellular(): Action = Action(
         kind = ActionKind.TOGGLE_CELLULAR,

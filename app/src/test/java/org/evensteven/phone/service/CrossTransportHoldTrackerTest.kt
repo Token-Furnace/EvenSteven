@@ -431,8 +431,11 @@ class CrossTransportHoldTrackerTest {
         val actions = tracker.onSipHoldConfirmed("sip-a", hold = true)
 
         assertEquals(1, actions.size)
-        assertEquals(CrossTransportHoldTracker.ActionKind.RESUME_SIP, actions[0].kind)
-        assertEquals("sip-b", actions[0].sipCallId)
+        // #1064 unified contract: RESUME_OTHER_SIP carries held leg + target;
+        // the executor brings the target to front (mute carries) then resumes.
+        assertEquals(CrossTransportHoldTracker.ActionKind.RESUME_OTHER_SIP, actions[0].kind)
+        assertEquals("sip-a", actions[0].sipCallId)
+        assertEquals("sip-b", actions[0].secondarySipCallId)
         assertFalse(tracker.isPending(token))
     }
 
