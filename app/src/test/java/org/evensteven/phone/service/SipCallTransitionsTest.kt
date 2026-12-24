@@ -1919,6 +1919,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun commitVideoChoice_keepsTheRemoteVideoReportedDuringTheAccept() {
+        // #819: the engine reported the far picture before accept returned.
+        val offered = sipCall(incomingVideoOffer = true, localVideoEnabled = false, isVideoCall = false)
+        val chosen = SipCallTransitions.respondToVideoUpgrade(offered, true, true)!!.info
+        val latest = SipCallTransitions.videoState(
+            offered, offered.callId, local = false, remote = true,
+            incomingOffer = false, canSwitch = true, codecName = "PCMU / H264"
+        ).info
+
+        val committed = SipCallTransitions.commitVideoChoice(latest, chosen)!!
+
+        assertEquals(true, committed.remoteVideoEnabled)
+        assertEquals(true, committed.localVideoEnabled)
+        assertEquals(true, committed.isVideoCall)
+        assertEquals(false, committed.incomingVideoOffer)
+        assertEquals("PCMU / H264", committed.detailBadge)
+    }
+
+    @Test
+    fun commitVideoChoice_neverBringsBackAnEndedCall() {
+        val chosen = sipCall(localVideoEnabled = true)
+        assertNull(SipCallTransitions.commitVideoChoice(null, chosen))
+        val other = chosen.copy(callId = "other")
+        assertEquals(other, SipCallTransitions.commitVideoChoice(other, chosen))
+    }
+
+    @Test
     fun respondToVideoUpgrade_userPickedEarpiece_noUpgrade() {
         // #1160: accepting the far side's video must not override a
         // route the user picked this call.

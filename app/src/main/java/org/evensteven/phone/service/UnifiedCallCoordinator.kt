@@ -46,6 +46,7 @@ import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.diagnostics.EvenStevenCallEventStream
+import org.evensteven.phone.diagnostics.ShownPictureProbe
 import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.diagnostics.EvenStevenEventStreamGate
 import org.evensteven.phone.data.routingPolicy
@@ -100,6 +101,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimServiceState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.qualityLine
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -143,6 +145,7 @@ import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.VideoHealthMonitor
 import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
 import org.evensteven.phone.sip.SipEndReason
@@ -3020,6 +3023,7 @@ class UnifiedCallCoordinator(
 
     fun setSipVideoWindows(remoteView: Any?, previewView: Any?) {
         engine?.setVideoWindows(remoteView, previewView)
+        shownPicture.attach(remoteView)
         // #489 T3: renderer texture updates are the only true frame evidence;
         // feed them to the watchdog while the stream is switched on (no surface ownership).
         evenStevenEventStream.attachRendererWindows(remote = remoteView, preview = previewView)
@@ -3049,13 +3053,13 @@ class UnifiedCallCoordinator(
         // landed during the engine call (it invalidates the sequence and has
         // already applied the revert); overwriting it here re-claimed video.
         if (videoToggles.isCurrent(info.callId, seq)) {
-            _sipActiveCall.value = result.info
+            _sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)
             if (result.shouldUpgradeToSpeaker) {
                 selectSipAudioRoute(AudioRoute.SPEAKER)
             }
         }
         videoToggles.commit(info.callId, seq)
-        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
+        _sipActiveCall.value?.let { SipForegroundService.showOngoingCallNotification(appContext, it) }
     }
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
@@ -3085,13 +3089,13 @@ class UnifiedCallCoordinator(
         engine?.respondToRemoteVideoUpgrade(info.callId, result.canAccept)
         // Same ordering guard as toggleSipVideo above.
         if (videoToggles.isCurrent(info.callId, seq)) {
-            _sipActiveCall.value = result.info
+            _sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)
             if (result.shouldUpgradeToSpeaker) {
                 selectSipAudioRoute(AudioRoute.SPEAKER)
             }
         }
         videoToggles.commit(info.callId, seq)
-        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
+        _sipActiveCall.value?.let { SipForegroundService.showOngoingCallNotification(appContext, it) }
     }
 
     fun switchSipCamera() {
@@ -3126,6 +3130,11 @@ class UnifiedCallCoordinator(
     private var mediaHealth = MediaHealthMonitor()
     private var mediaLastState = MediaHealthState.NOT_MONITORING
 
+    // #819: same one-second tick, for the other side's picture.
+    private val videoHealth = VideoHealthMonitor()
+    private val shownPicture = ShownPictureProbe()
+    private var mediaTicks = 0
+
     private fun startMediaWatchdog(callKey: String) {
         if (mediaWatchdogKey == callKey && mediaWatchdogJob?.isActive == true) return
         stopMediaWatchdog()
@@ -3137,6 +3146,8 @@ class UnifiedCallCoordinator(
         mediaHealth = MediaHealthMonitor()
         mediaLastState = MediaHealthState.NOT_MONITORING
         mediaHealth.start(SystemClock.elapsedRealtime())
+        videoHealth.reset()
+        mediaTicks = 0
         mediaWatchdogJob = scope.launch {
             while (isActive) {
                 delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
@@ -3151,6 +3162,7 @@ class UnifiedCallCoordinator(
         val nowMs = SystemClock.elapsedRealtime()
         if (!SipCallTransitions.mediaExpected(info)) {
             mediaHealth.pause()
+            videoHealth.reset()
             mediaWatchdogPaused = true
             return true
         }
@@ -3168,6 +3180,7 @@ class UnifiedCallCoordinator(
         val debugFigureLine = mediaHealth.onDebugSnapshot(snapshot).render()
         onSipLog(debugFigureLine)
         if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
+        checkCallQuality(nowMs, snapshot)
         if (state != mediaLastState) {
             when (state) {
                 MediaHealthState.MEDIA_INTERRUPTED -> onSipLog("sip_media_interrupted")
@@ -3206,6 +3219,28 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * #819: is the other side's picture moving, and how good is the call. A
+     * change of state is logged at once, the figures every [QUALITY_LOG_TICKS].
+     */
+    private fun checkCallQuality(nowMs: Long, snapshot: SipCallStatsSnapshot?) {
+        if (snapshot == null) return
+        mediaTicks++
+        val pictureOnScreen = snapshot.videoStream != null && shownPicture.attached
+        // Every other second is enough to call a picture black, and halves the cost.
+        val picture = if (pictureOnScreen && mediaTicks % 2 == 0) shownPicture.look() else null
+        if (videoHealth.onSample(nowMs, pictureOnScreen, snapshot.videoStream, picture)) {
+            logCallQuality(videoHealth.render())
+        }
+        if (mediaTicks % QUALITY_LOG_TICKS == 0) logCallQuality(snapshot.qualityLine())
+    }
+
+    /** Same two places as the media sample line: the log on the phone, and logcat in debug mode. */
+    private fun logCallQuality(line: String) {
+        onSipLog(line)
+        if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", line)
+    }
+
     private fun mayAppEndCall(info: UnifiedCallInfo): Boolean =
         mayAppEndCall(info) { emergencyDetector.isEmergencyNumber(it) }
 
@@ -3241,6 +3276,7 @@ class UnifiedCallCoordinator(
         mediaWatchdogKey = null
         mediaWatchdogPaused = false
         mediaHealth.stop()
+        videoHealth.reset()
     }
 
     private fun stopCustomRingbackIfCellularIdle() {
@@ -5848,6 +5884,8 @@ class UnifiedCallCoordinator(
     }
 
     private companion object {
+        private const val QUALITY_LOG_TICKS = 5
+
         /** Short: this holds up ringing. */
         private const val SIP_LIST_WAIT_MS = 500L
         const val TAG = "UnifiedCallCoordinator"

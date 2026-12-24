@@ -730,6 +730,24 @@ object SipCallTransitions {
         )
     }
 
+    /**
+     * Applies the user's video choice to [latest], the call as it is after the
+     * engine was told. The engine can settle the change during that very call and
+     * report the other side's video; writing back [chosen], made before, would
+     * lose that report: the called side then showed "Video is off" for the rest
+     * of the call although the picture was arriving (#819).
+     */
+    fun commitVideoChoice(latest: UnifiedCallInfo?, chosen: UnifiedCallInfo): UnifiedCallInfo? {
+        if (latest == null || latest.callId != chosen.callId) return latest
+        return latest.copy(
+            localVideoEnabled = chosen.localVideoEnabled,
+            isVideoCall = chosen.localVideoEnabled || latest.remoteVideoEnabled,
+            incomingVideoOffer = chosen.incomingVideoOffer,
+            videoFailure = chosen.videoFailure,
+            videoFailureDetail = chosen.videoFailureDetail
+        )
+    }
+
     data class ToggleVideoResult(
         val info: UnifiedCallInfo,
         val nextEnabled: Boolean,
