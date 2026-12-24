@@ -3154,6 +3154,10 @@ class UnifiedCallCoordinator(
     // Quality per call id. A tracker outlives switching to another call and is dropped
     // once the call's history row is written (or the call ends without a row).
     private val qualityStore = CallQualityStore()
+
+    // #819 telemetry 3: network readings for the tracker, alive exactly as
+    // long as the media watchdog (started/stopped with it below).
+    private val callNetworkReader = CallNetworkReader(appContext)
     private val _callProblems = MutableStateFlow<List<CallProblem>>(emptyList())
 
     /** What is wrong with the current call right now, worst first. */
@@ -3179,6 +3183,7 @@ class UnifiedCallCoordinator(
         mediaTicks = 0
         // Keep per-call tracker across call switches (do not reset it here).
         _callProblems.value = qualityStore.trackerFor(callKey).live()
+        callNetworkReader.start()
         mediaWatchdogJob = scope.launch {
             while (isActive) {
                 delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
@@ -3266,7 +3271,7 @@ class UnifiedCallCoordinator(
             logCallQuality(videoHealth.render())
         }
         val tracker = qualityStore.trackerFor(mediaWatchdogKey ?: return)
-        tracker.onSample(snapshot, videoHealth.state, muted)
+        tracker.onSample(snapshot, videoHealth.state, muted, callNetworkReader.sample())
         _callProblems.value = tracker.live()
         if (mediaTicks % QUALITY_LOG_TICKS == 0) logCallQuality(snapshot.qualityLine())
     }
@@ -3321,6 +3326,7 @@ class UnifiedCallCoordinator(
     }
 
     private fun stopMediaWatchdog() {
+        callNetworkReader.stop()
         mediaWatchdogJob?.cancel()
         mediaWatchdogJob = null
         mediaWatchdogKey = null
