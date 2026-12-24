@@ -77,6 +77,7 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -161,6 +162,7 @@ import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.UnavailableReason
 import org.evensteven.phone.sip.VoipEngineListener
 import org.evensteven.phone.sip.isFailureClass
+import org.evensteven.phone.sip.offersCallAgain
 import org.evensteven.phone.sip.pendingFailureAfter
 import org.evensteven.phone.sip.parseReasonHeader
 import org.evensteven.phone.sip.toMediaActivitySample
@@ -328,11 +330,11 @@ class UnifiedCallCoordinator(
             val transportName = CallTransportType.CELLULAR.name
             onSipLog("mergeConference refused: transport=" + transportName)
         },
-        onCellularCallFailure = { chain ->
+        onCellularCallFailure = { chain, target ->
             // Category-only log: transport only, no codes/text here (codes
             // are logged at the capture boundary in CellularCallManager).
             onSipLog("cellular_call_failure transport=CELLULAR")
-            reportCallFailure(chain)
+            reportCallFailure(chain, target)
             // #833 b-fix3 defect 4 carry one-liner: persist the captured chain
             // so the read-side FAILED join annotates the outgoing system row
             // (Recents FAILED row reason + code). Annotation only.
@@ -882,8 +884,26 @@ class UnifiedCallCoordinator(
         _lastCallFailure.value = null
     }
 
+    /** The call behind the newest failure, paired with that failure (#833 "Call again"). */
+    @Volatile
+    private var failedCallTarget: Pair<CauseChain, FailedCallTarget>? = null
+
+    /** The call to repeat for [failure], or null when "Call again" must not be offered (#833). */
+    fun callAgainTarget(failure: CauseChain): FailedCallTarget? =
+        failedCallTarget?.takeIf { it.first === failure }?.second
+            ?.takeIf { offersCallAgain(failure, it.withVideo) }
+
+    /** Number and line of the tracked SIP call [callId]; null for a conference. */
+    fun failedSipCallTarget(callId: String): FailedCallTarget? = sipCallById(callId)?.let(::failedCallTargetOf)
+
+    private fun failedCallTargetOf(info: UnifiedCallInfo): FailedCallTarget? =
+        if (info.isConference) null
+        else FailedCallTarget.of(info.remoteNumber, info.lineId, info.remoteName, info.isVideoCall)
+
     /** Every ended call may report here; only a failure reaches the slot (#833). */
-    fun reportCallFailure(chain: CauseChain) {
+    fun reportCallFailure(chain: CauseChain, target: FailedCallTarget? = null) {
+        // Set first, so the message never shows before its own target is known.
+        if (isFailureClass(chain)) failedCallTarget = target?.let { chain to it }
         _lastCallFailure.update { pending -> pendingFailureAfter(pending, chain) }
     }
 
@@ -4885,7 +4905,8 @@ class UnifiedCallCoordinator(
             if (inviteStart > 0L && endedElapsed >= inviteStart) endedElapsed - inviteStart else 0L
         val klass = SipCallTransitions.noFinalResponseClass(codes, waitMs)
         reportCallFailure(
-            SipCallTransitions.causeChainForNoFinalResponse(klass, endedAtMs = System.currentTimeMillis())
+            SipCallTransitions.causeChainForNoFinalResponse(klass, endedAtMs = System.currentTimeMillis()),
+            info?.let(::failedCallTargetOf)
         )
     }
 
@@ -5054,7 +5075,7 @@ class UnifiedCallCoordinator(
                     null
                 )
             } else {
-                reportCallFailure(failureChain)
+                reportCallFailure(failureChain, failedCallTargetOf(endedInfo))
             }
         }
         // Post after this callback unwinds (engines can invoke onCallEnded on
@@ -5090,7 +5111,8 @@ class UnifiedCallCoordinator(
                 disconnectCause = cause,
                 mediaLost = mediaLostEnd,
                 provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
-                waitMs = sipWaitMs(callKey)
+                waitMs = sipWaitMs(callKey),
+                localReasonText = localReasonText
             )
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
             val primaryInfo = _sipActiveCall.value
@@ -5182,7 +5204,8 @@ class UnifiedCallCoordinator(
             disconnectCause = cause,
             mediaLost = mediaLostEnd,
             provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
-            waitMs = sipWaitMs(callKey)
+            waitMs = sipWaitMs(callKey),
+            localReasonText = localReasonText
         )
 
         val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()

@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">چاقىرىق رەت قىلىندى: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">%1$s نىڭ چاقىرىقى رەت قىلىندى: بۇ لىنىيە شىفىرلاشنى تەلەپ قىلىدۇ، چاقىرغۇچى ئۇنى تەمىنلىمىدى.</string>
     <string name="route_err_cellular_failed">Android Telecom ئارقىلىق SIM تېلېفونى ئۇرالمىدى.</string>
-    <string name="call_fail_title_failed">تېلېفون مەغلۇپ بولدى</string>
+    <string name="call_not_connected">تېلېفون ئۇلانمىدى</string>
+    <string name="call_declined">تېلېفون رەت قىلىندى</string>
+    <string name="call_number_not_found">نومۇر تېپىلمىدى</string>
+    <string name="call_failure_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
+    <string name="call_failure_network_said">تور جاۋابى: %1$s</string>
+    <string name="call_failure_android_said">Android جاۋابى: %1$s</string>
+    <string name="call_again">قايتا تېلېفون قىلىش</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
     <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>
     <string name="dialpad_sim_no_service">%1$s دا مۇلازىمەت يوق</string>
@@ -290,6 +296,8 @@
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>
     <string name="messages_new">يېڭى SIP ئۇچۇرى</string>
     <string name="messages_from_account">SIP ھېساباتىدىن ئەۋەتىش</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI ياكى نومۇر (مەسىلەن sip:100@pbx.local)</string>
     <string name="messages_input_hint">ئۇچۇر</string>
     <string name="messages_send">ئەۋەتىش</string>
