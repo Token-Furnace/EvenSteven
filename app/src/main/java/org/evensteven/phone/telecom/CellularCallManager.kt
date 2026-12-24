@@ -765,7 +765,8 @@ class CellularCallManager(
         isMuted = audioState.isMuted
         currentAudioRoute = mapRoute(audioState.route)
         availableAudioRoutes = supportedRoutes(audioState.supportedRouteMask)
-            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+            // #1165 parity: never fabricate EARPIECE from an empty mask.
+            .ifEmpty { setOf(AudioRoute.SPEAKER) }
         logAudioStateTransition(audioState)
         logAudioAssertCandidate(audioState)
         refreshState()

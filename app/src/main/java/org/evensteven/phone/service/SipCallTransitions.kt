@@ -681,7 +681,9 @@ object SipCallTransitions {
             info = updated,
             wasVideo = wasVideo,
             nowVideo = nowVideo,
-            shouldUpgradeToSpeaker = nowVideo && !wasVideo && current.audioRoute == AudioRoute.EARPIECE,
+            // #1160: never override a route the user picked this call.
+            shouldUpgradeToSpeaker = nowVideo && !wasVideo && current.audioRoute == AudioRoute.EARPIECE &&
+                !current.audioRouteChosenByUser,
             shouldNotify = nowVideo != wasVideo
         )
     }
@@ -712,7 +714,9 @@ object SipCallTransitions {
         return ToggleVideoResult(
             info = updated,
             nextEnabled = nextEnabled,
-            shouldUpgradeToSpeaker = nextEnabled && info.audioRoute == AudioRoute.EARPIECE
+            // #1160: never override a route the user picked this call.
+            shouldUpgradeToSpeaker = nextEnabled && info.audioRoute == AudioRoute.EARPIECE &&
+                !info.audioRouteChosenByUser
         )
     }
 
@@ -745,7 +749,9 @@ object SipCallTransitions {
         return VideoUpgradeResult(
             info = updated,
             canAccept = canAccept,
-            shouldUpgradeToSpeaker = canAccept && info.audioRoute == AudioRoute.EARPIECE
+            // #1160: never override a route the user picked this call.
+            shouldUpgradeToSpeaker = canAccept && info.audioRoute == AudioRoute.EARPIECE &&
+                !info.audioRouteChosenByUser
         )
     }
 

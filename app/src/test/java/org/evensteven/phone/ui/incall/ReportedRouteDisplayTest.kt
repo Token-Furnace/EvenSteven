@@ -1242,4 +1242,59 @@ class ReportedRouteDisplayTest {
         assertFalse(display.mismatch)
         assertFalse(display.pending)
     }
+
+    // ------------------------------------------------------- #1165 earpiece-less
+
+    @Test
+    fun `earpiece-less device actual earpiece sample never wins over confirmed speaker`() {
+        // #1165: comm device reads earpiece (framework default) while
+        // the SDK stream plays on the loudspeaker; with EARPIECE not
+        // offered the actual sample must be suppressed.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = AudioRoute.SPEAKER,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = 0L,
+            offeredRoutes = setOf(AudioRoute.SPEAKER)
+        )
+        assertEquals(AudioRoute.SPEAKER, display.primary)
+        assertFalse(display.mismatch)
+    }
+
+    @Test
+    fun `earpiece-less device requested earpiece never shows as primary`() {
+        // #1165: null-null branch — a stuck EARPIECE request (Telecom
+        // echo recorded before the coordinator guard) must display the
+        // offered SPEAKER route, never "Phone".
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.EARPIECE,
+            confirmedPlayback = null,
+            confirmedCapture = null,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = null,
+            actualCapture = null,
+            offeredRoutes = setOf(AudioRoute.SPEAKER)
+        )
+        assertEquals(AudioRoute.SPEAKER, display.primary)
+    }
+
+    @Test
+    fun `earpiece offered device display unchanged by guard`() {
+        // Phones with an earpiece: offered set contains EARPIECE, the
+        // guard is inert and the legacy actual-wins behaviour stands.
+        val display = reportedRouteDisplay(
+            requested = AudioRoute.SPEAKER,
+            confirmedPlayback = AudioRoute.SPEAKER,
+            confirmedCapture = AudioRoute.SPEAKER,
+            legacyFallback = AudioRoute.EARPIECE,
+            actualPlayback = AudioRoute.EARPIECE,
+            actualCapture = AudioRoute.EARPIECE,
+            actualAgeMs = 0L,
+            offeredRoutes = setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+        )
+        assertEquals(AudioRoute.EARPIECE, display.primary)
+    }
 }

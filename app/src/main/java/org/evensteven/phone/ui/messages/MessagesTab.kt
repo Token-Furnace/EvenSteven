@@ -565,13 +565,16 @@ fun MessageThreadSheet(
         onStopOrDispose { onActiveThreadChanged(null) }
     }
 
-    LaunchedEffect(messageItems.size) {
-        if (messageItems.isNotEmpty()) {
-            listState.animateScrollToItem(messageItems.lastIndex)
-            kotlinx.coroutines.delay(500) // pictures load after the first layout
-            listState.scrollToItem(messageItems.lastIndex, Int.MAX_VALUE / 2)
-        }
-    }
+    // Issue #1118: scroll only when the user is already at the bottom, or when
+    // their own outgoing message just landed; never on delete or same-size
+    // updates. The decision is captured during composition (before the new
+    // items layout) so `canScrollForward` still reflects the pre-insert
+    // position, mirroring the #837 capture-before-layout pattern in RecentsTab.
+    ConversationScrollToBottom(
+        items = messageItems,
+        listState = listState,
+        threadKey = conversation.threadKey
+    )
 
     // #973: the keyboard shrinks the list; keep the newest message in view.
     val imeShown = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -932,6 +935,42 @@ fun MessageThreadSheet(
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.ActionDismissed)
             }
         )
+    }
+}
+
+/**
+ * Issue #1118 scroll wiring for one open conversation: jump to the bottom only
+ * when the decision says so. Extracted from [MessageThreadSheet] so the list
+ * host in the androidTest can drive it with a hoisted [listState]; production
+ * wiring (same arguments, same place in composition) is unchanged.
+ */
+@Composable
+internal fun ConversationScrollToBottom(
+    items: List<MessageItemUi>,
+    listState: LazyListState,
+    threadKey: String
+) {
+    val previousMessageSize = remember(threadKey) { mutableStateOf<Int?>(null) }
+    // Captured during COMPOSITION (before the new items layout) so
+    // `canScrollForward` still reflects the pre-insert position: keyed retention
+    // shifts firstVisibleItemIndex after layout, which would hide "was at bottom".
+    val shouldScrollToBottom = remember(threadKey, items.size) {
+        conversationScrollDecision(
+            previousSize = previousMessageSize.value,
+            newSize = items.size,
+            wasAtBottom = !listState.canScrollForward,
+            lastItemIsOwn = items.lastOrNull()?.isOutgoing == true
+        )
+    }
+    LaunchedEffect(threadKey, items.size) {
+        // Record before animating: a change landing while this effect is
+        // suspended must still compare against the size it replaced.
+        previousMessageSize.value = items.size
+        if (shouldScrollToBottom) {
+            listState.animateScrollToItem(items.lastIndex)
+            kotlinx.coroutines.delay(500) // pictures load after the first layout
+            listState.scrollToItem(items.lastIndex, Int.MAX_VALUE / 2)
+        }
     }
 }
 
