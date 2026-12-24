@@ -89,7 +89,7 @@ fun SmsRoleLostNotice(
             // title -> body -> button -> close in both layouts.
             IconButton(
                 onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 6.dp).size(28.dp)
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 6.dp).size(48.dp)
                     .testTag(TAG_SMS_ROLE_LOST_NOTICE_DISMISS),
             ) {
                 Icon(
@@ -117,8 +117,10 @@ fun smsRoleLostNoticeShown(
 /**
  * SIM or phone accounts exist on this device: an active subscription, or a
  * call-capable phone account of another package in the current user (own SIP
- * accounts never count, mirroring SimDiscovery's own-package exclusion, so a
- * SIM-less device cannot false-positive).
+ * accounts never count, mirroring SimDiscovery's own-package exclusion).
+ * Broader than SimDiscovery eligibility by design: any active subscription
+ * (even data-only) or other-package call-capable handle counts, so the
+ * notice can appear where no voice-capable SIM exists; it is dismissible.
  */
 @SuppressLint("MissingPermission")
 fun simOrPhoneAccountsExist(context: Context): Boolean {

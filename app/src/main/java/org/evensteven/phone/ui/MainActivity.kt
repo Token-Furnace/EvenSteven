@@ -507,8 +507,10 @@ private fun EvenStevenMainScreen(
     // #1103 ongoing leg: SIM/phone accounts exist on this device, so SIM texts
     // would be shown while the SMS role is held; re-derived when the role or the
     // provider version moves.
-    val accountsExist = remember(smsRoleAction, carrierVersion) {
-        simOrPhoneAccountsExist(context)
+    var accountsTick by remember { mutableIntStateOf(0) }
+    val accountsExist = remember(smsRoleAction, carrierVersion, accountsTick) {
+        if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.UNAVAILABLE) false
+        else simOrPhoneAccountsExist(context)
     }
     // #1103: a restored SMS role clears the notice dismiss, so the notice is
     // persistent across role losses instead of dismissable once forever.
@@ -657,6 +659,7 @@ private fun EvenStevenMainScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+        accountsTick++
     }
 
     // Camera permission is requested on demand when the user places a SIP video call
@@ -804,6 +807,7 @@ private fun EvenStevenMainScreen(
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
                 smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+                accountsTick++
                 refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()

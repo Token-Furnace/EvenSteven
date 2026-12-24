@@ -31,7 +31,8 @@ class SmsRoleLostNoticeWiringTest {
     @Test
     fun accountsExistIsReDerivedFromTheDevice() {
         val tab = source("ui/MainActivity.kt")
-        assertTrue(tab.contains("val accountsExist = remember(smsRoleAction, carrierVersion)"))
+        assertTrue(tab.contains("val accountsExist = remember(smsRoleAction, carrierVersion, accountsTick)"))
+        assertTrue(tab.contains("accountsTick++"))
         assertTrue(tab.contains("simOrPhoneAccountsExist(context)"))
     }
 
