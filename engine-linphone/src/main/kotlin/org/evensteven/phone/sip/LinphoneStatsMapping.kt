@@ -128,3 +128,80 @@ internal object LinphoneStatsMapping {
             "decoder=$decoder encoder=$encoder"
     }
 }
+
+/**
+ * Observation-based age of the far-end RTCP report for one media stream (#819).
+ *
+ * Why observation-based: neither pinned Linphone SDK exposes an RTCP timestamp
+ * or report count on `CallStats` (javap-verified absence in 5.4.129 and 5.5.52),
+ * so the closest public evidence is what a far-end report block leaves behind:
+ * the oRTP RTCP receive-bandwidth sliding window
+ * (`CallStats.rtcpDownloadBandwidth > 0` = an RTCP report arrived recently) and
+ * a change of the report-carried figures (`CallStats.receiverLossRate`,
+ * `CallStats.roundTripDelay`) between two polls.
+ *
+ * Fresh evidence = [freshEvidence] true OR the tuple changed since the previous
+ * poll; either stamps the observation time, so the returned age restarts at 0.
+ * The tuple-change half catches reports the bandwidth window misses (and vice
+ * versa), but a peer whose reports are byte-identical for a long time reads as
+ * stale - that is the honest answer, not a fabricated 0.
+ *
+ * Resolution bound: [LinphoneEngine.getCallStats] polls at the media-health
+ * sample cadence (MediaHealthMonitor.SAMPLE_INTERVAL_MS = 1000 ms), so ages are
+ * quantized to the poll grid and a report that arrived between polls lands on
+ * the next poll.
+ *
+ * Fail-safe direction: a missed change detection only makes the age older, and
+ * an older age eventually crosses the caller's stale threshold - unknown, never
+ * a false measured 0 sending loss.
+ */
+class FarReportAgeTracker(
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+) {
+    private class Seen(var tuple: List<Float>, var changedAtMs: Long = Long.MIN_VALUE)
+
+    private val seen = object : LinkedHashMap<String, Seen>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Seen>?,
+        ): Boolean = size > MAX_TRACKED_CALLS
+    }
+
+    /**
+     * Observe one poll of stream [id]. [freshEvidence] says the engine just saw
+     * RTCP from the far end; [tuple] is the report-carried figure set to compare
+     * with the previous poll. Returns the age in ms since the far-end report
+     * was last observed, or null when none has been observed yet on this call.
+     */
+    @Synchronized
+    fun observe(id: String, freshEvidence: Boolean, tuple: List<Float>): Long? {
+        val now = nowMs()
+        val previous = seen[id]
+        if (previous == null) {
+            // First sample for this call: nothing observed yet stamps nothing,
+            // fresh evidence stamps now (age 0, the report just arrived).
+            val changedAt = if (freshEvidence) now else Long.MIN_VALUE
+            seen[id] = Seen(tuple, changedAt)
+            return if (changedAt == Long.MIN_VALUE) null else (now - changedAt).coerceAtLeast(0)
+        }
+        if (freshEvidence || previous.tuple != tuple) {
+            if (previous.tuple != tuple) previous.tuple = tuple
+            previous.changedAtMs = now
+        }
+        return if (previous.changedAtMs == Long.MIN_VALUE) {
+            null
+        } else {
+            (now - previous.changedAtMs).coerceAtLeast(0)
+        }
+    }
+
+    /** Drop [id]'s observation state (call ended); a later call starts unknown again. */
+    @Synchronized
+    fun forget(id: String) {
+        seen.remove(id)
+    }
+
+    companion object {
+        /** A port can outlive many calls; bounded LRU keeps it honest. */
+        const val MAX_TRACKED_CALLS: Int = 64
+    }
+}

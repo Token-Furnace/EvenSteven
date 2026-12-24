@@ -422,7 +422,13 @@ class NativeBaresipDialogPort(
     override fun callStats(callId: String): BaresipNativePort.CallStats? {
         if (!delegate.capabilities().callStats) return null
         val stats = bridge.nativeCallStats(callId) ?: return null
-        return stats.toCallStats(rtcpRecent = rtcpFreshness.observe(callId, stats))
+        // One observe per read: the same age feeds the freshness bit and the
+        // far-end report age, never two observations of one poll.
+        val age = rtcpFreshness.ageMs(callId, stats)
+        return stats.toCallStats(
+            rtcpRecent = age != null && age <= RtcpFreshnessTracker.DEFAULT_FRESH_WINDOW_MS,
+            farReportAgeMs = age,
+        )
     }
 
     /**
@@ -446,9 +452,12 @@ class NativeBaresipDialogPort(
  * nothing (empty text, 0 rate/loss, `"unknown"` ICE). [rtcpRecent] is the
  * one RTCP evidence bit: the shim has no RTCP RX bandwidth, only an RTCP
  * report snapshot, so freshness is decided by [RtcpFreshnessTracker].
+ * [farReportAgeMs] is that tracker's age in ms since the last changed report;
+ * null = none observed yet on this call, so the far-end sending-loss figure is
+ * unknown, never a measured 0.
  * Never fabricate an `"None"` encryption claim or a codec name.
  */
-private fun NativeCallStats.toCallStats(rtcpRecent: Boolean): BaresipNativePort.CallStats =
+private fun NativeCallStats.toCallStats(rtcpRecent: Boolean, farReportAgeMs: Long?): BaresipNativePort.CallStats =
     BaresipNativePort.CallStats(
         remotePeer = "",
         sipCallId = "",
@@ -473,6 +482,7 @@ private fun NativeCallStats.toCallStats(rtcpRecent: Boolean): BaresipNativePort.
         roundTripMs = rtcpRttUs / 1000f,
         iceState = "unknown",
         rtcpRecent = rtcpRecent,
+        farReportAgeMs = farReportAgeMs,
     )
 
 /**
@@ -541,7 +551,7 @@ class RtcpFreshnessTracker(
     }
 
     @Synchronized
-    fun observe(callId: String, stats: NativeCallStats): Boolean {
+    private fun observeInternal(callId: String, stats: NativeCallStats): Long? {
         val tuple = listOf(
             stats.rtcpRxSent, stats.rtcpRxLost, stats.rtcpRxJitterUs, stats.rtcpRttUs,
             stats.rtcpTxSent, stats.rtcpTxLost, stats.rtcpTxJitterUs,
@@ -551,14 +561,23 @@ class RtcpFreshnessTracker(
         if (previous == null) {
             // First read: the snapshot may be old, so it proves nothing yet.
             seen[callId] = Seen(tuple)
-            return false
+            return null
         }
         if (previous.tuple != tuple) {
             previous.tuple = tuple
             previous.changedAtMs = now
         }
-        return previous.changedAtMs != Long.MIN_VALUE &&
-            now - previous.changedAtMs <= freshWindowMs
+        return if (previous.changedAtMs == Long.MIN_VALUE) null else now - previous.changedAtMs
+    }
+
+    /** Age in ms since the last changed far-end RTCP report; null = none observed yet. */
+    @Synchronized
+    fun ageMs(callId: String, stats: NativeCallStats): Long? = observeInternal(callId, stats)
+
+    @Synchronized
+    fun observe(callId: String, stats: NativeCallStats): Boolean {
+        val age = observeInternal(callId, stats)
+        return age != null && age <= freshWindowMs
     }
 
     companion object {
