@@ -301,6 +301,10 @@
     <string name="messages_composer_picture">بىر رەسىملىك ئۇچۇر سۈپىتىدە ئەۋەتىلىدۇ</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
     <string name="msg_err_store_unavailable">ئۇچۇر يوللانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="msg_not_saved">ساقلانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
@@ -695,6 +699,7 @@
     <string name="messages_new_picture_too_many_recipients">رەسىم ئەڭ كۆپ 10 ئادەمگە ئەۋەتىلىدۇ</string>
     <string name="messages_mms_tap_to_retry">چۈشۈرۈشنى قايتا سىناش ئۈچۈن چېكىڭ</string>
     <string name="messages_mms_picture_not_sent">رەسىم ئەۋەتىلمىدى</string>
+    <string name="messages_mms_gif_still_notice">ھەرىكەتلىك سۈرەت SIM كارتىسى ئۈچۈن بەك چوڭ؛ پەقەت مۇقىم سۈرەت ئەۋەتىلىدۇ.</string>
     <string name="messages_mms_group_reply_sender_only">گۇرۇپپا ئۇچۇرى، لېكىن ئۆزىڭىزنىڭ نومۇرى نامەلۇم. جاۋاب پەقەت ئەۋەتكۈچىگىلا بارىدۇ.</string>
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
@@ -999,4 +1004,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">ئالىي</string>
     <string name="emergency_advanced_removed_line">ئىلگىرى تاللانغان سىزىق — ئەمدى يوق</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

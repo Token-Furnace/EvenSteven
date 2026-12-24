@@ -49,5 +49,11 @@ class ProviderSendAttempts(
         /** Fixed categories, never message content. */
         const val SEND_ERROR = "send_error"
         const val NO_SOURCE = "no_source"
+
+        /** The relay looked at the text and did not take it (or its config is unusable). */
+        const val RELAY_REFUSED = "relay_refused"
+
+        /** The relay refused before looking (bad/expired token, forbidden line). */
+        const val RELAY_AUTH_REFUSED = "relay_auth_refused"
     }
 }

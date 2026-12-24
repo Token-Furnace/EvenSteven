@@ -42,6 +42,18 @@ class BaseModuleTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Unexpected"):
                 self.check_entries("base/lib/arm64-v8a/libgojni.so", name)
 
+    def test_forbid_embedded_rejects_gojni_default_allows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "app.aab"
+            with ZipFile(artifact, "w") as archive:
+                archive.writestr("base/lib/arm64-v8a/libgojni.so",
+                                 elf_bytes("base/lib/arm64-v8a/libgojni.so"))
+                archive.writestr("base/lib/arm64-v8a/libc++_shared.so",
+                                 elf_bytes("base/lib/arm64-v8a/libc++_shared.so"))
+            self.assertEqual(2, check(artifact))
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                check(artifact, allow_embedded=False)
+
     def test_empty_base_rejected(self):
         with self.assertRaisesRegex(ValueError, "No base"):
             self.check_entries("feature/lib/arm64-v8a/libgojni.so")

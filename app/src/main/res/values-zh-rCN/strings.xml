@@ -296,6 +296,10 @@
     <string name="messages_composer_picture">作为一条图片消息发送</string>
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">内容过长或过大，无法通过此线路发送</string>
     <string name="msg_err_store_unavailable">消息未发送：消息存储不可用</string>
     <string name="msg_not_saved">未保存：消息存储不可用</string>
@@ -683,6 +687,7 @@
     <string name="messages_new_picture_too_many_recipients">图片消息最多可发送给10人</string>
     <string name="messages_mms_tap_to_retry">点按重新下载图片</string>
     <string name="messages_mms_picture_not_sent">图片发送失败</string>
+    <string name="messages_mms_gif_still_notice">动态图片对于 SIM 卡过大，将只发送静态图片。</string>
     <string name="messages_mms_group_reply_sender_only">群组信息，但您自己的号码未知。回复只会发送给发件人。</string>
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
@@ -987,4 +992,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">高级设置</string>
     <string name="emergency_advanced_removed_line">之前选择的线路 — 已不可用</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

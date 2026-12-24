@@ -7,9 +7,9 @@ import android.content.pm.ServiceInfo
 // mask at a call site. There is deliberately no failure-driven switching here:
 // a startForeground failure with the intended mask is logged and recorded by
 // the caller, never retried with a different type (issue #2). One exception:
-// Android 14+ refuses the microphone type to an app that is off screen, and a
-// call must keep its service then, so the caller drops only that bit, logs it,
-// and asks again when the app is on screen.
+// Android 14+ refuses the microphone or camera type to an app that is off
+// screen, and a call must keep its service then, so the caller drops only the
+// refused bit, logs it, and asks again when the app is on screen.
 
 /**
  * Single source of truth for the foreground-service type mask each
@@ -78,6 +78,11 @@ object FgsTypePolicy {
 
     /** What is left of [mask] when Android refuses the microphone type to a call that starts off screen. */
     fun withoutMicrophone(mask: Int): Int = mask and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE.inv()
+
+    fun hasCamera(mask: Int): Boolean = mask and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA != 0
+
+    /** What is left of [mask] when Android refuses the camera type to a call that starts off screen. */
+    fun withoutCamera(mask: Int): Int = mask and ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA.inv()
 
     private fun microphone(granted: Boolean): Int =
         if (granted) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0

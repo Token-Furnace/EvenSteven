@@ -310,6 +310,10 @@
     <string name="messages_composer_picture">נשלח כהודעת תמונה אחת</string>
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
     <string name="msg_err_store_unavailable">ההודעה לא נשלחה: אחסון ההודעות אינו זמין</string>
     <string name="msg_not_saved">לא נשמרה: אחסון ההודעות אינו זמין</string>
@@ -716,6 +720,7 @@
     <string name="messages_new_picture_too_many_recipients">ניתן לשלוח תמונה ל־10 אנשים לכל היותר</string>
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
+    <string name="messages_mms_gif_still_notice">התמונה המונפשת גדולה מדי עבור ה-SIM; תישלח רק תמונה סטטית.</string>
     <string name="messages_mms_group_reply_sender_only">הודעה קבוצתית, אבל המספר שלך אינו ידוע. התשובה תגיע רק לשולח.</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>
@@ -1020,4 +1025,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">מתקדם</string>
     <string name="emergency_advanced_removed_line">הקו שנבחר קודם — אינו זמין עוד</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

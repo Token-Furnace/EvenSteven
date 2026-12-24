@@ -38,6 +38,11 @@ class SipMuteOrigin1178Test {
         File("app/src/main/java/org/evensteven/phone/telecom/EvenStevenInCallService.kt")
     ).first { it.exists() }.readText()
 
+    private val connectionSource: String = listOf(
+        File("src/main/java/org/evensteven/phone/telecom/VoipConnectionService.kt"),
+        File("app/src/main/java/org/evensteven/phone/telecom/VoipConnectionService.kt")
+    ).first { it.exists() }.readText()
+
     private fun section(source: String, start: String, end: String): String =
         source.substringAfter(start).substringBefore(end)
 
@@ -192,5 +197,104 @@ class SipMuteOrigin1178Test {
             "stale-binding guard mirrors onAudioStateChanged",
             cellularSource.contains("onMuteStateChanged dropped: stale-binding")
         )
+    }
+
+    // ------------------------------------------------- answer-entry clear sites
+
+    @Test
+    fun sipAnswerEntry_clearsStaleMarkerBeforePublishAndDispatch() {
+        val answer = section(
+            coordinatorSource,
+            "fun answerSipCall(callId: String, withVideo: Boolean = false) {",
+            "fun setSipVideoWindows"
+        )
+        assertTrue("SIP answer entry clears the marker", answer.contains("telecomServiceUnmuted = false"))
+        val clearAt = answer.indexOf("telecomServiceUnmuted = false")
+        assertTrue("clear site present", clearAt >= 0)
+        val publishAt = answer.indexOf("SipCallTransitions.answer(info, callId, canVideo)")
+        assertTrue("answer publish seam present", publishAt >= 0)
+        assertTrue("clear precedes the answer publish", clearAt < publishAt)
+        val ringAt = answer.indexOf("incomingRing.answered(SIP_RING_OWNER_PREFIX + callId)")
+        assertTrue("ring-owner publish present", ringAt >= 0)
+        assertTrue("clear precedes the ring-owner publish", clearAt < ringAt)
+        val activeAt = answer.indexOf("sipConnections[callId]?.setActive()")
+        assertTrue("connection setActive present", activeAt >= 0)
+        assertTrue("clear precedes setActive", clearAt < activeAt)
+        val dispatchAt = answer.indexOf("engine?.answer(callId, withVideo = canVideo)")
+        assertTrue("engine answer dispatch present", dispatchAt >= 0)
+        assertTrue("clear precedes the engine answer dispatch", clearAt < dispatchAt)
+    }
+
+    @Test
+    fun sipAnswerEntry_coversTelecomUiAnswerToo() {
+        // Telecom-UI SIP answer (system incoming UI / headset) dispatches
+        // Connection.onAnswer on the self-managed connection, which funnels into
+        // the same answerSipCall head clear as the app-UI button path.
+        val voip = section(
+            connectionSource,
+            "override fun onAnswer()",
+            "override fun onReject()"
+        )
+        assertTrue("Telecom-UI SIP answer must funnel into answerSipCall", voip.contains("answerSipCall(it)"))
+    }
+
+    @Test
+    fun cellularAnswerEntry_clearsStaleMarkerBeforeDispatch() {
+        val branch = section(
+            coordinatorSource,
+            "fun answerCurrentOrById(",
+            "fun declineCurrentOrById("
+        )
+        assertTrue("cellular answer branch clears the marker", branch.contains("telecomServiceUnmuted = false"))
+        val clearAt = branch.indexOf("telecomServiceUnmuted = false")
+        assertTrue("clear site present", clearAt >= 0)
+        val branchAt = branch.indexOf("CallTransportType.CELLULAR -> {")
+        assertTrue("CELLULAR branch present", branchAt >= 0)
+        assertTrue("clear sits inside the CELLULAR branch", branchAt < clearAt)
+        val dispatchAt = branch.indexOf("cellularCallManager.answer(callId)")
+        assertTrue("cellular answer dispatch present", dispatchAt >= 0)
+        assertTrue("clear precedes the cellular answer dispatch", clearAt < dispatchAt)
+    }
+
+    @Test
+    fun existingClearSites_unchanged() {
+        // The six pre-existing clear sites survive untouched next to the two
+        // answer-entry clears (guards the artefact windows this fix extends).
+        val dial = section(
+            coordinatorSource,
+            "asSecondaryLeg: Boolean = false",
+            "leaveQuietSipCallToDial()"
+        )
+        assertTrue("dial entry still clears", dial.contains("telecomServiceUnmuted = false"))
+        val incoming = section(
+            coordinatorSource,
+            "fun acceptIncomingConnection(callId: String, conn: VoipConnection): Boolean {",
+            "val current = _sipActiveCall.value"
+        )
+        assertTrue("incoming creation still clears", incoming.contains("telecomServiceUnmuted = false"))
+        val echo = section(
+            coordinatorSource,
+            "fun onInCallServiceMuteEcho()",
+            "sipConnections[id]?.recordTelecomMutedAck()"
+        )
+        assertTrue("true echo still clears before acking", echo.contains("telecomServiceUnmuted = false"))
+        val toggle = section(
+            coordinatorSource,
+            "private fun toggleSipMute()",
+            "val next = !info.isMuted"
+        )
+        assertTrue("app toggle still clears", toggle.contains("telecomServiceUnmuted = false"))
+        val hold = section(
+            coordinatorSource,
+            "fun setSipHold(callId: String, hold: Boolean",
+            "val operation = if (hold) \"hold\" else \"resume\""
+        )
+        assertTrue("hold/resume entry still clears", hold.contains("telecomServiceUnmuted = false"))
+        val end = section(
+            coordinatorSource,
+            "private fun clearSipActiveCall(callKey: String) {",
+            "if (mediaWatchdogKey == callKey) stopMediaWatchdog()"
+        )
+        assertTrue("call-end boundary still clears", end.contains("telecomServiceUnmuted = false"))
     }
 }

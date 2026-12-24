@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.messages
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.LineMessaging
+import org.evensteven.phone.messaging.ProviderSendAttempts
 import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SmsLength
 import org.evensteven.phone.messaging.SmsLength.ComposerHint
@@ -138,6 +139,10 @@ data class MessageItemUi(
             (status == MessageStatusKind.FAILED || status == MessageStatusKind.UNKNOWN)
         ) errorDetail else null
 
+    /** Plain-words kind of [visibleErrorDetail] for internal category codes; RAW shows the detail as stored. */
+    val visibleErrorDetailKind: ProviderDetailKind
+        get() = providerDetailKind(visibleErrorDetail)
+
     /**
      * Retry is offered only for a definitive FAILED outcome. The retry path
      * resends [body] verbatim over SIP, so an uncertain status
@@ -156,6 +161,22 @@ data class MessageItemUi(
             (status == MessageStatusKind.SENT || status == MessageStatusKind.DELIVERED)
 
     val showFailedIndicator: Boolean get() = canRetry
+}
+
+/**
+ * Plain-words kind of a provider failure detail (#1145 signature 4):
+ * internal category codes (send_error, no_source, relay refusals) are
+ * shown as localized sentences by the bubble; every other detail —
+ * including the token port's already-plain sentences — shows as stored.
+ */
+enum class ProviderDetailKind { SEND_ERROR, NO_SOURCE, RELAY_REFUSED, RELAY_AUTH_REFUSED, RAW }
+
+fun providerDetailKind(detail: String?): ProviderDetailKind = when (detail) {
+    ProviderSendAttempts.SEND_ERROR -> ProviderDetailKind.SEND_ERROR
+    ProviderSendAttempts.NO_SOURCE -> ProviderDetailKind.NO_SOURCE
+    ProviderSendAttempts.RELAY_REFUSED -> ProviderDetailKind.RELAY_REFUSED
+    ProviderSendAttempts.RELAY_AUTH_REFUSED -> ProviderDetailKind.RELAY_AUTH_REFUSED
+    else -> ProviderDetailKind.RAW
 }
 
 /** One enabled-account chip in the new-message dialog (enabled only, order preserved). */

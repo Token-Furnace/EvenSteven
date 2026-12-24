@@ -35,7 +35,7 @@ import java.io.File
  */
 @Database(
     entities = [VoipMessageRow::class, ConversationSeqRow::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class VoipMessagesDatabase : RoomDatabase() {
@@ -61,6 +61,17 @@ abstract class VoipMessagesDatabase : RoomDatabase() {
 
         private val ADD_COPY_ID = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(ADD_COPY_ID_SQL)
+        }
+
+        /** Version 3 to 4 (#950): the announce intent rides the message row itself. */
+        const val ADD_ANNOUNCED_SQL = "ALTER TABLE voip_messages ADD COLUMN announced INTEGER NOT NULL DEFAULT 0"
+
+        private val ADD_ANNOUNCED = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(ADD_ANNOUNCED_SQL)
+                // Rows written before this flag existed were announced by the old intake; never re-notice history.
+                db.execSQL("UPDATE voip_messages SET announced = 1 WHERE announced = 0")
+            }
         }
 
         @Volatile
@@ -91,7 +102,7 @@ abstract class VoipMessagesDatabase : RoomDatabase() {
                 VoipMessagesDatabase::class.java,
                 file.absolutePath,
             )
-                .addMigrations(ADD_SEND_ATTEMPT, ADD_COPY_ID)
+                .addMigrations(ADD_SEND_ATTEMPT, ADD_COPY_ID, ADD_ANNOUNCED)
                 .openHelperFactory(SupportOpenHelperFactory(passphrase))
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 // The VoipMessageStore facade is synchronous by contract (the

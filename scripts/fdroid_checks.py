@@ -95,7 +95,9 @@ def build_field(text, field):
     return m.group(1) if m else None
 
 
-def validate(root):
+def validate(root, tailscale=None):
+    if tailscale not in (None, "bundled", "aarless"):
+        raise ValueError(f"tailscale must be bundled|aarless|None, got {tailscale!r}")
     root = Path(root)
     checks = []
     warns = []
@@ -268,12 +270,34 @@ def validate(root):
         f"{len(maven_recipe_needles)} missing={maven_recipe_missing}; "
         f"settings.gradle.kts url count={maven_url_count} needle={maven_url!r}",
     )
+    # Issue #23: recipe tailscale mode (bundled = bridge built from source;
+    # aarless = -PwithoutEmbeddedTailscale=true baked into gradle.properties
+    # and no bridge build). Auto = inferred from the recipe; explicit
+    # --tailscale must match, and both-present is always inconsistent.
     tailscale_needle = "bash ../scripts/build-tailscale-bridge.sh"
+    build_count = recipe.count(tailscale_needle)
+    prop_needle = "echo withoutEmbeddedTailscale=true >> ../gradle.properties"
+    prop_present = prop_needle in recipe
+    if tailscale is None:
+        mode = "aarless" if prop_present and not build_count else "bundled"
+    else:
+        mode = tailscale
+    ok(
+        "recipe_tailscale_mode_consistent",
+        not (build_count and prop_present),
+        f"bridge_builds={build_count} property={prop_present}",
+    )
+    ok(
+        "recipe_tailscale_mode_matches",
+        (mode == "bundled" and build_count >= 1 and not prop_present)
+        or (mode == "aarless" and prop_present and build_count == 0),
+        f"mode={mode} bridge_builds={build_count} property={prop_present}",
+    )
     ok(
         "recipe_builds_tailscale",
-        tailscale_needle in recipe,
+        build_count >= 1 if mode == "bundled" else not build_count,
         f"fdroid/org.evensteven.phone.yml "
-        f"count={recipe.count(tailscale_needle)} needle={tailscale_needle!r}",
+        f"count={build_count} needle={tailscale_needle!r} mode={mode}",
     )
     gradle_exclude_needles = [
         'exclude(group = "com.google.firebase")',
@@ -304,7 +328,12 @@ def validate(root):
     )
     # no forbidden prebuilt downloads in recipe build/prebuild
     ok("no_download_tools", not re.search(r"\b(curl|wget)\b", recipe))
-    ok("srclibs_pinned", "go@go1.27.4" in recipe and "linphone-sdk@5.5.52" in recipe)
+    ok(
+        "srclibs_pinned",
+        "linphone-sdk@5.5.52" in recipe
+        and (mode == "aarless" or "go@go1.27.4" in recipe),
+        f"mode={mode}",
+    )
     ok(
         "linphone_head_pinned_and_tested",
         "40a0da77344ad3a25e2d71dd72154239ba4cb4fe" in recipe
@@ -371,11 +400,31 @@ def validate(root):
         "warnings": warns,
         "gradle_version": [gradle_name, gradle_code],
         "application_id": app_id,
+        "tailscale_mode": mode,
     }
 
 
 if __name__ == "__main__":
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
-    r = validate(root)
+    argv = sys.argv[1:]
+    tailscale = None
+    positional = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--tailscale" and i + 1 < len(argv):
+            tailscale = argv[i + 1]
+            i += 2
+            continue
+        if a.startswith("--tailscale="):
+            tailscale = a.split("=", 1)[1]
+            i += 1
+            continue
+        positional.append(a)
+        i += 1
+    if tailscale not in (None, "bundled", "aarless"):
+        print(f"error: --tailscale must be bundled|aarless, got {tailscale!r}", file=sys.stderr)
+        sys.exit(2)
+    root = positional[0] if positional else "."
+    r = validate(root, tailscale=tailscale)
     print(json.dumps(r, indent=1, sort_keys=True))
     sys.exit(0 if r["verdict"] == "READY" else 1)
