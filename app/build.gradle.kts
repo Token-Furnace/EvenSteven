@@ -680,7 +680,6 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
-    implementation(files("libs/tailscale-bridge.aar"))
     if (moonshineEngine) {
         androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
         // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
