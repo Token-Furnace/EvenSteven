@@ -1,6 +1,8 @@
 package org.evensteven.phone.sip
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -79,5 +81,25 @@ class CallEndReasonTextTest {
             callEndReasonText(16, "Normal call clearing", "Call ended")
         )
         assertEquals("SIP 16 Call ended", callEndReasonText(16, "", "Call ended"))
+    }
+
+    @Test
+    fun q850SuppressionVerdict_table() {
+        // #1102 follow-up: pure verdict gate behind the suppression.
+        // Answered BYE Q.850 cause0 (derived 400): suppress.
+        assertTrue(q850SipPrefixSuppressed("Q.850", 400, answered = true, isErrorState = false))
+        // Case-insensitive protocol + in-class code.
+        assertTrue(q850SipPrefixSuppressed("q.850", 503, answered = true, isErrorState = false))
+        // Unanswered: genuine finals keep their prefix.
+        assertFalse(q850SipPrefixSuppressed("Q.850", 400, answered = false, isErrorState = false))
+        // Error state: transport/media failures keep today's rendering.
+        assertFalse(q850SipPrefixSuppressed("Q.850", 400, answered = true, isErrorState = true))
+        // Genuine SIP protocol never suppressed (incl. pre-answer 400).
+        assertFalse(q850SipPrefixSuppressed("SIP", 400, answered = true, isErrorState = false))
+        assertFalse(q850SipPrefixSuppressed("SIP", 503, answered = true, isErrorState = false))
+        // Cause 16 (code 16): outside the peer-final class, unchanged.
+        assertFalse(q850SipPrefixSuppressed("Q.850", 16, answered = true, isErrorState = false))
+        // Unknown/missing protocol: never suppress.
+        assertFalse(q850SipPrefixSuppressed(null, 400, answered = true, isErrorState = false))
     }
 }

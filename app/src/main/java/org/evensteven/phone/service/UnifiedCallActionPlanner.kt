@@ -11,6 +11,8 @@ object UnifiedCallActionPlanner {
         CELLULAR_SWAP,
         CELLULAR_HOLD_SIP_UNHOLD,
         SIP_HOLD_CELLULAR_TOGGLE,
+        /** #1056: two SIP legs — hold the active one, resume the held one. */
+        SIP_SWAP,
         NONE
     }
 
@@ -88,6 +90,9 @@ object UnifiedCallActionPlanner {
             secondaryTransport == CallTransportType.SIP -> SwapAction.CELLULAR_HOLD_SIP_UNHOLD
         primaryTransport == CallTransportType.SIP &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.SIP_HOLD_CELLULAR_TOGGLE
+        // #1056: SIP+SIP swap (was NONE — the button did nothing).
+        primaryTransport == CallTransportType.SIP &&
+            secondaryTransport == CallTransportType.SIP -> SwapAction.SIP_SWAP
         else -> SwapAction.NONE
     }
 
