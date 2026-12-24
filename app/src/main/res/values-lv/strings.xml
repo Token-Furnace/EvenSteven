@@ -300,6 +300,8 @@
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
     <string name="messages_new">Jauna SIP ziņa</string>
     <string name="messages_from_account">Sūtīt no SIP konta</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI vai numurs (piem. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Ziņa</string>
     <string name="messages_send">Sūtīt</string>

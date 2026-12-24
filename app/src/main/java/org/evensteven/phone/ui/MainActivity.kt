@@ -140,6 +140,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
 import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
 import org.evensteven.phone.appseam.AppSeamRemoteControlSession
@@ -1827,7 +1828,8 @@ private fun EvenStevenMainScreen(
             foregroundStarter = AppSeamForegroundServiceStarter,
             fsiCompat = AppSeamCanUseFullScreenIntent,
             killSwitch = AppSeamRemoteControlKillSwitch,
-            sessionSeam = AppSeamRemoteControlSession
+            sessionSeam = AppSeamRemoteControlSession,
+            eventsSink = AppSeamEvenStevenEventSink
         )
     }
 
@@ -1864,7 +1866,8 @@ private fun EvenStevenMainScreen(
                 // transcript viewer for the exact record.
                 selectContact(null)
                 transcriptRecord = rec
-            }
+            },
+            eventsSink = AppSeamEvenStevenEventSink
         )
     }
 
@@ -2064,7 +2067,8 @@ private fun EvenStevenMainScreen(
                 onSentInOtherThread = { otherKey ->
                     composerStore.clear(threadKey)
                     applyNav(snapshotNav().openMessageThread(otherKey))
-                }
+                },
+                eventsSink = AppSeamEvenStevenEventSink
             )
         }
     }
@@ -2159,7 +2163,7 @@ private fun EvenStevenMainScreen(
                         // A dialog closed meanwhile cannot show the failure: say it on a toast.
                         if (!onResult(result) && result is VoipMessageSendResult.Failed) {
                             android.widget.Toast.makeText(app, result.reason, android.widget.Toast.LENGTH_LONG).show()
-                            org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = result.reason)
+                            AppSeamEvenStevenEventSink.text(kind = "toast", text = result.reason)
                         }
                     }
                 } else {
@@ -2321,7 +2325,7 @@ private fun sendCarrierTextFromCompose(
     },
     notify = { text ->
         android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
-        org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = text)
+        AppSeamEvenStevenEventSink.text(kind = "toast", text = text)
     },
     onResult = onResult,
     send = send,
