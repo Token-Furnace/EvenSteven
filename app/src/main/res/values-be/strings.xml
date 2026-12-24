@@ -724,6 +724,7 @@
     <string name="messages_mms_tap_to_retry">Націсніце, каб паўтарыць спампоўку</string>
     <string name="messages_mms_picture_not_sent">Фота нельга даслаць</string>
     <string name="messages_mms_gif_still_notice">Анімаваны малюнак занадта вялікі для SIM; будзе адпраўлены толькі нерухомы малюнак.</string>
+    <string name="messages_mms_video_too_large">Відэа занадта вялікае для SIM; нічога не адпраўлена.</string>
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>

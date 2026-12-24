@@ -700,6 +700,7 @@
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
     <string name="messages_mms_gif_still_notice">Animeeritud pilt on SIM-kaardi jaoks liiga suur; saadetakse ainult liikumatu pilt.</string>
+    <string name="messages_mms_video_too_large">Video on SIM-kaardi jaoks liiga suur; midagi ei saadetud.</string>
     <string name="messages_mms_group_reply_sender_only">Rühmasõnum, kuid sinu enda number pole teada. Vastus läheb ainult saatjale.</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>

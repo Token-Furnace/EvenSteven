@@ -44,7 +44,8 @@ fun NewMessageDialogUi(
     showAddPicture: Boolean = false,
     onAddPicture: () -> Unit = {},
     onRemovePicture: () -> Unit = {},
-    gifStillNotice: String? = null
+    gifStillNotice: String? = null,
+    videoTooLargeNotice: String? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -129,6 +130,15 @@ fun NewMessageDialogUi(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.testTag("messages_new_mms_gif_still_notice")
+                        )
+                    }
+
+                    videoTooLargeNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("messages_new_mms_video_too_large_notice")
                         )
                     }
 
