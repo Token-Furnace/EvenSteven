@@ -273,13 +273,12 @@ private fun RecentRowItem(
     }
     // #833: reason segments per layout -- main reason line exactly as reported
     // plus a small code line under it, derived verbatim-first from the captured
-    // failure cause chain. Default null keeps non-failed rows unchanged.
-    val (reasonMain, reasonCode) = rec.failureFields?.let { fields ->
-        Pair(
-            CallFailureDisplay.reasonMain(fields, rec.transportType),
-            CallFailureDisplay.codeLine(fields, rec.transportType)
-        )
-    } ?: Pair(null, null)
+    // failure cause chain; our own words when that reason is missing, vague or
+    // declined (CallFailureDisplay.lines). Default null keeps non-failed rows unchanged.
+    val failureWords = callFailureWords(LocalContext.current)
+    val failureLines = rec.failureFields?.let { CallFailureDisplay.lines(it, rec.transportType, failureWords) }
+    val reasonMain = failureLines?.main
+    val reasonCode = failureLines?.small
     val subtitleText = remember(rec.lineLabel, rec.timestampMs, rec.durationSec, sourceWord, numberAppend, personalLabel, separator, durationText, reasonMain, reasonCode) {
         buildRecentSubtitle(
             lineLabel = rec.lineLabel,

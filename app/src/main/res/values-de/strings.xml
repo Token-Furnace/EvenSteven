@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Anruf von %1$s abgelehnt: Diese Leitung verlangt Verschlüsselung, der Anrufer hat keine angeboten.</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
-    <string name="call_fail_title_failed">Anruf fehlgeschlagen</string>
+    <string name="call_not_connected">Anruf nicht verbunden</string>
+    <string name="call_declined">Anruf abgelehnt</string>
+    <string name="call_number_not_found">Nummer nicht gefunden</string>
+    <string name="call_failure_more_info">Mehr Infos</string>
+    <string name="call_failure_network_said">Netz meldet: %1$s</string>
+    <string name="call_failure_android_said">Android meldet: %1$s</string>
+    <string name="call_again">Erneut anrufen</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>
     <string name="dialpad_sim_no_service">%1$s hat kein Netz</string>
@@ -290,6 +296,8 @@
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>
     <string name="messages_new">Neue SIP-Nachricht</string>
     <string name="messages_from_account">Über SIP-Konto senden</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP-URI oder Nummer (z.B. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Nachricht</string>
     <string name="messages_send">Senden</string>

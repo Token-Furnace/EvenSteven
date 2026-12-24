@@ -40,6 +40,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
+import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentationDecision
 import org.evensteven.phone.model.callerPresentationLabelRes
@@ -111,7 +112,7 @@ class CellularCallManager(
     // reported here as a CauseChain (primitives only, never raw text). The
     // coordinator publishes it to the shared lastCallFailure slot and logs a
     // category-only line. Defaulted so existing constructions keep compiling.
-    private val onCellularCallFailure: (CauseChain) -> Unit = {},
+    private val onCellularCallFailure: (CauseChain, FailedCallTarget?) -> Unit = { _, _ -> },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -462,8 +463,20 @@ class CellularCallManager(
                 "preciseCause=${preciseDisconnectCause(cause) ?: "null"} " +
                 "imsCode=${imsCodeOf(cause) ?: "null"}"
         )
-        onCellularCallFailure(chain)
+        onCellularCallFailure(chain, failedCallTarget(call, details))
         return true
+    }
+
+    /** #833: the number and SIM that "Call again" repeats; null for a conference. */
+    private fun failedCallTarget(call: Call, details: android.telecom.Call.Details): FailedCallTarget? {
+        if (details.hasProperty(Call.Details.PROPERTY_CONFERENCE)) return null
+        // No name here: Telecom looks the contact up again for the new call.
+        return FailedCallTarget.of(
+            number = extractNumber(call),
+            lineId = details.accountHandle?.let(::simLineId),
+            displayName = "",
+            withVideo = false,
+        )
     }
 
     /**

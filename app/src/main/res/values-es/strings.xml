@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">Llamada rechazada: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Llamada de %1$s rechazada: esta línea requiere cifrado y quien llama no lo ofreció.</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
-    <string name="call_fail_title_failed">Llamada fallida</string>
+    <string name="call_not_connected">Llamada no conectada</string>
+    <string name="call_declined">Llamada rechazada</string>
+    <string name="call_number_not_found">Número no encontrado</string>
+    <string name="call_failure_more_info">Más información</string>
+    <string name="call_failure_network_said">La red dijo: %1$s</string>
+    <string name="call_failure_android_said">Android dijo: %1$s</string>
+    <string name="call_again">Llamar de nuevo</string>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
     <string name="dialpad_line_offline">%1$s no está en línea</string>
     <string name="dialpad_sim_no_service">%1$s no tiene servicio</string>
@@ -290,6 +296,8 @@
     <string name="messages_no_sip_hint">Activa y registra una cuenta SIP en Ajustes para enviar o recibir mensajes SIP</string>
     <string name="messages_new">Nuevo mensaje SIP</string>
     <string name="messages_from_account">Enviar desde cuenta SIP</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">URI SIP o número (ej. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Mensaje</string>
     <string name="messages_send">Enviar</string>
