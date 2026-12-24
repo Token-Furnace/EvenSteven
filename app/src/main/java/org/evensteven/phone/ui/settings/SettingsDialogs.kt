@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -52,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -197,20 +199,24 @@ private fun EmergencyLinePickerSection(
     options.forEach { (value, label) ->
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .testTag(
                     if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option"
                     else "emergency_line_fail_option"
                 )
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onPick(value) }
+                .selectable(
+                    selected = selected == value,
+                    role = Role.RadioButton,
+                    onClick = { onPick(value) }
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = selected == value,
-                onClick = { onPick(value) },
-                modifier = Modifier.testTag(
+                onClick = null,
+                modifier = Modifier.padding(12.dp).testTag(
                     if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option_radio"
                     else "emergency_line_fail_option_radio"
                 )

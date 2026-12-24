@@ -73,14 +73,15 @@ class CallFailureSurfaceWiringTest {
                 stub.contains("verdict: FailureVerdict") &&
                 stub.contains("onDismiss: () -> Unit"))
         assertTrue("main line plainMessage", stub.contains("verdict.plainMessage"))
-        assertTrue("code small line exactCode when notBlank", stub.contains("verdict.exactCode.isNotBlank()"))
+        assertTrue("code small line exactCode when notBlank", stub.contains("verdict.exactCode.takeIf { it.isNotBlank() }"))
         assertTrue("close always present", stub.contains("R.string.close"))
         assertTrue("Shri NO Retry first fix: Retry affordance absent",
             !stub.contains("retry_button"))
         assertTrue("b-fix3: every auto-dismiss path killed (no delay in the dialog)",
             !stub.contains("delay("))
-        assertTrue("one neutral title for every blame (#750, #816)",
-            stub.contains("R.string.call_fail_title_failed") && !stub.contains("FailureBlame"))
+        assertTrue("two lines: the reason is the title, no fixed title, no blame (#750, #816, #833)",
+            stub.contains("title = { Text(verdict.plainMessage") &&
+                !stub.contains("call_fail_title") && !stub.contains("FailureBlame"))
     }
 
     @Test
@@ -120,7 +121,7 @@ class CallFailureSurfaceWiringTest {
         assertTrue("block callFailure?.let chain",
             Regex("""callFailure\?\.let \{ chain ->""").containsMatchIn(main))
         assertTrue("verdict interim composition wired",
-            main.contains("chainToFailureVerdict(chain)"))
+            main.contains("chainToFailureVerdict(chain, callFailureWords(LocalContext.current))"))
         assertTrue("dismiss consumes svc-e slot once",
             main.contains("consumeLastCallFailure()"))
     }

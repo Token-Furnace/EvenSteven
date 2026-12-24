@@ -590,6 +590,13 @@ class EvenStevenApp : Application() {
                     callCoordinator.onSocksTurnRelayMediaFailed(relayKey, reason)
                 }
             },
+            onRelaySetupDateFailure = { relayKey, code ->
+                // #1209: async wrong-date verdict; re-run the account gate so
+                // the cached fail-closed code renders the clock-skew refusal.
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
+                }
+            },
             bridgeFactory = tailnetBridgeFactory,
             bridgePresent = tailnetBridgeFactory != null
         )
@@ -706,8 +713,10 @@ class EvenStevenApp : Application() {
                 },
                 consume = callCoordinator::consumeLastCallFailure,
                 show = { chain ->
-                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(chain)
-                    val text = org.evensteven.phone.ui.components.callFailureLine(this@EvenStevenApp, verdict)
+                    val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
+                        chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
+                    )
+                    val text = org.evensteven.phone.ui.components.callFailureLine(verdict)
                     Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
                 },
             )

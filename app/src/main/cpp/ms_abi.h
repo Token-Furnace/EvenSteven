@@ -2,11 +2,11 @@
  * EvenSteven #834 - minimal mediastreamer2 ABI shim for the Linphone tap filter.
  *
  * The app builds against the pinned Linphone SDK AAR
- * (org.linphone:linphone-sdk-android 5.4.129), which ships .so files but no
+ * (org.linphone:linphone-sdk-android 5.5.52), which ships .so files but no
  * headers. The Gradle build has no SDK source tree either, so this header
  * carries the exact layout of the few mediastreamer2/ortp objects the tap
  * touches. Every definition is transcribed verbatim from the pinned sources
- * (linphone-sdk 5.4.129 superproject):
+ * (linphone-sdk 5.5.52 superproject):
  *
  *   - mblk_t, dblk_t, queue_t      ortp/include/ortp/str_utils.h
  *   - MSQueue                     mediastreamer2/include/mediastreamer2/msqueue.h
@@ -19,7 +19,7 @@
  *   - Only add what the tap actually uses, and copy the pinned source exactly.
  *   - Do not rename fields. Keep the field order.
  *   - Any change here must be re-read against the SDK version in
- *     gradle/libs.versions.toml (`linphone = "5.4.129"`).
+ *     gradle/libs.versions.toml (`linphone = "5.5.52"`).
  *
  * The structs are consumed by the SDK .so: a wrong layout would be a memory
  * error, not a compile error. The JNI side therefore validates the ABI at
