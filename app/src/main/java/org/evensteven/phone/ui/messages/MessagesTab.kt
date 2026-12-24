@@ -419,6 +419,11 @@ fun MessageThreadSheet(
     val pictureRevision by app.providerMessages.pictureRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
+    val warnVersion by app.settingsRepository.warnVersion.collectAsState()
+    val warnRevision by org.evensteven.phone.sms.TextsWarnBannerStore.revision.collectAsState()
+    val warnBanner = remember(warnRevision, warnVersion, conversation.threadKey) {
+        org.evensteven.phone.sms.TextsWarnBannerStore.banner(context, conversation.threadKey, warnVersion)
+    }
 
     // Carrier thread: no SIP registration; role + subscription are checked at send.
     val isCarrier = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
@@ -631,6 +636,7 @@ fun MessageThreadSheet(
                 ),
                 registrationKind = regState.toRegistrationKind(),
                 bannerText = if (online) null else offlineBanner,
+                warnBanner = warnBanner,
                 canCall = effectiveState.canCall && !isCarrier,
                 items = messageItems,
                 rearranging = joinStages.isNotEmpty(),

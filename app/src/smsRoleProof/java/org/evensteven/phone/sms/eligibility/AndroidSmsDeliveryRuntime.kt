@@ -116,18 +116,66 @@ internal fun deliverOnAndroid(
                     org.evensteven.flightrecorder.SmsRxCode.EXIT_SCREENING_BLOCKED,
                     f = mapOf("reason" to reason.name, "stage" to "delivery_runtime"),
                 )
+                // A later blocked decision in the same thread clears the banner:
+                // the latest decision is no longer Warn. Fail-open cleanup.
+                runCatching {
+                    org.evensteven.phone.sms.TextsWarnBannerStore.drop(
+                        context,
+                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(
+                            complete.message.key.subscriptionId,
+                            complete.message.key.sender,
+                        ),
+                    )
+                }.onFailure { failure ->
+                    log.logSafely("TEXTS_WARN_BANNER category=blocked_drop_failed error=${failure.javaClass.simpleName}")
+                }
                 return
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
+        }
+        // A later plain-Allow decision in the same thread clears the banner:
+        // the thread's latest decision is no longer Warn (protected/allowed
+        // senders never warn). Fail-open cleanup never disturbs delivery.
+        if (screened.warnListName == null &&
+            outcome is org.evensteven.phone.screening.ScreeningOutcome.Allow
+        ) {
+            runCatching {
+                org.evensteven.phone.sms.TextsWarnBannerStore.drop(
+                    context,
+                    org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(
+                        complete.message.key.subscriptionId,
+                        complete.message.key.sender,
+                    ),
+                )
+            }.onFailure { failure ->
+                log.logSafely("TEXTS_WARN_BANNER category=drop_failed error=${failure.javaClass.simpleName}")
+            }
         }
         // ES-SMS23 WARN: exactly ONE warning notice per assembled message when
         // the Texts scan chose WARN and the decision is Allow (deliver normally).
         // Fail-open: a notice failure never disturbs delivery.
         if (screened.warnListName != null) {
             runCatching {
-                postTextsWarnNotice(context, complete.message.key.sender, screened.warnListName)
+                postTextsWarnNotice(context, complete.message.key.subscriptionId, complete.message.key.sender, screened.warnListName)
             }.onFailure { failure ->
                 log.logSafely("TEXTS_WARN_NOTICE category=failed error=${failure.javaClass.simpleName}")
+            }
+            // Persist delivery's recorded AllowWithWarn decision for the open
+            // thread banner: same effective decision as the notice, no re-match.
+            runCatching {
+                val app = context.applicationContext as? org.evensteven.phone.EvenStevenApp
+                val version = app?.settingsRepository?.warnVersion?.value ?: 0
+                org.evensteven.phone.sms.TextsWarnBannerStore.record(
+                    context,
+                    org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(
+                        complete.message.key.subscriptionId,
+                        complete.message.key.sender,
+                    ),
+                    screened.warnListName,
+                    version,
+                )
+            }.onFailure { failure ->
+                log.logSafely("TEXTS_WARN_BANNER category=failed error=${failure.javaClass.simpleName}")
             }
         }
         // Alert mode from the same persisted setting the intake used
@@ -645,8 +693,27 @@ internal fun postCarrierSendResult(
  * replaces the same notice, and setOnlyAlertOnce(true) suppresses repeat
  * alerting. Fail-open: a notice failure never disturbs delivery.
  */
-private fun postTextsWarnNotice(context: Context, sender: String?, listName: String) {
+private fun postTextsWarnNotice(context: Context, subscriptionId: Int, sender: String?, listName: String) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    // #1159-style active-thread suppression (unified with postCarrierAlert): the
+    // Warn notice never duplicates while the conversation is on screen; the
+    // message is already delivered into the thread and stays read. Warn is never
+    // a failure notice, so suppression always applies (Blocked/Move stays silent
+    // by construction; MMS failure notices keep failureNotice=true in postCarrierAlert).
+    if (sender != null) {
+        val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
+            .carrierThreadKey(subscriptionId, sender)
+        val activeThreadKey = runCatching {
+            (context.applicationContext as? org.evensteven.phone.EvenStevenApp)
+                ?.callCoordinator?.activeMessageThreadKey
+        }.getOrNull()
+        if (activeThreadKey == threadKey) {
+            runCatching {
+                org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(context, threadKey)
+            }
+            return
+        }
+    }
     val channel = "spam_warning"
     manager.createNotificationChannel(
         android.app.NotificationChannel(

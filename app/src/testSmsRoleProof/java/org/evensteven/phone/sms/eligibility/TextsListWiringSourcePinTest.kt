@@ -39,7 +39,7 @@ class TextsListWiringSourcePinTest {
     @Test
     fun warnNoticeExactlyOnePerSenderStableId() {
         val source = readSource()
-        assertTrue(source.contains("postTextsWarnNotice(context, complete.message.key.sender, screened.warnListName)"))
+        assertTrue(source.contains("postTextsWarnNotice(context, complete.message.key.subscriptionId, complete.message.key.sender, screened.warnListName)"))
         val notice = source.substringAfter("private fun postTextsWarnNotice(")
             .substringBefore("\nprivate const val TEXTS_WARN_NOTIF_ID")
         assertTrue(notice.contains("setOnlyAlertOnce(true)"))

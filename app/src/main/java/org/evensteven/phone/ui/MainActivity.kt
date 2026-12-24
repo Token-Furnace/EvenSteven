@@ -824,6 +824,9 @@ private fun EvenStevenMainScreen(
         val refresh = Runnable {
             contactsRefreshTick++
             app.callLogRepository.refreshAll()
+            // A contacts change can flip a protected-save screening identity:
+            // invalidate persisted Warn banners the same coalesced beat.
+            runCatching { app.settingsRepository.bumpWarnVersion() }
         }
         val observer = object : android.database.ContentObserver(handler) {
             override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {

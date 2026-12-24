@@ -114,7 +114,8 @@ fun ColumnScope.ThreadConversation(
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
-    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() }
+    picturesOf: @Composable (MessageItemUi) -> List<ProviderMediaStore.Item> = { emptyList() },
+    warnBanner: String? = null
 ) {
     val statusDot = registrationKindColor(
         registrationKind,
@@ -184,6 +185,21 @@ fun ColumnScope.ThreadConversation(
                 text = bannerText,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
+    }
+    if (warnBanner != null) {
+        Spacer(Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(R.string.spam_warning, warnBanner),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }

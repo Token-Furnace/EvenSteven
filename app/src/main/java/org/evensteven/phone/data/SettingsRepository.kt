@@ -118,11 +118,17 @@ enum class TextsChoice { OFF, WARN, MOVE_TO_BLOCKED }
 
 class SettingsRepository(context: Context) {
 
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
 
-    private val smsPrefs = context.applicationContext.getSharedPreferences(SMS_PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val smsPrefs = appContext.getSharedPreferences(SMS_PREFS_NAME, Context.MODE_PRIVATE)
 
     private val shellPreferences = ShellPreferences(context)
+
+    init {
+        org.evensteven.phone.sms.TextsWarnBannerStore.loadVersion(appContext)
+    }
 
     private val _settings = MutableStateFlow(load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -551,6 +557,7 @@ class SettingsRepository(context: Context) {
             screeningAllowedCountries = normalized.allowedCountries,
             screeningScamCodeExceptions = normalized.scamCodeExceptions,
         )
+        bumpWarnVersion()
     }
 
     /** #448 SMS screening config, mirrored verbatim from [setScreeningConfig]
@@ -578,6 +585,7 @@ class SettingsRepository(context: Context) {
             smsScreeningExplicitAllow = normalized.explicitAllow,
             smsScreeningKeywordRules = normalized.keywordRules,
         )
+        bumpWarnVersion()
     }
 
     // ---- Per-list Texts choices (#448 SMS23 slice C): prefs only. ----
@@ -688,6 +696,21 @@ class SettingsRepository(context: Context) {
     /** Recompose tick for Texts controls; every Texts write bumps it. */
     val textsSignal: StateFlow<Int> get() = _textsSignal.asStateFlow()
 
+    /**
+     * ES-SMS23 open-thread Warn banner decision-state version: bumped by every
+     * decision-relevant write (Texts mode/override via [bumpTextsSignal],
+     * screening config, contacts/protected save). Persisted banner rows are
+     * current only while recorded under this version. The counter lives in the
+     * banner store's own prefs file and never rewinds, so a restart or a
+     * settings restore cannot resurrect stale decisions.
+     */
+    val warnVersion: kotlinx.coroutines.flow.StateFlow<Int> get() =
+        org.evensteven.phone.sms.TextsWarnBannerStore.versionFlow.asStateFlow()
+
+    fun bumpWarnVersion() {
+        org.evensteven.phone.sms.TextsWarnBannerStore.bumpVersion(appContext)
+    }
+
     private fun readTextsChoice(key: String): TextsChoice {
         val raw = textsPrefString(key)
         return TextsChoice.entries.firstOrNull { it.name == raw } ?: TextsChoice.OFF
@@ -695,6 +718,7 @@ class SettingsRepository(context: Context) {
 
     private fun bumpTextsSignal() {
         _textsSignal.value = _textsSignal.value + 1
+        bumpWarnVersion()
     }
 
     /**
@@ -725,7 +749,12 @@ class SettingsRepository(context: Context) {
         replaceAll: Boolean = false,
         plainNewUrls: Set<String> = emptySet(),
     ): Boolean {
-        if (fileSpamPart == null) return true
+        if (fileSpamPart == null) {
+            // Decision-relevant Texts keys may still have been restored without a
+            // spam part: invalidate persisted Warn banners before returning.
+            bumpWarnVersion()
+            return true
+        }
         val values = fileTexts ?: textsPrefsSnapshot()
         val puts = mutableMapOf<String, Any?>()
         val removes = mutableSetOf<String>()
@@ -1016,6 +1045,9 @@ class SettingsRepository(context: Context) {
             ThemeMode.valueOf(mainOps["theme_mode"] as? String ?: "")
         }.getOrDefault(ThemeMode.SYSTEM)
         _settings.value = load()
+        // A restore commits decision-relevant prefs (screening actions, SMS
+        // screening, Texts keys): invalidate persisted Warn banners same frame.
+        bumpWarnVersion()
         return true
     }
 
