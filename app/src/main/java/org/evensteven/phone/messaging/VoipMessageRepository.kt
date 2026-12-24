@@ -716,6 +716,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** #950: the row of a remembered notice is stored: spend the intent now, never announce it again. */
     private fun settleHeldAnnounce(rowId: String) {
         if (rowId !in heldAnnounced && !heldAnnouncePrefs.getBoolean("held:$rowId", false)) return
+        // Checker #2: while the row does not exist yet the settle must not erase the
+        // suppression - the pref is what stops the sweep re-announcing this notice
+        // when the row lands later. Erase only once the row is really there.
+        if (dao?.byId(rowId) == null) return
         heldAnnounced -= rowId
         heldAnnouncePrefs.edit().remove("held:$rowId").commit()
         writableDao("announced")?.markAnnounced(rowId)
@@ -740,12 +744,26 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     fun announcePendingAnnounces() {
         val sink = pendingAnnounceSink ?: return // not wired yet: the flag keeps the intent until it is
         if (dao == null) return // store closed: #936 reopen retries and the sweep with it
-        val rows = statusLock.withLock { dao?.unannouncedIncomingSip(200).orEmpty() }
-        for (row in rows) {
-            val message = VoipMessageRowMapper.fromRow(row) ?: continue
-            val delivered = runCatching { sink(message) }.isSuccess
-            if (!delivered) continue // the decide path threw: leave the intent, the next sweep retries it
-            statusLock.withLock { dao?.markAnnounced(row.id) }
+        // Checker #4: query/mark go through logFailedWrite like every other store
+        // write, so a damaged DB quarantines instead of crashing startup. Checker
+        // #1: drain in batches until a short page - a batch that marks nothing
+        // (decide path throwing, or marks failing) stops the loop for this sweep.
+        while (true) {
+            val rows = statusLock.withLock {
+                var fetched: List<org.evensteven.phone.eventlog.messages.VoipMessageRow> = emptyList()
+                logFailedWrite { fetched = dao?.unannouncedIncomingSip(200).orEmpty() }
+                fetched
+            }
+            if (rows.isEmpty()) return
+            var marked = 0
+            for (row in rows) {
+                val message = VoipMessageRowMapper.fromRow(row) ?: continue
+                val delivered = runCatching { sink(message) }.isSuccess
+                if (!delivered) continue // the decide path threw: leave the intent, the next sweep retries it
+                val ok = statusLock.withLock { logFailedWrite { dao?.markAnnounced(row.id) } }
+                if (ok) marked++
+            }
+            if (rows.size < 200 || marked == 0) return
         }
     }
 
