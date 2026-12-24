@@ -78,6 +78,10 @@ data class UnifiedCallInfo(
     /** Spam list naming this caller, for the warning while it rings. */
     val spamListName: String? = null,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
+    /** SIP for this call runs over TLS (#50). False also means unknown. */
+    val signalingEncrypted: Boolean = false,
+    /** Merged calls only: how well the other leg is protected (#50). */
+    val mergedLegProtection: CallProtection? = null,
     val encryptionVerified: Boolean = false,
     val zrtpSasToken: String = "",
     val isVideoCall: Boolean = false,

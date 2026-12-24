@@ -144,19 +144,18 @@ fun shouldShowRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
 /**
  * The front/back camera-switch tile is offered only when the local camera is
  * sending and the engine can switch to another device (a second real camera or
- * an engine-reported capability). A held call or a remote-video-off peer
- * follows the same gate: [localVideoEnabled] is false while the local camera is
- * paused/stopped, and [canSwitchCamera] is false when there is no second device
- * or the engine reports no switch capability. SIP-only gating stays at the
+ * an engine-reported capability). [canSwitchCamera] is false when there is no
+ * second device or the engine reports no switch capability. Hold is checked by
+ * the call overload, because [localVideoEnabled] stays true on a held call. SIP-only gating stays at the
  * call site (the tile is only composed inside the SIP control deck), so this
  * predicate stays transport-neutral like [shouldShowLocalVideoPip].
  */
 fun shouldShowSwitchCameraTile(localVideoEnabled: Boolean, canSwitchCamera: Boolean): Boolean =
     localVideoEnabled && canSwitchCamera
 
-/** Null call never shows the tile; otherwise delegates to the primitive form. */
+/** Null or held call never offers a flip; otherwise delegates to the primitive form. */
 fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
-    call != null &&
+    call != null && !call.isOnHold &&
         shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)
 
 // ---------------------------------------------------------------------------
@@ -711,41 +710,6 @@ fun compactIncomingPresentation(
 ): Boolean =
     landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP || fontScale >= 1.2f)
 
-/**
- * #714 landscape on-hold: true when the in-call content column must scroll
- * instead of overflowing. A held call is the one state with no auto-hide
- * escape - hold suppresses auto-hide, so the full control deck stays composed
- * - and remote video is inactive while held, so the avatar/video-off block is
- * restored on top of it. In a short landscape window that sum exceeds the
- * root column, and the deck (last child) is measured to zero height: its
- * nodes - Resume, End, Mute, ... - vanish from the accessibility dump even
- * though the reveal state is "visible". The held landscape therefore reuses
- * the #678 scroll fallback. No height threshold is needed: a window that fits
- * has a zero scroll range and looks exactly as before. Portrait
- * (landscape = false) and non-held calls keep the previous layout.
- *
- * #714 nested-scroll crash (merged PR #719 review, defect pr719-dafdf3a2ce-r1):
- * [CallPhase.INCOMING] is excluded on purpose. Remote hold can be reported
- * while the phase is still INCOMING (SipCallTransitions stores early remote
- * hold until connected() confirms the call), and [UnifiedCallInfo.isOnHold]
- * folds remoteHold in at any phase, so `onHold` alone must not arm the outer
- * scroll for an incoming call: the incoming controls Column owns its own #678
- * same-axis scroll (`compactIncoming` fallback), and two nested same-axis
- * verticalScrolls measure the inner one with an infinite max height, which
- * throws IllegalStateException (checkScrollableContainerConstraints). The
- * incoming presentation therefore keeps the #678 inner scroll and compact
- * layout untouched, and this outer held-deck scroll applies to
- * ACTIVE/ON_HOLD/etc. only. The phase partition also makes the two scrolls
- * mutually exclusive by construction: outer needs phase != INCOMING, inner
- * needs phase == INCOMING.
- */
-fun heldLandscapeScroll(
-    landscape: Boolean,
-    phase: CallPhase?,
-    onHold: Boolean
-): Boolean =
-    landscape && phase != CallPhase.INCOMING && (onHold || phase == CallPhase.ON_HOLD)
-
 /** Secondary/held-call banner is shown exactly when a secondary call exists. */
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
@@ -1099,14 +1063,6 @@ object InCallLogic {
         fontScale: Float
     ): Boolean =
         org.evensteven.phone.ui.incall.compactIncomingPresentation(landscape, windowHeightDp, fontScale)
-
-    /** Delegates to the top-level [#714 heldLandscapeScroll]. */
-    fun heldLandscapeScroll(
-        landscape: Boolean,
-        phase: CallPhase?,
-        onHold: Boolean
-    ): Boolean =
-        org.evensteven.phone.ui.incall.heldLandscapeScroll(landscape, phase, onHold)
 
     /** Delegates to the top-level [shouldLockProximity]. */
     fun shouldLockProximity(

@@ -230,6 +230,8 @@ class InCallActivity : ComponentActivity() {
                 }
             }
 
+            CallOrientationEffect(this@InCallActivity, InCallLogic.showVideoStage(primary))
+
             // Smart proximity sensor lock: active only when on earpiece during live/dialing audio call and keypad closed
             LaunchedEffect(primary?.phase, primary?.audioRoute, primary?.isVideoCall, showKeypad) {
                 val shouldLockProximity = primary != null &&
@@ -468,7 +470,11 @@ class InCallActivity : ComponentActivity() {
                                 }
                             }
                         },
-                        captionPlan = captionPlans[primary.callId]?.takeIf { settings.captionsEnabled },
+                        // #833: the question fills the room a failure banner needs, so it
+                        // waits until the user has closed the failure.
+                        captionPlan = captionPlans[primary.callId]?.takeIf { settings.captionsEnabled }?.let {
+                            if (InCallLogic.showsFailureBanner(callFailure, callState)) it.copy(ask = false) else it
+                        },
                         onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId }
@@ -563,6 +569,11 @@ class InCallActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) IncomingCallUiVisibility.visible.value = false
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        org.evensteven.phone.service.SipForegroundService.onAppVisible(this)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -162,6 +162,10 @@ fun LinesAndSettingsSheet(
     onToggleSipAccount: (SipAccount, Boolean) -> Unit,
     onReconnectAllSip: () -> Unit,
     onSetForceEmergencyViaSim: (Boolean) -> Unit,
+    onSetEmergencyNoSimLine: (CallLineId?) -> Unit = {},
+    onSetEmergencyLineFailLine: (CallLineId?) -> Unit = {},
+    onSetEmergencyAllowUnencrypted: (Boolean) -> Unit = {},
+    onSetEmergencyAllowPathSkip: (Boolean) -> Unit = {},
     onSetListTapBehavior: (ListTapBehavior) -> Unit,
     onSetDialpadCallButtonMode: (DialpadCallButtonMode) -> Unit,
     onSetDialpadSkin: (DialpadSkin) -> Unit,
@@ -202,8 +206,9 @@ fun LinesAndSettingsSheet(
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
     var isCreatingSip by remember { mutableStateOf(false) }
-    var showEmergencyConfirm by remember { mutableStateOf(false) }
-    var showSipLogs by remember { mutableStateOf(false) }
+    var showEmergencyConfirm by rememberSaveable { mutableStateOf(false) }
+    var showEmergencyAdvanced by rememberSaveable { mutableStateOf(false) }
+    var showSipLogs by rememberSaveable { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
     var showPrivacyNotice by remember { mutableStateOf(false) }
     var showReportProblem by rememberSaveable { mutableStateOf(false) }
@@ -533,14 +538,17 @@ fun LinesAndSettingsSheet(
                         forceEmergencyViaSim = settings.forceEmergencyViaSim,
                         listTapBehavior = settings.listTapBehavior,
                         dialpadCallButtonMode = settings.dialpadCallButtonMode,
-                        openDialpadOnStart = settings.openDialpadOnStart
+                        openDialpadOnStart = settings.openDialpadOnStart,
+                        emergencyAllowUnencrypted = settings.emergencyAllowUnencrypted,
+                        emergencyAllowPathSkip = settings.emergencyAllowPathSkip
                     ),
                     onForceEmergencyToggled = { enable ->
                         if (enable) onSetForceEmergencyViaSim(true) else showEmergencyConfirm = true
                     },
                     onSetListTapBehavior = onSetListTapBehavior,
                     onSetDialpadCallButtonMode = onSetDialpadCallButtonMode,
-                    onSetOpenDialpadOnStart = onSetOpenDialpadOnStart
+                    onSetOpenDialpadOnStart = onSetOpenDialpadOnStart,
+                    onEmergencyAdvancedClick = { showEmergencyAdvanced = true }
                 )
             }
 
@@ -764,6 +772,22 @@ fun LinesAndSettingsSheet(
                 showEmergencyConfirm = false
             },
             onDismiss = { showEmergencyConfirm = false }
+        )
+    }
+
+    if (showEmergencyAdvanced) {
+        EmergencyRoutingAdvancedDialog(
+            sims = simInventory.lines,
+            sipAccounts = sipAccounts,
+            noSimLine = settings.emergencyNoSimLine,
+            lineFailLine = settings.emergencyLineFailLine,
+            allowUnencrypted = settings.emergencyAllowUnencrypted,
+            allowPathSkip = settings.emergencyAllowPathSkip,
+            onSetNoSimLine = onSetEmergencyNoSimLine,
+            onSetLineFailLine = onSetEmergencyLineFailLine,
+            onSetAllowUnencrypted = onSetEmergencyAllowUnencrypted,
+            onSetAllowPathSkip = onSetEmergencyAllowPathSkip,
+            onDismiss = { showEmergencyAdvanced = false }
         )
     }
 

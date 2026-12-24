@@ -22,6 +22,11 @@ class ProviderSendAttempts(
         waiting += messageId
     }
 
+    /** The message could not be stored, so there is no attempt. */
+    fun dropped(messageId: String) {
+        waiting -= messageId
+    }
+
     /** A sync pass must leave such a row to its own attempt, or it would go out twice. */
     fun isWaiting(messageId: String): Boolean = messageId in waiting
 

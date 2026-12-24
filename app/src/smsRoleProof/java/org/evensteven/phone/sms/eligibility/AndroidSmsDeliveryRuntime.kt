@@ -692,8 +692,61 @@ internal fun carrierSendProblem(
     context: Context,
     text: String,
     result: org.evensteven.phone.messaging.VoipMessageSendResult?,
-): String = if (result.isUnconfirmedSend()) {
-    context.getString(R.string.msg_status_not_confirmed) + ": " + text
-} else {
-    context.getString(R.string.notif_carrier_not_sent, text)
+): String = when {
+    result.isUnconfirmedSend() ->
+        context.getString(R.string.msg_status_not_confirmed) + ": " + text
+    // #1103: say the plain reason instead of a bare "Not sent" when the
+    // refusal is the lost SMS role.
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "sms_role_not_held" ->
+        context.getString(R.string.notif_sms_role_not_held_not_sent, text)
+    else -> context.getString(R.string.notif_carrier_not_sent, text)
+}
+
+/**
+ * Says in the shade that a picture or group message (MMS) failed or is not
+ * confirmed (#1117), the same promise [postCarrierSendResult] makes for
+ * one-to-one texts. Tapping it opens the conversation. False when it could
+ * not be shown. [row] is the provider MMS row id: one notice per failed
+ * picture, never a stack of repeats for the same row.
+ */
+internal fun postMmsSendFailure(
+    context: Context,
+    threadKey: String,
+    row: Long,
+    title: String,
+    unconfirmed: Boolean,
+): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    val open = android.app.PendingIntent.getActivity(
+        context, row.toInt(),
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        threadKey, row.toInt(),
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(title)
+            .setContentText(
+                context.getString(
+                    if (unconfirmed) R.string.notif_mms_not_confirmed else R.string.notif_mms_not_sent,
+                ),
+            )
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .build(),
+    )
+    return manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
 }

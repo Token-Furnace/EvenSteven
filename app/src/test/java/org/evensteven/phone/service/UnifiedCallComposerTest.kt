@@ -3,6 +3,7 @@ package org.evensteven.phone.service
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallProtection
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
@@ -12,6 +13,8 @@ import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.model.protection
 import org.evensteven.phone.screening.CallAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1215,5 +1218,20 @@ class UnifiedCallComposerTest {
             val cell = cellCall(phase = phase, isIncoming = incoming)
             assertEquals("cell-1", UnifiedCallComposer.compose(cell, null, quietSip).primaryCall?.callId)
         }
+    }
+
+    /** #50: the second leg's encryption events land on that leg, so the screen gets it from there. */
+    @Test
+    fun mergedCallCarriesTheOtherLegsProtection() {
+        val secure = sipCall().copy(signalingEncrypted = true, mediaEncryption = SipMediaEncryption.SRTP)
+        val plain = sipCall(callId = "sip-2").copy(signalingEncrypted = true)
+        val merged = UnifiedCallState(primaryCall = secure.copy(isConference = true))
+        assertEquals(
+            CallProtection.CALL_UNENCRYPTED,
+            merged.withMergedLegProtection(plain).primaryCall?.protection,
+        )
+        assertEquals(CallProtection.PROTECTED, merged.withMergedLegProtection(null).primaryCall?.protection)
+        val separate = UnifiedCallState(primaryCall = secure)
+        assertEquals(separate, separate.withMergedLegProtection(plain))
     }
 }
