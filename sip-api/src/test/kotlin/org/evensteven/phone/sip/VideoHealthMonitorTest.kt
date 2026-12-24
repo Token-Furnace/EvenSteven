@@ -204,8 +204,8 @@ class VideoHealthMonitorTest {
     }
 
     @Test
-    fun `an engine without frame evidence makes no claim`() {
-        assertEquals(VideoHealthState.UNSUPPORTED, tick(flow = false))
+    fun `without frame evidence no claim is made`() {
+        repeat(20) { assertEquals(VideoHealthState.NOT_EXPECTED, tick(flow = false)) }
     }
 
     @Test

@@ -3018,7 +3018,7 @@ class UnifiedCallCoordinator(
             }
         }
         videoToggles.commit(info.callId, seq)
-        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
+        _sipActiveCall.value?.let { SipForegroundService.showOngoingCallNotification(appContext, it) }
     }
 
     fun respondToRemoteVideoUpgrade(accept: Boolean) {
@@ -3054,7 +3054,7 @@ class UnifiedCallCoordinator(
             }
         }
         videoToggles.commit(info.callId, seq)
-        SipForegroundService.showOngoingCallNotification(appContext, _sipActiveCall.value ?: result.info)
+        _sipActiveCall.value?.let { SipForegroundService.showOngoingCallNotification(appContext, it) }
     }
 
     fun switchSipCamera() {

@@ -131,8 +131,6 @@ enum class VideoHealthState {
      * scene, or drawing is stuck. A fact for diagnosis, not a fault by itself.
      */
     UNCHANGED,
-    /** The engine cannot say whether pictures are decoded. */
-    UNSUPPORTED,
 }
 
 /** Why no new picture appears. */
@@ -156,27 +154,26 @@ class VideoHealthMonitor {
     /** [picture] is null when the picture was not looked at this time. Returns true when the state changed. */
     fun onSample(nowMs: Long, expected: Boolean, stats: VideoStreamStats?, picture: PictureFacts?): Boolean {
         val before = state to cause
-        if (!expected) {
+        val flow = stats?.flow
+        if (!expected || flow == null) {
             reset()
             return before != state to cause
         }
-        val flow = stats?.flow
         if (expectedSinceMs == null) {
             expectedSinceMs = nowMs
-            framesAtStart = flow?.framesSeen ?: 0L
+            framesAtStart = flow.framesSeen
             packetsAtMs = nowMs
         }
-        if (stats != null && stats.packetsReceived != lastPackets) {
+        if (stats.packetsReceived != lastPackets) {
             lastPackets = stats.packetsReceived
             packetsAtMs = nowMs
         }
 
         val since = nowMs - (expectedSinceMs ?: nowMs)
-        val seen = flow != null && flow.framesSeen > framesAtStart
+        val seen = flow.framesSeen > framesAtStart
         // Before the first decoded frame the view is black because it is empty.
         if (picture != null && seen) onPicture(nowMs, picture)
         state = when {
-            flow == null -> VideoHealthState.UNSUPPORTED
             !seen -> if (since >= NO_PICTURE_AFTER_MS) VideoHealthState.NO_PICTURE else VideoHealthState.STARTING
             flow.waitingMs >= FROZEN_AFTER_MS -> VideoHealthState.FROZEN
             blackSinceMs?.let { nowMs - it >= BLACK_AFTER_MS } == true -> VideoHealthState.BLACK
