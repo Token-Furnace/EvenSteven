@@ -230,12 +230,20 @@ fun CallQualityReportDialog(quality: CallQualitySummary, onDismiss: () -> Unit) 
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                ReportDelivery.share(context, text)
-                onDismiss()
-            }) { Text(stringResource(R.string.report_share)) }
+            TextButton(
+                onClick = {
+                    ReportDelivery.share(context, text)
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("call_quality_report_share"),
+            ) { Text(stringResource(R.string.report_share)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("call_quality_report_dismiss"),
+            ) { Text(stringResource(R.string.close)) }
+        },
     )
 }
 
