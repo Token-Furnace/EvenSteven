@@ -105,4 +105,56 @@ class SipPlaceholderPreviewTest {
         ).toMessageItems()
         assertFalse(afterCarrier.last().lostPartPlaceholder)
     }
+
+    // #1145 on the SIP thread itself: Internet threads render the joiner
+    // presentation (toJoinPresentedItems), so the lost-part notice must
+    // surface there exactly as it does on the plain row mapping.
+    @Test
+    fun blankPieceInABurstSaysPartWasLostOnJoinPresentation() {
+        val items = listOf(
+            message("m1", "piece one", 1_000L),
+            message("m2", "piece two", 6_000L),
+            message("m3", "", 8_000L),
+        ).toJoinPresentedItems()
+        assertEquals(listOf(false, false, true), items.map { it.lostPartPlaceholder })
+    }
+
+    @Test
+    fun standaloneBlankStaysGenericCannotShowOnJoinPresentation() {
+        val items = listOf(
+            message("m1", "earlier text", 1_000L),
+            message("m2", "", 1_000L + LOST_PART_BURST_MS + 1),
+        ).toJoinPresentedItems()
+        assertEquals(listOf(false, false), items.map { it.lostPartPlaceholder })
+        assertFalse(listOf(message("only", "", 5_000L)).toJoinPresentedItems().single().lostPartPlaceholder)
+    }
+
+    @Test
+    fun blankAfterOutgoingOrCarrierTextStaysGenericOnJoinPresentation() {
+        val afterOutgoing = listOf(
+            message("m1", "mine", 1_000L, direction = VoipMessageDirection.OUTGOING),
+            message("m2", "", 2_000L),
+        ).toJoinPresentedItems()
+        assertFalse(afterOutgoing.last().lostPartPlaceholder)
+        val afterCarrier = listOf(
+            message("m1", "carrier piece", 1_000L, transport = VoipMessageTransport.CARRIER_SMS),
+            message("m2", "", 2_000L),
+        ).toJoinPresentedItems()
+        assertFalse(afterCarrier.last().lostPartPlaceholder)
+    }
+
+    @Test
+    fun blankPieceBesideJoinedPiecesStillSaysPartWasLost() {
+        // pieces 1..2 join into one bubble; the empty piece keeps its own
+        // bubble between/after them and must still say part was lost.
+        val items = listOf(
+            message("p1", "a (1/2)", 1_000L),
+            message("blank", "", 2_000L),
+            message("p2", "b (2/2)", 3_000L),
+        ).toJoinPresentedItems()
+        assertEquals(2, items.size)
+        assertTrue(items.first().id.startsWith("join:"))
+        assertFalse(items.first().lostPartPlaceholder)
+        assertTrue(items.last().lostPartPlaceholder)
+    }
 }

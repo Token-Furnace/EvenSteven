@@ -855,6 +855,28 @@ class InCallRegressionTest {
     }
 
     @Test
+    fun canSwapWith_bothRinging_showsSwap_otherShapesLegacy() {
+        // #1050: Swap stays available while BOTH legs ring (flip-only
+        // mode); a ringing secondary beside a live primary stays hidden.
+        fun secondary(phase: CallPhase) = SecondaryCallInfo(
+            callId = "sec-1",
+            transportType = CallTransportType.SIP,
+            remoteName = "Remote",
+            remoteNumber = "+1555000100",
+            phase = phase,
+            lineLabel = "Lab SIP"
+        )
+        assertTrue(canSwapWith(secondary(CallPhase.INCOMING), CallPhase.INCOMING))
+        assertTrue(canSwapWith(secondary(CallPhase.RINGING), CallPhase.INCOMING))
+        assertFalse(canSwapWith(secondary(CallPhase.INCOMING), CallPhase.ACTIVE))
+        assertFalse(canSwapWith(secondary(CallPhase.RINGING), CallPhase.ACTIVE))
+        assertTrue(canSwapWith(secondary(CallPhase.ON_HOLD), CallPhase.ACTIVE))
+        // Legacy single-arg form unchanged.
+        assertFalse(canSwapWith(secondary(CallPhase.INCOMING)))
+        assertTrue(canSwapWith(secondary(CallPhase.ON_HOLD)))
+    }
+
+    @Test
     fun audioRouteDialogNeededOnlyWhenMoreThanTwoRoutesAvailable() {
         assertFalse(InCallLogic.needsAudioRouteDialog(0))
         assertFalse(InCallLogic.needsAudioRouteDialog(1))

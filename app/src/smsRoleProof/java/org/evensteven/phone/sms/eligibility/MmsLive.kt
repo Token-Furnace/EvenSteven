@@ -60,7 +60,13 @@ internal object MmsLive {
      * cannot start is reported by the caller.
      */
     fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld() || sub < 0 || to.isEmpty()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            // #1153 honesty: the closed role gate is the cause, logged by
+            // category instead of vanishing into a bare false.
+            log("SEND category=sms_role_not_held")
+            return false
+        }
+        if (sub < 0 || to.isEmpty()) return false
         val words = text?.takeIf(String::isNotBlank)
         val wordsPart = words?.let { MmsWire.Part("text/plain", "text.txt", it, it.toByteArray()) }
         if (image == null && wordsPart == null) return false
@@ -127,7 +133,10 @@ internal object MmsLive {
      * refused. False, never an exception, when the message store fails.
      */
     fun resend(c: Context, row: Long): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            log("RESEND category=sms_role_not_held")
+            return false
+        }
         val tid = newTid()
         val sub = outbox.claim(sentRows(c, tid), row) ?: return false
         val manager = runCatching { AndroidSmsSender.smsManagerFor(c, sub) }.getOrNull()
@@ -292,18 +301,18 @@ internal object MmsLive {
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
-    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String) {
+    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
         val contact = if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
             else AndroidContactLookup(c.contentResolver, contactWorker).lookup(from)
         if (!decideInboundAlert(smsAlertModeFor(c), contact.toSenderContactOutcome())) return log("ALERT category=suppressed")
-        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body)
+        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
     }
 
     /** Owner-visible failure alert for a pending (m_type=130) download row. */
     private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
         if (row in quiet) return
         val from = people(c, row).from ?: MmsRules.UNKNOWN_SENDER
-        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed))
+        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed), failureNotice = true)
     }
 
     private fun retryKnown(c: Context, tid: String) {
@@ -323,7 +332,10 @@ internal object MmsLive {
 
     /** Retry one pending download row by provider id (tap on the bubble). Tap bypasses the attempt throttle; in-flight downloads are still refused. */
     fun retryRow(c: Context, row: Long, force: Boolean = true): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            log("RETRY_ROW category=sms_role_not_held")
+            return false
+        }
         var started = false
         runCatching {
             c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("sub_id", "ct_l", "m_type"), null, null, null)?.use { q ->

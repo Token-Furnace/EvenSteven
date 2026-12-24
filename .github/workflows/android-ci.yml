@@ -421,6 +421,51 @@ jobs:
             --require-zipalign app/build/outputs/apk/release/app-universal-release-unsigned.apk
           "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
 
+  enginefree-apk:
+    name: Build engine-free debug APK + packaged payload check (#25)
+    needs: [bridge]
+    if: ${{ !cancelled() && needs.bridge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download bridge library
+        uses: actions/download-artifact@v8
+        with:
+          name: tailscale-bridge-aar
+          path: app/libs
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.9'
+
+      - name: Build engine-free debug APK (-PengineFree)
+        # debug = cheapest compile+package proof of the variant: no R8
+        # minification/shrinkResources, no signing config, one universal APK
+        # without abi splits; the release legs (-PengineFree -PabiSplits=true,
+        # 16 KiB splits) stay with the enginefree job. The bridge AAR is still
+        # required: @main engineFree still deps tailscale-bridge.aar
+        # unconditionally (app/build.gradle.kts:672
+        # implementation(files("libs/tailscale-bridge.aar"))).
+        run: gradle :app:assembleDebug -PengineFree --no-daemon --console=plain
+
+      - name: Check packaged engine payloads are absent (#25 owed (b))
+        # scripts/check_engine_free_apk.py fails closed on any packaged
+        # engine payload (liblinphone*/libbaresip*/libmoonshine*/libonnxruntime*,
+        # linphone ServiceLoader registrations); exit 1 VIOLATION, 2 input error.
+        run: python3 scripts/check_engine_free_apk.py app/build/outputs/apk/debug/app-debug.apk
+
   fdroid-sms:
     name: F-Droid + SMS proof variants
     needs: [proof, bridge]
