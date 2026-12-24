@@ -318,6 +318,9 @@
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
     <string name="messages_new">New SIP Message</string>
     <string name="messages_from_account">Send via SIP account</string>
+    <!-- #1143: neutral wording when a SIM line can be chosen beside SIP lines. -->
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI or number (e.g. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Message</string>
     <string name="messages_send">Send</string>

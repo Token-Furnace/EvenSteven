@@ -1231,6 +1231,8 @@ fun NewSipMessageDialog(
         state = dialogState,
         accountOptions = accountOptions,
         gifStillNotice = gifStillNotice,
+        // #1143: the recovery picker offers SIM lines, so the window wording must not say SIP-only.
+        simRecoveryPickerOffered = isSimLossBlocked,
         // The warning is worded for SIP accounts; a lost SIM has its own reason.
         offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
         onEvent = onEvent,

@@ -304,6 +304,8 @@
     <string name="messages_no_sip_hint">Увімкніть та зареєструйте SIP-акаунт у Налаштуваннях для обміну повідомленнями</string>
     <string name="messages_new">Нове SIP-повідомлення</string>
     <string name="messages_from_account">Надіслати через SIP-акаунт</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI або номер (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Повідомлення</string>
     <string name="messages_send">Надіслати</string>

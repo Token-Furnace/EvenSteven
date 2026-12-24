@@ -292,6 +292,8 @@
     <string name="messages_no_sip_hint">请在设置中启用并注册 SIP 账号以收发 SIP 消息</string>
     <string name="messages_new">新建 SIP 消息</string>
     <string name="messages_from_account">通过 SIP 账号发送</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI 或号码（如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">消息</string>
     <string name="messages_send">发送</string>

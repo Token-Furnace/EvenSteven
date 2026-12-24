@@ -292,6 +292,8 @@
     <string name="messages_no_sip_hint">SIPメッセージを送受信するには設定でSIPアカウントを有効にして登録してください</string>
     <string name="messages_new">新規SIPメッセージ</string>
     <string name="messages_from_account">送信元のSIPアカウント</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URIまたは番号 (例: sip:100@pbx.local)</string>
     <string name="messages_input_hint">メッセージ</string>
     <string name="messages_send">送信</string>
