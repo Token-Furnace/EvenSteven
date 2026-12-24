@@ -760,7 +760,18 @@ fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
 
 /** No swap with a call that still rings. */
-fun canSwapWith(secondary: SecondaryCallInfo): Boolean = secondary.phase != CallPhase.INCOMING
+/**
+ * #1050: Swap is offered while the secondary leg is not ringing. While
+ * BOTH legs ring it stays available in flip-only mode (it changes which
+ * call Answer/Decline act on; the planner never holds/resumes then).
+ * Null [primaryPhase] keeps the legacy secondary-only rule.
+ */
+fun canSwapWith(secondary: SecondaryCallInfo, primaryPhase: CallPhase? = null): Boolean {
+    val secondaryRinging = secondary.phase == CallPhase.INCOMING || secondary.phase == CallPhase.RINGING
+    if (!secondaryRinging) return true
+    val primaryRinging = primaryPhase == CallPhase.INCOMING || primaryPhase == CallPhase.RINGING
+    return primaryRinging
+}
 
 /**
  * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a

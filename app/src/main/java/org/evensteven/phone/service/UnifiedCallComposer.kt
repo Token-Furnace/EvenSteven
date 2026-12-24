@@ -33,7 +33,10 @@ object UnifiedCallComposer {
     fun compose(
         cellPrimary: UnifiedCallInfo?,
         cellSecondary: SecondaryCallInfo?,
-        sipCall: UnifiedCallInfo?
+        sipCall: UnifiedCallInfo?,
+        // #1050: callId of the ringing leg the user flipped to front via
+        // Swap; honored only by the both-ringing rule below.
+        ringingFrontCallId: String? = null
     ): UnifiedCallState = when {
         cellPrimary != null && sipCall != null -> {
             when {
@@ -43,6 +46,20 @@ object UnifiedCallComposer {
                     UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
                 sipCall.phase == CallPhase.INCOMING && cellPrimary.phase != CallPhase.INCOMING ->
                     UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                // #1050: both legs ringing and the user flipped the front
+                // call with Swap — the picked leg is primary so
+                // Answer/Decline act on it. Self-healing: honored only
+                // while both legs still ring and the id matches a live
+                // leg, so stale ids expire on their own.
+                ringingFrontCallId != null &&
+                    (cellPrimary.phase == CallPhase.INCOMING || cellPrimary.phase == CallPhase.RINGING) &&
+                    (sipCall.phase == CallPhase.INCOMING || sipCall.phase == CallPhase.RINGING) &&
+                    (ringingFrontCallId == sipCall.callId || ringingFrontCallId == cellPrimary.callId) ->
+                    if (ringingFrontCallId == sipCall.callId) {
+                        UnifiedCallState(primaryCall = sipCall, secondaryCall = cellularAsSecondary(cellPrimary))
+                    } else {
+                        UnifiedCallState(primaryCall = cellPrimary, secondaryCall = sipAsSecondary(sipCall))
+                    }
                 // #449: after a cellular<->SIP swap the held cellular leg stayed
                 // primary, so a second Swap re-ran the same plan and left both
                 // legs ACTIVE. Prefer the leg that is not held.

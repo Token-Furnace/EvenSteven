@@ -564,6 +564,11 @@ class UnifiedCallCoordinator(
     // a manually held primary is never touched.
     private var mergeStagedPrimaryCallId: String? = null
 
+    // #1050: callId of the ringing leg the user flipped to front with
+    // Swap while both legs ring. The composer honors it only while both
+    // legs still ring and the id matches a live leg (self-healing).
+    private val ringingFrontCallId = MutableStateFlow<String?>(null)
+
     private val _sipLogs = MutableStateFlow<List<String>>(emptyList())
     val sipLogs: StateFlow<List<String>> = _sipLogs.asStateFlow()
 
@@ -651,9 +656,13 @@ class UnifiedCallCoordinator(
     val callState: StateFlow<UnifiedCallState> = combine(
         cellularCallManager.snapshot,
         _sipActiveCall,
-        _sipSecondaryLeg
-    ) { cellSnap, sipCall, sipSecondary ->
-        val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
+        _sipSecondaryLeg,
+        ringingFrontCallId
+    ) { cellSnap, sipCall, sipSecondary, ringingFront ->
+        val composed = UnifiedCallComposer.compose(
+            cellSnap.primary, cellSnap.secondary, sipCall,
+            ringingFrontCallId = ringingFront
+        )
         // #59 fix-4: surface same-account second SIP leg via existing secondary channel when free.
         val withSecondary =
             if (sipSecondary != null && sipCall != null && composed.secondaryCall == null) {
@@ -1470,7 +1479,9 @@ class UnifiedCallCoordinator(
         val state = callState.value
         val primary = state.primaryCall ?: return
         val secondary = state.secondaryCall ?: return
-        when (UnifiedCallActionPlanner.planSwap(primary.transportType, secondary.transportType, secondary.phase)) {
+        when (UnifiedCallActionPlanner.planSwap(
+            primary.transportType, secondary.transportType, secondary.phase, primary.phase
+        )) {
             UnifiedCallActionPlanner.SwapAction.CELLULAR_SWAP -> cellularCallManager.swapCalls()
             UnifiedCallActionPlanner.SwapAction.CELLULAR_HOLD_SIP_UNHOLD -> {
                 // #449/#462: hold cellular first; resume SIP only once Telecom reports
@@ -1575,6 +1586,15 @@ class UnifiedCallCoordinator(
                     else -> Unit
                 }
                 }
+            }
+            UnifiedCallActionPlanner.SwapAction.FLIP_RINGING_FRONT -> {
+                // #1050: both legs ringing — flip which call Answer/Decline
+                // act on by recording the secondary (non-front) leg as
+                // front. No hold/resume is issued (resuming a ringing SIP
+                // leg would answer it). Repeated taps toggle: after the
+                // flip the other leg is secondary. The composer honors
+                // the front id only while both legs still ring.
+                ringingFrontCallId.value = secondary.callId
             }
             UnifiedCallActionPlanner.SwapAction.NONE -> Unit
         }
