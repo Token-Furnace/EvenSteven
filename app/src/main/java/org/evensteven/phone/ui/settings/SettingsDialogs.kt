@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,6 +62,11 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.StateFlow
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.RadioButton
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.R
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.SimLineDescriptor
@@ -155,7 +163,190 @@ internal fun EmergencyDisableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit
     )
 }
 
-// ---------- Embedded Tailscale configuration ----------
+// ---------- Emergency routing advanced dialog ----------
+
+@Composable
+private fun EmergencyLinePickerSection(
+    title: String,
+    noneLabel: String,
+    note: String,
+    options: List<Pair<CallLineId?, String>>,
+    selected: CallLineId?,
+    removedLabel: String,
+    tagPrefix: String,
+    onPick: (CallLineId?) -> Unit
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium
+    )
+    val pickedRemoved = selected != null && options.none { it.first == selected }
+    if (pickedRemoved) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(
+                selected = true,
+                onClick = null,
+                modifier = Modifier.testTag("emergency_line_option_removed")
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(text = removedLabel, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    options.forEach { (value, label) ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth().heightIn(min = 48.dp)
+                .testTag(
+                    if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option"
+                    else "emergency_line_fail_option"
+                )
+                .clip(RoundedCornerShape(12.dp))
+                .selectable(
+                    selected = selected == value,
+                    role = Role.RadioButton,
+                    onClick = { onPick(value) }
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(
+                selected = selected == value,
+                onClick = null,
+                modifier = Modifier.padding(12.dp).testTag(
+                    if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option_radio"
+                    else "emergency_line_fail_option_radio"
+                )
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (value == null) noneLabel else label,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+    Text(
+        text = note,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+internal fun EmergencyRoutingAdvancedDialog(
+    sims: List<SimLineDescriptor>,
+    sipAccounts: List<SipAccount>,
+    noSimLine: CallLineId?,
+    lineFailLine: CallLineId?,
+    allowUnencrypted: Boolean,
+    allowPathSkip: Boolean,
+    onSetNoSimLine: (CallLineId?) -> Unit,
+    onSetLineFailLine: (CallLineId?) -> Unit,
+    onSetAllowUnencrypted: (Boolean) -> Unit,
+    onSetAllowPathSkip: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var pickedNoSim by remember(noSimLine) { mutableStateOf(noSimLine) }
+    var pickedFail by remember(lineFailLine) { mutableStateOf(lineFailLine) }
+    var unencrypted by remember(allowUnencrypted) { mutableStateOf(allowUnencrypted) }
+    var pathSkip by remember(allowPathSkip) { mutableStateOf(allowPathSkip) }
+
+    val lineOptions: List<Pair<CallLineId?, String>> = buildList {
+        add(null to "")
+        sims.forEach { add(it.id to it.effectiveLabel) }
+        sipAccounts.filter { it.enabled }.forEach {
+            add(CallLineId.Sip(it.id) to it.effectiveLabel)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("emergency_advanced_dialog"),
+        title = { Text(stringResource(R.string.emergency_advanced_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.emergency_advanced_intro),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                EmergencyLinePickerSection(
+                    title = stringResource(R.string.emergency_advanced_no_sim_title),
+                    noneLabel = stringResource(R.string.emergency_advanced_no_sim_none),
+                    note = stringResource(R.string.emergency_advanced_no_sim_note),
+                    options = lineOptions,
+                    selected = pickedNoSim,
+                    removedLabel = stringResource(R.string.emergency_advanced_removed_line),
+                    tagPrefix = "emergency_no_sim_option",
+                    onPick = { pickedNoSim = it; onSetNoSimLine(it) }
+                )
+                EmergencyLinePickerSection(
+                    title = stringResource(R.string.emergency_advanced_internet_fail_title),
+                    noneLabel = stringResource(R.string.emergency_advanced_internet_fail_none),
+                    note = stringResource(R.string.emergency_advanced_internet_fail_note),
+                    options = lineOptions,
+                    selected = pickedFail,
+                    removedLabel = stringResource(R.string.emergency_advanced_removed_line),
+                    tagPrefix = "emergency_line_fail_option",
+                    onPick = { pickedFail = it; onSetLineFailLine(it) }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.emergency_advanced_allow_unencrypted_title),
+                    subtitle = stringResource(R.string.emergency_advanced_allow_unencrypted_subtitle),
+                    checked = unencrypted,
+                    onCheckedChange = { unencrypted = it; onSetAllowUnencrypted(it) },
+                    testTag = "emergency_advanced_allow_unencrypted"
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.emergency_advanced_allow_path_skip_title),
+                    subtitle = stringResource(R.string.emergency_advanced_allow_path_skip_subtitle),
+                    checked = pathSkip,
+                    onCheckedChange = { pathSkip = it; onSetAllowPathSkip(it) },
+                    testTag = "emergency_advanced_allow_path_skip"
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.emergency_advanced_location_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.emergency_advanced_known_gaps),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("emergency_advanced_close_button")
+            ) {
+                Text(stringResource(R.string.close))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("emergency_advanced_cancel_button")
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
 
 @Composable
 internal fun EmbeddedTailscaleConfigDialog(

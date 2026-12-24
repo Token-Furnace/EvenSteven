@@ -2,14 +2,14 @@ package org.evensteven.phone.ui.messages
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.Image
-import android.net.Uri
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,7 +42,8 @@ fun MessageComposer(
     state: ThreadUiState,
     onDraftChanged: (String) -> Unit,
     onSend: () -> Unit,
-    onRemovePicture: () -> Unit = {}
+    onRemovePicture: () -> Unit = {},
+    gifStillNotice: String? = null
 ) {
     state.visibleSendError?.let { error ->
         Text(
@@ -55,6 +56,15 @@ fun MessageComposer(
 
     state.attachedPicture?.let { uri ->
         AttachedPicture(uri, removable = !state.sendingPicture, onRemove = onRemovePicture)
+    }
+
+    gifStillNotice?.let { notice ->
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(bottom = 6.dp).testTag("messages_mms_gif_still_notice")
+        )
     }
 
     Row(
@@ -113,9 +123,9 @@ fun MessageComposer(
     }
 }
 
-/** The picture waiting to be sent, with the way to take it off again (#974). */
+/** The picture waiting to be sent, with the way to take it off again (#974, #1106). One preview for every composer. */
 @Composable
-private fun AttachedPicture(uri: String, removable: Boolean, onRemove: () -> Unit) {
+internal fun AttachedPicture(uri: String, removable: Boolean, onRemove: () -> Unit) {
     val context = LocalContext.current
     val image by produceState<ImageBitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) { decodeBoundedUri(context, Uri.parse(uri), maxSide = PREVIEW_PIXELS) }

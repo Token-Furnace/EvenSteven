@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
@@ -449,6 +450,10 @@ internal fun FullScreenIntentExplainerBanner(onOpenSettings: () -> Unit, onDismi
 
 /** Immutable snapshot of everything the Tailscale card renders; no settings/repository types. */
 internal data class TailscaleCardState(
+    // Issue #23: false in AAR-less builds (no gomobile bridge compiled in);
+    // the embedded half then renders disabled/unavailable while the
+    // system-Tailscale half stays fully usable.
+    val embeddedAvailable: Boolean = true,
     val embeddedEnabled: Boolean,
     val embeddedState: EmbeddedTailscaleState,
     val embeddedTailscaleIp: String,
@@ -526,7 +531,14 @@ internal fun TailscaleSettingsCard(
                                 .background(tsDotColor)
                         )
                     }
-                    val statusText = when (derived.kind) {
+                    // Issue #23: in AAR-less builds the bridge can never start;
+                    // show the existing unavailable detail instead of STOPPED.
+                    val statusText = if (!state.embeddedAvailable) {
+                        stringResource(
+                            R.string.ts_embedded_error,
+                            EmbeddedTailscaleManager.UNAVAILABLE_DETAIL
+                        )
+                    } else when (derived.kind) {
                         EmbeddedTailscaleStatusTextKind.CONNECTED ->
                             stringResource(R.string.ts_embedded_connected, derived.argument.orEmpty())
                         EmbeddedTailscaleStatusTextKind.STARTING ->
@@ -547,7 +559,7 @@ internal fun TailscaleSettingsCard(
                     Text(
                         text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (derived.kind == EmbeddedTailscaleStatusTextKind.ERROR) {
+                        color = if (!state.embeddedAvailable || derived.kind == EmbeddedTailscaleStatusTextKind.ERROR) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -562,6 +574,7 @@ internal fun TailscaleSettingsCard(
                 Switch(
                     checked = state.embeddedEnabled,
                     onCheckedChange = onToggleEmbedded,
+                    enabled = state.embeddedAvailable,
                     modifier = Modifier.semantics {
                         contentDescription = embeddedTitle
                     }
@@ -571,7 +584,7 @@ internal fun TailscaleSettingsCard(
             // Issue #366: guided sign-in. When the node needs login, explain the
             // browser handoff and show the login URL in-app (selectable, with a
             // copy button) instead of hiding it behind the small Sign in button.
-            if (embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
+            if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
                 val loginUrl = state.embeddedLoginUrl
                 val context = LocalContext.current
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -614,7 +627,7 @@ internal fun TailscaleSettingsCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
+                if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isNotBlank()) {
                     Button(
                         onClick = onOpenEmbeddedLogin,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
@@ -622,14 +635,16 @@ internal fun TailscaleSettingsCard(
                         Text(stringResource(R.string.ts_embedded_sign_in))
                     }
                 }
-                OutlinedButton(
-                    onClick = onConfigureClick,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(stringResource(R.string.ts_embedded_configure))
+                if (state.embeddedAvailable) {
+                    OutlinedButton(
+                        onClick = onConfigureClick,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(stringResource(R.string.ts_embedded_configure))
+                    }
                 }
                 Spacer(Modifier.weight(1f))
-                if (state.systemInstalled && !state.embeddedEnabled) {
+                if (state.systemInstalled && (!state.embeddedEnabled || !state.embeddedAvailable)) {
                     IconButton(onClick = onRefreshSystem, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.refresh_button), modifier = Modifier.size(18.dp))
                     }

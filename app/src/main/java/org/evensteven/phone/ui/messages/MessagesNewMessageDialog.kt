@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -39,13 +40,22 @@ fun NewMessageDialogUi(
     onEvent: (NewMessageUiEvent) -> Unit,
     onSendClick: () -> Unit,
     onDismiss: () -> Unit,
-    belowError: @Composable () -> Unit = {}
+    belowError: @Composable () -> Unit = {},
+    /** Whether the chosen line can carry a picture at all (#1106): a SIM, or a SIP line with a provider. */
+    showAddPicture: Boolean = false,
+    onAddPicture: () -> Unit = {},
+    onRemovePicture: () -> Unit = {},
+    gifStillNotice: String? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.messages_new)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // #963: scroll, so a short (landscape) window never squeezes the Message field.
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 // A started draft stays visible with its reason when its last line is gone (#41).
                 if (accountOptions.isEmpty() && !state.draftStarted) {
                     Text(
@@ -113,6 +123,36 @@ fun NewMessageDialogUi(
                         enabled = !state.sending,
                         modifier = Modifier.fillMaxWidth().testTag("messages_new_body")
                     )
+
+                    state.attachedPicture?.let { uri ->
+                        AttachedPicture(uri, removable = !state.sending, onRemove = onRemovePicture)
+                    }
+
+                    gifStillNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("messages_new_mms_gif_still_notice")
+                        )
+                    }
+
+                    if (showAddPicture) {
+                        TextButton(
+                            onClick = onAddPicture,
+                            enabled = !state.sending,
+                            modifier = Modifier.testTag("messages_new_add_picture")
+                        ) { Text(stringResource(R.string.messages_mms_add_picture)) }
+                    }
+
+                    if (state.showTooManyPictureRecipientsWarning) {
+                        Text(
+                            text = stringResource(R.string.messages_new_picture_too_many_recipients),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("messages_new_picture_too_many_recipients")
+                        )
+                    }
 
                     if (offlineWarningText != null) {
                         Text(
