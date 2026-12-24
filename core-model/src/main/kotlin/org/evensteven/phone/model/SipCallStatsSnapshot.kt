@@ -126,4 +126,12 @@ data class SipCallStatsSnapshot(
 
     /** Figures of the video stream; null without video. */
     val videoStream: VideoStreamStats? = null,
+
+    /**
+     * ms since engine last observed a far-end RTCP report (observation-based,
+     * see LinphoneStatsMapping.FarReportAgeTracker); null = none observed yet
+     * on this call; when null or stale the far-end sending-loss figure is
+     * unknown, never a measured 0. No address/identity.
+     */
+    val farReportAgeMs: Long? = null,
 )

@@ -172,14 +172,15 @@ class SipMuteCellCooldown1178Test {
 
     @Test
     fun gate_blessingStillRequiresOriginAfterWindowClosed() {
-        // The forward gate itself is unchanged: once the window has settled,
-        // a Telecom false on a muted SIP call applies only with the origin
-        // marker consumed for that delivery (genuine headset/system unmute).
+        // #599: the forward gate is now the window verdict — once the
+        // answer cooldown has settled, a Telecom false on a muted SIP
+        // call applies via genuine+acked or window-passed trust
+        // (acked/Telecom-origin); inside the window it stays dropped.
         assertTrue(
-            handler.contains("val apply = seamOk && (muted || genuineUnmute)")
+            handler.contains("SipCallTransitions.shouldApplyTelecomUnmute(")
         )
         val applyAt = handler.indexOf("applySipMute(muted)")
-        val gateAt = handler.indexOf("val apply = seamOk && (muted || genuineUnmute)")
+        val gateAt = handler.indexOf("val apply = if (muted)")
         assertTrue("gate present", gateAt >= 0)
         assertTrue("gate must decide BEFORE applySipMute", gateAt < applyAt)
         assertTrue("suppress branch still re-pushes bounded", handler.contains("connection?.setMuted(true)"))

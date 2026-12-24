@@ -23,6 +23,7 @@ class CallQualityTrackerTest {
         receiving: Boolean = true,
         picture: VideoHealthState = VideoHealthState.NOT_EXPECTED,
         video: VideoStreamStats? = null,
+        reportAgeMs: Long? = if (rttMs > 0f) 1_000 else null,
     ) {
         if (receiving) packets += 50
         tracker.onSample(
@@ -34,13 +35,14 @@ class CallQualityTrackerTest {
                 bytesRecv = 0, bytesSent = 0, lossRateRxPercent = lossIn, lossRateTxPercent = lossOut,
                 discardedPackets = 0, jitterMs = 0f, roundTripMs = rttMs,
                 lateRatePercent = late, micSilenced = micSilenced, videoStream = video,
+                farReportAgeMs = reportAgeMs,
             ),
             picture, muted,
         )
     }
 
-    private fun video(flow: VideoFlow? = VideoFlow(10, 0, 0, 0, 0), lossOut: Float = 0f) =
-        VideoStreamStats(100, 100, 300f, 300f, 0f, lossOut, 5f, flow = flow)
+    private fun video(flow: VideoFlow? = VideoFlow(10, 0, 0, 0, 0), lossOut: Float = 0f, reportAgeMs: Long? = 1_000) =
+        VideoStreamStats(100, 100, 300f, 300f, 0f, lossOut, 5f, flow = flow, farReportAgeMs = reportAgeMs)
 
     private val summary get() = tracker.summary()!!
 
@@ -68,6 +70,27 @@ class CallQualityTrackerTest {
         assertEquals(QualityGrade.UNKNOWN, summary.theyHear)
         assertNull(summary.lossSentPercent)
         assertNull(summary.roundTripMs)
+    }
+
+    @Test
+    fun `when the reports stop our sound and picture are unknown, not good`() {
+        // Measured with all outgoing sound blocked: the reported loss stayed at 0.0 %.
+        repeat(30) { second(picture = VideoHealthState.MOVING, video = video()) }
+        assertEquals(QualityGrade.GOOD, summary.theyHear)
+        assertEquals(QualityGrade.GOOD, summary.theySee)
+        second(reportAgeMs = 15_001, picture = VideoHealthState.MOVING, video = video(reportAgeMs = 15_001))
+        assertEquals(QualityGrade.UNKNOWN, summary.theyHear)
+        assertEquals(QualityGrade.UNKNOWN, summary.theySee)
+        assertEquals(QualityGrade.GOOD, summary.youHear)
+        second(picture = VideoHealthState.MOVING, video = video())
+        assertEquals(QualityGrade.GOOD, summary.theyHear)
+    }
+
+    @Test
+    fun `stopped reports do not hide a loss that was reported`() {
+        repeat(10) { second(lossOut = 10f) }
+        second(reportAgeMs = 16_000)
+        assertEquals(QualityGrade.POOR, summary.theyHear)
     }
 
     @Test

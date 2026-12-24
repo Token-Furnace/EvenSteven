@@ -203,6 +203,8 @@ class LinphoneEngine(
     // #819: last key-frame arm result per call key, so re-arming from the
     // 5 s tick does not log a line every tick on a stable arm.
     private val keyFrameArmResults = HashMap<String, Int>()
+    // #819: far-end RTCP report age per stream key, observation-based.
+    private val farReportAge = FarReportAgeTracker()
 
     // #834: calls that owe the user a reason for having no video.
     private val pendingVideoNotices = HashMap<String, VideoFailure>()
@@ -1548,6 +1550,10 @@ class LinphoneEngine(
             sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
             flow = videoFrameProbes[key]?.takeIf { videoPictureExpected(call) }
                 ?.flow(SystemClock.elapsedRealtime()),
+            farReportAgeMs = farReportAge.observe(
+                "$key/video",
+                tuple = listOf(stats.receiverLossRate, stats.receiverInterarrivalJitter),
+            ),
         )
     }
 
@@ -2615,6 +2621,16 @@ class LinphoneEngine(
                 else it.receiverInterarrivalJitter * 1000f
             } ?: 0f
             val rttMs = ((audio?.roundTripDelay ?: 0f) * 1000f).coerceAtLeast(0f)
+            // #819: far-end RTCP report block age for the audio stream, observed before
+            // the snapshot is built so a throw below cannot skip the observation.
+            // Null audio stats observe nothing: a zeros tuple here would stamp
+            // a false fresh on the transient-null poll (checker residual).
+            val farAudioAgeMs = audio?.let {
+                farReportAge.observe(
+                    "$key/audio",
+                    tuple = listOf(it.receiverLossRate, it.receiverInterarrivalJitter),
+                )
+            }
             SipCallStatsSnapshot(
                 remotePeer = runCatching { call.remoteAddress?.asStringUriOnly() }.getOrNull().orEmpty(),
                 sipCallId = runCatching { call.callLog?.callId }.getOrNull().orEmpty(),
@@ -2662,6 +2678,7 @@ class LinphoneEngine(
                 lateRatePercent = (audio?.localLateRate ?: 0f).coerceAtLeast(0f),
                 micSilenced = micSilencedByAndroid(),
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
+                farReportAgeMs = farAudioAgeMs,
             )
         }.getOrNull()
     }
@@ -4288,6 +4305,9 @@ class LinphoneEngine(
         refusedVideoPackets.remove(key)
         videoFrameProbes.remove(key)
         videoReceivedSizes.remove(key)
+        // #819: far-end RTCP report age bookkeeping dies with the call.
+        farReportAge.forget("$key/audio")
+        farReportAge.forget("$key/video")
         remoteHeldKeys.remove(key)
         localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)

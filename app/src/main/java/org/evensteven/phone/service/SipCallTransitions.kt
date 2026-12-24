@@ -357,6 +357,38 @@ object SipCallTransitions {
     }
 
     /**
+     * #599: window (ms) after an artefact-causing event (hold/resume, dial,
+     * second-call accept, answer, route change) during which a Telecom
+     * false re-delivery is dropped as an artefact. Matches the answer
+     * cooldown backstop ([AnswerFlipCooldown.WINDOW_MS]).
+     */
+    const val TELECOM_UNMUTE_ARTEFACT_WINDOW_MS: Long = 2000L
+
+    /**
+     * #599: whether a Telecom false (unmute) may forward to a currently
+     * muted SIP call. The pre-existing evidence still applies first: a
+     * genuine service-wide transition with Telecom's ack standing
+     * ([telecomAckedMuted]) always applies. Otherwise the artefact-window
+     * path: the last artefact-causing event must be older than the window
+     * (null stamp = none recorded = window passed), AND the mute must be
+     * trustworthy to lift on Telecom's word alone — either Telecom acked
+     * our mute=true, or Telecom itself muted it ([muteOriginTelecom]:
+     * headset/car/system mute, so its unmute is coherent). App-muted +
+     * unacked stays dropped at any age (privacy fail-safe, #1178).
+     */
+    fun shouldApplyTelecomUnmute(
+        telecomAckedMuted: Boolean,
+        genuineServiceTransition: Boolean,
+        muteOriginTelecom: Boolean,
+        msSinceArtefactEvent: Long?,
+        windowMs: Long = TELECOM_UNMUTE_ARTEFACT_WINDOW_MS
+    ): Boolean {
+        if (genuineServiceTransition && telecomAckedMuted) return true
+        val windowPassed = msSinceArtefactEvent == null || msSinceArtefactEvent > windowMs
+        return windowPassed && (telecomAckedMuted || muteOriginTelecom)
+    }
+
+    /**
      * Authorizes a local hold/resume and writes the pending display state.
      * A non-null result authorizes the engine request; nothing is published as
      * held/resumed until [confirmedLocalHold] runs on a matching confirmation.

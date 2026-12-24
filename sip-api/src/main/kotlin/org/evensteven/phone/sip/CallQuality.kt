@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import java.util.Locale
+import org.evensteven.phone.model.FAR_REPORT_STALE_MS
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.VideoFlow
 
@@ -153,6 +154,7 @@ class CallQualityTracker {
     private var sentVideo = false
     private var videoLossOutSum = 0.0
     private var videoLossOutCount = 0
+    private var videoReportAgeMs: Long? = null
     private var videoCodec = ""
     private var lastFlow: VideoFlow? = null
     private var lastBytesRecv = -1L
@@ -176,9 +178,9 @@ class CallQualityTracker {
         val lossIn = (stats.lossRateRxPercent + stats.lateRatePercent).coerceAtMost(100f)
         lossInSum += lossIn
         // The other side's reports are the only source for what it hears (RFC 3550 section 6.4).
-        // A round trip is known only once one of its receiver reports has arrived.
+        // Without a recent one the last figure says nothing: when all our sound is lost it stays at 0 %.
         val rtt = stats.roundTripMs.takeIf { it > 0f }
-        val lossOut = stats.lossRateTxPercent.takeIf { rtt != null || it > 0f }
+        val lossOut = stats.lossRateTxPercent.takeIf { fresh(stats.farReportAgeMs) }
         if (lossOut != null) { lossOutSum += lossOut; lossOutCount++ }
         if (rtt != null) { rttSum += rtt; rttCount++ }
 
@@ -218,7 +220,8 @@ class CallQualityTracker {
         stats.videoStream?.let {
             if (it.packetsSent > 0) {
                 sentVideo = true
-                if (rtt != null || it.lossTxPercent > 0f) {
+                videoReportAgeMs = it.farReportAgeMs
+                if (fresh(it.farReportAgeMs)) {
                     videoLossOutSum += it.lossTxPercent
                     videoLossOutCount++
                 }
@@ -288,13 +291,13 @@ class CallQualityTracker {
             theyHear = when {
                 micSilentSeen -> QualityGrade.POOR
                 lossOut == null -> QualityGrade.UNKNOWN
-                else -> worse(byLoss(lossOut), byDelay(rtt))
+                else -> worse(byLoss(lossOut), byDelay(rtt)).ifReported(stats.farReportAgeMs)
             },
             youSee = if (pictureSeconds == 0) null else byLoss(badShare),
             theySee = when {
                 !sentVideo -> null
                 videoLossOutCount == 0 -> QualityGrade.UNKNOWN
-                else -> byLoss((videoLossOutSum / videoLossOutCount).toFloat())
+                else -> byLoss((videoLossOutSum / videoLossOutCount).toFloat()).ifReported(videoReportAgeMs)
             },
             problems = problems,
             audioCodec = stats.audioCodec,
@@ -311,6 +314,12 @@ class CallQualityTracker {
             estimatedScore = estimatedScore,
         )
     }
+
+    private fun fresh(ageMs: Long?) = ageMs != null && ageMs <= FAR_REPORT_STALE_MS
+
+    /** Nobody can vouch for "good" once the other side's reports have stopped. */
+    private fun QualityGrade.ifReported(ageMs: Long?) =
+        if (this == QualityGrade.GOOD && !fresh(ageMs)) QualityGrade.UNKNOWN else this
 
     private fun byLoss(percent: Float) = when {
         percent >= LOSS_POOR -> QualityGrade.POOR
