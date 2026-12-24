@@ -989,18 +989,34 @@ object SipCallTransitions {
         val endedAtMs: Long,
         /** Monotonic end time (elapsedRealtime; for duration math). */
         val endedElapsedMs: Long,
+        /**
+         * Request type of the recorded end: "invite" when the rejected request
+         * was the initial INVITE (placement, never connected), "reinvite" for a
+         * mid-call media re-INVITE rejection; null when unknown or not a peer
+         * rejection. Coordinator-side call facts only - never engine free text.
+         */
+        val requestType: String? = null,
+        /**
+         * Media types rejected with this end (SDP m-line media, e.g. ["video"]
+         * when the video offer was refused); null when unknown. Coordinator-side
+         * call facts only - never fabricated when the data is absent.
+         */
+        val rejectedMedia: List<String>? = null,
     )
 
     /**
      * Issue #532: build the single-slot end summary from facts that already
-     * exist at [UnifiedCallCoordinator.onCallEnded]. Request type (initial vs
-     * re-INVITE) and rejected m-lines are NOT reported by either engine, so
-     * they are absent here rather than inferred.
+     * exist at [UnifiedCallCoordinator.onCallEnded]. The engines do not report
+     * request type or rejected m-lines through the ended-reason text, so the
+     * structured fields are filled coordinator-side from the call facts that
+     * are available here (see [seenEndRequestType]/[seenEndRejectedMedia]);
+     * they stay null (absent on the wire) whenever the facts do not say.
      *
      * Privacy: only the numeric response code survives from the engine's
      * reason text. The phrase is peer/network-controlled free text that can
      * embed SIP headers, URIs or credentials, so it is never copied into the
-     * summary (nor is the embedded Server value).
+     * summary (nor is the embedded Server value); the structured fields carry
+     * coordinator-side call facts only, never engine free text.
      */
     fun callEndSummary(
         info: UnifiedCallInfo?,
@@ -1010,15 +1026,52 @@ object SipCallTransitions {
         endedElapsedMs: Long,
     ): CallEndSummary {
         val end = SipEndReason.parse(reason)
+        val connected = info?.let { it.connectedAtMs > 0L }
         return CallEndSummary(
             code = end.code,
             locallyEnded = locallyEnded,
-            connected = info?.let { it.connectedAtMs > 0L },
+            connected = connected,
             incoming = info?.isIncoming,
             video = info?.isVideoCall,
             endedAtMs = endedAtMs,
             endedElapsedMs = endedElapsedMs,
+            requestType = seenEndRequestType(end.code, connected, locallyEnded),
+            rejectedMedia = seenEndRejectedMedia(end.code, info?.isVideoCall, locallyEnded),
         )
+    }
+
+    /**
+     * Issue #532 acceptance #2: the request type of the recorded end -
+     * "invite" when the rejected request was the initial INVITE (placement
+     * rejection before the call ever connected), "reinvite" for a mid-call
+     * media re-INVITE rejection on a connected call. Filled only when the
+     * call facts say so: a locally ended call is never attributed (its code
+     * is not a peer rejection), an unknown connected state stays null, and a
+     * connected end outside the media-rejection class stays null rather
+     * than guessed. Pure, coordinator-side call facts only.
+     */
+    fun seenEndRequestType(code: Int?, connected: Boolean?, locallyEnded: Boolean): String? {
+        if (locallyEnded) return null
+        val end = SipEndReason(code = code, phrase = "", server = null, raw = "")
+        if (!end.isFinalResponse) return null
+        return when (connected) {
+            false -> "invite"
+            true -> if (end.isMediaRejection) "reinvite" else null
+            else -> null
+        }
+    }
+
+    /**
+     * Issue #532 acceptance #2: the media types rejected with this end -
+     * ["video"] when the call offered video and the end is a media-negotiation
+     * refusal (488/415/606). Only when the data is available; otherwise null
+     * so the wire omits it - never a fabricated value.
+     */
+    fun seenEndRejectedMedia(code: Int?, video: Boolean?, locallyEnded: Boolean): List<String>? {
+        if (locallyEnded) return null
+        val end = SipEndReason(code = code, phrase = "", server = null, raw = "")
+        if (video == true && end.isMediaRejection) return listOf("video")
+        return null
     }
 
     /**

@@ -417,7 +417,8 @@ class SeenTreeTests(unittest.TestCase):
         self.assertTrue(last_end["additionalProperties"])
         props = last_end["properties"]
         for name in ("code", "locallyEnded", "connected", "incoming",
-                     "video", "endedAtMs", "endedElapsedMs"):
+                     "video", "endedAtMs", "endedElapsedMs",
+                     "requestType", "rejectedMedia"):
             self.assertIn(name, props)
         # The peer-controlled reason phrase must not be part of the surface.
         self.assertNotIn("phrase", props)
