@@ -25,11 +25,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.MailboxTopic
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import java.net.URI
 import java.security.SecureRandom
 
@@ -45,7 +45,7 @@ import java.security.SecureRandom
  * The topic is a secret: it is shown only here, never logged.
  */
 @Composable
-internal fun MailboxRow(account: SipAccount) {
+internal fun MailboxRow(account: SipAccount, eventsSink: EvenStevenEventSinkSeam) {
     val app = EvenStevenApp.instance
     val context = LocalContext.current
     var topicUrl by remember(account.id) { mutableStateOf(app.sipAccountRepository.getNtfyTopicUrl(account.id)) }
@@ -67,7 +67,7 @@ internal fun MailboxRow(account: SipAccount) {
     fun say(text: Int) {
         val message = context.getString(text)
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-        EvenStevenEvents.text(kind = "toast", text = message)
+        eventsSink.text(kind = "toast", text = message)
     }
 
     fun enable() {

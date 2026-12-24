@@ -613,6 +613,7 @@ jobs:
       - name: Smoke-test the draft F-Droid variant with AMR removed
         run: |
           rm -f app/src/main/jniLibs/*/libmsamr.so
+          rm -f app/src/main/jniLibs/*/libmsbcg729.so
           gradle :app:verifyRelease16kNativeInputs :app:assembleRelease -PfdroidWithoutAmr=true --no-daemon --console=plain $( [ "$TS_FDROID" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
           mkdir -p fdroid-dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk fdroid-dist/no-amr-smoke-unsigned.apk
