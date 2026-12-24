@@ -84,6 +84,20 @@ loading inside the module); both directions, the guarded wiring and the
 baresip opt-in native staging are documented in
 [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md), and the Linphone module's
 direction both ways in [docs/ENGINE-LINPHONE.md](docs/ENGINE-LINPHONE.md).
+
+The engine-free variant flips that direction. `-PengineFree` (presence, like
+`-PshellOnly`) excludes `:engine-linphone` and `:engine-baresip`
+(`settings.gradle.kts`, behind the engineFree-absence guard) plus the engine
+app sources (`src/engineFull*`, `src/engineFullTest`, added only
+`if (!engineFree)`), so an engine-free `:app` depends on `:feature-api` ports
+only; SIP surfaces report the localized unavailable error while cellular
+calling, the dial pad, contacts and settings keep working. Prerequisites, all
+merged: the variant itself
+[#549](https://github.com/WikiSteve/EvenSteven/pull/549), the boundary checker
+`scripts/check_engine_free.py`
+([#1184](https://github.com/WikiSteve/EvenSteven/pull/1184)), the packaged
+check `scripts/check_engine_free_apk.py` and its CI leg (this PR).
+
 The #13 feature-manager slices landed in
 [#167](https://github.com/WikiSteve/EvenSteven/pull/167),
 [#230](https://github.com/WikiSteve/EvenSteven/pull/230),
