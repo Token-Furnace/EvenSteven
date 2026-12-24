@@ -294,7 +294,7 @@ injected at the composition root (MainActivity passes impls at the sheet
 invocation, trailing named args after `eventsSink`), rows receive seams as
 params from the sheet.
 
-Census re-verified on the slice-5 tree before editing (slice-5 tip `da412d4db`
+Census re-verified on the slice-5 tree before editing (slice-5 ship tip `8a127c230`
 over slice-4 base `b99ab81ce`): every count matched the audit design exactly —
 LinesAndSettingsSheet 32 sites (30 `app.*` + 2 instance), MailboxRow 10,
 VoipMsDidRow 7, MessageServerRow 7, VoipMsTokenRow 7, SettingsBackupUi 7
@@ -357,7 +357,7 @@ the audit's host list: messages/MessagesTab.kt:392 keeps an out-of-scope
 `org.evensteven.phone.EvenStevenApp.instance` app use (OUT OF SCOPE this slice),
 so the exemption extends to `messages/MessagesTab.kt` as a documented
 out-of-scope blocker — without it the clean-tree check would fail today.
-Rebase prep onto rebased slice5 tip `da412d4db` (base merge `1d2113cef` chain)
+Rebase prep onto rebased slice5 ship tip `8a127c230` (base merge `1d2113cef` chain)
 brought main-side app-ui files with direct EvenStevenApp uses outside this
 slice's settings-family cut: `EmergencyFallbackActivity.kt` keeps
 `EvenStevenApp.instance.callCoordinator` as composition-root ownership (host
@@ -365,6 +365,12 @@ exempt path-exact beside the three) and `messages/MessagesConversation.kt`
 keeps import :5 + applicationContext cast :320 as out-of-scope blockers
 exempt beside MessagesTab — without both the clean-tree check fails
 4 violations.
+Ship rebase onto the slice5 ship head `8a127c230` (merged main `3fa619313`
+chain) brought the counter-join #747 `messages/CounterJoinOfferDialog.kt`
+(`rememberCounterJoinOffer(app: EvenStevenApp)` host param + import) outside
+this slice's settings-family cut — exempted path-exact beside MessagesTab/
+MessagesConversation so the clean-tree check passes again (2 violations
+without it); the messages seam slice owns the rewiring.
 SEAM_IFACES gains all 9 new iface names (anti-resurrection app-side);
 SEAM_ALLOWED_IMPORTS needed no additions (seam files import only phone.model/
 phone.ui prefixes already allowlisted); SEAM_PROJECTS unchanged (:data not
@@ -390,7 +396,8 @@ check_event_stream_gate clean; check_ui_screens 0 violations.
 What stays blocked (next slices): MessagesTab.kt:392 EvenStevenApp app use
 (out-of-scope, exempted in check 14); MessagesConversation.kt:320
 applicationContext cast + :5 import (out-of-scope, exempted beside MessagesTab
-rebase prep); MainActivity chrome EvenStevenApp sites;
+rebase prep); CounterJoinOfferDialog.kt EvenStevenApp host param + import
+(out-of-scope, exempted beside MessagesConversation ship rebase); MainActivity chrome EvenStevenApp sites;
 InCallActivity glue; SipEngineSettingsState flow param; RegisterRemoteControlHost;
 CarrierSmsHistoryHolder chrome; R-resource blockers.
 
