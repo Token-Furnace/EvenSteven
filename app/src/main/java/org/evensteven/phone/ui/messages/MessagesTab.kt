@@ -431,7 +431,11 @@ fun MessageThreadSheet(
     // Blocked folder rows are provider-owned close-only (no delete/picture
     // path in the blocked store); don't offer those affordances (#448).
     val blockedKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
-    val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey
+    // ES-SMS23 repair F residual: the SIP blocked folder follows the same
+    // provider-owned close-only rendering as the carrier one.
+    val sipBlockedKey = org.evensteven.phone.messaging.SIP_BLOCKED_THREAD_KEY
+    val isBlockedThread = conversation.threadKey == blockedKey || conversation.accountId == blockedKey ||
+        conversation.threadKey == sipBlockedKey || conversation.accountId == sipBlockedKey
     val online = isCarrier || isOnline(account, accountStatus)
     var threadState by rememberSaveable(
         conversation.threadKey,

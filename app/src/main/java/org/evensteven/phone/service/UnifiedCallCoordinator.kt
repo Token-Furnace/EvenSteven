@@ -77,6 +77,8 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.messaging.blockedForSipTexts
+import org.evensteven.phone.messaging.blockReasonForSipTexts
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
@@ -5447,16 +5449,96 @@ class UnifiedCallCoordinator(
             body = body,
             receivedAtMs = System.currentTimeMillis()
         )
+        // ES-SMS23 repair F: Texts screening rides the carrier's own decision
+        // core before anything is stored or announced. Fail open: an exception
+        // here delivers normally, byte-unchanged.
+        val verdict = runCatching {
+            org.evensteven.phone.messaging.screenIncomingSipText(
+                context = appContext,
+                accountId = accountId,
+                fromAddress = fromAddress,
+                fromName = fromName,
+                body = body,
+            )
+        }.getOrDefault(org.evensteven.phone.messaging.SipTextsVerdict(
+            org.evensteven.phone.screening.ScreeningDecision.AllowRing, null,
+        ))
+        // ES-SMS23 repair F residual: ONE decision owns every effect, the
+        // category log included (single decision point; the engine logs the
+        // raw receipt only). Category strings only, never digits or body.
+        val category = when {
+            verdict.decision.blockedForSipTexts -> "blocked"
+            verdict.warnListName != null -> "warn"
+            else -> "allow"
+        }
+        onSipLog("Incoming SIP text screened category=$category")
+        if (verdict.decision.blockedForSipTexts) {
+            val reason = verdict.decision.blockReasonForSipTexts
+            onSipLog("Incoming SIP text blocked by screening: ${reason?.name}")
+            // ES-SMS23 repair F residual: recoverable storage under contention
+            // or failure - bounded retry with contention backoff, then the
+            // durable pending retry queue. The BLOCKED audit rides ONLY a
+            // CONFIRMED store; a store failure is audited distinctly and is
+            // never silent.
+            val stored = runCatching {
+                repository.storeBlockedSipText(incoming, reason?.name.orEmpty())
+            }.getOrDefault(org.evensteven.phone.messaging.VoipMessageRepository.BlockedStoreResult.Failed)
+            when (stored) {
+                is org.evensteven.phone.messaging.VoipMessageRepository.BlockedStoreResult.Confirmed ->
+                    org.evensteven.phone.messaging.recordSipBlockedAudit(
+                        appContext, accountId, reason?.name.orEmpty(), incoming.messageId,
+                    )
+                is org.evensteven.phone.messaging.VoipMessageRepository.BlockedStoreResult.Failed -> {
+                    onSipLog("SIP blocked store failed category=store_failed reason=${reason?.name}")
+                    repository.auditBlockedStoreFailed(
+                        accountId, reason?.name.orEmpty(), incoming.messageId,
+                    )
+                }
+                // QueuedForRetry: recoverable; the durable queue stores it and
+                // audits BLOCKED once after that store (never before).
+                is org.evensteven.phone.messaging.VoipMessageRepository.BlockedStoreResult.QueuedForRetry -> {
+                    onSipLog("SIP blocked store queued category=pending_retry reason=${reason?.name}")
+                }
+            }
+            return
+        }
+        var deliveredThreadKey: String? = null
         repository.receiveSipText(incoming) { text, kept ->
             when (kept) {
-                SipTextKept.STORED -> announceIncomingMessage(text)
+                SipTextKept.STORED -> {
+                    announceIncomingMessage(text)
+                    deliveredThreadKey = text.threadKey
+                }
                 // Safe on the disk but not in its thread yet.
-                SipTextKept.HELD -> announceIncomingMessage(text, unsaved = true)
+                SipTextKept.HELD -> {
+                    announceIncomingMessage(text, unsaved = true)
+                    deliveredThreadKey = text.threadKey
+                }
                 // This text exists nowhere else, so the notification must say that it was not kept.
-                SipTextKept.MEMORY_ONLY -> announceIncomingMessage(
-                    text.copy(body = text.body + "\n" + appContext.getString(R.string.msg_not_saved)),
-                    unsaved = true
+                SipTextKept.MEMORY_ONLY -> {
+                    announceIncomingMessage(
+                        text.copy(body = text.body + "\n" + appContext.getString(R.string.msg_not_saved)),
+                        unsaved = true
+                    )
+                    deliveredThreadKey = text.threadKey
+                }
+            }
+        }
+        // ES-SMS23 repair F WARN: exactly ONE warning notice per (line, sender)
+        // after the normal delivery notice, only when the Texts scan chose Warn
+        // and every gate passed with AllowWithWarn. Fail open: a notice failure
+        // never disturbs delivery.
+        if (verdict.warnListName != null) {
+            runCatching {
+                org.evensteven.phone.messaging.postSipTextsWarnNotice(
+                    context = appContext,
+                    accountId = accountId,
+                    sender = org.evensteven.phone.messaging.senderDigitsOf(fromAddress).orEmpty(),
+                    listName = verdict.warnListName,
+                    threadKey = deliveredThreadKey,
                 )
+            }.onFailure { failure ->
+                onSipLog("SIP texts warn notice failed ${failure.javaClass.simpleName}")
             }
         }
     }

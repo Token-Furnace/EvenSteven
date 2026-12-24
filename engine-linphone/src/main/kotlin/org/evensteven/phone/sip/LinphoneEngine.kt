@@ -779,6 +779,12 @@ class LinphoneEngine(
         val msgId = (if (nonText) SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX else "") +
             message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
         log("<- SIP MESSAGE received")
+        // ES-SMS23 repair F residual: the engine logs the raw receipt only.
+        // The Texts-screening decision is ONE, owned by the coordinator's
+        // receiveSipText (single decision point): never a second screening
+        // here for logging, so the logged category can never diverge from the
+        // decision that stored, notified or blocked. Logging never blocks or
+        // diverts delivery.
         listener.onSipMessageReceived(
             accountId = accountId,
             fromAddress = fromAddr,

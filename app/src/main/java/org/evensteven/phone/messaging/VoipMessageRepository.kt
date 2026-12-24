@@ -141,6 +141,14 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     private val background by lazy { Executors.newSingleThreadExecutor() }
     private val sipSpool = SipTextSpool(File(appContext.noBackupFilesDir, "sip_spool"))
     private val queued = AtomicInteger()
+    /** ES-SMS23 repair F residual: durable pending retry queue of blocked SIP texts (encrypted files). */
+    private val blockedSpool = SipTextSpool(File(appContext.noBackupFilesDir, "sip_blocked_spool"))
+    private val blockedReasonPrefs =
+        appContext.getSharedPreferences("evensteven_sip_blocked_pending", Context.MODE_PRIVATE)
+    private val blockedAuditPrefs =
+        appContext.getSharedPreferences("evensteven_sip_blocked_audit", Context.MODE_PRIVATE)
+    /** Blocked SIP texts the queue could not take either, retried from memory. Guarded by [statusLock]. */
+    private val blockedUnsaved = LinkedHashMap<String, VoipMessage>()
 
     /** Held texts, by row id, that look like a second copy: announced only if they turn out to be new. */
     private val unannounced = ConcurrentHashMap<String, (VoipMessage, SipTextKept) -> Unit>()
@@ -485,6 +493,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             unsavedStatuses.clear()
             heldAnnounced.clear()
             pendingHeldAnnounces.clear()
+            blockedUnsaved.clear()
         }
     }
 
@@ -671,6 +680,96 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     )
 
     /**
+     * ES-SMS23 repair F residual: one blocked SIP text's store outcome. The
+     * BLOCKED audit rides ONLY [Confirmed]; [QueuedForRetry] stores later from
+     * the durable pending retry queue (recoverable, audited BLOCKED once after
+     * that store); [Failed] could not be queued either and is audited
+     * distinctly, never silent.
+     */
+    sealed interface BlockedStoreResult {
+        data object Confirmed : BlockedStoreResult
+        data object QueuedForRetry : BlockedStoreResult
+        data object Failed : BlockedStoreResult
+    }
+
+    /**
+     * ES-SMS23 repair F residual: stores one SIP text the Texts screening
+     * blocked into the blocked pseudo-thread of its REAL account, read (zero
+     * notification by construction: the caller never announces it), idempotent
+     * per (account, messageId) row id. Sender attribution stays intact.
+     *
+     * Recoverable storage: a busy lock or a failed write is retried a bounded
+     * number of times with contention backoff; what still cannot be stored now
+     * goes to the durable pending retry queue ([QueuedForRetry]) and is stored
+     * (and audited BLOCKED once, after that store) by the next flush. Only when
+     * even the queue cannot take it does this return [Failed]: the text is
+     * retained in memory for the same retry and the failure is audited
+     * distinctly - never a silent loss, never a BLOCKED audit without a
+     * CONFIRMED store.
+     */
+    fun storeBlockedSipText(text: IncomingSipText, reason: String): BlockedStoreResult {
+        val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
+        val msg = blockedMessage(text, reason, rowId)
+        val attempts = if (onMainThread) 1 else BLOCKED_STORE_ATTEMPTS
+        repeat(attempts) { attempt ->
+            if (!statusLock.tryLock(BUSY_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                if (attempt < attempts - 1 && !onMainThread) Thread.sleep(BLOCKED_STORE_BACKOFF_MS)
+                return@repeat
+            }
+            try {
+                if (storeNow(msg)) return BlockedStoreResult.Confirmed
+            } finally {
+                statusLock.unlock()
+            }
+            if (attempt < attempts - 1 && !onMainThread) Thread.sleep(BLOCKED_STORE_BACKOFF_MS)
+        }
+        // Still not stored: durable pending retry queue (encrypted spool file
+        // plus the category-only reason in prefs), recoverable on the next flush.
+        if (blockedSpool.put(rowId, text)) {
+            blockedReasonPrefs.edit().putString("entry_$rowId", reason).apply()
+            return BlockedStoreResult.QueuedForRetry
+        }
+        retainBlockedUnsaved(msg)
+        Log.w(TAG, "blocked sip text queue failed category=queue_full op=storeBlockedSipText")
+        return BlockedStoreResult.Failed
+    }
+
+    /** One blocked SIP text row: REAL account and sender attribution, blocked pseudo-thread key, reason retained. */
+    private fun blockedMessage(text: IncomingSipText, reason: String, rowId: String): VoipMessage =
+        VoipMessageFactory.incoming(
+            accountId = text.accountId,
+            remoteAddress = text.remoteAddress,
+            remoteDisplayName = text.remoteDisplayName.ifBlank { text.remoteAddress },
+            body = text.body,
+            transport = VoipMessageTransport.SIP_SIMPLE,
+            externalId = rowId,
+            timestampMs = text.receivedAtMs,
+            isRead = true,
+            newId = { rowId },
+        ).copy(threadKey = SIP_BLOCKED_THREAD_KEY, errorDetail = reason)
+
+    /** Last resort before a silent loss: keep the blocked text in memory, retried by the next flush. */
+    private fun retainBlockedUnsaved(msg: VoipMessage) {
+        if (blockedUnsaved.size < MAX_UNSAVED) blockedUnsaved[msg.id] = msg
+    }
+
+    /**
+     * ES-SMS23 repair F residual: distinct audit of a blocked SIP text whose
+     * store failed permanently (never BLOCKED: no false success). Category-only
+     * reason and line attribution; sender digits and body never leave.
+     */
+    fun auditBlockedStoreFailed(accountId: String, reason: String, messageId: String) {
+        runCatching {
+            val lineKey = org.evensteven.phone.ui.ring.RingAccountKeys.sip(accountId)
+            blockedAuditPrefs.edit()
+                .putString("entry_$messageId", "$lineKey|STORE_FAILED|$reason|${System.currentTimeMillis()}")
+                .apply()
+        }.onFailure { failure ->
+            Log.w(TAG, "blocked store failed audit category=failed error=${failure.javaClass.simpleName}")
+        }
+    }
+
+    /**
      * Stores [text], or keeps it on the disk or at last in memory. Null for a repeat of a
      * text that is already stored, by SIP or from the mailbox. The caller holds [statusLock].
      */
@@ -720,6 +819,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             }
             if (result.second != SipTextKept.STORED) break
         }
+        flushBlockedPending()
     }
 
     /** #950: the restart's own announce for a text that predates this process, or null while it lives here. */
@@ -897,7 +997,38 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
             unsavedStatuses.remove(rowId)
         }
         storeHeldSipTexts(fromStart = true)
-        if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty() || !sipSpool.isEmpty) planUnsavedRetry()
+        flushBlockedPending()
+        if (unsavedTexts.isNotEmpty() || unsavedStatuses.isNotEmpty() || !sipSpool.isEmpty ||
+            !blockedSpool.isEmpty || blockedUnsaved.isNotEmpty()
+        ) planUnsavedRetry()
+    }
+
+    /**
+     * ES-SMS23 repair F residual: stores blocked SIP texts the durable pending
+     * retry queue still holds, then the memory-retained ones. Each successful
+     * store audits BLOCKED exactly once, AFTER the store (the caller never
+     * announced the text, so nothing else can). Caller holds [statusLock].
+     */
+    private fun flushBlockedPending() {
+        if (dao == null) return
+        for (text in blockedSpool.all()) {
+            val rowId = SipMessageIntake.rowId(text.accountId, text.messageId)
+            val reason = blockedReasonPrefs.getString("entry_$rowId", null).orEmpty()
+            val msg = blockedMessage(text, reason, rowId)
+            if (!storeNow(msg)) {
+                Log.w(TAG, "blocked sip text still pending category=retry_pending")
+                continue
+            }
+            blockedSpool.remove(rowId)
+            blockedReasonPrefs.edit().remove("entry_$rowId").apply()
+            org.evensteven.phone.messaging.recordSipBlockedAudit(
+                appContext, text.accountId, reason, text.messageId,
+            )
+        }
+        for (msg in blockedUnsaved.values.toList()) {
+            if (!storeNow(msg)) break
+            blockedUnsaved.remove(msg.id)
+        }
     }
 
     /** The caller holds [statusLock]. */
@@ -1343,6 +1474,9 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         private const val UNSAVED_RETRY_MS = 30_000L
         private const val BUSY_WAIT_MS = 1_000L
         private const val LARGE_OLD_STORE_BYTES = 512 * 1024L
+        /** ES-SMS23 repair F residual: bounded retry of a blocked SIP text store under contention. */
+        private const val BLOCKED_STORE_ATTEMPTS = 3
+        private const val BLOCKED_STORE_BACKOFF_MS = 50L
 
         // Threading policy lives in :core-messaging (#18); these wrappers keep
         // existing callers and the stored thread-key format unchanged.

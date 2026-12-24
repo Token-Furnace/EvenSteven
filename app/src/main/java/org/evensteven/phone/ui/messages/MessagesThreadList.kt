@@ -255,7 +255,10 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
 
             // Blocked folder rows are provider-owned close-only (no delete
             // path in the blocked store); don't offer a trash affordance.
-            if (item.threadKey != org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY) {
+            // ES-SMS23 repair F residual: SIP blocked folder rows close-only too.
+            if (item.threadKey != org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY &&
+                item.threadKey != org.evensteven.phone.messaging.SIP_BLOCKED_THREAD_KEY
+            ) {
             IconButton(
                 onClick = onDelete,
                 modifier = Modifier.size(34.dp).testTag("messages_thread_delete_button")
