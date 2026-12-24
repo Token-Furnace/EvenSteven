@@ -24,7 +24,9 @@ data class SystemCallLogRow(
     val lineId: CallLineId?,
     val lineLabel: String,
     /** Raw CallLog.Calls.NUMBER_PRESENTATION; defaults to ALLOWED for legacy/test rows. */
-    val numberPresentation: Int = SystemCallLogMapper.Presentation.ALLOWED
+    val numberPresentation: Int = SystemCallLogMapper.Presentation.ALLOWED,
+    /** Raw CallLog.Calls.FEATURES bit-mask; 0 when the provider wrote none (#846 step 2). */
+    val features: Int = 0
 )
 
 /**
@@ -53,7 +55,12 @@ data class SipCallLogRow(
      * Additive defaulted last so existing constructions (including positional
      * ones) keep compiling; legacy NULL cause decodes exactly as before.
      */
-    val cause: String? = null
+    val cause: String? = null,
+    /**
+     * #846 step 2 call-type carry: whether the call was video. Additive
+     * defaulted last; legacy/pre-v3 rows read false (voice).
+     */
+    val video: Boolean = false
 )
 
 /**
@@ -113,6 +120,9 @@ object SystemCallLogMapper {
         number.isNotBlank() && !isHiddenNumber(number)
 
     private val HIDDEN_NUMBER_SENTINELS = setOf("-1", "-2", "-3")
+
+    /** android.provider.CallLog.Calls.FEATURES_VIDEO = 1 (verified against android-35). */
+    const val FEATURES_VIDEO = 1
 
     /** android.provider.CallLog.Calls.TYPE values understood by the mapper. */
     object ProviderType {
@@ -193,7 +203,10 @@ object SystemCallLogMapper {
         direction = directionFor(row.providerType),
         outcome = outcomeFor(row.providerType),
         timestampMs = row.timestampMs,
-        durationSec = row.durationSec
+        durationSec = row.durationSec,
+        // #846 step 2 call type: the provider's FEATURES video bit when it
+        // wrote one; 0 (voice) when the provider wrote none.
+        video = (row.features and FEATURES_VIDEO) != 0
         )
     }
 
@@ -228,7 +241,9 @@ object SystemCallLogMapper {
             // UNKNOWN, no failure fields). directionFor/outcomeFor platform
             // mapping is untouched.
             failureFields = snapshot?.fields,
-            failureVerbatim = snapshot?.failureVerbatim
+            failureVerbatim = snapshot?.failureVerbatim,
+            // #846 step 2 call type: persisted video flag (legacy rows false = voice).
+            video = row.video
         )
     }
 }

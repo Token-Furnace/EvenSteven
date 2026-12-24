@@ -271,6 +271,9 @@ class UnifiedCallLogRepository(
         // #834: the own side saved during this call; this call takes it over
         // and deletes it when the row cannot be stored.
         nearAudio: NearAudioWriter? = null,
+        // #846 step 2 call type: whether the call was video. Additive defaulted
+        // LAST so every existing caller keeps compiling; false stores voice.
+        video: Boolean = false,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -287,6 +290,7 @@ class UnifiedCallLogRepository(
                     put("duration_sec", durationSec)
                     put("name_source", nameSource.name)
                     put("cause", causeJson)
+                    put("video", if (video) 1 else 0)
                 }
                 db.beginTransaction()
                 try {
@@ -698,7 +702,7 @@ class UnifiedCallLogRepository(
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
-                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause " +
+                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause, video " +
                     // #609 follow-up: id (AUTOINCREMENT, persisted at insert) is
                     // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
                     // clock jump must not let wall-newest-200 drop just-arrived
@@ -735,7 +739,11 @@ class UnifiedCallLogRepository(
                                 // #833 cause carry: column added after
                                 // name_source (index 9); NULL legacy rows pass
                                 // null through and decode exactly as before.
-                                cause = cursor.getString(9)
+                                cause = cursor.getString(9),
+                                // #846 step 2: video column added after cause
+                                // (index 10); pre-v3 rows upgraded with the
+                                // column default read 0 = voice.
+                                video = cursor.getInt(10) != 0
                             ),
                             // The stored account_label is the call-time
                             // snapshot; only legacy blank rows fall back to
@@ -773,9 +781,10 @@ class UnifiedCallLogRepository(
             CallLog.Calls.DURATION,
             CallLog.Calls.PHONE_ACCOUNT_COMPONENT_NAME,
             CallLog.Calls.PHONE_ACCOUNT_ID,
-            CallLog.Calls.NUMBER_PRESENTATION
+            CallLog.Calls.NUMBER_PRESENTATION,
+            // #846 step 2 call type: provider FEATURES bit-mask (video bit).
+            CallLog.Calls.FEATURES
         )
-
         runCatching {
             // #609 follow-up: _ID (the platform's insert order, persisted at
             // insert; device/provider-internal, not contractual across
@@ -818,7 +827,8 @@ class UnifiedCallLogRepository(
                                 durationSec = durationSec,
                                 lineId = simLineId,
                                 lineLabel = simLabel,
-                                numberPresentation = numberPresentation
+                                numberPresentation = numberPresentation,
+                                features = cursor.getInt(9)
                             ),
                             // Issue #29 AC2: a row with no showable identity
                             // is labelled with the presentation's own

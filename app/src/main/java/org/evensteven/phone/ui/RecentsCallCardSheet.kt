@@ -58,7 +58,10 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.model.CallDirection
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
+import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.UnifiedCallRecord
@@ -99,6 +102,13 @@ fun RecentsCallCardSheet(
     val directionWord = stringResource(callDirectionLabelRes(record.direction.labelKey))
     val resultWord = context.screenedRowText(record)
         ?: callOutcomeLabelRes(record.outcome.labelKey)?.let { stringResource(it) }
+        ?: missedDirectionWord(record)?.let { stringResource(it) }
+    // #846 failed-call card: reason exactly as reported + the exact cause code,
+    // derived verbatim-first from the captured cause chain exactly like the row
+    // (CallFailureDisplay pair; wording stays the landed #833 plumbing).
+    val failureFields = record.failureFields
+    val reasonMain = failureFields?.let { CallFailureDisplay.reasonMain(it, record.transportType) }
+    val reasonCode = failureFields?.let { CallFailureDisplay.codeLine(it, record.transportType) }
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
@@ -172,6 +182,35 @@ fun RecentsCallCardSheet(
                         label = stringResource(R.string.recents_call_card_duration),
                         value = stringResource(R.string.duration_seconds_short, record.durationSec)
                     )
+                }
+                detailRow(
+                    label = stringResource(R.string.recents_call_card_type),
+                    value = if (record.video) stringResource(R.string.video)
+                    else stringResource(R.string.recents_call_type_voice)
+                )
+                // #846 failed-call card: reason exactly as reported (main line)
+                // plus the exact cause code (small line under it), same landed
+                // #833 pair layout as the row and the dialog; code-only ends
+                // render the code line once without a duplicated main line.
+                if (reasonMain != null || reasonCode != null) {
+                    reasonMain?.let { main ->
+                        Text(
+                            text = main,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    reasonCode?.let { code ->
+                        Text(
+                            text = code,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -362,6 +401,19 @@ private fun CardActionCircle(
         )
     }
 }
+
+/**
+ * #846 card result word: a missed SIP row carries no serialized outcome, so
+ * the stored missed direction itself supplies the result word (the landed
+ * [R.string.recents_result_missed]); null when the outcome is known or the
+ * direction is not missed, so nothing is invented elsewhere.
+ */
+private fun missedDirectionWord(record: UnifiedCallRecord): Int? =
+    if (record.outcome == CallOutcome.UNKNOWN && record.direction == CallDirection.MISSED) {
+        R.string.recents_result_missed
+    } else {
+        null
+    }
 
 private fun addEditContact(
     context: Context,

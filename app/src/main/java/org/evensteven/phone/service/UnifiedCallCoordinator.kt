@@ -1102,7 +1102,7 @@ class UnifiedCallCoordinator(
                 onSipLog("STRICT ROUTE BLOCKED")
                 _lastCallError.value = StrictErrorState(message = msg)
                 (result.error as? RouteError.SipAccountNotOnline)?.let {
-                    recordLineNotOnline(it, rawNumber, displayName, requestedLine)
+                    recordLineNotOnline(it, rawNumber, displayName, requestedLine, video = withVideo)
                 }
                 CallPlacementResult.Blocked(
                     msg,
@@ -1131,7 +1131,8 @@ class UnifiedCallCoordinator(
         error: RouteError.SipAccountNotOnline,
         rawNumber: String,
         displayName: String,
-        requestedLine: CallLineId?
+        requestedLine: CallLineId?,
+        video: Boolean = false
     ) {
         val now = System.currentTimeMillis()
         val fields = org.evensteven.phone.model.CallFailureFields(
@@ -1151,7 +1152,8 @@ class UnifiedCallCoordinator(
             causeJson = failureSnapshotJson(
                 fields,
                 org.evensteven.phone.model.CallFailureDisplay.verbatimRowText(fields, CallTransportType.SIP)
-            )
+            ),
+            video = video
         )
     }
 
@@ -4142,7 +4144,7 @@ class UnifiedCallCoordinator(
             onSipLog("Incoming SIP declined: busy (another call present)")
             endedSipCallKeys.add(callKey) // A repeated callback must not log it twice.
             engine?.decline(callKey, busy = true)
-            recordBusyDeclinedCall(accountId, number, name, hasDisplayName, accountSnapshot)
+            recordBusyDeclinedCall(accountId, number, name, hasDisplayName, accountSnapshot, video = hasVideoOffer)
             return
         }
         // #49: with an engine-pinned snapshot, identity/policy/enabled all
@@ -4177,6 +4179,7 @@ class UnifiedCallCoordinator(
                 accountId = accountId,
                 accountLabel = accountSnapshot?.lineLabel ?: account?.effectiveLabel.orEmpty(),
                 reason = silencedReason,
+                video = hasVideoOffer,
             )
             return
         }
@@ -4200,6 +4203,7 @@ class UnifiedCallCoordinator(
                 timestampMs = System.currentTimeMillis(),
                 durationSec = 0L,
                 blockReason = blockReason,
+                video = hasVideoOffer,
             )
             return
         }
@@ -4291,6 +4295,7 @@ class UnifiedCallCoordinator(
             timestampMs = timestampMs,
             nameSource = quiet.nameSource,
             transcriptFuture = stopCaptionPipeline(key),
+            video = quiet.isVideoCall,
         )
     }
 
@@ -4315,6 +4320,7 @@ class UnifiedCallCoordinator(
         timestampMs: Long = System.currentTimeMillis(),
         nameSource: CallerNameSource = CallerNameSource.UNKNOWN,
         transcriptFuture: CompletableFuture<ClosedTranscript?>? = null,
+        video: Boolean = false,
     ) {
         callLogRepository.addSipCallRecord(
             remoteNumber = remoteNumber,
@@ -4327,6 +4333,7 @@ class UnifiedCallCoordinator(
             nameSource = nameSource,
             transcriptFuture = transcriptFuture,
             blockReason = reason,
+            video = video,
         )
     }
 
@@ -4343,7 +4350,8 @@ class UnifiedCallCoordinator(
         number: String,
         name: String,
         hasDisplayName: Boolean,
-        accountSnapshot: IncomingAccountSnapshot?
+        accountSnapshot: IncomingAccountSnapshot?,
+        video: Boolean = false
     ) {
         val account = if (accountSnapshot == null) sipAccountRepository.getAccount(accountId) else null
         val usable = accountSnapshot?.enabledAtPin
@@ -4386,6 +4394,7 @@ class UnifiedCallCoordinator(
             durationSec = 0L,
             nameSource = if (hasDisplayName && name.isNotBlank()) CallerNameSource.SIP_FROM else CallerNameSource.NUMBER,
             blockReason = blockReason,
+            video = video,
         )
         if (notifyMissed) {
             SipForegroundService.showMissedCallNotification(
@@ -4843,7 +4852,8 @@ class UnifiedCallCoordinator(
                 nameSource = secondaryInfo.nameSource,
                 transcriptFuture = transcriptFuture,
                 nearAudio = nearAudio,
-                causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
+                causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim),
+                video = secondaryInfo.isVideoCall
             )
             clearSipActiveCall(callKey)
             // Issue #59: if this leg was staged for a merge that now cannot
@@ -4941,7 +4951,8 @@ class UnifiedCallCoordinator(
             transcriptFuture = transcriptFuture,
             nearAudio = nearAudio,
             blockReason = info.silencedReason(ended.direction),
-            causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
+            causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim),
+            video = info.isVideoCall
         )
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)

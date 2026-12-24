@@ -1386,7 +1386,7 @@
       "states": [
         "result row hidden when the outcome adds nothing",
         "duration row only when durationSec > 0",
-        "ring time and voice/video absent: not carried by history data (#846 step 2)"
+        "ring time absent: not carried by history data (#846 step 2)"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
@@ -1399,6 +1399,62 @@
         "parity": "identical"
       },
       "conditions": "date+exact time dd MMM yyyy, HH:mm",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`"
+    },
+    {
+      "id": "recents_call_card_type",
+      "parent": "recents_call_card",
+      "kind": "field",
+      "role": "call_type",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.recents_call_card_type",
+        "valueResource": "R.string.video | R.string.recents_call_type_voice",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "value Voice for a voice call, Video for a video call (#846 step 2; persisted sip_call_logs.video / provider FEATURES video bit)"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`",
+      "dataSource": "UnifiedCallRecord.video",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallRecords.kt#`UnifiedCallRecord`",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "value resources R.string.video | R.string.recents_call_type_voice; voice word resource R.string.recents_call_type_voice",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`"
+    },
+    {
+      "id": "recents_call_card_failure_pair",
+      "parent": "recents_call_card",
+      "kind": "text_pair",
+      "role": "failed_reason_code",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "failed call reason exactly as reported, small cause-code line under it (#833 pair)"
+      },
+      "states": [
+        "shown only when the call failed with a captured cause chain",
+        "code-only end renders the code line once without a duplicated main line"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`",
+      "dataSource": "UnifiedCallRecord.failureFields via CallFailureDisplay.reasonMain/codeLine",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/CallFailureDisplay.kt#`reasonMain`",
+      "enginePaths": {
+        "baresip": "shared Compose UI",
+        "linphone": "shared Compose UI",
+        "parity": "identical"
+      },
+      "conditions": "missed-direction result word fallback R.string.recents_result_missed",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`"
     },
     {

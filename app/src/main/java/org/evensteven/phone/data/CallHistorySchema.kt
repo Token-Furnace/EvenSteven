@@ -6,7 +6,7 @@ package org.evensteven.phone.data
  * v1: the tables of the old plaintext store. v2: `sip_call_logs.cause` and
  * `call_failures` (#833), `screened_calls` (#957), so that the import of an old
  * plaintext `evensteven.db` has a place for everything any earlier build wrote,
- * and [IMPORT_STATE] for that import.
+ * and [IMPORT_STATE] for that import. v3: `sip_call_logs.video` (#846 step 2).
  *
  * Retention is per store and must stay that way: the event log's 30-day /
  * 20 MB pruner only ever deletes `event_log` rows in the eventlog database
@@ -118,7 +118,8 @@ object CallHistorySchema {
             timestamp_ms INTEGER NOT NULL,
             duration_sec INTEGER NOT NULL,
             name_source TEXT NOT NULL DEFAULT 'UNKNOWN',
-            cause TEXT
+            cause TEXT,
+            video INTEGER NOT NULL DEFAULT 0
         )
     """
 
@@ -168,7 +169,7 @@ object CallHistorySchema {
         IMPORT_STATE,
     )
 
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** Key N upgrades version N to N + 1. */
     val UPGRADES: Map<Int, List<String>> = mapOf(
@@ -177,6 +178,11 @@ object CallHistorySchema {
             SCREENED_CALLS,
             CALL_FAILURES,
             IMPORT_STATE,
+        ),
+        2 to listOf(
+            // #846 step 2: call type voice/video carried on the row; legacy
+            // rows read the column default 0 = voice.
+            "ALTER TABLE sip_call_logs ADD COLUMN video INTEGER NOT NULL DEFAULT 0",
         ),
     )
 

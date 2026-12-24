@@ -529,6 +529,8 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_type">Call type</string>
+    <string name="recents_call_type_voice">Voice</string>
     <!-- #833 STEVE RULING verbatim-first / layout: raw cause-chain labels for the ContactCardSheet failure-details section. Wording PENDING-SHRI-RULING; labels exact per received field. -->
     <string name="cause_section_title">Cause chain</string>
     <string name="cause_label_telecom_code">Telecom code</string>

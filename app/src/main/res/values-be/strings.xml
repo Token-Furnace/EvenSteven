@@ -448,6 +448,8 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_type">Call type</string>
+    <string name="recents_call_type_voice">Voice</string>
     <string name="edit_favorite_title">Рэдагаваць выбранае</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->

@@ -50,9 +50,9 @@ object LegacyCallHistoryImport {
         "sip_call_logs", "id",
         listOf(
             "id", "remote_number", "remote_name", "account_id", "account_label",
-            "direction", "timestamp_ms", "duration_sec", "name_source", "cause",
+            "direction", "timestamp_ms", "duration_sec", "name_source", "cause", "video",
         ),
-        defaults = mapOf("name_source" to "'UNKNOWN'", "cause" to "NULL"),
+        defaults = mapOf("name_source" to "'UNKNOWN'", "cause" to "NULL", "video" to "0"),
     )
     private val TRANSCRIPT_META = Table(
         "sip_call_transcript_meta", "call_id",
