@@ -83,6 +83,16 @@ internal fun deliverOnAndroid(
                         outcome.reason
                     else -> error("unreachable")
                 }
+                // Decision distinction: a folder reject records BLOCKED, a
+                // silent reject records SILENT_REJECT (distinct values, never
+                // one hardcoded decision for both).
+                val auditDecision = when (outcome) {
+                    is org.evensteven.phone.screening.ScreeningOutcome.Reject ->
+                        org.evensteven.smspersistence.SmsDecision.BLOCKED
+                    is org.evensteven.phone.screening.ScreeningOutcome.SilentReject ->
+                        org.evensteven.smspersistence.SmsDecision.SILENT_REJECT
+                    else -> org.evensteven.smspersistence.SmsDecision.ALLOWED
+                }
                 val message = complete.message
                 store.saveBlockedSms(
                     org.evensteven.smspersistence.StoredMessage(
@@ -107,9 +117,10 @@ internal fun deliverOnAndroid(
                     org.evensteven.smspersistence.SmsAuditEntry(
                         messageId = complete.wireIdentity ?: "blocked",
                         sender = message.key.sender,
-                        decision = org.evensteven.smspersistence.SmsDecision.BLOCKED,
+                        decision = auditDecision,
                         reason = reason.name,
                         timestampMs = message.completedAt,
+                        line = carrierSmsAuditLine(message.key.subscriptionId),
                     ),
                 )
                 log.logSafely("SMS_SCREENED category=blocked reason=${reason.name}")
@@ -249,6 +260,36 @@ internal data class SmsScreeningResult(
 )
 
 /**
+ * LINE attribution for one carrier-SMS origin audit entry: the carrier
+ * account key of its subscription line. Null when the subscription is not a
+ * usable line id — the unknown line is never guessed. SIP-texts origin
+ * entries carry their account key ([RingAccountKeys.sip]) in [line] instead.
+ */
+internal fun carrierSmsAuditLine(subscriptionId: Int): String? {
+    if (subscriptionId < 0 || subscriptionId == android.telephony.SubscriptionManager.DEFAULT_SUBSCRIPTION_ID) return null
+    return org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierAccountId(subscriptionId)
+}
+
+/** Audit decision for one screening outcome: Reject -> BLOCKED, SilentReject -> SILENT_REJECT, allow -> ALLOWED. */
+internal fun screeningAuditDecision(
+    outcome: org.evensteven.phone.screening.ScreeningOutcome,
+): org.evensteven.smspersistence.SmsDecision = when (outcome) {
+    is org.evensteven.phone.screening.ScreeningOutcome.Reject ->
+        org.evensteven.smspersistence.SmsDecision.BLOCKED
+    is org.evensteven.phone.screening.ScreeningOutcome.SilentReject ->
+        org.evensteven.smspersistence.SmsDecision.SILENT_REJECT
+    else -> org.evensteven.smspersistence.SmsDecision.ALLOWED
+}
+
+/** Category-only reason name of one screening outcome's refusal, empty for allow outcomes. */
+internal fun screeningAuditReasonName(outcome: org.evensteven.phone.screening.ScreeningOutcome): String =
+    when (outcome) {
+        is org.evensteven.phone.screening.ScreeningOutcome.Reject -> outcome.reason.name
+        is org.evensteven.phone.screening.ScreeningOutcome.SilentReject -> outcome.reason.name
+        else -> ""
+    }
+
+/**
  * Runs the #448 SMS screening coordinator over one assembled inbound
  * message, with the ES-SMS23 per-list Texts scan ([textsScan]) threaded as
  * textsListAction. Config comes from the `evensteven_sms_screening` prefs via
@@ -296,7 +337,30 @@ internal fun coldScreenComplete(
 internal fun safeRelocateBlocked(
     context: Context,
     complete: org.evensteven.phone.sms.eligibility.IntakeOutcome.Complete,
+    decision: org.evensteven.smspersistence.SmsDecision,
+    reasonName: String,
 ): Boolean {
+    fun auditRelocated() {
+        // The cold-converge blocked path audits too, exactly once per
+        // successful relocation, line-attributed; a failure never escapes.
+        runCatching {
+            AndroidSmsProofDatabase(context).use { helper ->
+                val sql = org.evensteven.phone.sms.eligibility.SmsProofSqlDatabase(helper.writableDatabase)
+                org.evensteven.smspersistence.SqliteSmsStore(sql).auditSmsDecision(
+                    org.evensteven.smspersistence.SmsAuditEntry(
+                        messageId = complete.wireIdentity ?: "blocked",
+                        sender = complete.message.key.sender,
+                        decision = decision,
+                        reason = reasonName,
+                        timestampMs = complete.message.completedAt,
+                        line = carrierSmsAuditLine(complete.message.key.subscriptionId),
+                    ),
+                )
+            }
+        }.onFailure { failure ->
+            smsRoleLogger.logSafely("COLD_RELOCATE category=audit_failed error=${failure.javaClass.simpleName}")
+        }
+    }
     val wire = complete.wireIdentity
     if (wire.isNullOrEmpty()) {
         smsRoleLogger.logSafely("COLD_RELOCATE category=no_wire_identity")
@@ -514,6 +578,7 @@ internal fun safeRelocateBlocked(
             }
             if (!rowStillRead) {
                 smsRoleLogger.logSafely("COLD_RELOCATE category=delete_committed_then_threw_blocked_kept")
+                auditRelocated()
                 return true
             }
             smsRoleLogger.logSafely("COLD_RELOCATE category=committed_readback_row_present_retain_both")
@@ -539,6 +604,7 @@ internal fun safeRelocateBlocked(
         return false
     }
     smsRoleLogger.logSafely("COLD_RELOCATE category=relocated rows=$deleted")
+    auditRelocated()
     return true
 }
 

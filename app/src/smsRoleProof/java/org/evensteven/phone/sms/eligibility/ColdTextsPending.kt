@@ -289,7 +289,12 @@ internal object ColdTextsPending {
                     warnPosted++
                 } else if (blocked) {
                     val relocated = runCatching {
-                        safeRelocateBlocked(context, p.complete)
+                        safeRelocateBlocked(
+                            context,
+                            p.complete,
+                            screeningAuditDecision(result.outcome),
+                            screeningAuditReasonName(result.outcome),
+                        )
                     }.getOrDefault(false)
                     if (relocated) relocatedCount++ else moveOwed++
                 } else {

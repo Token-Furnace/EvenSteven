@@ -724,6 +724,26 @@ androidComponents.beforeVariants { variant ->
     }
 }
 
+// ES-PEI23 release boundary: the offline transport fixture overlay (lab
+// receiver/provider/signature-permission + lab classes) is lab-only. It is
+// included ONLY when the smsRoleProof build is NOT a ship build; every
+// smsProofShip=true artifact (debug+release) excludes src/smsRoleProofLab so
+// no fixture component packages into a shippable artifact.
+if (smsRoleProof) {
+android.sourceSets.matching { it.name == "smsRoleProof" }.configureEach {
+    if (!smsProofShip) {
+        java.srcDir("src/smsRoleProofLab/java")
+        manifest.srcFile("src/smsRoleProofLab/AndroidManifest.xml")
+    }
+}
+
+android.sourceSets.matching { it.name == "testSmsRoleProof" }.configureEach {
+    if (!smsProofShip) {
+        java.srcDir("src/testSmsRoleProofLab/java")
+    }
+}
+}
+
 // ---------------------------------------------------------------------------
 // 16 KiB early gate (see ALIGN16K.md).
 //
