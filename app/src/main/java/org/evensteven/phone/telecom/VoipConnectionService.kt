@@ -178,6 +178,20 @@ class VoipConnection(
     val isIncoming: Boolean
 ) : Connection() {
 
+    /**
+     * #1178 Telecom mute ack for this connection: true only while Telecom has
+     * reported muted=true for it after our mute push (reverse sync). Telecom
+     * false while this is false must never forward-unmute a muted call; see
+     * [org.evensteven.phone.service.SipCallTransitions.shouldApplyTelecomMute].
+     * Reset to false when a genuine unmute is applied.
+     */
+    var telecomAckedMuted: Boolean = false
+
+    /** #1178 Telecom reported muted=true for this connection (ack writer). */
+    fun recordTelecomMutedAck() {
+        telecomAckedMuted = true
+    }
+
     init {
         connectionProperties = PROPERTY_SELF_MANAGED
         connectionCapabilities = CAPABILITY_HOLD or CAPABILITY_SUPPORT_HOLD or CAPABILITY_MUTE
@@ -213,10 +227,16 @@ class VoipConnection(
         repeatBluetoothAfterQuickReturn(currentRoute, headsetAvailable = AudioRoute.BLUETOOTH in available)
         // #599: forward Telecom mute (headset/car/system) to engine + UI.
         // withOwner already scoped this to the owning connection's call id.
+        // #1178 ack writer first: this very callback's muted=true is Telecom's
+        // ack, so the forward decision below reads fresh ack state.
+        if (state.isMuted) this@VoipConnection.recordTelecomMutedAck()
         onSipTelecomMuteUpdated(it, state.isMuted)
     }
 
     override fun onMuteStateChanged(muted: Boolean) = withOwner {
+        // #1178 ack writer first: muted=true here is Telecom's ack for this
+        // connection; the forward below reads fresh ack state.
+        if (muted) this@VoipConnection.recordTelecomMutedAck()
         onSipTelecomMuteUpdated(it, muted)
     }
 
@@ -271,16 +291,37 @@ class VoipConnection(
      * [android.telecom.Connection] has no setMuted API (javap android-35/36:
      * CAPABILITY_MUTE plus the onMuteStateChanged callback only), so the
      * bound default-dialer InCallService mute request is used — the same push
-     * the cellular toggle makes (CellularCallManager.toggleMute). Telecom
-     * echoes an honored request through onCallAudioStateChanged /
-     * onMuteStateChanged; the coordinator's equal-state no-op absorbs the
-     * echo so the push cannot toggle-loop.
+     * the cellular toggle makes (CellularCallManager.toggleMute).
+     *
+     * #1178 returns the push result: true only when the bound InCallService
+     * accepted the setMuted call; false when this connection has no call id,
+     * no InCallService is bound, or the platform refused the request — every
+     * refusal logs a loud W (mirroring CellularCallManager.toggleMute's
+     * loud-fail philosophy) but never throws into the toggle path. Acceptance
+     * is NOT an ack: Telecom honors the request asynchronously, so the caller
+     * queries the ack oracle ([telecomAckedMuted] writers) separately. While
+     * the push was refused/unbound, Telecom false re-deliveries must not
+     * forward-unmute a muted call (#1178 privacy); re-push attempts re-arm the
+     * ack path. Telecom echoes an honored request through
+     * onCallAudioStateChanged / onMuteStateChanged, which mark
+     * [telecomAckedMuted] true for muted=true.
      */
-    fun setMuted(muted: Boolean) {
-        if (sipCallId.isNullOrBlank()) return
-        runCatching {
-            EvenStevenApp.instance.cellularCallManager.inCallService?.setMuted(muted)
-        }.onFailure { Log.w(TAG, "setMuted push refused: ${it.message}") }
+    fun setMuted(muted: Boolean): Boolean {
+        if (sipCallId.isNullOrBlank()) {
+            Log.w(TAG, "setMuted refused: no sipCallId")
+            return false
+        }
+        val service = EvenStevenApp.instance.cellularCallManager.inCallService
+        if (service == null) {
+            Log.w(TAG, "setMuted refused: no InCallService bound")
+            return false
+        }
+        val result = runCatching { service.setMuted(muted) }
+        if (result.isFailure) {
+            Log.w(TAG, "setMuted push refused: ${result.exceptionOrNull()?.message}")
+            return false
+        }
+        return true
     }
 
     /**
