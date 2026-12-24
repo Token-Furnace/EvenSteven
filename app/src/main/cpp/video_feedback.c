@@ -28,7 +28,12 @@
  * listener thread. on_decoder_event() runs asynchronously on the mediastreamer2
  * event-queue pump thread. The SDK may send its own negotiated PLI from that
  * same callback path. g_sent and the armed registry are therefore accessed from
- * more than one thread; access is serialized with a single mutex. The
+ * more than one thread; access is serialized with a single mutex. arm() holds
+ * that mutex across the SDK remove/add: the notify functions do not invoke the
+ * callback synchronously, so this cannot deadlock. unarm() touches no SDK
+ * symbol at all, so it cannot race the SDK notify list and never removes a
+ * decoder that may already be destroyed. A callback that survives unarm drops
+ * in armed_find_locked(); ms_filter_destroy() removes it from the SDK list. The
  * registry/unarm check narrows the stale-callback window but does not close it
  * (the callback thread and the Kotlin call-end thread can still race; a full
  * fix would serialize on the media ticker).
@@ -415,41 +420,44 @@ static int arm(jlong call_ptr) {
 		pthread_mutex_unlock(&g_lock);
 		return VFB_UNAVAILABLE;
 	}
-	/* Reserve/record before registering so a callback that fires after add can
-	 * see the armed entry. Fail closed when the registry is full: never arm a
-	 * callback we cannot unarm/track. Capture any previously-armed stream/decoder
-	 * for this call so we can detach it after we release the lock. */
-	MSFilter *old_decoder = NULL;
-	void *old_stream = NULL;
-	int prev = armed_find_call_locked(call_ptr);
-	if (prev >= 0) {
-		old_decoder = g_armed[prev].decoder;
-		old_stream = g_armed[prev].stream;
-	}
+
+	/*
+	 * Record the fresh stream/decoder, then update the SDK notify list, all
+	 * under one g_lock hold. The registry must point at the decoder we are
+	 * about to add so a callback that fires immediately after add sees the
+	 * armed entry. Holding the lock also serializes against on_decoder_event()
+	 * (which takes g_lock) and against unarm()/arm() on the same call.
+	 *
+	 * There is intentionally no p_remove_notify() for the previously armed
+	 * decoder: after a re-INVITE/hold the old stream and decoder can already
+	 * be destroyed, and ms_filter_destroy() drops that filter's notify list.
+	 * Removing the old filter would walk freed memory -- the #1095 SIGSEGV in
+	 * ms_filter_remove_notify_callback(). The old callback dies with its filter;
+	 * the fresh decoder is dedupe-removed and added for this stream; stale
+	 * entries on the old filter die with it, and a same-filter entry with an
+	 * old stream userdata is inert because the registry now holds the fresh
+	 * stream (and is cleared when the filter is destroyed). */
 	if (!armed_record_locked(call_ptr, stream, decoder)) {
 		pthread_mutex_unlock(&g_lock);
 		LOGW("arm refused: registry full call=%lld", (long long)call_ptr);
 		return VFB_UNAVAILABLE;
 	}
-	pthread_mutex_unlock(&g_lock);
-	/* Detach any previous callback for this call (re-INVITE/hold -> new stream). */
-	if (old_decoder != NULL && (old_decoder != decoder || old_stream != stream)) {
-		p_remove_notify(old_decoder, on_decoder_event, old_stream);
-	}
-	/* The stream and its decoder are new after a re-INVITE or hold; on the same
-	 * decoder remove first, so there is never more than one callback. Done
-	 * outside g_lock to avoid holding our lock across SDK notify calls. */
 	p_remove_notify(decoder, on_decoder_event, stream);
 	p_add_notify(decoder, on_decoder_event, stream, 0);
-	/* If unarm() raced and cleared this call while we registered, it may have
-	 * removed an older callback but missed our just-added one. Remove again and
-	 * fail closed (do not resurrect the entry). */
-	pthread_mutex_lock(&g_lock);
+
+	/*
+	 * Defensive recheck under the same lock: no other thread can change the
+	 * entry while it is held, so this only fails if the registry is full or
+	 * inconsistent. On failure do NOT remove the callback: it drops via
+	 * armed_find_locked(), and a remove here could target a decoder that has
+	 * already been destroyed.
+	 */
 	int idx = armed_find_call_locked(call_ptr);
-	int ok = (idx >= 0 && g_armed[idx].stream == stream);
+	int ok = (idx >= 0 && g_armed[idx].stream == stream && g_armed[idx].decoder == decoder);
 	pthread_mutex_unlock(&g_lock);
 	if (!ok) {
-		p_remove_notify(decoder, on_decoder_event, stream);
+		LOGW("arm recheck failed call=%lld stream=%p decoder=%p",
+		     (long long)call_ptr, stream, decoder);
 		return VFB_NO_STREAM;
 	}
 	return VFB_ARMED;
@@ -463,7 +471,6 @@ static int unarm(jlong call_ptr) {
 		pthread_mutex_unlock(&g_lock);
 		return 0;
 	}
-	MSFilter *decoder = g_armed[idx].decoder;
 	void *stream = g_armed[idx].stream;
 	/* Clear first so a racing callback drops the event. */
 	armed_clear_locked((size_t)idx);
@@ -476,10 +483,16 @@ static int unarm(jlong call_ptr) {
 		}
 	}
 	pthread_mutex_unlock(&g_lock);
-	/* Remove outside g_lock to avoid lock-order inversion with SDK/callback. */
-	if (decoder != NULL && p_remove_notify != NULL) {
-		p_remove_notify(decoder, on_decoder_event, stream);
-	}
+	/*
+	 * Deliberately no p_remove_notify() here, even though the registry still
+	 * held the fresh decoder pointer: that decoder may already be destroyed
+	 * (stream rebuilt/stopped between arm and unarm), and
+	 * ms_filter_remove_notify_callback() would dereference freed memory -- the
+	 * #1095 SIGSEGV. The SDK drops the notify entry when the filter is
+	 * destroyed, and a callback that still fires sees the registry cleared and
+	 * drops in armed_find_locked(). Keeping unarm() free of SDK calls also
+	 * removes the arm/unarm race on the SDK notify list.
+	 */
 	return 0;
 }
 

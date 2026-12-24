@@ -2,9 +2,10 @@
 
 `CMakeLists.txt` builds two libraries, never in `-PengineFree` builds:
 
-- `evensteven_codecs` (`codec_guard.c`), in every other build, F-Droid
+- `evensteven_codecs` (`codec_guard.c`, `video_feedback.c`), in every other build, F-Droid
   included: opens Linphone's video codecs by name so that video never runs on
-  the CPU. It overrides the create, configure,
+  the CPU (codec_guard.c) and provides video feedback for key frame recovery
+  (video_feedback.c, #819). It overrides the create, configure,
   start, stop, reset, dequeue and delete `AMediaCodec_*` wrappers of
   `libmediastreamer2.so`, so it must be loaded before the Linphone SDK. If it
   does not load, video stays off. On an SDK bump, check that the symbols in
@@ -15,7 +16,7 @@
 
 Optional native payload of the Linphone engine (engineFull only), built by
 Gradle only when `-PlinphoneTapNative` is set and `-PengineFree` is not. The
-Kotlin side is `app/src/engineFull/java/org/evensteven/phone/sip/LinphoneTap*`.
+Kotlin side is `app/src/engineFull/java/org/evensteven/phone/sip/Linphone*`.
 Design: DESIGN-A section 5 (lane sipcaptions, EvenSteven #834), summary in
 `LINPHONE-TAP-NOTES.md` at the repo root of that lane.
 
@@ -25,14 +26,27 @@ Design: DESIGN-A section 5 (lane sipcaptions, EvenSteven #834), summary in
 | `pcm_tap_ring.h` (shared, in `engine-baresip/src/main/cpp/`) | SPSC sample ring used between the audio thread and the JNI drain thread - the same header and host test as the baresip shim, not a copy. |
 | `evensteven_tap.c` | The `EvenStevenTap` MSFilterDesc: taps pin 1 (NEAR) and pin 0 (FAR), chains the stock `MSWebRTCAEC`. |
 | `tap_jni.c` | JNI bridge: dlopen/dlsym the SDK, register the filter, pointer-tag a call to its filter instance, drain/control. |
-| `video_feedback.c` | #819: adds an RTCP PLI to the SDK's SIP INFO when a video picture is lost and the peer negotiated no RTCP feedback; own key frame on request. |
 | `tests/video_stream_offsets_probe.c` | Host probe for the offsets in `video_feedback.c` (not built). |
 | `tests/audio_stream_offsets_probe.c` | Host probe that re-derives the AudioStream offsets (not built). |
+
+### video_feedback.c relocation
+
+As of PR #819, `video_feedback.c` has moved from `evensteven_tap` to `evensteven_codecs`
+(it is now compiled in every engine build, not just when `-PlinphoneTapNative` is set).
+The video key-frame feedback JNI exports live in `libevensteven_codecs.so` and are
+used by `LinphoneTapNative` (which loads `evensteven_codecs` before attempting to
+load `evensteven_tap`).
 
 Build on a builder with the tap enabled:
 
 ```sh
 es-ship run -- gradle :app:assembleDebug -PlinphoneTapNative
+```
+
+Build without the tap (video feedback still works):
+
+```sh
+es-ship run -- gradle :app:assembleDebug
 ```
 
 Host-side ring test (no NDK needed; the shared test lives with the shared
@@ -62,3 +76,7 @@ fields at offsets derived from the pinned SDK headers. Both are pinned to
 Without the Gradle property nothing here is compiled. At runtime the factory
 echo-canceller name is only changed while the tap is enabled; disabling
 restores the previous name (never null; the SDK default is `MSWebRTCAEC`).
+
+With `-PlinphoneTapNative`, the tap is built and video feedback also works.
+Without it, video feedback still works (from `evensteven_codecs`) but the PCM
+tap is unavailable.
