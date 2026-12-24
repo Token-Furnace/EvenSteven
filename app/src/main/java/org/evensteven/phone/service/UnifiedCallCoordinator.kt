@@ -3299,15 +3299,54 @@ class UnifiedCallCoordinator(
         )
     }
 
+    /**
+     * #1178 ack oracle: Telecom's live muted state as the bound default-dialer
+     * InCallService reports it (InCallService.getCallAudioState — deprecated in
+     * API 34, but still the live framework truth at query time; the API 34+
+     * replacement onMuteStateChanged feeds the callback-side ack writers).
+     * CellularCallManager.isMuted was rejected as oracle: it is private, its own
+     * snapshot KDoc (:191-197) says it is NOT framework truth until the first
+     * onAudioStateChanged callback arrives, and toggleMute flips it
+     * optimistically before any echo (:838) — a false ack.
+     */
+    @Suppress("DEPRECATION")
+    private fun telecomOracleMuted(): Boolean =
+        EvenStevenApp.instance.cellularCallManager.inCallService?.callAudioState?.isMuted == true
+
+    /**
+     * #1178 Telecom muted=true true-echo off the bound InCallService (API 34+
+     * InCallService.onMuteStateChanged, routed through CellularCallManager's
+     * stale-binding guard). Marks the active SIP connection's Telecom ack so
+     * the mute push is established; Telecom mute is service-wide, and the
+     * primary SIP leg is the one whose mute the reverse sync pushed. False
+     * echoes are never forwarded here (Telecom's own unmute state reaches the
+     * connection-side callbacks; revoking an ack is the genuine-unmute reset).
+     */
+    fun onInCallServiceMuteEcho() {
+        val id = _sipActiveCall.value?.callId ?: return
+        sipConnections[id]?.recordTelecomMutedAck()
+    }
+
     private fun toggleSipMute() {
         val info = _sipActiveCall.value ?: return
         val next = !info.isMuted
         applySipMute(next)
         // #599 reverse sync: push the UI-originated mute into Telecom so the
         // system/headset UI state agrees with engine + in-call UI. Telecom's
-        // echo of the honored request lands back on onSipTelecomMuteUpdated,
-        // which no-ops while the state is already equal (no toggle loop).
-        sipConnections[info.callId]?.setMuted(next)
+        // echo of an honored request lands back on onSipTelecomMuteUpdated;
+        // while already equal it no-ops (no toggle loop), and while our
+        // mute=true is unacked a Telecom false echo is suppressed instead of
+        // forward-unmuting (#1178 acked semantics).
+        // #1178: record the push result on the connection. A muted=true push
+        // counts as acked only when Telecom accepted it AND already reports
+        // muted=true (ack oracle); otherwise the connection stays unacked and
+        // Telecom false re-deliveries cannot forward-unmute it. A muted=false
+        // push that Telecom already reflects clears the mute=true ack
+        // (applySipMute reset it first); a refused push leaves unacked.
+        val pushAccepted = sipConnections[info.callId]?.setMuted(next) == true
+        sipConnections[info.callId]?.let { connection ->
+            connection.telecomAckedMuted = pushAccepted && telecomOracleMuted()
+        }
     }
 
     /**
@@ -3315,7 +3354,12 @@ class UnifiedCallCoordinator(
      * engine call (same ordering as the route F1 precedent) so a
      * synchronous engine callback never reads stale mute state.
      * Idempotent: the setMute transition no-ops when already equal, so an
-     * echo of our own setMuted cannot re-apply or re-drive the engine.
+     * echo of our own setMuted cannot re-apply or re-drive the engine; a
+     * Telecom false echo that would forward-unmute a muted call while our
+     * mute=true is unacked never reaches here (#1178 seam suppression).
+     * A genuine unmute applied here (muted=false off a muted call) resets
+     * the connection's Telecom mute ack: Telecom false has revoked our
+     * muted=true ack, so a later re-mute re-establishes it through the push.
      * There is no Connection.setMuted API to push back into Telecom
      * (javap android-35/36: only onMuteStateChanged callback); the
      * reverse sync push therefore lives in toggleSipMute via
@@ -3327,6 +3371,11 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value ?: return
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
+        // #1178 genuine unmute applied off a muted call: our Telecom mute=true
+        // ack no longer holds for this connection. (Equal echoes never reach
+        // here — onSipTelecomMuteUpdated's equal guard returns first — so this
+        // reset fires exactly on the true->false transition.)
+        if (!muted && info.isMuted) sipConnections[updated.callId]?.telecomAckedMuted = false
         // #834 mute privacy gate (K3 ordering): on MUTE close the queue gate
         // FIRST, then the engine/capture gate - anything drained in between is
         // classified muted and dropped. On UNMUTE open the queue gate LAST:
@@ -3347,10 +3396,27 @@ class UnifiedCallCoordinator(
      * mute, #599). Idempotent: ignores echoes of state we already
      * applied. Primary-leg only — a mute arriving on the secondary
      * leg's connection must not flip the primary (review R2).
+     * #1178 acked semantics: a Telecom false that would forward-unmute a
+     * muted call is applied only while Telecom has acked our mute=true for
+     * that connection; unacked it is suppressed (privacy fail-safe) and our
+     * mute is re-pushed to re-establish the ack. Genuine Telecom mute=true
+     * always applies.
      */
     fun onSipTelecomMuteUpdated(callId: String, muted: Boolean) {
         val info = _sipActiveCall.value ?: return
         if (info.callId != callId || info.isMuted == muted) return
+        val connection = sipConnections[callId]
+        val acked = connection?.telecomAckedMuted == true
+        if (!SipCallTransitions.shouldApplyTelecomMute(info, muted, acked)) {
+            // #1178 suppressed: Telecom false while this call is muted and our
+            // mute=true is unacked. Never forward-unmute on it (privacy
+            // fail-safe). Re-push our mute to re-establish the ack — bounded:
+            // once per forward event, and events are state-change driven, so
+            // re-deliveries retry but nothing loops on its own echo (the equal
+            // guard above already returned for equal echoes).
+            connection?.setMuted(true)
+            return
+        }
         applySipMute(muted)
     }
 
