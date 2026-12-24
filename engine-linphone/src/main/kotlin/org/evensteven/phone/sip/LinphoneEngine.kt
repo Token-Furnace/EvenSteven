@@ -737,7 +737,8 @@ class LinphoneEngine(
                 part.utf8Text?.takeIf { it.isNotBlank() }
             }.getOrNull()
         }.joinToString("\n")
-        when (SipIncomingMessagePolicy.classify(text, contentType, partTypes)) {
+        val kind = SipIncomingMessagePolicy.classify(text, contentType, partTypes)
+        when (kind) {
             SipIncomingMessagePolicy.Kind.NOT_FOR_USER -> {
                 log("<- SIP MESSAGE suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
                 return
@@ -767,7 +768,10 @@ class LinphoneEngine(
             ?: accountMeta.keys.firstOrNull()
             ?: ""
 
-        val msgId = message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
+        val nonText = kind == SipIncomingMessagePolicy.Kind.UNSUPPORTED_PLACEHOLDER &&
+            SipIncomingMessagePolicy.isNonText(contentType, partTypes)
+        val msgId = (if (nonText) SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX else "") +
+            message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
         log("<- SIP MESSAGE received")
         listener.onSipMessageReceived(
             accountId = accountId,

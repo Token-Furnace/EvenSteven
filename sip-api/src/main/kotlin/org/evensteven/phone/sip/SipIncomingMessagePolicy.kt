@@ -74,6 +74,19 @@ object SipIncomingMessagePolicy {
     }
 
     /**
+     * Starts the message id of a placeholder that stands for something other
+     * than text (a picture, a file). The id is kept in the stored row, so such
+     * a row is not later taken for a lost piece of a long text (#1145).
+     */
+    const val NON_TEXT_ID_PREFIX = "non-text:"
+
+    /** True when any body or part is neither text nor a container of parts. */
+    fun isNonText(contentType: String?, contentTypes: List<String> = emptyList()): Boolean =
+        (listOfNotNull(contentType) + contentTypes).map { it.lowercase() }.any {
+            "/" in it && it != "/" && !it.startsWith("text/") && !it.startsWith("multipart/")
+        }
+
+    /**
      * One log line about a text-less arrival: content type and size only,
      * never content. [sizes] are the byte sizes of the parts seen.
      */
