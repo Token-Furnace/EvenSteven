@@ -396,6 +396,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         passedOverFor = providerPrefs.getString("mailbox-passed-over:$accountId", null),
         resumeAt = providerPrefs.getString("mailbox-resume:$accountId", "").orEmpty(),
         lastOkMs = providerPrefs.getLong("mailbox-last-ok:$accountId", 0),
+        firstPollMs = providerPrefs.getLong("mailbox-first-poll:$accountId", 0),
         gapAtMs = providerPrefs.getLong("mailbox-gap-at:$accountId", 0),
     )
 
@@ -406,6 +407,7 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         .putString("mailbox-passed-over:$accountId", place.passedOverFor)
         .putString("mailbox-resume:$accountId", place.resumeAt)
         .putLong("mailbox-last-ok:$accountId", place.lastOkMs)
+        .putLong("mailbox-first-poll:$accountId", place.firstPollMs)
         .putLong("mailbox-gap-at:$accountId", place.gapAtMs)
         .apply()
 

@@ -67,6 +67,28 @@ class MailboxPlaceTest {
     }
 
     @Test
+    fun `a mailbox that never answered warns from its first poll`() {
+        // Review D4: lastOkMs stays 0 forever on a dead topic; the first
+        // recorded poll becomes the anchor so the warning still fires.
+        val first = MailboxPlace("box").pollFailed(10 * hour)
+        assertEquals(10 * hour, first.firstPollMs)
+        assertEquals(0, first.gapAtMs)
+        assertEquals(0, first.pollFailed(22 * hour).gapAtMs)
+        assertEquals(23 * hour, first.pollFailed(23 * hour).gapAtMs)
+    }
+
+    @Test
+    fun `a number change on the same mailbox keeps the gap warning`() {
+        // Review D5: only a different mailbox (new key) starts clean.
+        val warned = MailboxPlace("box", "c2").passedOver(wrong.number)
+            .polledOk(1 * hour).polledOk(50 * hour)
+        val reopened = warned.openedAs(right)
+        assertEquals(50 * hour, reopened.gapAtMs)
+        assertEquals(50 * hour, reopened.lastOkMs)
+        assertEquals("c2", reopened.cursor)
+    }
+
+    @Test
     fun `a second wrong number still leads back to the first passed-over text`() {
         val other = MailboxIdentity("box", "2265550122")
         val place = MailboxPlace("box", "c2").passedOver(wrong.number).copy(cursor = "c5")

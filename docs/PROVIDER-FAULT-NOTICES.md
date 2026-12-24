@@ -34,6 +34,15 @@ guess, never silent. Tracking issue: #1145. Per-number measurements:
 
 ## Undetectable (documented, no detector)
 
+- A voip.ms webhook `event_type` rename would make every text
+  `WRONG_EVENT`, which stays counted-only by design (genuine
+  status/open posts share the gate); the count is skipped, never
+  shown. Accepted residual from the #1147 independent review.
+- While the mailbox switch is off, a persisted gap warning is not
+  shown (the off warning takes its place), and switching back on
+  mints a fresh topic whose place starts clean — a warning earned
+  on the old mailbox does not survive an off/on cycle.
+
 - A provider cut that leaves neither an empty piece nor numbering
   (TEXTING-MATRIX row 6 worst case): the delivered data is a complete-
   looking shorter text. Stays FAIL until a lab repeat finds a trace.

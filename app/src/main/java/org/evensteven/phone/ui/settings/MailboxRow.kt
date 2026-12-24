@@ -63,7 +63,11 @@ internal fun MailboxRow(account: SipAccount) {
         )
     }
     val hasRelay = remember(account.id, revision) {
-        app.sipAccountRepository.getMessageRelays()[account.id] != null
+        // Mirror the service's own relay filter (EvenStevenApp relayOf): a
+        // stored-but-unusable relay delivers nothing, so it must not
+        // suppress the off warning (review D1).
+        app.sipAccountRepository.getMessageRelays()[account.id]
+            ?.takeIf { it.isUsable && account.enabled } != null
     }
     val onText = stringResource(R.string.msgserver_on, host)
     if (!isVoipMs(account.domain)) return

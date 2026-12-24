@@ -461,6 +461,9 @@ class SmsDeliveryEligibilityReceiver internal constructor(
             finishPending(pending, intent, rxId, deliverMono)
         } catch (e: Throwable) {
             log.logSafely("RECEIVER_EXCEPTION category=receiver error=${e.javaClass.simpleName}")
+            // #1141: the text was never taken in here either; say so too.
+            runCatching { postRefusedSmsAlert(context, intent) }
+                .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
             // Any other unexpected throw after goAsync() (e.g. executor refuse of another
             // kind or a scheduling failure): still one terminal, FINISHED last and
             // pending.finish() so the broadcast window never leaks (spec B.5).
