@@ -590,6 +590,13 @@ class EvenStevenApp : Application() {
                     callCoordinator.onSocksTurnRelayMediaFailed(relayKey, reason)
                 }
             },
+            onRelaySetupDateFailure = { relayKey, code ->
+                // #1209: async wrong-date verdict; re-run the account gate so
+                // the cached fail-closed code renders the clock-skew refusal.
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
+                }
+            },
             bridgeFactory = tailnetBridgeFactory,
             bridgePresent = tailnetBridgeFactory != null
         )
@@ -659,12 +666,15 @@ class EvenStevenApp : Application() {
             nearAudioStore = { nearWriteUps.store },
             captionSpeeds = { captionSpeeds },
         )
+        // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
+        voipMessageRepository.pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }
         // #950: texts spooled while the app died were stored by this start; nobody
         // announced them, so wire the notice now and deliver what the start buffered.
         voipMessageRepository.onHeldTextAnnounce = { text, kept ->
             callCoordinator.announceIncomingMessage(text, unsaved = kept != SipTextKept.STORED)
         }
         voipMessageRepository.flushPendingHeldAnnounces()
+        voipMessageRepository.announcePendingAnnounces()
         // #834: measure before a call needs it, never in the call.
         CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
             captionSpeeds.checkByItself(

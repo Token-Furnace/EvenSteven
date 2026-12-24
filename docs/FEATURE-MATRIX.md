@@ -37,7 +37,8 @@ Debug builds use the AGP debug signer.
 
 | Feature | Play release | F-Droid recipe build | Non-Play SMS ship | Lab debug | Shell-only |
 |---|---|---|---|---|---|
-| AMR codec | Bundled (`libmsamr.so` both ABIs) | Omitted (recipe deletes lib + sets property) | Bundled | Bundled | None (`:app` excluded) |
+| AMR codec | Vendored (`libmsamr.so` both ABIs) but not registered by SDK 5.4.129, so not offered | Omitted (recipe deletes lib + sets property; filter hides AMR) | Vendored, not registered/offered | Vendored, not registered/offered | None (`:app` excluded) |
+| G.729 codec | Bundled (`libmsbcg729.so` both ABIs) | Built into the SDK from source (`ENABLE_G729`) | Bundled | Bundled | None |
 | SMS role proof | Absent (no flavor/permissions/components) | Absent (recipe sets neither property) | **Bundled** (flavor+release, main package, `-smsproof` versionName) | Only with `-PsmsRoleProof=true` (debug, `.smsroleproof` app) | None |
 | Embedded Tailscale | Bundled by default (CI `TS_STANDARD`; `aarless` omits AAR+bridge) | Bundled, built from source by recipe (CI `TS_FDROID`) | Bundled | Bundled | None |
 | Linphone engine | Bundled (SDK 5.4.129) | Bundled (source-built by recipe) | Bundled | Bundled | None |
@@ -80,6 +81,13 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
   `withoutEmbeddedTailscale` is functional: `true` removes the AAR
   dependency, the bridge source set, and the 16 KiB gojni requirement
   at build time (verifiers then forbid instead of require).
+- `libmsamr.so` is packaged in standard/direct builds, but SDK 5.4.129 does
+  not register it (no public plugin-load API), so AMR/AMR-WB are not offered
+  even though the library is present. `AudioCodecOffering.filterForBuild`
+  hides AMR per ABI/variant, and `LinphoneEngine` removes any AMR payload
+  from the core in a profile that must not offer it (fdroidWithoutAmr or an
+  ABI without the vendored plugin). This is the honest #1186 outcome, not a
+  claim that the plugin is loadable.
 - Baresip native packaging path (`libbaresip.so` staging into the APK) is
   opt-in via `-PbaresipNative`: it adds the gitignored
   `engine-baresip/src/main/jniLibs/` (output of `scripts/build-baresip.sh`)

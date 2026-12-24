@@ -91,6 +91,9 @@
     <string name="in_call_connection_lost">Verbindung unterbrochen</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">Anruf abgelehnt: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Anruf von %1$s abgelehnt: Diese Leitung verlangt Verschlüsselung, der Anrufer hat keine angeboten.</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
@@ -1004,4 +1007,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Erweitert</string>
     <string name="emergency_advanced_removed_line">Zuvor gewählte Leitung — nicht mehr verfügbar</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

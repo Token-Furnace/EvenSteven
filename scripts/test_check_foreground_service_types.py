@@ -494,13 +494,14 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
     # --- real packet tree ---------------------------------------------
 
     def test_real_tree_conditional_zero_sites_allowlisted(self):
-        # Decision (coordinator, #2 prep): the two ``fgsType`` conditionals
+        # Decision (coordinator, #2 prep): the ``fgsType`` conditionals
         # in SipForegroundService.kt pass literal 0 only in the pre-API-34
         # else branch (foreground service types do not exist below Android
         # 14), so all zero sites are allowlisted (the ongoing-call
-        # one twice: with and without the microphone bit) with reasons and the
-        # real tree is clean. The API 34+ branches pass explicit types and
-        # remain audited by fgs-type-undeclared.
+        # one three times: with/without the microphone bit and the
+        # camera-refusal retry with/without the camera bit; #2 fix round)
+        # with reasons and the real tree is clean. The API 34+ branches pass
+        # explicit types and remain audited by fgs-type-undeclared.
         r = subprocess.run(
             [sys.executable, str(CHK), "--root", str(REPO_ROOT)],
             capture_output=True,
@@ -509,7 +510,7 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 0, out)
         self.assertIn(
-            "0 violation(s): 0 error, 0 warning, 4 allowlisted", out
+            "0 violation(s): 0 error, 0 warning, 5 allowlisted", out
         )
         self.assertNotIn("fgs-type-zero", out)
         self.assertNotIn("fgs-type-undeclared", out)

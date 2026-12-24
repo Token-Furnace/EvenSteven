@@ -1087,6 +1087,18 @@ type sipRelayInstance struct {
 	inboundTlsViaSeq      uint64
 	cachedRemoteIP        net.IP
 	cachedResolveAt       time.Time
+
+	// #1209 async relay-setup test connection state. The TLS date probe
+	// (probeSipTlsDateCode) runs OFF the Ensure* caller's thread so the
+	// main thread never waits for network; the verdict is cached here so
+	// a later Ensure* returns the date code fail-closed without waiting,
+	// and a wrong-date cert still surfaces as the dedicated clock-skew
+	// refusal reason when the test completes (RelayDateFailureCallback).
+	// Guarded by dateMu.
+	dateMu          sync.Mutex
+	dateProbeRun    bool // single-flight: a test connection is in flight
+	dateProbeDone   bool // any test completed since creation
+	dateCode        int  // -1 healthy/non-date, -2/-3 date-bad; valid once done
 }
 
 // redactedLogKey returns the relay key with the SOCKS username field redacted
@@ -1964,14 +1976,17 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 // probeSipTlsDateCode dials inst's remote TLS leg once and returns the
 // certificate-date failure code (-2 expired / -3 not yet valid, see
 // relayTLSDateFailureCode) plus the raw probe error; code -1 means the
-// probe succeeded or failed for a non-date reason. Shared by the eager
-// creation probe in startTlsTunnel and the #598 reuse probe in
-// EnsureSipRelay's existing-hit branch, so a certificate rotated expired
-// on a live reused relay classifies exactly like creation-time failures.
-// A successful probe connection is closed immediately; it carries no
-// frames. On handshake error dialSipRemoteTLS has already closed the
-// plain leg — never close it twice. parent bounds the whole probe
+// probe succeeded or failed for a non-date reason. Shared by the async
+// creation/reuse test connections (#1209, formerly the eager creation
+// probe in startTlsTunnel and the #598 reuse probe in EnsureSipRelay's
+// existing-hit branch), so a certificate rotated expired on a live reused
+// relay classifies exactly like creation-time failures. A successful
+// probe connection is closed immediately; it carries no frames. On
+// handshake error dialSipRemoteTLS has already closed the plain leg —
+// never close it twice. parent bounds the whole probe
 // (relayProbeTimeout); non-date failures stay lazy in both callers.
+// Callers never wait for this on their own thread: kickAsyncDateProbe
+// runs it off-thread and caches the verdict.
 func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, error) {
 	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
 	probeCtx, probeCancel := context.WithTimeout(parent, relayProbeTimeout)
@@ -1985,6 +2000,66 @@ func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, e
 		}
 	}
 	return relayTLSDateFailureCode(probeErr), probeErr
+}
+
+// kickAsyncDateProbe starts the relay-setup TLS test connection for inst
+// OFF the caller's thread (#1209: the main thread never waits for network,
+// including the retest of an existing relay). Only TLS legs probe the
+// remote certificate date; TCP/UDP have no TLS leg and no-op. While one
+// test is in flight a second kick coalesces into it (quick double-calls
+// produce exactly one test connection), preserving the retest-on-each-
+// call contract asynchronously: after a completion the next Ensure kicks
+// a fresh test.
+//
+// The verdict is cached on inst (dateProbeDone/dateCode) so a later
+// EnsureSipRelay returns -2/-3 fail-closed WITHOUT waiting and without
+// network, and a wrong-date verdict emits RelayDateFailureCallback so
+// the app surfaces the dedicated clock-skew refusal when the test
+// completes (issue #598 semantics preserved). runGenAt/stopGenAt are
+// the generations captured by the Ensure* caller: a stop/start or
+// StopAllRelays that raced the test invalidates the completion (stale
+// completions are discarded, never applied to a resurrected relay).
+func kickAsyncDateProbe(inst *sipRelayInstance, runGenAt, stopGenAt uint64) {
+	if inst.transport != "TLS" {
+		return
+	}
+	inst.dateMu.Lock()
+	if inst.dateProbeRun {
+		inst.dateMu.Unlock()
+		return // coalesce: one test connection per in-flight window
+	}
+	inst.dateProbeRun = true
+	inst.dateMu.Unlock()
+
+	go func() {
+		code, probeErr := probeSipTlsDateCode(inst, context.Background())
+		inst.dateMu.Lock()
+		inst.dateProbeRun = false
+		inst.dateProbeDone = true
+		inst.dateCode = code
+		inst.dateMu.Unlock()
+		if probeErr != nil && code == -1 {
+			// Non-date test failures stay lazy, exactly as before; the
+			// line moves off the caller's thread with the test itself.
+			emitLog("SIP relay probe dial failed (continuing lazy): " + inst.redactedLogKey() + ": " + probeErr.Error())
+		}
+
+		mu.Lock()
+		stale := runGen != runGenAt || relayStopGen != stopGenAt || server == nil
+		cur, ok := relays[inst.key]
+		same := ok && cur == inst
+		mu.Unlock()
+		if stale || !same {
+			// Stop/start or StopAllRelays raced the test connection:
+			// discard the stale completion; never resurrect a closed
+			// relay nor hand its verdict to a replacement.
+			return
+		}
+		if code == -2 || code == -3 {
+			emitLog(fmt.Sprintf("SIP relay date probe failed (async): %s code=%d", inst.redactedLogKey(), code))
+			emitRelayDateFailure(inst.key, code)
+		}
+	}()
 }
 
 // startTlsTunnel accepts the plaintext loopback leg from liblinphone and
@@ -2006,22 +2081,14 @@ func (s *sipRelayInstance) startTlsTunnel(ctx context.Context) error {
 	localProxyAddr := fmt.Sprintf("127.0.0.1:%d", s.localPort)
 
 	// Issue #598 (parity with the startSocksTunnel eager probe, #625):
-	// one probe dial so a certificate-date failure on the remote TLS
-	// leg surfaces NOW as the EnsureSipRelay date code instead of being
-	// swallowed per-connection (handleTlsConnection drops dial errors)
-	// and rendering as a bare "Built-in Tailscale offline" later.
-	// Non-date probe failures (remote unreachable, slow) do NOT fail
-	// creation — the lazy per-connection dial keeps today's behavior.
-	// A successful probe connection is closed immediately; it carries
-	// no frames.
-	dateCode, probeErr := probeSipTlsDateCode(s, ctx)
-	if probeErr != nil {
-		if dateCode != -1 {
-			_ = ln.Close()
-			return probeErr
-		}
-		emitLog("SIP relay probe dial failed (continuing lazy): " + s.redactedLogKey() + ": " + probeErr.Error())
-	}
+	// one test connection classifies a certificate-date failure on the
+	// remote TLS leg. #1209: it runs OFF the caller's thread (kicked by
+	// EnsureSipRelay after insertion, coalesced single-flight), so the
+	// main thread never waits for network; the verdict is cached on the
+	// relay and a wrong-date cert surfaces as the dedicated clock-skew
+	// refusal via RelayDateFailureCallback when the test completes.
+	// Non-date test failures stay lazy exactly as before: the lazy
+	// per-connection dial keeps today's behavior either way.
 
 	go func() {
 		for {
@@ -2116,8 +2183,9 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 // TLS when socksProxyTls is true), then verified SIP-over-TLS.
 // relayProbeTimeout bounds the eager setup probe in startSocksTunnel
 // (issue #625): healthy handshakes complete in milliseconds on LAN/
-// tailnet paths; the bound only caps how long Ensure* waits on a
-// hanging remote before falling back to lazy per-connection dials.
+// tailnet paths; the bound only caps how long the ASYNC test connection
+// may take before falling back to lazy per-connection dials (#1209: the
+// test connection itself never blocks the Ensure* caller).
 const relayProbeTimeout = 3 * time.Second
 
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {

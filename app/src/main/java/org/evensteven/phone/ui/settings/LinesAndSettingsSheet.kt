@@ -168,6 +168,12 @@ fun LinesAndSettingsSheet(
     onSetDialpadCallButtonMode: (DialpadCallButtonMode) -> Unit,
     onSetDialpadSkin: (DialpadSkin) -> Unit,
     onSetOpenDialpadOnStart: (Boolean) -> Unit,
+    /**
+     * Issue #1186: returns the build-filtered speech codec list from the engine
+     * (LinphoneEngine.getAudioCodecs: registered payloads minus AMR when the ABI/
+     * variant cannot provide the vendored plugin). The dialog renders exactly
+     * these and never re-adds a codec the core did not register.
+     */
     onLoadAudioCodecs: () -> List<AudioCodecInfo>,
     onSaveAudioCodecs: (List<AudioCodecPreference>) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -619,6 +625,8 @@ fun LinesAndSettingsSheet(
                     },
                     onPickRingbackClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
                     onResetRingback = onResetCustomRingback,
+                    // Issue #1186: the list is already build-filtered by the engine; render
+                    // it as-is and never re-add AMR/G.722/GSM/iLBC here.
                     onOpenAudioCodecs = { audioCodecsForDialog = onLoadAudioCodecs() },
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
