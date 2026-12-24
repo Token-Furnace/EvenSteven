@@ -399,6 +399,7 @@ fun MessageThreadSheet(
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
+    val withCounterJoinOffer = rememberCounterJoinOffer(app)
     val pictureRevision by app.providerMessages.pictureRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
@@ -530,7 +531,21 @@ fun MessageThreadSheet(
     // "Not confirmed" of an earlier text outranks it (Refs #41).
     val notConfirmed = stringResource(R.string.msg_status_not_confirmed)
 
-    val messageItems = remember(messages) { messages.toMessageItems() }
+    // Counter-join receive presentation (#747): SIP threads render the joiner
+    // presentation of the stored rows (joined set -> one bubble at piece 1,
+    // incomplete sets keep every piece with its counter); carrier/MMS/blocked
+    // threads keep the plain row mapping untouched. Participation is filtered
+    // per row (incoming SIP_SIMPLE only), so mixed threads keep every
+    // provider-route row as an individual bubble in order.
+    val joins = !isCarrier && !isBlockedThread && !conversation.threadKey.startsWith("mms:")
+    val joinStages = rememberJoinStages(conversation.threadKey, messages, joins)
+    val messageItems = remember(messages, joins, joinStages) {
+        if (joins) {
+            messages.toJoinPresentedItems(joinStages)
+        } else {
+            messages.toMessageItems()
+        }
+    }
 
     DisposableEffect(conversation.threadKey) {
         onDispose { shown.set(false) }
@@ -595,6 +610,7 @@ fun MessageThreadSheet(
                 bannerText = if (online) null else offlineBanner,
                 canCall = effectiveState.canCall && !isCarrier,
                 items = messageItems,
+                rearranging = joinStages.isNotEmpty(),
                 listState = listState,
                 isOnline = online,
                 onCall = {
@@ -645,9 +661,9 @@ fun MessageThreadSheet(
                     if (isCarrier) {
                         // The new attempt replaces the failed bubble.
                         if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.takeFailed(context, item.id)) return@retry
-                    } else {
-                        onDeleteMessage(item.id)
                     }
+                    // #747: the row of a long text holds the whole text, so a
+                    // retry always resends all pieces, never one of them.
                     // An earlier "not sent" must not outlive this attempt; the draft stays.
                     threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendSucceeded(clearDraftOnSuccess = false))
                     val sentFrom = sendAccountId()
@@ -657,10 +673,17 @@ fun MessageThreadSheet(
                         item.body,
                         conversation.remoteDisplayName
                     ) { res ->
+                        // A refused retry that stored no new row keeps the failed bubble and its text.
+                        val kept = !isCarrier && res is VoipMessageSendResult.Failed && !res.storedInThread
+                        if (!isCarrier && !kept) onDeleteMessage(item.id)
                         threadState = reduceThreadUiState(
                             threadState,
-                            // The failed row is gone: without a new row the text must come back.
-                            ThreadUiEvent.SendSettled(item.body, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())
+                            if (kept) {
+                                ThreadUiEvent.SendFailed((res as VoipMessageSendResult.Failed).reason)
+                            } else {
+                                // The failed row is gone: without a new row the text must come back.
+                                ThreadUiEvent.SendSettled(item.body, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())
+                            }
                         )
                         settleLineChoice(sentFrom, res)
                         shown.get()
@@ -806,19 +829,22 @@ fun MessageThreadSheet(
                                 blockSend(sendGate)
                             } else {
                                 val sentFrom = sendAccountId()
-                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendStarted)
-                                onSend(
-                                    sentFrom,
-                                    conversation.remoteAddress,
-                                    text,
-                                    conversation.remoteDisplayName
-                                ) { res ->
-                                    threadState = reduceThreadUiState(
-                                        threadState,
-                                        ThreadUiEvent.SendSettled(text, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())
-                                    )
-                                    settleLineChoice(sentFrom, res)
-                                    shown.get()
+                                withCounterJoinOffer(sentFrom, conversation.remoteAddress, text) { chosen, offerSettled ->
+                                    threadState = reduceThreadUiState(threadState, ThreadUiEvent.SendStarted)
+                                    onSend(
+                                        sentFrom,
+                                        conversation.remoteAddress,
+                                        chosen,
+                                        conversation.remoteDisplayName
+                                    ) { res ->
+                                        offerSettled(res)
+                                        threadState = reduceThreadUiState(
+                                            threadState,
+                                            ThreadUiEvent.SendSettled(text, res.seenFromThread(sentFrom, conversation.accountId).toSendOutcome())
+                                        )
+                                        settleLineChoice(sentFrom, res)
+                                        shown.get()
+                                    }
                                 }
                             }
                         }
@@ -880,6 +906,7 @@ fun MessageThreadSheet(
     resolveActionMessage(messageItems, threadState)?.let { selected ->
         MessageActionDialog(
             item = selected,
+            originalPieces = remember(messages, selected.id) { messages.originalPiecesOf(selected) },
             showDelete = !isBlockedThread,
             onCopy = { item ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -921,6 +948,7 @@ fun NewSipMessageDialog(
     onDismiss: () -> Unit,
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
 ) {
+    val withCounterJoinOffer = rememberCounterJoinOffer(org.evensteven.phone.EvenStevenApp.instance)
     val dialogContext = LocalContext.current
 
     // Carrier (SIM) options have no SIP registration: the role gate at send
@@ -1090,13 +1118,16 @@ fun NewSipMessageDialog(
                     NewMessageUiEvent.SendFailed(dialogContext.getString(R.string.messages_mms_picture_not_sent)),
                 )
             } else if (payload != null) {
-                uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
-                val token = NewMessageSends.shared.begin(payload, onSent)
-                sendToken = token
-                onSend(payload.accountId, payload.target, payload.body, payload.pictureUri) { res ->
-                    // Also when the dialog was closed meanwhile: the text left from this line (#820).
-                    if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
-                    NewMessageSends.shared.settle(token, res)
+                withCounterJoinOffer(payload.accountId, payload.target, payload.body) { chosen, offerSettled ->
+                    uiState = reduceNewMessageUiState(uiState, NewMessageUiEvent.SendStarted)
+                    val token = NewMessageSends.shared.begin(payload.copy(body = chosen), onSent)
+                    sendToken = token
+                    onSend(payload.accountId, payload.target, chosen, payload.pictureUri) { res ->
+                        offerSettled(res)
+                        // Also when the dialog was closed meanwhile: the text left from this line (#820).
+                        if (res is VoipMessageSendResult.Dispatched) onSenderUsed(payload.accountId)
+                        NewMessageSends.shared.settle(token, res)
+                    }
                 }
             }
         },

@@ -995,6 +995,14 @@
     <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
     <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
     <string name="exit_prompt_not_now">Не сейчас</string>
+    <string name="counterjoin_sent_k_of_m">Отправлено %1$d из %2$d</string>
+    <string name="counterjoin_too_many_parts">Сообщение слишком длинное — требуется больше 20 частей</string>
+    <string name="counterjoin_pacer_refused">Отправка отклонена из-за ограничения темпа отправки</string>
+    <string name="counterjoin_offer_title">Сообщение будет отправлено по частям</string>
+    <string name="counterjoin_offer_sends_as">Будет отправлено %1$d частями вместо %2$d</string>
+    <string name="counterjoin_offer_original">Оригинал</string>
+    <string name="counterjoin_offer_replacement">Замена</string>
+    <string name="counterjoin_show_parts">Показать исходные части</string>
     <string name="call_checking_security">Проверка безопасности…</string>
     <string name="unencrypted_call_title">НЕЗАШИФРОВАННЫЙ ЗВОНОК</string>
     <string name="unencrypted_call_audio">Звук этого звонка не зашифрован.</string>

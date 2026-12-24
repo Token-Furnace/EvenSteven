@@ -946,6 +946,14 @@
     <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
     <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
     <string name="exit_prompt_not_now">今はしない</string>
+    <string name="counterjoin_sent_k_of_m">%2$d 件中 %1$d 件を送信しました</string>
+    <string name="counterjoin_too_many_parts">メッセージが長すぎます（20 個を超える分割が必要です）</string>
+    <string name="counterjoin_pacer_refused">送信レート制限のため送信が拒否されました</string>
+    <string name="counterjoin_offer_title">メッセージは複数に分割して送信されます</string>
+    <string name="counterjoin_offer_sends_as">%2$d 個ではなく %1$d 個に分割して送信されます</string>
+    <string name="counterjoin_offer_original">原文</string>
+    <string name="counterjoin_offer_replacement">置換後の文</string>
+    <string name="counterjoin_show_parts">元の分割メッセージを表示</string>
     <string name="call_checking_security">セキュリティを確認中…</string>
     <string name="unencrypted_call_title">暗号化されていない通話</string>
     <string name="unencrypted_call_audio">この通話の音声は暗号化されていません。</string>
