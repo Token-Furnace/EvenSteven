@@ -18,6 +18,11 @@ import java.util.concurrent.ConcurrentHashMap
  * - Signature is verified over deterministic length-prefixed canonical bytes.
  * - Timestamp skew is enforced relative to an injectable clock.
  * - Nonces are replay-protected per (keyId, nonce) with bounded expiry/eviction.
+ * - Nonce retention floor (#854): nonceTtlMs must exceed 2*maxSkewMs so a replay that
+ *   stays skew-valid until accept+2*maxSkewMs is still inside the retention window with
+ *   margin (expiry evicts inclusive <= while skew rejects strict <). The default
+ *   120_000L at the default 30_000L skew clears the 60s floor; wider-skew wirings must
+ *   raise nonceTtlMs (the app wiring passes 150_000L at 60s skew).
  * - requestId is idempotent for identical payloads and conflicts on different payloads.
  * - Emergency-number targets are unconditionally hard-blocked before dispatch.
  * - toString() redacts PII/sensitive material (target, payload, signature).

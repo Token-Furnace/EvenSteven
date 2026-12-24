@@ -942,6 +942,71 @@ class RemoteControlTransportAdversarialTest {
     }
 
     // ------------------------------------------------------------------
+    // #854 TTL margin: app-like wiring (nonceTtlMs=150s at maxSkewMs=60s). The sender
+    // stamps ts at accept+60s (skew inclusive <= accepted), so a byte-identical replay
+    // stays skew-valid until now <= ts+60s = accept+120s; the ledger expires it at
+    // accept+nonceTtlMs with inclusive <= eviction. At the skew-valid extreme the
+    // replay must still be refused cross-restart (expiry inclusive <= vs skew strict <
+    // boundary race; 150s keeps 30s margin over the 120s worst-case window).
+    // ------------------------------------------------------------------
+
+    @Test(timeout = 20_000)
+    fun ttlMarginReplayAtAcceptPlusTwoSkewStillRefusedCrossRestart() {
+        val fx = makeFixture(maxSkewMs = 60_000L)
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-m.txt")
+        val store = TestFileStore(storeFile)
+        fun seededGuard(): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
+            verifier = fx.verifier,
+            clockMs = { fx.clock.get() },
+            maxSkewMs = 60_000L,
+            nonceTtlMs = 150_000L,
+            idempotencyTtlMs = 300_000L,
+            handledCommandStore = store,
+        )
+        val acceptAt = fx.clock.get()
+        val e1 = signEnvelope(fx, requestId = "margin-1", timestampMs = acceptAt + 60_000L, nonce = "margin-nonce-1")
+        val guardA = seededGuard()
+        val outA = guardA.evaluate(e1)
+        assertTrue(
+            "max-future timestamp at the inclusive skew boundary must be accepted, got: $outA",
+            outA is GuardOutcome.Accepted,
+        )
+
+        // Replay at accept+2*maxSkewMs exactly: skew now exactly -60s (inclusive) so the
+        // envelope reaches the ledger instead of STALE_TIMESTAMP; the seeded records
+        // (expire accept+150s) must refuse it cross-restart instead of re-executing.
+        fx.clock.set(acceptAt + 120_000L)
+        val guardB = seededGuard()
+        val replay = guardB.evaluate(e1)
+        assertTrue(
+            "byte-identical replay at accept+2*maxSkewMs must be refused cross-restart, got: $replay",
+            replay is GuardOutcome.DuplicateIdempotent,
+        )
+        val eNonce = signEnvelope(fx, requestId = "margin-2", timestampMs = acceptAt + 60_000L, nonce = "margin-nonce-1")
+        val nonceReplay = guardB.evaluate(eNonce)
+        assertTrue(
+            "nonce-only replay at accept+2*maxSkewMs must be refused, got: $nonceReplay",
+            nonceReplay is GuardOutcome.RejectedNonceReplay,
+        )
+
+        // Margin inside the window: accept+119s keeps skew -59s (valid) and the ledger
+        // must still refuse both replays.
+        fx.clock.set(acceptAt + 119_000L)
+        val guardC = seededGuard()
+        val replayC = guardC.evaluate(e1)
+        assertTrue(
+            "byte-identical replay at accept+119s must be refused cross-restart, got: $replayC",
+            replayC is GuardOutcome.DuplicateIdempotent,
+        )
+        val nonceReplayC = guardC.evaluate(eNonce)
+        assertTrue(
+            "nonce-only replay at accept+119s must be refused, got: $nonceReplayC",
+            nonceReplayC is GuardOutcome.RejectedNonceReplay,
+        )
+    }
+
+    // ------------------------------------------------------------------
+
     // #854 ledger store: corrupt / empty store file seeds an empty ledger and
     // never crashes guard construction or evaluation.
     // ------------------------------------------------------------------
