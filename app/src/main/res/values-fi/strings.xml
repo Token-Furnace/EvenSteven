@@ -637,6 +637,7 @@
     <string name="spam_list_error_download">Viimeisin lataus epäonnistui. Mahdollista aiempaa kopiota käytetään edelleen.</string>
     <string name="spam_list_error_large">Lista on liian suuri. Mahdollista aiempaa kopiota käytetään edelleen.</string>
     <string name="spam_list_error_unreadable">Ladattu tiedosto ei ollut luettava numerolista. Mahdollista aiempaa kopiota käytetään edelleen.</string>
+    <string name="spam_list_error_needs_review">Tämä lista tarkistetaan ennen kuin se voidaan ladata. Poista se ja lisää se uudelleen varmistaaksesi sen kattavuuden.</string>
     <string name="spam_list_error_shrank">Uusi lista on alle puolet aiemman koosta, joten aiempaa kopiota käytetään edelleen. Tarkista muutos ja hyväksy se.</string>
     <string name="spam_list_error_grew">Uusi lista on paljon aiempaa suurempi, joten aiempaa kopiota käytetään edelleen. Tarkista muutos ja hyväksy se.</string>
     <string name="spam_list_error_unsupported">Uudessa listassa ei ole tuetun maan (US, CA, CL, CO, PY) numeroita. Aiempaa kopiota käytetään edelleen, jos sellainen on.</string>

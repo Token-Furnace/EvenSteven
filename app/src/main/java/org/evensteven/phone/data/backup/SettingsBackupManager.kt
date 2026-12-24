@@ -203,6 +203,31 @@ class SettingsBackupManager internal constructor(
         val parts = decryptAndValidate(file, passphrase)
         try {
             var spamUrlsBefore = emptySet<String>()
+            // ES958 repair: the trusted subscription proof for every
+            // per-line setting the file carries (screening choices and
+            // per-list actions name SIMs by subscription integer, which
+            // restorePrefs/restoreBackup write verbatim). Computed from
+            // the file's simLines proof and this phone's inventory
+            // before any write; a plain file carries no proof, so its
+            // SIM rows all drop in the remap steps below.
+            val withPrivateRestore = parts.sipPart.optJSONObject("credentials") != null
+            val (trustedSameSubs, subRemapRestore) = trustedSubscriptionMap(
+                simLinesOf(parts.simLines),
+                sims.inventory.value.bindings.map { it.descriptor.id.storageKey to it.subscriptionId },
+            )
+            val hereSimHandles = sims.inventory.value.bindings
+                .mapNotNull { it.descriptor.id.handleId?.takeIf(String::isNotBlank) }.toSet()
+            // ES958 repair review: only rows the file actually carried
+            // may be remapped. Local choices the file never mentioned
+            // (kept handles, merged local-only lists) pass through
+            // untouched, and a file without a part remaps nothing.
+            val importedScreeningLines = (
+                parts.prefs.optJSONObject("settings")
+                    ?.optJSONObject(org.evensteven.phone.data.ScreeningConfigCodec.KEY_ACTIONS)
+                    ?.opt("v") as? String
+                )?.let { org.evensteven.phone.screening.ScreeningActions.decode(it).choices.keys }
+                ?: emptySet()
+            val importedRingKeys = parts.ringPart?.keys()?.asSequence()?.toSet() ?: emptySet()
             val applySettings = {
                 RestoreTransaction.run(listOfNotNull(
                     RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
@@ -221,8 +246,39 @@ class SettingsBackupManager internal constructor(
                     // spam-list part: without one no list was restored, there is no id map to
                     // trust, and the Texts choices the restore left are preserved as they are.
                     RestoreTransaction.Step(settings::checkpoint) { alignTextsAfterSpamRestore(parts, spamUrlsBefore) },
+                    // ES958 repair: screening choices and per-list actions
+                    // follow the same trusted proof as the Texts keys.
+                    // Both run even without a spam-list part (a plain
+                    // file's screening rows still need the drop), and
+                    // each is its own checkpointed step so a failed
+                    // write undoes the whole restore.
+                    RestoreTransaction.Step(settings::checkpoint) {
+                        settings.remapScreeningAfterRestore(
+                            trustedSameSubs, subRemapRestore, hereSimHandles, withPrivateRestore,
+                            importedScreeningLines,
+                        )
+                    },
+                    // No spam part in the file: no imported lists exist,
+                    // so no list actions are rewritten at all (local
+                    // subscriptions keep their choices byte-identical).
+                    parts.spamPart?.let {
+                        RestoreTransaction.Step(spamLists::checkpoint) {
+                            spamLists.remapSimActionsAfterRestore(
+                                trustedSameSubs, subRemapRestore, hereSimHandles, withPrivateRestore,
+                                spamLists.restoredFromFileIds,
+                                spamLists.restoredFileActionLines,
+                            )
+                        }
+                    },
+                    RestoreTransaction.Step(ring::checkpoint) {
+                        ring.remapSimKeysAfterRestore(
+                            trustedSameSubs, subRemapRestore, hereSimHandles, withPrivateRestore,
+                            importedRingKeys,
+                        )
+                    },
                 ))
             }
+            val spamIdsBeforeRestore = spamLists.lists.value.map { it.id }.toSet()
             if (parts.nodeState == null) {
                 applySettings()
             } else {
@@ -232,6 +288,12 @@ class SettingsBackupManager internal constructor(
                     throw BackupException(BackupFailure.WRITE_FAILED)
                 }
             }
+            // ES958 repair review: a protected restore can remove lists
+            // this phone had (they are not in the file). Their Texts
+            // keys go with them, exactly as on the UI removal path;
+            // on a rolled-back restore this point is never reached.
+            spamIdsBeforeRestore.minus(spamLists.lists.value.map { it.id }.toSet())
+                .forEach { settings.removeTextsChoicesForList(it) }
             val cred = parts.sipPart.optJSONObject("credentials")
             val s = settings.current
             return RestoreSummary(

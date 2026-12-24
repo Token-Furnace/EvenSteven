@@ -681,6 +681,7 @@
     <string name="spam_list_error_download">The last download failed. Any earlier copy is still used.</string>
     <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
+    <string name="spam_list_error_needs_review">This list needs review before it can download. Remove it and add it again to confirm its coverage.</string>
     <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Review the change to accept it.</string>
     <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Review the change to accept it.</string>
     <string name="spam_list_error_unsupported">The new list has no numbers from a supported country (US, CA, CL, CO, PY). Any earlier copy is still used.</string>

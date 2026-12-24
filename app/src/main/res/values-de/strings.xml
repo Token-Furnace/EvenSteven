@@ -637,6 +637,7 @@
     <string name="spam_list_error_download">Der letzte Download ist fehlgeschlagen. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_large">Die Liste ist zu groß. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_unreadable">Der Download war keine lesbare Nummernliste. Eine frühere Kopie wird weiterhin verwendet.</string>
+    <string name="spam_list_error_needs_review">Diese Liste muss überprüft werden, bevor sie heruntergeladen werden kann. Entferne sie und füge sie erneut hinzu, um ihre Abdeckung zu bestätigen.</string>
     <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Prüfe die Änderung, um sie zu akzeptieren.</string>
     <string name="spam_list_error_grew">Die neue Liste ist viel größer als die alte, daher wird weiterhin die frühere Kopie verwendet. Prüfe die Änderung, um sie zu akzeptieren.</string>
     <string name="spam_list_error_unsupported">Die neue Liste enthält keine Nummern aus einem unterstützten Land (US, CA, CL, CO, PY). Eine frühere Kopie wird weiterhin verwendet.</string>

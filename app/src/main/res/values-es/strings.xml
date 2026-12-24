@@ -637,6 +637,7 @@
     <string name="spam_list_error_download">La última descarga falló. Se sigue usando la copia anterior, si la hay.</string>
     <string name="spam_list_error_large">La lista es demasiado grande. Se sigue usando la copia anterior, si la hay.</string>
     <string name="spam_list_error_unreadable">La descarga no era una lista de números legible. Se sigue usando la copia anterior, si la hay.</string>
+    <string name="spam_list_error_needs_review">Esta lista necesita revisión antes de que se pueda descargar. Elimínala y añádela de nuevo para confirmar su cobertura.</string>
     <string name="spam_list_error_shrank">La nueva lista tiene menos de la mitad del tamaño, así que se sigue usando la copia anterior. Revisa el cambio para aceptarlo.</string>
     <string name="spam_list_error_grew">La nueva lista es mucho más grande que la anterior, así que se sigue usando la copia anterior. Revisa el cambio para aceptarlo.</string>
     <string name="spam_list_error_unsupported">La lista nueva no tiene números de un país admitido (US, CA, CL, CO, PY). Se sigue usando la copia anterior, si la hay.</string>

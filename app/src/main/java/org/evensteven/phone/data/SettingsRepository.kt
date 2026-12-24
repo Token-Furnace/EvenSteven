@@ -20,6 +20,7 @@ import org.evensteven.phone.push.PushMode
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.EmergencyCallbackWindow
+import org.evensteven.phone.screening.ScreeningActions
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.shell.settings.ShellPreferences
@@ -611,6 +612,27 @@ class SettingsRepository(context: Context) {
         bumpTextsSignal()
     }
 
+    /**
+     * ES958 repair: the list itself is gone, so every Texts key naming it
+     * (the list cell and each per-SIM override) is removed with it.
+     * Without this the orphaned keys stayed in prefs forever and a
+     * future list reusing the id would silently inherit them.
+     */
+    fun removeTextsChoicesForList(listId: String) {
+        if (listId.isEmpty()) return
+        val edit = prefs.edit()
+        edit.remove(KEY_TEXTS_CHOICE(listId))
+        for (key in textsPrefsSnapshot().keys) {
+            val k = key as? String ?: continue
+            if (!k.startsWith(SIM_PREFIX)) continue
+            val rest = k.substring(SIM_PREFIX.length)
+            val cut = rest.indexOf('_')
+            if (cut > 0 && rest.substring(cut + 1) == listId) edit.remove(k)
+        }
+        edit.commit()
+        bumpTextsSignal()
+    }
+
     /** All-line default Texts choice; wrong-type/absent -> OFF (fail-open). */
     fun allLineDefault(): TextsChoice = readTextsChoice(KEY_TEXTS_ALL_DEFAULT)
 
@@ -819,6 +841,34 @@ class SettingsRepository(context: Context) {
         textsRemapBeforeCommit?.invoke()
         if (!edit.commit()) return false
         bumpTextsSignal()
+        return true
+    }
+
+    /**
+     * ES958 repair: the restored `screening_actions` rows name SIMs by
+     * the file phone's subscription integers, which [restorePrefs]
+     * writes verbatim. Rewrites them through the same trusted identity
+     * proof the Texts alignment uses ([remapSimLines]): proven rows
+     * keep or follow their SIM line, unproven rows drop to the
+     * all-lines choice instead of landing on whichever SIM now holds
+     * that integer here. Runs on plain files too (no proof map, so
+     * every `sim:<int>` row drops). False when the write failed; the
+     * restore transaction then undoes the whole restore.
+     */
+    internal fun remapScreeningAfterRestore(
+        trustedSame: Set<Int>,
+        subRemap: Map<Int, Int>,
+        hereHandles: Set<String>,
+        keepSimHandles: Boolean,
+        importedLines: Set<String>,
+    ): Boolean {
+        if (importedLines.isEmpty()) return true
+        val raw = textsPrefString(ScreeningConfigCodec.KEY_ACTIONS) ?: return true
+        val before = ScreeningActions.decode(raw)
+        val after = remapSimLines(before, trustedSame, subRemap, hereHandles, keepSimHandles, importedLines)
+        if (after == before) return true
+        if (!prefs.edit().putString(ScreeningConfigCodec.KEY_ACTIONS, after.encode()).commit()) return false
+        _settings.value = load()
         return true
     }
 

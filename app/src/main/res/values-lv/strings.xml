@@ -646,6 +646,7 @@
     <string name="spam_list_error_download">Pēdējā lejupielāde neizdevās. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_large">Saraksts ir pārāk liels. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
     <string name="spam_list_error_unreadable">Lejupielādētais fails nebija lasāms numuru saraksts. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>
+    <string name="spam_list_error_needs_review">Šis saraksts ir jāpārskata, pirms to var lejupielādēt. Noņemiet to un pievienojiet vēlreiz, lai apstiprinātu tā aptvērumu.</string>
     <string name="spam_list_error_shrank">Jaunais saraksts ir mazāks par pusi no iepriekšējā, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pārskatiet izmaiņu, lai tai piekristu.</string>
     <string name="spam_list_error_grew">Jaunais saraksts ir daudz lielāks par iepriekšējo, tāpēc joprojām tiek izmantota iepriekšējā kopija. Pārskatiet izmaiņu, lai tai piekristu.</string>
     <string name="spam_list_error_unsupported">Jaunajā sarakstā nav atbalstītas valsts (US, CA, CL, CO, PY) numuru. Iepriekšējā kopija, ja tāda ir, joprojām tiek izmantota.</string>

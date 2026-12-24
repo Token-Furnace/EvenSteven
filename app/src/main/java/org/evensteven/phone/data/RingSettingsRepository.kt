@@ -130,6 +130,32 @@ class RingSettingsRepository(context: Context) {
         return true
     }
 
+    /**
+     * ES958 repair: restored ring settings are keyed by the file phone's
+     * account keys, so a `sim:<subscription>` entry would otherwise land
+     * on whichever SIM holds that integer here. Rewrites the keys
+     * through the trusted identity proof ([remapRingSimKeys]); SIP
+     * entries and entries for lines this phone has keep working.
+     * False when the write failed; the restore transaction then undoes
+     * the whole restore.
+     */
+    fun remapSimKeysAfterRestore(
+        trustedSame: Set<Int>,
+        subRemap: Map<Int, Int>,
+        hereHandles: Set<String>,
+        keepSimHandles: Boolean,
+        importedKeys: Set<String>,
+    ): Boolean {
+        if (importedKeys.isEmpty()) return true
+        val remapped = remapRingSimKeys(_settings.value, trustedSame, subRemap, hereHandles, keepSimHandles, importedKeys)
+        if (remapped == _settings.value) return true
+        val edit = prefs.edit().clear()
+        remapped.forEach { (key, value) -> edit.putString(KEY_PREFIX + key, RingSettingsCodec.encode(value)) }
+        if (!edit.commit()) return false
+        _settings.value = remapped
+        return true
+    }
+
     private fun readAll(): Map<String, AccountRingSettings> =
         prefs.all.entries.mapNotNull { (key, value) ->
             if (!key.startsWith(KEY_PREFIX) || value !is String) return@mapNotNull null

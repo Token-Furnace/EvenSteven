@@ -652,6 +652,7 @@
     <string name="spam_list_error_download">ההורדה האחרונה נכשלה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_large">הרשימה גדולה מדי. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_unreadable">הקובץ שהורד אינו רשימת מספרים קריאה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
+    <string name="spam_list_error_needs_review">יש לבדוק את הרשימה הזו לפני שאפשר להוריד אותה. הסר אותה והוסף אותה שוב כדי לאשר את הכיסוי שלה.</string>
     <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. בדקו את השינוי כדי לאשר אותו.</string>
     <string name="spam_list_error_grew">הרשימה החדשה גדולה בהרבה מהקודמת, ולכן העותק הקודם עדיין בשימוש. בדקו את השינוי כדי לאשר אותו.</string>
     <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (US, CA, CL, CO, PY). העותק הקודם, אם קיים, עדיין בשימוש.</string>

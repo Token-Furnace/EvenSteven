@@ -655,6 +655,7 @@
     <string name="spam_list_error_download">Paskutinis atsisiuntimas nepavyko. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_large">Sąrašas per didelis. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_unreadable">Atsisiųstas failas nebuvo nuskaitomas numerių sąrašas. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
+    <string name="spam_list_error_needs_review">Šį sąrašą reikia peržiūrėti prieš atsisiunčiant. Pašalinkite jį ir pridėkite dar kartą, kad patvirtintumėte jo aprėptį.</string>
     <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Peržiūrėkite pakeitimą, kad su juo sutiktumėte.</string>
     <string name="spam_list_error_grew">Naujas sąrašas yra daug didesnis nei ankstesnis, todėl vis dar naudojama ankstesnė kopija. Peržiūrėkite pakeitimą, kad su juo sutiktumėte.</string>
     <string name="spam_list_error_unsupported">Naujame sąraše nėra palaikomos šalies (US, CA, CL, CO, PY) numerių. Ankstesnė kopija, jei yra, vis dar naudojama.</string>

@@ -628,6 +628,7 @@
     <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_large">リストが大きすぎます。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
+    <string name="spam_list_error_needs_review">このリストは確認が済むまでダウンロードできません。リストを削除して追加し直し、対象範囲を確認してください。</string>
     <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。この変更を確認して同意してください。</string>
     <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。この変更を確認して同意してください。</string>
     <string name="spam_list_error_unsupported">新しいリストには対応している国（US, CA, CL, CO, PY）の番号がありません。以前のコピーがあれば引き続き使用します。</string>

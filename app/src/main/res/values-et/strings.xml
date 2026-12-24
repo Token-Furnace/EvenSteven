@@ -637,6 +637,7 @@
     <string name="spam_list_error_download">Viimane allalaadimine ebaõnnestus. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_large">Loend on liiga suur. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
     <string name="spam_list_error_unreadable">Allalaaditu ei olnud loetav numbriloend. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>
+    <string name="spam_list_error_needs_review">Seda loendit tuleb enne üle vaadata, kui seda saab alla laadida. Eemalda see ja lisa see uuesti, et selle katvust kinnitada.</string>
     <string name="spam_list_error_shrank">Uus loend on vähem kui poole väiksema mahuga, seega kasutatakse edasi varasemat koopiat. Vaata muudatus üle ja nõustu sellega.</string>
     <string name="spam_list_error_grew">Uus loend on palju suurem kui varasem, seega kasutatakse edasi varasemat koopiat. Vaata muudatus üle ja nõustu sellega.</string>
     <string name="spam_list_error_unsupported">Uues loendis pole toetatud riigi (US, CA, CL, CO, PY) numbreid. Varasemat koopiat, kui see on olemas, kasutatakse edasi.</string>

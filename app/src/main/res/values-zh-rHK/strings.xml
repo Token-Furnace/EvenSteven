@@ -628,6 +628,7 @@
     <string name="spam_list_error_download">上次下載失敗。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_large">清單過大。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_unreadable">下載內容並非可讀取的號碼清單。如有先前的副本，會繼續使用。</string>
+    <string name="spam_list_error_needs_review">此清單需要檢查後才能下載。請移除並再次加入，以確認其覆蓋範圍。</string>
     <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。請檢查並接受此變更。</string>
     <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。請檢查並接受此變更。</string>
     <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>

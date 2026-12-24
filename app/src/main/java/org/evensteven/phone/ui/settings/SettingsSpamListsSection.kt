@@ -147,6 +147,10 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         onRemove = { id ->
             background {
                 store.remove(id)
+                // ES958 repair: the list's Texts choices (list cell and
+                // per-SIM overrides) go with it, instead of orphaning
+                // keys a future list id could silently inherit.
+                EvenStevenApp.instance.settingsRepository.removeTextsChoicesForList(id)
                 schedule()
             }
         },
@@ -548,7 +552,10 @@ private fun SubscribedList(
 
 /** Every other error text says an earlier copy is still used, which is untrue with no copy. */
 internal fun shownError(list: SubscribedSpamList): SpamListError? =
-    list.error?.takeIf { list.hasCopy || it == SpamListError.SAVE_FAILED }
+    // A held (NEEDS_REVIEW) list never has a copy by construction, so it
+    // must show without one — that is the only way the user learns to
+    // remove and re-add it.
+    list.error?.takeIf { list.hasCopy || it == SpamListError.SAVE_FAILED || it == SpamListError.NEEDS_REVIEW }
 /** All-lines default Texts selector: the inherited fallback for lists without their own cell (ES-SMS23 repair, writes sms_texts_all_default). */
 @Composable
 private fun AllLinesDefaultRow(
@@ -607,6 +614,9 @@ private fun errorText(error: SpamListError) = when (error) {
     SpamListError.GREW -> R.string.spam_list_error_grew
     SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_error_unsupported
     SpamListError.SAVE_FAILED -> R.string.spam_list_error_save
+    // Held for re-review (ES958): no copy is downloaded until the list
+    // is removed and re-added; the wording says exactly that.
+    SpamListError.NEEDS_REVIEW -> R.string.spam_list_error_needs_review
 }
 
 @Composable

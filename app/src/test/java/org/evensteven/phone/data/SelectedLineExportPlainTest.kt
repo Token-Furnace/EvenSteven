@@ -114,6 +114,23 @@ class SelectedLineExportPlainTest {
         assertEquals(sim.storageKey, freshPrefs.map[KEY])
     }
 
+    // ES958 repair claim 16(c), corrected mechanism: a PROTECTED restore
+    // does apply the file's selected line verbatim (keepSimHandles=false
+    // path). It cannot land on a wrong SIM because resolution elsewhere
+    // is by full Telecom quadruple equality (DialpadDecisionRegressionTest
+    // pins foreign/ambiguous selections resolving to stale/unresolved);
+    // a same-device protected restore round-trips its own selection.
+    @Test
+    fun protectedRestoreStoresForeignSelectionVerbatim() {
+        val local = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h-local", userId = 0)
+        val foreign = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h-foreign", userId = 0)
+        val (source, _) = repo(mapOf(KEY to foreign.storageKey))
+        val prot = source.exportPrefs(true)
+        val (fresh, freshPrefs) = repo(mapOf(KEY to local.storageKey))
+        assertTrue(fresh.restorePrefs(prot, keepSimHandles = false))
+        assertEquals(foreign.storageKey, freshPrefs.map[KEY])
+    }
+
     @Test
     fun plainRestoreKeepsLocalSelectedLine() {
         val sim = CallLineId.Sim(packageName = "pkg", componentClassName = "cls", handleId = "h1", userId = 0)

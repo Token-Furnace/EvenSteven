@@ -185,6 +185,41 @@ class DialpadDecisionRegressionTest {
         )
     }
 
+    // ES958 repair claim 16(c) contract: a restored selected line is a
+    // full Telecom quadruple, never a subscription integer. A foreign
+    // quadruple (same package/class, different handle or user) must
+    // resolve to nothing — never to whichever SIM is present here.
+    @Test
+    fun resolveDialpadLines_foreignQuadrupleNeverResolvesToPresentSim() {
+        val foreignUser = CallLineId.Sim(sim1Id.packageName, sim1Id.componentClassName, sim1Id.handleId, userId = 1)
+        val resolved = resolveDialpadLines(twoSimTwoSipLines, foreignUser)
+        assertNull(resolved.selectedSim)
+        assertFalse(resolved.hasValidSelectedLine)
+        assertTrue(resolved.hasStaleSelection)
+    }
+
+    @Test
+    fun legacySelectionResolvesOnlyWhenUniqueAndNeverInSingleButtonPath() {
+        val legacy = CallLineId.LegacySim(sim1Id.componentClassName, sim1Id.handleId)
+        // Single-button resolution never resolves a legacy id (picker decides).
+        val single = resolveDialpadLines(oneSimOneSipLines, legacy)
+        assertNull(single.selectedSim)
+        assertTrue(single.hasStaleSelection)
+        // Availability resolution is unique-only: exactly one candidate
+        // sharing class+handle resolves to that SIM, enabled.
+        val available = selectedLineAvailability(legacy, oneSimOneSipLines)
+        assertTrue(available!!.enabled)
+        assertEquals(sim1.effectiveLabel, available.label)
+        // Two candidates share class+handle (different package/user):
+        // ambiguous, so it resolves nowhere rather than picking one.
+        val twinId = CallLineId.Sim("other.pkg", sim1Id.componentClassName, sim1Id.handleId, userId = 1)
+        val twin = SimLineDescriptor(twinId, 1, "Carrier Twin")
+        val ambiguous = AvailableLinesSnapshot(sims = listOf(sim1, twin), sips = emptyList())
+        val unavailable = selectedLineAvailability(legacy, ambiguous)
+        assertFalse(unavailable!!.enabled)
+        assertEquals(LineUnavailableCause.SIM_ABSENT, unavailable.cause)
+    }
+
     @Test
     fun selectorKind_simSipAndNoLine() {
         assertEquals(

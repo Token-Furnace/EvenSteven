@@ -671,4 +671,45 @@ class TextsRestoreSplitBTest {
         assertTrue(prefs.map.containsKey("sms_texts_choice_$hereId"))
         assertEquals("OFF", prefs.map["sms_texts_choice_$hereId"])
     }
+
+    // ES958 repair-review regression: the screening remap rewrites only
+    // rows the file imported; local-only rows keep their choices even
+    // when the file carries no SIM proof at all.
+    @Test
+    fun screeningRemapLeavesLocalRowsAlone() {
+        val encoded = org.evensteven.phone.screening.ScreeningActions()
+            .with("sim:1", org.evensteven.phone.screening.CallRule.HIDDEN, org.evensteven.phone.screening.CallAction.REJECT)
+            .with("sip:a", org.evensteven.phone.screening.CallRule.HIDDEN, org.evensteven.phone.screening.CallAction.TONE)
+            .encode()
+        val (r, prefs) = repo(mapOf("screening_actions" to encoded))
+
+        // No imported lines (absent part): byte-identical.
+        assertTrue(r.remapScreeningAfterRestore(emptySet(), emptyMap(), emptySet(), false, emptySet()))
+        assertEquals(encoded, prefs.map["screening_actions"])
+
+        // Only sim:1 imported, unproven: it drops; the local sip row stays.
+        assertTrue(r.remapScreeningAfterRestore(emptySet(), emptyMap(), emptySet(), false, setOf("sim:1")))
+        val after = org.evensteven.phone.screening.ScreeningActions.decode(prefs.map["screening_actions"] as String)
+        assertEquals(null, after.choices["sim:1"])
+        assertEquals(org.evensteven.phone.screening.CallAction.TONE, after.actionFor("sip:a", org.evensteven.phone.screening.CallRule.HIDDEN))
+    }
+
+    // ES958 repair: removing a list takes its Texts keys with it, so a
+    // future list never inherits the removed list's choices.
+    @Test
+    fun removingAListRemovesItsTextsKeysAndKeepsOtherLists() {
+        val (r, prefs) = repo(mapOf(
+            "sms_texts_choice_gone" to "MOVE_TO_BLOCKED",
+            "sms_texts_sim_1_gone" to "OFF",
+            "sms_texts_sim_2_gone" to "WARN",
+            "sms_texts_choice_keep" to "SILENT",
+            "sms_texts_sim_1_keep" to "OFF",
+            "unrelated" to "x",
+        ))
+        r.removeTextsChoicesForList("gone")
+        assertEquals(
+            setOf("sms_texts_choice_keep", "sms_texts_sim_1_keep", "unrelated"),
+            prefs.map.keys,
+        )
+    }
 }

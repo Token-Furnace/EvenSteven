@@ -673,6 +673,7 @@
     <string name="spam_list_error_download">فشل آخر تنزيل. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_large">القائمة كبيرة جدًا. لا تزال أي نسخة سابقة مستخدمة.</string>
     <string name="spam_list_error_unreadable">الملف الذي تم تنزيله ليس قائمة أرقام قابلة للقراءة. لا تزال أي نسخة سابقة مستخدمة.</string>
+    <string name="spam_list_error_needs_review">تحتاج هذه القائمة إلى مراجعة قبل تنزيلها. أزلها وأضفها مرة أخرى لتأكيد نطاقها.</string>
     <string name="spam_list_error_shrank">القائمة الجديدة أقل من نصف الحجم، لذا لا تزال النسخة السابقة مستخدمة. راجع هذا التغيير لقبوله.</string>
     <string name="spam_list_error_grew">القائمة الجديدة أكبر بكثير من القديمة، لذا لا تزال النسخة السابقة مستخدمة. راجع هذا التغيير لقبوله.</string>
     <string name="spam_list_error_unsupported">لا تحتوي القائمة الجديدة على أرقام من بلد مدعوم (US, CA, CL, CO, PY). لا تزال أي نسخة سابقة مستخدمة.</string>
