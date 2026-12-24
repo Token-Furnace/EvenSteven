@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -94,7 +95,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -111,6 +114,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -309,6 +313,12 @@ internal fun PixelInCallScreen(
     }
     var remoteTextureView by remember { mutableStateOf<TextureView?>(null) }
     var previewTextureView by remember { mutableStateOf<TextureView?>(null) }
+    // #1205: measured bottom of the call header and top of the bottom-control deck,
+    // root pixels; null until first laid out.
+    var screenTopPx by remember { mutableStateOf(0f) }
+    var headerBottomPx by remember { mutableStateOf<Float?>(null) }
+    var keypadBottomPx by remember { mutableStateOf<Float?>(null) }
+    var controlsTopPx by remember { mutableStateOf<Float?>(null) }
 
     val showVideoStage = InCallLogic.showVideoStage(
         transport = call.transportType,
@@ -416,6 +426,7 @@ internal fun PixelInCallScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { screenTopPx = it.positionInRoot().y }
             .then(backgroundModifier)
     ) {
         if (showVideoStage) {
@@ -1022,6 +1033,18 @@ internal fun PixelInCallScreen(
                         textColor = if (onVideoScrim) Color.White else null
                     )
                 }
+                // #1205: zero-height marker at the bottom of the call header; the
+                // own-camera preview is placed from this measured edge, never a
+                // fixed number, so banners and the problem line cannot push it
+                // onto header text or buttons.
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(0.dp)
+                        .onGloballyPositioned { coords ->
+                            headerBottomPx = coords.positionInRoot().y
+                        }
+                )
 
                 if (!keypadVisible) {
                     if (transcript) {
@@ -1135,6 +1158,16 @@ internal fun PixelInCallScreen(
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onDtmfDigit(ch)
                         }
+                    )
+                    // #1205: the keypad's keys are buttons too; keep the preview
+                    // below them while the keypad is open.
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(0.dp)
+                            .onGloballyPositioned { coords ->
+                                keypadBottomPx = coords.positionInRoot().y
+                            }
                     )
                     Spacer(Modifier.weight(1f))
                 }
@@ -1284,6 +1317,11 @@ internal fun PixelInCallScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
+                        // #1205: top edge of the bottom controls, so the own-camera
+                        // preview can never be pushed onto them.
+                        .onGloballyPositioned { coords ->
+                            controlsTopPx = coords.positionInRoot().y
+                        }
                         // Hidden-state marker (only while the auto-hide grid is
                         // gone; mute and hangup stay on screen).
                         .then(
@@ -1480,15 +1518,46 @@ internal fun PixelInCallScreen(
 
         // Local camera PiP preview overlay (top-end) when local video is active
         if (showVideoStage && call.localVideoEnabled) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color.Black,
-                shadowElevation = 8.dp,
-                modifier = Modifier
+            val density = LocalDensity.current
+            val gapPx = with(density) { 8.dp.roundToPx() }
+            val fullHeightPx = with(density) { 148.dp.roundToPx() }
+            // The header bottom is the lowest measured edge: the identity header,
+            // or the DTMF keypad's keys while it is open.
+            val headerEdge = if (keypadVisible) {
+                listOfNotNull(headerBottomPx, keypadBottomPx).maxOrNull()
+            } else {
+                headerBottomPx
+            }
+            val controlsEdge = controlsTopPx
+            val pipBase: Modifier
+            if (headerEdge == null) {
+                // Not laid out yet: keep the preview exactly where it was.
+                pipBase = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
                     .padding(top = 64.dp, end = 16.dp)
                     .size(width = 104.dp, height = 148.dp)
+            } else {
+                // #1205: from the measured bottom of the header (banner and
+                // problem line included), never a fixed number, so it can never
+                // cover header text or buttons however tall the header grows.
+                // A notice above the call moves this whole screen down, so count from its own top.
+                val topPx = (headerEdge - screenTopPx).toInt() + gapPx
+                val ceiling = controlsEdge?.minus(screenTopPx)?.toInt()?.minus(gapPx) ?: Int.MAX_VALUE
+                // Shrink only when the header leaves no room for the full height,
+                // and never past zero: the deck top stays clear either way.
+                val heightPx = (ceiling - topPx).coerceIn(0, fullHeightPx)
+                pipBase = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 16.dp)
+                    .offset { IntOffset(0, topPx) }
+                    .size(width = 104.dp, height = with(density) { heightPx.toDp() })
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Black,
+                shadowElevation = 8.dp,
+                modifier = pipBase
                     .clip(RoundedCornerShape(18.dp)).testTag("incall_local_video_pip")
                     .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
                         EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
