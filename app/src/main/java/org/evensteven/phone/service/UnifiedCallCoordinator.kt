@@ -3866,6 +3866,32 @@ class UnifiedCallCoordinator(
             )
             return
         }
+        // #1165: on a device with no earpiece playback the engine never
+        // offers EARPIECE, but Telecom keeps reporting its default
+        // EARPIECE route. Recording + dispatching that echo overwrote a
+        // user's SPEAKER choice (requested=EARPIECE, confirmed null ->
+        // tile stuck on "Phone" while sound stayed on the loudspeaker).
+        // Skip record+dispatch for an unoffered EARPIECE while the
+        // engine list is non-empty; still refresh the clamped offered
+        // set below so the chooser stops offering Phone.
+        val engRoutesEarly = engine?.availableRoutes().orEmpty()
+        if (engRoutesEarly.isNotEmpty() && current == AudioRoute.EARPIECE &&
+            AudioRoute.EARPIECE !in engRoutesEarly
+        ) {
+            Log.i(
+                "EvenStevenSip",
+                "audio_route_dispatch_skip wanted=EARPIECE engineRoutes=$engRoutesEarly"
+            )
+            val afterSkip = _sipActiveCall.value
+            if (afterSkip?.callId == info.callId) {
+                SipCallTransitions.audioRouteUpdated(
+                    afterSkip, afterSkip.audioRoute,
+                    (available + engRoutesEarly) - AudioRoute.EARPIECE,
+                    availableCaptureRoutes = engine?.availableCaptureRoutes() ?: afterSkip.availableCaptureRoutes
+                )?.let { _sipActiveCall.value = it }
+            }
+            return
+        }
         // #178 residual F1 (second site, mirrors selectSipAudioRoute): record
         // the framework route as the current request BEFORE the engine call,
         // so a synchronous engine report for this route is accepted instead
@@ -3884,8 +3910,16 @@ class UnifiedCallCoordinator(
         if (after?.callId == info.callId) {
             // #178 F12: capture set is engine truth — Telecom `available` is
             // playback-only info and must not be merged into capture availability.
+            // #1165: clamp the union so a device-less EARPIECE (Telecom
+            // mask/default) is never offered when the engine list —
+            // non-empty here — has no earpiece playback device.
+            val clampedAvailable = if (engRoutes.isNotEmpty() && AudioRoute.EARPIECE !in engRoutes) {
+                (available + engRoutes) - AudioRoute.EARPIECE
+            } else {
+                available + engRoutes
+            }
             SipCallTransitions.audioRouteUpdated(
-                after, current, available + engRoutes,
+                after, current, clampedAvailable,
                 availableCaptureRoutes = engine?.availableCaptureRoutes() ?: after.availableCaptureRoutes
             )?.let {
                 _sipActiveCall.value = it
