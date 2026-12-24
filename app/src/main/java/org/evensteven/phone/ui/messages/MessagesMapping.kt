@@ -176,8 +176,32 @@ private fun VoipMessage.presentedStatus(): MessageStatusKind {
  */
 fun List<VoipMessage>.toMessageItems(): List<MessageItemUi> {
     val stableKeys = stableMessageKeys(map { it.id })
-    return mapIndexed { index, message -> message.toMessageItemUi(stableKey = stableKeys[index]) }
+    return mapIndexed { index, message ->
+        val item = message.toMessageItemUi(stableKey = stableKeys[index])
+        val previous = getOrNull(index - 1)
+        item.copy(
+            lostPartPlaceholder = previous != null && message.isLostPartPlaceholderAfter(previous),
+        )
+    }
 }
+
+/** Burst window for the 640-cut signature (#1145): the `SmsCopies` pairing window. */
+internal const val LOST_PART_BURST_MS = 10 * 60_000L
+
+/**
+ * True when this blank plain-SIP row sits in the burst of a longer text:
+ * the immediately preceding row in the thread is readable incoming text
+ * stamped at most [LOST_PART_BURST_MS] earlier (thread order is display
+ * order). A standalone blank row stays generic.
+ */
+internal fun VoipMessage.isLostPartPlaceholderAfter(previous: VoipMessage): Boolean =
+    body.isBlank() &&
+        transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE &&
+        direction == org.evensteven.phone.model.VoipMessageDirection.INCOMING &&
+        previous.body.isNotBlank() &&
+        previous.direction == org.evensteven.phone.model.VoipMessageDirection.INCOMING &&
+        previous.transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE &&
+        timestampMs - previous.timestampMs in 0..LOST_PART_BURST_MS
 
 // ---------------------------------------------------------------------------
 // Accounts -> dialog options / initial new-message state

@@ -709,6 +709,7 @@
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Nezināms sūtītājs</string>
     <string name="messages_unreadable_body">Saņemta īsziņa, taču to neizdevās nolasīt. Iespējams, tā vēl ir redzama jūsu pakalpojumu sniedzēja vietnē.</string>
     <string name="messages_mms_picture_not_downloaded">Attēlu ziņojums nav lejupielādēts</string>

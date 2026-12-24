@@ -685,6 +685,7 @@
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">未知寄件人</string>
     <string name="messages_unreadable_body">收到一則短訊，但無法讀取。您或可在服務供應商網站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">圖片訊息未下載</string>
