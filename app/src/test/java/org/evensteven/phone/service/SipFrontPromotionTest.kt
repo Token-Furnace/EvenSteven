@@ -13,6 +13,7 @@ class SipFrontPromotionTest {
         callId: String,
         phase: CallPhase,
         isConference: Boolean = false,
+        localHold: org.evensteven.phone.model.LocalHoldState = org.evensteven.phone.model.LocalHoldState.IDLE,
     ) = UnifiedCallInfo(
         callId = callId,
         transportType = CallTransportType.SIP,
@@ -22,6 +23,7 @@ class SipFrontPromotionTest {
         remoteName = "",
         isIncoming = false,
         phase = phase,
+        localHold = localHold,
         isConference = isConference,
     )
 
@@ -70,6 +72,15 @@ class SipFrontPromotionTest {
     fun `no promotion over a conference front`() {
         val conference = info("a", CallPhase.ON_HOLD, isConference = true)
         assertFalse(SipCallTransitions.shouldPromoteSecondary(conference, info("b", CallPhase.ACTIVE)))
+    }
+
+    @Test
+    fun `no promotion while the front hold is still unconfirmed`() {
+        val pendingHold = info(
+            "a", CallPhase.ON_HOLD,
+            localHold = org.evensteven.phone.model.LocalHoldState.PENDING_HOLD,
+        )
+        assertFalse(SipCallTransitions.shouldPromoteSecondary(pendingHold, info("b", CallPhase.ACTIVE)))
     }
 
     @Test

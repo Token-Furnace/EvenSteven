@@ -36,9 +36,6 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
         /** Swap, SIP primary: confirmed SIP hold -> toggle cellular. */
         SIP_HOLD_THEN_CELLULAR_TOGGLE,
 
-        /** Swap of two SIP calls (#1056): confirmed hold of one -> resume the other. */
-        SIP_HOLD_THEN_SIP_RESUME,
-
         /** Swap, cellular primary: observed cellular ON_HOLD -> resume SIP. */
         CELLULAR_HOLD_THEN_SIP_RESUME,
 
@@ -134,6 +131,9 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
     }
 
     fun isPending(token: Long): Boolean = pending.any { it.token == token }
+
+    /** True while any continuation of [kind] is armed (e.g. a SIP-SIP swap in flight). */
+    fun hasPendingKind(kind: Kind): Boolean = pending.any { it.kind == kind }
 
     /**
      * A SIM call rings or is being placed: a swap of two SIP calls still waiting for

@@ -2,7 +2,9 @@ package org.evensteven.phone.service
 
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
+import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.UnifiedCallInfo
 
 /** Pure transport resolution and swap planning for unified call actions. */
 object UnifiedCallActionPlanner {
@@ -271,8 +273,12 @@ object UnifiedCallActionPlanner {
         }
     }
 
-    fun shouldPauseSipOnCellularIncoming(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
-        sipPhase == CallPhase.ACTIVE && !sipIsOnHold
+    fun shouldPauseSipOnCellularIncoming(
+        sipPhase: CallPhase?,
+        sipIsOnHold: Boolean,
+        resumePending: Boolean = false,
+    ): Boolean =
+        (sipPhase == CallPhase.ACTIVE && !sipIsOnHold) || resumePending
 
     fun shouldStopCustomRingback(cellPhase: CallPhase?): Boolean =
         cellPhase != CallPhase.DIALING && cellPhase != CallPhase.CONNECTING

@@ -567,11 +567,6 @@ class UnifiedCallCoordinator(
     // a manually held primary is never touched.
     private var mergeStagedPrimaryCallId: String? = null
 
-    // #1050: callId of the ringing leg the user flipped to front with
-    // Swap while both legs ring. The composer honors it only while both
-    // legs still ring and the id matches a live leg (self-healing).
-    private val ringingFrontCallId = MutableStateFlow<String?>(null)
-
     private val _sipLogs = MutableStateFlow<List<String>>(emptyList())
     val sipLogs: StateFlow<List<String>> = _sipLogs.asStateFlow()
 
@@ -5708,6 +5703,10 @@ class UnifiedCallCoordinator(
     private fun maybePromoteSecondary(updatedSecondary: UnifiedCallInfo) {
         val primary = _sipActiveCall.value ?: return
         if (primary.callId == updatedSecondary.callId) return
+        // #1064 interlock: while a tracker-armed SIP-SIP swap is in flight, its
+        // confirmed-hold resume owns promotion (bringSipCallToFront). Reactive
+        // promotion here would double-promote/double-resume beside it.
+        if (crossTransportHolds.hasPendingKind(CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME)) return
         if (!SipCallTransitions.shouldPromoteSecondary(primary, updatedSecondary)) return
         _sipActiveCall.value = updatedSecondary
         _sipSecondaryLeg.value = primary

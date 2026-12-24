@@ -412,6 +412,19 @@ class CrossTransportHoldTrackerTest {
     )
 
     @Test
+    fun hasPendingKind_tracksSipSwapLifecycle() {
+        val token = registerSipSipSwap()
+
+        assertTrue(tracker.hasPendingKind(CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME))
+        assertFalse(tracker.hasPendingKind(CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_CELLULAR_TOGGLE))
+
+        tracker.onSipHoldConfirmed("sip-a", hold = true)
+
+        assertFalse(tracker.hasPendingKind(CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME))
+        assertFalse(tracker.isPending(token))
+    }
+
+    @Test
     fun sipSipSwap_confirmedHold_resumesSecondaryLeg() {
         val token = registerSipSipSwap()
 

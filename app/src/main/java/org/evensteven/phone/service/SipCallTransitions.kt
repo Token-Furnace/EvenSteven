@@ -1329,6 +1329,7 @@ object SipCallTransitions {
     fun shouldPromoteSecondary(primary: UnifiedCallInfo, secondary: UnifiedCallInfo): Boolean =
         secondary.phase == CallPhase.ACTIVE &&
             primary.phase == CallPhase.ON_HOLD &&
+            !primary.holdPending &&
             !primary.isConference
 
     // #833 svc-e job 2: SIP no-final-response timeout honest class wiring.
