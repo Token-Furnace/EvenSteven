@@ -4080,6 +4080,67 @@
       "conditions": "shown when the coordinator publishes an emergency fallback; activity finishes when state clears",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackDialog`",
       "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackDialog|call:Button|onClick=onOpenDialer`, app/src/main/java/org/evensteven/phone/ui/EmergencyFallbackActivity.kt#`EmergencyFallbackDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "incall_mic_notice",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "mic_missing_notice_card",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mic_missing_notice_title; R.string.mic_missing_notice_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: primary SIP call CONNECTING or ACTIVE without RECORD_AUDIO (MicNoticeDecisions.showsMicNotice)",
+        "value: title + body card in the header banner family, error container, testTag incall_mic_notice"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micNoticeCard",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "UnifiedCallInfo (primary SIP call) + ContextCompat.checkSelfPermission RECORD_AUDIO via InCallActivity",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/MicNoticeDecisions.kt#`showsMicNotice`",
+      "enginePaths": {
+        "baresip": "none (UI notice only; no engine call)",
+        "linphone": "none (UI notice only; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "PROPOSED wording #1221 awaiting Shri; clears by itself when RECORD_AUDIO returns",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
+    },
+    {
+      "id": "incall_mic_notice_allow",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "mic_missing_notice_allow",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mic_missing_notice_allow",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: incall_mic_notice card",
+        "value: Allow microphone"
+      ],
+      "actions": [
+        "tap -> #981 rememberPermissionOrAppInfo seam: request RECORD_AUDIO; denied without rationale before/after opens App info ACTION_APPLICATION_DETAILS_SETTINGS"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micNoticeCard.allow",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={onAllowMic()}`",
+      "dataSource": "tap on the notice card",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`",
+      "enginePaths": {
+        "baresip": "none (permission seam only)",
+        "linphone": "none (permission seam only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "shown only with the mic notice card; PROPOSED wording #1221 awaiting Shri",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={onAllowMic()}`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`"
     }
   ]
 }

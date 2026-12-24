@@ -95,6 +95,9 @@
     <string name="incall_rotate_yes">Yes</string>
     <string name="incall_rotate_no">No</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">通話被拒絕：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">透過 Android Telecom 撥打 SIM 電話失敗。</string>

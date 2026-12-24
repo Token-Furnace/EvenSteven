@@ -177,6 +177,7 @@ untagged-interactive incall_video_more BarButton|mod:clickable|enabled=enabled s
 untagged-interactive incall_video_end_call EndCallButton|mod:clickable|onInteraction()EvenStevenEvents.press(In sites=1 # const-tagged (InCallTags.HANGUP) End call of a video call
 untagged-interactive incall_video_panel MoreRow|mod:clickable|enabled=enabled sites=1 # param-tagged row of the video More panel
 untagged-interactive incall_local_video_pip SelfView|mod:clickable|onClickLabel=stringResource(R.string.switch_c sites=1 # literal-tagged incall_local_video_pip own-picture flip; catalog id incall_local_video_pip
+untagged-interactive incall_mic_notice_allow PixelInCallScreen|call:TextButton|onClick={onAllowMic()} sites=1 # #1221 const-tagged (InCallTags.MIC_NOTICE_ALLOW) allow button expr; expr-tag presence match, catalog id incall_mic_notice_allow
 untagged-interactive settings_recording_delete_confirm RecordingsSettingsSection|call:TextButton|onClick={onDeleteRecording(entry.name)} sites=1 # baseline from integration drift: recordings delete-confirm; tag per catalog id
 untagged-interactive settings_recording_delete_button RecordingsSettingsSection|call:TextButton|onClick={pendingDelete=entry} sites=1 # baseline from integration drift: recordings delete-row button; tag per catalog id
 untagged-interactive settings_recording_delete_dismiss RecordingsSettingsSection|call:TextButton|onClick={pendingDelete=null} sites=1 # baseline from integration drift: recordings delete-dismiss; tag per catalog id
