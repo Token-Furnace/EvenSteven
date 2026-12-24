@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
-    <string name="call_fail_title_failed">Zvans neizdevās</string>
+    <string name="call_not_connected">Zvans nav savienots</string>
+    <string name="call_declined">Zvans noraidīts</string>
+    <string name="call_number_not_found">Numurs nav atrasts</string>
+    <string name="call_failure_more_info">Plašāka informācija</string>
+    <string name="call_failure_network_said">Tīkls ziņoja: %1$s</string>
+    <string name="call_failure_android_said">Android ziņoja: %1$s</string>
+    <string name="call_again">Zvanīt vēlreiz</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
     <string name="dialpad_sim_no_service">%1$s nav pakalpojuma</string>
@@ -294,6 +300,8 @@
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
     <string name="messages_new">Jauna SIP ziņa</string>
     <string name="messages_from_account">Sūtīt no SIP konta</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI vai numurs (piem. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Ziņa</string>
     <string name="messages_send">Sūtīt</string>

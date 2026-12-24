@@ -72,6 +72,10 @@ class EmbeddedTailscaleManager(
     // #1209: async relay-setup certificate-date verdict (bridge test connection
     // runs off-thread); default no-op keeps absent-bridge builds compiling.
     private val onRelaySetupDateFailure: (String, Int) -> Unit = { _, _ -> },
+    // #1209 first-dial follow-up: remote-leg ready diagnostics only; the bridge
+    // queues the first connection on readiness itself, so no auto re-register
+    // here (double-REGISTER guard).
+    private val onRelayReady: (String) -> Unit = {},
     // Null factory or bridgePresent == false means the gomobile bridge is
     // absent (feature split not delivered, or an AAR-less #23 build where
     // EvenStevenApp discovers no provider); only
@@ -106,6 +110,7 @@ class EmbeddedTailscaleManager(
     private var relayTestEpoch = 0
     private val relayEnsureEpoch = ConcurrentHashMap<String, Int>()
     private val dateFailureListenerInstalled = AtomicBoolean(false)
+    private val readyListenerInstalled = AtomicBoolean(false)
     private val socksTurnController = SocksTurnRelayController(
         bridgeDelivered = bridgeDelivered,
         bridgeProvider = { nativeBridge },
@@ -657,6 +662,29 @@ class EmbeddedTailscaleManager(
             )
         }.onFailure {
             dateFailureListenerInstalled.set(false)
+        }
+        installRelayReadyListenerOnce()
+    }
+
+    /**
+     * #1209 first-dial follow-up: remote-leg ready diagnostics listener, once.
+     * Deliberately no auto re-register: the bridge already queues the first
+     * loopback connection on readiness, and a wake here would double REGISTER
+     * with the engine's own retry ladder.
+     */
+    private fun installRelayReadyListenerOnce() {
+        if (!bridgeDelivered) return
+        if (!readyListenerInstalled.compareAndSet(false, true)) return
+        runCatching {
+            nativeBridge.installRelayReadyListener(
+                object : TailnetBridge.RelayReadyListener {
+                    override fun onRelayReady(key: String) {
+                        mainHandler.post { onRelayReady(key) }
+                    }
+                }
+            )
+        }.onFailure {
+            readyListenerInstalled.set(false)
         }
     }
 

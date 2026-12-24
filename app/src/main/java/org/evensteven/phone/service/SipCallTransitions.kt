@@ -103,6 +103,9 @@ object SipCallTransitions {
      * @param provisionalCodes the provisional response codes (180/183)
      *     observed app-side, if any.
      * @param waitMs INVITE-start to end wait duration in ms, if tracked.
+     * @param localReasonText this app's own reason, such as "Connection lost".
+     *     Kept only without a final SIP code, as in [telecomDisconnectText], so
+     *     the row says the same as the message.
      */
     fun classifyEnded(
         info: UnifiedCallInfo,
@@ -115,6 +118,7 @@ object SipCallTransitions {
         mediaLost: Boolean = false,
         provisionalCodes: List<Int>? = null,
         waitMs: Long = 0L,
+        localReasonText: String? = null,
     ): EndedLog {
         val durationSec = if (info.connectedAtMs > 0L && info.connectedElapsedMs > 0L) {
             // Monotonic stamp present: wall jumps cannot move the recorded duration.
@@ -173,6 +177,8 @@ object SipCallTransitions {
                 val reasonHeader = endReason?.raw?.let { parseReasonHeader(it) }
                 failureFields = CallFailureFields(
                     telecomCode = disconnectCause,
+                    telecomDescription = localReasonText?.let(::boundedSipText)
+                        ?.takeIf { it.isNotBlank() && !isFinalResponse },
                     sipStatus = endReason?.code,
                     // Peer text shown in Recents: same bound as the dialog
                     // (RFC 3261 §7.2: a reason phrase is one line).
