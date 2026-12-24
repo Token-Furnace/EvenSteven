@@ -1919,6 +1919,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun commitVideoChoice_keepsTheRemoteVideoReportedDuringTheAccept() {
+        // #819: the engine reported the far picture before accept returned.
+        val offered = sipCall(incomingVideoOffer = true, localVideoEnabled = false, isVideoCall = false)
+        val chosen = SipCallTransitions.respondToVideoUpgrade(offered, true, true)!!.info
+        val latest = SipCallTransitions.videoState(
+            offered, offered.callId, local = false, remote = true,
+            incomingOffer = false, canSwitch = true, codecName = "PCMU / H264"
+        ).info
+
+        val committed = SipCallTransitions.commitVideoChoice(latest, chosen)!!
+
+        assertEquals(true, committed.remoteVideoEnabled)
+        assertEquals(true, committed.localVideoEnabled)
+        assertEquals(true, committed.isVideoCall)
+        assertEquals(false, committed.incomingVideoOffer)
+        assertEquals("PCMU / H264", committed.detailBadge)
+    }
+
+    @Test
+    fun commitVideoChoice_neverBringsBackAnEndedCall() {
+        val chosen = sipCall(localVideoEnabled = true)
+        assertNull(SipCallTransitions.commitVideoChoice(null, chosen))
+        val other = chosen.copy(callId = "other")
+        assertEquals(other, SipCallTransitions.commitVideoChoice(other, chosen))
+    }
+
+    @Test
     fun respondToVideoUpgrade_userPickedEarpiece_noUpgrade() {
         // #1160: accepting the far side's video must not override a
         // route the user picked this call.
@@ -2835,6 +2862,40 @@ class SipCallTransitionsTest {
         // it would overwrite a newer end with older facts.
         assertNull(SipCallTransitions.endSummaryTarget("old", primary, secondary))
         assertNull(SipCallTransitions.endSummaryTarget("a", null, null))
+    }
+
+    @Test
+    fun seenEndRequestType_fillsOnlyTheKnownInviteAndReinviteCases() {
+        // Never connected + peer final response -> the rejected request was
+        // the initial INVITE placement.
+        assertEquals("invite", SipCallTransitions.seenEndRequestType(488, false, false))
+        assertEquals("invite", SipCallTransitions.seenEndRequestType(486, false, false))
+        // Connected + media-negotiation refusal -> mid-call media re-INVITE.
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(488, true, false))
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(415, true, false))
+        assertEquals("reinvite", SipCallTransitions.seenEndRequestType(606, true, false))
+        // Connected outside the media-rejection class stays unknown.
+        assertNull(SipCallTransitions.seenEndRequestType(486, true, false))
+        assertNull(SipCallTransitions.seenEndRequestType(503, true, false))
+        // Unknown connected state, non-final codes and locally ended ends stay absent.
+        assertNull(SipCallTransitions.seenEndRequestType(488, null, false))
+        assertNull(SipCallTransitions.seenEndRequestType(180, false, false))
+        assertNull(SipCallTransitions.seenEndRequestType(null, false, false))
+        assertNull(SipCallTransitions.seenEndRequestType(488, false, true))
+        assertNull(SipCallTransitions.seenEndRequestType(488, true, true))
+    }
+
+    @Test
+    fun seenEndRejectedMedia_recordsVideoOnlyWhenTheVideoOfferWasRefused() {
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(488, true, false))
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(415, true, false))
+        assertEquals(listOf("video"), SipCallTransitions.seenEndRejectedMedia(606, true, false))
+        // No video offer, non-media codes, unknown video and locally ended stay absent.
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, false, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(486, true, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, null, false))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(488, true, true))
+        assertNull(SipCallTransitions.seenEndRejectedMedia(null, true, false))
     }
 
     @Test

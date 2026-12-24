@@ -2458,7 +2458,12 @@ class LinphoneEngine(
                     LinphoneVideoUpgradeWatch.Verdict.FAILED -> {
                         cancelVideoUpgradeWatch(key)
                         if (pendingVideoUpgradeKeys.remove(key)) {
-                            refuseVideoUpgrade(key, call, "video upgrade rejected")
+                            // Issue #532: reuse endReasonText(call, ...) exactly
+                            // like the settled StreamsRunning verdict below, so a
+                            // 488-class rejection carries code+phrase when
+                            // errorInfo has them; the generic fallback stays when
+                            // it does not. No other watch semantics change.
+                            refuseVideoUpgrade(key, call, endReasonText(call, "video upgrade rejected"))
                         }
                     }
                     LinphoneVideoUpgradeWatch.Verdict.NONE -> Unit
