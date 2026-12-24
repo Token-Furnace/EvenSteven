@@ -167,6 +167,13 @@ class VideoHealthMonitorTest {
     }
 
     @Test
+    fun `an empty view before the first picture is not a black picture`() {
+        repeat(5) { tick(decoding = false, waitingMs = t, picture = PictureFacts(0, true, 1)) }
+        tick(picture = PictureFacts(0, true, 1))
+        assertEquals(VideoHealthState.MOVING, monitor.state)
+    }
+
+    @Test
     fun `black although pictures are decoded`() {
         moving(5)
         repeat(3) { tick(picture = PictureFacts(0, true, 1)) }

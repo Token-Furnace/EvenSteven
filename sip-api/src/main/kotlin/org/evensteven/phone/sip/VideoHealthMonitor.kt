@@ -170,10 +170,11 @@ class VideoHealthMonitor {
             lastPackets = stats.packetsReceived
             packetsAtMs = nowMs
         }
-        if (picture != null) onPicture(nowMs, picture)
 
         val since = nowMs - (expectedSinceMs ?: nowMs)
         val seen = flow != null && flow.framesSeen > framesAtStart
+        // Before the first decoded frame the view is black because it is empty.
+        if (picture != null && seen) onPicture(nowMs, picture)
         state = when {
             flow == null -> VideoHealthState.UNSUPPORTED
             !seen -> if (since >= NO_PICTURE_AFTER_MS) VideoHealthState.NO_PICTURE else VideoHealthState.STARTING
