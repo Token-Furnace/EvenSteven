@@ -14,7 +14,7 @@ func TestInboundInviteWithSdpKeepsTcpVia(t *testing.T) {
 		"Call-ID: a\r\nCSeq: 1 INVITE\r\nContact: <sip:pbx@10.0.0.1:5061;transport=TLS>\r\n"+
 		"Content-Type: application/sdp\r\nContent-Length: %d\r\n\r\n%s", len(sdp), sdp)
 	inst := &sipRelayInstance{transport: "TLS", localPort: 5070}
-	audio := &mediaRelayPair{rtp: &rtpRelay{localPort: 40000, lastActive: time.Now()}, rtcp: &rtpRelay{localPort: 40001, lastActive: time.Now()}}
+	audio := &mediaRelayPair{callID: "a", rtp: &rtpRelay{localPort: 40000, lastActive: time.Now()}, rtcp: &rtpRelay{localPort: 40001, lastActive: time.Now()}}
 	inst.audioRelays = []*mediaRelayPair{audio}
 
 	out := string(inst.processInboundSip([]byte(msg)))

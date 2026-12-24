@@ -110,4 +110,25 @@ class RemoteEmergencyGuardTest {
         assertTrue(decision is RouteDecision.PlaceEmergencyCellular)
         assertEquals("911", (decision as RouteDecision.PlaceEmergencyCellular).number)
     }
+
+    @Test
+    fun remoteNumberIsRefusedWhereverTheDialStringReachesIt() {
+        val reaching = listOf(
+            "911,123", "911;123", "911p123", "911w123", ",911", ";911", "9,911", "5551234,,911",
+            "tel:911,1", "Tel:911,1", "sip:911,123@pbx.example", "sip:%39%31%31@pbx.example",
+            "\u0669\u0661\u0661,123", "*67911", "#31#911", "*31#112", "+911", "1911",
+            "\"Desk 5\" <sip:911@pbx.example>"
+        )
+        for (number in reaching) {
+            assertTrue(number, shouldRefuseRemoteEmergency(number, remoteOriginated = true, isEmergency = detector))
+        }
+        val ordinary = listOf(
+            "5551234,123", "+1 (416) 911-5555", "9115550100", "4169115555;12", "*101#", "sip:alice@pbx.example",
+            "sip:bob.w911x7@pbx.example", "sip:office911@pbx.example", "office911@pbx.example",
+            "sip:office112@pbx.example"
+        )
+        for (number in ordinary) {
+            assertFalse(number, shouldRefuseRemoteEmergency(number, remoteOriginated = true, isEmergency = detector))
+        }
+    }
 }

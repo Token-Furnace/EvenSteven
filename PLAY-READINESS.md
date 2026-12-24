@@ -40,6 +40,19 @@ A passing CI run alone cannot authorize publication.
   Also cover the encrypted audio of the user's own side that is stored until it
   is written up (slow phones, only after the user chooses it).
   Do not ship captions enabled by default in a release build.
+- [ ] Problem-report-specific (issue #828), Data safety answers before release.
+  All are optional and user-initiated (nothing leaves the phone without a tap):
+  - Personal info, email address: collected, optional, for developer
+    communications (answering the report).
+  - App info and performance, crash logs and diagnostics: collected, optional,
+    for app functionality.
+  - App activity, other user-generated content (what the person typed):
+    collected, optional, for app functionality.
+  - Encrypted in transit: yes. Deletion: automatic after 30 days, earlier on
+    request with the receipt number. Not sold, not used for advertising.
+  - Cloudflare processes it for us as a service provider (not "shared").
+  - The GitHub path hands the text to the user's browser; what they submit
+    there is public under their own account.
 - [ ] Verify distinctive user value, independent branding and icon, screenshots,
   locale text, licensing, source availability and accurate store claims. Keep
   upstream credits. Remove unproven claims before listing.
