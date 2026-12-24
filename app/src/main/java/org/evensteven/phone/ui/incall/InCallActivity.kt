@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import org.evensteven.phone.service.IncomingCallUiVisibility
+import org.evensteven.phone.ui.rememberPermissionOrAppInfo
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -74,6 +75,8 @@ import org.evensteven.phone.ui.theme.EvenStevenTheme
 class InCallActivity : ComponentActivity() {
 
     private var proximityWakeLock: PowerManager.WakeLock? = null
+    // #1221: set by the call screen; onResume bumps it so the mic notice re-reads RECORD_AUDIO.
+    private var micRecheckBump: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,6 +115,20 @@ class InCallActivity : ComponentActivity() {
             LaunchedEffect(recordAudioGrantedNow, sipRecordingActive) {
                 app.callCoordinator.reconcileRecordingPermission(recordAudioGrantedNow)
             }
+            // #1221: the mic-missing notice re-reads RECORD_AUDIO on every
+            // permission result and on resume; the tick makes those rechecks
+            // recompose the screen (granted mid-call clears the notice).
+            val micRecheckTick = remember { mutableStateOf(0) }
+            micRecheckBump = { micRecheckTick.value++ }
+            val micAllow = rememberPermissionOrAppInfo(onResult = {
+                micRecheckTick.value++
+                // #1221: granted mid-call while on screen: the existing seam
+                // re-asserts the microphone foreground-service type
+                // ("RECORD_AUDIO granted only now"). No live-upgrade claim:
+                // whether the connected engine capture re-opens is not proven
+                // here; wording promises the permission, never live mic.
+                org.evensteven.phone.service.SipForegroundService.onAppVisible(this@InCallActivity)
+            })
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
@@ -476,6 +493,23 @@ class InCallActivity : ComponentActivity() {
                             if (InCallLogic.showsFailureBanner(callFailure, callState)) it.copy(ask = false) else it
                         },
                         onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
+                        // #1221: notice whenever the primary SIP call is
+                        // answered/active without RECORD_AUDIO, regardless of
+                        // direction; micShown re-reads the live permission on
+                        // every recheck tick (grant mid-call clears it).
+                        showMicNotice = MicNoticeDecisions.showsMicNotice(primary, recordAudioGrantedNow) &&
+                            micRecheckTick.value >= 0,
+                        onAllowMic = {
+                            // #1221 Allow button: the #981 permission-or-app-info
+                            // seam requests RECORD_AUDIO; a denial Android will not
+                            // re-ask (no rationale before/after) opens App info
+                            // itself, rationale-present denials stay in-app for
+                            // another ask. Tap-time shouldShowRationale cannot
+                            // tell first-ask from permanent deny, so the request
+                            // always runs first and the result decides — the same
+                            // flow PermissionOrAppInfo already proves.
+                            micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        },
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId }
                     )
@@ -574,6 +608,10 @@ class InCallActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         org.evensteven.phone.service.SipForegroundService.onAppVisible(this)
+        // #1221: returning from App info with the microphone granted must
+        // re-read the permission here (notice clears, FGS type re-asserted by
+        // onAppVisible above).
+        micRecheckBump?.invoke()
     }
 
     override fun onNewIntent(intent: Intent) {
