@@ -123,6 +123,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1044,6 +1045,10 @@ private fun EvenStevenMainScreen(
         failurePresent = failurePresent
     )
 
+    // #1190: one localized read shared by the field's accessibility name and the
+    // decorative hint behind it (visually unchanged, hidden from TalkBack).
+    val searchHint = stringResource(R.string.search_hint)
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -1085,17 +1090,23 @@ private fun EvenStevenMainScreen(
                                 Icons.Rounded.Search,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp)
+                                // Decorative magnifier (#1190): cleared so TalkBack
+                                // never stops on an unnamed icon next to the field.
+                                modifier = Modifier.size(22.dp).clearAndSetSemantics { }
                             )
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
-                                        text = stringResource(R.string.search_hint),
+                                        text = searchHint,
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        // #1190: decorative duplicate of the field's own
+                                        // description — hidden so TalkBack reads it once,
+                                        // on the field itself (empty or filled).
+                                        modifier = Modifier.clearAndSetSemantics { }
                                     )
                                 }
                                 BasicTextField(
@@ -1109,13 +1120,17 @@ private fun EvenStevenMainScreen(
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     // Compact: reserve end space for the overlaid clear
                                     // button below so typed text never slides under it.
-                                    modifier = Modifier.fillMaxWidth().then(
-                                        if (compactSearch && searchQuery.isNotEmpty()) {
-                                            Modifier.padding(end = 32.dp)
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
+                                    // #1190: the field itself carries the search hint as
+                                    // its accessibility name, empty or filled.
+                                    modifier = Modifier.fillMaxWidth()
+                                        .semantics { contentDescription = searchHint }
+                                        .then(
+                                            if (compactSearch && searchQuery.isNotEmpty()) {
+                                                Modifier.padding(end = 32.dp)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 )
                                 if (compactSearch && searchQuery.isNotEmpty()) {
                                     IconButton(
