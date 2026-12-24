@@ -2,7 +2,6 @@ package org.evensteven.phone.sip
 
 import java.security.MessageDigest
 import org.evensteven.phone.model.SipAccount
-import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.SipTransport
 
 /**
@@ -22,9 +21,10 @@ import org.evensteven.phone.model.SipTransport
  * - Plugin-relayed SOCKS5+TURN accounts ALWAYS disable engine STUN and ICE
  *   ([MediaNatMode.PLUGIN_RELAY_NO_STUN_ICE]); media flows exclusively through
  *   the local `127.0.0.1:<loopbackPort>` plugin leg.
- * - Both plugin paths (SOCKS5+TURN and signaling-only SOCKS5) REQUIRE media
- *   encryption: `mediaEncryption == NONE` is refused before any provider is
- *   consulted (never cleartext RTP through the relay).
+ * - The network path does not decide about call encryption. Only the user's
+ *   "Require encryption" setting refuses an unencrypted call ([EncryptionGuard],
+ *   issue #50). TURN relays media without looking inside (RFC 8656 section 3),
+ *   so plain RTP and SRTP travel through it alike.
  *
  * Pure JVM: no Android imports, no I/O, no passwords handled or logged.
  */
@@ -45,8 +45,6 @@ object SocksTurnRelayPolicy {
         SOCKS_TURN_UNAVAILABLE,
         TURN_INVALID,
         MEDIA_RELAY_UNAVAILABLE,
-        /** Plugin-relayed lines require media encryption (never cleartext RTP). */
-        MEDIA_ENCRYPTION_REQUIRED,
         /** Relay setup TLS failed on a certificate date error (#625). */
         TLS_CERT_DATE,
     }
@@ -138,12 +136,6 @@ object SocksTurnRelayPolicy {
         val relayRequired = MediaRelayGuard.requiredRelay(account.mediaRelayPolicy)
 
         if (hasProxy && relayRequired) {
-            if (account.mediaEncryption == SipMediaEncryption.NONE) {
-                return Admission.Refused(
-                    kind = RefusalKind.MEDIA_ENCRYPTION_REQUIRED,
-                    fields = setOf("mediaEncryption"),
-                )
-            }
             if (route.transport != SipTransport.TLS) {
                 return Admission.Refused(
                     kind = RefusalKind.SOCKS_NON_TLS,
@@ -173,12 +165,6 @@ object SocksTurnRelayPolicy {
         }
 
         if (hasProxy) {
-            if (account.mediaEncryption == SipMediaEncryption.NONE) {
-                return Admission.Refused(
-                    kind = RefusalKind.MEDIA_ENCRYPTION_REQUIRED,
-                    fields = setOf("mediaEncryption"),
-                )
-            }
             if (route.transport != SipTransport.TLS) {
                 return Admission.Refused(
                     kind = RefusalKind.SOCKS_NON_TLS,

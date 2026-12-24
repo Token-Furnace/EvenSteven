@@ -1605,6 +1605,31 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Calls
 
+    /** True only while [makeEmergencyCall] places its INVITE (main thread). */
+    private var emergencyDialing = false
+    private var emergencyAllowUnencrypted = true
+    private var emergencyAllowPathSkip = true
+
+    override fun makeEmergencyCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        allowUnencrypted: Boolean,
+        allowPathSkip: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
+        emergencyAllowUnencrypted = allowUnencrypted
+        emergencyAllowPathSkip = allowPathSkip
+        emergencyDialing = true
+        return try {
+            makeCall(accountId, target, withVideo, onCreated)
+        } finally {
+            emergencyDialing = false
+            emergencyAllowUnencrypted = true
+            emergencyAllowPathSkip = true
+        }
+    }
+
     /** Strictly requires the exact requested accountId to exist in Linphone Core. Never falls back. */
     override fun makeCall(
         accountId: String,
@@ -1621,7 +1646,8 @@ class LinphoneEngine(
         }
         // Issue #50 defense in depth (syncAccounts already refuses these):
         // never place a mandatory call the engine cannot protect.
-        if (meta.mediaEncryptionMandatory &&
+        // Emergency calls: bypass mandatory encryption if allowUnencrypted=true.
+        if (!(emergencyDialing && emergencyAllowUnencrypted) && meta.mediaEncryptionMandatory &&
             (meta.mediaEncryption == SipMediaEncryption.NONE || meta.transport != SipTransport.TLS)
         ) {
             log("Call blocked: mandatory encryption cannot be enforced for this account")
@@ -1653,12 +1679,16 @@ class LinphoneEngine(
         // It reads this switch when the 488 arrives, so it stays off while any
         // call that requires encryption is alive. Lines with optional
         // encryption keep the fallback.
-        val requiredMode = EncryptionGuard.requiredEncryption(
-            meta.mediaEncryption, meta.mediaEncryptionMandatory,
-        )
+        // An emergency call pins no requirement and may fall back to RTP/AVP
+        // unless allowUnencrypted is false.
+        val requiredMode = if (emergencyDialing && emergencyAllowUnencrypted) {
+            null
+        } else {
+            EncryptionGuard.requiredEncryption(meta.mediaEncryption, meta.mediaEncryptionMandatory)
+        }
         core.config.setInt(
             "sip", "retry_invite_after_offeranswer_failure",
-            if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1,
+            if ((requiredMode != null || requiredByKey.isNotEmpty()) && !(emergencyDialing && emergencyAllowUnencrypted)) 0 else 1,
         )
 
         val key = UUID.randomUUID().toString()
@@ -1672,7 +1702,9 @@ class LinphoneEngine(
                 socksTurnBindings[accountId]?.let { binding ->
                     callSocksTurnBindingByKey[key] = accountId to binding
                 }
-                if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy) && accountId !in socksTurnBindings) {
+                if (!(emergencyDialing && emergencyAllowPathSkip) && accountId !in socksTurnBindings &&
+                    MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy)
+                ) {
                     relayRequiredByKey.add(key)
                 }
             },
@@ -2101,6 +2133,11 @@ class LinphoneEngine(
                 // Connected-distinct-from-confirmed (#50): no protected
                 // forward and no encryption-confirmed event while held.
                 log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
+                // Plain media is never shown as protected, not even for the
+                // short wait before the call is ended.
+                if (enc == SipMediaEncryption.NONE) {
+                    listener.onCallEncryptionChanged(key, SipMediaEncryption.NONE, false, "")
+                }
                 scheduleEncryptionSettle(key, call)
                 return false
             }

@@ -11,6 +11,7 @@ import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipLineDescriptor
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.model.protection
 
 /**
  * Pure composition of cellular + SIP calls into a unified call state.
@@ -97,4 +98,11 @@ object UnifiedCallComposer {
             )
         }
     )
+}
+
+/** After a merge both SIP legs share one screen, so it must know the other leg's protection (#50). */
+internal fun UnifiedCallState.withMergedLegProtection(otherSipLeg: UnifiedCallInfo?): UnifiedCallState {
+    val primary = primaryCall ?: return this
+    if (otherSipLeg == null || primary.transportType != CallTransportType.SIP || !primary.isConference) return this
+    return copy(primaryCall = primary.copy(mergedLegProtection = otherSipLeg.protection))
 }
