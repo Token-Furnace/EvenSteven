@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "evensteven-remote-api/489-slice-a",
   "title": "EvenSteven remote-control API (#489) \u2014 slice A catalog schema",
-  "description": "Derived from docs/remote-api/ui-catalog.json and telemetry-needs.md. Consistent with the arch-core B2 envelope amendment v2 (2026-12-18): length-prefixed JSON framing (4-byte BE length, max 1 MiB frame / 16 KiB envelope), Ed25519 signing over RemoteControlEnvelope.canonicalSigningPayload() (the guard canonical bytes) (arch-core decision 2026-12-18, superseding the ESRC1 text draft): BE32 field-count (7) then per field BE32 byte-length + UTF-8 bytes for [requestId, timestampMs, nonce, keyId, action, targetNumber or empty, payloadCanonicalJson] — see test vectors in feature-api/src/test/resources/remotecontrol/kat-vectors.json (Kotlin RemoteControlKatTest + scripts/test_remote_kat.py must both pass). payloadCanonicalJson is exact JSON text parsed only after verification, timestampMs within +/-60s, per-key nonce replay store, (keyId,requestId) idempotency ledger (exact retry returns cached response; same id with different payload hash is refused, never executed). Emergency-number dial/call actions are refused before dispatch on every transport and engine (error code EMERGENCY_NUMBER_BLOCKED). No redaction over an authenticated session and full handset testing allowed (Steve owner decisions 2026-12-18 20:58Z): the only absolute rule is never dial emergency numbers; credentials/signing material never appear in packets, logs or evidence excerpts.",
+  "description": "Derived from docs/remote-api/ui-catalog.json and telemetry-needs.md. Consistent with the arch-core B2 envelope amendment v2 (2026-12-18): length-prefixed JSON framing (4-byte BE length, max 1 MiB frame / 16 KiB envelope), Ed25519 signing over RemoteControlEnvelope.canonicalSigningPayload() (the guard canonical bytes) (arch-core decision 2026-12-18, superseding the ESRC1 text draft): BE32 field-count (7) then per field BE32 byte-length + UTF-8 bytes for [requestId, timestampMs, nonce, keyId, action, targetNumber or empty, payloadCanonicalJson] — see test vectors in feature-api/src/test/resources/remotecontrol/kat-vectors.json (Kotlin RemoteControlKatTest + scripts/test_remote_kat.py must both pass). payloadCanonicalJson is exact JSON text parsed only after verification, timestampMs within +/-60s, per-key nonce replay store, (keyId,requestId) idempotency ledger (exact retry returns cached response; same id with different payload hash is refused, never executed). Cross-restart (#854): handled-command identifiers persist across a service restart, so a byte-identical replayed requestId inside the TTL whose cached reply is gone refuses REPLAY_REFUSED (duplicate request across restart; cached reply unavailable) instead of re-executing once; same-id different-payload conflicts stay IDEMPOTENCY_CONFLICT. Emergency-number dial/call actions are refused before dispatch on every transport and engine (error code EMERGENCY_NUMBER_BLOCKED). No redaction over an authenticated session and full handset testing allowed (Steve owner decisions 2026-12-18 20:58Z): the only absolute rule is never dial emergency numbers; credentials/signing material never appear in packets, logs or evidence excerpts.",
   "definitions": {
     "wireRequest": {
       "type": "object",
@@ -1058,7 +1058,7 @@
             "lastEnd": {
               "type": "object",
               "additionalProperties": true,
-              "description": "#532: single-slot summary of the most recent ended SIP call, process-lifetime (never cleared when a new call starts; order it with endedAtMs/endedElapsedMs). Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id, reason phrase or Server value is carried: only the numeric SIP code survives from the engine's ended text.",
+              "description": "#532: single-slot summary of the most recent ended SIP call, process-lifetime (never cleared when a new call starts; order it with endedAtMs/endedElapsedMs). Emitted only after a call has ended (never null-filled). Every field optional; unknown facts are omitted, never fabricated. No peer address, call id, account id, reason phrase or Server value is carried: only the numeric SIP code survives from the engine's ended text; requestType/rejectedMedia are coordinator-side call facts (never engine free text), filled only for the known cases and absent otherwise.",
               "properties": {
                 "code": {
                   "type": "integer",
@@ -1087,6 +1087,15 @@
                 "endedElapsedMs": {
                   "type": "integer",
                   "description": "Monotonic (elapsedRealtime) end time; for duration math."
+                },
+                "requestType": {
+                  "type": "string",
+                  "description": "Request type of the recorded end: \"invite\" when the rejected request was the initial INVITE (placement, never connected), \"reinvite\" for a mid-call media re-INVITE rejection on a connected call; absent when unknown or locally ended."
+                },
+                "rejectedMedia": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Media types rejected with this end (SDP m-line media, e.g. [\"video\"] when the video offer was refused); absent when unknown."
                 }
               }
             }
@@ -1280,14 +1289,14 @@
               },
               "codeRef": {
                 "type": "string",
-                "pattern": "\\.(kt|xml):\\d+"
+                "pattern": "\\.(kt|xml)#`[^`]+`"
               },
               "dataSource": {
                 "type": "string"
               },
               "dataRef": {
                 "type": "string",
-                "pattern": "\\.(kt|xml):\\d+"
+                "pattern": "\\.(kt|xml)#`[^`]+`"
               },
               "enginePaths": {
                 "type": "object",
@@ -1320,7 +1329,7 @@
               },
               "sourceRef": {
                 "type": "string",
-                "pattern": "\\.(kt|xml):\\d+"
+                "pattern": "\\.(kt|xml)#`[^`]+`"
               }
             },
             "additionalProperties": true

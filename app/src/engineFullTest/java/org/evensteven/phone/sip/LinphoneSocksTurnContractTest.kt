@@ -84,6 +84,7 @@ class LinphoneSocksTurnContractTest {
 
         val cases = listOf(
             Case("valid SOCKS+TURN", sampleSocksTurnAccount(), 5123, true, true),
+            Case("plain RTP is the user's choice (#50)", sampleSocksTurnAccount().copy(mediaEncryption = SipMediaEncryption.NONE, mediaEncryptionMandatory = false), 5123, true, true),
             Case("blank TURN host refuses before provider", sampleSocksTurnAccount(turnHost = ""), 5123, false, false),
             Case("invalid TURN port refuses before provider", sampleSocksTurnAccount(turnPort = 0), 5123, false, false),
             Case("missing plugin refuses fail-closed", sampleSocksTurnAccount(), null, false, true),

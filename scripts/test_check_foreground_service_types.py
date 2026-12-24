@@ -321,7 +321,7 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         body = """
         ServiceCompat.startForeground(this, 1, notif, FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 4)
 """
-        rc, out, err = self.one("phoneCall|dataSync|camera", body)
+        rc, out, err = self.one("phoneCall|specialUse|camera", body)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("0 violation(s): 0 error, 0 warning", out)
         self.assertNotIn("fgs-type-unresolved", out)
@@ -494,12 +494,14 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
     # --- real packet tree ---------------------------------------------
 
     def test_real_tree_conditional_zero_sites_allowlisted(self):
-        # Decision (coordinator, #2 prep): the two ``fgsType`` conditionals
+        # Decision (coordinator, #2 prep): the ``fgsType`` conditionals
         # in SipForegroundService.kt pass literal 0 only in the pre-API-34
         # else branch (foreground service types do not exist below Android
-        # 14), so all three zero sites are allowlisted with reasons and the
-        # real tree is clean. The API 34+ branches pass explicit types and
-        # remain audited by fgs-type-undeclared.
+        # 14), so all zero sites are allowlisted (the ongoing-call
+        # one three times: with/without the microphone bit and the
+        # camera-refusal retry with/without the camera bit; #2 fix round)
+        # with reasons and the real tree is clean. The API 34+ branches pass
+        # explicit types and remain audited by fgs-type-undeclared.
         r = subprocess.run(
             [sys.executable, str(CHK), "--root", str(REPO_ROOT)],
             capture_output=True,
@@ -508,7 +510,7 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 0, out)
         self.assertIn(
-            "0 violation(s): 0 error, 0 warning, 3 allowlisted", out
+            "0 violation(s): 0 error, 0 warning, 5 allowlisted", out
         )
         self.assertNotIn("fgs-type-zero", out)
         self.assertNotIn("fgs-type-undeclared", out)
