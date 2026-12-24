@@ -1,5 +1,7 @@
 package org.evensteven.phone.ui.messages
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
@@ -9,8 +11,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

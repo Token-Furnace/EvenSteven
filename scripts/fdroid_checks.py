@@ -325,6 +325,35 @@ def validate(root):
         + ci.count("--require-lib arm64-v8a/libmsamr.so")
         >= 2,
     )
+    # Issue #5: every engine-full verify block requires liblinphone in the
+    # matching form -- bare for the --abi arm64-v8a APK gates, ABI-qualified
+    # for the bundle-split gates (four bare sites: captionsrelease loop,
+    # fdroid-sms 535/538, verify-release-16k release APK; three qualified
+    # sites: apks, fdroid-sms, verify-release-16k bundle splits). The
+    # engine-free job must require neither form: engine-free drops Linphone
+    # by design, so requiring it would fail a correct build.
+    linphone_bare = "--require-lib liblinphone.so"
+    linphone_abi = "--require-lib arm64-v8a/liblinphone.so"
+    job_headers = [(m.start(), m.end()) for m in re.finditer(r"(?m)^  [a-zA-Z0-9-]+:\s*$", ci)]
+    ef_span = None
+    for i, (s, e) in enumerate(job_headers):
+        if ci[s:e].strip().startswith("enginefree:"):
+            ef_span = (s, job_headers[i + 1][0] if i + 1 < len(job_headers) else len(ci))
+            break
+    enginefree_block = ci[ef_span[0]:ef_span[1]] if ef_span else ""
+    full_blocks = ci[:ef_span[0]] + ci[ef_span[1]:] if ef_span else ci
+    ok(
+        "ci_release_gate_requires_linphone",
+        full_blocks.count(linphone_bare) >= 4 and full_blocks.count(linphone_abi) >= 3,
+        f"engine-full bare={full_blocks.count(linphone_bare)} abi={full_blocks.count(linphone_abi)}",
+    )
+    ok(
+        "ci_enginefree_requires_no_linphone",
+        ef_span is not None
+        and linphone_bare not in enginefree_block
+        and linphone_abi not in enginefree_block,
+        f"enginefree bare={enginefree_block.count(linphone_bare)} abi={enginefree_block.count(linphone_abi)}",
+    )
     ok("ci_fdroid_step_removes_amr", "rm -f app/src/main/jniLibs/*/libmsamr.so" in ci)
     ok(
         "ci_fdroid_step_sets_property",

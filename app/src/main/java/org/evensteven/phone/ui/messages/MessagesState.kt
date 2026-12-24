@@ -86,7 +86,9 @@ data class ThreadListItemUi(
     val unreadCount: Int,
     val timestampMs: Long,
     val accountLabel: String,
-    val registrationKind: RegistrationKind
+    val registrationKind: RegistrationKind,
+    /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
+    val previewIsCannotShow: Boolean = false
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey
@@ -114,7 +116,15 @@ data class MessageItemUi(
     val isOutgoing: Boolean,
     val status: MessageStatusKind,
     val errorDetail: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    /**
+     * True for a blank plain-SIP placeholder that follows readable text
+     * from the same thread within the burst window (#1145 signature 1,
+     * the ~640-char cut): the bubble says part of the text was lost
+     * instead of the generic cannot-show wording. Deterministic from
+     * list neighbours only; content is never guessed.
+     */
+    val lostPartPlaceholder: Boolean = false
 ) {
     /**
      * Error text to render: outgoing + (FAILED or UNKNOWN) + non-blank
@@ -201,24 +211,22 @@ data class ThreadUiState(
      * send itself, so the hint and the send cannot disagree.
      *
      * A line with only the direct token refuses a text over 160 characters
-     * without a picture (VoipMsDirectPort), so that is shown as too long. For
-     * its shorter texts no byte limit is claimed: characters and parts only.
+     * without a picture (VoipMsDirectPort); [SmsLength.composerHint] applies
+     * that same character limit when the chosen way is the provider, so a
+     * text that goes by SIP instead is not flagged for it (#949).
      */
     val composerHint: ComposerHint
         get() {
             val text = trimmedDraft
-            val directOnly = line?.token == true && !line.relay
             val chosen = when {
                 line == null -> ProviderSendPolicy.Way.SIP // no provider, or a carrier thread
                 else -> ProviderSendPolicy.choose(peer, text, if (hasPicture) listOf(0) else emptyList(), providerReady = true)
             }
-            val refusedByDirect = directOnly && !hasPicture &&
-                chosen == ProviderSendPolicy.Way.PROVIDER && text.length > SmsLength.SINGLE_GSM7
             return SmsLength.composerHint(
                 text = text,
                 hasPicture = hasPicture,
-                line = line.takeUnless { directOnly && !hasPicture },
-                way = if (refusedByDirect) ProviderSendPolicy.Way.TOO_LARGE else chosen
+                line = line,
+                way = chosen
             )
         }
 

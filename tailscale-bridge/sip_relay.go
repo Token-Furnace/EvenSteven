@@ -21,6 +21,19 @@ import (
 	"tailscale.com/tsnet"
 )
 
+// maxTailnetUDPPayload is the largest UDP payload the bridge may hand
+// to a tsnet PacketConn: the tsnet TUN MTU is 1280 bytes
+// (tstun.DefaultTUNMTU), minus the 20-byte IPv4 header and 8-byte UDP
+// header. Anything larger forces the embedded gVisor stack to fragment
+// it, and that stack emits every fragment set with IPv4 Identification
+// 0 (its default PMTUD strategy sets DF, which suppresses ID
+// assignment, and its fragment builder copies the ID-less header), so
+// overlapping fragment sets collide at the receiver and are dropped —
+// video over ~1252-byte packets never recovers. Dropping here keeps
+// every tsnet-bound datagram fragmentation-free; senders must packetize
+// to this size (the >1252 stats counters make violations visible).
+const maxTailnetUDPPayload = 1252
+
 // rtpRelay bridges bidirectional UDP RTP/RTCP packets (audio or video, including SRTP/ZRTP/DTLS)
 // between local liblinphone (127.0.0.1) and a remote peer inside Tailscale's userspace network (tsnet)
 // or via a TURN allocation (turnPacketConn).
@@ -45,6 +58,14 @@ type rtpRelay struct {
 	loggedTx    bool
 	loggedRxErr bool
 	loggedTxErr bool
+	// loggedTxOversize makes the TX oversize-drop log one-shot per relay.
+	loggedTxOversize bool
+	// tailSkipFragLimit exempts this relay's tail leg from the
+	// maxTailnetUDPPayload drop in pumpLocalToTailnet. Set only for
+	// TURN relays (newTurnRtpRelay): their packets never traverse the
+	// 1280-byte-MTU tsnet TUN, so the embedded stack never fragments
+	// them. Tsnet relays (newRtpRelay) keep the limit.
+	tailSkipFragLimit bool
 	// SDP-bound target flags (loopback hardening, #475): once SDP processing
 	// sets a target, pumps only accept packets from that exact source
 	// and drop+log (one-shot) mismatches instead of blindly (re)learning
@@ -60,18 +81,19 @@ type rtpRelay struct {
 	// in pumpLocalToTailnet fire once per relay (#491 UDP note).
 	loggedUnverifiedLocal bool
 	// Per-second window counters (telemetry MUST #5, #377 follow-up):
-	// "big" counts packets over 1252 bytes (below the 1280 IPv6
-	// minimum MTU, so packets counted here never need fragmentation
-	// from this relay). statsMu serializes each pump's
+	// "big" counts packets over maxTailnetUDPPayload bytes; "dropbig"
+	// counts the oversize TX packets dropped instead of letting the
+	// embedded tsnet stack IP-fragment them (see the constant).
+	// statsMu serializes each pump's
 	// track-then-bump section against flushRelayStats' drain+idle
 	// delete, so a bump can never land on an untracked relay and be
 	// stranded (ccpump DEFECTS on #662). Lock order (never reversed):
 	// r.mu -> statsMu -> relayLiveMu.
-	txPkts, txBytes, txBig, txSpoof, txNil, txWerr atomic.Uint64
-	rxPkts, rxBytes, rxBig, rxSpoof, rxNil, rxWerr atomic.Uint64
-	txMax, rxMax                                   atomic.Uint64
-	statsMu                                        sync.Mutex
-	statsTracked                                   bool
+	txPkts, txBytes, txBig, txSpoof, txNil, txWerr, txDropBig atomic.Uint64
+	rxPkts, rxBytes, rxBig, rxSpoof, rxNil, rxWerr            atomic.Uint64
+	txMax, rxMax                                              atomic.Uint64
+	statsMu                                                   sync.Mutex
+	statsTracked                                              bool
 }
 
 // relayStatsInterval is the per-second window for pump counters.
@@ -146,6 +168,7 @@ func (r *rtpRelay) flushRelayStats() {
 	txspoof := r.txSpoof.Swap(0)
 	txnil := r.txNil.Swap(0)
 	txwerr := r.txWerr.Swap(0)
+	txdropbig := r.txDropBig.Swap(0)
 	rxp := r.rxPkts.Swap(0)
 	rxb := r.rxBytes.Swap(0)
 	rxbig := r.rxBig.Swap(0)
@@ -154,7 +177,7 @@ func (r *rtpRelay) flushRelayStats() {
 	rxwerr := r.rxWerr.Swap(0)
 	txmax := r.txMax.Swap(0)
 	rxmax := r.rxMax.Swap(0)
-	idle := txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txmax == 0 &&
+	idle := txp == 0 && txb == 0 && txbig == 0 && txspoof == 0 && txnil == 0 && txwerr == 0 && txdropbig == 0 && txmax == 0 &&
 		rxp == 0 && rxb == 0 && rxbig == 0 && rxspoof == 0 && rxnil == 0 && rxwerr == 0 && rxmax == 0
 	if idle && r.statsTracked {
 		relayLiveMu.Lock()
@@ -166,8 +189,8 @@ func (r *rtpRelay) flushRelayStats() {
 	if idle {
 		return
 	}
-	emitLog(fmt.Sprintf("SIP relay stats kind=%s tx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d rx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d",
-		r.kind, txp, txb, txmax, txbig, txspoof, txnil, txwerr, rxp, rxb, rxmax, rxbig, rxspoof, rxnil, rxwerr))
+	emitLog(fmt.Sprintf("SIP relay stats kind=%s tx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d dropbig=%d rx=%d/%dB max=%d big=%d spoof=%d nil=%d werr=%d",
+		r.kind, txp, txb, txmax, txbig, txspoof, txnil, txwerr, txdropbig, rxp, rxb, rxmax, rxbig, rxspoof, rxnil, rxwerr))
 }
 
 func bumpMax(m *atomic.Uint64, n int) {
@@ -435,6 +458,8 @@ func newTurnRtpRelay(turnAlloc *turnAllocation, kind string) (*rtpRelay, error) 
 		relayedIP:  relayed.IP.String(),
 		lastActive: time.Now(),
 		kind:       kind,
+		// TURN legs never traverse the tsnet TUN: no frag limit.
+		tailSkipFragLimit: true,
 	}
 	trackRelayLive(r)
 	go r.pumpLocalToTailnet()
@@ -578,7 +603,27 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 		if logLine != "" {
 			emitLog(logLine)
 		}
-		if dst != nil && tc != nil && n > 0 {
+		if dst != nil && tc != nil && n > maxTailnetUDPPayload && !r.tailSkipFragLimit {
+			// Oversize for the 1280-byte tsnet TUN: handing this to
+			// the embedded stack would IP-fragment it with
+			// Identification 0 on every fragment set (see
+			// maxTailnetUDPPayload), poisoning reassembly at the
+			// peer. Drop this one datagram instead — a lost packet
+			// is recoverable, a colliding fragment stream is not —
+			// and count it so an oversize sender is visible.
+			r.bumpStats(func() {
+				r.txBig.Add(1)
+				r.txDropBig.Add(1)
+				bumpMax(&r.txMax, n)
+			})
+			r.mu.Lock()
+			first := !r.loggedTxOversize
+			r.loggedTxOversize = true
+			r.mu.Unlock()
+			if first {
+				emitLog(fmt.Sprintf("SIP relay TX drop oversize kind=%s size=%d limit=%d (would fragment with ID 0 over tailnet)", r.kind, n, maxTailnetUDPPayload))
+			}
+		} else if dst != nil && tc != nil && n > 0 {
 			if _, werr := tc.WriteTo(buf[:n], dst); werr != nil {
 				// Failed writes are errors only, never packets.
 				r.bumpStats(func() { r.txWerr.Add(1) })
@@ -593,7 +638,7 @@ func (r *rtpRelay) pumpLocalToTailnet() {
 				r.bumpStats(func() {
 					r.txPkts.Add(1)
 					r.txBytes.Add(uint64(n))
-					if n > 1252 {
+					if n > maxTailnetUDPPayload {
 						r.txBig.Add(1)
 					}
 					bumpMax(&r.txMax, n)
@@ -702,7 +747,7 @@ func (r *rtpRelay) pumpTailnetToLocal(tc net.PacketConn, gen uint64) {
 				r.bumpStats(func() {
 					r.rxPkts.Add(1)
 					r.rxBytes.Add(uint64(n))
-					if n > 1252 {
+					if n > maxTailnetUDPPayload {
 						r.rxBig.Add(1)
 					}
 					bumpMax(&r.rxMax, n)
@@ -999,6 +1044,9 @@ type sipRelayInstance struct {
 	// in startUdp fire once per relay instance (#491 UDP note).
 	// Guarded by mu.
 	loggedUdpUnverified bool
+	// loggedUdpOversize makes the one-shot oversize-drop log in
+	// startUdp fire once per relay instance. Guarded by mu.
+	loggedUdpOversize bool
 
 	mu          sync.Mutex
 	udpLocal    *net.UDPConn
@@ -1749,6 +1797,23 @@ func (s *sipRelayInstance) startUdp(ctx context.Context) error {
 			}
 			if token != "" {
 				outPacket = stripRelayToken(outPacket, token)
+			}
+			if len(outPacket) > maxTailnetUDPPayload {
+				// Same ID-0 fragmentation hazard as the media pumps
+				// (see maxTailnetUDPPayload): never hand an oversize
+				// datagram to the tsnet stack. SIP over UDP has no
+				// segmentation fallback, so drop and log once —
+				// an oversize sender must packetize, switch to TCP,
+				// or shrink its headers; silently fragmenting only
+				// worked while a lone datagram reassembled by luck.
+				s.mu.Lock()
+				firstOversize := !s.loggedUdpOversize
+				s.loggedUdpOversize = true
+				s.mu.Unlock()
+				if firstOversize {
+					emitLog(fmt.Sprintf("SIP relay UDP drop oversize size=%d limit=%d (would fragment with ID 0 over tailnet)", len(outPacket), maxTailnetUDPPayload))
+				}
+				continue
 			}
 			if _, werr := tc.WriteTo(outPacket, remoteAddr); werr != nil && ctx.Err() == nil {
 				// Socket went stale after network change or Doze — trigger self-healing rebind

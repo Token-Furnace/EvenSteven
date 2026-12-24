@@ -1,7 +1,10 @@
 package org.evensteven.phone.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -48,20 +51,22 @@ class MessagesThreadDeleteConfirmTest {
         var deleteCount = 0
         composeRule.setContent {
             MaterialTheme {
-                ThreadConversation(
-                    title = "Alice",
-                    headerSubtitle = "SIP • alice@pbx.local",
-                    registrationKind = RegistrationKind.REGISTERED,
-                    bannerText = null,
-                    canCall = false,
-                    items = emptyList(),
-                    listState = rememberLazyListState(),
-                    isOnline = true,
-                    onCall = {},
-                    onDeleteThread = { deleteCount++ },
-                    onLongPressMessage = {},
-                    onRetryMessage = {},
-                )
+                Column {
+                    ThreadConversation(
+                        title = "Alice",
+                        headerSubtitle = "SIP • alice@pbx.local",
+                        registrationKind = RegistrationKind.REGISTERED,
+                        bannerText = null,
+                        canCall = false,
+                        items = emptyList(),
+                        listState = rememberLazyListState(),
+                        isOnline = true,
+                        onCall = {},
+                        onDeleteThread = { deleteCount++ },
+                        onLongPressMessage = {},
+                        onRetryMessage = {},
+                    )
+                }
             }
         }
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -94,6 +99,7 @@ class MessagesThreadDeleteConfirmTest {
                 ThreadList(
                     items = listOf(threadItem()),
                     listState = rememberLazyListState(),
+                    previousNewestKey = remember { mutableStateOf<String?>(null) },
                     hasEnabledSip = true,
                     onOpen = { _, _ -> },
                     onDeleteConversation = { deleted += it },
