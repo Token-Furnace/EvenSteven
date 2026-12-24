@@ -75,14 +75,13 @@ internal object LinphoneStatsMapping {
     }
 
     /**
-     * Cumulative RTP loss count, summed across the streams that reported one.
-     * Null only when neither stream has a stats object; a stream reporting a
-     * real 0 contributes 0.
+     * Cumulative AUDIO RTP loss count (#819 telemetry 3). Video loss used to
+     * be added in; the snapshot's `packetLoss` is the audio count alone so a
+     * video call's figure is not inflated by picture packets. Null when the
+     * audio stream has no stats object; a real 0 stays 0.
      */
-    fun cumulativePacketLoss(audio: Int?, video: Int?): Int? {
-        if (audio == null && video == null) return null
-        return (audio ?: 0).coerceAtLeast(0) + (video ?: 0).coerceAtLeast(0)
-    }
+    fun cumulativePacketLoss(audio: Int?): Int? =
+        audio?.coerceAtLeast(0)
 
     /**
      * Valid preview definition, or null. The pinned Linphone SDK returns an

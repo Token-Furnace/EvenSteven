@@ -54,6 +54,10 @@ data class CallQualitySummary(
     val blackSeconds: Int,
     /** Estimated listening score (1.0..4.5, E-model), or null when unknown. Received direction only. */
     val estimatedScore: Float? = null,
+    /** Average measured receiver jitter in ms (#819), or null when no engine reported it. */
+    val measuredJitterMs: Float? = null,
+    /** Per-second network readings (#819), index = second of call. Empty when never read. */
+    val networkSamples: List<CallNetworkSample> = emptyList(),
 ) {
     /** `key=value` pairs; [decode] ignores keys it does not know, so later versions can add some. */
     fun encode(): String = listOf(
@@ -61,7 +65,8 @@ data class CallQualitySummary(
         "problems" to problems.joinToString(","), "a" to audioCodec, "v" to videoCodec, "enc" to encryption,
         "lossrx" to lossReceivedPercent, "losstx" to lossSentPercent, "rtt" to roundTripMs,
         "silent" to silentSeconds, "freezes" to freezes, "frozen" to frozenMs, "longest" to longestFreezeMs,
-        "black" to blackSeconds, "mos" to estimatedScore,
+        "black" to blackSeconds, "mos" to estimatedScore, "jit" to measuredJitterMs,
+        "net" to networkSamples.takeIf { it.isNotEmpty() }?.joinToString(",") { it.encode() },
     ).filter { it.second != null }.joinToString(";") { (key, value) ->
         "$key=" + value.toString().filter { it != ';' && it != '=' }
     }
@@ -115,6 +120,9 @@ data class CallQualitySummary(
                 longestFreezeMs = map["longest"]?.toLongOrNull() ?: 0L,
                 blackSeconds = map["black"]?.toIntOrNull() ?: 0,
                 estimatedScore = map["mos"]?.toFloatOrNull(),
+                measuredJitterMs = map["jit"]?.toFloatOrNull(),
+                networkSamples = map["net"].orEmpty().split(',')
+                    .mapNotNull { it.takeIf(String::isNotEmpty)?.let(CallNetworkSample::decode) },
             )
         }
     }
@@ -163,9 +171,17 @@ class CallQualityTracker {
     private val rateWindow = ArrayDeque<Long>()
     private var rateWindowSum = 0L
     private var maxAvgPayloadKbps: Float? = null
+    private var measuredJitterSum = 0.0
+    private var measuredJitterCount = 0
+    private val networkTimeline = mutableListOf<CallNetworkSample>()
 
     /** Call only while media is expected: time on hold is not part of the quality. */
-    fun onSample(stats: SipCallStatsSnapshot, picture: VideoHealthState, muted: Boolean) {
+    fun onSample(
+        stats: SipCallStatsSnapshot,
+        picture: VideoHealthState,
+        muted: Boolean,
+        network: CallNetworkSample? = null,
+    ) {
         seconds++
         last = stats
         silentNow = if (stats.packetsRecv == lastPackets) silentNow + 1 else 0
@@ -183,6 +199,10 @@ class CallQualityTracker {
         val lossOut = stats.lossRateTxPercent.takeIf { fresh(stats.farReportAgeMs) }
         if (lossOut != null) { lossOutSum += lossOut; lossOutCount++ }
         if (rtt != null) { rttSum += rtt; rttCount++ }
+        // #819: measured jitter average stays separate from the buffer-size
+        // jitterMs the legacy snapshot field carries.
+        stats.measuredJitterMs?.let { measuredJitterSum += it; measuredJitterCount++ }
+        network?.let { networkTimeline.add(it) }
 
         // Payload bit rate: highest average over any 5 s, because the encoder uses less in pauses.
         // A lower counter or another codec means a new stream.
@@ -272,7 +292,14 @@ class CallQualityTracker {
                 CallProblem.DELAY -> (rtt ?: 0f) > RTT_POOR
             }
         }
-        val oneWayDelayMs = rtt?.let { it / 2f + stats.jitterMs + DEVICE_DELAY_MS }
+        val measuredJitter = if (measuredJitterCount > 0) {
+            (measuredJitterSum / measuredJitterCount).toFloat()
+        } else {
+            null
+        }
+        val oneWayDelayMs = rtt?.let {
+            it / 2f + (measuredJitter ?: stats.jitterMs) + DEVICE_DELAY_MS
+        }
         val estimatedScore = if (stats.packetsRecv == 0 || CallProblem.NO_SOUND_RECEIVED in problems) null
         else EModel.estimate(
             codec = stats.audioCodec,
@@ -312,6 +339,8 @@ class CallQualityTracker {
             longestFreezeMs = flow?.longestFreezeMs ?: 0L,
             blackSeconds = blackSeconds,
             estimatedScore = estimatedScore,
+            measuredJitterMs = measuredJitter,
+            networkSamples = networkTimeline.toList(),
         )
     }
 

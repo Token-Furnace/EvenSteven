@@ -24,6 +24,9 @@ class CallQualityTrackerTest {
         picture: VideoHealthState = VideoHealthState.NOT_EXPECTED,
         video: VideoStreamStats? = null,
         reportAgeMs: Long? = if (rttMs > 0f) 1_000 else null,
+        measuredJitterMs: Float? = null,
+        jitterMs: Float = 0f,
+        network: CallNetworkSample? = null,
     ) {
         if (receiving) packets += 50
         tracker.onSample(
@@ -33,11 +36,11 @@ class CallQualityTrackerTest {
                 videoCodec = if (video != null) "H264" else "", encryption = "SRTP (AES)",
                 downloadKbps = 40f, uploadKbps = 40f, packetsRecv = packets, packetsSent = packets,
                 bytesRecv = 0, bytesSent = 0, lossRateRxPercent = lossIn, lossRateTxPercent = lossOut,
-                discardedPackets = 0, jitterMs = 0f, roundTripMs = rttMs,
+                discardedPackets = 0, jitterMs = jitterMs, roundTripMs = rttMs,
                 lateRatePercent = late, micSilenced = micSilenced, videoStream = video,
-                farReportAgeMs = reportAgeMs,
+                farReportAgeMs = reportAgeMs, measuredJitterMs = measuredJitterMs,
             ),
-            picture, muted,
+            picture, muted, network,
         )
     }
 
@@ -324,5 +327,55 @@ class CallQualityTrackerTest {
             }
         }
         assertTrue(summary.report().contains("Problems: none found"))
+    }
+
+    @Test
+    fun `network switch at second 40 lands in the right second`() {
+        repeat(39) {
+            second(network = CallNetworkSample(NetworkTransport.WIFI, validated = true, wifiDbm = -60))
+        }
+        repeat(6) {
+            second(
+                network = CallNetworkSample(
+                    NetworkTransport.CELLULAR, validated = true, defaultNetworkChanges = 1,
+                    cellularLevel = 3, cellularDbm = -95, cellularType = CellularType.LTE,
+                )
+            )
+        }
+        val net = summary.networkSamples
+        assertEquals(45, net.size)
+        assertEquals(NetworkTransport.WIFI, net[38].transport)
+        assertEquals(NetworkTransport.CELLULAR, net[39].transport)
+        assertEquals(1, net[44].defaultNetworkChanges)
+        // Stored form keeps the timeline and the switch second.
+        val read = CallQualitySummary.decode(summary.encode())!!
+        assertEquals(net, read.networkSamples)
+    }
+
+    @Test
+    fun `display off reading is frozen and unknown stays unknown`() {
+        second(
+            network = CallNetworkSample(
+                NetworkTransport.CELLULAR, cellularLevel = null, cellularDbm = null, frozen = true,
+            )
+        )
+        val sample = summary.networkSamples.single()
+        assertTrue(sample.frozen)
+        assertNull(sample.cellularDbm)
+        assertNull(sample.wifiDbm)
+        val read = CallQualitySummary.decode(summary.encode())!!
+        assertEquals(sample, read.networkSamples.single())
+        assertNull(read.networkSamples.single().cellularDbm)
+    }
+
+    @Test
+    fun `measured jitter is averaged separately from the buffer figure`() {
+        repeat(4) { second(jitterMs = 30f, measuredJitterMs = 5f) }
+        assertEquals(5f, summary.measuredJitterMs)
+
+        val noMeasured = CallQualityTracker()
+        noMeasured.onSample(lastAudio(), VideoHealthState.NOT_EXPECTED, muted = false)
+        assertNull(noMeasured.summary()!!.measuredJitterMs)
+        assertTrue(noMeasured.summary()!!.networkSamples.isEmpty())
     }
 }
