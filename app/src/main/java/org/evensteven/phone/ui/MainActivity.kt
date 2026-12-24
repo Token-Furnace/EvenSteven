@@ -2412,7 +2412,7 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
     }
     return FailureVerdict(
         plainMessage = main,
-        exactCode = codeLine,
+        exactCode = codeLine ?: reportedCodeLine,
         retryAdvice = retryAdvice,
         blame = blame,
         rawChainEcho = rawEcho
