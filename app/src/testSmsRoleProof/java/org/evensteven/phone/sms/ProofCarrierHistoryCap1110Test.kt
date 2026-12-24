@@ -8,8 +8,10 @@ import org.junit.Test
 /**
  * #1110 source pins: the history readers must load every row instead of
  * capping newest-first across all threads (500 SMS / 40 MMS). The capped
- * loops and the LIMIT-40 MMS sort are gone; behaviour itself is proven on
- * the emulator and at the mapper seam (CarrierSmsHistoryCap1110Test).
+ * loops and the LIMIT-40 MMS sort are gone; mapper-seam tests pin retention
+ * (CarrierSmsHistoryCap1110Test). Emulator behaviour proof was NOT RUN at fix
+ * time (emulator door blocked from the fix environment) — seeded-provider
+ * emulator leg still owed, see PR #1110 body.
  */
 class ProofCarrierHistoryCap1110Test {
 

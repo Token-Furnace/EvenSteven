@@ -70,9 +70,10 @@ class CarrierOrderingSqlMirror609Test {
             .map { (selection, sort) ->
                 selection.replace("\${MmsRules.INCOMPLETE}", incompletePrefix).replace("\$sub", "1") to sort
             }.toList()
-        // rows() (#1110) keeps its newest-40 default as a literal pair over a
-        // shared `base` selection (the include-ids backfill reuses the same
-        // base); pin that pair the same way, following the producer code.
+        // rows() (#1110) is uncapped: its literal pair is the shared `base`
+        // selection + uncapped "_id DESC" sort (the old newest-40 default and
+        // include-ids backfill are gone); pin that pair the same way,
+        // following the producer code.
         val rowsSection = mmsSource.substringAfter("fun rows(")
         val base = Regex("val base = \"([^\"]+)\"").find(rowsSection)?.groupValues?.get(1)
             ?: error("MmsLive rows() must keep its literal base selection")

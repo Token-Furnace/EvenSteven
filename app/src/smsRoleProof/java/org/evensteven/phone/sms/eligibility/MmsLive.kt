@@ -568,8 +568,11 @@ internal object MmsLive {
      * Rows for Messages; id is mms:<row>:<picture part or 0>. Every row
      * loads (#1110): the newest-40 cap is gone, so no conversation (or an
      * older message inside one) can vanish behind it. Cost, deliberate:
-     * whole-store read at Messages open bounded by store size, in exchange
-     * for complete per-thread history; no silent cap raise.
+     * whole-store read at Messages open: every MMS row now also runs
+     * people() (addr query) plus a part query — O(rows) provider queries and
+     * full in-memory materialization instead of the old ~40-row bound —
+     * accepted deliberately so no conversation or history vanishes; no
+     * silent cap raise.
      */
     fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
         // #609 follow-up: _id insert-order PRIMARY DESC keeps rows
