@@ -832,6 +832,51 @@ class InCallRegressionTest {
     }
 
     @Test
+    fun nextAudioRouteOfferedAware_neverCyclesToUnofferedEarpiece() {
+        // #1165: earpiece-less device (offered = {SPEAKER}): the tile
+        // tap must stay on SPEAKER instead of cycling to EARPIECE.
+        assertEquals(
+            AudioRoute.SPEAKER,
+            InCallLogic.nextAudioRoute(AudioRoute.SPEAKER, setOf(AudioRoute.SPEAKER))
+        )
+        // Offered set containing EARPIECE keeps the legacy cycle.
+        assertEquals(
+            AudioRoute.EARPIECE,
+            InCallLogic.nextAudioRoute(
+                AudioRoute.SPEAKER,
+                setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER)
+            )
+        )
+        // Current route itself unoffered: fall back to SPEAKER if offered.
+        assertEquals(
+            AudioRoute.SPEAKER,
+            InCallLogic.nextAudioRoute(AudioRoute.BLUETOOTH, setOf(AudioRoute.SPEAKER))
+        )
+    }
+
+    @Test
+    fun canSwapWith_bothRinging_showsSwap_otherShapesLegacy() {
+        // #1050: Swap stays available while BOTH legs ring (flip-only
+        // mode); a ringing secondary beside a live primary stays hidden.
+        fun secondary(phase: CallPhase) = SecondaryCallInfo(
+            callId = "sec-1",
+            transportType = CallTransportType.SIP,
+            remoteName = "Remote",
+            remoteNumber = "+1555000100",
+            phase = phase,
+            lineLabel = "Lab SIP"
+        )
+        assertTrue(canSwapWith(secondary(CallPhase.INCOMING), CallPhase.INCOMING))
+        assertTrue(canSwapWith(secondary(CallPhase.RINGING), CallPhase.INCOMING))
+        assertFalse(canSwapWith(secondary(CallPhase.INCOMING), CallPhase.ACTIVE))
+        assertFalse(canSwapWith(secondary(CallPhase.RINGING), CallPhase.ACTIVE))
+        assertTrue(canSwapWith(secondary(CallPhase.ON_HOLD), CallPhase.ACTIVE))
+        // Legacy single-arg form unchanged.
+        assertFalse(canSwapWith(secondary(CallPhase.INCOMING)))
+        assertTrue(canSwapWith(secondary(CallPhase.ON_HOLD)))
+    }
+
+    @Test
     fun audioRouteDialogNeededOnlyWhenMoreThanTwoRoutesAvailable() {
         assertFalse(InCallLogic.needsAudioRouteDialog(0))
         assertFalse(InCallLogic.needsAudioRouteDialog(1))
@@ -1382,10 +1427,10 @@ class InCallRegressionTest {
                 unifiedCall(localVideoEnabled = true, canSwitchCamera = false)
             )
         )
-        // Held call: local video is paused while held, so the gate stays closed.
+        // Held call: the camera is paused although localVideoEnabled stays true.
         assertFalse(
             InCallLogic.shouldShowSwitchCameraTile(
-                unifiedCall(localVideoEnabled = false, canSwitchCamera = true, localHold = LocalHoldState.HELD)
+                unifiedCall(localVideoEnabled = true, canSwitchCamera = true, localHold = LocalHoldState.HELD)
             )
         )
     }

@@ -803,7 +803,7 @@ private fun SelfView(
             .size(width.dp, height.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(
-                enabled = call.canSwitchCamera,
+                enabled = InCallLogic.shouldShowSwitchCameraTile(call),
                 onClickLabel = stringResource(R.string.switch_camera)
             ) {
                 EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
@@ -816,7 +816,7 @@ private fun SelfView(
                     dragY += amount.y / density
                 }
             }
-            .testTag(InCallTags.CAMERA_PIP)
+            .testTag("incall_local_video_pip")
             .semantics { contentDescription = label }
     ) {
         AndroidView(

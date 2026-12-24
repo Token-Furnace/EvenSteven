@@ -1,12 +1,15 @@
 package org.evensteven.phone.ui.incall
 
+import android.content.pm.ActivityInfo
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #643 in-call screen portrait-lock: rotation during a call must work and must
- * never drop or end the call.
+ * #643/#1038 rotation: rotating during a call must never drop it, voice calls
+ * respect the user's rotation lock (manifest `fullUser`), and only the video
+ * view follows the sensor ([callScreenOrientation]).
  *
  * A JVM source/manifest pin is used because `InCallActivity` needs an Android
  * runtime and this module only ships JUnit for host tests (precedent:
@@ -62,6 +65,18 @@ class InCallRotationLockTest {
     }
 
     @Test
+    fun incallActivity_manifestRespectsRotationLock() {
+        assertTrue(
+            "InCallActivity must respect the rotation lock by default",
+            incallActivityBlock.contains("android:screenOrientation=\"fullUser\"")
+        )
+        assertTrue(
+            "InCallActivity must no longer be portrait-locked",
+            !incallActivityBlock.contains("android:screenOrientation=\"portrait\"")
+        )
+    }
+
+    @Test
     fun incallActivity_declaresConfigChangesSoRotationDoesNotRecreate() {
         assertTrue(
             "InCallActivity must handle orientation itself so rotation never recreates mid-call",
@@ -85,15 +100,10 @@ class InCallRotationLockTest {
     }
 
     @Test
-    fun incallActivity_neverRelocksOrientationAtRuntime() {
-        assertTrue(
-            "InCallActivity must not override the manifest orientation policy at runtime",
-            !incall.contains("setRequestedOrientation")
-        )
-        assertTrue(
-            "InCallActivity must not carry a second orientation lock",
-            !incall.contains("SCREEN_ORIENTATION_PORTRAIT")
-        )
+    fun onlyTheVideoViewIgnoresTheRotationLock() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR, callScreenOrientation(true))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, callScreenOrientation(false))
+        assertTrue(incall.contains("InCallLogic.showVideoStage(primary))"))
     }
 
     @Test

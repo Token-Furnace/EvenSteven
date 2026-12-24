@@ -271,11 +271,11 @@ class VideoCallScreenTest {
     fun selfViewCanBeDraggedToAnotherCorner() {
         show(aid = true)
         val root = rule.onRoot().getBoundsInRoot()
-        rule.onNodeWithTag("incall_camera_pip").performTouchInput {
+        rule.onNodeWithTag("incall_local_video_pip").performTouchInput {
             swipe(center, center.copy(x = center.x - 3 * width, y = center.y + 4 * height), 400)
         }
         rule.waitForIdle()
-        val pip = rule.onNodeWithTag("incall_camera_pip").getBoundsInRoot()
+        val pip = rule.onNodeWithTag("incall_local_video_pip").getBoundsInRoot()
         assertTrue("$pip", pip.right < root.right / 2 && pip.top > root.bottom / 2)
         assertTrue(pip.bottom <= rule.onNodeWithTag("incall_hangup_button").getBoundsInRoot().top)
     }
@@ -341,7 +341,7 @@ class VideoCallScreenTest {
         show(aid = true, secondary = second)
         shot("portrait-second-call")
         val banner = rule.onNodeWithTag("incall_secondary_banner").getBoundsInRoot()
-        assertTrue(rule.onNodeWithTag("incall_camera_pip").getBoundsInRoot().top >= banner.bottom)
+        assertTrue(rule.onNodeWithTag("incall_local_video_pip").getBoundsInRoot().top >= banner.bottom)
     }
 
     @Test
@@ -378,7 +378,7 @@ class VideoCallScreenTest {
         waitGone("incall_mute")
         // A tap on the own picture counts as a touch anywhere: the controls
         // come back (and the tap still reaches the picture's own action).
-        rule.onNodeWithTag("incall_camera_pip").performClick()
+        rule.onNodeWithTag("incall_local_video_pip").performClick()
         rule.onNodeWithTag("incall_mute").assertIsDisplayed()
         rule.onNodeWithTag("incall_video_status").assertIsDisplayed()
         // A tap on empty video while shown only restarts the timer: the

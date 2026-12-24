@@ -36,9 +36,11 @@ import java.io.File
 import org.evensteven.phone.R
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallProtection
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ConferenceLeg
 import org.evensteven.phone.model.SecondaryCallInfo
+import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionKind
@@ -309,4 +311,61 @@ class InCallSmallScreenTest {
     @Test fun connectingSmallPortrait() = hangUpStays("connecting_portrait", portrait, CallPhase.CONNECTING)
     @Test fun ringingSmallPortrait() = ringingButtonsStay("ringing_portrait", portrait)
     @Test fun ringingSmallLandscape() = ringingButtonsStay("ringing_landscape", landscape)
+
+    // #50: the security banner. Every test above runs with the red banner showing
+    // too, because an unknown call counts as unencrypted.
+
+    private fun secureLine(call: UnifiedCallInfo) = call.copy(signalingEncrypted = true)
+
+    @Test fun plainSipWarnsWhileItRings() {
+        show(portrait, CallPhase.INCOMING)
+        capture("banner_plain_sip_ringing")
+        composeRule.onNodeWithText(text(R.string.unencrypted_call_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.unencrypted_call_sip_and_audio)).assertIsDisplayed()
+    }
+
+    private fun secureLineChecks(name: String, phase: CallPhase) {
+        show(normal, phase, fontScale = 1f, change = ::secureLine)
+        capture(name)
+        composeRule.onNodeWithText(text(R.string.call_checking_security)).assertIsDisplayed()
+        composeRule.onNodeWithTag("unencrypted_call_banner").assertDoesNotExist()
+    }
+
+    @Test fun secureLineChecksWhileItRings() = secureLineChecks("banner_checking_incoming", CallPhase.INCOMING)
+    @Test fun secureLineChecksWhileDialling() = secureLineChecks("banner_checking_dialling", CallPhase.DIALING)
+
+    @Test fun plainAudioOnASecureLineWarns() {
+        show(normal, CallPhase.ACTIVE, fontScale = 1f, change = ::secureLine)
+        capture("banner_plain_audio")
+        composeRule.onNodeWithText(text(R.string.unencrypted_call_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.unencrypted_call_audio)).assertIsDisplayed()
+    }
+
+    @Test fun protectedCallHasNoBanner() {
+        show(normal, CallPhase.ACTIVE, fontScale = 1f) {
+            secureLine(it).copy(mediaEncryption = SipMediaEncryption.SRTP)
+        }
+        capture("banner_none_protected")
+        composeRule.onNodeWithTag("unencrypted_call_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("checking_security").assertDoesNotExist()
+    }
+
+    @Test fun simCallHasNoBanner() {
+        show(normal, CallPhase.ACTIVE, fontScale = 1f) { it.copy(transportType = CallTransportType.CELLULAR) }
+        capture("banner_none_sim")
+        composeRule.onNodeWithTag("unencrypted_call_banner").assertDoesNotExist()
+    }
+
+    @Test fun mergedCallWarnsForTheOtherLeg() {
+        show(normal, CallPhase.ACTIVE, fontScale = 1f) {
+            secureLine(it).copy(
+                mediaEncryption = SipMediaEncryption.SRTP,
+                isConference = true,
+                conferenceLegs = listOf(ConferenceLeg("call-1"), ConferenceLeg("call-2")),
+                mergedLegProtection = CallProtection.CALL_UNENCRYPTED,
+            )
+        }
+        capture("banner_merged")
+        composeRule.onNodeWithTag("unencrypted_call_banner").assertIsDisplayed()
+    }
 }

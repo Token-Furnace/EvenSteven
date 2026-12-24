@@ -140,10 +140,12 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.protection
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
+import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -290,7 +292,10 @@ internal fun PixelInCallScreen(
         actualAtMs = actualRoutesObservedAtElapsedMs,
         confirmedAtMs = confirmedAtMs,
         requestedAtMs = requestedAtMs,
-        engineReportUnavailable = engineReportUnavailable
+        engineReportUnavailable = engineReportUnavailable,
+        // #1165: device-truth offered set so an earpiece-less device
+        // never displays/reports EARPIECE as the playing route.
+        offeredRoutes = call.availableRoutes
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
@@ -593,15 +598,26 @@ internal fun PixelInCallScreen(
                     fontScale = LocalDensity.current.fontScale
                 )
 
+            // #966: a phone held sideways has little height above the controls.
+            // Keep number and timer on screen: tighter header, no avatar.
+            val compactHeader = call.phase != CallPhase.INCOMING &&
+                InCallLogic.compactIncomingPresentation(
+                    landscape = landscapeWindow,
+                    windowHeightDp = maxHeight.value,
+                    fontScale = LocalDensity.current.fontScale
+                )
+
         val shortWindow = maxHeight < 600.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = if (transcript && shortWindow) 8.dp else 16.dp),
+                .padding(horizontal = 24.dp, vertical = if (compactHeader) 4.dp else if (transcript && shortWindow) 8.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Outside the scrolling part, so it can never leave the screen (#50).
+            UnencryptedCallBanner(call.protection)
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
             // above takes the height that is left and scrolls when it does
@@ -631,6 +647,7 @@ internal fun PixelInCallScreen(
                 minSecond = if (askSlowPhone) minOf(240.dp, infoHeight) else TRANSCRIPT_MIN_HEIGHT,
                 modifier = Modifier.fillMaxWidth().verticalScroll(infoScroll)
             ) {
+            CappedFontScale(enabled = compactHeader) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -896,7 +913,7 @@ internal fun PixelInCallScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .testTag(InCallTags.SECONDARY_BANNER)
-                            .clickable(enabled = canSwapWith(secondaryInfo)) {
+                            .clickable(enabled = canSwapWith(secondaryInfo, call.phase)) {
                                 EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }
@@ -923,7 +940,7 @@ internal fun PixelInCallScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (canSwapWith(secondaryInfo)) TextButton(onClick = {
+                            if (canSwapWith(secondaryInfo, call.phase)) TextButton(onClick = {
                                 EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }) {
@@ -952,7 +969,11 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                Spacer(Modifier.height(if (keypadVisible || compactIncoming || transcript) 8.dp else 28.dp))
+                Spacer(
+                    Modifier.height(
+                        if (compactHeader) 2.dp else if (keypadVisible || compactIncoming || transcript) 8.dp else 28.dp
+                    )
+                )
 
                 // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
                 val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
@@ -964,10 +985,10 @@ internal fun PixelInCallScreen(
                     ) {
                         Text(
                             text = call.remoteName.ifBlank { call.remoteNumber },
-                            style = if (keypadVisible || transcript) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                            style = if (keypadVisible || transcript || compactHeader) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center,
-                            maxLines = if (keypadVisible || compactIncoming || transcript) 1 else 2,
+                            maxLines = if (keypadVisible || compactIncoming || transcript || compactHeader) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                             color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f, fill = false)
@@ -1101,7 +1122,7 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                Spacer(Modifier.height(if (keypadVisible) 4.dp else 8.dp))
+                Spacer(Modifier.height(if (compactHeader) 0.dp else if (keypadVisible) 4.dp else 8.dp))
 
                 // Isolated timer composable so 500ms ticks don't recompose avatar/controls
                 IdentityScrim(onVideo = onVideoScrim) {
@@ -1123,7 +1144,7 @@ internal fun PixelInCallScreen(
                         // weight-only placeholder the live-video stage uses) so the
                         // full-screen Answer/Decline controls below stay on-screen.
                         Spacer(Modifier.weight(1f))
-                    } else if (showVideoStage && remoteVideoLive) {
+                    } else if (compactHeader || (showVideoStage && remoteVideoLive)) {
                         SpareHeightSpacer(call.phase, parts = 1, onSpareHeight)
                     } else {
                         SpareHeightSpacer(call.phase, parts = 2, onSpareHeight)
@@ -1237,6 +1258,7 @@ internal fun PixelInCallScreen(
                     InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
                 }
             }
+            }
             if (askSlowPhone) {
                 // #834: gets the height the info leaves and scrolls its own text, so it
                 // can never push hang-up or mute off the screen.
@@ -1324,14 +1346,16 @@ internal fun PixelInCallScreen(
                         ) {
                             Icon(Icons.Rounded.CallEnd, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.decline),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            CappedFontScale {
+                                Text(
+                                    stringResource(R.string.decline),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         Button(
@@ -1352,14 +1376,16 @@ internal fun PixelInCallScreen(
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.answer),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            CappedFontScale {
+                                Text(
+                                    stringResource(R.string.answer),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -1455,7 +1481,7 @@ internal fun PixelInCallScreen(
                                             if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
                                                 showAudioDialog = true
                                             } else {
-                                                onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
+                                                onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary, call.availableRoutes))
                                             }
                                         }
                                     )
@@ -1510,7 +1536,7 @@ internal fun PixelInCallScreen(
                                             onToggleVideo()
                                         }
                                     )
-                                    if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
+                                    if (InCallLogic.shouldShowSwitchCameraTile(call)) {
                                         PixelControlTile(
                                             icon = Icons.Rounded.Cameraswitch,
                                             label = stringResource(R.string.switch_camera),

@@ -1,0 +1,12 @@
+{
+  "name": "evensteven-report-intake",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}
