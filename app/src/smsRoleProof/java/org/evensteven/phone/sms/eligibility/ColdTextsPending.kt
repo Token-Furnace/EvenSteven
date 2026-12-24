@@ -264,6 +264,10 @@ internal object ColdTextsPending {
             }
             runCatching {
                 val result = coldScreenComplete(context, p.complete)
+                if (queue.none { it.id == p.id }) {
+                    terminalCleaned++
+                    return@runCatching
+                }
                 val warnListName = result.warnListName
                 val blocked = result.outcome is org.evensteven.phone.screening.ScreeningOutcome.Reject ||
                     result.outcome is org.evensteven.phone.screening.ScreeningOutcome.SilentReject
