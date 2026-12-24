@@ -292,18 +292,18 @@ internal object MmsLive {
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
-    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String) {
+    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
         val contact = if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
             else AndroidContactLookup(c.contentResolver, contactWorker).lookup(from)
         if (!decideInboundAlert(smsAlertModeFor(c), contact.toSenderContactOutcome())) return log("ALERT category=suppressed")
-        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body)
+        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
     }
 
     /** Owner-visible failure alert for a pending (m_type=130) download row. */
     private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
         if (row in quiet) return
         val from = people(c, row).from ?: MmsRules.UNKNOWN_SENDER
-        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed))
+        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed), failureNotice = true)
     }
 
     private fun retryKnown(c: Context, tid: String) {
