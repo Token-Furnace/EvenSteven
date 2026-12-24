@@ -92,6 +92,9 @@ internal object LinphoneStatsMapping {
     fun previewSize(width: Int, height: Int): Pair<Int, Int>? =
         if (width > 0 && height > 0) width to height else null
 
+    /** Linphone's 0 to 5 rating; it returns -1 while it has none. */
+    fun rating(raw: Float?): Float? = raw?.takeIf { it in 0f..5f }
+
     /** SDP codec name -> Android MIME type, only for codecs Linphone runs on MediaCodec. */
     fun mediaCodecMime(codec: String): String? =
         when (codec.uppercase(Locale.ROOT)) {
