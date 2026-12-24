@@ -129,6 +129,12 @@ class InCallActivity : ComponentActivity() {
                 // here; wording promises the permission, never live mic.
                 org.evensteven.phone.service.SipForegroundService.onAppVisible(this@InCallActivity)
             })
+            // #1221: read at ROOT scope. The screen content lambda is
+            // non-restartable; a tick read inside it subscribes only the
+            // NoticesAboveCall scope and re-uses the lambda's stale captured
+            // permission verdict. Reading here invalidates the root scope, so
+            // a bump re-executes the root checkSelfPermission read fresh.
+            val micRecheckArmed = micRecheckTick.value >= 0
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
@@ -498,7 +504,7 @@ class InCallActivity : ComponentActivity() {
                         // direction; micShown re-reads the live permission on
                         // every recheck tick (grant mid-call clears it).
                         showMicNotice = MicNoticeDecisions.showsMicNotice(primary, recordAudioGrantedNow) &&
-                            micRecheckTick.value >= 0,
+                            micRecheckArmed,
                         onAllowMic = {
                             // #1221 Allow button: the #981 permission-or-app-info
                             // seam requests RECORD_AUDIO; a denial Android will not
