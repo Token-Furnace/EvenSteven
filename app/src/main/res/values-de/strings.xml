@@ -347,6 +347,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Nummer oder SIP-Adresse eingeben</string>
     <string name="dialpad_keyboard_open">SIP-Adresse eingeben</string>
     <string name="dialpad_keypad_open">Tastatur anzeigen</string>

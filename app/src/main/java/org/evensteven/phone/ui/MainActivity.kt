@@ -193,6 +193,8 @@ import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
+import org.evensteven.phone.ui.messages.SmsRoleLostNotice
+import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -498,6 +500,23 @@ private fun EvenStevenMainScreen(
         mutableStateOf(SmsRoleSupportHolder.actionFor(context))
     }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
+    // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
+    // restored role clears the dismiss so the next loss re-shows it.
+    var smsRoleLostNoticeDismissed by remember { mutableStateOf(false) }
+
+    // #1103 ongoing leg: SIM/phone accounts exist on this device, so SIM texts
+    // would be shown while the SMS role is held; re-derived when the role or the
+    // provider version moves.
+    val accountsExist = remember(smsRoleAction, carrierVersion) {
+        simOrPhoneAccountsExist(context)
+    }
+    // #1103: a restored SMS role clears the notice dismiss, so the notice is
+    // persistent across role losses instead of dismissable once forever.
+    LaunchedEffect(smsRoleAction) {
+        if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD) {
+            smsRoleLostNoticeDismissed = false
+        }
+    }
 
     // Hoisted scroll states preserve smooth scroll position across tab switches
     val favoritesGridState = rememberLazyGridState()
@@ -1482,7 +1501,15 @@ private fun EvenStevenMainScreen(
                     }
                 )
 
-                MainTab.MESSAGES -> WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
+                MainTab.MESSAGES -> Column {
+                    SmsRoleLostNotice(
+                        action = smsRoleAction,
+                        accountsExist = accountsExist,
+                        dismissed = smsRoleLostNoticeDismissed,
+                        onDismiss = { smsRoleLostNoticeDismissed = true },
+                        onRequestSmsRole = requestSmsRole,
+                    )
+                    WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
                     previousNewestKey = messagesPreviousNewestKey,
@@ -1509,6 +1536,7 @@ private fun EvenStevenMainScreen(
                     },
                     onComposeNew = { showNewMessageDialog = true }
                 ) }
+                }
             }
         }
     }
