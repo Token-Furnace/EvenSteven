@@ -15,12 +15,17 @@ internal class VideoWindowBinder(
 ) {
     private var preview: Any? = null
 
+    /** Whether the other side's picture has a view to appear in. */
+    var remoteBound = false
+        private set
+
     /**
      * Null releases the view, so a finished screen is never kept alive here.
      * If one view fails, the other still gets its turn before the failure is thrown.
      */
     fun bind(remoteView: Any?, previewView: Any?) {
         preview = previewView
+        remoteBound = remoteView != null
         try {
             setRemote(remoteView)
         } finally {

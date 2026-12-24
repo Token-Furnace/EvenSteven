@@ -105,5 +105,15 @@ data class SipCallStatsSnapshot(
     val micEnabled: Boolean? = null,
 
     /** `Call.getMicrophoneMuted()`; null when the engine cannot report it. */
-    val microphoneMuted: Boolean? = null
+    val microphoneMuted: Boolean? = null,
+
+    /**
+     * The engine's own rating from 0 to 5, null when it has none yet. For
+     * diagnosis only: it mixes all streams and both directions, and knows
+     * nothing about codecs or frozen pictures.
+     */
+    val engineRating: Float? = null,
+
+    /** Figures of the video stream; null without video. */
+    val videoStream: VideoStreamStats? = null,
 )

@@ -59,6 +59,10 @@ interface VoipMessageDao {
     @Upsert
     fun upsert(row: VoipMessageRow)
 
+    /** Issue #987 backup: every stored text oldest insertion first. */
+    @Query("SELECT * FROM voip_messages ORDER BY rowid ASC")
+    fun allByRowid(): List<VoipMessageRow>
+
     @Query("SELECT * FROM voip_messages WHERE id = :id LIMIT 1")
     fun byId(id: String): VoipMessageRow?
 
