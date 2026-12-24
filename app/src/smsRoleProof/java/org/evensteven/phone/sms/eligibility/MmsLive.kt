@@ -60,7 +60,13 @@ internal object MmsLive {
      * cannot start is reported by the caller.
      */
     fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld() || sub < 0 || to.isEmpty()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            // #1153 honesty: the closed role gate is the cause, logged by
+            // category instead of vanishing into a bare false.
+            log("SEND category=sms_role_not_held")
+            return false
+        }
+        if (sub < 0 || to.isEmpty()) return false
         val words = text?.takeIf(String::isNotBlank)
         val wordsPart = words?.let { MmsWire.Part("text/plain", "text.txt", it, it.toByteArray()) }
         if (image == null && wordsPart == null) return false
@@ -127,7 +133,10 @@ internal object MmsLive {
      * refused. False, never an exception, when the message store fails.
      */
     fun resend(c: Context, row: Long): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            log("RESEND category=sms_role_not_held")
+            return false
+        }
         val tid = newTid()
         val sub = outbox.claim(sentRows(c, tid), row) ?: return false
         val manager = runCatching { AndroidSmsSender.smsManagerFor(c, sub) }.getOrNull()
@@ -323,7 +332,10 @@ internal object MmsLive {
 
     /** Retry one pending download row by provider id (tap on the bubble). Tap bypasses the attempt throttle; in-flight downloads are still refused. */
     fun retryRow(c: Context, row: Long, force: Boolean = true): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            log("RETRY_ROW category=sms_role_not_held")
+            return false
+        }
         var started = false
         runCatching {
             c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("sub_id", "ct_l", "m_type"), null, null, null)?.use { q ->
