@@ -60,10 +60,11 @@ class LinphoneStatsMappingTest {
 
     @Test
     fun packetLossKeepsARealZero() {
-        assertNull(LinphoneStatsMapping.cumulativePacketLoss(null, null))
-        assertEquals(0, LinphoneStatsMapping.cumulativePacketLoss(0, null))
-        assertEquals(5, LinphoneStatsMapping.cumulativePacketLoss(3, 2))
-        assertEquals(0, LinphoneStatsMapping.cumulativePacketLoss(-1, null))
+        // #819: audio count alone, never summed with video.
+        assertNull(LinphoneStatsMapping.cumulativePacketLoss(null))
+        assertEquals(0, LinphoneStatsMapping.cumulativePacketLoss(0))
+        assertEquals(3, LinphoneStatsMapping.cumulativePacketLoss(3))
+        assertEquals(0, LinphoneStatsMapping.cumulativePacketLoss(-1))
     }
 
     @Test

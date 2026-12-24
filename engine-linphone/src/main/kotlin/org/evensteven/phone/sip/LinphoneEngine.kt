@@ -2740,8 +2740,12 @@ class LinphoneEngine(
                 ),
                 packetLoss = LinphoneStatsMapping.cumulativePacketLoss(
                     audio = audio?.rtpCumPacketLoss,
-                    video = video?.rtpCumPacketLoss,
                 ),
+                // #819: measured interarrival jitter, separate from the
+                // buffer-size-first jitterMs above. Null without audio stats.
+                measuredJitterMs = audio?.let {
+                    (it.receiverInterarrivalJitter * 1000f).coerceAtLeast(0f)
+                },
                 cameraFacing = LinphoneStatsMapping.cameraFacing(cameraDevice),
                 cameraWidth = previewSize?.first,
                 cameraHeight = previewSize?.second,

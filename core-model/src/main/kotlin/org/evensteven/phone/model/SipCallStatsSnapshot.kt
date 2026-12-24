@@ -134,4 +134,14 @@ data class SipCallStatsSnapshot(
      * unknown, never a measured 0. No address/identity.
      */
     val farReportAgeMs: Long? = null,
+
+    // ---- Issue #819 telemetry 3 -------------------------------------------
+    /**
+     * Measured receiver interarrival jitter in ms (audio stream), kept
+     * separate from [jitterMs]: [jitterMs] carries the jitter BUFFER size
+     * whenever the engine has one (that is what older readers expect), and
+     * the measured jitter only when it does not. Null when the engine
+     * cannot report measured jitter; never a fabricated 0.
+     */
+    val measuredJitterMs: Float? = null,
 )
