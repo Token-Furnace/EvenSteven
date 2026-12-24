@@ -396,7 +396,7 @@ internal fun BatteryOptimizationBanner(onOpenBatterySettings: () -> Unit) {
                 onClick = onOpenBatterySettings,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(stringResource(R.string.battery_opt_action))
+                Text(stringResource(R.string.allow))
             }
         }
     }

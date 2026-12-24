@@ -53,10 +53,15 @@ object BatteryExemption {
     }.getOrDefault(false)
 
     fun hasDeclaredPermission(context: Context): Boolean = runCatching {
-        val info = context.packageManager.getPackageInfo(
-            context.packageName,
-            PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
-        )
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+        }
         info.requestedPermissions?.contains(
             Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
         ) == true
@@ -85,9 +90,13 @@ object BatteryExemption {
     }
 
     private fun resolves(context: Context, intent: Intent): Boolean = runCatching {
-        context.packageManager
-            .queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
-            .isNotEmpty()
+        val matches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(intent, 0)
+        }
+        matches.isNotEmpty()
     }.getOrDefault(false)
 
     private fun directIntent(context: Context): Intent =

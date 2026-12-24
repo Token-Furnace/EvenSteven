@@ -471,7 +471,7 @@
     <!-- Battery Optimization & SIP Diagnostics -->
     <string name="battery_opt_title">Battery optimization active</string>
     <string name="battery_opt_subtitle">Exclude EvenSteven from battery optimization for reliable incoming SIP calls</string>
-    <string name="battery_opt_action">Allow</string>
+    <string name="battery_opt_action">Settings</string>
     <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
     <string name="battery_exemption_ask_title">Allow background battery use?</string>
     <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
