@@ -727,6 +727,7 @@
     <string name="messages_mms_tap_to_retry">Pieskarieties, lai mēģinātu lejupielādēt vēlreiz</string>
     <string name="messages_mms_picture_not_sent">Attēlu nevarēja nosūtīt</string>
     <string name="messages_mms_gif_still_notice">Animēts attēls ir pārāk liels SIM kartei; tiks nosūtīts tikai nekustīgs attēls.</string>
+    <string name="messages_mms_video_too_large">Video ir pārāk liels SIM kartei; nekas netika nosūtīts.</string>
     <string name="messages_mms_group_reply_sender_only">Grupas ziņa, bet jūsu numurs nav zināms. Atbildi saņems tikai sūtītājs.</string>
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>

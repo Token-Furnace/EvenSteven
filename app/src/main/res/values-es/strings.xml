@@ -718,6 +718,7 @@
     <string name="messages_mms_tap_to_retry">Toca para reintentar la descarga</string>
     <string name="messages_mms_picture_not_sent">No se pudo enviar la imagen</string>
     <string name="messages_mms_gif_still_notice">La imagen animada es demasiado grande para la SIM; solo se enviará una imagen fija.</string>
+    <string name="messages_mms_video_too_large">El video es demasiado grande para la SIM; no se envió nada.</string>
     <string name="messages_mms_group_reply_sender_only">Mensaje de grupo, pero no se conoce tu propio número. La respuesta llega solo al remitente.</string>
     <string name="messages_mms_picture_unavailable">Imagen no disponible</string>
     <string name="messages_mms_picture_message">Mensaje con imagen</string>

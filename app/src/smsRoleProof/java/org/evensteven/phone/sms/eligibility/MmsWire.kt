@@ -51,13 +51,27 @@ internal object MmsWire {
       * WSP short code of [type] with the 0x80 well-known-media high bit set,
       * straight from [KNOWN]: image/gif 0x9D, image/jpeg 0x9E, image/tiff 0x9F,
       * image/png 0xA0, image/vnd.wap.wbmp 0xA1. A type the table does not know
-      * falls back to image/jpeg (0x9E): the send path re-encodes anything it
-      * cannot carry as a JPEG still, so the bytes always match.
+      * falls back to image/jpeg (0x9E); [partTypeBytes] never asks for one,
+      * it sends unknown types (a picked video) in the text form instead.
       */
     fun wireCode(type: String): Int = KNOWN.entries.firstOrNull { it.value == type }?.let { 0x80 or it.key } ?: 0x9E
 
-    /** Part filename of [type]: image/jpeg keeps image.jpg, others image.<ext> (image/gif -> image.gif). */
-    fun fileNameOf(type: String): String = if (type == "image/jpeg") "image.jpg" else "image." + type.substringAfterLast('/')
+    /** Part filename of [type]: image/jpeg keeps image.jpg, others image.<ext> (image/gif -> image.gif); video types keep video.<ext>. */
+    fun fileNameOf(type: String): String = when {
+        type == "image/jpeg" -> "image.jpg"
+        type.startsWith("video/") -> "video." + type.substringAfterLast('/')
+        else -> "image." + type.substringAfterLast('/')
+    }
+
+    /**
+     * Part Content-Type value bytes: the WSP short code for the known image
+     * types, else the type itself as a NUL-terminated text value, so a type
+     * the table does not know (a picked video/mp4) travels verbatim instead
+     * of collapsing to the image/jpeg short code. [received] reads both
+     * forms (short code >= 0x80, text until the NUL).
+     */
+    fun partTypeBytes(type: String): ByteArray =
+        if (type in KNOWN.values) byteArrayOf(wireCode(type).toByte()) else (type + "\u0000").toByteArray()
 
     fun sendReq(tid: String, to: List<String>, text: String?, image: ByteArray?, imageType: String = "image/jpeg", imageName: String? = null): ByteArray {
         val o = ByteArrayOutputStream()
@@ -74,7 +88,7 @@ internal object MmsWire {
             (if (image != null) "<img src=\"$name\" region=\"Image\"/>" else "") + (if (text != null) "<text src=\"text.txt\" region=\"Text\"/>" else "") + "</par></body></smil>"
         val parts = buildList {
             add(part("application/smil\u0000".toByteArray(), "smil.xml", "<smil>", smil.toByteArray()))
-            if (image != null) add(part(byteArrayOf(wireCode(imageType).toByte()), name, "<image>", image))
+            if (image != null) add(part(partTypeBytes(imageType), name, "<image>", image))
             if (text != null) add(part(byteArrayOf(0x83.toByte(), 0x81.toByte(), 0xEA.toByte()), "text.txt", "<text>", text.toByteArray()))
         }
         uintvar(o, parts.size); parts.forEach(o::write)
