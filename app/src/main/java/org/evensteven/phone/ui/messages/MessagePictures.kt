@@ -151,7 +151,7 @@ internal suspend fun partInfo(context: Context, part: Long): Pair<String?, Strin
 internal fun VideoAttachmentRow(part: Long, contentType: String, modifier: Modifier = Modifier) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Row(
-        modifier.clickable { openVideoPart(ctx, part, contentType) },
+        modifier.testTag("messages_mms_video_attachment").clickable { openVideoPart(ctx, part, contentType) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
