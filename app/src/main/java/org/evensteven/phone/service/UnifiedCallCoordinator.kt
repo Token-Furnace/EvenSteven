@@ -1858,7 +1858,19 @@ class UnifiedCallCoordinator(
         val primary = callState.value.primaryCall ?: return
         when (primary.transportType) {
             CallTransportType.CELLULAR -> cellularCallManager.selectAudioRoute(route)
-            CallTransportType.SIP -> selectSipAudioRoute(route)
+            CallTransportType.SIP -> {
+                // #1160: this public entry is the user's own route pick
+                // (tile/chooser). Record it for this call so the video
+                // upgrade paths never override it with SPEAKER; system
+                // dispatches go through selectSipAudioRoute directly
+                // and never set this.
+                _sipActiveCall.value?.let { sip ->
+                    if (sip.callId == primary.callId && !sip.audioRouteChosenByUser) {
+                        _sipActiveCall.value = sip.copy(audioRouteChosenByUser = true)
+                    }
+                }
+                selectSipAudioRoute(route)
+            }
         }
     }
 
