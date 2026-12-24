@@ -561,11 +561,12 @@ class EmbeddedTailscaleManager(
      * relay and re-probes it, so a certificate rotated expired on a live
      * reused relay surfaces fail-closed (#598 residual) instead of a
      * silently cached port.
-     * On a remote certificate-date failure the bridge returns the
-     * negative [SocksTurnRelayPolicy] setup codes (-2/-3, issue #598
-     * parity with the SOCKS legs); those are passed through verbatim
-     * (never usable ports) so the engine gate renders the dedicated
-     * clock-skew refusal instead of the generic offline detail.
+     * On a remote certificate failure the bridge returns the
+     * negative [SocksTurnRelayPolicy] setup codes (-2/-3 date, issue #598
+     * parity with the SOCKS legs; -4 certificate not trusted, issue
+     * #1116); those are passed through verbatim (never usable ports) so
+     * the engine gate renders the dedicated refusal instead of the
+     * generic offline detail.
      */
     fun ensureSipRelay(remoteHost: String, remotePort: Int, transport: String): Int? {
         if (!bridge.isActive) return null
@@ -602,6 +603,7 @@ class EmbeddedTailscaleManager(
         return when (port) {
             SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
             SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED,
             -> port
             else -> null
         }

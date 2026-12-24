@@ -1962,16 +1962,18 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 }
 
 // probeSipTlsDateCode dials inst's remote TLS leg once and returns the
-// certificate-date failure code (-2 expired / -3 not yet valid, see
-// relayTLSDateFailureCode) plus the raw probe error; code -1 means the
-// probe succeeded or failed for a non-date reason. Shared by the eager
-// creation probe in startTlsTunnel and the #598 reuse probe in
-// EnsureSipRelay's existing-hit branch, so a certificate rotated expired
-// on a live reused relay classifies exactly like creation-time failures.
-// A successful probe connection is closed immediately; it carries no
+// certificate-setup failure code (-2 expired / -3 not yet valid via
+// relayTLSDateFailureCode, -4 certificate not trusted via
+// relayTLSSetupFailureCode, see bridge.go) plus the raw probe error;
+// code -1 means the probe succeeded or failed for a non-cert reason.
+// Shared by the eager creation probe in startTlsTunnel and the #598
+// reuse probe in EnsureSipRelay's existing-hit branch, so a certificate
+// rotated expired — or rotated untrusted — on a live reused relay
+// classifies exactly like creation-time failures (issue #1116). A
+// successful probe connection is closed immediately; it carries no
 // frames. On handshake error dialSipRemoteTLS has already closed the
 // plain leg — never close it twice. parent bounds the whole probe
-// (relayProbeTimeout); non-date failures stay lazy in both callers.
+// (relayProbeTimeout); non-cert failures stay lazy in both callers.
 func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, error) {
 	remoteTarget := net.JoinHostPort(inst.remoteHost, strconv.Itoa(inst.remotePort))
 	probeCtx, probeCancel := context.WithTimeout(parent, relayProbeTimeout)
@@ -1984,7 +1986,7 @@ func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, e
 			_ = probeTLS.Close()
 		}
 	}
-	return relayTLSDateFailureCode(probeErr), probeErr
+	return relayTLSSetupFailureCode(probeErr), probeErr
 }
 
 // startTlsTunnel accepts the plaintext loopback leg from liblinphone and
@@ -2133,16 +2135,17 @@ func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
 	// failure on the remote (or proxy) TLS leg surfaces NOW as the
 	// Ensure* date code instead of being swallowed per-connection
 	// (handleSocksConnection drops dial errors) and rendering as a
-	// bare unavailable later. Non-date probe failures (remote
-	// unreachable, slow) do NOT fail creation — the lazy
-	// per-connection dial with retries keeps today's behavior. A
-	// successful probe connection is closed immediately; it carries
-	// no frames.
+	// bare unavailable later. Issue #1116: a certificate-not-trusted
+	// failure (-4) fails creation the same way. Non-date, non-cert
+	// probe failures (remote unreachable, slow) do NOT fail creation —
+	// the lazy per-connection dial with retries keeps today's
+	// behavior. A successful probe connection is closed immediately;
+	// it carries no frames.
 	probeCtx, probeCancel := context.WithTimeout(ctx, relayProbeTimeout)
 	probeConn, probeErr := s.dialSocksRemoteOnce(probeCtx)
 	probeCancel()
 	if probeErr != nil {
-		if relayTLSDateFailureCode(probeErr) != -1 {
+		if relayTLSSetupFailureCode(probeErr) != -1 {
 			_ = ln.Close()
 			return probeErr
 		}
@@ -2235,13 +2238,14 @@ func (s *sipRelayInstance) dialSocksRemoteOnce(ctx context.Context) (net.Conn, e
 
 // reuseSocksDateCode probes an existing SOCKS-leg relay's remote SIP TLS
 // leg once (#598 residual reuse probe, mirroring the eager creation probe
-// in startSocksTunnel): a certificate rotated expired on a live reused
-// relay must surface as the Ensure* date code instead of being swallowed
-// per-connection. Returns the date failure code (-2/-3) or -1 (healthy,
-// or non-date failure — the lazy per-connection dial is unchanged). The
-// probe connection is closed immediately; it carries no frames. The TURN
-// leg is deliberately NOT probed here (allocation failures already carry
-// their own reasons).
+// in startSocksTunnel): a certificate rotated expired — or rotated
+// untrusted (#1116) — on a live reused relay must surface as the Ensure*
+// setup code instead of being swallowed per-connection. Returns the
+// setup failure code (-2/-3 date, -4 certificate not trusted) or -1
+// (healthy, or non-cert failure — the lazy per-connection dial is
+// unchanged). The probe connection is closed immediately; it carries no
+// frames. The TURN leg is deliberately NOT probed here (allocation
+// failures already carry their own reasons).
 func reuseSocksDateCode(inst *sipRelayInstance) int {
 	probeCtx, probeCancel := context.WithTimeout(context.Background(), relayProbeTimeout)
 	defer probeCancel()
@@ -2249,7 +2253,7 @@ func reuseSocksDateCode(inst *sipRelayInstance) int {
 	if probeErr == nil {
 		_ = probeConn.Close()
 	}
-	return relayTLSDateFailureCode(probeErr)
+	return relayTLSSetupFailureCode(probeErr)
 }
 
 func (s *sipRelayInstance) handleSocksConnection(ctx context.Context, clientConn net.Conn, localProxyAddr string) {

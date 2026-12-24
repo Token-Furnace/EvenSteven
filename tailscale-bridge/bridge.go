@@ -534,8 +534,10 @@ func Logout() {
 // Returns the local port (> 0), -2/-3 when the remote TLS setup failed
 // on a certificate date error (expired / not yet valid — see
 // relayTLSDateFailureCode; issue #598 parity with the SOCKS legs,
-// #625), or -1 if Tailscale is not running or relay creation fails
-// otherwise (fail-closed: callers must refuse registration).
+// #625), -4 when the remote certificate is not trusted (#1116, see
+// relayTLSSetupFailureCode), or -1 if Tailscale is not running or relay
+// creation fails otherwise (fail-closed: callers must refuse
+// registration).
 //
 // For TLS transport the bridge terminates TLS: liblinphone speaks plaintext
 // to the loopback leg and the bridge dials the remote with verified TLS
@@ -576,11 +578,11 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 			// live reused relay was swallowed per-connection forever.
 			// Probe the EXISTING instance's remote TLS leg exactly
 			// like the creation probe (probeSipTlsDateCode, parity
-			// cross-ref startTlsTunnel): a date failure (-2/-3) is
-			// returned instead of the port WITHOUT closing or
-			// deleting the relay — every subsequent Ensure re-probes
+			// cross-ref startTlsTunnel): a date (-2/-3) or trust (-4)
+			// failure is returned instead of the port WITHOUT closing
+			// or deleting the relay — every subsequent Ensure re-probes
 			// consistently, and closing mid-call stays deferred
-			// aggression. Non-date probe failure returns the port;
+			// aggression. Non-cert probe failure returns the port;
 			// the lazy per-connection dial is unchanged. TCP/UDP
 			// have no TLS leg and keep the unconditional port return.
 			dateCode, _ := probeSipTlsDateCode(existing, context.Background())
@@ -613,8 +615,9 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	if err != nil {
 		emitLog("SIP relay error for " + key + ": " + err.Error())
 		// -2/-3 on a certificate-date failure (eager probe in
-		// startTlsTunnel), -1 otherwise — same contract as EnsureSocks*.
-		return relayTLSDateFailureCode(err)
+		// startTlsTunnel), -4 on a certificate-not-trusted failure,
+		// -1 otherwise — same contract as EnsureSocks* (issue #1116).
+		return relayTLSSetupFailureCode(err)
 	}
 
 	mu.Lock()
@@ -630,7 +633,8 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 		inst.close()
 		if t == "TLS" {
 			// Reuse probe of the winner (same as the fast path above):
-			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			// a date-bad or trust-bad SIP leg surfaces -2/-3/-4 instead
+			// of the port.
 			dateCode, _ := probeSipTlsDateCode(existing, context.Background())
 			mu.Lock()
 			if relays[key] != existing {
@@ -823,6 +827,58 @@ func relayTLSDateFailureCode(err error) int {
 	return -1
 }
 
+// relayTLSCertTrustFailureCode reports whether err is a certificate-trust
+// failure of the relay setup legs: the peer certificate chain does not
+// verify against the configured roots (issue #1116). Trust verdicts are
+// the typed x509 errors x509.UnknownAuthorityError (self-signed leaf,
+// untrusted or missing CA — no chain reaches a trusted root) and
+// x509.CertificateInvalidError{Reason: NoValidChains} (candidate chains
+// all rejected: distrusted SPKI, policy/key-usage, too many constraints),
+// unwrapped through tls.CertificateVerificationError by errors.As.
+// HostnameError, SystemRootsError and other verify failures (including
+// the zero-Reason NotAuthorizedToSign shape) stay -1 generic; a
+// defensive text fallback keeps wrapped/legacy shapes that lose the
+// typed error. Callers must run date classification FIRST
+// (relayTLSDateFailureCode): date markers never map to trust.
+func relayTLSCertTrustFailureCode(err error) int {
+	if err == nil {
+		return -1
+	}
+	var unknown x509.UnknownAuthorityError
+	if errors.As(err, &unknown) {
+		return -4
+	}
+	var invalid x509.CertificateInvalidError
+	if errors.As(err, &invalid) && invalid.Reason == x509.NoValidChains {
+		return -4
+	}
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "signed by unknown authority"),
+		strings.Contains(msg, "no valid chains"):
+		return -4
+	}
+	return -1
+}
+
+// relayTLSSetupFailureCode maps a relay-setup TLS dial failure to the
+// Ensure* return code (issue #1116): date classification first — the
+// -2/-3 clock-skew codes win, so an expired-root + untrusted-leaf shape
+// (the unknown-authority text embeds the root's date verdict) keeps
+// the date code and date markers never map to trust — then
+// certificate-trust failures map to -4 (SETUP_TLS_CERT_UNTRUSTED),
+// mirroring how -2/-3 already surface; everything else (healthy, or a
+// non-cert failure) stays -1 so lazy per-connection behavior is
+// unchanged. Classification only — verification is unchanged and
+// still fails closed; the codes let Kotlin render the dedicated
+// trust refusal instead of a bare unavailable error.
+func relayTLSSetupFailureCode(err error) int {
+	if code := relayTLSDateFailureCode(err); code != -1 {
+		return code
+	}
+	return relayTLSCertTrustFailureCode(err)
+}
+
 // turnAllocFailureReason maps a TURN allocation failure to the relay
 // media-failure reason code (issue #625 TURN leg): certificate-date
 // dial failures name the date cause so the app log can distinguish a
@@ -852,9 +908,10 @@ func turnAllocFailureReason(err error, generic string) string {
 // in this mode (media relaying arrives with the TURN slice). Returns
 // the local port (> 0), -2/-3 when the remote TLS setup failed on a
 // certificate date error (expired / not yet valid — see
-// relayTLSDateFailureCode), or -1 on any other failure (fail-closed:
-// callers must refuse registration rather than fall back to direct).
-// The proxy password is never logged.
+// relayTLSDateFailureCode), -4 when the remote certificate is not
+// trusted (#1116, see relayTLSSetupFailureCode), or -1 on any other
+// failure (fail-closed: callers must refuse registration rather than
+// fall back to direct). The proxy password is never logged.
 func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPass string, proxyTls bool, remoteHost string, remotePort int, caCertPath string) int {
 	proxyHost = strings.TrimSpace(proxyHost)
 	remoteHost = strings.TrimSpace(remoteHost)
@@ -901,12 +958,13 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 			mu.Unlock()
 			// #598 residual reuse probe (parity with the creation probe
 			// in startSocksTunnel via reuseSocksDateCode): a certificate
-			// rotated expired on a live reused relay must surface as the
-			// date code (-2/-3) instead of the port, WITHOUT closing or
-			// deleting the relay — every subsequent Ensure re-probes
-			// consistently, closing mid-call stays deferred aggression.
-			// Non-date probe failure returns the port; the lazy
-			// per-connection dial is unchanged.
+			// rotated expired — or rotated untrusted (#1116) — on a live
+			// reused relay must surface as the setup code (-2/-3/-4)
+			// instead of the port, WITHOUT closing or deleting the
+			// relay — every subsequent Ensure re-probes consistently,
+			// closing mid-call stays deferred aggression. Non-cert probe
+			// failure returns the port; the lazy per-connection dial is
+			// unchanged.
 			dateCode := reuseSocksDateCode(existing)
 			mu.Lock()
 			if relays[key] != existing {
@@ -947,7 +1005,7 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
 		emitLog("SOCKS SIP relay error for " + redactSocksUsername(key) + ": " + err.Error())
-		return relayTLSDateFailureCode(err)
+		return relayTLSSetupFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
 	mu.Lock()
@@ -963,7 +1021,8 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 			mu.Unlock()
 			inst.close()
 			// Reuse probe of the winner (same as the fast path above):
-			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			// a date-bad or trust-bad SIP leg surfaces -2/-3/-4 instead
+			// of the port.
 			dateCode := reuseSocksDateCode(existing)
 			mu.Lock()
 			if relays[key] != existing {
@@ -995,8 +1054,9 @@ func EnsureSocksRelay(proxyHost string, proxyPort int, proxyUser string, proxyPa
 // whose SDP/RTP/RTCP media is strictly relayed through an RFC 5766/8656
 // TURN allocation (default TLS, or TCP/UDP). Returns the local loopback
 // port (> 0), -2/-3 on remote TLS certificate date failures (see
-// relayTLSDateFailureCode), or -1 on any other validation/setup error
-// (fail-closed).
+// relayTLSDateFailureCode), -4 when the remote certificate is not
+// trusted (#1116, see relayTLSSetupFailureCode), or -1 on any other
+// validation/setup error (fail-closed).
 // Credentials are never logged.
 //
 // Reuse normally requires an exact credHash match. A mismatch whose
@@ -1070,9 +1130,10 @@ func EnsureSocksTurnRelay(
 			// in startSocksTunnel via reuseSocksDateCode): probe only the
 			// SIP leg — TURN-leg certificate failures already surface
 			// via allocation reasons and are deliberately NOT probed
-			// here. A date failure (-2/-3) is returned instead of the
-			// port WITHOUT closing or deleting the relay; non-date
-			// probe failure returns the port (lazy unchanged).
+			// here. A date (-2/-3) or trust (-4) failure is returned
+			// instead of the port WITHOUT closing or deleting the
+			// relay; non-cert probe failure returns the port (lazy
+			// unchanged).
 			dateCode := reuseSocksDateCode(existing)
 			mu.Lock()
 			if relays[key] != existing {
@@ -1101,9 +1162,10 @@ func EnsureSocksTurnRelay(
 			port := existing.localPort
 			mu.Unlock()
 			// #598 residual reuse probe, same as the hash-match arm
-			// above: a SIP-leg certificate rotated date-bad must
-			// surface -2/-3 on this refreshed relay too instead of
-			// swallowing per-connection. The credential refresh and
+			// above: a SIP-leg certificate rotated date-bad — or
+			// trust-bad (#1116) — must surface -2/-3/-4 on this
+			// refreshed relay too instead of swallowing per-connection.
+			// The credential refresh and
 			// hash stamp above stand either way.
 			dateCode := reuseSocksDateCode(existing)
 			mu.Lock()
@@ -1158,7 +1220,7 @@ func EnsureSocksTurnRelay(
 	if err := inst.startSocksTunnel(ctx); err != nil {
 		cancel()
 		emitLog("SOCKS+TURN relay error for " + redactSocksUsername(key) + ": " + err.Error())
-		return relayTLSDateFailureCode(err)
+		return relayTLSSetupFailureCode(err)
 	}
 	go inst.cleanupLoop(ctx)
 	mu.Lock()
@@ -1174,7 +1236,8 @@ func EnsureSocksTurnRelay(
 			mu.Unlock()
 			inst.close()
 			// Reuse probe of the winner (same as the fast path above):
-			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			// a date-bad or trust-bad SIP leg surfaces -2/-3/-4 instead
+			// of the port.
 			dateCode := reuseSocksDateCode(existing)
 			mu.Lock()
 			if relays[key] != existing {
@@ -1199,7 +1262,8 @@ func EnsureSocksTurnRelay(
 			mu.Unlock()
 			inst.close()
 			// Reuse probe of the winner (same as the fast-path arms):
-			// a date-bad SIP leg surfaces -2/-3 instead of the port.
+			// a date-bad or trust-bad SIP leg surfaces -2/-3/-4 instead
+			// of the port.
 			dateCode := reuseSocksDateCode(existing)
 			mu.Lock()
 			if relays[key] != existing {
