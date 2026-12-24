@@ -301,6 +301,10 @@
     <string name="messages_composer_picture">به‌صورت یک پیام تصویری ارسال می‌شود</string>
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
     <string name="msg_err_store_unavailable">پیام ارسال نشد: حافظه پیام‌ها در دسترس نیست</string>
     <string name="msg_not_saved">ذخیره نشد: حافظه پیام‌ها در دسترس نیست</string>
@@ -695,6 +699,7 @@
     <string name="messages_new_picture_too_many_recipients">یک پیام تصویری حداکثر می‌تواند برای 10 نفر ارسال شود</string>
     <string name="messages_mms_tap_to_retry">برای تلاش مجدد دانلود ضربه بزنید</string>
     <string name="messages_mms_picture_not_sent">ارسال تصویر ناموفق بود</string>
+    <string name="messages_mms_gif_still_notice">تصویر متحرک برای سیم‌کارت بیش از حد بزرگ است؛ فقط یک تصویر ثابت ارسال می‌شود.</string>
     <string name="messages_mms_group_reply_sender_only">پیام گروهی است، اما شماره خود شما مشخص نیست. پاسخ فقط به فرستنده می‌رسد.</string>
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>

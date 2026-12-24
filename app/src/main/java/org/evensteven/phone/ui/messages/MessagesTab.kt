@@ -34,6 +34,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -770,38 +771,47 @@ fun MessageThreadSheet(
                     }
                     val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
                     Thread {
-                        val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
-                            context, sub, conversation.remoteAddress, picked, words,
-                        )
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            val notSent = context.getString(R.string.messages_mms_picture_not_sent)
-                            // #1153: a role-absent refusal names the cause and
-                            // the fix; every other failure keeps the generic words.
-                            val failedReason = when (val failure = result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
-                                null -> null
-                                else -> when (failure.reason) {
-                                    "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
-                                        failure,
-                                        context.getString(R.string.msg_status_failed),
-                                        context.getString(R.string.msg_status_not_confirmed),
-                                    )
-                                    else -> notSent
-                                }
+                        // #1150: an oversize animated GIF must not leave silently as a still JPEG.
+                        val textBytes = words.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+                        if (runCatching { GifStillNotice.stillOnlyNow(context, picked.toString(), textBytes, sub) }.getOrElse { false }) {
+                            val notice = context.getString(R.string.messages_mms_gif_still_notice)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
                             }
-                            threadState = reduceThreadUiState(
-                                threadState,
-                                ThreadUiEvent.PictureSendSettled(
-                                    words,
-                                    if (result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
-                                        SendOutcome.Dispatched()
-                                    } else {
-                                        SendOutcome.Failed(failedReason ?: notSent)
-                                    },
-                                ),
+                        } else {
+                            val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                                context, sub, conversation.remoteAddress, picked, words,
                             )
-                            if (result !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
-                                Toast.makeText(context, failedReason ?: notSent, Toast.LENGTH_SHORT).show()
-                                EvenStevenEvents.text(kind = "toast", text = failedReason ?: notSent)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                // #1153: a role-absent refusal names the cause and
+                                // the fix; every other failure keeps the generic words.
+                                val failedReason = when (val failure = result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
+                                    null -> null
+                                    else -> when (failure.reason) {
+                                        "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
+                                            failure,
+                                            context.getString(R.string.msg_status_failed),
+                                            context.getString(R.string.msg_status_not_confirmed),
+                                        )
+                                        else -> notSent
+                                    }
+                                }
+                                threadState = reduceThreadUiState(
+                                    threadState,
+                                    ThreadUiEvent.PictureSendSettled(
+                                        words,
+                                        if (result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                            SendOutcome.Dispatched()
+                                        } else {
+                                            SendOutcome.Failed(failedReason ?: notSent)
+                                        },
+                                    ),
+                                )
+                                if (result !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                    Toast.makeText(context, failedReason ?: notSent, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = failedReason ?: notSent)
+                                }
                             }
                         }
                     }.start()
@@ -850,12 +860,23 @@ fun MessageThreadSheet(
                 effectiveState
             }
 
+            val gifStillNotice by produceState<String?>(null, composerState.attachedPicture, composerState.draft, composerState.sendError, simLossLatch.chosenLineId) {
+                value = if (simPictures && composerState.attachedPicture != null && composerState.sendError == null) {
+                    val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
+                    val textBytes = effectiveState.draftForSendOrNull()?.toByteArray()?.size ?: 0
+                    if (GifStillNotice.stillOnly(context, composerState.attachedPicture, textBytes, sub)) {
+                        context.getString(R.string.messages_mms_gif_still_notice)
+                    } else null
+                } else null
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
             ) {
                 MessageComposer(
                     state = composerState,
+                    gifStillNotice = gifStillNotice,
                     onDraftChanged = { text ->
                         threadState = reduceThreadUiState(threadState, ThreadUiEvent.DraftChanged(text))
                         if (isSimLossBlocked) {
@@ -1181,9 +1202,20 @@ fun NewSipMessageDialog(
         if (picked != null) onEvent(NewMessageUiEvent.PictureAttached(picked.toString()))
     }
 
+    val gifStillNotice by produceState<String?>(null, uiState.attachedPicture, uiState.body, uiState.selectedAccountId) {
+        value = if (uiState.attachedPicture != null && uiState.selectedAccountId.startsWith("carrier:")) {
+            val sub = uiState.selectedAccountId.removePrefix("carrier:").toIntOrNull() ?: -1
+            val textBytes = uiState.body.trim().toByteArray().size
+            if (GifStillNotice.stillOnly(dialogContext, uiState.attachedPicture, textBytes, sub)) {
+                dialogContext.getString(R.string.messages_mms_gif_still_notice)
+            } else null
+        } else null
+    }
+
     NewMessageDialogUi(
         state = dialogState,
         accountOptions = accountOptions,
+        gifStillNotice = gifStillNotice,
         // The warning is worded for SIP accounts; a lost SIM has its own reason.
         offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
         onEvent = onEvent,
