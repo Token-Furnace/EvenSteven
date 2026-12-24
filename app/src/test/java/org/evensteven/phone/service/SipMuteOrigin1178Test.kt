@@ -56,15 +56,16 @@ class SipMuteOrigin1178Test {
     // ------------------------------------------------- artefact gate on the forward
 
     @Test
-    fun artefactTelecomFalse_neverAppliesWithoutGenuineOrigin() {
-        // The gate: a Telecom false applies only while the service-wide
-        // true->false transition marker was consumed for this delivery.
+    fun artefactTelecomFalse_appliesOnlyViaWindowVerdict() {
+        // #599: the false direction now goes through the window verdict
+        // (genuine+acked, or artefact-window passed with ack/Telecom
+        // origin); the decision still precedes applySipMute.
         assertTrue(
-            "false forward must require the genuine-origin marker",
-            handler.contains("val apply = seamOk && (muted || genuineUnmute)")
+            "false forward must go through the window verdict",
+            handler.contains("SipCallTransitions.shouldApplyTelecomUnmute(")
         )
         val applyAt = handler.indexOf("applySipMute(muted)")
-        val gateAt = handler.indexOf("val apply = seamOk && (muted || genuineUnmute)")
+        val gateAt = handler.indexOf("val apply = if (muted)")
         assertTrue("gate present", gateAt >= 0)
         assertTrue("gate must decide BEFORE applySipMute", gateAt < applyAt)
     }
