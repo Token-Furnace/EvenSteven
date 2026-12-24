@@ -629,6 +629,9 @@ class EvenStevenApp : Application() {
             nearAudioStore = { nearWriteUps.store },
             captionSpeeds = { captionSpeeds },
         )
+        // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
+        voipMessageRepository.pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }
+        voipMessageRepository.announcePendingAnnounces()
         // #834: measure before a call needs it, never in the call.
         CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
             captionSpeeds.checkByItself(
