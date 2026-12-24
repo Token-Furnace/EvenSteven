@@ -54,6 +54,7 @@ import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.spamlist.AddOutcome
 import org.evensteven.phone.spamlist.OfferPlacement
 import org.evensteven.phone.spamlist.PendingAdd
+import org.evensteven.phone.spamlist.PendingReview
 import org.evensteven.phone.spamlist.SpamListCatalog
 import org.evensteven.phone.spamlist.SpamListError
 import org.evensteven.phone.spamlist.SpamListOffer
@@ -72,6 +73,7 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     val store = EvenStevenApp.instance.spamLists
     val lists by store.lists.collectAsState()
     val pendingAdd by store.pendingAdd.collectAsState()
+    val pendingReview by store.pendingReview.collectAsState()
     val addError by store.addError.collectAsState()
     val adding by store.adding.collectAsState()
     val addRefusal by store.addRefusal.collectAsState()
@@ -148,6 +150,10 @@ internal fun SpamListsSettings(canAdd: Boolean) {
                 schedule()
             }
         },
+        pendingReview = pendingReview,
+        // The reviewed warning holds THIS download; accepting installs exactly it.
+        onConfirmReview = { review -> background { store.confirmReview(review) } },
+        onDismissReview = { store.dismissReview() },
     )
 }
 
@@ -207,6 +213,9 @@ internal fun SpamListsSection(
     addRefusal: SpamListRefusal? = null,
     onConfirmAdd: (PendingAdd) -> Unit = {},
     onDismissAdd: () -> Unit = {},
+    pendingReview: PendingReview? = null,
+    onConfirmReview: (PendingReview) -> Unit = {},
+    onDismissReview: () -> Unit = {},
     canAdd: Boolean = true,
     canReadContacts: Boolean = true,
     saveFailed: Boolean = false,
@@ -348,6 +357,13 @@ internal fun SpamListsSection(
             dismissRes = R.string.spam_list_dont_install,
             onConfirm = { onConfirmAdd(pending) },
             onDismiss = onDismissAdd,
+        )
+    }
+    pendingReview?.let { review ->
+        ReviewedChangeStep(
+            review = review,
+            onConfirm = { onConfirmReview(review) },
+            onDismiss = onDismissReview,
         )
     }
 }

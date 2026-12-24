@@ -74,6 +74,27 @@ internal data class PendingAdd(
     val lastModified: String?,
 )
 
+/**
+ * A refresh the size guard kept back, held for the user's review (#958 ATTEST22):
+ * the reviewed warning shows THIS download, and only an explicit acceptance of
+ * this very download installs it. [contentHash] binds the acceptance to the
+ * actual download bytes that were reviewed; [turn] is the refresh turn that
+ * fetched them, so a download fetched later cannot ride on this warning.
+ */
+internal data class PendingReview(
+    val listId: String,
+    val name: String,
+    val snapshot: SpamList,
+    val contentHash: String,
+    val turn: Int,
+    val beforeCount: Int,
+    val beforeCovered: Long,
+    val rejectedCount: Int,
+    val etag: String?,
+    val lastModified: String?,
+    val tripped: SpamListError,
+)
+
 /** Outcome of [SpamListStore.beginAdd]: exactly one install path, never partial. */
 internal sealed interface AddOutcome {
     data class Installed(val list: SubscribedSpamList) : AddOutcome
@@ -107,6 +128,10 @@ internal class SpamListStore(
 
     private val _pendingAdd = MutableStateFlow<PendingAdd?>(null)
     val pendingAdd: StateFlow<PendingAdd?> = _pendingAdd.asStateFlow()
+
+    private val _pendingReview = MutableStateFlow<PendingReview?>(null)
+    /** A guarded refresh held for review: shown to the user before anything is installed. */
+    val pendingReview: StateFlow<PendingReview?> = _pendingReview.asStateFlow()
 
     private val _addError = MutableStateFlow<SpamListError?>(null)
     val addError: StateFlow<SpamListError?> = _addError.asStateFlow()
@@ -466,15 +491,18 @@ internal class SpamListStore(
         _lists.value.fold(others) { all, list -> all.withRule(list.rule, list.actions) }
 
     /**
-     * [userAsked] is for a refresh the user started: the list may really have
-     * shrunk or grown, so both size guards are off. Unattended refreshes keep
-     * the old copy when the new one looks implausible.
+     * [userAsked] is for a refresh the user started from Settings: the size
+     * guards still apply, exactly as for an unattended refresh, so an
+     * implausible shrink or growth keeps the earlier copy and says why. What
+     * [userAsked] adds is the reviewed acceptance: the held download is shown
+     * to the user, and only their explicit acceptance of THIS download installs
+     * it. Unattended refreshes never install past the guards.
      */
     fun refresh(id: String, userAsked: Boolean = false) {
         val list = _lists.value.firstOrNull { it.id == id } ?: return
         // No download without the user's acceptance of the publisher's terms.
         if (list.termsAcceptedMs <= 0) return
-        val turn = refreshes.merge(id, 1, Int::plus)
+        val turn = refreshes.merge(id, 1, Int::plus)!!
         fun superseded() = refreshes[id] != turn
         val response = try {
             // Without a readable copy a 304 answer would leave the list empty for good.
@@ -489,15 +517,16 @@ internal class SpamListStore(
         }
         synchronized(this) {
             if (superseded()) return
-            apply(list, response, userAsked)
+            apply(list, response, userAsked, turn)
         }
     }
 
-    private fun apply(list: SubscribedSpamList, response: SpamListResponse, userAsked: Boolean) {
+    private fun apply(list: SubscribedSpamList, response: SpamListResponse, userAsked: Boolean, turn: Int) {
         val id = list.id
         // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
         if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED && id in numbers) {
             update(id) { it.copy(updatedMs = nowMs(), error = null) }
+            dropStaleReview(id)
             return
         }
         val body = response.body
@@ -505,13 +534,87 @@ internal class SpamListStore(
         when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
             is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
             is SpamListValidation.Accepted -> {
-                if (!userAsked && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
-                if (!userAsked && grew(list, result.valid)) return fail(id, SpamListError.GREW)
-                // A refresh installs the readable rows at once; the invalid
-                // ones are only counted for the settings note.
-                store(id, result.valid, response, result.rejectedCount)
+                val shrunk = result.valid.size * 2 < list.count
+                val exploded = grew(list, result.valid)
+                when {
+                    shrunk -> return keepLastGood(id, list, result, response, userAsked, turn, SpamListError.SHRANK)
+                    exploded -> return keepLastGood(id, list, result, response, userAsked, turn, SpamListError.GREW)
+                    else -> {
+                        // A refresh installs the readable rows at once; the invalid
+                        // ones are only counted for the settings note.
+                        dropStaleReview(id)
+                        store(id, result.valid, response.etag, response.lastModified, result.rejectedCount)
+                    }
+                }
             }
         }
+    }
+
+    /** A download for [id] overtook a held review: its warning is stale and cannot authorize anything. */
+    private fun dropStaleReview(id: String) {
+        if (_pendingReview.value?.listId == id) _pendingReview.value = null
+    }
+
+    /**
+     * The size guard kept the new download back: the earlier copy stays in use
+     * and the row says why, whether the user asked for the refresh or not —
+     * the same protection for a manual and an unattended refresh. A refresh
+     * the user started additionally holds the download for review: the reviewed
+     * warning shows THIS download, and only the user's explicit acceptance of
+     * this very download installs it. An unattended trip never leaves a
+     * reviewed warning from an older download alive.
+     */
+    private fun keepLastGood(
+        id: String,
+        list: SubscribedSpamList,
+        result: SpamListValidation.Accepted,
+        response: SpamListResponse,
+        userAsked: Boolean,
+        turn: Int,
+        error: SpamListError,
+    ) {
+        fail(id, error)
+        if (!userAsked) {
+            if (_pendingReview.value?.listId == id) _pendingReview.value = null
+            return
+        }
+        val body = response.body ?: return
+        _pendingReview.value = PendingReview(
+            listId = id,
+            name = list.offer.name,
+            snapshot = result.valid,
+            contentHash = sha256(body),
+            turn = turn,
+            beforeCount = list.count,
+            beforeCovered = list.coveredCount,
+            rejectedCount = result.rejectedCount,
+            etag = response.etag,
+            lastModified = response.lastModified,
+            tripped = error,
+        )
+    }
+
+    /**
+     * The user accepted the reviewed change: install exactly the reviewed
+     * download, nothing else. The acceptance binds THIS download — the very
+     * instance the warning showed, with its content hash and refresh turn — so
+     * a stale warning from another download, replaced or superseded, cannot
+     * authorize an install.
+     */
+    @Synchronized
+    fun confirmReview(expected: PendingReview): Boolean {
+        val held = _pendingReview.value ?: return false
+        if (held !== expected || held.contentHash != expected.contentHash) return false
+        if (refreshes[held.listId] != held.turn) return false
+        _pendingReview.value = null
+        if (_lists.value.none { it.id == held.listId }) return false
+        store(held.listId, held.snapshot, held.etag, held.lastModified, held.rejectedCount)
+        return true
+    }
+
+    /** The user declined the reviewed change: nothing is installed, the earlier copy stays. */
+    fun dismissReview() {
+        _pendingReview.value = null
     }
 
     /**
@@ -551,7 +654,7 @@ internal class SpamListStore(
         }
 
     @Synchronized
-    private fun store(id: String, parsed: SpamList, response: SpamListResponse, skipped: Int) {
+    private fun store(id: String, parsed: SpamList, etag: String?, lastModified: String?, skipped: Int) {
         // Removed while the download ran.
         if (_lists.value.none { it.id == id }) return
         val old = numbers[id]
@@ -565,7 +668,7 @@ internal class SpamListStore(
         val saved = update(id) {
             it.copy(
                 count = parsed.size, coveredCount = parsed.coveredCount, hasCopy = true, updatedMs = nowMs(), error = null,
-                etag = response.etag, lastModified = response.lastModified,
+                etag = etag, lastModified = lastModified,
                 skipped = skipped,
             )
         }
@@ -587,6 +690,7 @@ internal class SpamListStore(
 
     private fun fail(id: String, error: SpamListError) {
         update(id) { it.copy(error = error) }
+        dropStaleReview(id)
     }
 
     @Synchronized
@@ -669,6 +773,10 @@ internal class SpamListStore(
         private const val DOWNLOAD_LIMIT_MS = 120_000L
         /** A refresh must gain more than this many numbers (and double) to look implausible. */
         private const val GREW_MIN_MORE = 1_000L
+
+        /** The download bytes the reviewed warning showed; the acceptance binds this hash. */
+        private fun sha256(bytes: ByteArray): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
         /** Not one of the suggested addresses, so the user typed it. */
         fun isPrivate(url: String) = SpamListCatalog.offers.none { it.url == url }

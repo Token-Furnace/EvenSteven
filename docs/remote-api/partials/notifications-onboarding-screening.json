@@ -2477,9 +2477,9 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:293",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:302",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:293",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:302",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2487,8 +2487,8 @@
         "parityNote": "same"
       },
       "conditions": "screening on and list not yet added",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:293",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:307"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:302",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:316"
     },
     {
       "id": "spam_list_address",
@@ -2508,9 +2508,9 @@
         "type -> https list address"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:242",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:251",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:242",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:251",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2518,8 +2518,8 @@
         "parityNote": "same"
       },
       "conditions": "screening on",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:242",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:244"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:251",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:253"
     },
     {
       "id": "spam_list_add_address",
@@ -2539,9 +2539,9 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:244",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:253",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:244",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:253",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2549,8 +2549,8 @@
         "parityNote": "same"
       },
       "conditions": "screening on and address readable",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:244",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:246"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:253",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:255"
     },
     {
       "id": "spam_list_open_terms",
@@ -2570,9 +2570,9 @@
         "click -> publisher terms in browser"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:350",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:359",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:350",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:359",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2580,8 +2580,8 @@
         "parityNote": "same"
       },
       "conditions": "terms step open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:350",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:364"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:359",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:380"
     },
     {
       "id": "spam_list_accept",
@@ -2601,9 +2601,9 @@
         "click -> add and download"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:361",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:377",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:361",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:377",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2611,8 +2611,8 @@
         "parityNote": "same"
       },
       "conditions": "terms step open; disabled when refused",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:361",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:381"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:377",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:397"
     },
     {
       "id": "spam_list_cancel",
@@ -2632,9 +2632,9 @@
         "click -> close"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:362",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:378",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:362",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:378",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2642,8 +2642,8 @@
         "parityNote": "same"
       },
       "conditions": "terms step open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:362",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:382"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:378",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:398"
     },
     {
       "id": "spam_list_update",
@@ -2652,7 +2652,7 @@
       "role": "refresh",
       "label": {
         "text": null,
-        "stringResource": "R.string.spam_list_update; R.string.spam_list_blocks; R.string.spam_list_warns; R.string.spam_list_accepted; R.string.spam_list_error_download; R.string.spam_list_error_large; R.string.spam_list_error_unreadable; R.string.spam_list_error_shrank",
+        "stringResource": "R.string.spam_list_update; R.string.spam_list_blocks; R.string.spam_list_warns; R.string.spam_list_accepted; R.string.spam_list_error_download; R.string.spam_list_error_large; R.string.spam_list_error_unreadable; R.string.spam_list_error_shrank; R.string.spam_list_review_diff; R.string.spam_list_review_attest; R.string.spam_list_review_accept",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -2663,9 +2663,10 @@
         "click -> download now"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:524",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:540",
+      "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/ReviewedChangeStep.kt:43; app/src/main/java/org/evensteven/phone/ui/settings/ReviewedChangeStep.kt:49",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:524",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:540",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2673,8 +2674,8 @@
         "parityNote": "same"
       },
       "conditions": "spam list section shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:524",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:417"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:540",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:433"
     },
     {
       "id": "spam_list_remove",
@@ -2694,9 +2695,9 @@
         "click -> delete list"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:525",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:541",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:525",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:541",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2704,8 +2705,8 @@
         "parityNote": "same"
       },
       "conditions": "spam list section shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:525",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:419"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:541",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:435"
     },
     {
       "id": "spam_list_block",
@@ -2725,9 +2726,9 @@
         "toggle -> block or warn"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:379",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:395",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:379",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:395",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2735,8 +2736,8 @@
         "parityNote": "same"
       },
       "conditions": "spam list section shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:379",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:400"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:395",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:416"
     },
     {
       "id": "spam_list_publisher",
@@ -2880,9 +2881,9 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:204",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:210",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:204",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:210",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2890,8 +2891,8 @@
         "parityNote": "same"
       },
       "conditions": "suggested lists, top level",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:204",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:207"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:210",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:213"
     },
     {
       "id": "spam_list_country",
@@ -2911,9 +2912,9 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:217",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:226",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:217",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:226",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2921,8 +2922,8 @@
         "parityNote": "same"
       },
       "conditions": "a continent is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:217",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:220"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:226",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:229"
     },
     {
       "id": "spam_list_back",
@@ -2942,9 +2943,9 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:278",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:287",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:278",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:287",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2952,8 +2953,8 @@
         "parityNote": "same"
       },
       "conditions": "a continent or country is open",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:278",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:292"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:287",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:301"
     },
     {
       "id": "spam_list_install_valid",
@@ -2973,9 +2974,9 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:318",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:327",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:318",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:327",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -2983,8 +2984,8 @@
         "parityNote": "same"
       },
       "conditions": "some numbers were rejected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:318",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:332"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:327",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:341"
     },
     {
       "id": "spam_list_dont_install",
@@ -3004,9 +3005,9 @@
         "click -> terms step"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:323",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:332",
       "dataSource": "SpamListStore",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:323",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:332",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3014,8 +3015,8 @@
         "parityNote": "same"
       },
       "conditions": "some numbers were rejected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:323",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:337"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:332",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:346"
     },
     {
       "id": "spam_list_license_callshield_text",
@@ -3035,7 +3036,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3045,8 +3046,8 @@
         "parityNote": "same"
       },
       "conditions": "CallShield card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370"
     },
     {
       "id": "spam_list_license_opencallshield_text",
@@ -3066,7 +3067,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3076,8 +3077,8 @@
         "parityNote": "same"
       },
       "conditions": "OpenCallShield card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370"
     },
     {
       "id": "spam_list_license_spamchile_text",
@@ -3097,7 +3098,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3107,8 +3108,8 @@
         "parityNote": "same"
       },
       "conditions": "SpamChile card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370"
     },
     {
       "id": "spam_list_license_listahu_text",
@@ -3128,7 +3129,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3138,8 +3139,8 @@
         "parityNote": "same"
       },
       "conditions": "Lista Hu card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:354"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:370"
     },
     {
       "id": "spam_list_freshness_text",
@@ -3159,7 +3160,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:348",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:357",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3169,8 +3170,8 @@
         "parityNote": "same"
       },
       "conditions": "suggested list card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:348",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:362"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:357",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:378"
     },
     {
       "id": "spam_list_terms_govern_text",
@@ -3190,7 +3191,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:342",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:351",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3200,8 +3201,8 @@
         "parityNote": "same"
       },
       "conditions": "list card",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:342",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:356"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:351",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:372"
     },
     {
       "id": "spam_list_us_limited_ca_text",
@@ -3221,7 +3222,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:290",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:299",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3231,8 +3232,8 @@
         "parityNote": "same"
       },
       "conditions": "US list shown under Canada",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:290",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:304"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:299",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:313"
     },
     {
       "id": "spam_list_choice_title_text",
@@ -3252,7 +3253,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:310",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:319",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3262,8 +3263,8 @@
         "parityNote": "same"
       },
       "conditions": "some numbers were rejected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:310",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:324"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:319",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:333"
     },
     {
       "id": "spam_list_choice_counts_text",
@@ -3283,7 +3284,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:314",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:323",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3293,8 +3294,8 @@
         "parityNote": "same"
       },
       "conditions": "some numbers were rejected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:314",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:328"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:323",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:337"
     },
     {
       "id": "spam_list_zero_valid_text",
@@ -3314,7 +3315,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:405",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:421",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3324,8 +3325,8 @@
         "parityNote": "same"
       },
       "conditions": "no number of a new list is valid",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:405",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:426"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:421",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:442"
     },
     {
       "id": "spam_list_skipped_text",
@@ -3345,7 +3346,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:403",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3355,7 +3356,7 @@
         "parityNote": "same"
       },
       "conditions": "the installed copy left out unreadable rows",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:403",
       "stringRef": "app/src/main/res/values/strings.xml:655"
     },
     {
@@ -3376,7 +3377,7 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:414",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:430",
       "dataSource": "SpamListCatalog",
       "dataRef": "app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:29",
       "enginePaths": {
@@ -3386,7 +3387,7 @@
         "parityNote": "same"
       },
       "conditions": "an unattended update was over twice the size",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:414",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:430",
       "stringRef": "app/src/main/res/values/strings.xml:641"
     },
     {
@@ -3407,9 +3408,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:403",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:403",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3417,8 +3418,8 @@
         "parityNote": "same"
       },
       "conditions": "the phone has no readable copy of the list",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:387"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:403",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:403"
     },
     {
       "id": "spam_list_ranges_text",
@@ -3438,9 +3439,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:398",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:414",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:398",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:414",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3448,8 +3449,8 @@
         "parityNote": "same"
       },
       "conditions": "the list matches more numbers than it has rows",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:398",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:398"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:414",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:414"
     },
     {
       "id": "spam_list_unsupported_countries_text",
@@ -3469,9 +3470,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:443",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:443",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3479,8 +3480,8 @@
         "parityNote": "same"
       },
       "conditions": "a new list has numbers of unsupported countries only",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:427"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:443",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:443"
     },
     {
       "id": "spam_list_error_save_text",
@@ -3500,9 +3501,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:225",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:234",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:225",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:234",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3510,8 +3511,8 @@
         "parityNote": "same"
       },
       "conditions": "Shown when the last write of the saved lists failed, or an add or refresh could not be saved.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:225",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:225; app/src/main/res/values/strings.xml:651"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:234",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:234; app/src/main/res/values/strings.xml:651"
     },
     {
       "id": "spam_list_error_unsupported_text",
@@ -3531,9 +3532,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:438",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:454",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:438",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:454",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3541,8 +3542,8 @@
         "parityNote": "same"
       },
       "conditions": "an update has numbers of unsupported countries only",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:438",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:438"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:454",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:454"
     },
     {
       "id": "spam_list_needs_contacts_text",
@@ -3562,9 +3563,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:388",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:404",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:388",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:404",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3572,8 +3573,8 @@
         "parityNote": "same"
       },
       "conditions": "the app may not read contacts",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:388",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:388"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:404",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:404"
     },
     {
       "id": "spam_list_add_failed_text",
@@ -3593,9 +3594,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:429",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:445",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:429",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:445",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3603,8 +3604,8 @@
         "parityNote": "same"
       },
       "conditions": "a new list could not be downloaded",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:429",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:429"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:445",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:445"
     },
     {
       "id": "spam_list_add_too_large_text",
@@ -3624,9 +3625,9 @@
         "none"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:444",
       "dataSource": "SpamListCatalog",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:444",
       "enginePaths": {
         "baresip": "shared",
         "linphone": "shared",
@@ -3634,8 +3635,8 @@
         "parityNote": "same"
       },
       "conditions": "a new list is too large",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:428"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:444",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:444"
     },
     {
       "id": "screening_action_cancel",
@@ -4248,17 +4249,17 @@
         "click -> perLineId = list.id, opens per_line_texts_dialog for this list"
       ],
       "codePath": "TextButton(onClick = { onPerLine(list.id) }) testTag spam_list_texts_per_line",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:479",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:495",
       "dataSource": "SubscribedSpamList.id; onPerLine = { perLineId = it }",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:260",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:269",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",
         "parity": "engine-neutral"
       },
       "conditions": "ES-SMS23 per-list Texts controls next to each installed-list row; enabled = textsGate honesty cascade.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:479",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:484"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:495",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:500"
     },
     {
       "id": "spam_list_texts_choice_chip",
@@ -4279,17 +4280,17 @@
         "click -> onSetTextsChoice(list.id, option) writes sms_texts_choice_<listId>; testTag spam_list_texts_choice_<option>"
       ],
       "codePath": "FilterChip(selected/enabled/onClick = { onSetTextsChoice(list.id, option) }) testTag spam_list_texts_choice_${option.name.lowercase()}",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:497",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:513",
       "dataSource": "TextsChoice.entries; textsChoice = textsChoiceOf(list.id)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:124",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:126",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",
         "parity": "engine-neutral"
       },
       "conditions": "ES-SMS23 per-list Texts choice Off/Warn/Move-to-Blocked beside the label chip row testTag spam_list_texts_choice; label = textsChoiceLabelRes(option).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:497",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:501"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:513",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:517"
     },
     {
       "id": "spam_list_texts_reset",
@@ -4310,17 +4311,17 @@
         "click -> onResetTexts(list.id) = settingsRepository.resetListToInherited(it)"
       ],
       "codePath": "TextButton(onClick = { onResetTexts(list.id) }) testTag spam_list_texts_reset",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:505",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:521",
       "dataSource": "SubscribedSpamList.id; onResetTexts wiring",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:260",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:269",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",
         "parity": "engine-neutral"
       },
       "conditions": "ES-SMS23 per-list Texts reset inside the choice chip row.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:505",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:510"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:521",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:526"
     },
     {
       "id": "spam_list_texts_gate_off",
@@ -4338,16 +4339,16 @@
       ],
       "actions": [],
       "codePath": "Note(stringResource(R.string.spam_list_texts_gate_off))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:513",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:529",
       "dataSource": "textsGate master SMS screening switch",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:513",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:529",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",
         "parity": "engine-neutral"
       },
       "conditions": "ES-SMS23 master-gate cascade honesty: master SMS screening off/unavailable -> Texts controls must not imply protection.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:513"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:529"
     },
     {
       "id": "spam_list_texts_label",
@@ -4366,17 +4367,17 @@
       ],
       "actions": [],
       "codePath": "Text(stringResource(R.string.spam_list_texts_label), style = labelSmall)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:491",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:507",
       "dataSource": "static label",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:491",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:507",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",
         "parity": "engine-neutral"
       },
       "conditions": "ES-SMS23 labelSmall beside spam_list_texts_choice chips and the all-lines default chips.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:491",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:492"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:507",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:508"
     },
     {
       "id": "spam_list_texts_all_default_choice",
@@ -4397,17 +4398,17 @@
         "click -> onSetAllLineDefault(option) writes sms_texts_all_default; testTag spam_list_texts_all_default_<option>"
       ],
       "codePath": "FilterChip(selected/enabled/onClick = { onSetAllLineDefault(option) }) testTag spam_list_texts_all_default_${option.name.lowercase()}",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:550",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:566",
       "dataSource": "TextsChoice.entries; allLineDefault = repo.allLineDefault()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:126",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:128",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",
         "parity": "engine-neutral"
       },
       "conditions": "ES-SMS23 all-lines default Texts selector row testTag spam_list_texts_all_default: the inherited fallback for lists without their own cell.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:550",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:555"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:566",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:571"
     },
     {
       "id": "per_line_texts_dialog",
@@ -4428,7 +4429,7 @@
       "codePath": "AlertDialog(onDismissRequest = onDismiss)",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt:44",
       "dataSource": "perLineId from spam_list_texts_per_line; inventory.bindings lines with subscriptionId",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:274",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:283",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",
@@ -4635,7 +4636,7 @@
       "codePath": "TextButton(onClick = onDismiss) testTag spam_list_texts_close",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt:96",
       "dataSource": "perLineId",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:274",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt:283",
       "enginePaths": {
         "baresip": "No engine call; settings UI only.",
         "linphone": "No engine call; settings UI only.",

@@ -69,10 +69,20 @@ class SpamListStoreTest {
             assertEquals(error, store.lists.value.single().error)
             assertEquals("Mine", store.hit(number, null)?.offer?.name)
         }
-        // A refresh the user asked for accepts even a big growth.
+        // A manual refresh no longer rides past the guard: the same protection
+        // as an unattended one, last good kept and the row notified.
+        answer = { ok(many) }
         store.refresh(id, userAsked = true)
+        assertEquals(SpamListError.GREW, store.lists.value.single().error)
+        assertEquals("Mine", store.hit(number, null)?.offer?.name)
+        // The held download is THIS download; accepting it installs exactly it.
+        val review = store.pendingReview.value
+        assertEquals(id, review?.listId)
+        assertTrue(store.confirmReview(review!!))
+        assertNull(store.pendingReview.value)
         assertNull(store.hit(number, null))
         assertNull(store.lists.value.single().error)
+        assertEquals(1005, store.lists.value.single().count)
     }
 
     @Test fun unreadableCopyIsDownloadedAgainInFull() {
@@ -135,7 +145,13 @@ class SpamListStoreTest {
         store.refresh(id)
         assertEquals(SpamListError.GREW, store.lists.value.single().error)
         assertEquals("Mine", store.hit(number, null)?.offer?.name)
+        // A manual refresh keeps the guard too: last good retained and notified,
+        // and only the user's acceptance of THIS download installs exactly it.
         store.refresh(id, userAsked = true)
+        assertEquals(SpamListError.GREW, store.lists.value.single().error)
+        assertEquals("Mine", store.hit(number, null)?.offer?.name)
+        val review = store.pendingReview.value
+        assertTrue(store.confirmReview(review!!))
         assertNull(store.lists.value.single().error)
         assertEquals(1, store.lists.value.single().count)
     }
@@ -207,8 +223,15 @@ class SpamListStoreTest {
         assertEquals(SpamListError.GREW, reopened.lists.value.single().error)
         assertEquals(false, reopened.lists.value.single().hasCopy)
         assertNull(reopened.hit(number, null))
+        // A manual refresh keeps the guard as well: still no copy, still notified.
         reopened.refresh(id, userAsked = true)
+        assertEquals(SpamListError.GREW, reopened.lists.value.single().error)
+        assertEquals(false, reopened.lists.value.single().hasCopy)
+        assertNull(reopened.hit(number, null))
+        val review = reopened.pendingReview.value
+        assertTrue(reopened.confirmReview(review!!))
         assertTrue(reopened.lists.value.single().hasCopy)
+        assertNull(reopened.lists.value.single().error)
     }
 
     @Test fun onlyListsWithoutACopyAreDownloadedAfterLoading() {

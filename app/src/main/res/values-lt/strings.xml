@@ -974,4 +974,7 @@
     <string name="spam_list_texts_close">Close</string>
     <string name="spam_list_texts_no_lines">No SIM lines available.</string>
     <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
+    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
+    <string name="spam_list_review_accept">Accept this change</string>
 </resources>

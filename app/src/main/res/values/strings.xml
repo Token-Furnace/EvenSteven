@@ -653,10 +653,13 @@
     <string name="spam_list_error_download">The last download failed. Any earlier copy is still used.</string>
     <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
-    <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Update now to accept it.</string>
-    <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Update now to accept it.</string>
+    <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Review the change to accept it.</string>
+    <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Review the change to accept it.</string>
     <string name="spam_list_error_unsupported">The new list has no numbers from a supported country (US, CA, CL, CO, PY). Any earlier copy is still used.</string>
     <string name="spam_list_error_save">This phone could not save the list. Check free storage and try again.</string>
+    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
+    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
+    <string name="spam_list_review_accept">Accept this change</string>
     <string name="screening_reason_spam_list">on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
     <string name="spam_list_duplicate">This list is already added.</string>
