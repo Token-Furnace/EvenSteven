@@ -50,6 +50,7 @@ internal fun rememberJoinStages(threadKey: String, rows: List<VoipMessage>, join
     remember(watcher, rows, joins) {
         val fresh = if (joins) watcher.newlyJoined(rows) else emptyList()
         if (ValueAnimator.areAnimatorsEnabled()) fresh.forEach { stages[it] = JoinStage.AS_RECEIVED }
+        fresh
     }
     for (id in stages.keys.toList()) {
         key(id) {
