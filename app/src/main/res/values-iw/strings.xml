@@ -351,6 +351,8 @@
     <string name="msgserver_failed">הצימוד נכשל. יש להציג קוד חדש ולנסות שוב.</string>
     <string name="mailbox_no_number">עדיין לא יכולות להגיע לכאן הודעות: יש להזין למעלה את מספר הטלפון בן 10 הספרות (DID) של הקו הזה.</string>
     <string name="mailbox_other_number">הגיעו הודעות למספר אחר והן לא הוצגו. יש לבדוק למעלה את מספר הטלפון בן 10 הספרות (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -369,6 +371,7 @@
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
     <string name="notif_carrier_not_sent">לא נשלח: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
