@@ -1023,4 +1023,14 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
+    <string name="sip_signin_failed_server_said">كىرىش مەغلۇپ بولدى. سېرۋېر ئېيتتى: \"%1$s\"</string>
+    <string name="sip_signin_failed_no_reason">كىرىش مەغلۇپ بولدى. سېرۋېر سەۋەب كۆرسەتمىدى</string>
+    <string name="sip_signin_no_answer">كىرمىدىڭىز. سېرۋېر جاۋاب بەرمىدى</string>
+    <string name="sip_signin_no_internet">ئىنتېرنېت يوق</string>
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_meaning_401">SIP 401 نىڭ مەنىسى: سېرۋېر ئىناۋەتلىك كىرىشنى تەلەپ قىلىدۇ. ئەگەر بۇ كىرىش ئەۋەتىلگەندىن كېيىن قايتىپ كەلسە، سېرۋېر ئۇنى قوبۇل قىلمىدى.</string>
+    <string name="sip_signin_meaning_403">SIP 403 نىڭ مەنىسى: سېرۋېر تەلەپنى چۈشەندى، ئەمما ئۇنى رەت قىلدى.</string>
+    <string name="sip_signin_meaning_404">SIP 404 نىڭ مەنىسى: بۇ ھېسابات سېرۋېردا مەۋجۇت ئەمەس، ياكى سېرۋېر ئۇنىڭ دائىرىسىنى باشقۇرمايدۇ.</string>
+    <string name="sip_signin_meaning_503">SIP 503 نىڭ مەنىسى: سېرۋېر ۋاقتىنچە ئىشلەمەيدۇ.</string>
 </resources>

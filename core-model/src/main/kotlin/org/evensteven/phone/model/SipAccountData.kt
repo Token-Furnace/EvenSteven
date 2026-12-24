@@ -108,7 +108,14 @@ data class SipAccount(
 data class AccountStatus(
     val accountId: String,
     val state: RegistrationState = RegistrationState.UNREGISTERED,
-    val detail: String = ""
+    val detail: String = "",
+    // #864 part 1: structured sign-in fields. Engines populate them at the
+    // registration seam; the sign-in factory reads them first and only falls
+    // back to parsing the legacy detail prefix. Defaulted so every existing
+    // constructor keeps compiling unchanged.
+    val sipCode: Int? = null,
+    val sipPhrase: String? = null,
+    val signInAuthSent: Boolean = false
 )
 
 /**

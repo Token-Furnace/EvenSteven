@@ -1023,4 +1023,14 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
+    <string name="sip_signin_failed_server_said">Sisselogimine ebaõnnestus. Server ütles: \"%1$s\"</string>
+    <string name="sip_signin_failed_no_reason">Sisselogimine ebaõnnestus. Server ei öelnud põhjust</string>
+    <string name="sip_signin_no_answer">Pole sisse logitud. Server ei vastanud</string>
+    <string name="sip_signin_no_internet">Internetti pole</string>
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_meaning_401">Mida SIP 401 tähendab: server soovib kehtivat sisselogimist. Kui see tuleb tagasi pärast sisselogimise saatmist, ei aktsepteerinud server seda.</string>
+    <string name="sip_signin_meaning_403">Mida SIP 403 tähendab: server mõistis päringut, kuid keeldus sellest.</string>
+    <string name="sip_signin_meaning_404">Mida SIP 404 tähendab: seda kontot serveril pole või server ei tegele selle domeeniga.</string>
+    <string name="sip_signin_meaning_503">Mida SIP 503 tähendab: server on ajutiselt kättesaamatu.</string>
 </resources>

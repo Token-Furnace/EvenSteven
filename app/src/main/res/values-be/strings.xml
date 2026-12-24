@@ -1047,4 +1047,14 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
+    <string name="sip_signin_failed_server_said">Уваход не ўдалося. Сервер сказаў: \"%1$s\"</string>
+    <string name="sip_signin_failed_no_reason">Уваход не ўдалося. Сервер не назваў прычыну</string>
+    <string name="sip_signin_no_answer">Не ўвайшлі. Сервер не адказаў</string>
+    <string name="sip_signin_no_internet">Няма інтэрнэту</string>
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_meaning_401">Што азначае SIP 401: сервер патрабуе сапраўдны ўваход. Калі гэта вяртаецца пасля адпраўкі ўваходу, сервер яго не прыняў.</string>
+    <string name="sip_signin_meaning_403">Што азначае SIP 403: сервер зразумеў запыт, але адмовіўся ад яго.</string>
+    <string name="sip_signin_meaning_404">Што азначае SIP 404: гэты ўліковы запіс не існуе на серверы, альбо сервер не апрацоўвае яго дамен.</string>
+    <string name="sip_signin_meaning_503">Што азначае SIP 503: сервер часова недаступны.</string>
 </resources>

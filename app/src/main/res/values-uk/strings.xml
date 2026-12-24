@@ -1047,4 +1047,14 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <!-- #864 part 1: SIP sign-in failures behind a refused dial -->
+    <string name="sip_signin_failed_server_said">Вхід не виконано. Сервер сказав: \"%1$s\"</string>
+    <string name="sip_signin_failed_no_reason">Вхід не виконано. Сервер не вказав причини</string>
+    <string name="sip_signin_no_answer">Не виконано вхід. Сервер не відповів</string>
+    <string name="sip_signin_no_internet">Немає інтернету</string>
+    <string name="sip_signin_code">SIP %1$d</string>
+    <string name="sip_signin_meaning_401">Що означає SIP 401: сервер вимагає дійсний вхід. Якщо це повертається після надсилання входу, сервер його не прийняв.</string>
+    <string name="sip_signin_meaning_403">Що означає SIP 403: сервер зрозумів запит, але відмовив у ньому.</string>
+    <string name="sip_signin_meaning_404">Що означає SIP 404: цього облікового запису немає на сервері, або сервер не обробляє його домен.</string>
+    <string name="sip_signin_meaning_503">Що означає SIP 503: сервер тимчасово недоступний.</string>
 </resources>

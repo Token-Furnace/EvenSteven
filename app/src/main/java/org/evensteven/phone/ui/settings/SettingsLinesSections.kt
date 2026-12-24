@@ -58,6 +58,8 @@ import org.evensteven.phone.R
 import org.evensteven.phone.data.SimStatus
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
+import org.evensteven.phone.model.SipSignInInput
+import org.evensteven.phone.model.SipSignInMessageFactory
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.isBuiltInTailscaleOffline
@@ -65,6 +67,8 @@ import org.evensteven.phone.ui.ring.AccountRingSettings
 import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.sip.CertDateClockSkew
+import org.evensteven.phone.ui.components.SipSignInConnectivity
+import org.evensteven.phone.ui.components.SipSignInLines
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
@@ -388,6 +392,24 @@ internal fun SipAccountCard(
                     }
                 }
             }
+            // #864 part 1: the sign-in message owns the status area when the
+            // registration refusal has one; every earlier remedy (clock skew,
+            // built-in Tailscale offline, the Tailscale remedy suffix) keeps
+            // the legacy rendering, and the factory returning null (remedy
+            // suffix) preserves the legacy remedy UI unchanged.
+            val context = LocalContext.current
+            val signInMessage = if (!acc.enabled) null else
+                SipSignInMessageFactory.messageFor(
+                    SipSignInInput(
+                        state = status?.state ?: RegistrationState.UNREGISTERED,
+                        detail = status?.detail.orEmpty(),
+                        structuredCode = status?.sipCode,
+                        structuredPhrase = status?.sipPhrase,
+                        authSent = status?.signInAuthSent ?: false,
+                        hasInternet = SipSignInConnectivity.hasInternet(context),
+                        internetDetail = SipSignInConnectivity.internetDetail(context),
+                    )
+                )
             // #983: at large font the status gets its own full width and wraps.
             val largeFont = LocalDensity.current.fontScale >= 1.3f
             val statusLines = if (largeFont) Int.MAX_VALUE else 1
@@ -409,6 +431,17 @@ internal fun SipAccountCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                } else if (signInMessage != null &&
+                    !CertDateClockSkew.isClockSkewText(status?.detail)
+                ) {
+                    // #864 part 1: the sign-in message replaces the raw
+                    // "Error • detail" line; it wraps at large font like the
+                    // status line it replaces.
+                    SipSignInLines(
+                        message = signInMessage,
+                        modifier = statusModifier,
+                        color = statusColor,
+                    )
                 } else {
                     Text(
                         text = detailText,

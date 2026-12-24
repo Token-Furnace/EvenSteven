@@ -1720,7 +1720,41 @@ class LinphoneEngine(
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
         // Issue #755: engine-neutral record at the same seam the UI sees.
         diagnostics?.registrationChanged("linphone", id, mapped, detail)
-        listener.onRegistrationChanged(AccountStatus(id, mapped, detail))
+        // #864 part 1: structured sign-in fields at the same publish. Only a
+        // terminal refusal (Failed) or a failed refresh carries them; a healthy
+        // Ok/Progress publish stays field-free so nothing downstream re-reads
+        // a success as a refusal.
+        val signIn = if (state == LinRegState.Failed || (state.name == "Refreshing" && mapped == RegistrationState.ERROR)) {
+            signInFieldsOf(code = code, phrase = phrase, stickyCode = evidence.lastErrorCode)
+        } else null
+        listener.onRegistrationChanged(
+            AccountStatus(
+                id,
+                mapped,
+                detail,
+                sipCode = signIn?.first,
+                sipPhrase = signIn?.second,
+                signInAuthSent = signIn?.third == true
+            )
+        )
+    }
+
+    /**
+     * #864 part 1: structured sign-in fields for one terminal registration
+     * refusal. [code] is the callback's own SIP code (0 when it carried none),
+     * [stickyCode] the last failure code since the last Ok. effective is the
+     * >=400 code when the callback carries one, else the sticky one; a refusal
+     * that shows only the sticky code carries no current phrase (null), and a
+     * login was sent exactly when the effective refusal is a 401.
+     */
+    private fun signInFieldsOf(code: Int, phrase: String, stickyCode: Int): Triple<Int?, String?, Boolean> {
+        val effective = if (code >= 400) code else stickyCode
+        val stickyOnly = code < 400
+        return Triple(
+            effective.takeIf { it >= 400 },
+            if (stickyOnly) null else phrase,
+            effective == 401 || effective == 407,
+        )
     }
 
     // ---------------------------------------------------------------- Calls
