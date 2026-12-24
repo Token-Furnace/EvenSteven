@@ -1063,6 +1063,10 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",
@@ -1591,6 +1595,10 @@
         "errorTextResource": [
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
+          "R.string.msg_err_send_error",
+          "R.string.msg_err_no_source",
+          "R.string.msg_err_relay_refused",
+          "R.string.msg_err_relay_auth",
           "R.string.msg_err_account_missing",
           "R.string.msg_err_account_disabled",
           "R.string.msg_err_account_offline",

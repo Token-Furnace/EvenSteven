@@ -301,6 +301,10 @@
     <string name="messages_composer_picture">بىر رەسىملىك ئۇچۇر سۈپىتىدە ئەۋەتىلىدۇ</string>
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
     <string name="msg_err_store_unavailable">ئۇچۇر يوللانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="msg_not_saved">ساقلانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>

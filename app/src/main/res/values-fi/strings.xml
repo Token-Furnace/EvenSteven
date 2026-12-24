@@ -301,6 +301,10 @@
     <string name="messages_composer_picture">lähetetään yhtenä kuvaviestinä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
     <string name="msg_err_store_unavailable">Viestiä ei lähetetty: viestivarasto ei ole käytettävissä</string>
     <string name="msg_not_saved">Ei tallennettu: viestivarasto ei ole käytettävissä</string>

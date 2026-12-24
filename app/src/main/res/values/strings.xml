@@ -326,6 +326,10 @@
     <string name="messages_composer_picture">sent as one picture message</string>
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
     <string name="msg_err_store_unavailable">Message not sent: message storage is unavailable</string>
     <string name="msg_not_saved">Not saved: message storage is unavailable</string>

@@ -301,6 +301,10 @@
     <string name="messages_composer_picture">wird als eine Bildnachricht gesendet</string>
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Zu lang oder zu groß zum Senden über diese Leitung</string>
     <string name="msg_err_store_unavailable">Nachricht nicht gesendet: Nachrichtenspeicher ist nicht verfügbar</string>
     <string name="msg_not_saved">Nicht gespeichert: Nachrichtenspeicher ist nicht verfügbar</string>

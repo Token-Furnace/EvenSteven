@@ -311,6 +311,10 @@
     <string name="messages_composer_picture">надсилається одним повідомленням із зображенням</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Задовге або завелике для надсилання цією лінією</string>
     <string name="msg_err_store_unavailable">Повідомлення не надіслано: сховище повідомлень недоступне</string>
     <string name="msg_not_saved">Не збережено: сховище повідомлень недоступне</string>

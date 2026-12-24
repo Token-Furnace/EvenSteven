@@ -296,6 +296,10 @@
     <string name="messages_composer_picture">1通の画像メッセージとして送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">この回線で送信するには長すぎるか大きすぎます</string>
     <string name="msg_err_store_unavailable">メッセージは送信されませんでした: メッセージの保存領域を利用できません</string>
     <string name="msg_not_saved">保存されていません: メッセージの保存領域を利用できません</string>
