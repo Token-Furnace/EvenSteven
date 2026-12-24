@@ -235,11 +235,14 @@ class CallFailureVerdictTest {
     fun sipServersOwnWords_areOneTapAway_whenOursReplaceThem() {
         fun verdict(status: Int, phrase: String) = chainToFailureVerdict(
             CauseChain(telecomCode = 3, telecomLabel = "SIP $status", telecomDescription = phrase, sipStatus = status))
-        assertEquals("Does Not Exist Anywhere", verdict(604, "Does Not Exist Anywhere").networkSaid)
+        assertEquals("Does Not Exist Anywhere", verdict(604, "Does Not Exist Anywhere").serverSaid)
+        assertEquals(null, verdict(604, "Does Not Exist Anywhere").networkSaid)
         assertTrue(verdict(604, "Does Not Exist Anywhere").hasMoreInfo)
         for ((status, phrase) in listOf(486 to "Busy Here", 603 to "Decline", 404 to "Not Found")) {
             assertFalse(phrase, verdict(status, phrase).hasMoreInfo)
             assertEquals(null, verdict(status, phrase).androidSaid)
+            // The app's own facts are more to show too.
+            assertTrue(phrase, verdict(status, phrase).copy(details = listOf("Line: Office")).hasMoreInfo)
         }
     }
 

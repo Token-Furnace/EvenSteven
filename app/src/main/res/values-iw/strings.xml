@@ -100,6 +100,11 @@
     <string name="call_failure_more_info">מידע נוסף</string>
     <string name="call_failure_network_said">תשובת הרשת: %1$s</string>
     <string name="call_failure_android_said">תשובת Android: %1$s</string>
+    <string name="call_failure_server_said">תשובת השרת: %1$s</string>
+    <string name="call_failure_server">שרת</string>
+    <string name="call_failure_connection">חיבור</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">נתונים סלולריים</string>
     <string name="call_again">התקשרות חוזרת</string>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>

@@ -100,6 +100,11 @@
     <string name="call_failure_more_info">Mehr Infos</string>
     <string name="call_failure_network_said">Netz meldet: %1$s</string>
     <string name="call_failure_android_said">Android meldet: %1$s</string>
+    <string name="call_failure_server_said">Server meldet: %1$s</string>
+    <string name="call_failure_server">Server</string>
+    <string name="call_failure_connection">Verbindung</string>
+    <string name="connection_wifi">WLAN</string>
+    <string name="connection_mobile_data">Mobile Daten</string>
     <string name="call_again">Erneut anrufen</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>

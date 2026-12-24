@@ -157,6 +157,7 @@ import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
 import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -2227,7 +2228,10 @@ private fun EvenStevenMainScreen(
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
-        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
+        val context = LocalContext.current
+        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current)).copy(
+            details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs)
+        )
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2331,6 +2335,18 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
     numberNotFound = context.getString(R.string.call_number_not_found),
 )
 
+/** The app's own facts as lines for "More info": line, server, time and connection, each only when known. */
+internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedAtMs: Long): List<String> = listOf(
+    R.string.recents_call_card_line to facts.line,
+    R.string.call_failure_server to facts.server,
+    R.string.recents_call_card_time to endedAtMs.takeIf { it > 0L }?.let {
+        android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
+    },
+    R.string.call_failure_connection to facts.connection,
+).mapNotNull { (label, value) ->
+    value?.let { context.getString(R.string.label_value_format, context.getString(label), it) }
+}
+
 /**
  * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).
  * Maps the verbatim capture chain to the dialog layout:
@@ -2417,7 +2433,8 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         retryAdvice = retryAdvice,
         blame = blame,
         rawChainEcho = rawEcho,
-        networkSaid = if (chain.sipStatus != null) phrase else networkText,
+        networkSaid = networkText.takeIf { chain.sipStatus == null },
+        serverSaid = phrase.takeIf { chain.sipStatus != null },
         androidSaid = androidText.takeIf { chain.sipStatus == null },
     )
 }

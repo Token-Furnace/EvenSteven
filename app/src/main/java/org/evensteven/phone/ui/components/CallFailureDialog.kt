@@ -96,7 +96,7 @@ fun CallFailureDialog(
     )
 }
 
-/** "More info", replaced on tap by what the network and Android each said. */
+/** "More info", replaced on tap by what was received and [FailureVerdict.details]. */
 @Composable
 private fun MoreInfo(verdict: FailureVerdict) {
     var shown by rememberSaveable(verdict) { mutableStateOf(false) }
@@ -115,8 +115,9 @@ private fun MoreInfo(verdict: FailureVerdict) {
     ) {
         listOfNotNull(
             verdict.networkSaid?.let { stringResource(R.string.call_failure_network_said, it) },
-            verdict.androidSaid?.let { stringResource(R.string.call_failure_android_said, it) }
-        ).forEach { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
+            verdict.androidSaid?.let { stringResource(R.string.call_failure_android_said, it) },
+            verdict.serverSaid?.let { stringResource(R.string.call_failure_server_said, it) }
+        ).plus(verdict.details).forEach { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
     }
 }
 

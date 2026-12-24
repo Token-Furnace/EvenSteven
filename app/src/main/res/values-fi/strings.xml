@@ -100,6 +100,11 @@
     <string name="call_failure_more_info">Lisätietoja</string>
     <string name="call_failure_network_said">Verkko ilmoitti: %1$s</string>
     <string name="call_failure_android_said">Android ilmoitti: %1$s</string>
+    <string name="call_failure_server_said">Palvelin ilmoitti: %1$s</string>
+    <string name="call_failure_server">Palvelin</string>
+    <string name="call_failure_connection">Yhteys</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Mobiilidata</string>
     <string name="call_again">Soita uudelleen</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
     <string name="dialpad_line_offline">%1$s ei ole verkossa</string>
