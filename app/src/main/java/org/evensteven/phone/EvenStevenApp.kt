@@ -36,6 +36,7 @@ import org.evensteven.phone.screening.ScreeningCoordinator
 import org.evensteven.phone.telecom.ScreeningRoleSnapshotSource
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.RingSettingsRepository
+import org.evensteven.phone.data.ConversationNameRepository
 import org.evensteven.phone.data.screeningConfig
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
@@ -100,6 +101,9 @@ class EvenStevenApp : Application() {
     lateinit var ringSettingsRepository: RingSettingsRepository
         private set
     lateinit var simRepository: SimRepository
+        private set
+    /** #1113: user-given names for group conversations, keyed by hashed thread key. */
+    lateinit var conversationNameRepository: ConversationNameRepository
         private set
     lateinit var sipAccountRepository: SipAccountRepository
         private set
@@ -477,6 +481,7 @@ class EvenStevenApp : Application() {
             spamLists.refreshMissing()
         }
         simRepository = SimRepository(this)
+        conversationNameRepository = ConversationNameRepository(this)
         sipAccountRepository = SipAccountRepository(this)
         callLogRepository = UnifiedCallLogRepository(this, simRepository, sipAccountRepository)
         nearWriteUps = NearWriteUps(
@@ -747,6 +752,7 @@ class EvenStevenApp : Application() {
     fun deleteMessageThread(threadKey: String) {
         val gone = voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).map { it.id }
         voipMessageRepository.deleteThread(threadKey)
+        conversationNameRepository.clearGroupName(threadKey)
         providerMessages.forget(gone)
     }
 

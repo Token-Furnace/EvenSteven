@@ -88,7 +88,11 @@ data class ThreadListItemUi(
     val accountLabel: String,
     val registrationKind: RegistrationKind,
     /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
-    val previewIsCannotShow: Boolean = false
+    val previewIsCannotShow: Boolean = false,
+    /** #1113 group conversation naming: the row is a group thread when true. */
+    val isGroup: Boolean = false,
+    /** #1113 group conversation naming: the user-chosen group name, null when unnamed. */
+    val customName: String? = null
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey

@@ -759,6 +759,9 @@
     <string name="messages_mms_dismiss">Dismiss</string>
     <string name="messages_mms_access_unavailable">Message unavailable</string>
     <string name="messages_mms_empty_carrier_messages">No carrier messages</string>
+    <string name="messages_group_name_menu">Name this group</string>
+    <string name="messages_group_name_title">Name this group</string>
+    <string name="messages_group_name_hint">Group name</string>
     <string name="counterjoin_sent_k_of_m">%1$d of %2$d sent</string>
     <string name="counterjoin_too_many_parts">Message too long to send in parts; shorten it</string>
     <string name="counterjoin_pacer_refused">Too many message parts sent recently; try again later</string>

@@ -336,6 +336,9 @@ private fun EvenStevenMainScreen(
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
+    // #1113 group conversation naming: the recorded group names by thread key,
+    // overlaid onto the merged conversations below as presentation titles only.
+    val conversationNames by app.conversationNameRepository.names().collectAsState()
 
     // #9: Int is natively Bundle-saveable, so a locale/config change keeps the
     // selected tab. A stale out-of-range index still clamps: snapshotNav() goes
@@ -389,7 +392,14 @@ private fun EvenStevenMainScreen(
                 .getOrDefault(emptyMap())
         }
     }
-    val conversations = remember(sipConversations, carrierConversations, blockedCarrierMessages, blockedLabel, conversationSeqs) {
+    val conversations = remember(
+        sipConversations,
+        carrierConversations,
+        blockedCarrierMessages,
+        blockedLabel,
+        conversationSeqs,
+        conversationNames
+    ) {
         val blockedFolder = blockedCarrierMessages.lastOrNull()?.let { last ->
             org.evensteven.phone.model.VoipConversation(
                 threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY,
@@ -409,7 +419,13 @@ private fun EvenStevenMainScreen(
         sortMergedConversations(
             sipConversations + carrierConversations + listOfNotNull(blockedFolder),
             conversationSeqs,
-        )
+        ).map { merged ->
+            // #1113 group naming overlay: the recorded name wins, the model's
+            // own value survives when the repository has none. Presentation
+            // only — remoteDisplayName is never touched. The repository keys
+            // stored names by hashed thread key, so look up through nameFor.
+            merged.copy(customName = app.conversationNameRepository.nameFor(merged.threadKey) ?: merged.customName)
+        }
     }
     // #9: enums need an explicit saver; name()/valueOf mirrors the persisted
     // settings pattern (SettingsSnapshotMapper.enum). Unknown names fall back
@@ -1003,7 +1019,9 @@ private fun EvenStevenMainScreen(
         else conversations.filter { c ->
             TelephoneSearch.literalContains(c.remoteDisplayName, searchQuery) ||
                 TelephoneSearch.literalContains(c.remoteAddress, searchQuery) ||
-                TelephoneSearch.literalContains(c.lastMessagePreview, searchQuery)
+                TelephoneSearch.literalContains(c.lastMessagePreview, searchQuery) ||
+                // #1113: a named group is found by its name too.
+                TelephoneSearch.literalContains(c.customName.orEmpty(), searchQuery)
         }
     }
 
@@ -2005,6 +2023,13 @@ private fun EvenStevenMainScreen(
                     placeWithMicFirstNeed(target) {
                         app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
                     }
+                },
+                // #1113 group naming: presentation-side only, sends nothing.
+                onRenameGroup = { key, name ->
+                    app.conversationNameRepository.setGroupName(key, name, conv.isGroup)
+                },
+                onClearGroupName = { key ->
+                    app.conversationNameRepository.clearGroupName(key)
                 },
                 onDeleteMessage = { msgId ->
                     if (!isCarrier) {

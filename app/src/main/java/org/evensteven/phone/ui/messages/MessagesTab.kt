@@ -14,14 +14,22 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -43,6 +51,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.evensteven.phone.R
@@ -401,6 +412,10 @@ fun MessageThreadSheet(
         onResult: (VoipMessageSendResult) -> Boolean,
     ) -> Unit,
     onCallPeer: (accountId: String, target: String, displayName: String) -> Unit,
+    /** #1113 group naming: Save in the group rename dialog records the name. Naming sends nothing. */
+    onRenameGroup: (threadKey: String, name: String) -> Unit = { _, _ -> },
+    /** #1113 group naming: Reset-to-blank clears the recorded group name. */
+    onClearGroupName: (threadKey: String) -> Unit = {},
     onDeleteMessage: (messageId: String) -> Unit,
     onDeleteThread: () -> Unit,
     /** The thread key each time this thread comes on screen, null each time it leaves it. */
@@ -598,6 +613,14 @@ fun MessageThreadSheet(
         SipCallGuards.rawAccountState(regState, accountStatus?.detail)
     )
 
+    // #1113 group conversation naming: presentation title only — never fed to
+    // onSend/onCallPeer/LinePickerDialog (those keep remoteDisplayName).
+    val groupTitle = conversation.resolvedTitle()
+    val membersLine =
+        if (conversation.isGroup) conversation.remoteDisplayName.takeIf { it.isNotBlank() && it != groupTitle } else null
+    val showGroupRename = conversation.isGroup && !isBlockedThread
+    var showGroupRenameDialog by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -613,11 +636,72 @@ fun MessageThreadSheet(
         ) {
             if (conversation.threadKey.startsWith("mms:")) {
                 // Registry MMS threads render their cards through the host:
-                // no conversation rows, composer or picture buttons.
+                // no conversation rows, composer or picture buttons. The header
+                // treatment still applies (#1113): resolved title, members for
+                // groups, rename affordance gated group-only and unblocked.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = groupTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        membersLine?.let { members ->
+                            Text(
+                                text = members,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = threadHeaderSubtitle(
+                                accountLabel = if (isCarrier) stringResource(R.string.sim_badge) else account?.effectiveLabel,
+                                remoteAddress = conversation.remoteAddress
+                            ),
+                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (showGroupRename) {
+                        var mmsRenameMenuExpanded by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(
+                                onClick = { mmsRenameMenuExpanded = true },
+                                modifier = Modifier.testTag("messages_mms_thread_header_menu_button")
+                            ) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    contentDescription = stringResource(R.string.messages_group_name_menu)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = mmsRenameMenuExpanded,
+                                onDismissRequest = { mmsRenameMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.messages_group_name_menu)) },
+                                    onClick = {
+                                        mmsRenameMenuExpanded = false
+                                        showGroupRenameDialog = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 MmsCardHost(threadKey = conversation.threadKey)
             } else {
             ThreadConversation(
-                title = conversation.remoteDisplayName,
+                title = groupTitle,
                 headerSubtitle = threadHeaderSubtitle(
                     accountLabel = if (isCarrier) stringResource(R.string.sim_badge) else account?.effectiveLabel,
                     remoteAddress = conversation.remoteAddress
@@ -629,6 +713,9 @@ fun MessageThreadSheet(
                 rearranging = joinStages.isNotEmpty(),
                 listState = listState,
                 isOnline = online,
+                membersLine = membersLine,
+                showGroupRename = showGroupRename,
+                onGroupRenameClick = { showGroupRenameDialog = true },
                 onCall = {
                     onCallPeer(conversation.accountId, conversation.remoteAddress, conversation.remoteDisplayName)
                 },
@@ -917,6 +1004,17 @@ fun MessageThreadSheet(
             }
             }
         }
+    }
+
+    // #1113 group naming dialog for this thread (group-only affordance).
+    if (showGroupRenameDialog) {
+        GroupRenameDialog(
+            threadKey = conversation.threadKey,
+            currentName = conversation.customName,
+            onRenameGroup = onRenameGroup,
+            onClearGroupName = onClearGroupName,
+            onDismiss = { showGroupRenameDialog = false }
+        )
     }
 
     // Line picker for sim-loss recovery (Refs #41)
