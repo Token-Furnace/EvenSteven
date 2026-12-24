@@ -215,6 +215,10 @@ interface BaresipNativePort {
         // can only observe RTCP reports - not an RTCP RX bandwidth - sets
         // this from a real report change; false means no RTCP evidence.
         val rtcpRecent: Boolean = false,
+        // ms since the far-end RTCP report was last observed (#819); null =
+        // none observed yet on this call. Null or stale makes the far-end
+        // sending-loss figure unknown, never a measured 0.
+        val farReportAgeMs: Long? = null,
     )
 
     /** Features a particular baresip build may not provide. */
