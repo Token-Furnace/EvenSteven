@@ -1,6 +1,7 @@
 package org.evensteven.phone.network
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,6 +48,18 @@ class EmbeddedTailscaleDateFailureWiringTest {
         assertTrue(
             "bundled bridge must forward the gomobile RelayDateFailureCallback",
             bridge.contains("setRelayDateFailureCallback"),
+        )
+    }
+
+    @Test
+    fun relayReadyEventDoesNotAutoRegister() {
+        assertTrue(
+            "ready listener must be installed once",
+            manager.contains("installRelayReadyListenerOnce()"),
+        )
+        assertFalse(
+            "ready handler must not auto re-register (double-REGISTER guard)",
+            manager.contains("onRelayReady(key)") && manager.contains("refreshRegistrations"),
         )
     }
 }
