@@ -278,4 +278,48 @@ object BluetoothAudioRoutePolicy {
         checkWasPending: Boolean
     ): Boolean = streamsRunning &&
         (checkWasPending || (previousOutput != null && previousOutput != appliedOutput))
+
+    // #831 outgoing earpiece leak: with a headset wanted, the SDK can open
+    // the call's voice path on the handset for a few hundred ms while the
+    // Bluetooth audio link is still coming up (device proof S20 be5a48ecd:
+    // 7/10 outgoing calls, far-end packets already arriving). The engine
+    // silences far-end PLAYBACK only (gain -80 dB; mic/mute untouched)
+    // from INVITE until the headset profile reports audio CONNECTED
+    // (BluetoothHeadset.isAudioConnected — NOT the app's comm-device
+    // "matched" line, which device proof showed firing before the link
+    // was up), bounded by PLAYBACK_HOLD_LIMIT_MS, after which playback
+    // resumes wherever the call is. A route tap, an unmute, call end, or
+    // a lost headset ends the hold at once (engine wiring).
+    /** How long outgoing playback may stay silenced awaiting the headset link. */
+    const val PLAYBACK_HOLD_LIMIT_MS: Long = 1250L
+
+    /** Playback-hold release poll cadence. */
+    const val PLAYBACK_HOLD_POLL_MS: Long = 100L
+
+    /** Headset wanted for the outgoing playback hold: permission granted and an SCO/BLE device available to assert. */
+    fun bluetoothWantedForHold(permissionGranted: Boolean, scoDeviceAvailable: Boolean): Boolean =
+        permissionGranted && scoDeviceAvailable
+
+    /** Arm the call-start playback hold (outgoing dial or incoming answer) only when a headset is wanted, its audio link is not yet connected, and the call is not an emergency call. */
+    fun shouldHoldPlaybackAtCallStart(
+        bluetoothWanted: Boolean,
+        headsetAudioConnected: Boolean,
+        emergencyCall: Boolean
+    ): Boolean = bluetoothWanted && !headsetAudioConnected && !emergencyCall
+
+    /** Whether the hold has reached its limit and playback resumes wherever the call is. */
+    fun playbackHoldExpired(elapsedMs: Long): Boolean = elapsedMs >= PLAYBACK_HOLD_LIMIT_MS
+
+    /**
+     * Whether the pre-INVITE dial assert should run: permission granted,
+     * comm device not already Bluetooth, and an SCO/BLE comm device
+     * available to assert. Starting the link before the INVITE shortens
+     * the silenced window but cannot replace the hold. Pure decision;
+     * the engine performs the platform calls behind it.
+     */
+    fun shouldAssertBluetoothCommDeviceForDial(
+        permissionGranted: Boolean,
+        commDeviceIsBluetooth: Boolean,
+        scoDeviceAvailable: Boolean
+    ): Boolean = permissionGranted && !commDeviceIsBluetooth && scoDeviceAvailable
 }

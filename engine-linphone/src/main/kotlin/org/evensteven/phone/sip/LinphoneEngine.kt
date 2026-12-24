@@ -1,6 +1,10 @@
 package org.evensteven.phone.sip
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
@@ -1882,7 +1886,24 @@ class LinphoneEngine(
             if ((requiredMode != null || requiredByKey.isNotEmpty()) && !(emergencyDialing && emergencyAllowUnencrypted)) 0 else 1,
         )
 
+        // #831 outgoing earpiece leak: sample "headset wanted" BEFORE the
+        // INVITE (after it, preselect/comm asserts can make wanted look
+        // satisfied while the audio link is still CONNECTING). When the
+        // headset profile does not yet report audio CONNECTED, ask for
+        // the link now (shortens the window) and silence far-end playback
+        // from INVITE until the link is up or the limit — mic untouched.
+        val btWantedForDial = LabAudioRegistry.configFor(accountId) == null &&
+            BluetoothAudioRoutePolicy.shouldHoldPlaybackAtCallStart(
+                bluetoothWanted = BluetoothAudioRoutePolicy.bluetoothWantedForHold(
+                    permissionGranted = bluetoothConnectGrantedForReassert(),
+                    scoDeviceAvailable = scoDeviceAvailableForHold()
+                ),
+                headsetAudioConnected = bluetoothAudioConnectedNow(),
+                emergencyCall = emergencyDialing
+            )
+        if (btWantedForDial) preselectCommDeviceForDial()
         val key = UUID.randomUUID().toString()
+        if (btWantedForDial) holdLocalPlayback(key)
         val call = invite.start(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
@@ -1910,6 +1931,7 @@ class LinphoneEngine(
             requiredByKey.remove(key)
             relayRequiredByKey.remove(key)
             relayFirstNonRelayAtMsByKey.remove(key)
+            releaseLocalPlayback(key, "invite failed")
             labAudioEnd(key)
             log("Call failed: INVITE did not create a live call")
             return null
@@ -1922,6 +1944,16 @@ class LinphoneEngine(
         // #831 preselect: same pre-media window — choose Bluetooth now so
         // the streams open once on the headset (see preselectBluetoothDevices).
         if (!labActive) preselectBluetoothDevices(key, call)
+        // #831: same pre-media window — poll the headset audio link and
+        // release the playback hold armed above (connected / limit / lost).
+        // Re-arm first: bind's resetMicForNewCall may have fired an
+        // engine-initiated setMute(false) (stale-mute reset) which releases
+        // all holds as an "unmute"; that is not user intent, so restore the
+        // just-armed hold here (idempotent when it survived).
+        if (btWantedForDial && !labActive) {
+            holdLocalPlayback(key)
+            schedulePlaybackHoldGate(key, call)
+        }
         // #831 D5: arm the debug capture probe for the PBX recorder extension
         // (the #831 uplink test). Release builds never arm it.
         if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
@@ -1989,14 +2021,35 @@ class LinphoneEngine(
             // #845: incoming calls are never file-fed (the guard refuses
             // before any media); they keep the normal mic and speaker.
             val labActive = labAudioBegin(key, accountId, incoming = true, targetUser = null)
+            // #831: sample "Bluetooth wanted" BEFORE preselect (preselect can
+            // flip the comm device to Bluetooth before SCO connects, and a
+            // wanted-read after it would skip the hold while the streams
+            // still open on the earpiece — S25 first-call incoming leak).
+            val btWantedAtAnswer = LabAudioRegistry.configFor(accountId) == null &&
+                BluetoothAudioRoutePolicy.shouldHoldPlaybackAtCallStart(
+                    bluetoothWanted = BluetoothAudioRoutePolicy.bluetoothWantedForHold(
+                        permissionGranted = bluetoothConnectGrantedForReassert(),
+                        scoDeviceAvailable = scoDeviceAvailableForHold()
+                    ),
+                    headsetAudioConnected = bluetoothAudioConnectedNow(),
+                    emergencyCall = false
+                )
             // #831 preselect: choose Bluetooth before accept opens the
             // streams, so they open once on the headset (see
             // preselectBluetoothDevices). Ringing already stopped in the
             // coordinator, so no ringtone reroutes.
             if (!labActive) preselectBluetoothDevices(key, call)
+            // #831: arm the playback hold before accept opens the streams;
+            // the poller releases it on headset-audio-connected / limit /
+            // route tap / unmute / call end / lost headset.
+            if (btWantedAtAnswer && !labActive) {
+                holdLocalPlayback(key)
+                schedulePlaybackHoldGate(key, call)
+            }
             log("Accepting SIP call (state=${st.name}, video=$video)")
             call.acceptWithParams(params)
         }.onFailure { err ->
+            releaseLocalPlayback(key, "answer failed")
             log("Answer error: ${err.javaClass.simpleName}")
         }
     }
@@ -2760,6 +2813,10 @@ class LinphoneEngine(
     }
 
     override fun setMute(muted: Boolean) {
+        // #831: an unmute wins over the outgoing playback hold at once
+        // (the user is present and wants sound; the mic path below is
+        // untouched by the hold either way).
+        if (!muted) releaseAllPlaybackHolds("unmute")
         if (muted) {
             muteRequestedForKeys.clear()
             muteRequestedForKeys.addAll(calls.keys.filterNot { it in endedKeys })
@@ -3129,6 +3186,7 @@ class LinphoneEngine(
         cancelBluetoothRetry()
         if (bluetoothLinkWait.pendingKey == key) bluetoothLinkWait.cancel()
         cancelPlayerRebuild()
+        releaseLocalPlayback(key, "route tap")
         playerMovedOffBluetoothKey = key
         // The link may drop as soon as the player leaves it. That is wanted now:
         // the dead-link recovery must not bring the call back to the headset.
@@ -3164,6 +3222,196 @@ class LinphoneEngine(
      * Lab-fed calls never reach here (callers check labAudioBegin, and
      * applyAudioRoute's own lab guard returns first anyway).
      */
+    // #831 outgoing playback hold: cached BluetoothHeadset profile proxy,
+    // requested lazily (see bluetoothHeadsetProxyOrNull).
+    private var bluetoothHeadsetProxy: BluetoothHeadset? = null
+    private var bluetoothHeadsetProxyRequested = false
+
+    /**
+     * #831: assert the Bluetooth comm device before the INVITE so SCO is
+     * opening (and its device listed) early; this shortens the playback
+     * hold window but cannot replace it. No-op when the comm device
+     * already is Bluetooth, no SCO/BLE comm device is available, or
+     * BLUETOOTH_CONNECT is denied. Keyless: no route cycle is touched.
+     */
+    private fun preselectCommDeviceForDial() {
+        if (closedFlag || shutdownInProgress) return
+        if (!BluetoothAudioRoutePolicy.shouldAssertBluetoothCommDeviceForDial(
+                permissionGranted = bluetoothConnectGrantedForReassert(),
+                commDeviceIsBluetooth = bluetoothCommDeviceActive(),
+                scoDeviceAvailable = bluetoothScoDeviceAvailable()
+            )
+        ) {
+            return
+        }
+        reassertBluetoothCommunicationDevice()
+    }
+
+    /** True when an SCO/BLE-headset communication device is available to assert. */
+    private fun bluetoothScoDeviceAvailable(): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        am.availableCommunicationDevices.any { device ->
+            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        }
+    }.getOrDefault(false)
+
+    /**
+     * #831: true only when the headset PROFILE reports its audio link
+     * CONNECTED (BluetoothHeadset.isAudioConnected). This is the release
+     * signal for the outgoing playback hold — deliberately NOT the app's
+     * comm-device "matched" line or any device listing, which device
+     * proof (S20, be5a48ecd) showed firing before the link was up.
+     * Needs BLUETOOTH_CONNECT (gated first, fail-closed under
+     * runCatching). Proxy not ready yet => false (the hold arms and the
+     * poller samples again every tick). LE Audio (BLE) headsets have no
+     * such state: this stays false and the hold releases at the limit.
+     */
+    // MissingPermission: lint does not track the wrapper guard — the
+    // first statement checks BLUETOOTH_CONNECT via
+    // bluetoothConnectGrantedForReassert(), and the body is additionally
+    // under runCatching fail-closed.
+    @SuppressLint("MissingPermission")
+    private fun bluetoothAudioConnectedNow(): Boolean = runCatching {
+        if (!bluetoothConnectGrantedForReassert()) return false
+        val proxy = bluetoothHeadsetProxyOrNull() ?: return false
+        proxy.connectedDevices.any { device ->
+            runCatching { proxy.isAudioConnected(device) }.getOrDefault(false)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * #831: true when the headset PROFILE is connected (any device),
+     * regardless of SCO audio state. Used only pre-API31 for hold-wanted:
+     * availableCommunicationDevices does not exist there and
+     * bluetoothScoDeviceAvailable() returns true unconditionally, which
+     * would arm a pointless hold on headset-less API 26-30 devices.
+     */
+    @SuppressLint("MissingPermission")
+    private fun bluetoothHeadsetProfileConnected(): Boolean = runCatching {
+        if (!bluetoothConnectGrantedForReassert()) return false
+        val proxy = bluetoothHeadsetProxyOrNull() ?: return false
+        proxy.connectedDevices.isNotEmpty()
+    }.getOrDefault(false)
+
+    /**
+     * #831: SCO/BLE availability for the playback-hold WANTED decision.
+     * API 31+: the availableCommunicationDevices listing. Pre-API31 the
+     * headset profile's connected devices are the honest wanted signal.
+     */
+    private fun scoDeviceAvailableForHold(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            bluetoothScoDeviceAvailable()
+        } else {
+            bluetoothHeadsetProfileConnected()
+        }
+
+    /**
+     * The cached BluetoothHeadset profile proxy, requested lazily on
+     * first use. Callers pass the bluetoothConnectGrantedForReassert()
+     * gate first. The requested flag comes from the return value:
+     * getProfileProxy returns false on error (e.g. Bluetooth off) and
+     * the listener then never fires — latching true there would strand
+     * every later hold at the limit until restart. False leaves the
+     * flag clear so the next sample retries.
+     */
+    @SuppressLint("MissingPermission")
+    private fun bluetoothHeadsetProxyOrNull(): BluetoothHeadset? {
+        val adapter = (appContext.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
+            ?.adapter ?: return null
+        if (bluetoothHeadsetProxy == null && !bluetoothHeadsetProxyRequested) {
+            bluetoothHeadsetProxyRequested = adapter.getProfileProxy(
+                appContext,
+                object : BluetoothProfile.ServiceListener {
+                    override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+                        if (proxy is BluetoothHeadset) bluetoothHeadsetProxy = proxy
+                    }
+
+                    override fun onServiceDisconnected(profile: Int) {
+                        if (profile == BluetoothProfile.HEADSET) {
+                            bluetoothHeadsetProxy = null
+                            bluetoothHeadsetProxyRequested = false
+                        }
+                    }
+                },
+                BluetoothProfile.HEADSET
+            )
+        }
+        return bluetoothHeadsetProxy
+    }
+
+    // #831 outgoing playback hold (playback gain only; mic/mute untouched):
+    // while an outgoing call's Bluetooth audio link is still coming up, the
+    // SDK can open the voice path on the handset and play far-end sound
+    // there for a few hundred ms. Holding playback gain at -80 dB from
+    // INVITE until the headset profile reports audio CONNECTED (or the
+    // limit) keeps that sound off the earpiece. Gain is core-global in the
+    // SDK, so records are per call over one captured gain: the gain is
+    // captured by the first held call and restored when the last record
+    // goes. A route tap to a non-Bluetooth route, an unmute, call end, or
+    // a lost headset releases at once (call sites in applyAudioRoute,
+    // setMute, finishCall, and the poller below).
+    private class HeldPlayback(val startedMs: Long, val previousGainDb: Float)
+
+    private val heldPlaybackByKey = mutableMapOf<String, HeldPlayback>()
+    private val playbackHoldTasks = mutableMapOf<String, Runnable>()
+
+    private fun holdLocalPlayback(key: String) {
+        if (key in heldPlaybackByKey) return
+        val previousGainDb = heldPlaybackByKey.values.firstOrNull()?.previousGainDb
+            ?: runCatching { core.getPlaybackGainDb() }.getOrDefault(0f)
+        heldPlaybackByKey[key] = HeldPlayback(SystemClock.elapsedRealtime(), previousGainDb)
+        runCatching { core.setPlaybackGainDb(-80f) }
+        log("playback hold started: key=$key")
+    }
+
+    private fun releaseLocalPlayback(key: String, reason: String) {
+        val removed = heldPlaybackByKey.remove(key) ?: return
+        playbackHoldTasks.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        if (heldPlaybackByKey.isEmpty()) {
+            runCatching { core.setPlaybackGainDb(removed.previousGainDb) }
+        }
+        val heldMs = SystemClock.elapsedRealtime() - removed.startedMs
+        log("playback hold released: key=$key reason=$reason heldMs=$heldMs")
+    }
+
+    private fun releaseAllPlaybackHolds(reason: String) {
+        for (heldKey in heldPlaybackByKey.keys.toList()) {
+            releaseLocalPlayback(heldKey, reason)
+        }
+    }
+
+    private fun schedulePlaybackHoldGate(key: String, call: Call) {
+        playbackHoldTasks.remove(key)?.let { mainHandler.removeCallbacks(it) }
+        val startedMs = heldPlaybackByKey[key]?.startedMs ?: return
+        lateinit var task: Runnable
+        task = Runnable {
+            if (key !in heldPlaybackByKey) return@Runnable
+            if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call) {
+                releaseLocalPlayback(key, "call ended")
+                return@Runnable
+            }
+            if (!scoDeviceAvailableForHold()) {
+                releaseLocalPlayback(key, "headset lost")
+                return@Runnable
+            }
+            if (bluetoothAudioConnectedNow()) {
+                releaseLocalPlayback(key, "headset audio connected")
+                return@Runnable
+            }
+            val elapsedMs = SystemClock.elapsedRealtime() - startedMs
+            if (BluetoothAudioRoutePolicy.playbackHoldExpired(elapsedMs)) {
+                releaseLocalPlayback(key, "limit")
+                return@Runnable
+            }
+            mainHandler.postDelayed(task, BluetoothAudioRoutePolicy.PLAYBACK_HOLD_POLL_MS)
+        }
+        playbackHoldTasks[key] = task
+        mainHandler.post(task)
+    }
+
     private fun preselectBluetoothDevices(key: String, call: Call) {
         if (closedFlag || shutdownInProgress) return
         if (!bluetoothConnectGrantedForReassert()) return
@@ -3172,7 +3420,10 @@ class LinphoneEngine(
             runCatching { core.reloadSoundDevices() }
             selection = selectAudioDevices(AudioRoute.BLUETOOTH, call.outputAudioDevice?.id)
         }
-        if (selection.output == null) return
+        if (selection.output == null) {
+            log("bluetooth preselect skipped: no BT output listed key=$key")
+            return
+        }
         applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
     }
 
@@ -3189,6 +3440,12 @@ class LinphoneEngine(
             return
         }
         val call = if (key == null) core.currentCall else calls[key] ?: return
+        // #831: moving this call to a non-Bluetooth route ends its outgoing
+        // playback hold at once — a route tap wins over the hold.
+        if (route != AudioRoute.BLUETOOTH) {
+            val heldKey = key ?: call?.let { keyOf(it) }
+            if (heldKey != null) releaseLocalPlayback(heldKey, "route tap")
+        }
         // The link may have come up during the wait and killed the phone player,
         // so leaving the wait needs a player check even if the output is unchanged.
         val linkWaitCancelled = route != AudioRoute.BLUETOOTH && bluetoothLinkWait.pendingKey != null &&
@@ -4326,6 +4583,7 @@ class LinphoneEngine(
         q850AnsweredKeys.remove(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
+        releaseLocalPlayback(key, "call ended")
         // #831: the SDK stops the streams before it reports the end. Inside the
         // rebuild window that skipped its stopBluetoothSco(), so do it here.
         // A hold inside the window skips it too, so the last call always does this.
