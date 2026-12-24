@@ -2614,10 +2614,14 @@ class LinphoneEngine(
             val rttMs = ((audio?.roundTripDelay ?: 0f) * 1000f).coerceAtLeast(0f)
             // #819: far-end RTCP report block age for the audio stream, observed before
             // the snapshot is built so a throw below cannot skip the observation.
-            val farAudioAgeMs = farReportAge.observe(
-                "$key/audio",
-                tuple = listOf(audio?.receiverLossRate ?: 0f, audio?.receiverInterarrivalJitter ?: 0f),
-            )
+            // Null audio stats observe nothing: a zeros tuple here would stamp
+            // a false fresh on the transient-null poll (checker residual).
+            val farAudioAgeMs = audio?.let {
+                farReportAge.observe(
+                    "$key/audio",
+                    tuple = listOf(it.receiverLossRate, it.receiverInterarrivalJitter),
+                )
+            }
             SipCallStatsSnapshot(
                 remotePeer = runCatching { call.remoteAddress?.asStringUriOnly() }.getOrNull().orEmpty(),
                 sipCallId = runCatching { call.callLog?.callId }.getOrNull().orEmpty(),
