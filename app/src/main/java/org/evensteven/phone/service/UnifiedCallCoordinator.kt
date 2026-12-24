@@ -1530,6 +1530,52 @@ class UnifiedCallCoordinator(
                     else -> Unit
                 }
             }
+            UnifiedCallActionPlanner.SwapAction.SIP_SWAP -> {
+                // #1056: SIP+SIP swap — hold the active SIP leg first and
+                // resume the other only on CONFIRMED hold (the same
+                // never-act-before-confirmed rule as cross-transport).
+                // Register BEFORE issuing the hold so a reentrant
+                // confirmation completes it. Full leg infos live in the
+                // SIP slots (callState's secondary is a light summary);
+                // direction keys on the active slot's confirmed hold.
+                val primarySip = _sipActiveCall.value?.takeIf { it.callId == primary.callId }
+                val secondarySip = _sipSecondaryLeg.value?.takeIf { it.callId == secondary.callId }
+                if (primarySip != null && secondarySip != null) {
+                val heldLeg = if (primarySip.isOnHold) secondarySip else primarySip
+                val resumeLeg = if (primarySip.isOnHold) primarySip else secondarySip
+                when (UnifiedCallActionPlanner.CrossTransportSwapPolicy.sipPrimaryStep(
+                    sipIsOnHold = heldLeg.isOnHold,
+                    sipHoldPending = heldLeg.holdPending
+                )) {
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.TOGGLE_CELLULAR -> {
+                        // Held leg already confirmed held: resume the other now.
+                        setSipHold(resumeLeg.callId, false)
+                    }
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.WAIT_SIP_HOLD -> {
+                        val token = crossTransportHolds.register(
+                            kind = CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME,
+                            sipCallId = heldLeg.callId,
+                            cellularCallId = null,
+                            secondarySipCallId = resumeLeg.callId
+                        )
+                        scheduleCrossTransportTimeout(token)
+                    }
+                    UnifiedCallActionPlanner.CrossTransportSwapPolicy.Step.HOLD_SIP_FIRST -> {
+                        val token = crossTransportHolds.register(
+                            kind = CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME,
+                            sipCallId = heldLeg.callId,
+                            cellularCallId = null,
+                            secondarySipCallId = resumeLeg.callId
+                        )
+                        scheduleCrossTransportTimeout(token)
+                        if (!setSipHold(heldLeg.callId, true)) {
+                            crossTransportHolds.cancel(token)
+                        }
+                    }
+                    else -> Unit
+                }
+                }
+            }
             UnifiedCallActionPlanner.SwapAction.NONE -> Unit
         }
     }
