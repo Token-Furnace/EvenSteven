@@ -885,12 +885,15 @@ class SipForegroundService : Service() {
             runCatching { nm.notify(identity.tag, identity.id, notif) }
         }
 
-        /** Cancels the SIP/voip.ms message notification for [threadKey], if any. */
-        fun cancelMessageNotification(context: Context, threadKey: String) {
+        /**
+         * #1155/#1158: the thread is on screen, read, or deleted — its notice has
+         * done its work. Cancels the tagged #1158 identity and also clears any
+         * pre-#1158 notification for this thread (no tag, legacy colliding id).
+         */
+        fun cancelIncomingMessageNotification(context: Context, threadKey: String) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = SipMessageNotificationIdentity.of(threadKey)
             runCatching { nm.cancel(identity.tag, identity.id) }
-            // Also clear a pre-#1158 notification for this thread (no tag, legacy id).
             runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
         }
 

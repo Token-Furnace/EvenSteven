@@ -79,6 +79,7 @@ import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.ListTapBehavior
+import org.evensteven.phone.model.SimServiceState
 import org.evensteven.phone.routing.EmergencyNumberDetector
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.ui.isolateLtr
@@ -108,6 +109,7 @@ fun DialpadSheet(
     lines: AvailableLinesSnapshot,
     selectedLineId: CallLineId?,
     forceEmergencyViaSim: Boolean,
+    emergencyNoSimLine: CallLineId? = null,
     listTapBehavior: ListTapBehavior = ListTapBehavior.SMART_REMEMBER,
     callButtonMode: DialpadCallButtonMode = DialpadCallButtonMode.SELECTED_LINE,
     skin: DialpadSkin = DialpadSkin.MATERIAL_PILLS,
@@ -345,10 +347,22 @@ fun DialpadSheet(
                 )
             }
 
-            if (showDialpadEmergencyOverride(isEmergencyNumber, forceEmergencyViaSim, resolved.selectedSip)) {
-                Spacer(Modifier.height(8.dp))
-                DialpadEmergencyOverrideBanner()
-            }
+        val hasUsableCellular = lines.sims.isNotEmpty() &&
+            lines.sims.any { it.serviceState == SimServiceState.IN_SERVICE || it.serviceState == SimServiceState.UNKNOWN }
+        // noSimLineIsSip: whether the "no SIM" emergency routing uses a SIP account.
+        // Derived from available enabled SIP accounts when there are no usable cellular lines.
+        val noSimLineIsSip = emergencyNoSimLine is CallLineId.Sip
+        val emergencyUsesPickedInternetLine = emergencyWillUsePickedInternetLine(
+            isEmergency = isEmergencyNumber,
+            hasUsableCellular = hasUsableCellular,
+            noSimLineIsSip = noSimLineIsSip
+        )
+        if (showDialpadEmergencyOverride(isEmergencyNumber, forceEmergencyViaSim, resolved.selectedSip) &&
+            !emergencyUsesPickedInternetLine
+        ) {
+            Spacer(Modifier.height(8.dp))
+            DialpadEmergencyOverrideBanner()
+        }
 
             if (singleButtonState.sipNeedsLine) {
                 Spacer(Modifier.height(8.dp))

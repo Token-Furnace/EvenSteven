@@ -213,6 +213,10 @@ class LinphoneEngine(
     private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
+    // Issue #1102: keys whose end was initiated on this phone (hangup/
+    // decline). A peer final response racing our own hangup keeps its
+    // code+phrase rendering; only remote ends get the Q.850 suppression.
+    private val locallyEndedKeys = HashSet<String>()
     // Issue #532: keys with a sent-but-unsettled mid-call video upgrade
     // re-INVITE. The next settled StreamsRunning (or an Error) resolves it:
     // video params enabled = accepted; otherwise the upgrade was rejected
@@ -1601,6 +1605,31 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Calls
 
+    /** True only while [makeEmergencyCall] places its INVITE (main thread). */
+    private var emergencyDialing = false
+    private var emergencyAllowUnencrypted = true
+    private var emergencyAllowPathSkip = true
+
+    override fun makeEmergencyCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        allowUnencrypted: Boolean,
+        allowPathSkip: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
+        emergencyAllowUnencrypted = allowUnencrypted
+        emergencyAllowPathSkip = allowPathSkip
+        emergencyDialing = true
+        return try {
+            makeCall(accountId, target, withVideo, onCreated)
+        } finally {
+            emergencyDialing = false
+            emergencyAllowUnencrypted = true
+            emergencyAllowPathSkip = true
+        }
+    }
+
     /** Strictly requires the exact requested accountId to exist in Linphone Core. Never falls back. */
     override fun makeCall(
         accountId: String,
@@ -1617,7 +1646,8 @@ class LinphoneEngine(
         }
         // Issue #50 defense in depth (syncAccounts already refuses these):
         // never place a mandatory call the engine cannot protect.
-        if (meta.mediaEncryptionMandatory &&
+        // Emergency calls: bypass mandatory encryption if allowUnencrypted=true.
+        if (!(emergencyDialing && emergencyAllowUnencrypted) && meta.mediaEncryptionMandatory &&
             (meta.mediaEncryption == SipMediaEncryption.NONE || meta.transport != SipTransport.TLS)
         ) {
             log("Call blocked: mandatory encryption cannot be enforced for this account")
@@ -1649,12 +1679,16 @@ class LinphoneEngine(
         // It reads this switch when the 488 arrives, so it stays off while any
         // call that requires encryption is alive. Lines with optional
         // encryption keep the fallback.
-        val requiredMode = EncryptionGuard.requiredEncryption(
-            meta.mediaEncryption, meta.mediaEncryptionMandatory,
-        )
+        // An emergency call pins no requirement and may fall back to RTP/AVP
+        // unless allowUnencrypted is false.
+        val requiredMode = if (emergencyDialing && emergencyAllowUnencrypted) {
+            null
+        } else {
+            EncryptionGuard.requiredEncryption(meta.mediaEncryption, meta.mediaEncryptionMandatory)
+        }
         core.config.setInt(
             "sip", "retry_invite_after_offeranswer_failure",
-            if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1,
+            if ((requiredMode != null || requiredByKey.isNotEmpty()) && !(emergencyDialing && emergencyAllowUnencrypted)) 0 else 1,
         )
 
         val key = UUID.randomUUID().toString()
@@ -1668,7 +1702,9 @@ class LinphoneEngine(
                 socksTurnBindings[accountId]?.let { binding ->
                     callSocksTurnBindingByKey[key] = accountId to binding
                 }
-                if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy) && accountId !in socksTurnBindings) {
+                if (!(emergencyDialing && emergencyAllowPathSkip) && accountId !in socksTurnBindings &&
+                    MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy)
+                ) {
                     relayRequiredByKey.add(key)
                 }
             },
@@ -2097,6 +2133,11 @@ class LinphoneEngine(
                 // Connected-distinct-from-confirmed (#50): no protected
                 // forward and no encryption-confirmed event while held.
                 log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
+                // Plain media is never shown as protected, not even for the
+                // short wait before the call is ended.
+                if (enc == SipMediaEncryption.NONE) {
+                    listener.onCallEncryptionChanged(key, SipMediaEncryption.NONE, false, "")
+                }
                 scheduleEncryptionSettle(key, call)
                 return false
             }
@@ -2352,11 +2393,13 @@ class LinphoneEngine(
 
     override fun decline(key: String, busy: Boolean): Boolean {
         val call = calls[key] ?: return false
+        locallyEndedKeys.add(key)
         return runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) == 0 }.getOrDefault(false)
     }
 
     override fun hangup(key: String): Boolean {
         val call = calls[key] ?: return false
+        locallyEndedKeys.add(key)
         val accepted = runCatching { call.terminate() == 0 }.getOrDefault(false)
         if (accepted) cancelBluetoothRetry(key)
         return accepted
@@ -3953,7 +3996,13 @@ class LinphoneEngine(
             Call.State.End, Call.State.Error -> {
                 val key = keyOf(call) ?: return
                 unbindTap(key)
-                val reason = endReasonText(call, message)
+                // Issue #1102: a Q.850-Reason-derived code on an answered,
+                // remotely ended call renders as the plain hangup text, not
+                // as a peer final SIP response prefix.
+                val reason = endReasonText(
+                    call, message,
+                    suppressSipPrefix = q850ReasonPrefixSuppressed(key, call, state)
+                )
                 // Issue #532: an Error resolving a pending video upgrade is
                 // reported as an upgrade rejection too (reason surfacing);
                 // the pre-existing end handling below is unchanged.
@@ -3969,7 +4018,16 @@ class LinphoneEngine(
                     // #532: a bare Released used to collapse to the generic
                     // message and lose the final response. errorInfo is
                     // still on the call here, so keep the code+phrase.
-                    if (!endedKeys.contains(key)) finishCall(key, endReasonText(call, message))
+                    // Issue #1102: same Q.850-Reason suppression as End.
+                    if (!endedKeys.contains(key)) {
+                        finishCall(
+                            key,
+                            endReasonText(
+                                call, message,
+                                suppressSipPrefix = q850ReasonPrefixSuppressed(key, call, Call.State.Released)
+                            )
+                        )
+                    }
                     calls.remove(key)
                     endedKeys.remove(key)
                 }
@@ -3986,14 +4044,45 @@ class LinphoneEngine(
      * both paths keep the code instead of collapsing to [fallback].
      * Availability is honest: ErrorInfo exposes no SIP `Server` header, so
      * the server stays absent app-side.
+     *
+     * Issue #1102: [suppressSipPrefix] is true exactly when the errorInfo
+     * code was derived from a BYE/CANCEL `Reason: Q.850;...` header instead
+     * of a SIP final response (see [q850ReasonPrefixSuppressed]); the
+     * Q.850 cause is not a SIP status code, so the prefix must not render.
      */
-    private fun endReasonText(call: Call, fallback: String): String {
+    private fun endReasonText(call: Call, fallback: String, suppressSipPrefix: Boolean = false): String {
         val info = runCatching { call.errorInfo }.getOrNull()
-        return callEndReasonText(info?.protocolCode ?: 0, info?.phrase.orEmpty(), fallback)
+        return callEndReasonText(
+            info?.protocolCode ?: 0,
+            info?.phrase.orEmpty(),
+            fallback,
+            suppressSipPrefix = suppressSipPrefix
+        )
+    }
+
+    /**
+     * Issue #1102: true when [call]'s terminal errorInfo carries a code that
+     * liblinphone derived from a `Reason: Q.850;...` header (protocol Q.850,
+     * no primary SIP final response) inside the peer-final-response class
+     * 300..699 - liblinphone maps cause 0 to protocolCode 400 there, and
+     * downstream would read the rendered "SIP <code>" prefix as a peer
+     * final SIP response. Suppressed only for a call that WAS answered
+     * ([connectedKeys] membership), a remote end (not one of our own
+     * hangup/decline keys), and never on the Error state (transport/media
+     * failure ends keep today's rendering).
+     */
+    private fun q850ReasonPrefixSuppressed(key: String, call: Call, state: Call.State): Boolean {
+        if (state == Call.State.Error) return false
+        if (key !in connectedKeys || key in locallyEndedKeys) return false
+        val info = runCatching { call.errorInfo }.getOrNull() ?: return false
+        if (info.protocol?.equals("Q.850", ignoreCase = true) != true) return false
+        val code = runCatching { info.protocolCode }.getOrNull() ?: return false
+        return code in 300..699
     }
 
     private fun finishCall(key: String, reason: String) {
         unbindTap(key)
+        locallyEndedKeys.remove(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         // #831: the SDK stops the streams before it reports the end. Inside the
@@ -4289,10 +4378,22 @@ internal fun incomingAccountSnapshot(
  * core's plain message when no code/phrase is available (e.g. a normal
  * remote hangup). Pure so the mapping is table-testable without a Core.
  * The SIP `Server` header is not part of ErrorInfo and cannot be added here.
+ *
+ * Issue #1102: [suppressSipPrefix] drops the "SIP <code>" prefix so a code
+ * that liblinphone derived from a BYE/CANCEL `Reason: Q.850;...` header
+ * (sal_error_info_set maps cause 0 -> protocolCode 400) can no longer
+ * masquerade as a peer final SIP response for a normal remote hangup. The
+ * phrase/message fallback is exactly the plain path's: phrase when non-blank,
+ * else [message], no prefix, no invented text.
  */
-internal fun callEndReasonText(code: Int, phrase: String, message: String): String =
+internal fun callEndReasonText(
+    code: Int,
+    phrase: String,
+    message: String,
+    suppressSipPrefix: Boolean = false,
+): String =
     buildString {
-        if (code > 0) append("SIP $code ")
+        if (code > 0 && !suppressSipPrefix) append("SIP $code ")
         append(phrase.ifBlank { message })
     }.trim()
 
