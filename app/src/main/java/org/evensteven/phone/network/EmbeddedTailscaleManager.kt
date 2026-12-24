@@ -57,6 +57,22 @@ data class EmbeddedTailscaleStatus(
 }
 
 /**
+ * Passes each relay-ready event to [onReady] once, through [post].
+ *
+ * Kept outside the manager on purpose (#1256): written inline, `onRelayReady(key)`
+ * meant the listener's own method, so one event posted itself to the main
+ * thread for ever and kept a processor core busy.
+ */
+internal fun relayReadyListener(
+    post: (() -> Unit) -> Unit,
+    onReady: (String) -> Unit,
+): TailnetBridge.RelayReadyListener = object : TailnetBridge.RelayReadyListener {
+    override fun onRelayReady(key: String) {
+        post { onReady(key) }
+    }
+}
+
+/**
  * Manages the embedded userspace Tailscale node (tsnet via gomobile) inside EvenSteven.
  * Does NOT use Android's VpnService slot, allowing users to run another VPN app simultaneously.
  */
@@ -677,11 +693,7 @@ class EmbeddedTailscaleManager(
         if (!readyListenerInstalled.compareAndSet(false, true)) return
         runCatching {
             nativeBridge.installRelayReadyListener(
-                object : TailnetBridge.RelayReadyListener {
-                    override fun onRelayReady(key: String) {
-                        mainHandler.post { onRelayReady(key) }
-                    }
-                }
+                relayReadyListener({ mainHandler.post(it) }, onRelayReady)
             )
         }.onFailure {
             readyListenerInstalled.set(false)
