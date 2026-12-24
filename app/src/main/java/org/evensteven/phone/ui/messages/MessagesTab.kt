@@ -1102,18 +1102,35 @@ fun NewSipMessageDialog(
     )
 
     /** #1152: a share pre-attaches its picture and carries its caption words into a fresh dialog. */
-    fun seededDialogState(): NewMessageUiState = seedDialogUiState().let { seeded ->
-        var out = seeded
+    fun seededDialogState(): NewMessageUiState {
+        // #1152 D4: a share-initiated dialog starts fresh — empty recipient, caption
+        // words in the body — regardless of any stored draft; normal dialogs keep
+        // the draft restore unchanged.
+        val shareInitiated = initialPictureUri != null || initialCaption != null
+        val base = if (shareInitiated) {
+            seedNewMessageUiState(
+                fresh = withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, ""), senderId),
+                record = null,
+            )
+        } else {
+            seedDialogUiState()
+        }
+        var out = base
         if (initialPictureUri != null) {
             out = out.copy(attachedPicture = initialPictureUri, draftStarted = true)
         }
         if (initialCaption != null && out.body.isBlank()) {
             out = out.copy(body = initialCaption)
         }
-        out
+        return out
     }
 
+    // #1152 D2: the saveable dialog state is keyed on the share identity, so a NEW
+    // share (different uri or words) re-seeds fresh and the latest share wins
+    // visibly; the same identity resharing an open dialog keeps its state.
+    val shareIdentity = (initialPictureUri ?: "") + "|" + (initialCaption ?: "")
     var uiState by rememberSaveable(
+        shareIdentity,
         stateSaver = Saver(
             save = { it.encodeNewMessageUiSaveable() },
             restore = {

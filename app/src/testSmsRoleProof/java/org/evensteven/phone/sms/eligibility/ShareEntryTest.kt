@@ -81,4 +81,59 @@ class ShareEntryTest {
         assertTrue(share.contains("runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }"))
         assertFalse(share.contains("intent.getParcelableExtra"))
     }
+
+    /** #1152 D1/D5 wiring: the cache copy runs before the entry activity finishes, and the sender uri never travels as a bare string. */
+    @Test
+    fun shareWiringCopiesToCacheBeforeFinish() {
+        val path = "src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt"
+        val source = listOf(java.io.File(path), java.io.File("app/$path")).first { it.exists() }.readText()
+        val entry = source.substringAfter("private fun shareFromEntry(intent: Intent)").substringBefore("override fun onSaveInstanceState(")
+        assertTrue(entry.contains("shareCachePicture(entry.uri, type.orEmpty().lowercase())"))
+        assertTrue(entry.contains("shareOpenCompose(cache, entry.caption)"))
+        assertTrue(entry.indexOf("shareCachePicture(") < entry.indexOf("startActivity("))
+        assertFalse(entry.contains("EXTRA_SHARE_STREAM, entry.uri"))
+        assertTrue(source.contains("putExtra(MainActivity.EXTRA_SHARE_STREAM, uri)"))
+        assertTrue(source.contains("putExtra(MainActivity.EXTRA_SHARE_CAPTION, words ?: \"\")"))
+        assertTrue(source.contains("putExtra(MainActivity.EXTRA_SHARE_ID, UUID.randomUUID().toString())"))
+        assertTrue(source.contains("MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)"))
+        assertTrue(source.contains("FileProvider.getUriForFile(this, packageName + \".mmspdu\""))
+        assertTrue(source.contains("writeBytes(bytes)"))
+        assertTrue(source.contains("internal const val SHARE_COPY_MAX_BYTES = 16 * 1024 * 1024"))
+    }
+
+    /** #1152 D5: refusal is Toast plus finish, nothing forwarded. */
+    @Test
+    fun shareRefusalIsToastAndFinish() {
+        val path = "src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt"
+        val source = listOf(java.io.File(path), java.io.File("app/$path")).first { it.exists() }.readText()
+        val refused = source.substringAfter("ShareEntry.Refused -> {").substringBefore("is ShareEntry.Picture ->")
+        assertTrue(refused.contains("Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()"))
+        assertTrue(refused.contains("finish()"))
+        assertFalse(refused.contains("startActivity"))
+    }
+
+    /** #1152 D3/D5: consume-once delivery id, parse precedence, cache cleanup on dismiss. */
+    @Test
+    fun shareMainActivityWiring() {
+        fun read(name: String): String {
+            val path = "src/main/java/org/evensteven/phone/ui/$name"
+            return listOf(java.io.File(path), java.io.File("app/$path")).first { it.exists() }.readText()
+        }
+        val main = read("MainActivity.kt")
+        val shareBranch = main.indexOf("intent.hasExtra(EXTRA_SHARE_STREAM)")
+        val router = main.indexOf("MainIntentRouter.routeNullable")
+        assertTrue(shareBranch >= 0 && router > shareBranch)
+        assertTrue(main.contains("shareDeliveryConsumed(id)"))
+        assertTrue(main.contains("ShareRequest(uri, caption, id)"))
+        assertTrue(main.contains("deliveryId?.let { shareRememberConsumed(it) }"))
+        assertTrue(main.contains("\"evensteven_share_consumed\""))
+        assertTrue(main.contains("clearShareCache(context)"))
+        assertTrue(main.contains("share_picture."))
+        val tab = read("messages/MessagesTab.kt")
+        assertTrue(tab.contains("val shareIdentity = (initialPictureUri ?: \"\") + \"|\" + (initialCaption ?: \"\")"))
+        assertTrue(tab.contains("rememberSaveable(\n        shareIdentity,"))
+        assertTrue(tab.contains("record = null,"))
+        assertTrue(tab.contains("out.copy(attachedPicture = initialPictureUri, draftStarted = true)"))
+        assertTrue(tab.contains("out.copy(body = initialCaption)"))
+    }
 }

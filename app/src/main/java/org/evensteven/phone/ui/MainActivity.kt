@@ -208,6 +208,7 @@ import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -236,7 +237,10 @@ class MainActivity : ComponentActivity() {
                         incomingEvent = pendingEvent,
                         sharePending = shareRequest.collectAsState().value,
                         onConsumeIncomingEvent = { intentEvents.value = null },
-                        onShareConsumed = { shareRequest.value = null }
+                        onShareConsumed = {
+                            shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
+                            shareRequest.value = null
+                        }
                     )
                     CrashPromptHost()
                 }
@@ -275,16 +279,33 @@ class MainActivity : ComponentActivity() {
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.BACKGROUND)
     }
 
+    private fun sharePrefs() = applicationContext.getSharedPreferences("evensteven_share_consumed", android.content.Context.MODE_PRIVATE)
+
+    /** #1152 D3: true once this share delivery already opened the compose dialog. */
+    private fun shareDeliveryConsumed(id: String): Boolean =
+        sharePrefs().getStringSet("consumed", emptySet()).orEmpty().contains(id)
+
+    private fun shareRememberConsumed(id: String) {
+        sharePrefs().edit().putStringSet(
+            "consumed",
+            (sharePrefs().getStringSet("consumed", emptySet()).orEmpty() + id).toSet()
+        ).apply()
+    }
+
     private fun parseIntent(intent: Intent?) {
         // #1152 share entry: the messaging entry activity forwards the share here
         // with the stream uri and caption words; it opens new-message compose, never
         // a dialpad route, and nothing leaves before the dialog's own Send.
         if (intent != null && (intent.hasExtra(EXTRA_SHARE_STREAM) || intent.hasExtra(EXTRA_SHARE_CAPTION))) {
+            // #1152 D3 consume-once: this delivery's id is recorded before anything
+            // opens, so a replay (process death, Recents restore) never reopens it.
+            val id = runCatching { intent.getStringExtra(EXTRA_SHARE_ID) }.getOrDefault(null)
+            if (id != null && shareDeliveryConsumed(id)) return
             val uri = runCatching { intent.getStringExtra(EXTRA_SHARE_STREAM) }
                 .getOrDefault(null)?.takeIf { it.isNotBlank() }
             val caption = runCatching { intent.getStringExtra(EXTRA_SHARE_CAPTION) }
                 .getOrDefault(null)?.takeIf { it.isNotBlank() }
-            shareRequest.value = ShareRequest(uri, caption)
+            shareRequest.value = ShareRequest(uri, caption, id)
             return
         }
         // Routing precedence lives in MainIntentRouter; only tel: parts are Uri-decoded there
@@ -311,11 +332,19 @@ class MainActivity : ComponentActivity() {
         /** #1152 share entry: the shared stream uri (string) and its caption words, set by ComposeEligibilityActivity. */
         const val EXTRA_SHARE_STREAM = "evensteven_share_stream"
         const val EXTRA_SHARE_CAPTION = "evensteven_share_caption"
+        const val EXTRA_SHARE_ID = "evensteven_share_id"
     }
 }
 
 /** #1152: a share another app handed to the messaging entry activity. */
-data class ShareRequest(val streamUri: String?, val caption: String?)
+data class ShareRequest(val streamUri: String?, val caption: String?, val deliveryId: String? = null)
+
+/** #1152: the share cache copy lives only while its compose dialog is open. */
+private fun clearShareCache(context: android.content.Context) {
+    runCatching {
+        File(context.cacheDir, "mms").listFiles()?.filter { it.name.startsWith("share_picture.") }?.forEach { it.delete() }
+    }
+}
 
 // #489 catalog ids for controls rendered by two mutually exclusive
 // layout branches: one const, one runtime instance — never both at once.
@@ -2210,6 +2239,7 @@ private fun EvenStevenMainScreen(
                 showNewMessageDialog = false
                 shareStreamUri = null
                 shareCaption = null
+                clearShareCache(context)
             },
             simInventory = simInventory,
             initialPictureUri = shareStreamUri,

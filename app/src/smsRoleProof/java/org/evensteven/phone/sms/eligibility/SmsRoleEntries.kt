@@ -23,6 +23,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import java.io.File
 import java.util.UUID
 import org.evensteven.phone.R
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
@@ -412,6 +414,9 @@ internal sealed class ShareEntry {
 
 internal const val SHARE_ACTION_SEND = "android.intent.action.SEND"
 
+/** #1152: bounded copy cap at share entry, the pick path's MAX_PICK_BYTES (16 MiB, MessagePictures.kt:47). */
+internal const val SHARE_COPY_MAX_BYTES = 16 * 1024 * 1024
+
 internal fun shareEntryOf(action: String?, type: String?, streamUri: String?, caption: String?): ShareEntry {
     if (action != SHARE_ACTION_SEND) return ShareEntry.Refused
     val mime = type.orEmpty().lowercase()
@@ -526,10 +531,42 @@ class ComposeEligibilityActivity : Activity() {
                 Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()
                 finish()
             }
-            is ShareEntry.Picture -> shareOpenCompose(entry.uri, entry.caption)
+            is ShareEntry.Picture -> {
+                val cache = shareCachePicture(entry.uri, type.orEmpty().lowercase())
+                if (cache == null) {
+                    smsRoleLogger.logSafely("SHARE category=unreadable_picture")
+                    Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()
+                    finish()
+                } else {
+                    shareOpenCompose(cache, entry.caption)
+                }
+            }
             is ShareEntry.Text -> shareOpenCompose(null, entry.caption)
         }
     }
+
+    /**
+     * #1152 D1: the sender's stream grant dies with this entry activity, so the
+     * shared bytes are copied to app cache now, while the grant is live. Bounded
+     * read after the pick path's cap pattern (MessagePictures.MAX_PICK_BYTES =
+     * 16 MiB, MessagePictures.kt:47,200) via MmsWire.readBounded; unreadable or
+     * oversize is a refusal, nothing attached. Returns the cache copy's
+     * FileProvider uri (own provider, no grant needed later) or null.
+     */
+    private fun shareCachePicture(senderUri: String, mime: String): String? = runCatching {
+        val source = Uri.parse(senderUri) ?: return@runCatching null
+        val bytes = contentResolver.openInputStream(source)?.use { input ->
+            MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)
+        } ?: return@runCatching null
+        val dir = File(cacheDir, "mms").apply { mkdirs() }
+        val ext = when (mime.lowercase()) {
+            "image/jpeg" -> "jpg"
+            "image/gif" -> "gif"
+            else -> "bin"
+        }
+        File(dir, "share_picture.$ext").apply { delete(); writeBytes(bytes) }
+        FileProvider.getUriForFile(this, packageName + ".mmspdu", File(dir, "share_picture.$ext")).toString()
+    }.getOrNull()
 
     /** #1152: open the app's new-message compose; nothing leaves until its own Send. */
     private fun shareOpenCompose(uri: String?, words: String?) {
@@ -537,6 +574,7 @@ class ComposeEligibilityActivity : Activity() {
             Intent(this, MainActivity::class.java).apply {
                 if (uri != null) putExtra(MainActivity.EXTRA_SHARE_STREAM, uri)
                 putExtra(MainActivity.EXTRA_SHARE_CAPTION, words ?: "")
+                putExtra(MainActivity.EXTRA_SHARE_ID, UUID.randomUUID().toString())
             }
         )
         finish()
