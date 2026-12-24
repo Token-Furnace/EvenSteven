@@ -16,6 +16,8 @@ import org.linphone.core.AudioDevice
 import org.linphone.core.Call
 import org.linphone.core.CallListener
 import org.linphone.core.CallListenerStub
+import org.linphone.core.CallParams
+import org.linphone.core.CallStats
 import org.linphone.core.ChatMessage
 import org.linphone.core.ChatMessageListenerStub
 import org.linphone.core.ChatRoom
@@ -37,6 +39,7 @@ import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.VideoStreamStats
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.SipTransport
@@ -192,6 +195,10 @@ class LinphoneEngine(
     // Keys asked to report their next decoded frame, and those that did.
     private val videoFrameAskedKeys = HashSet<String>()
     private val videoFrameSeenKeys = HashSet<String>()
+    // #819: per call, how long the decoder takes for the next picture.
+    private val videoFrameProbes = HashMap<String, VideoFrameProbe>()
+    // The decoder reports no picture size between a probe request and its answer.
+    private val videoReceivedSizes = HashMap<String, Pair<Int, Int>>()
     // #819: last key-frame arm result per call key, so re-arming from the
     // 5 s tick does not log a line every tick on a stable arm.
     private val keyFrameArmResults = HashMap<String, Int>()
@@ -1440,6 +1447,7 @@ class LinphoneEngine(
                 return@postDelayed
             }
             runCatching { logVideoStats(key, call) }
+            probeVideoFrames(key)
             runCatching { checkVideoCodecs(key, call) }
                 .onFailure { log("Video codec check failed: ${it.javaClass.simpleName}") }
             // #819: the SDK's own key-frame interval is 20 s and has no setting.
@@ -1483,6 +1491,57 @@ class LinphoneEngine(
         runCatching { videoFeedback?.unarmKeyFrameRequests(call.nativePointer) }
     }
 
+    /**
+     * #819: asks the decoder for its next frame, as long as the picture is on
+     * screen. [onNextVideoFrameDecoded][CallListenerStub.onNextVideoFrameDecoded]
+     * answers once per request and asks again after a pause; the 5 s tick keeps
+     * this alive when a rebuilt decoder forgot the request.
+     */
+    private fun probeVideoFrames(key: String) {
+        val call = calls[key] ?: return
+        if (closedFlag || key in endedKeys) return
+        val probe = videoFrameProbes.getOrPut(key) { VideoFrameProbe() }
+        if (!videoPictureExpected(call)) return probe.pause()
+        probe.onRequested(SystemClock.elapsedRealtime())
+        runCatching { call.requestNotifyNextVideoFrameDecoded() }
+    }
+
+    private fun videoPictureExpected(call: Call): Boolean =
+        videoWindows.remoteBound && call.state == Call.State.StreamsRunning && receivesVideo(call) &&
+            // A PBX agrees to video before the other person does.
+            keyOf(call)?.let(videoUpgradeWatch::isWatching) != true
+
+    private fun onVideoFrameProbed(key: String) {
+        videoFrameProbes[key]?.onDecoded(SystemClock.elapsedRealtime())
+        mainHandler.postDelayed({ probeVideoFrames(key) }, VideoFrameProbe.REQUEST_INTERVAL_MS)
+    }
+
+    private fun receivedVideoSize(key: String, params: CallParams?): Pair<Int, Int>? {
+        val size = params?.receivedVideoDefinition?.let { LinphoneStatsMapping.previewSize(it.width, it.height) }
+        if (size != null) videoReceivedSizes[key] = size
+        return size ?: videoReceivedSizes[key]
+    }
+
+    private fun videoStreamStats(key: String, call: Call, stats: CallStats): VideoStreamStats {
+        val params = call.currentParams
+        val sent = params?.sentVideoDefinition
+        return VideoStreamStats(
+            packetsReceived = stats.rtpPacketRecv.toLong().coerceAtLeast(0L),
+            packetsSent = stats.rtpPacketSent.toLong().coerceAtLeast(0L),
+            downloadKbps = stats.downloadBandwidth.coerceAtLeast(0f),
+            uploadKbps = stats.uploadBandwidth.coerceAtLeast(0f),
+            lossRxPercent = stats.localLossRate.coerceAtLeast(0f),
+            lossTxPercent = stats.receiverLossRate.coerceAtLeast(0f),
+            jitterMs = (stats.senderInterarrivalJitter * 1000f).coerceAtLeast(0f),
+            receivedFps = params?.receivedFramerate?.coerceAtLeast(0f),
+            captureFps = params?.sentFramerate?.coerceAtLeast(0f),
+            receivedSize = receivedVideoSize(key, params),
+            sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+            flow = videoFrameProbes[key]?.takeIf { videoPictureExpected(call) }
+                ?.flow(SystemClock.elapsedRealtime()),
+        )
+    }
+
     private fun logVideoStats(key: String, call: Call) {
         val asked = videoFrameAskedKeys.remove(key)
         val seen = videoFrameSeenKeys.remove(key)
@@ -1494,7 +1553,6 @@ class LinphoneEngine(
         call.requestNotifyNextVideoFrameDecoded()
         videoFrameAskedKeys.add(key)
         val codec = params.usedVideoPayloadType?.mimeType.orEmpty()
-        val received = params.receivedVideoDefinition
         val sent = params.sentVideoDefinition
         log(
             LinphoneStatsMapping.videoStatsLine(
@@ -1502,7 +1560,7 @@ class LinphoneEngine(
                 newFrame = if (asked) seen else null,
                 receivedFps = params.receivedFramerate,
                 captureFps = params.sentFramerate,
-                receivedSize = received?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
+                receivedSize = receivedVideoSize(key, params),
                 sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
                 decoder = videoCodecs.describe(encoder = false),
                 encoder = videoCodecs.describe(encoder = true),
@@ -1881,6 +1939,7 @@ class LinphoneEngine(
 
     override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
         runCatching { videoWindows.bind(remoteView, previewView) }
+        videoFrameProbes.keys.toList().forEach(::probeVideoFrames)
     }
 
     /**
@@ -2389,7 +2448,12 @@ class LinphoneEngine(
                     LinphoneVideoUpgradeWatch.Verdict.FAILED -> {
                         cancelVideoUpgradeWatch(key)
                         if (pendingVideoUpgradeKeys.remove(key)) {
-                            refuseVideoUpgrade(key, call, "video upgrade rejected")
+                            // Issue #532: reuse endReasonText(call, ...) exactly
+                            // like the settled StreamsRunning verdict below, so a
+                            // 488-class rejection carries code+phrase when
+                            // errorInfo has them; the generic fallback stays when
+                            // it does not. No other watch semantics change.
+                            refuseVideoUpgrade(key, call, endReasonText(call, "video upgrade rejected"))
                         }
                     }
                     LinphoneVideoUpgradeWatch.Verdict.NONE -> Unit
@@ -2428,6 +2492,7 @@ class LinphoneEngine(
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
                 videoFrameSeenKeys.add(key)
                 videoUpgradeWatch.onFrameDecoded(key)
+                onVideoFrameProbed(key)
             }
 
             override fun onCameraNotWorking(call: Call, cameraName: String) {
@@ -2555,7 +2620,8 @@ class LinphoneEngine(
                 bytesRecv = (audio?.rtpRecv ?: 0).coerceAtLeast(0),
                 bytesSent = (audio?.rtpSent ?: 0).coerceAtLeast(0),
                 lossRateRxPercent = (audio?.localLossRate ?: 0f).coerceAtLeast(0f),
-                lossRateTxPercent = (audio?.senderLossRate ?: 0f).coerceAtLeast(0f),
+                // What the far end reports back; senderLossRate is our own receive loss.
+                lossRateTxPercent = (audio?.receiverLossRate ?: 0f).coerceAtLeast(0f),
                 discardedPackets = (audio?.rtpDiscarded ?: 0).coerceAtLeast(0),
                 jitterMs = jitterMs.coerceAtLeast(0f),
                 roundTripMs = rttMs,
@@ -2582,7 +2648,9 @@ class LinphoneEngine(
                 cameraHeight = previewSize?.second,
                 // #831 G1 mic flags (pinned 5.4.129; null on SDK throw).
                 micEnabled = micEnabled,
-                microphoneMuted = microphoneMuted
+                microphoneMuted = microphoneMuted,
+                engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
+                videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
             )
         }.getOrNull()
     }
@@ -4020,6 +4088,7 @@ class LinphoneEngine(
                     publishVideoNotice(key, call)
                     if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
                     armKeyFrameRequests(call)
+                    probeVideoFrames(key)
                 }
             }
 
@@ -4206,6 +4275,8 @@ class LinphoneEngine(
         if (lastCall) videoCodecs.forget()
         cancelVideoUpgradeWatch(key)
         refusedVideoPackets.remove(key)
+        videoFrameProbes.remove(key)
+        videoReceivedSizes.remove(key)
         remoteHeldKeys.remove(key)
         localPauseMarker.onCallEnded(key)
         incomingPins.remove(key)

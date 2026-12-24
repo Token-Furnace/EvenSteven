@@ -705,16 +705,27 @@ class SipForegroundService : Service() {
 
         /**
          * The app is on screen now: give a call that runs without the microphone type (refused off
-         * screen, or RECORD_AUDIO granted only now) its type, so it keeps sending sound afterwards.
+         * screen, or RECORD_AUDIO granted only now) or without the camera type on a video call
+         * (refused off screen, or CAMERA granted only now) its type, so it keeps sending sound and
+         * video afterwards.
          */
         fun onAppVisible(context: Context) {
             val service = activeInstance ?: return
             val call = EvenStevenApp.instance.callCoordinator.sipActiveCall ?: return
             // Also while dialing or connecting: after the answer the screen may already be off.
             if (call.phase == CallPhase.INCOMING || call.phase == CallPhase.ENDED) return
-            if (FgsTypePolicy.hasMicrophone(service.activeFgsType)) return
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
-                PackageManager.PERMISSION_GRANTED
+            val micAsserted = FgsTypePolicy.hasMicrophone(service.activeFgsType)
+            val cameraReassertNeeded = call.isVideoCall &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED &&
+                !FgsTypePolicy.hasCamera(service.activeFgsType)
+            if (micAsserted && !cameraReassertNeeded) return
+            if (!micAsserted &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED &&
+                !cameraReassertNeeded
             ) return
             showOngoingCallNotification(context, call)
         }
@@ -809,7 +820,12 @@ class SipForegroundService : Service() {
                     Log.i(TAG, "camera_type_not_asserted state=$fgsState mask=$fgsType")
                 }
                 var attempt = runCatching {
-                    // Not ServiceCompat: below Android 14 it drops the camera and microphone types.
+                    // ServiceCompat (androidx.core 1.15.0) below Android 14 masks any non-NONE type
+                    // with ALLOWED_SINCE_Q: phoneCall/camera/microphone survive and only types added
+                    // later (specialUse, health, remoteMessaging, systemExempted, shortService,
+                    // mediaProcessing) are stripped; NONE(0) and MANIFEST pass untouched. This mask
+                    // holds none of the stripped types, so call the platform directly and pass it
+                    // through untouched on every version.
                     service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                 }
                 if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)) {
@@ -823,6 +839,21 @@ class SipForegroundService : Service() {
                         return
                     }
                     fgsType = FgsTypePolicy.withoutMicrophone(fgsType)
+                    attempt = runCatching {
+                        service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                    }
+                }
+                if (attempt.exceptionOrNull() is SecurityException && FgsTypePolicy.hasCamera(fgsType)) {
+                    // Android 14+ refuses the camera type while the app is off screen (a video call
+                    // answered with the screen off). Keep the call's service; onAppVisible asks for it again.
+                    Log.w(TAG, "camera_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
+                    if (FgsTypePolicy.hasCamera(service.activeFgsType)) {
+                        // An update of a call that already has the camera (video kept off screen):
+                        // starting again without it would cut the camera stream. Change only the notification.
+                        runCatching { nm.notify(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif) }
+                        return
+                    }
+                    fgsType = FgsTypePolicy.withoutCamera(fgsType)
                     attempt = runCatching {
                         service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
                     }
@@ -1023,6 +1054,11 @@ class SipForegroundService : Service() {
                 nm.cancel(ONGOING_FOREGROUND_NOTIFICATION_ID)
             } else {
                 recordFgsFailure(service, FgsTypePolicy.State.TEARDOWN_RESTORE, fgsType, restored.exceptionOrNull())
+                // The idle restore failed: without this the call banner (id 1004) would outlive the
+                // call and the service would keep the call mask until the next transition, so cancel
+                // the banner and record the stuck type instead of leaving both behind.
+                runCatching { nm.cancel(ONGOING_FOREGROUND_NOTIFICATION_ID) }
+                Log.w(TAG, "clearCallNotification: restore failed, stuck fgs type mask=${service.activeFgsType}")
             }
         }
 
