@@ -46,8 +46,10 @@ class BaseModuleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "app.aab"
             with ZipFile(artifact, "w") as archive:
-                archive.writestr("base/lib/arm64-v8a/libgojni.so", b"placeholder")
-                archive.writestr("base/lib/arm64-v8a/libc++_shared.so", b"placeholder")
+                archive.writestr("base/lib/arm64-v8a/libgojni.so",
+                                 elf_bytes("base/lib/arm64-v8a/libgojni.so"))
+                archive.writestr("base/lib/arm64-v8a/libc++_shared.so",
+                                 elf_bytes("base/lib/arm64-v8a/libc++_shared.so"))
             self.assertEqual(2, check(artifact))
             with self.assertRaisesRegex(ValueError, "Unexpected"):
                 check(artifact, allow_embedded=False)
