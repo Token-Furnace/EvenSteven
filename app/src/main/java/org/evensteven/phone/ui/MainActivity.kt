@@ -195,7 +195,6 @@ import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
 import org.evensteven.phone.ui.messages.WithMessageStoreNotice
-import org.evensteven.phone.ui.messages.NewMessageSends
 import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
 import org.evensteven.phone.ui.messages.plain
@@ -211,7 +210,6 @@ import org.evensteven.phone.report.CrashPromptState
 import org.evensteven.phone.ui.settings.isNumberBlocked
 import org.evensteven.phone.ui.settings.withScreenedNumber
 import org.evensteven.phone.ui.theme.EvenStevenTheme
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -285,14 +283,31 @@ class MainActivity : ComponentActivity() {
     private fun sharePrefs() = applicationContext.getSharedPreferences("evensteven_share_consumed", android.content.Context.MODE_PRIVATE)
 
     /** #1152 D3: true once this share delivery already opened the compose dialog. */
-    private fun shareDeliveryConsumed(id: String): Boolean =
-        sharePrefs().getStringSet("consumed", emptySet()).orEmpty().contains(id)
+    private fun shareDeliveryConsumed(id: String): Boolean {
+        migrateLegacyConsumedOnce()
+        return shareOrderedConsumed().contains(id)
+    }
+
+    private fun shareOrderedConsumed(): List<String> =
+        (sharePrefs().getString("ordered_consumed", "") ?: "").split(",").filter { it.isNotBlank() }
+
+    private fun migrateLegacyConsumedOnce() {
+        val legacy = sharePrefs().getStringSet("consumed", emptySet()).orEmpty()
+        if (legacy.isEmpty()) return
+        val merged = (shareOrderedConsumed() + legacy).distinct()
+        sharePrefs().edit().putString("ordered_consumed", merged.joinToString(",")).commit()
+        sharePrefs().edit().putStringSet("consumed", emptySet()).commit()
+    }
+
+    private fun rememberOrderedConsumed(ids: List<String>) {
+        sharePrefs().edit().putString("ordered_consumed", ids.joinToString(",")).commit()
+    }
 
     private fun shareRememberConsumed(id: String) {
-        // Synchronous persist, bounded to the last 32 deliveries (round3).
-        val kept = ((sharePrefs().getStringSet("consumed", emptySet()).orEmpty() + id).toList())
-            .takeLast(SHARE_CONSUMED_KEPT).toSet()
-        sharePrefs().edit().putStringSet("consumed", kept).commit()
+        // Round4: ordered, truly last-32 recency (insertion order), synchronous persist.
+        migrateLegacyConsumedOnce()
+        val kept = (shareOrderedConsumed() + id).distinct().takeLast(SHARE_CONSUMED_KEPT)
+        rememberOrderedConsumed(kept)
     }
 
     private fun parseIntent(intent: Intent?) {
@@ -345,13 +360,6 @@ data class ShareRequest(val streamUri: String?, val caption: String?, val delive
 
 /** #1152 round3: consumed-delivery ids kept for replay detection. */
 private const val SHARE_CONSUMED_KEPT = 32
-
-/** #1152: the share cache copy lives only while its compose dialog is open. */
-private fun clearShareCache(context: android.content.Context) {
-    runCatching {
-        File(context.cacheDir, "mms").listFiles()?.filter { it.name.startsWith("share_picture") }?.forEach { it.delete() }
-    }
-}
 
 // #489 catalog ids for controls rendered by two mutually exclusive
 // layout branches: one const, one runtime instance — never both at once.
@@ -2252,13 +2260,6 @@ private fun EvenStevenMainScreen(
                 shareStreamUri = null
                 shareCaption = null
                 shareDeliveryId = null
-                // #1152 round3: never clear the cache under an in-flight send that
-                // has not read it yet; defer to the send's settle instead.
-                if (!NewMessageSends.shared.hasOutstandingSend()) {
-                    clearShareCache(context)
-                } else {
-                    NewMessageSends.shared.onSettle { clearShareCache(context) }
-                }
             },
             simInventory = simInventory,
             initialPictureUri = shareStreamUri,

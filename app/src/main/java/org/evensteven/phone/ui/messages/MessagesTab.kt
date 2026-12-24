@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import java.io.File
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -276,6 +277,13 @@ fun seedNewMessageUiState(fresh: NewMessageUiState, record: DialogDraftRecord?):
             draftStarted = true,
         )
     }
+
+/** #1152 round4: delete only this delivery's unique cache file(s); never a prefix-wide sweep. */
+private fun scopedShareCacheClear(context: Context, prefix: String) {
+    runCatching {
+        File(context.cacheDir, "mms").listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+    }
+}
 
 /** What to store of this dialog: only a started draft, and not one that is being sent. */
 fun NewMessageUiState.draftRecordOrNull(): DialogDraftRecord? =
@@ -1299,7 +1307,19 @@ fun NewSipMessageDialog(
             }
         },
         onDismiss = {
-            sendToken?.let(NewMessageSends.shared::forget)
+            // #1152 round4: evaluate before forget — a forgotten send still settles,
+            // so an in-flight send defers its cache clear to that settle.
+            val token = sendToken
+            val deliveryPrefix = initialShareId?.take(12)?.let { "share_picture_${it}." }
+            val outstanding = token != null && NewMessageSends.shared.isOutstanding(token)
+            if (outstanding) {
+                NewMessageSends.shared.onTokenSettle(token) {
+                    deliveryPrefix?.let { scopedShareCacheClear(dialogContext, it) }
+                }
+            } else {
+                deliveryPrefix?.let { scopedShareCacheClear(dialogContext, it) }
+            }
+            token?.let(NewMessageSends.shared::forget)
             dismissWithClear()
         },
         showAddPicture = pictureLineReady(uiState.selectedAccountId),

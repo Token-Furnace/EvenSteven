@@ -556,6 +556,9 @@ class ComposeEligibilityActivity : Activity() {
      * 16 MiB, MessagePictures.kt:47,200) via MmsWire.readBounded; unreadable or
      * oversize is a refusal, nothing attached. Returns the cache copy's
      * FileProvider uri (own provider, no grant needed later) or null.
+     *
+     * Round4 disclosure: this copy runs synchronously on the main thread, in
+     * onCreate, before startActivity/finish — deliberate, see shareFromEntry.
      */
     private fun shareCachePicture(senderUri: String, mime: String, deliveryId: String): String? = runCatching {
         val source = Uri.parse(senderUri) ?: return@runCatching null

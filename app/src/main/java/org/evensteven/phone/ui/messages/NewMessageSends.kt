@@ -61,29 +61,47 @@ internal class NewMessageSends {
         sends.remove(token)
     }
 
+    /** True while this token's send is in flight: entry exists and outcome unset, detached counts. */
+    fun isOutstanding(token: String): Boolean {
+        val send = sends[token] ?: return false
+        return send.outcome == null
+    }
+
+    /** True while any send is in flight (entry exists, outcome unset), detached counts. */
+    fun hasOutstandingSend(): Boolean = sends.values.any { it.outcome == null }
+
+    /** Register [hook] to fire exactly once when [token] settles — even if forgotten or detached first. */
+    fun onTokenSettle(token: String, hook: () -> Unit) {
+        settleHooks[token] = hook
+    }
+
+    private fun fireHook(token: String) {
+        settleHooks.remove(token)?.invoke()
+    }
+
     /** The outcome is known. False when no dialog shows it, so the caller must tell the user. */
     fun settle(token: String, result: VoipMessageSendResult): Boolean {
-        val send = sends[token] ?: return false
-        if (send.outcome != null) return false
+        // Round4: a forgotten/detached token still settles, so its per-token hook
+        // fires exactly once even when the early returns below would skip it.
+        val send = sends[token]
+        if (send == null) {
+            fireHook(token)
+            return false
+        }
+        if (send.outcome != null) {
+            fireHook(token)
+            return false
+        }
         send.outcome = result
         val listener = send.listener
         send.listener = null
         dropOldOutcomes()
         val showed = listener != null && listener(send.payload, result)
-        settleHook?.invoke()
-        settleHook = null
+        fireHook(token)
         return showed
     }
 
-    /** True while any send is in flight (listener attached, outcome unknown). */
-    fun hasOutstandingSend(): Boolean = sends.values.any { it.listener != null && it.outcome == null }
-
-    /** One-shot: run [hook] when the next in-flight send settles. Main thread only. */
-    fun onSettle(hook: () -> Unit) {
-        settleHook = hook
-    }
-
-    private var settleHook: (() -> Unit)? = null
+    private val settleHooks = mutableMapOf<String, () -> Unit>()
 
     private fun dropOldOutcomes() {
         val settled = sends.filterValues { it.outcome != null }.keys
