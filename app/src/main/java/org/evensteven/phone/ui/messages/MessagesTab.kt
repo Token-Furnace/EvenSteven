@@ -1023,21 +1023,35 @@ internal fun ConversationScrollToBottom(
     threadKey: String
 ) {
     val previousMessageSize = remember(threadKey) { mutableStateOf<Int?>(null) }
+    // Newest-message identity before this composition (id/timestamp/content),
+    // recorded when the scroll effect last ran.
+    val previousNewest = remember(threadKey) { mutableStateOf<Triple<String, Long, String>?>(null) }
+    val newestIdentity: Triple<String, Long, String>? =
+        items.lastOrNull()?.let { Triple(it.id, it.timestampMs, it.body) }
+    // Past the 200-message window the count no longer grows when a message
+    // arrives (oldest drops out), so count growth alone cannot trigger the
+    // scroll: the trigger key is the newest-message identity change.
+    val newestChanged = previousNewest.value != newestIdentity
+    val previousNewestGone =
+        previousNewest.value?.first?.let { id -> items.none { it.id == id } } ?: false
     // Captured during COMPOSITION (before the new items layout) so
     // `canScrollForward` still reflects the pre-insert position: keyed retention
     // shifts firstVisibleItemIndex after layout, which would hide "was at bottom".
-    val shouldScrollToBottom = remember(threadKey, items.size) {
+    val shouldScrollToBottom = remember(threadKey, items.size, newestIdentity) {
         conversationScrollDecision(
             previousSize = previousMessageSize.value,
             newSize = items.size,
             wasAtBottom = !listState.canScrollForward,
-            lastItemIsOwn = items.lastOrNull()?.isOutgoing == true
+            lastItemIsOwn = items.lastOrNull()?.isOutgoing == true,
+            newestChanged = newestChanged,
+            previousNewestGone = previousNewestGone
         )
     }
-    LaunchedEffect(threadKey, items.size) {
+    LaunchedEffect(threadKey, items.size, newestIdentity) {
         // Record before animating: a change landing while this effect is
-        // suspended must still compare against the size it replaced.
+        // suspended must still compare against what it replaced.
         previousMessageSize.value = items.size
+        previousNewest.value = newestIdentity
         if (shouldScrollToBottom) {
             listState.animateScrollToItem(items.lastIndex)
             kotlinx.coroutines.delay(500) // pictures load after the first layout
