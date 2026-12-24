@@ -258,6 +258,28 @@ internal data class SmsScreeningResult(
  * SMS gates; call-screening fields stay neutral (SMS screening is
  * independent of CALL_SCREENING by design).
  */
+private fun definitiveAllTextsOff(repo: org.evensteven.phone.data.SettingsRepository): Boolean {
+    val store = org.evensteven.phone.EvenStevenApp.instance.spamLists
+    val health = store.health()
+    if (health != org.evensteven.phone.spamlist.SpamListStore.Health.READY &&
+        health != org.evensteven.phone.spamlist.SpamListStore.Health.DEGRADED
+    ) return false
+    for (list in store.lists.value) {
+        val eff = repo.effectiveTextsChoiceFor(null, list.id)
+        if (eff == null || eff != org.evensteven.phone.data.TextsChoice.OFF) return false
+    }
+    val settings = org.evensteven.phone.EvenStevenApp.instance.applicationContext
+        .getSharedPreferences("evensteven_settings", android.content.Context.MODE_PRIVATE).all
+    settings?.forEach { (k, v) ->
+        if (k is String && k.startsWith("sms_texts_sim_")) {
+            val raw = v as? String ?: return@forEach
+            val parsed = org.evensteven.phone.data.TextsChoice.entries.firstOrNull { it.name == raw }
+            if (parsed != null && parsed != org.evensteven.phone.data.TextsChoice.OFF) return false
+        }
+    }
+    return true
+}
+
 internal fun coldScreenComplete(
     context: Context,
     complete: org.evensteven.phone.sms.eligibility.IntakeOutcome.Complete,
@@ -588,8 +610,9 @@ private fun screenIncomingSms(
         coldStore.lists.value.none { coldStore.listCopyReady(it.id) }
     val storeReadyEmpty = coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.READY &&
         coldStore.lists.value.isEmpty()
+    val definitiveAllOff = definitiveAllTextsOff(org.evensteven.phone.EvenStevenApp.instance.settingsRepository)
     var coldPendingEnqueued = false
-    if (scan.action == null && !storeReadyEmpty && (coldWindow || targetSubUnknown || targetUnbound || unresolvedDegradedAll)) {
+    if (scan.action == null && !storeReadyEmpty && !definitiveAllOff && (coldWindow || targetSubUnknown || targetUnbound || unresolvedDegradedAll)) {
         coldPendingEnqueued = true
         val pendingId = complete.wireIdentity ?: (
             complete.message.key.subscriptionId.toString() + ":" +
