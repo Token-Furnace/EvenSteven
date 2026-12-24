@@ -1,28 +1,18 @@
 package org.evensteven.phone.ui.incall
 
+import android.content.pm.ActivityInfo
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #643 in-call screen portrait-lock: rotation during a call must work and must
- * never drop or end the call.
+ * #643/#1038 rotation: rotating during a call must never drop it, voice calls
+ * respect the user's rotation lock (manifest `fullUser`), and only the video
+ * view follows the sensor ([callScreenOrientation]).
  *
  * A JVM source/manifest pin is used because `InCallActivity` needs an Android
- * runtime and this module only ships JUnit for host tests (precedent:
- * CrossTransportCoordinatorOrderingTest, InCallStrictErrorSurfaceTest). The
- * fix itself is manifest-only, so the pins prove the shipped lock is gone and
- * the no-recreate contract holds:
- *  - `screenOrientation="fullSensor"`: the device sensor decides, any of the
- *    four orientations (portrait + landscape, both directions) - the sensor is
- *    used even if the user locked sensor-based rotation;
- *  - the old `screenOrientation="portrait"` lock is gone from InCallActivity;
- *  - `configChanges="orientation|screenSize|screenLayout"` keeps the activity
- *    alive across the rotation (docs: orientation must ship with screenLayout
- *    and screenSize for API 13+), so no mid-call recreate can unbind the video
- *    windows or reset in-call state;
- *  - InCallActivity never re-locks orientation at runtime
- *    (`setRequestedOrientation`), so the manifest value is the single policy.
+ * runtime and this module only ships JUnit for host tests.
  */
 class InCallRotationLockTest {
 
@@ -41,10 +31,10 @@ class InCallRotationLockTest {
             .substringBefore("<!-- Default Phone App InCallService")
 
     @Test
-    fun incallActivity_manifestAllowsSensorRotation() {
+    fun incallActivity_manifestRespectsRotationLock() {
         assertTrue(
-            "InCallActivity must follow the device sensor for any orientation",
-            incallActivityBlock.contains("android:screenOrientation=\"fullSensor\"")
+            "InCallActivity must respect the rotation lock by default",
+            incallActivityBlock.contains("android:screenOrientation=\"fullUser\"")
         )
         assertTrue(
             "InCallActivity must no longer be portrait-locked",
@@ -76,14 +66,9 @@ class InCallRotationLockTest {
     }
 
     @Test
-    fun incallActivity_neverRelocksOrientationAtRuntime() {
-        assertTrue(
-            "InCallActivity must not override the manifest orientation policy at runtime",
-            !incall.contains("setRequestedOrientation")
-        )
-        assertTrue(
-            "InCallActivity must not carry a second orientation lock",
-            !incall.contains("SCREEN_ORIENTATION_PORTRAIT")
-        )
+    fun onlyTheVideoViewIgnoresTheRotationLock() {
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR, callScreenOrientation(true))
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, callScreenOrientation(false))
+        assertTrue(incall.contains("InCallLogic.showVideoStage(primary))"))
     }
 }

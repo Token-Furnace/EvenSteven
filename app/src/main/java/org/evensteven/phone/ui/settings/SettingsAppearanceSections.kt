@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
@@ -39,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -70,12 +73,16 @@ import org.evensteven.phone.service.moonshineModelPresent
  * Strict call-routing block. Inputs are only the four values this block renders;
  * [onForceEmergencyToggled] is the sheet-level event (enable applies immediately,
  * disable is intercepted by the sheet to show the emergency confirmation dialog).
+ * [emergencyAllowUnencrypted] and [emergencyAllowPathSkip] are display-only
+ * state for the advanced emergency dialog; the dialog owns editing.
  */
 internal data class RoutingSectionState(
     val forceEmergencyViaSim: Boolean,
     val listTapBehavior: ListTapBehavior,
     val dialpadCallButtonMode: DialpadCallButtonMode,
-    val openDialpadOnStart: Boolean
+    val openDialpadOnStart: Boolean,
+    val emergencyAllowUnencrypted: Boolean = true,
+    val emergencyAllowPathSkip: Boolean = true
 )
 
 @Composable
@@ -84,7 +91,8 @@ internal fun RoutingSettingsSection(
     onForceEmergencyToggled: (Boolean) -> Unit,
     onSetListTapBehavior: (ListTapBehavior) -> Unit,
     onSetDialpadCallButtonMode: (DialpadCallButtonMode) -> Unit,
-    onSetOpenDialpadOnStart: (Boolean) -> Unit
+    onSetOpenDialpadOnStart: (Boolean) -> Unit,
+    onEmergencyAdvancedClick: () -> Unit
 ) {
     Spacer(Modifier.height(16.dp))
     HorizontalDivider()
@@ -111,6 +119,15 @@ internal fun RoutingSettingsSection(
     )
 
     Spacer(Modifier.height(10.dp))
+
+    OutlinedButton(
+        onClick = onEmergencyAdvancedClick,
+        modifier = Modifier.testTag("settings_routing_emergency_advanced_button")
+    ) {
+        Text(stringResource(R.string.emergency_advanced))
+    }
+
+    Spacer(Modifier.height(10.dp))
     Text(
         text = stringResource(R.string.tap_behavior_title),
         style = MaterialTheme.typography.titleSmall,
@@ -126,15 +143,19 @@ internal fun RoutingSettingsSection(
     tapOptions.forEach { (behavior, labelRes) ->
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onSetListTapBehavior(behavior) }
+                .selectable(
+                    selected = state.listTapBehavior == behavior,
+                    role = Role.RadioButton,
+                    onClick = { onSetListTapBehavior(behavior) }
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = state.listTapBehavior == behavior,
-                onClick = { onSetListTapBehavior(behavior) }
+                onClick = null, modifier = Modifier.padding(12.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -159,15 +180,19 @@ internal fun RoutingSettingsSection(
     dialpadModes.forEach { (mode, labelRes) ->
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onSetDialpadCallButtonMode(mode) }
+                .selectable(
+                    selected = state.dialpadCallButtonMode == mode,
+                    role = Role.RadioButton,
+                    onClick = { onSetDialpadCallButtonMode(mode) }
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = state.dialpadCallButtonMode == mode,
-                onClick = { onSetDialpadCallButtonMode(mode) }
+                onClick = null, modifier = Modifier.padding(12.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -780,8 +805,13 @@ private fun CaptionsEnginePickerDialog(
                     val engineLabelText = captionsEngineLabel(engine)
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = available) { onSelect(engine) }
+                            .fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(
+                                selected = current == engine && (available || engine == CaptionsEngine.AUTO),
+                                enabled = available,
+                                role = Role.RadioButton,
+                                onClick = { onSelect(engine) }
+                            )
                             .testTag(captionsEngineRowTag(engine))
                             .semantics { contentDescription = engineLabelText }
                             .padding(vertical = 2.dp),
@@ -793,7 +823,7 @@ private fun CaptionsEnginePickerDialog(
                             selected = current == engine && (available || engine == CaptionsEngine.AUTO),
                             onClick = null,
                             enabled = available,
-                            modifier = Modifier.testTag(captionsEngineRadioTag(engine))
+                            modifier = Modifier.padding(12.dp).testTag(captionsEngineRadioTag(engine))
                         )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {

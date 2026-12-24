@@ -140,7 +140,7 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:screenOrientation="fullSensor"
+            android:screenOrientation="fullUser"
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
             android:taskAffinity="org.evensteven.phone.incall"
@@ -250,5 +250,15 @@
             android:name="ai.moonshine.voice.MicrophonePermissionActivity"
             tools:ignore="MissingClass"
             tools:node="remove" />
+
+        <!-- Emergency fallback activity -->
+        <activity
+            android:name=".ui.EmergencyFallbackActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:finishOnTaskLaunch="false"
+            android:theme="@style/Theme.EvenSteven.Transparent"
+        />
     </application>
 </manifest>

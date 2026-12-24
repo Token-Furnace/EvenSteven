@@ -145,6 +145,14 @@ class MutationTests(Case):
         p.write_text(t)
         self.fails("amr_removal_before_property")
 
+    def test_prebuilt_g729_left_in_recipe(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "rm -f src/main/jniLibs/*/libmsbcg729.so", "true")
+        self.fails("g729_built_from_source")
+
+    def test_g729_not_built_into_sdk(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "-DENABLE_G729=ON", "-DENABLE_G729=OFF")
+        self.fails("g729_built_from_source")
+
     def test_property_name_typo_in_gradle(self):
         self.mutate(
             "app/build.gradle.kts",
@@ -302,6 +310,42 @@ class MutationTests(Case):
             "true",
         )
         self.fails("recipe_builds_tailscale")
+
+    def test_recipe_tailscale_aarless_mode_passes(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "bash ../scripts/build-tailscale-bridge.sh",
+            "echo withoutEmbeddedTailscale=true >> ../gradle.properties",
+        )
+        r = validate(self.root, tailscale="aarless")
+        self.assertEqual(r["tailscale_mode"], "aarless", r)
+        for name in ("recipe_tailscale_mode_consistent",
+                     "recipe_tailscale_mode_matches",
+                     "recipe_builds_tailscale", "srclibs_pinned"):
+            self.assertTrue(
+                any(c["check"] == name and c["ok"] for c in r["checks"]),
+                (name, r["checks"]),
+            )
+        # Auto-detect agrees.
+        self.assertEqual(validate(self.root)["tailscale_mode"], "aarless")
+
+    def test_recipe_tailscale_both_present_fails_consistency(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "bash ../scripts/build-tailscale-bridge.sh",
+            "bash ../scripts/build-tailscale-bridge.sh && "
+            "echo withoutEmbeddedTailscale=true >> ../gradle.properties",
+        )
+        self.fails("recipe_tailscale_mode_consistent")
+
+    def test_recipe_tailscale_explicit_mismatch_fails(self):
+        # Real (bundled) recipe validated as aarless must fail the match.
+        r = validate(self.root, tailscale="aarless")
+        self.assertTrue(
+            any(c["check"] == "recipe_tailscale_mode_matches" and not c["ok"]
+                for c in r["checks"]),
+            r["checks"],
+        )
 
     def test_gradle_gms_exclude_missing(self):
         self.mutate(
