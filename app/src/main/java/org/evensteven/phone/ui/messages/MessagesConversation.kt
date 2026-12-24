@@ -771,6 +771,17 @@ internal fun reportLineCountry(context: android.content.Context, item: MessageIt
     if (!account.startsWith(prefix)) return null
     val sub = account.substring(prefix.length).toIntOrNull() ?: return null
     if (sub < 0 || sub == Int.MAX_VALUE) return null
+    // READ_PHONE_STATE is declared in the manifest for other uses; this call
+    // site denies politely: without the permission (or on a SecurityException
+    // below the guard) the receiving-line country stays UNKNOWN and national
+    // senders fail closed (no report URL); explicit '+' international stays
+    // usable. No new permission prompt, no blanket suppression. The grant
+    // read itself is fail-closed: an unreadable permission answer denies.
+    val granted = runCatching {
+        context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }.getOrDefault(false)
+    if (!granted) return null
     return runCatching {
         android.telephony.SubscriptionManager.from(context).activeSubscriptionInfoList
             ?.firstOrNull { it.subscriptionId == sub }?.getCountryIso()
