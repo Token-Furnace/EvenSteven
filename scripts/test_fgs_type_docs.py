@@ -84,7 +84,7 @@ class FgsTypeDocs(unittest.TestCase):
     def test_zero_type_sites_point_at_the_checker_allowlist(self):
         self.assertIn("ZERO_TYPE_ALLOWLIST", self.doc)
         self.assertIn("check_foreground_service_types.py", self.doc)
-        # The microphone type is documented as intentionally unused.
+        # The microphone type is documented: calls only, with RECORD_AUDIO.
         self.assertIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.doc)
 
     def test_no_failure_driven_silent_type_switching(self):
@@ -113,7 +113,14 @@ class FgsTypeDocs(unittest.TestCase):
         self.assertIn("activeFgsType", self.kt)
         self.assertIn("lastFgsFailure", self.kt)
         self.assertNotIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.kt)
-        self.assertNotIn("FOREGROUND_SERVICE_TYPE_MICROPHONE", self.policy_kt)
+        # The policy adds the microphone type to active calls only.
+        for state in ("REGISTRATION_IDLE", "TEARDOWN_RESTORE"):
+            self.assertRegex(
+                self.policy_kt,
+                state + r" ->\s*ServiceInfo\.FOREGROUND_SERVICE_TYPE_SPECIAL_USE\n",
+            )
+        self.assertIn("microphone_type_refused", self.kt)
+        self.assertIn("microphone_type_refused", self.doc)
 
     def test_start_returns_boolean_and_callers_log_denied(self):
         self.assertIn("fun start(context: Context): Boolean", self.kt)

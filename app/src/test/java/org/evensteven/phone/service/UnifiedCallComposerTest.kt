@@ -3,6 +3,7 @@ package org.evensteven.phone.service
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.CallProtection
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
@@ -12,6 +13,8 @@ import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.model.UnifiedCallState
+import org.evensteven.phone.model.protection
 import org.evensteven.phone.screening.CallAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -267,6 +270,67 @@ class UnifiedCallComposerTest {
         assertEquals(sip, state.primaryCall)
         assertEquals(CallTransportType.CELLULAR, state.secondaryCall?.transportType)
         assertEquals(CallPhase.DIALING, state.secondaryCall?.phase)
+    }
+
+    // #1050: both legs ringing — Swap flips which call is primary via
+    // ringingFrontCallId; honoured only while both legs still ring.
+    @Test
+    fun compose_bothRinging_defaultPrimaryCellular() {
+        val cell = cellCall(phase = CallPhase.INCOMING)
+        val sip = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip)
+
+        assertEquals("cell-1", state.primaryCall?.callId)
+        assertEquals("sip-1", state.secondaryCall?.callId)
+    }
+
+    @Test
+    fun compose_bothRinging_frontSip_primarySip() {
+        val cell = cellCall(phase = CallPhase.INCOMING)
+        val sip = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip, ringingFrontCallId = "sip-1")
+
+        assertEquals("sip-1", state.primaryCall?.callId)
+        assertEquals(CallTransportType.SIP, state.primaryCall?.transportType)
+        assertEquals("cell-1", state.secondaryCall?.callId)
+        assertEquals(CallTransportType.CELLULAR, state.secondaryCall?.transportType)
+    }
+
+    @Test
+    fun compose_bothRinging_frontCellular_primaryCellular() {
+        val cell = cellCall(phase = CallPhase.INCOMING)
+        val sip = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip, ringingFrontCallId = "cell-1")
+
+        assertEquals("cell-1", state.primaryCall?.callId)
+        assertEquals("sip-1", state.secondaryCall?.callId)
+    }
+
+    @Test
+    fun compose_bothRinging_staleFrontId_fallsBackToDefault() {
+        val cell = cellCall(phase = CallPhase.INCOMING)
+        val sip = sipCall(phase = CallPhase.INCOMING, isIncoming = true)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip, ringingFrontCallId = "gone")
+
+        assertEquals("cell-1", state.primaryCall?.callId)
+    }
+
+    @Test
+    fun compose_frontIgnoredOnceSipAnswered() {
+        // Front id honoured only while BOTH legs ring; once SIP answers
+        // the ordinary rules take over (cellular ringing stays primary
+        // only via the else branch — front must not lift it).
+        val cell = cellCall(phase = CallPhase.INCOMING)
+        val sip = sipCall(phase = CallPhase.ACTIVE)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip, ringingFrontCallId = "sip-1")
+
+        assertEquals("cell-1", state.primaryCall?.callId)
+        assertEquals("sip-1", state.secondaryCall?.callId)
     }
 
     @Test
@@ -671,9 +735,84 @@ class UnifiedCallComposerTest {
 
     @Test
     fun planSwap_sipSip_none() {
+        // #1056: SIP+SIP swap is now planned (was NONE — the button did
+        // nothing); an INCOMING secondary still cannot be swapped.
+        assertEquals(
+            SwapAction.SIP_SWAP,
+            UnifiedCallActionPlanner.planSwap(CallTransportType.SIP, CallTransportType.SIP)
+        )
         assertEquals(
             SwapAction.NONE,
-            UnifiedCallActionPlanner.planSwap(CallTransportType.SIP, CallTransportType.SIP)
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.SIP, CallPhase.INCOMING
+            )
+        )
+        assertEquals(
+            SwapAction.SIP_SWAP,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.SIP, CallPhase.ON_HOLD
+            )
+        )
+    }
+
+    @Test
+    fun planSwap_bothRinging_flipsRingingFront() {
+        // #1050: both legs ringing (any transport pair, INCOMING or
+        // outgoing RINGING) -> flip-only action, never hold/resume.
+        assertEquals(
+            SwapAction.FLIP_RINGING_FRONT,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.CELLULAR, CallTransportType.SIP,
+                secondaryPhase = CallPhase.INCOMING, primaryPhase = CallPhase.INCOMING
+            )
+        )
+        assertEquals(
+            SwapAction.FLIP_RINGING_FRONT,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.SIP,
+                secondaryPhase = CallPhase.INCOMING, primaryPhase = CallPhase.INCOMING
+            )
+        )
+        assertEquals(
+            SwapAction.FLIP_RINGING_FRONT,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.CELLULAR,
+                secondaryPhase = CallPhase.INCOMING, primaryPhase = CallPhase.RINGING
+            )
+        )
+    }
+
+    @Test
+    fun planSwap_singleRingingLeg_none() {
+        // #1050: exactly one ringing leg -> never plan hold/resume onto
+        // or from it (RINGING phase included, both directions).
+        assertEquals(
+            SwapAction.NONE,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.CELLULAR, CallTransportType.SIP,
+                secondaryPhase = CallPhase.RINGING, primaryPhase = CallPhase.ACTIVE
+            )
+        )
+        assertEquals(
+            SwapAction.NONE,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.SIP,
+                secondaryPhase = CallPhase.RINGING, primaryPhase = CallPhase.ACTIVE
+            )
+        )
+        assertEquals(
+            SwapAction.NONE,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.SIP,
+                secondaryPhase = CallPhase.ON_HOLD, primaryPhase = CallPhase.RINGING
+            )
+        )
+        assertEquals(
+            SwapAction.NONE,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.CELLULAR,
+                secondaryPhase = CallPhase.ON_HOLD, primaryPhase = CallPhase.INCOMING
+            )
         )
     }
 
@@ -1215,5 +1354,20 @@ class UnifiedCallComposerTest {
             val cell = cellCall(phase = phase, isIncoming = incoming)
             assertEquals("cell-1", UnifiedCallComposer.compose(cell, null, quietSip).primaryCall?.callId)
         }
+    }
+
+    /** #50: the second leg's encryption events land on that leg, so the screen gets it from there. */
+    @Test
+    fun mergedCallCarriesTheOtherLegsProtection() {
+        val secure = sipCall().copy(signalingEncrypted = true, mediaEncryption = SipMediaEncryption.SRTP)
+        val plain = sipCall(callId = "sip-2").copy(signalingEncrypted = true)
+        val merged = UnifiedCallState(primaryCall = secure.copy(isConference = true))
+        assertEquals(
+            CallProtection.CALL_UNENCRYPTED,
+            merged.withMergedLegProtection(plain).primaryCall?.protection,
+        )
+        assertEquals(CallProtection.PROTECTED, merged.withMergedLegProtection(null).primaryCall?.protection)
+        val separate = UnifiedCallState(primaryCall = secure)
+        assertEquals(separate, separate.withMergedLegProtection(plain))
     }
 }

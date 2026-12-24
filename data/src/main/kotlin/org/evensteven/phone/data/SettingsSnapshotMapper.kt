@@ -48,6 +48,10 @@ object SettingsSnapshotMapper {
         themeMode = themeMode,
         dynamicColor = values.boolean(KEY_DYNAMIC_COLOR, true),
         forceEmergencyViaSim = values.boolean(KEY_FORCE_EMERGENCY_SIM, true),
+        emergencyNoSimLine = CallLineId.fromStorageKey(values.stringOrNull(KEY_EMERGENCY_NO_SIM_LINE)?.ifBlank{null}),
+        emergencyLineFailLine = CallLineId.fromStorageKey(values.stringOrNull(KEY_EMERGENCY_LINE_FAIL_LINE)?.ifBlank{null}),
+        emergencyAllowUnencrypted = values.boolean(KEY_EMERGENCY_ALLOW_UNENCRYPTED, true),
+        emergencyAllowPathSkip = values.boolean(KEY_EMERGENCY_ALLOW_PATH_SKIP, true),
         listTapBehavior = values.enum(KEY_LIST_TAP_BEHAVIOR, ListTapBehavior.SMART_REMEMBER),
         dialpadCallButtonMode = values.enum(KEY_DIALPAD_BUTTON_MODE, DialpadCallButtonMode.SELECTED_LINE),
         dialpadSkin = values.enum(KEY_DIALPAD_SKIN, DialpadSkin.MATERIAL_PILLS),
@@ -124,6 +128,10 @@ object SettingsSnapshotMapper {
 
     const val KEY_DYNAMIC_COLOR = "dynamic_color"
     const val KEY_FORCE_EMERGENCY_SIM = "force_emergency_via_sim"
+    const val KEY_EMERGENCY_NO_SIM_LINE = "emergency_no_sim_line_key"
+    const val KEY_EMERGENCY_LINE_FAIL_LINE = "emergency_line_fail_line_key"
+    const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = "emergency_allow_unencrypted"
+    const val KEY_EMERGENCY_ALLOW_PATH_SKIP = "emergency_allow_path_skip"
     const val KEY_LIST_TAP_BEHAVIOR = "list_tap_behavior"
     const val KEY_DIALPAD_BUTTON_MODE = "dialpad_call_button_mode"
     const val KEY_DIALPAD_SKIN = "dialpad_skin"

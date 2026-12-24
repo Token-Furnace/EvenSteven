@@ -3,6 +3,7 @@ package org.evensteven.phone.ui.messages
 import androidx.compose.runtime.Immutable
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.LineMessaging
+import org.evensteven.phone.messaging.ProviderSendAttempts
 import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SmsLength
 import org.evensteven.phone.messaging.SmsLength.ComposerHint
@@ -86,7 +87,9 @@ data class ThreadListItemUi(
     val unreadCount: Int,
     val timestampMs: Long,
     val accountLabel: String,
-    val registrationKind: RegistrationKind
+    val registrationKind: RegistrationKind,
+    /** True when the blank preview is a text-less SIP placeholder (#1114), not a picture message. */
+    val previewIsCannotShow: Boolean = false
 ) {
     /** LazyColumn key — identical to [threadKey], as in the original. */
     val key: String get() = threadKey
@@ -114,7 +117,15 @@ data class MessageItemUi(
     val isOutgoing: Boolean,
     val status: MessageStatusKind,
     val errorDetail: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    /**
+     * True for a blank plain-SIP placeholder that follows readable text
+     * from the same thread within the burst window (#1145 signature 1,
+     * the ~640-char cut): the bubble says part of the text was lost
+     * instead of the generic cannot-show wording. Deterministic from
+     * list neighbours only; content is never guessed.
+     */
+    val lostPartPlaceholder: Boolean = false
 ) {
     /**
      * Error text to render: outgoing + (FAILED or UNKNOWN) + non-blank
@@ -127,6 +138,10 @@ data class MessageItemUi(
         get() = if (isOutgoing && errorDetail.isNotBlank() &&
             (status == MessageStatusKind.FAILED || status == MessageStatusKind.UNKNOWN)
         ) errorDetail else null
+
+    /** Plain-words kind of [visibleErrorDetail] for internal category codes; RAW shows the detail as stored. */
+    val visibleErrorDetailKind: ProviderDetailKind
+        get() = providerDetailKind(visibleErrorDetail)
 
     /**
      * Retry is offered only for a definitive FAILED outcome. The retry path
@@ -146,6 +161,22 @@ data class MessageItemUi(
             (status == MessageStatusKind.SENT || status == MessageStatusKind.DELIVERED)
 
     val showFailedIndicator: Boolean get() = canRetry
+}
+
+/**
+ * Plain-words kind of a provider failure detail (#1145 signature 4):
+ * internal category codes (send_error, no_source, relay refusals) are
+ * shown as localized sentences by the bubble; every other detail —
+ * including the token port's already-plain sentences — shows as stored.
+ */
+enum class ProviderDetailKind { SEND_ERROR, NO_SOURCE, RELAY_REFUSED, RELAY_AUTH_REFUSED, RAW }
+
+fun providerDetailKind(detail: String?): ProviderDetailKind = when (detail) {
+    ProviderSendAttempts.SEND_ERROR -> ProviderDetailKind.SEND_ERROR
+    ProviderSendAttempts.NO_SOURCE -> ProviderDetailKind.NO_SOURCE
+    ProviderSendAttempts.RELAY_REFUSED -> ProviderDetailKind.RELAY_REFUSED
+    ProviderSendAttempts.RELAY_AUTH_REFUSED -> ProviderDetailKind.RELAY_AUTH_REFUSED
+    else -> ProviderDetailKind.RAW
 }
 
 /** One enabled-account chip in the new-message dialog (enabled only, order preserved). */
@@ -201,24 +232,22 @@ data class ThreadUiState(
      * send itself, so the hint and the send cannot disagree.
      *
      * A line with only the direct token refuses a text over 160 characters
-     * without a picture (VoipMsDirectPort), so that is shown as too long. For
-     * its shorter texts no byte limit is claimed: characters and parts only.
+     * without a picture (VoipMsDirectPort); [SmsLength.composerHint] applies
+     * that same character limit when the chosen way is the provider, so a
+     * text that goes by SIP instead is not flagged for it (#949).
      */
     val composerHint: ComposerHint
         get() {
             val text = trimmedDraft
-            val directOnly = line?.token == true && !line.relay
             val chosen = when {
                 line == null -> ProviderSendPolicy.Way.SIP // no provider, or a carrier thread
                 else -> ProviderSendPolicy.choose(peer, text, if (hasPicture) listOf(0) else emptyList(), providerReady = true)
             }
-            val refusedByDirect = directOnly && !hasPicture &&
-                chosen == ProviderSendPolicy.Way.PROVIDER && text.length > SmsLength.SINGLE_GSM7
             return SmsLength.composerHint(
                 text = text,
                 hasPicture = hasPicture,
-                line = line.takeUnless { directOnly && !hasPicture },
-                way = if (refusedByDirect) ProviderSendPolicy.Way.TOO_LARGE else chosen
+                line = line,
+                way = chosen
             )
         }
 
@@ -593,3 +622,57 @@ fun stableMessageKeys(messageIds: List<String>): List<String> {
 fun resolveActionMessage(items: List<MessageItemUi>, state: ThreadUiState): MessageItemUi? =
     items.firstOrNull { it.stableKey == state.actionMessageKey }
         ?: items.firstOrNull { it.id == state.actionMessageId }
+
+// ---------------------------------------------------------------------------
+// Conversation scroll-to-bottom decision (#1118)
+// ---------------------------------------------------------------------------
+
+/**
+ * Pure scroll-to-bottom decision for an open conversation (issue #1118).
+ *
+ * The list must not jump while the user reads older messages: a new message
+ * scrolls to the bottom only when the viewport is already at the end, or when
+ * the user's own outgoing message just landed (they sent it, so they expect it
+ * at the bottom). Deleting a message never scrolls, and same-size updates whose
+ * newest message did not change (status ticks) never scroll either.
+ *
+ * Past the 200-message load window the count does not grow when a message
+ * arrives (the oldest drops out of the window), so the caller keys the trigger
+ * on the newest message identity change ([newestChanged]) instead of count
+ * growth; a same-size rotation with a new newest message follows the same
+ * at-bottom / own-outgoing rule as growth.
+ *
+ * @param previousSize size of the message list before this change, or null on
+ *   the first composition of the thread (open/reopen: go to the newest message).
+ * @param newSize size of the message list now.
+ * @param wasAtBottom false exactly when content below the viewport still exists
+ *   (`LazyListState.canScrollForward` == true).
+ * @param lastItemIsOwn whether the last bubble is outgoing ([MessageItemUi.isOutgoing]).
+ * @param newestChanged whether the newest message identity changed since the
+ *   previous composition (id/timestamp/content key); false for status ticks and
+ *   other same-message updates.
+ * @param previousNewestGone true when the message that was the newest before
+ *   this change is no longer in the list (it was deleted): the list must never
+ *   jump to the bottom for a deletion, whatever the sizes.
+ * @return true iff the conversation should scroll to its last item.
+ */
+fun conversationScrollDecision(
+    previousSize: Int?,
+    newSize: Int,
+    wasAtBottom: Boolean,
+    lastItemIsOwn: Boolean,
+    newestChanged: Boolean = true,
+    previousNewestGone: Boolean = false
+): Boolean {
+    if (newSize <= 0) return false
+    if (previousSize == null) return true // first load / reopened thread: open at the newest message
+    if (previousNewestGone) return false // the end message was removed: never jump for a delete
+    if (newSize < previousSize) return false // delete (shrink) never scrolls
+    if (newSize == previousSize) {
+        // Same count: a status tick (newest unchanged) never scrolls; a window
+        // rotation past the 200 cap (oldest out, new newest in) follows the
+        // same at-bottom / own-outgoing rule as growth.
+        return newestChanged && (wasAtBottom || lastItemIsOwn)
+    }
+    return wasAtBottom || lastItemIsOwn
+}

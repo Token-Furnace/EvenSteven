@@ -136,6 +136,10 @@ class NtfyMailboxPort(
         val incoming = mutableListOf<ProviderIncoming>()
         val seen = HashSet<String>()
         var lastId = cursor
+        // Cursor before the first entry whose attachment is still unreachable. The next poll
+        // must start again at that entry: duplicates on that re-fetch are handled downstream
+        // (store isStored / the in-page seen set), so re-sending these texts is safe.
+        var heldCursor: String? = null
         var otherNumber = false
         for (rawLine in page.split('\n')) {
             val line = rawLine.trim()
@@ -157,12 +161,16 @@ class NtfyMailboxPort(
                     incoming += unreadable(entry, id ?: "line-${line.hashCode()}")
                     null
                 }
-                // The cursor stays before this entry and the next sync tries again. A page, not
-                // Unavailable: that would hold back the pictures of the texts already stored and
-                // keep a first sync open, whose later texts are stored as read without a notice.
+                // Skip only this entry's body: count it, remember the cursor from before it
+                // (first held entry wins), and keep collecting later texts in the same page.
+                // The cursor stays before this entry so the next poll re-fetches from it. A
+                // page, not Unavailable: that would hold back the pictures of the texts already
+                // stored and keep a first sync open, whose later texts are stored as read without
+                // a notice.
                 Body.Later -> {
                     count("attachment_unreachable")
-                    return ProviderFetch.Page(incoming, emptyList(), lastId, more = false, otherNumber = otherNumber)
+                    if (heldCursor == null) heldCursor = lastId
+                    continue
                 }
             }
             if (!id.isNullOrEmpty()) lastId = id
@@ -183,9 +191,14 @@ class NtfyMailboxPort(
             }
         }
         val more = answer is MailboxAnswer.Partial
+        // A held entry is not passed: the cursor stays before it, never past a held entry. When
+        // held, more=false so a page is returned (not Unavailable), and the next poll re-fetches
+        // from the held entry.
+        val pageCursor = heldCursor ?: lastId
+        val pageMore = if (heldCursor != null) false else more
         // Not an empty page: the sync would take that for the end of the mailbox.
-        if (more && lastId == cursor) return ProviderFetch.Unavailable("mailbox_unreachable")
-        return ProviderFetch.Page(incoming, emptyList(), lastId, more, otherNumber)
+        if (pageMore && pageCursor == cursor) return ProviderFetch.Unavailable("mailbox_unreachable")
+        return ProviderFetch.Page(incoming, emptyList(), pageCursor, pageMore, otherNumber)
     }
 
     private fun read(url: String, maxBytes: Int): MailboxAnswer = try {

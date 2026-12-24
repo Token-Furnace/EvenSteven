@@ -97,6 +97,9 @@
     <string name="in_call_connection_lost">Соединение потеряно</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Доступ к камере запрещён — видео не запустилось</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">Вызов отклонён: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Вызов от %1$s отклонён: эта линия требует шифрования, а вызывающий его не предложил.</string>
     <string name="route_err_cellular_failed">Не удалось выполнить звонок через SIM в Android Telecom.</string>
@@ -324,7 +327,18 @@
     <string name="messages_composer_picture">отправляется одним сообщением с картинкой</string>
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
+    <string name="msg_err_store_unavailable">Сообщение не отправлено: хранилище сообщений недоступно</string>
+    <string name="msg_not_saved">Не сохранено: хранилище сообщений недоступно</string>
+    <string name="msg_store_closed">Не удаётся открыть ваши сообщения. Они всё ещё на этом телефоне. Новые сообщения не сохраняются.</string>
+    <string name="msg_store_old_pending">Старые сообщения пока не удалось загрузить. Они всё ещё на этом телефоне.</string>
+    <string name="msg_store_start_fresh">Начать заново, сохранить старый файл</string>
+    <string name="msg_store_restart_hint">Если повтор не помогает, перезагрузите телефон и попробуйте ещё раз.</string>
+    <string name="msg_store_fresh_warning">Приложение начнёт с пустого списка сообщений. Старые сообщения останутся на этом телефоне в отдельном файле, но никто не сможет их прочитать, если их ключ действительно утерян.</string>
     <string name="msg_err_account_missing">Сообщение не отправлено. SIP-аккаунт больше не существует.\n%1$s</string>
     <string name="msg_err_account_disabled">Сообщение не отправлено. SIP-аккаунт «%1$s» отключён.\n%2$s</string>
     <string name="msg_err_account_offline">Сообщение не отправлено. SIP-аккаунт «%1$s» не в сети.\n%2$s</string>
@@ -347,7 +361,7 @@
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
-    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only.</string>
+    <string name="voipms_token_hint">Paste this line\'s voip.ms 3CX token. It stays on this device only. “SMS/MMS Webhook URL (3CX)” must be on for this number in voip.ms.</string>
     <string name="voipms_token_field">voip.ms 3CX token</string>
     <string name="voipms_did_title">voip.ms 3CX sending number (DID)</string>
     <string name="voipms_did_hint">The 10-digit North American number this line sends from. Without it the direct port cannot send; the SIP username is never the sender.</string>
@@ -363,6 +377,11 @@
     <string name="notif_carrier_reply">Ответить</string>
     <string name="notif_carrier_not_sent">Не отправлено: %1$s</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Введите номер или SIP-адрес</string>
     <string name="dialpad_keyboard_open">Введите SIP-адрес</string>
     <string name="dialpad_keypad_open">Показать клавиатуру</string>
@@ -375,6 +394,22 @@
     <string name="messages_delete_single">Удалить сообщение</string>
     <string name="messages_delete_conversation_title">Удалить разговор?</string>
     <string name="messages_delete_conversation_message">Удалить разговор с %1$s? Все его сообщения будут удалены. Это действие нельзя отменить.</string>
+    <plurals name="messages_delete_conversation_count">
+        <item quantity="one">Будет удалено %1$d сообщение вместе с любым изображением в нём.</item>
+        <item quantity="few">Будут удалены %1$d сообщения вместе с любыми изображениями в них.</item>
+        <item quantity="many">Будут удалены %1$d сообщений вместе с любыми изображениями в них.</item>
+        <item quantity="other">Все сообщения (%1$d) будут удалены вместе с их изображениями.</item>
+    </plurals>
+    <plurals name="messages_delete_conversation_confirm">
+        <item quantity="one">Удалить %1$d сообщение</item>
+        <item quantity="few">Удалить %1$d сообщения</item>
+        <item quantity="many">Удалить %1$d сообщений</item>
+        <item quantity="other">Удалить сообщения (%1$d)</item>
+    </plurals>
+    <string name="messages_delete_conversation_local">Они навсегда удаляются с этого телефона. Ваш оператор или собеседник могут по-прежнему хранить копии.</string>
+    <string name="messages_delete_conversation_sim">Они удаляются из общего хранилища сообщений на этом телефоне, поэтому другие приложения тоже их потеряют. Ваш оператор связи или собеседник могут по-прежнему хранить копии.</string>
+    <string name="messages_delete_not_default_title">Эти сообщения нельзя удалить</string>
+    <string name="messages_delete_not_default_message">EvenSteven может удалить разговор с %1$s, только пока он является приложением для SMS по умолчанию. Ничего не удалено. Вы можете удалить его в своём приложении для сообщений.</string>
 
     <!-- Video & Media Encryption -->
     <string name="enc_none">Нет</string>
@@ -707,9 +742,12 @@
     <string name="messages_new_picture_too_many_recipients">Картинку можно отправить не более чем 10 людям</string>
     <string name="messages_mms_tap_to_retry">Нажмите, чтобы повторить загрузку</string>
     <string name="messages_mms_picture_not_sent">Не удалось отправить фото</string>
+    <string name="messages_mms_gif_still_notice">Анимированное изображение слишком велико для SIM-карты; будет отправлено только статичное изображение.</string>
     <string name="messages_mms_group_reply_sender_only">Групповое сообщение, но ваш собственный номер неизвестен. Ответ получит только отправитель.</string>
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
+    <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Неизвестный отправитель</string>
     <string name="messages_unreadable_body">Пришло текстовое сообщение, но его не удалось прочитать. Возможно, оно ещё есть на сайте вашего оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>
@@ -970,8 +1008,49 @@
     <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
     <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
     <string name="exit_prompt_not_now">Не сейчас</string>
+    <string name="counterjoin_sent_k_of_m">Отправлено %1$d из %2$d</string>
+    <string name="counterjoin_too_many_parts">Сообщение слишком длинное — требуется больше 20 частей</string>
+    <string name="counterjoin_pacer_refused">Отправка отклонена из-за ограничения темпа отправки</string>
+    <string name="counterjoin_offer_title">Сообщение будет отправлено по частям</string>
+    <string name="counterjoin_offer_sends_as">Будет отправлено %1$d частями вместо %2$d</string>
+    <string name="counterjoin_offer_original">Оригинал</string>
+    <string name="counterjoin_offer_replacement">Замена</string>
+    <string name="counterjoin_show_parts">Показать исходные части</string>
+    <string name="call_checking_security">Проверка безопасности…</string>
+    <string name="unencrypted_call_title">НЕЗАШИФРОВАННЫЙ ЗВОНОК</string>
+    <string name="unencrypted_call_audio">Звук этого звонка не зашифрован.</string>
+    <string name="unencrypted_call_sip_and_audio">SIP не зашифрован, и этот звонок тоже.</string>
     <string name="channel_incoming_unavailable">Входящие вызовы недоступны</string>
     <string name="notif_incoming_off_title">Вы не можете принимать интернет-вызовы</string>
     <string name="notif_incoming_off_start_blocked">Android не позволил EvenSteven продолжить работу в фоне. Откройте приложение, чтобы переподключиться.</string>
     <string name="notif_incoming_off_time_limit">Достигнут лимит времени фоновой работы Android. Откройте приложение, чтобы переподключиться.</string>
+    <string name="emergency_advanced_title">Emergency calling — Advanced</string>
+    <string name="emergency_advanced_intro">Choices apply only to emergency numbers; nothing switches automatically to a line you did not pick.</string>
+    <string name="emergency_advanced_no_sim_title">When there is no SIM or no signal</string>
+    <string name="emergency_advanced_no_sim_none">None (hand to the phone itself, which can call emergency numbers without a SIM — today\'s behaviour)</string>
+    <string name="emergency_advanced_no_sim_every_sim">every SIM (%1$s)</string>
+    <string name="emergency_advanced_no_sim_every_sip">every enabled SIP account</string>
+    <string name="emergency_advanced_no_sim_note">a SIM shown out of service can still often place emergency calls via another network (&quot;emergency calls only&quot;); if the picked line is removed/disabled/offline at call time you get a message, never another line.</string>
+    <string name="emergency_advanced_internet_fail_title">If the internet line fails or is refused</string>
+    <string name="emergency_advanced_internet_fail_none">None (&quot;Show the reason and a button that opens the phone dialer — you press Call yourself&quot;)</string>
+    <string name="emergency_advanced_internet_fail_note">a picked line is tried once only; no chain.</string>
+    <string name="emergency_advanced_allow_unencrypted_title">Allow unencrypted emergency call</string>
+    <string name="emergency_advanced_allow_unencrypted_subtitle">UNENCRYPTED CALL</string>
+    <string name="emergency_advanced_allow_path_skip_title">Allow skipping the network path (relay) for emergency calls</string>
+    <string name="emergency_advanced_allow_path_skip_subtitle">lets an emergency call go through even when the line normally requires its relay/VPN path</string>
+    <string name="emergency_advanced_location_note">Internet emergency calls may not send your location to emergency services.</string>
+    <string name="emergency_advanced_known_gaps">Known-gaps: a line kept offline by account checks counts as &quot;line failed&quot;; an incoming unencrypted callback to a secure-only line can be refused by the far end; the Baresip engine does not apply (d)/(e) (per-account requirements).</string>
+    <string name="emergency_fallback_title">Emergency fallback</string>
+    <string name="emergency_fallback_reason">Reason: %1$s</string>
+    <string name="emergency_fallback_tried_picked_line">Tried your picked line: %1$s</string>
+    <string name="emergency_fallback_open_dialer">Open the phone dialer</string>
+    <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
+    <string name="emergency_advanced">Расширенные</string>
+    <string name="emergency_advanced_removed_line">Ранее выбранная линия — больше недоступна</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

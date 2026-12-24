@@ -82,12 +82,24 @@ class ForegroundServiceTypes(unittest.TestCase):
         self.assertIn("scheduleFgsRetry", kt)
         self.assertIn("startForeground failed after retries, stopping self", kt)
         self.assertIn("stopSelf()", kt.split("scheduleFgsRetry", 1)[1].split("private fun continueAfterForeground", 1)[0])
-        # 4. Ongoing call: intended-mask failure is recorded, never a
-        # phoneCall-only retry; a missing camera permission is only logged.
+        # 4. Ongoing call: intended-mask failure is recorded, never a retry
+        # with a substitute type beyond the refused bit; a missing camera
+        # permission is only logged.
+        # Only the microphone or camera bit may be dropped, on a
+        # SecurityException, and that is logged (Android 14+ refuses both to
+        # an app that is off screen).
         ongoing = kt.split("fun showOngoingCallNotification", 1)[1]
         block = ongoing.split("val service = activeInstance", 1)[1].split("val fallback", 1)[0]
         self.assertIn("FgsTypePolicy.stateMask(fgsState", block)
         self.assertIn("camera_type_not_asserted", block)
+        self.assertIn("is SecurityException && FgsTypePolicy.hasMicrophone(fgsType)", block)
+        self.assertIn("microphone_type_refused state=", block)
+        self.assertIn("is SecurityException && FgsTypePolicy.hasCamera(fgsType)", block)
+        self.assertIn("camera_type_refused state=", block)
+        self.assertEqual(block.count("service.startForeground("), 3)
+        # A running microphone or camera type is never given up by a later update.
+        self.assertIn("if (FgsTypePolicy.hasMicrophone(service.activeFgsType))", block)
+        self.assertIn("if (FgsTypePolicy.hasCamera(service.activeFgsType))", block)
         self.assertIn("recordFgsFailure(service, fgsState", block)
         self.assertNotIn("retrying", block)
         # 5. No activeInstance: plain-notification downgrade in showOngoingCallNotification.

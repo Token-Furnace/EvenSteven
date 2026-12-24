@@ -81,12 +81,17 @@ async function issueChallenge(env) {
 }
 
 // The app derives submissionId from the text and, when there is one, the e-mail.
-// Hash the same two parts (the text after redaction) so a retry with either
-// changed is refused. The leading "0"/"1" separates "no e-mail" from "e-mail
-// present", so a text ending in "\n<address>" cannot hash like the same text
-// with that address as its e-mail; repeated() also compares the e-mail itself.
-function reportHash(text, email) {
-  return sha256Hex(encoder.encode(email ? `1\n${text}\n${email}` : `0\n${text}`));
+// Hash the same two parts (the text after redaction) with a key derived from
+// CHALLENGE_SECRET so a retry with either changed is refused, and so a reader of
+// the stored row cannot test guesses offline. The leading "0"/"1" separates
+// "no e-mail" from "e-mail present", so a text ending in "\n<address>" cannot
+// hash like the same text with that address as its e-mail; repeated() also
+// compares the e-mail itself. The prefix separates this MAC from the challenge MAC.
+async function reportHash(text, email, env) {
+  const payload = email ? `1\n${text}\n${email}` : `0\n${text}`;
+  const message = `evensteven-report-hash-v1\n${payload}`;
+  const mac = await crypto.subtle.sign('HMAC', await challengeKey(env), encoder.encode(message));
+  return hex(new Uint8Array(mac));
 }
 
 async function acceptReport(request, env) {
@@ -101,9 +106,10 @@ async function acceptReport(request, env) {
   const text = redact(report.text);
   if (encoder.encode(text).length > LIMITS.storedBytes) throw new Refusal(413, 'too_large');
   // Of the redacted text: a hash of the original would let a removed number be guessed.
-  // The e-mail is not redacted by design; it is hashed with the text so a retry
-  // with a different one is refused.
-  const textHash = await reportHash(text, report.email);
+  // Keyed, so the stored hash cannot be brute-forced offline. The e-mail is not
+  // redacted by design; it is hashed with the text so a retry with a different one
+  // is refused.
+  const textHash = await reportHash(text, report.email, env);
   return store(env.DB, {
     submissionId: report.submissionId, text, textHash, email: report.email, keyId, challengeId, challengeExpiry,
   });
@@ -317,9 +323,10 @@ function newReceipt() {
 }
 
 async function sha256Hex(bytes) {
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
 }
+
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 const fromBase64 = (text) =>
   Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));

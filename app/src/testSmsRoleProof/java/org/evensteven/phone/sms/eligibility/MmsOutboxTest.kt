@@ -19,10 +19,11 @@ class MmsOutboxTest {
         val respSt = java.util.concurrent.ConcurrentHashMap<Long, Int>()
         override fun waiting() = box.filterValues { it == outboxBox }.keys.toList()
         override fun claimFailed(row: Long): Int? = if (box[row] == failed && (respSt[row] ?: 0) >= 0) 1.also { box[row] = outboxBox } else null
-        override fun write(row: Long, box: Int, respSt: Int?, onlyIfWaiting: Boolean) {
-            if (onlyIfWaiting && this.box[row] != outboxBox) return
+        override fun write(row: Long, box: Int, respSt: Int?, onlyIfWaiting: Boolean): Boolean {
+            if (onlyIfWaiting && this.box[row] != outboxBox) return false
             this.box[row] = box
             if (respSt == null) this.respSt.remove(row) else this.respSt[row] = respSt
+            return true
         }
     }
 
@@ -36,10 +37,11 @@ class MmsOutboxTest {
         // ignores onlyIfWaiting, so only the shared lock can protect the row.
         val store = object : Store(7L to outboxBox) {
             override fun waiting() = super.waiting().also { cleanUpRead.countDown(); resultWritten.await(400, TimeUnit.MILLISECONDS) }
-            override fun write(row: Long, box: Int, respSt: Int?, onlyIfWaiting: Boolean) {
+            override fun write(row: Long, box: Int, respSt: Int?, onlyIfWaiting: Boolean): Boolean {
                 if (box == sent) cleanUpRead.await(400, TimeUnit.MILLISECONDS)
-                super.write(row, box, respSt, onlyIfWaiting = false)
+                val written = super.write(row, box, respSt, onlyIfWaiting = false)
                 if (box == sent) resultWritten.countDown()
+                return written
             }
         }
         val rows = outbox().apply { started(7) }
@@ -72,6 +74,23 @@ class MmsOutboxTest {
         assertNull(rows.claim(store, 7))
         rows.settleAbandoned(store)
         assertEquals(outboxBox, store.box[7L])
+    }
+
+    @Test
+    fun abandonedRowsAreReportedOnceEachForTheFailureNotice() {
+        // #1117: every row the clean-up settles as not confirmed must be
+        // reported exactly once so the caller can post the shade notice;
+        // a row that is no longer waiting is not reported again.
+        val store = object : Store(7L to outboxBox, 8L to outboxBox) {
+            override fun waiting() = super.waiting().also { box[7L] = sent }
+        }
+        val reported = mutableListOf<Long>()
+        val rows = outbox()
+        rows.settleAbandoned(store) { reported += it }
+        assertEquals(listOf(8L), reported)
+        assertEquals(failed, store.box[8L])
+        rows.settleAbandoned(store) { reported += it }
+        assertEquals("no second notice for a settled row", listOf(8L), reported)
     }
 
     @Test
