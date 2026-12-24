@@ -3560,6 +3560,37 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`"
     },
     {
+      "id": "spam_list_error_needs_review_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_error_needs_review",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a held list needs review before it can download"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a held list needs review before it can download",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`"
+    },
+    {
       "id": "spam_list_needs_contacts_text",
       "parent": "SpamListsSection",
       "kind": "text",

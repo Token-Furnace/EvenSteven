@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import org.evensteven.feature.FeatureAction
 import org.evensteven.phone.R
+import org.evensteven.phone.data.TextsChoice
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.RejectReason
 import org.evensteven.phone.screening.CallerPresentation as ScreeningCallerPresentation
@@ -149,6 +150,14 @@ fun featureActionLabelRes(key: String): Int = when (key) {
     FeatureAction.DISABLE.name -> R.string.feature_disable
     FeatureAction.UNINSTALL.name -> R.string.feature_uninstall
     else -> error("Unmapped FeatureAction label key: $key")
+}
+
+/** Texts-channel choice per list and the all-lines default: Off, Warn or Move-to-blocked. */
+@StringRes
+fun textsChoiceLabelRes(choice: TextsChoice): Int = when (choice) {
+    TextsChoice.OFF -> R.string.spam_list_texts_off
+    TextsChoice.WARN -> R.string.spam_list_texts_warn
+    TextsChoice.MOVE_TO_BLOCKED -> R.string.spam_list_texts_move_to_blocked
 }
 
 /** Which rule matched a call, from the stored [RejectReason] name. */

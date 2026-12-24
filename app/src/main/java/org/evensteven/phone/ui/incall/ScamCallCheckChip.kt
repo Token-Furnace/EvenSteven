@@ -16,6 +16,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.diagnostics.EvenStevenEvents
@@ -75,6 +79,10 @@ internal fun ScamCallCheckChip(call: UnifiedCallInfo) {
                             EvenStevenEvents.press(InCallTags.SCAM_CHECK_ATTRIBUTION)
                             runCatching { browser.openUri(canonical) }
                         }
+                        // Semantics after clickable so label+role land on the
+                        // clickable node itself; contentDescription exactly once,
+                        // single Role.Button here, no duplicate spoken label.
+                        .semantics { contentDescription = attribution; role = Role.Button }
                 )
             } else {
                 Text(

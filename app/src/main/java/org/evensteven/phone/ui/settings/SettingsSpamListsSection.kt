@@ -47,6 +47,7 @@ import kotlin.concurrent.thread
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.TextsChoice
+import org.evensteven.phone.model.textsChoiceLabelRes
 import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CountryGroup
 import org.evensteven.phone.ui.sms.SmsRoleAction
@@ -583,12 +584,6 @@ private fun AllLinesDefaultRow(
             )
         }
     }
-}
-
-private fun textsChoiceLabelRes(choice: TextsChoice): Int = when (choice) {
-    TextsChoice.OFF -> R.string.spam_list_texts_off
-    TextsChoice.WARN -> R.string.spam_list_texts_warn
-    TextsChoice.MOVE_TO_BLOCKED -> R.string.spam_list_texts_move_to_blocked
 }
 
 /** Nothing is installed after a failed add, so there is no earlier copy to mention. */
