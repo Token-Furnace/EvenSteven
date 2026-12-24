@@ -566,7 +566,8 @@ private fun screenIncomingSms(
             org.evensteven.phone.sms.eligibility.ColdTextsPending.process(appContext)
         }
     }
-    val loadingBeforeScan = coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.LOADING
+    val loadingBeforeScan = coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.LOADING ||
+        coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.NOT_READY
     val activeBeforeScan = runCatching {
         context.getSystemService(android.telephony.SubscriptionManager::class.java)?.activeSubscriptionInfoList.orEmpty()
             .map { it.subscriptionId }.toSet()
@@ -585,8 +586,10 @@ private fun screenIncomingSms(
     val unresolvedDegradedAll = coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.DEGRADED &&
         coldStore.lists.value.isNotEmpty() &&
         coldStore.lists.value.none { coldStore.listCopyReady(it.id) }
+    val storeReadyEmpty = coldStore.health() == org.evensteven.phone.spamlist.SpamListStore.Health.READY &&
+        coldStore.lists.value.isEmpty()
     var coldPendingEnqueued = false
-    if (scan.action == null && (coldWindow || targetSubUnknown || targetUnbound || unresolvedDegradedAll)) {
+    if (scan.action == null && !storeReadyEmpty && (coldWindow || targetSubUnknown || targetUnbound || unresolvedDegradedAll)) {
         coldPendingEnqueued = true
         val pendingId = complete.wireIdentity ?: (
             complete.message.key.subscriptionId.toString() + ":" +
