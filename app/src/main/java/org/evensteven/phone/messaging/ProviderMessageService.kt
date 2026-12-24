@@ -212,6 +212,14 @@ class ProviderMessageService(
             log("provider send failed category=no_source")
             return
         }
+        // #13: a queued picture that still cannot be read must never let
+        // the text leave alone silently — refuse visibly (retryable FAILED)
+        // until the picture is readable.
+        if (media.items(message.id).any { !it.isReady }) {
+            repository.updateStatus(message.id, VoipMessageStatus.FAILED, ProviderSendAttempts.PICTURE_NOT_READY)
+            log("provider send failed category=picture_not_ready")
+            return
+        }
         var port: ProviderMessagePort = initialPort
         // voip.ms' direct address takes 160 characters without a picture only;
         // a longer text goes to the line's relay when there is one.
