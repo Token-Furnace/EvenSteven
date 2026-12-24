@@ -43,7 +43,8 @@ fun NewMessageDialogUi(
     /** Whether the chosen line can carry a picture at all (#1106): a SIM, or a SIP line with a provider. */
     showAddPicture: Boolean = false,
     onAddPicture: () -> Unit = {},
-    onRemovePicture: () -> Unit = {}
+    onRemovePicture: () -> Unit = {},
+    gifStillNotice: String? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -120,6 +121,15 @@ fun NewMessageDialogUi(
 
                     state.attachedPicture?.let { uri ->
                         AttachedPicture(uri, removable = !state.sending, onRemove = onRemovePicture)
+                    }
+
+                    gifStillNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("messages_mms_gif_still_notice")
+                        )
                     }
 
                     if (showAddPicture) {
