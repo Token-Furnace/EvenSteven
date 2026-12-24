@@ -1449,16 +1449,6 @@ private fun EvenStevenMainScreen(
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
-                        if (conv.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
-                            Thread {
-                                org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                    .markRead(app, conv.threadKey)
-                                android.os.Handler(android.os.Looper.getMainLooper())
-                                    .post { carrierVersion++ }
-                            }.start()
-                        } else {
-                            app.voipMessageRepository.markThreadRead(conv.threadKey)
-                        }
                     },
                     onDeleteConversation = { key ->
                         val conv = conversations.firstOrNull { it.threadKey == key }
@@ -1963,6 +1953,17 @@ private fun EvenStevenMainScreen(
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
+                    // On screen (opened, or back from Home or the lock screen, #1155): read.
+                    if (openKey != null && isCarrier) {
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(app, openKey)
+                            android.os.Handler(android.os.Looper.getMainLooper())
+                                .post { carrierVersion++ }
+                        }.start()
+                    } else if (openKey != null) {
+                        app.voipMessageRepository.markThreadRead(openKey)
+                        SipForegroundService.cancelIncomingMessageNotification(app, openKey)
+                    }
                 },
                 onDismiss = {
                     applyNav(snapshotNav().closeMessageThread())
