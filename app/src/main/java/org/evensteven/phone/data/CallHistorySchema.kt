@@ -87,6 +87,19 @@ object CallHistorySchema {
         )
     """
 
+    /**
+     * How good a call was, as `CallQualitySummary.encode` writes it: figures and
+     * fixed words, no number, name or address. Goes with its call row. Created
+     * on every open, for the same reason as [NEAR_WRITE_UP].
+     */
+    const val CALL_QUALITY = """
+        CREATE TABLE IF NOT EXISTS call_quality (
+            call_id INTEGER PRIMARY KEY,
+            summary TEXT NOT NULL,
+            FOREIGN KEY (call_id) REFERENCES sip_call_logs(id) ON DELETE CASCADE
+        )
+    """
+
     const val CALLER_LABELS = """
         CREATE TABLE IF NOT EXISTS caller_labels (
             number_key TEXT PRIMARY KEY NOT NULL,

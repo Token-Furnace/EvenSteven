@@ -34,7 +34,7 @@ class CallQualityLineTest {
     fun `audio call`() {
         assertEquals(
             "sip_call_quality engine_rating=4.2 audio=opus a_loss_rx=1.3 a_loss_tx=0.0 " +
-                "a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
+                "a_late=0.0 mic_db=unknown a_jitter_ms=20.0 rtt_ms=30.0 a_kbps=40.0/41.5",
             audioOnly.qualityLine(),
         )
     }

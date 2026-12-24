@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import org.evensteven.phone.sip.CallQualitySummary
 
 /** What the user typed. */
 data class ReportInput(val description: String, val steps: String, val expected: String)
@@ -31,13 +32,23 @@ data class ReportText(val text: String, val removedPrivateDetails: Boolean) {
                     removed = removed || clean.warned
                     if (clean.text.isNotBlank()) append("### $heading\n${clean.text}\n\n")
                 }
-                append("### Environment\n")
-                append("EvenSteven: ${environment.build}\n")
-                append("Android API: ${environment.androidApi}\n")
-                append("Phone: ${environment.phoneModel}\n")
+                appendEnvironment(environment)
                 if (crash != null) appendCrash(crash)
             }
             return ReportText(text.trim(), removed)
+        }
+
+        /** Everything in it is a figure or a fixed word, so there is nothing to remove. */
+        fun callQuality(quality: CallQualitySummary, environment: ReportEnvironment): String = buildString {
+            append("### Call quality\n${quality.report()}\n\n")
+            appendEnvironment(environment)
+        }.trim()
+
+        private fun StringBuilder.appendEnvironment(environment: ReportEnvironment) {
+            append("### Environment\n")
+            append("EvenSteven: ${environment.build}\n")
+            append("Android API: ${environment.androidApi}\n")
+            append("Phone: ${environment.phoneModel}\n")
         }
 
         private fun StringBuilder.appendCrash(crash: CrashRecord) {

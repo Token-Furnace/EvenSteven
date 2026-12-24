@@ -65,7 +65,7 @@ internal class NearWriteUpFixture : AutoCloseable {
     private val db: Connection = DriverManager.getConnection("jdbc:sqlite:${File(root, "history.db")}").also { conn ->
         conn.createStatement().use { statement ->
             statement.execute("PRAGMA foreign_keys = ON")
-            (CallHistorySchema.CREATE_ALL + CallHistorySchema.NEAR_WRITE_UP).forEach(statement::execute)
+            (CallHistorySchema.CREATE_ALL + CallHistorySchema.NEAR_WRITE_UP + CallHistorySchema.CALL_QUALITY).forEach(statement::execute)
         }
     }
     val sql = JdbcHistorySql(db)

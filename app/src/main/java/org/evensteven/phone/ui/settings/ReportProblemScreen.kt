@@ -3,7 +3,6 @@ package org.evensteven.phone.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,7 +51,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.phone.report.CrashCapture
 import org.evensteven.phone.report.CrashReportingOptIn
@@ -62,12 +60,12 @@ import org.evensteven.phone.report.ReportDelivery
 import org.evensteven.phone.report.ReportDraft
 import org.evensteven.phone.report.ReportDraftStore
 import org.evensteven.phone.report.ReportEmail
-import org.evensteven.phone.report.ReportEnvironment
 import org.evensteven.phone.report.ReportInput
 import org.evensteven.phone.report.ReportIntake
 import org.evensteven.phone.report.ReportOutcome
 import org.evensteven.phone.report.ReportSending
 import org.evensteven.phone.report.ReportText
+import org.evensteven.phone.ui.reportEnvironment
 
 /** Long enough to describe a problem, short enough for a mail or an issue. */
 private const val MAX_FIELD_LENGTH = 1_000
@@ -557,8 +555,3 @@ private fun ToggleRow(
 }
 
 /** Model and Android version only; nothing that identifies this one phone. */
-private fun reportEnvironment() = ReportEnvironment(
-    build = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-    androidApi = Build.VERSION.SDK_INT,
-    phoneModel = "${Build.MANUFACTURER} ${Build.MODEL}".take(60),
-)

@@ -114,6 +114,15 @@ data class SipCallStatsSnapshot(
      */
     val engineRating: Float? = null,
 
+    /** Sound that arrived too late to be played, in percent. */
+    val lateRatePercent: Float = 0f,
+
+    /**
+     * Level of our own sound as the engine sends it, in dBm0. About -120 means
+     * nothing but zeros. Null when the engine does not measure it.
+     */
+    val micLevelDb: Float? = null,
+
     /** Figures of the video stream; null without video. */
     val videoStream: VideoStreamStats? = null,
 )

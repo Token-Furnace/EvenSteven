@@ -2643,6 +2643,8 @@ class LinphoneEngine(
                 micEnabled = micEnabled,
                 microphoneMuted = microphoneMuted,
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
+                lateRatePercent = (audio?.localLateRate ?: 0f).coerceAtLeast(0f),
+                micLevelDb = runCatching { call.recordVolume }.getOrNull(),
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
             )
         }.getOrNull()
