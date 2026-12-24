@@ -4,6 +4,8 @@
 #   BCG729_SRC   bcg729 release tree (its own CMake project, unmodified)
 #   SDK_SRC      linphone-sdk source tree: headers and mediastreamer2's g729.c
 #   SDK_LIBS     jni/<abi> folder of the matching Linphone SDK AAR
+#   G729_C_SRC   optional patched copy of g729.c (defaults to SDK_SRC's copy;
+#                the build script passes its payload-length-hardened copy)
 cmake_minimum_required(VERSION 3.22)
 project(msbcg729 C)
 
@@ -18,9 +20,13 @@ set(BUILD_SHARED_LIBS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory(${BCG729_SRC} bcg729 EXCLUDE_FROM_ALL)
 
+if(NOT DEFINED G729_C_SRC)
+  set(G729_C_SRC ${SDK_SRC}/mediastreamer2/src/audiofilters/g729.c)
+endif()
+
 add_library(msbcg729 SHARED
   plugin.c
-  ${SDK_SRC}/mediastreamer2/src/audiofilters/g729.c)
+  ${G729_C_SRC})
 target_include_directories(msbcg729 PRIVATE
   ${SDK_SRC}/mediastreamer2/include
   ${SDK_SRC}/ortp/include

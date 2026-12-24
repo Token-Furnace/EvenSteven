@@ -111,7 +111,7 @@ class SipMuteCellCooldown1178Test {
         )
         val armAt = branch.indexOf("AnswerFlipCooldown.arm()")
         assertTrue("cellular answer branch arms the cooldown", armAt >= 0)
-        val clearAt = branch.indexOf("telecomServiceUnmuted = false")
+        val clearAt = branch.indexOf("telecomUnmuteOrigin = null")
         assertTrue("clear site present", clearAt >= 0)
         val dispatchAt = branch.indexOf("cellularCallManager.answer(callId)")
         assertTrue("dispatch present", dispatchAt >= 0)
@@ -140,7 +140,7 @@ class SipMuteCellCooldown1178Test {
         )
         val guardAt = echo.indexOf("AnswerFlipCooldown.echoArtefact()")
         assertTrue("window guard present on the unmute echo", guardAt >= 0)
-        val setAt = echo.indexOf("telecomServiceUnmuted = true")
+        val setAt = echo.indexOf("telecomUnmuteOrigin = TelecomUnmuteOrigin(")
         assertTrue("marker set site present", setAt >= 0)
         assertTrue("guard eats the blessing BEFORE marking origin", guardAt < setAt)
     }
@@ -152,7 +152,7 @@ class SipMuteCellCooldown1178Test {
             "fun onInCallServiceMuteEcho()",
             "fun onInCallServiceUnmuteEcho()"
         )
-        assertTrue("true echo still clears the marker", echo.contains("telecomServiceUnmuted = false"))
+        assertTrue("true echo still clears the marker", echo.contains("telecomUnmuteOrigin = null"))
         assertTrue("true echo still acks", echo.contains("recordTelecomMutedAck()"))
         assertFalse("true echo must not eat blessing (muted=true always applies)", echo.contains("echoArtefact"))
     }
@@ -163,7 +163,7 @@ class SipMuteCellCooldown1178Test {
         assertTrue("primary-leg guard present", primaryAt >= 0)
         val closeAt = handler.indexOf("AnswerFlipCooldown.settleReady()")
         assertTrue("settle-ready close present", closeAt >= 0)
-        val consumeAt = handler.indexOf("val genuineUnmute = telecomServiceUnmuted")
+        val consumeAt = handler.indexOf("val genuineUnmute = origin != null &&")
         assertTrue("consume site present", consumeAt >= 0)
         assertTrue("close after primary guard", primaryAt < closeAt)
         assertTrue("close precedes the marker consume", closeAt < consumeAt)

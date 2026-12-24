@@ -33,7 +33,9 @@ import org.evensteven.feature.BundledFeatures
 import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.model.sanitizeCallerIdName
 import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.AudioCodecBuildProfile
 import org.evensteven.phone.model.AudioCodecInfo
+import org.evensteven.phone.model.AudioCodecOffering
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.RegistrationState
@@ -127,6 +129,16 @@ class LinphoneEngine(
     // Retained for AudioManager communication-device release (BT-SCO
     // silent-call guard in applyAudioRoute); application context only.
     private val appContext: Context = context.applicationContext
+
+    // ABI that actually carries this APK's native libraries (split APKs:
+    // nativeLibraryDir, not Build.SUPPORTED_ABIS[0], which may be a different
+    // supported ABI). Used to decide whether the vendored libmsamr.so can be
+    // offered (issue #1186); null only when neither is available.
+    private val audioCodecAbi: String? =
+        appContext.applicationInfo?.nativeLibraryDir
+            ?.substringAfterLast('/')
+            ?.takeIf { it.isNotBlank() }
+            ?: Build.SUPPORTED_ABIS.firstOrNull()
 
     // #834: before the Factory, which loads the Linphone SDK (see VideoCodecOpener).
     private val videoCodecs = VideoCodecGuard(VIDEO_WIDTH, VIDEO_HEIGHT) { log(it) }
@@ -521,12 +533,50 @@ class LinphoneEngine(
         // keepalive above stays enabled; the tick adds the end-to-end proof
         // and the honest dead-transport verdict between registration cycles).
         scheduleKeepaliveTick()
+        // #1186: enforce the build profile before advertising anything. The pinned
+        // SDK 5.4.129 does not register the vendored libmsamr.so (no public
+        // plugin-load/register API; mspluginsDir alone is not enough), so AMR
+        // is normally absent from audioPayloadTypes and the enable block below
+        // is dormant. This removal only fires if a stale/alternate registration
+        // exposes AMR in a variant that must not offer it (fdroidWithoutAmr, or
+        // an ABI without the vendored plugin).
+        val audioProfile = audioCodecBuildProfile()
+        if (AudioCodecOffering.hidesAmr(audioProfile)) {
+            val withoutAmr = core.audioPayloadTypes.filterNot { AudioCodecOffering.isAmr(it.mimeType) }
+            if (withoutAmr.size != core.audioPayloadTypes.size) {
+                core.setAudioPayloadTypes(withoutAmr.toTypedArray())
+                log("AMR removed from core payloads: fdroidWithoutAmr=${audioProfile.fdroidWithoutAmr} abi=${audioProfile.abi}")
+            }
+        }
         // Codecs liblinphone leaves off but providers may require (saved user preferences in
         // applyAudioCodecPreferences still override).
         runCatching {
             core.audioPayloadTypes.forEach { pt ->
                 if (DefaultAudioCodecs.turnOn(pt.mimeType)) pt.enable(true)
             }
+        }
+        // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX
+        // gateways can negotiate AMR out of the box (saved user preferences in
+        // applyAudioCodecPreferences still override). DORMANT-UNTIL-LOADED with
+        // the pinned SDK 5.4.129: libmsamr.so is vendored but not registered,
+        // so the list is empty and this block is a no-op. It stays correct for
+        // builds/SDKs that do register the plugin.
+        runCatching {
+            val amr = core.audioPayloadTypes.filter { AudioCodecOffering.isAmr(it.mimeType) }
+            if (amr.isEmpty()) {
+                log("AMR dormant: libmsamr.so not registered by the pinned SDK 5.4.129 (or omitted by the build profile); AMR/AMR-WB will not be offered")
+            } else {
+                amr.forEach { it.enable(true) }
+            }
+        }
+        // G.722/GSM/iLBC are not packaged as plugins in any shipped variant.
+        // If the SDK registers them (statically or via a plugin), they may be
+        // present but disabled; enable them through the existing preferences
+        // path. No-op when they are absent (the normal case here).
+        val codecsBeforeOptional = coreAudioCodecs()
+        val optionalCodecs = AudioCodecOffering.enableRegisteredButDisabled(codecsBeforeOptional)
+        if (optionalCodecs != codecsBeforeOptional) {
+            applyAudioCodecPreferences(optionalCodecs.map { AudioCodecPreference(it.key, it.enabled) })
         }
         val videoTypes = runCatching { core.videoPayloadTypes }.getOrDefault(emptyArray())
         // #834: only codecs this phone runs in hardware. None = audio only.
@@ -547,11 +597,14 @@ class LinphoneEngine(
     // ---------------------------------------------------------------- Audio Codecs
 
     /**
-     * Returns all speech audio codecs exposed by liblinphone in their current SDP priority order
-     * (excluding DTMF/comfort-noise utility payloads such as telephone-event and CN).
+     * Returns the speech audio codecs the settings may offer, in liblinphone's
+     * current SDP priority order (excluding DTMF/comfort-noise utility payloads
+     * such as telephone-event and CN), minus AMR when the build profile cannot
+     * provide the vendored plugin (issue #1186). G.722/GSM/iLBC are included
+     * when registered; see [AudioCodecOffering.enableRegisteredButDisabled].
      */
-    override fun getAudioCodecs(): List<AudioCodecInfo> {
-        return core.audioPayloadTypes
+    private fun coreAudioCodecs(): List<AudioCodecInfo> =
+        core.audioPayloadTypes
             .filter { !isUtilityPayload(it) }
             .map { pt ->
                 AudioCodecInfo(
@@ -563,7 +616,22 @@ class LinphoneEngine(
                     description = pt.description.orEmpty()
                 )
             }
-    }
+
+    private fun audioCodecBuildProfile(): AudioCodecBuildProfile =
+        AudioCodecBuildProfile(
+            abi = audioCodecAbi,
+            fdroidWithoutAmr = fdroidWithoutAmr,
+        )
+
+    /**
+     * The speech codecs the settings dialog may offer: every non-utility
+     * payload liblinphone registers, minus AMR when the build profile cannot
+     * provide the vendored plugin (issue #1186). G.722/GSM/iLBC are kept here
+     * when registered; [AudioCodecOffering.enableRegisteredButDisabled] turns
+     * them on when they are present but disabled.
+     */
+    override fun getAudioCodecs(): List<AudioCodecInfo> =
+        AudioCodecOffering.filterForBuild(coreAudioCodecs(), audioCodecBuildProfile())
 
     /**
      * Applies user-configured codec priority order and enabled flags to liblinphone.
@@ -2271,6 +2339,10 @@ class LinphoneEngine(
                 } else {
                     "unexpected media encryption"
                 }
+                // Local policy termination: there is no SIP response, so this
+                // log is the only place the "why" is recorded before the
+                // deferred finishCall publishes the generic end reason (#1212).
+                log("Media encryption terminating enc=$encName required=$reqName endText=$endText")
                 cancelEncryptionHold(key)
                 // Never terminate inline inside a core callback: on
                 // VM136 the Connected callback ran reentrantly inside
