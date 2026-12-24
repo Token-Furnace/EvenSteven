@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface ProviderMessagesSeam {
     val mailboxRevision: StateFlow<Int>
     fun mailboxSawOtherNumber(accountId: String): Boolean
+    fun mailboxGap(accountId: String): Boolean
     fun sourceChanged(accountId: String)
     fun invalidatePort(accountId: String)
 }

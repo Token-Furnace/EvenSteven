@@ -86,11 +86,12 @@ class SettingsFamilySeamFakesTest {
         assertTrue(FakeSipAccountSeam(lost = true).storeLost.value)
     }
 
-    private class FakeProviderMessagesSeam(var sawOther: Boolean = false) : ProviderMessagesSeam {
+    private class FakeProviderMessagesSeam(var sawOther: Boolean = false, var gap: Boolean = false) : ProviderMessagesSeam {
         val changed = mutableListOf<String>()
         val invalidated = mutableListOf<String>()
         override val mailboxRevision: StateFlow<Int> = MutableStateFlow(0)
         override fun mailboxSawOtherNumber(accountId: String): Boolean = sawOther
+        override fun mailboxGap(accountId: String): Boolean = gap
         override fun sourceChanged(accountId: String) {
             changed.add(accountId)
         }

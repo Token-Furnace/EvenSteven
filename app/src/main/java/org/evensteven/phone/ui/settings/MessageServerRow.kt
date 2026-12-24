@@ -103,6 +103,9 @@ internal fun MessageServerRow(
                 TextButton(onClick = {
                     relay?.let { old -> scope.launch(Dispatchers.IO) { RelayMessagePort(MessageRelayConfig(old.url, old.token, old.certSha256)).wakeAt("") } }
                     sipAccounts.setMessageRelay(account.id, null)
+                    // Like pairing: a source change, so revision-watchers
+                    // (the mailbox off-warning) refresh at once (review D2).
+                    providerMessages.sourceChanged(account.id)
                     providerMessages.invalidatePort(account.id)
                     relay = null
                 }) { Text(stringResource(R.string.remove)) }

@@ -66,7 +66,15 @@ internal fun MailboxRow(
             did = sipAccounts.getVoipMsDid(account.id),
             user = account.cleanUser,
             sawOtherNumber = providerMessages.mailboxSawOtherNumber(account.id),
+            mailboxGap = providerMessages.mailboxGap(account.id),
         )
+    }
+    val hasRelay = remember(account.id, revision) {
+        // Mirror the service's own relay filter (EvenStevenApp relayOf): a
+        // stored-but-unusable relay delivers nothing, so it must not
+        // suppress the off warning (review D1).
+        app.sipAccountRepository.getMessageRelays()[account.id]
+            ?.takeIf { it.isUsable && account.enabled } != null
     }
     val onText = stringResource(R.string.msgserver_on, host)
     if (!isVoipMs(account.domain)) return
@@ -101,6 +109,17 @@ internal fun MailboxRow(
             onCheckedChange = { on -> if (on) enable() else disable() },
             testTag = "mailbox_switch",
         )
+        if (mailboxOffWarning(topicUrl, hasRelay)) {
+            // #1125: voip.ms files long texts and pictures as MMS and does
+            // not send them over SIP; without the mailbox (or a relay) they
+            // never arrive, so say so next to the switch that fixes it.
+            Text(
+                text = stringResource(R.string.mailbox_off_long_texts),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("mailbox_off_warning"),
+            )
+        }
         if (topicUrl != null) {
             SelectionContainer {
                 Text(
@@ -123,8 +142,18 @@ internal fun MailboxRow(
 
 /** Why texts cannot arrive in the mailbox of this line, or did not; null when nothing is known to be wrong. */
 @StringRes
-internal fun mailboxProblem(did: String, user: String, sawOtherNumber: Boolean): Int? = when {
+internal fun mailboxProblem(
+    did: String,
+    user: String,
+    sawOtherNumber: Boolean,
+    mailboxGap: Boolean = false,
+): Int? = when {
     NanpNumber.digits(LinePorts.lineNumber(did, user)) == null -> R.string.mailbox_no_number
     sawOtherNumber -> R.string.mailbox_other_number
+    mailboxGap -> R.string.mailbox_gap_warning
     else -> null
 }
+
+/** True when the line has neither the mailbox nor a relay for its long texts and pictures (#1125). */
+internal fun mailboxOffWarning(topicUrl: String?, hasRelay: Boolean): Boolean =
+    topicUrl == null && !hasRelay

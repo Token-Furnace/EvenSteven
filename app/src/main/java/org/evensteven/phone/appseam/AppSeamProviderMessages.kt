@@ -18,6 +18,8 @@ object AppSeamProviderMessages : ProviderMessagesSeam {
 
     override fun mailboxSawOtherNumber(accountId: String): Boolean = service.mailboxSawOtherNumber(accountId)
 
+    override fun mailboxGap(accountId: String): Boolean = service.mailboxGap(accountId)
+
     override fun sourceChanged(accountId: String) = service.sourceChanged(accountId)
 
     override fun invalidatePort(accountId: String) = service.invalidatePort(accountId)
