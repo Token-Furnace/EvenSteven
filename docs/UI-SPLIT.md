@@ -129,8 +129,7 @@ cross-module rules. Decision: **(ii) de-resource** everywhere; strings stay in
 
 Stays app-side (documented decisions): app-owned enums
 (`RecentNameSourceLabel(@StringRes val labelRes)` constructor property is
-allowlisted by the guard; `Socks5TlsDialer.FailureCategory.labelRes` retained
-with the retired dialer per audit remainder 6, allowlisted by content) and
+allowlisted by the guard) and
 local composable when-mappings (`VideoFailure`, `CallerSourceBadge`,
 `SimEmptyReason`, `OptionalFeature` inline when, `ListTapBehavior`/
 `DialpadCallButtonMode` pair lists, `LinePickerDialog` empty-state conditions)
