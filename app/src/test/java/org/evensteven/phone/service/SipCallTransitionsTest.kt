@@ -1579,6 +1579,28 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun videoState_userPickedEarpieceFirstVideo_noUpgrade() {
+        // #1160: first video arriving after the user picked the
+        // earpiece must not upgrade to speaker; notify still fires.
+        val current = sipCall(
+            isVideoCall = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(audioRouteChosenByUser = true)
+
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = true,
+            remote = false,
+            incomingOffer = false,
+            canSwitch = true
+        )
+
+        assertTrue(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertTrue(result.nowVideo)
+    }
+
+    @Test
     fun videoState_audioToVideoFromSpeaker_notifiesWithoutUpgrade() {
         val current = sipCall(isVideoCall = false, audioRoute = AudioRoute.SPEAKER)
 
@@ -1773,6 +1795,21 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun toggleVideo_userPickedEarpiece_noUpgrade() {
+        // #1160: video off/on after the user picked the earpiece must
+        // leave the route alone (the surprising loudspeaker jump).
+        val current = sipCall(
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(audioRouteChosenByUser = true)
+
+        val result = SipCallTransitions.toggleVideo(current, true)
+
+        assertEquals(true, result?.nextEnabled)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
     fun toggleVideo_enablingWithPermissionFromSpeaker_noUpgrade() {
         val current = sipCall(
             localVideoEnabled = false,
@@ -1879,6 +1916,22 @@ class SipCallTransitionsTest {
         assertEquals(true, result?.info?.localVideoEnabled)
         assertEquals(true, result?.info?.isVideoCall)
         assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_userPickedEarpiece_noUpgrade() {
+        // #1160: accepting the far side's video must not override a
+        // route the user picked this call.
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(audioRouteChosenByUser = true)
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
     }
 
     @Test

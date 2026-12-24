@@ -228,10 +228,9 @@ object CarrierSmsHistoryMapper {
 
     /**
      * Latest provider id per thread from a light scan of every row
-     * (#1110). The history readers cap the full rows they load (newest
-     * first), so a conversation whose rows are all older than the cap
-     * used to vanish from the list; the reader instead scans ids only,
-     * then fetches the latest full row of every thread the cap missed.
+     * (#1110). The history readers load every row now, so no windowed
+     * read needs this any more; the helper stays (pure, tested) for
+     * id-only scans that must pick one row per thread.
      */
     fun latestProviderIdPerThread(skeleton: List<ThreadSkeletonRow>): Map<String, Long> =
         skeleton.groupBy { carrierThreadKey(it.subscriptionId, it.address) }
