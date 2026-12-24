@@ -216,6 +216,11 @@ def validate(root, tailscale=None):
     ok("amr_removed_in_prebuild", rm_pos >= 0)
     ok("fdroid_property_set_in_prebuild", echo_pos >= 0)
     ok("amr_removal_before_property", 0 <= rm_pos < echo_pos)
+    # G.729: the prebuilt plugin goes, the source-built SDK carries the codec.
+    ok(
+        "g729_built_from_source",
+        "rm -f src/main/jniLibs/*/libmsbcg729.so" in recipe and "-DENABLE_G729=ON" in recipe,
+    )
     ok(
         "gradle_reads_fdroid_property",
         'gradleProperty("fdroidWithoutAmr")' in gradle and '== "true"' in gradle,

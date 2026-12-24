@@ -216,12 +216,16 @@ class RemoteControlPipeline(
                         outcome = RemoteControlAuditOutcome.DUPLICATE_IDEMPOTENT,
                         durationMs = (end - started).coerceAtLeast(0),
                     )
+                    // #854: a duplicate whose cached reply is unavailable (cross-restart
+                    // seed after a service restart, or in-process cache expiry) refuses as
+                    // REPLAY_REFUSED instead of IDEMPOTENCY_CONFLICT; a same-id
+                    // different-payload conflict keeps IDEMPOTENCY_CONFLICT below.
                     val resp = RemoteControlEnvelopeJson.encodeResponse(
                         id = env.requestId,
                         ok = false,
                         resultJson = null,
-                        errorCode = "IDEMPOTENCY_CONFLICT",
-                        errorMessage = "duplicate request, cached response expired",
+                        errorCode = "REPLAY_REFUSED",
+                        errorMessage = "duplicate request across restart; cached reply unavailable",
                     )
                     return resp.toByteArray(StandardCharsets.UTF_8)
                 }
@@ -353,6 +357,33 @@ class RemoteControlPipeline(
                         resultJson = null,
                         errorCode = "INVALID_PAYLOAD",
                         errorMessage = "malformed",
+                    )
+                    return resp.toByteArray(StandardCharsets.UTF_8)
+                }
+
+                is GuardOutcome.RejectedStoreUnavailable -> {
+                    // #854 fail-closed: the persisted handled-command store is
+                    // corrupt/unreadable, so accepts are refused for every envelope
+                    // until it is repaired and the process restarts. No command ran;
+                    // INTERNAL keeps the #502 schema enum untouched (distinct refusal
+                    // is REJECTED_STORE_UNAVAILABLE in the audit trail).
+                    val end = clockMs()
+                    audit.record(
+                        timestampMs = end,
+                        requestId = env.requestId,
+                        keyId = env.keyId,
+                        transport = transport,
+                        action = env.action,
+                        outcome = RemoteControlAuditOutcome.REJECTED_STORE_UNAVAILABLE,
+                        durationMs = (end - started).coerceAtLeast(0),
+                    )
+                    val resp = RemoteControlEnvelopeJson.encodeResponse(
+                        id = env.requestId,
+                        ok = false,
+                        resultJson = null,
+                        errorCode = "INTERNAL",
+                        errorMessage = "handled-ledger store unavailable; accepts refused",
+                        retryable = false,
                     )
                     return resp.toByteArray(StandardCharsets.UTF_8)
                 }

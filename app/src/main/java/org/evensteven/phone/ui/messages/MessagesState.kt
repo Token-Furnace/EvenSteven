@@ -633,8 +633,14 @@ fun resolveActionMessage(items: List<MessageItemUi>, state: ThreadUiState): Mess
  * The list must not jump while the user reads older messages: a new message
  * scrolls to the bottom only when the viewport is already at the end, or when
  * the user's own outgoing message just landed (they sent it, so they expect it
- * at the bottom). Deleting a message and same-size updates (status ticks) never
- * scroll.
+ * at the bottom). Deleting a message never scrolls, and same-size updates whose
+ * newest message did not change (status ticks) never scroll either.
+ *
+ * Past the 200-message load window the count does not grow when a message
+ * arrives (the oldest drops out of the window), so the caller keys the trigger
+ * on the newest message identity change ([newestChanged]) instead of count
+ * growth; a same-size rotation with a new newest message follows the same
+ * at-bottom / own-outgoing rule as growth.
  *
  * @param previousSize size of the message list before this change, or null on
  *   the first composition of the thread (open/reopen: go to the newest message).
@@ -642,16 +648,31 @@ fun resolveActionMessage(items: List<MessageItemUi>, state: ThreadUiState): Mess
  * @param wasAtBottom false exactly when content below the viewport still exists
  *   (`LazyListState.canScrollForward` == true).
  * @param lastItemIsOwn whether the last bubble is outgoing ([MessageItemUi.isOutgoing]).
+ * @param newestChanged whether the newest message identity changed since the
+ *   previous composition (id/timestamp/content key); false for status ticks and
+ *   other same-message updates.
+ * @param previousNewestGone true when the message that was the newest before
+ *   this change is no longer in the list (it was deleted): the list must never
+ *   jump to the bottom for a deletion, whatever the sizes.
  * @return true iff the conversation should scroll to its last item.
  */
 fun conversationScrollDecision(
     previousSize: Int?,
     newSize: Int,
     wasAtBottom: Boolean,
-    lastItemIsOwn: Boolean
+    lastItemIsOwn: Boolean,
+    newestChanged: Boolean = true,
+    previousNewestGone: Boolean = false
 ): Boolean {
     if (newSize <= 0) return false
     if (previousSize == null) return true // first load / reopened thread: open at the newest message
-    if (newSize <= previousSize) return false // delete (shrink) and same-size updates never scroll
+    if (previousNewestGone) return false // the end message was removed: never jump for a delete
+    if (newSize < previousSize) return false // delete (shrink) never scrolls
+    if (newSize == previousSize) {
+        // Same count: a status tick (newest unchanged) never scrolls; a window
+        // rotation past the 200 cap (oldest out, new newest in) follows the
+        // same at-bottom / own-outgoing rule as growth.
+        return newestChanged && (wasAtBottom || lastItemIsOwn)
+    }
     return wasAtBottom || lastItemIsOwn
 }

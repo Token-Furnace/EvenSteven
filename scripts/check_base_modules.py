@@ -37,7 +37,7 @@ EMBEDDED = {"libgojni.so"}
 # libevensteven_codecs.so (#834) is part of the SIP payload, not of the cellular
 # base: it keeps Linphone's video off the CPU and leaves together with the SDK.
 SIP = set("""libZXing.so libbctoolbox.so libevensteven_codecs.so libjpeg.so libjsoncpp.so liblinphone.so
-libmediastreamer2.so libmsaaudio.so libmsamr.so libmsandroidcamera2.so
+libmediastreamer2.so libmsaaudio.so libmsamr.so libmsandroidcamera2.so libmsbcg729.so
 libmswebrtc.so libortp.so libsrtp2.so libturbojpeg.so""".split())
 
 

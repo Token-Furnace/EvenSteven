@@ -1,5 +1,6 @@
 # Draft F-Droid metadata recipe for submission to https://gitlab.com/fdroid/fdroiddata
-# Note: Prebuilt libmsamr.so binaries are removed in prebuild for F-Droid's strict build-from-source policy,
+# Note: Prebuilt libmsamr.so and libmsbcg729.so binaries are removed in prebuild for F-Droid's strict build-from-source policy
+# (G.729 is built into the SDK here: ENABLE_G729),
 # and tailscale-bridge.aar is compiled from source in tailscale-bridge/ via Go + gomobile.
 
 Categories:
@@ -42,6 +43,7 @@ Builds:
       - .github/ci/sms-jdbc.init.gradle
     prebuild:
       - rm -f src/main/jniLibs/*/libmsamr.so
+      - rm -f src/main/jniLibs/*/libmsbcg729.so
       - echo fdroidWithoutAmr=true >> ../gradle.properties
       - pushd $$linphone-sdk$$
       - test "$(git rev-parse HEAD)" = 40a0da77344ad3a25e2d71dd72154239ba4cb4fe
