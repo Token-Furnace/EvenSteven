@@ -29,3 +29,6 @@ downlink.wav
 # Generated from docs/remote-api/partials/ by scripts/build_ui_catalog.py
 docs/remote-api/ui-catalog.json
 docs/remote-api/ui-catalog.md
+
+# es-ship --back results land here; never commit builder scratch copies
+from-builder/
