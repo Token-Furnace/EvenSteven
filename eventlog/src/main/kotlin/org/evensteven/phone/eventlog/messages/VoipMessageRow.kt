@@ -83,6 +83,15 @@ data class VoipMessageRow(
      */
     @ColumnInfo(name = "copy_id")
     val copyId: String? = null,
+
+    /**
+     * #950: 1 once this incoming text's notification was announced (or its
+     * announce was deliberately skipped as a repeat). 0 from the insert on is
+     * the durable announce intent: a crash between storing the text and
+     * announcing it leaves 0, and the startup sweep announces it once.
+     */
+    @ColumnInfo(name = "announced", defaultValue = "0")
+    val announced: Int = 0,
 ) {
     companion object {
         const val COPY_EXPECTED = ""
