@@ -2042,6 +2042,11 @@ private fun EvenStevenMainScreen(
                             android.os.Handler(android.os.Looper.getMainLooper())
                                 .post { carrierVersion++ }
                         }.start()
+                        // #1159: the carrier thread is read, so its notice is done
+                        // with and must not linger in the shade. postCarrierAlert
+                        // filed it under (threadKey, threadKey.hashCode()).
+                        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+                        nm?.cancel(openKey, openKey.hashCode())
                     } else if (openKey != null) {
                         app.voipMessageRepository.markThreadRead(openKey)
                         SipForegroundService.cancelIncomingMessageNotification(app, openKey)
