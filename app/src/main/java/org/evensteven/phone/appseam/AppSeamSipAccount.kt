@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.LineStoreState
-import org.evensteven.phone.data.MessageRelayConfig
+import org.evensteven.phone.messaging.MessageRelayConfig
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.ui.seam.SeamRelayConfig
 import org.evensteven.phone.ui.seam.SipAccountSeam
@@ -52,7 +52,10 @@ object AppSeamSipAccount : SipAccountSeam {
     override fun setVoipMsToken(accountId: String, token: String?) = repo.setVoipMsToken(accountId, token)
 
     override fun messageRelay(accountId: String): SeamRelayConfig? =
-        repo.getMessageRelays()[accountId]?.let { SeamRelayConfig(it.url, it.token, it.certSha256) }
+        repo.getMessageRelays()[accountId]?.let { SeamRelayConfig(it.url, it.token, it.certSha256, it.isUsable) }
+
+    override fun getMessageRelays(): Map<String, SeamRelayConfig> =
+        repo.getMessageRelays().mapValues { (_, cfg) -> SeamRelayConfig(cfg.url, cfg.token, cfg.certSha256, cfg.isUsable) }
 
     override fun setMessageRelay(accountId: String, relay: SeamRelayConfig?) {
         repo.setMessageRelay(

@@ -22,6 +22,7 @@ class SettingsFamilySeamFakesTest {
         var voipMsDid: String = "",
         var token: String? = null,
         var relay: SeamRelayConfig? = null,
+        var relays: Map<String, SeamRelayConfig> = emptyMap(),
         closed: Boolean = false,
         lost: Boolean = false,
     ) : SipAccountSeam {
@@ -51,6 +52,7 @@ class SettingsFamilySeamFakesTest {
         override fun setMessageRelay(accountId: String, relay: SeamRelayConfig?) {
             setRelay.add(accountId to relay)
         }
+        override fun getMessageRelays(): Map<String, SeamRelayConfig> = relays
     }
 
     @Test
@@ -76,6 +78,9 @@ class SettingsFamilySeamFakesTest {
         assertEquals(SeamRelayConfig("https://r", "t", ""), fake.messageRelay("a1"))
         fake.setMessageRelay("a1", null)
         assertEquals("a1" to null, fake.setRelay.single())
+        assertTrue(fake.getMessageRelays().isEmpty())
+        fake.relays = mapOf("a1" to SeamRelayConfig("https://r", "t", "", isUsable = true))
+        assertEquals(true, fake.getMessageRelays()["a1"]?.isUsable)
     }
 
     @Test
@@ -270,7 +275,12 @@ class SettingsFamilySeamFakesTest {
         override fun inspectRestore(file: ByteArray, passphrase: CharArray?): Result<SeamBackupInspection> =
             Result.success(SeamBackupInspection(tailscaleNodeState = true))
         override suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary> =
-            Result.success(SeamRestoreSummary(lines = 2, tailscaleSettings = true, tailscaleSignIn = false, preferences = 1, credentialsIncluded = true))
+            Result.success(
+                SeamRestoreSummary(
+                    lines = 2, tailscaleSettings = true, tailscaleSignIn = false, preferences = 1, credentialsIncluded = true,
+                    texts = 4, pictures = 3, historyFailed = false,
+                )
+            )
         override fun restartServices(context: Context, restartTailscale: Boolean) {
             restarted.add(restartTailscale)
         }
@@ -288,6 +298,9 @@ class SettingsFamilySeamFakesTest {
         assertTrue(fake.inspectRestore(byteArrayOf(), null).getOrThrow().tailscaleNodeState)
         val summary = kotlinx.coroutines.runBlocking { fake.restore(byteArrayOf(), null).getOrThrow() }
         assertEquals(2, summary.lines)
+        assertEquals(4, summary.textsShown)
+        assertEquals(3, summary.picturesShown)
+        assertFalse(summary.historyFailed)
         fake.restartServices(stubContext(), restartTailscale = true)
         fake.restartServices(stubContext(), restartTailscale = false)
         assertEquals(listOf(true, false), fake.restarted)

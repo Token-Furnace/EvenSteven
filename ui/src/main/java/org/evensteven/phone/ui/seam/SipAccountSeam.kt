@@ -26,4 +26,6 @@ interface SipAccountSeam {
     fun setVoipMsToken(accountId: String, token: String?)
     fun messageRelay(accountId: String): SeamRelayConfig?
     fun setMessageRelay(accountId: String, relay: SeamRelayConfig?)
+    /** Message relays by account id; carriers mirror usability so screens can repeat the service's relay filter. */
+    fun getMessageRelays(): Map<String, SeamRelayConfig>
 }

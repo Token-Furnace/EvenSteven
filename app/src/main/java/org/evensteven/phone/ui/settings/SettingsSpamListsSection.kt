@@ -63,7 +63,7 @@ import org.evensteven.phone.ui.seam.SeamSpamListRow
 import org.evensteven.phone.ui.seam.SpamListsSeam
 
 /** Pure mapper: app-side catalog offer -> seam carrier, field by field. */
-fun offerToSeam(o: SpamListOffer): SeamSpamListOffer = SeamSpamListOffer(
+internal fun offerToSeam(o: SpamListOffer): SeamSpamListOffer = SeamSpamListOffer(
     name = o.name, url = o.url, termsUrl = o.termsUrl, license = o.license,
     covers = o.covers, canadianNumbers = o.canadianNumbers, countryCode = o.countryCode,
     scopeCountries = o.scopeCountries, verifiedUpdateMs = o.verifiedUpdateMs,
@@ -71,7 +71,7 @@ fun offerToSeam(o: SpamListOffer): SeamSpamListOffer = SeamSpamListOffer(
 )
 
 /** Pure mapper: seam carrier -> app-side offer, field by field. */
-fun seamToOffer(o: SeamSpamListOffer): SpamListOffer = SpamListOffer(
+internal fun seamToOffer(o: SeamSpamListOffer): SpamListOffer = SpamListOffer(
     name = o.name, url = o.url, termsUrl = o.termsUrl, license = o.license,
     covers = o.covers, canadianNumbers = o.canadianNumbers, countryCode = o.countryCode,
     scopeCountries = o.scopeCountries, verifiedUpdateMs = o.verifiedUpdateMs,
@@ -79,7 +79,7 @@ fun seamToOffer(o: SeamSpamListOffer): SpamListOffer = SpamListOffer(
 )
 
 /** Pure mapper: app-side continent grouping -> seam carrier. */
-fun continentToSeam(c: ContinentPlacements): SeamContinentPlacements = SeamContinentPlacements(
+internal fun continentToSeam(c: ContinentPlacements): SeamContinentPlacements = SeamContinentPlacements(
     groupName = c.group.name,
     groupUnM49 = c.group.unM49,
     listCount = c.listCount,
@@ -87,13 +87,13 @@ fun continentToSeam(c: ContinentPlacements): SeamContinentPlacements = SeamConti
 )
 
 /** Pure mapper: app-side country placements -> seam carrier. */
-fun countryToSeam(c: CountryPlacements): SeamCountryPlacements = SeamCountryPlacements(
+internal fun countryToSeam(c: CountryPlacements): SeamCountryPlacements = SeamCountryPlacements(
     iso = c.iso,
     offers = c.offers.map(::offerPlacementToSeam),
 )
 
 /** Pure mapper: app-side offer placement -> seam carrier. */
-fun offerPlacementToSeam(p: OfferPlacement): SeamOfferPlacement = SeamOfferPlacement(
+internal fun offerPlacementToSeam(p: OfferPlacement): SeamOfferPlacement = SeamOfferPlacement(
     offer = offerToSeam(p.offer),
     limitedCanada = p.limitedCanada,
 )

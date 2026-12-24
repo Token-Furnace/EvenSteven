@@ -128,10 +128,10 @@ internal fun MessageServerRow(
                         if (paired == null) {
                             say(R.string.msgserver_failed)
                         } else {
-                            sipAccounts.setMessageRelay(account.id, SeamRelayConfig(paired.url, paired.token, paired.certSha256))
+                            sipAccounts.setMessageRelay(account.id, SeamRelayConfig(paired.url, paired.token, paired.certSha256, isUsable = true))
                             providerMessages.sourceChanged(account.id)
                             providerMessages.invalidatePort(account.id)
-                            relay = SeamRelayConfig(paired.url, paired.token, paired.certSha256)
+                            relay = SeamRelayConfig(paired.url, paired.token, paired.certSha256, isUsable = true)
                         }
                         pairing = false
                     }

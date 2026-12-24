@@ -22,6 +22,7 @@ class AppSeamSettingsFamilyMappersTest {
         val s = RestoreSummary(
             lines = 3, tailscaleSettings = true, tailscaleSignIn = false, preferences = 4,
             credentialsIncluded = true, tailscaleNodeStateIncluded = true, spamLists = spam,
+            texts = 4, pictures = 3, historyFailed = false,
         )
         val out = mirrorRestoreSummary(s)
         assertEquals(3, out.lines)
@@ -33,9 +34,20 @@ class AppSeamSettingsFamilyMappersTest {
         assertEquals(2, out.spamLists!!.lists)
         assertEquals(1, out.spamLists!!.blocking)
         assertEquals(true, out.spamLists!!.addedWithoutBlocking)
+        assertEquals(4, out.texts)
+        assertEquals(3, out.pictures)
+        assertEquals(false, out.historyFailed)
+        assertEquals(4, out.textsShown)
+        assertEquals(3, out.picturesShown)
         val plain = mirrorRestoreSummary(RestoreSummary(0, false, false, 0, false))
         assertNull(plain.spamLists)
         assertEquals(false, plain.tailscaleNodeStateIncluded)
+        assertNull(plain.textsShown)
+        assertNull(plain.picturesShown)
+        val failed = mirrorRestoreSummary(RestoreSummary(0, false, false, 0, false, texts = 4, pictures = 3, historyFailed = true))
+        assertEquals(true, failed.historyFailed)
+        assertNull(failed.textsShown)
+        assertNull(failed.picturesShown)
     }
 
     @Test

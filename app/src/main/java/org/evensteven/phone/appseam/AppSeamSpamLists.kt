@@ -23,7 +23,7 @@ import org.evensteven.phone.ui.seam.SeamSpamListRow
 import org.evensteven.phone.ui.seam.SpamListsSeam
 
 /** Pure field-by-field mirror of one subscribed list onto the seam row carrier. */
-fun mirrorSpamListRow(l: SubscribedSpamList): SeamSpamListRow = SeamSpamListRow(
+internal fun mirrorSpamListRow(l: SubscribedSpamList): SeamSpamListRow = SeamSpamListRow(
     id = l.id,
     name = l.offer.name,
     url = l.offer.url,
@@ -40,7 +40,7 @@ fun mirrorSpamListRow(l: SubscribedSpamList): SeamSpamListRow = SeamSpamListRow(
 )
 
 /** Pure reconstruction of the app-side offer from the seam carrier, field by field. */
-fun offerFromSeam(offer: SeamSpamListOffer): SpamListOffer = SpamListOffer(
+internal fun offerFromSeam(offer: SeamSpamListOffer): SpamListOffer = SpamListOffer(
     name = offer.name,
     url = offer.url,
     termsUrl = offer.termsUrl,
@@ -54,7 +54,7 @@ fun offerFromSeam(offer: SeamSpamListOffer): SpamListOffer = SpamListOffer(
 )
 
 /** Pure mirror of the store's pending-add onto the seam carrier, keeping the instance ref. */
-fun pendingAddFromStore(p: PendingAdd?): SeamPendingAdd? = p?.let {
+internal fun pendingAddFromStore(p: PendingAdd?): SeamPendingAdd? = p?.let {
     SeamPendingAdd(it.offer.name, it.validCount, it.rejectedCount, it.duplicateCount, ref = it)
 }
 

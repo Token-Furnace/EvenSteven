@@ -1587,7 +1587,7 @@ private fun EvenStevenMainScreen(
     }
 
     // Issue #22: a fresh install with no lines offers to restore from a backup, once.
-    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController()
+    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController(AppSeamBackup)
     var showRestoreOffer by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
             org.evensteven.phone.ui.settings.RestoreOffer.shouldOffer(

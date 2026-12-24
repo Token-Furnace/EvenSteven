@@ -20,6 +20,9 @@ fun mirrorRestoreSummary(s: RestoreSummary): SeamRestoreSummary = SeamRestoreSum
     credentialsIncluded = s.credentialsIncluded,
     tailscaleNodeStateIncluded = s.tailscaleNodeStateIncluded,
     spamLists = s.spamLists?.let { mirrorSpamRestoreResult(it) },
+    texts = s.texts,
+    pictures = s.pictures,
+    historyFailed = s.historyFailed,
 )
 
 /** Pure field-by-field mirror of the spam-list restore part. */
