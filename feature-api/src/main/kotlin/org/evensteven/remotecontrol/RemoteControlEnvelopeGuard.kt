@@ -221,6 +221,15 @@ sealed class GuardOutcome {
     data class RejectedInvalidEnvelope(val requestId: String, val reason: String) : GuardOutcome() {
         override fun toString(): String = "RejectedInvalidEnvelope(requestId=$requestId, reason=$reason)"
     }
+
+    /**
+     * Persisted handled-command store corrupt/unreadable at seed (#854 fail-closed):
+     * accepts are refused for ANY envelope until the store is repaired and the
+     * process restarts (latched at seed; no per-evaluate retry loop).
+     */
+    data class RejectedStoreUnavailable(val requestId: String) : GuardOutcome() {
+        override fun toString(): String = "RejectedStoreUnavailable(requestId=$requestId)"
+    }
 }
 
 private fun redact(value: String?): String = if (value == null) "null" else "<redacted>"
@@ -243,7 +252,9 @@ class RemoteControlEnvelopeGuard(
      * ledgers stay purely in-memory: a restart re-executes a byte-identical
      * envelope once (pre-#854 semantics). When supplied, accepted commands
      * persist their ledger identifiers and a fresh guard seeds from the store,
-     * so cross-restart replays inside the TTL are refused.
+     * so cross-restart replays inside the TTL are refused. A store that throws
+     * [HandledCommandStoreUnavailableException] at seed (corrupt/unreadable
+     * ledger) latches the guard refuse-accepts fail-closed.
      */
     private val handledCommandStore: HandledCommandStore? = null,
 ) {
@@ -276,6 +287,14 @@ class RemoteControlEnvelopeGuard(
     private val idempotencyOrder = ArrayDeque<IdempotencyEntry>()
     private val idempotencyMap = LinkedHashMap<String, IdempotencyEntry>()
 
+    /**
+     * Fail-closed latch (#854): set when the persisted store could not be seeded
+     * (corrupt/unreadable ledger). evaluate() then refuses every envelope until
+     * the store is repaired and the process restarts; latched at seed only.
+     */
+    @Volatile
+    private var storeFailedClosed: Boolean = false
+
     init {
         require(maxSkewMs >= 0) { "maxSkewMs must not be negative" }
         require(nonceTtlMs >= 0) { "nonceTtlMs must not be negative" }
@@ -283,7 +302,8 @@ class RemoteControlEnvelopeGuard(
         require(maxNonceEntries > 0) { "maxNonceEntries must be positive" }
         require(maxIdempotencyEntries > 0) { "maxIdempotencyEntries must be positive" }
         // Seed cross-restart ledger identifiers (expired dropped) so replay
-        // protection survives a process restart (#854).
+        // protection survives a process restart (#854). A corrupt/unreadable
+        // store latches refuse-accepts instead of seeding a silent empty ledger.
         handledCommandStore?.let { seedFromStore(it) }
     }
 
@@ -296,6 +316,13 @@ class RemoteControlEnvelopeGuard(
      */
     @Synchronized
     fun evaluate(envelope: RemoteControlEnvelope): GuardOutcome {
+        // Fail-closed latch (#854): seeded from a corrupt/unreadable handled-command
+        // store, refuse ANY envelope (before structural checks) until the store is
+        // repaired and the process restarts; latched at seed, no per-evaluate retry.
+        if (storeFailedClosed) {
+            return GuardOutcome.RejectedStoreUnavailable(envelope.requestId)
+        }
+
         // Wall clock: skew check ONLY. Monotonic clock: TTL expiry/eviction ONLY.
         val now = clockMs()
         val monoNow = elapsedMs()
@@ -469,11 +496,25 @@ class RemoteControlEnvelopeGuard(
      * Seed ledgers from the persisted store (#854). Expired records (wall clock
      * past [expiresAtWallMs]) are dropped; survivors are re-armed in the MONOTONIC
      * domain for the remaining wall TTL, clamped to the configured TTL so a backward
-     * wall jump cannot extend the replay window beyond it. Best-effort: a store
-     * failure seeds nothing (in-memory-only restart semantics).
+     * wall jump cannot extend the replay window beyond it. Fail-closed: a store
+     * failure ([HandledCommandStoreUnavailableException] or any throw) latches
+     * refuse-accepts instead of seeding nothing silently (in-memory-only restart
+     * semantics would re-execute handled commands on a corrupted ledger).
      */
     private fun seedFromStore(store: HandledCommandStore) {
-        val records = runCatching { store.loadRecords() }.getOrElse { emptyList() }
+        val records: List<HandledCommandRecord>
+        try {
+            records = store.loadRecords()
+        } catch (_: HandledCommandStoreUnavailableException) {
+            // Fail-closed (#854): corrupt/unreadable ledger latches refuse-accepts.
+            storeFailedClosed = true
+            return
+        } catch (_: Throwable) {
+            // Any unexpected store failure latches fail-closed too: an unreadable
+            // ledger must never seed a silent empty ledger that re-executes commands.
+            storeFailedClosed = true
+            return
+        }
         val wallNow = clockMs()
         val monoNow = elapsedMs()
 

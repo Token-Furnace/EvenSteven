@@ -356,6 +356,33 @@ class RemoteControlPipeline(
                     )
                     return resp.toByteArray(StandardCharsets.UTF_8)
                 }
+
+                is GuardOutcome.RejectedStoreUnavailable -> {
+                    // #854 fail-closed: the persisted handled-command store is
+                    // corrupt/unreadable, so accepts are refused for every envelope
+                    // until it is repaired and the process restarts. No command ran;
+                    // INTERNAL keeps the #502 schema enum untouched (distinct refusal
+                    // is REJECTED_STORE_UNAVAILABLE in the audit trail).
+                    val end = clockMs()
+                    audit.record(
+                        timestampMs = end,
+                        requestId = env.requestId,
+                        keyId = env.keyId,
+                        transport = transport,
+                        action = env.action,
+                        outcome = RemoteControlAuditOutcome.REJECTED_STORE_UNAVAILABLE,
+                        durationMs = (end - started).coerceAtLeast(0),
+                    )
+                    val resp = RemoteControlEnvelopeJson.encodeResponse(
+                        id = env.requestId,
+                        ok = false,
+                        resultJson = null,
+                        errorCode = "INTERNAL",
+                        errorMessage = "handled-ledger store unavailable; accepts refused",
+                        retryable = false,
+                    )
+                    return resp.toByteArray(StandardCharsets.UTF_8)
+                }
             }
         } catch (_: Throwable) {
             try {

@@ -1006,13 +1006,13 @@ class RemoteControlTransportAdversarialTest {
     }
 
     // ------------------------------------------------------------------
-
-    // #854 ledger store: corrupt / empty store file seeds an empty ledger and
-    // never crashes guard construction or evaluation.
+    // #854 ledger store fail-closed: a corrupt/unreadable store file latches the
+    // guard refuse-accepts for ANY envelope (construction still never throws),
+    // while missing / truly empty files are legitimate boots that proceed empty.
     // ------------------------------------------------------------------
 
     @Test(timeout = 20_000)
-    fun corruptOrEmptyStoreFileSeedsEmptyLedgerWithoutCrash() {
+    fun corruptStoreFileLatchesGuardRefuseAcceptsWithoutCrash() {
         val fx = makeFixture()
         val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-c.txt")
         val store = TestFileStore(storeFile)
@@ -1024,9 +1024,91 @@ class RemoteControlTransportAdversarialTest {
         )
 
         storeFile.writeText("NOT-A-LEDGER {{{ garbage \u0000\u0001 broken")
-        val guardCorrupt = seededGuard() // must not throw
+        val guardCorrupt = seededGuard() // must not throw; latches fail-closed
         val e1 = signEnvelope(fx, requestId = "corrupt-1", nonce = "corrupt-nonce-1")
-        assertTrue("corrupt store must seed empty ledger and accept fresh requests", guardCorrupt.evaluate(e1) is GuardOutcome.Accepted)
+        val out1 = guardCorrupt.evaluate(e1)
+        assertTrue(
+            "corrupt store must refuse accepts (valid envelope), got: $out1",
+            out1 is GuardOutcome.RejectedStoreUnavailable,
+        )
+        // ANY envelope: structurally invalid ones are refused by the latch first.
+        val garbage = RemoteControlEnvelope("", 0L, "", "", "", null, "", "")
+        val out2 = guardCorrupt.evaluate(garbage)
+        assertTrue(
+            "corrupt store must refuse accepts (any envelope), got: $out2",
+            out2 is GuardOutcome.RejectedStoreUnavailable,
+        )
+        // Truncated JSON (a real ledger body cut mid-record) is corrupt too.
+        storeFile.writeText("{\"records\":[{\"kind\":\"nonce\",\"keyId\":\"k\",\"id\":\"n\",\"fi")
+        val guardTruncated = seededGuard()
+        val out3 = guardTruncated.evaluate(e1.copy(requestId = "corrupt-2", nonce = "corrupt-nonce-2"))
+        assertTrue(
+            "truncated ledger must refuse accepts, got: $out3",
+            out3 is GuardOutcome.RejectedStoreUnavailable,
+        )
+        // Whitespace-only text is corrupt (the canonical empty ledger is {"records":[]}).
+        storeFile.writeText("   \n\t\n")
+        val guardWhitespace = seededGuard()
+        val out4 = guardWhitespace.evaluate(e1.copy(requestId = "corrupt-3", nonce = "corrupt-nonce-3"))
+        assertTrue(
+            "whitespace-only ledger must refuse accepts, got: $out4",
+            out4 is GuardOutcome.RejectedStoreUnavailable,
+        )
+    }
+
+    @Test(timeout = 20_000)
+    fun corruptStoreLatchedPipelineRefusesWireAndServerStaysUp() {
+        val fx = makeFixture()
+        val counter = AtomicInteger()
+        val handler = RemoteControlRequestHandler {
+            counter.incrementAndGet()
+            RemoteControlHandlerResult.Result("{\"pong\":true}")
+        }
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-w.txt")
+        val store = TestFileStore(storeFile)
+        storeFile.writeText("CORRUPT \u0000 ledger")
+        val guard = RemoteControlEnvelopeGuard(
+            verifier = fx.verifier,
+            clockMs = { fx.clock.get() },
+            maxSkewMs = fx.maxSkewMs,
+            handledCommandStore = store,
+        )
+        val audit = RemoteControlAuditRingBuffer()
+        val server = startServer(newPipeline(fx, guard, audit, handler))
+        assertTrue("server must still bind and stay up on a corrupt ledger", server.isRunning)
+
+        val env = signEnvelope(fx, requestId = "store-down-1", nonce = "store-down-nonce-1")
+        val json = str(request(server.boundPort, RemoteControlEnvelopeJson.encode(env).toByteArray(Charsets.UTF_8)))
+        assertEquals("corrupt store must refuse with INTERNAL wire code", "INTERNAL", jsonStringField(json, "code"))
+        assertEquals(
+            "corrupt store refusal message",
+            "handled-ledger store unavailable; accepts refused",
+            jsonStringField(json, "message"),
+        )
+        assertTrue("retryable=false on store refusal, got: $json", json.contains("\"retryable\":false"))
+        assertEquals("handler must never run while the store is unavailable", 0, counter.get())
+        assertEquals(
+            "audit must record REJECTED_STORE_UNAVAILABLE",
+            1L,
+            audit.countsByOutcome()[RemoteControlAuditOutcome.REJECTED_STORE_UNAVAILABLE] ?: 0L,
+        )
+        // A structurally invalid envelope is refused by the latch too (no INVALID_PAYLOAD).
+        val garbage = str(request(server.boundPort, "not json at all".toByteArray(Charsets.UTF_8)))
+        assertEquals("malformed wire still decodes before the guard latch", "INVALID_PAYLOAD", jsonStringField(garbage, "code"))
+        assertTrue("server should still be running", server.isRunning)
+    }
+
+    @Test(timeout = 20_000)
+    fun emptyAndMissingStoreFileSeedEmptyLedgerAndProceed() {
+        val fx = makeFixture()
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-e.txt")
+        val store = TestFileStore(storeFile)
+        fun seededGuard(): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
+            verifier = fx.verifier,
+            clockMs = { fx.clock.get() },
+            maxSkewMs = fx.maxSkewMs,
+            handledCommandStore = store,
+        )
 
         storeFile.writeText("")
         val guardEmpty = seededGuard() // must not throw on empty file
@@ -1034,27 +1116,47 @@ class RemoteControlTransportAdversarialTest {
         assertTrue("empty store must seed empty ledger and accept fresh requests", guardEmpty.evaluate(e2) is GuardOutcome.Accepted)
 
         storeFile.delete()
-        val guardMissing = seededGuard() // missing file: same as empty
+        val guardMissing = seededGuard() // missing file: legitimate boot, proceed empty
         val e3 = signEnvelope(fx, requestId = "missing-1", nonce = "missing-nonce-1")
         assertTrue("missing store must seed empty ledger and accept fresh requests", guardMissing.evaluate(e3) is GuardOutcome.Accepted)
     }
+
+    // ------------------------------------------------------------------
+
 }
 
-/** #854 test-only file-backed [HandledCommandStore] (tab-separated lines; "-" = absent digest). */
+/**
+ * #854 test-only file-backed [HandledCommandStore] (tab-separated lines; "-" = absent digest).
+ * Fail-closed load contract (#854): missing or truly empty file -> empty list; anything
+ * unparseable throws [HandledCommandStoreUnavailableException] instead of skipping lines.
+ */
 private class TestFileStore(private val file: File) : HandledCommandStore {
     override fun loadRecords(): List<HandledCommandRecord> {
         if (!file.isFile) return emptyList()
-        val text = runCatching { file.readText() }.getOrElse { return emptyList() }
+        val text: String
+        try {
+            text = file.readText()
+        } catch (_: java.io.FileNotFoundException) {
+            return emptyList()
+        } catch (e: Throwable) {
+            throw HandledCommandStoreUnavailableException("test store read failed", e)
+        }
+        if (text.isEmpty()) return emptyList()
+        if (text.isBlank()) throw HandledCommandStoreUnavailableException("test store whitespace-only")
         val out = ArrayList<HandledCommandRecord>()
         for (line in text.lineSequence()) {
+            // Blank separators (e.g. the trailing newline saveRecords writes) are
+            // skipped; a whole-file whitespace-only ledger stays corrupt above.
+            if (line.isBlank()) continue
             val parts = line.split('\t')
-            if (parts.size != 5) continue
+            if (parts.size != 5) throw HandledCommandStoreUnavailableException("test store bad line")
             val kind = when (parts[0]) {
                 "nonce" -> HandledCommandKind.NONCE
                 "idem" -> HandledCommandKind.IDEM
-                else -> continue
+                else -> throw HandledCommandStoreUnavailableException("test store bad kind")
             }
-            val expires = parts[4].toLongOrNull() ?: continue
+            val expires = parts[4].toLongOrNull()
+                ?: throw HandledCommandStoreUnavailableException("test store bad expiry")
             val digest = if (parts[3] == "-") null else parts[3]
             out += HandledCommandRecord(kind, parts[1], parts[2], digest, expires)
         }

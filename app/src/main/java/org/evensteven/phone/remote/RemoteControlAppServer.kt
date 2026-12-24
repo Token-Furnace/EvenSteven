@@ -127,8 +127,10 @@ object RemoteControlAppServer {
         }
         // #854: persisted handled-command ledger so a service restart refuses
         // cross-restart replays inside the TTL instead of re-executing once.
-        // Corrupt/unreadable ledger -> store starts empty + logs; guard falls
-        // back to in-memory ledgers, startServer never crashes on it.
+        // Corrupt/unreadable ledger -> store throws at seed, the guard latches
+        // refuse-accepts (wire INTERNAL, audit REJECTED_STORE_UNAVAILABLE) for
+        // every envelope until the file is repaired and the process restarts;
+        // startServer still never crashes on it: log, bind, guard refuses.
         val ledgerStore = RemoteControlHandledLedgerStore(filesDir)
         val guard = RemoteControlEnvelopeGuard(
             verifier = verifier,
