@@ -24,7 +24,10 @@ import org.evensteven.phone.model.SipMediaEncryption
  * - Negotiated is a non-NONE mode different from the pin: explicit
  *   mismatch, never params lag -> [Decision.Terminate].
  * - Negotiated NONE while settled: [Decision.Terminate] (mandatory
- *   clear media is a settled refusal, #50).
+ *   clear media is a settled refusal, #50) — except DTLS/ZRTP (#1212):
+ *   their keys exchange on the media path after StreamsRunning, so a
+ *   settled NONE there is still pre-handshake lag, not a refusal; it
+ *   follows the grace logic below like an unsettled NONE.
  * - Negotiated NONE while unsettled: [Decision.Hold] while the
  *   mismatch is younger than [graceMs], [Decision.Terminate] once it
  *   has been sustained for at least [graceMs].
@@ -47,7 +50,15 @@ object EncryptionConfirmationPolicy {
     ): Decision {
         if (required == null) return Decision.Forward
         if (negotiated == required) return Decision.Forward
-        if (negotiated != SipMediaEncryption.NONE || settled) return Decision.Terminate
+        if (negotiated != SipMediaEncryption.NONE) return Decision.Terminate
+        // Negotiated NONE from here on. A settled NONE terminates at
+        // once — except DTLS/ZRTP (#1212), whose handshake runs on the
+        // media path after StreamsRunning: there, settled only names
+        // the call state, not a completed negotiation, so the grace
+        // window below governs (Hold, then Terminate once sustained).
+        val awaitingMediaHandshake =
+            required == SipMediaEncryption.DTLS || required == SipMediaEncryption.ZRTP
+        if (settled && !awaitingMediaHandshake) return Decision.Terminate
         val firstSeen = firstMismatchAtMs ?: return Decision.Hold
         return if (nowMs - firstSeen >= graceMs) {
             Decision.Terminate

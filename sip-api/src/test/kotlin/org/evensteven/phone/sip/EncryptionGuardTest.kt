@@ -266,10 +266,28 @@ class EncryptionGuardTest {
             EncryptionConfirmationPolicy.Decision.Terminate,
             confirm(SipMediaEncryption.SRTP, SipMediaEncryption.DTLS, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
         )
-        // Mandatory DTLS with settled NONE terminates; unsettled NONE holds.
+        // #1212: DTLS/ZRTP keys exchange on the media path after
+        // StreamsRunning, so even a settled NONE is pre-handshake lag:
+        // it holds inside the grace window, then terminates once sustained.
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 3_999L),
+        )
         assertEquals(
             EncryptionConfirmationPolicy.Decision.Terminate,
-            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 2_000L),
+        )
+        assertEquals(
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
         )
         assertEquals(
             EncryptionConfirmationPolicy.Decision.Hold,

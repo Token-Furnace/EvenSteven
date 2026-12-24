@@ -2641,6 +2641,26 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun telecomDisconnectText_engineLocalEncryptionRefusalKeepsItsReason() {
+        // #1212: a mandatory-encryption termination is engine-local (no SIP
+        // code follows it), so without the fallback Telecom shows an empty
+        // text ("code 0"). The engine-local helper surfaces the exact text.
+        val local = SipCallTransitions.engineLocalReasonText("unencrypted media rejected")
+        assertEquals("unencrypted media rejected", local)
+        val text = SipCallTransitions.telecomDisconnectText(
+            SipEndReason.parse("unencrypted media rejected"),
+            localReasonText = local,
+            locallyEnded = true
+        )
+        assertNull(text.label)
+        assertEquals("unencrypted media rejected", text.description)
+        assertEquals("unencrypted media rejected", text.reason)
+        // Generic ends stay generic: no fabricated local reason.
+        assertNull(SipCallTransitions.engineLocalReasonText("Call ended"))
+        assertNull(SipCallTransitions.engineLocalReasonText("SIP 488 Not Acceptable Here"))
+    }
+
+    @Test
     fun telecomDisconnectText_remoteRejectionIsNotSuppressed() {
         // The suppression is only for ends we initiated: a peer 488 (or a
         // peer-cancelled 487) keeps its text.
