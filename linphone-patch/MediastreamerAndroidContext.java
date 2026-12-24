@@ -31,6 +31,8 @@ import android.media.AudioDeviceInfo;
 import android.media.MediaCodecList;
 import android.media.MediaCodecInfo;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 
 public class MediastreamerAndroidContext {
@@ -40,6 +42,11 @@ public class MediastreamerAndroidContext {
 	private static int mDeviceFavoriteSampleRate = 44100;
 	private static int mDeviceFavoriteBufferSize = 256;
 	private static boolean mDisableAudioRouteChanges = false;
+	private static boolean mDisableVolumeWorkaround = false;
+
+	private static final long BLUETOOTH_SCO_STOP_GRACE_MS = 500;
+	private static final Handler mScoHandler = new Handler(Looper.getMainLooper());
+	private static Runnable mPendingScoStop = null;
 
 	private MediastreamerAndroidContext() {
 	}
@@ -189,10 +196,19 @@ public class MediastreamerAndroidContext {
 		mDisableAudioRouteChanges = disable;
 	}
 
+	public synchronized static void disableVolumeWorkaround(boolean disable) {
+		if (disable) {
+			Log.i("[Audio Manager] Disabling audio volume workaround");
+		} else {
+			Log.i("[Audio Manager] Enabling audio volume workaround");
+		}
+		mDisableVolumeWorkaround = disable;
+	}
+
 	public synchronized static void enableSpeaker() { 
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (audioManager.isBluetoothScoOn()) {
-			stopBluetooth();
+			stopBluetoothNow();
 		}
 
 		Log.i("[Audio Manager] Turning on speakerphone");
@@ -202,7 +218,7 @@ public class MediastreamerAndroidContext {
 	public synchronized static void enableEarpiece() {
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (audioManager.isBluetoothScoOn()) {
-			stopBluetooth();
+			stopBluetoothNow();
 		}
 
 		Log.i("[Audio Manager] Turning off speakerphone");
@@ -210,6 +226,11 @@ public class MediastreamerAndroidContext {
 	}
 
 	public synchronized static void startBluetooth() {
+		if (mPendingScoStop != null) {
+			mScoHandler.removeCallbacks(mPendingScoStop);
+			mPendingScoStop = null;
+			Log.i("[Audio Manager] Bluetooth SCO stop was pending, keeping SCO up instead");
+		}
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (audioManager.isBluetoothScoOn()) {
 			Log.i("[Audio Manager] Bluetooth SCO is already started");
@@ -220,7 +241,33 @@ public class MediastreamerAndroidContext {
 		}
 	}
 
+	// Filters stop SCO in postprocess and restart it in the next preprocess; a conference merge rebuilds the graph
+	// several times in a row, and each stop would switch communication audio off Bluetooth until the next start
 	public synchronized static void stopBluetooth() {
+		if (mPendingScoStop != null) {
+			return;
+		}
+		Log.i("[Audio Manager] Bluetooth SCO stop requested, deferring it by " + BLUETOOTH_SCO_STOP_GRACE_MS + " ms");
+		mPendingScoStop = new Runnable() {
+			@Override
+			public void run() {
+				synchronized (MediastreamerAndroidContext.class) {
+					// A start may have cancelled this stop after the looper dequeued it
+					if (mPendingScoStop != this) {
+						return;
+					}
+					stopBluetoothNow();
+				}
+			}
+		};
+		mScoHandler.postDelayed(mPendingScoStop, BLUETOOTH_SCO_STOP_GRACE_MS);
+	}
+
+	private static void stopBluetoothNow() {
+		if (mPendingScoStop != null) {
+			mScoHandler.removeCallbacks(mPendingScoStop);
+			mPendingScoStop = null;
+		}
 		AudioManager audioManager = (AudioManager)getContext().getSystemService(Context.AUDIO_SERVICE);
 		if (!audioManager.isBluetoothScoOn()) {
 			Log.i("[Audio Manager] Bluetooth SCO is not started");
@@ -237,12 +284,12 @@ public class MediastreamerAndroidContext {
 
 	public synchronized static void hackVolumeOnStream(int stream) {
 		// EvenSteven #831: deliberate no-op, patched into the pinned
-		// linphone-sdk-android 5.4.129 AAR by linphone-patch/build-linphone-aar.py.
+		// linphone-sdk-android 5.5.52 AAR by linphone-patch/build-linphone-aar.py.
 		//
 		// Upstream ran adjustSuggestedStreamVolume + adjustStreamVolume pairs
 		// (LOWER/RAISE or RAISE/LOWER, 50 ms apart) from native soundcard open
-		// (mediastreamer2 androidsound_utils.cpp:318, scheduled by
-		// msaaudio_player.cpp:450 when the AAudio stream reaches STARTED). On a
+		// (mediastreamer2 androidsound_utils.cpp, scheduled by
+		// msaaudio_player.cpp when the AAudio stream reaches STARTED). On a
 		// route switch the two adjusts can land on different devices, so the
 		// call volume steps instead of cancelling: measured RAISE hit the
 		// earpiece 1->3 and LOWER hit Bluetooth 15->14, 0.4 s apart.

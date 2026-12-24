@@ -67,7 +67,7 @@ static void *(*p_stream_rtp)(void *);
 static void (*p_stream_send_vfu)(void *);
 static bool_t (*p_avpf_enabled)(void *);
 
-/* linphone-sdk 5.4.129, LP64: tests/video_stream_offsets_probe.c. */
+/* linphone-sdk 5.5.52, LP64: tests/video_stream_offsets_probe.c. */
 #if defined(__LP64__)
 #define VFB_MEDIA_STREAM_DECODER_OFFSET 96u
 #define VFB_MEDIA_STREAM_FACTORY_OFFSET 224u

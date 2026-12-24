@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repackage the pinned Linphone SDK AAR with the EvenSteven #831 volume-hack no-op.
 
-The pinned artifact org.linphone:linphone-sdk-android:5.4.129 is a prebuilt AAR.
+The pinned artifact org.linphone:linphone-sdk-android:5.5.52 is a prebuilt AAR.
 Its Java class org.linphone.mediastream.MediastreamerAndroidContext runs an
 adjustSuggestedStreamVolume + adjustStreamVolume pair from native soundcard
 open (see MediastreamerAndroidContext.java next to this script). On a route
@@ -35,7 +35,7 @@ from pathlib import Path
 CLASS_ENTRY = "org/linphone/mediastream/MediastreamerAndroidContext.class"
 # The one pinned upstream artifact this patch is written against. A different
 # AAR must be reviewed, not silently compiled from this source snapshot.
-UPSTREAM_SHA256 = "7d47ce21839ba1438406a06d612f97e699ce6d1e5320134da2a7b203267dd57c"
+UPSTREAM_SHA256 = "2fee0d0defba7a1932ab59402543d032391e0b24b7e503ab64bbcf3672947188"
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 # The pinned SDK classes are Java 17 (class file major 61).
 JAVA_RELEASE = "17"
@@ -184,8 +184,19 @@ def main():
         if proc.returncode != 0:
             sys.exit("javac failed:\n" + (proc.stdout + proc.stderr))
         produced = sorted(p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*.class"))
-        if produced != [CLASS_ENTRY]:
-            sys.exit(f"expected exactly [{CLASS_ENTRY}] from javac, got {produced}")
+        # Nested classes come out of the same source file. They are not
+        # replaced, but javac must produce the same set upstream ships.
+        stem = CLASS_ENTRY[: -len(".class")]
+        upstream_set = sorted(
+            info.filename for info, _ in class_entries
+            if info.filename == CLASS_ENTRY or info.filename.startswith(stem + "$")
+        )
+        if produced != upstream_set:
+            sys.exit(f"expected exactly {upstream_set} from javac, got {produced}")
+        upstream_data = dict((info.filename, data) for info, data in class_entries)
+        for name in upstream_set:
+            if any(needle in upstream_data[name] for needle in FORBIDDEN_NAMES) and name != CLASS_ENTRY:
+                sys.exit(f"nested class {name} references a volume-changing method")
         patched_class = (out_dir / CLASS_ENTRY).read_bytes()
         patched_class_file = out_dir / CLASS_ENTRY
 
