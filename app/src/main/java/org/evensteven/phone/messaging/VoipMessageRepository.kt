@@ -156,6 +156,8 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     /** #950: where an announce intent that survived a crash is delivered; null defers the sweep. */
     @Volatile
     var pendingAnnounceSink: ((VoipMessage) -> Unit)? = null
+
+    /**
      * #950: announce a held text that a later start stores. The caller's announce
      * ([receiveSipText]) died with the process that spooled the text, so the start
      * that drains the spool has nobody to tell; the app wires this to its notice.
