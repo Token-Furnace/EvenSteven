@@ -3348,6 +3348,7 @@ class UnifiedCallCoordinator(
         // Same toast surface the in-call screen uses for its notices: the
         // screen may finish on hangup, the toast still reaches the user.
         Toast.makeText(appContext, lostText, Toast.LENGTH_LONG).show()
+        recordPendingBye(info)
         requestSipEnd(info.callId, DisconnectCause.ERROR, reasonText = lostText)
     }
 
@@ -3372,6 +3373,10 @@ class UnifiedCallCoordinator(
     fun declineSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.REJECTED)
 
     fun hangupSipCall(callId: String) = requestSipEnd(callId, DisconnectCause.LOCAL)
+
+    // #1227: BYEs owed for calls the media watchdog ended while the network
+    // was gone; retried once the account registers again (see PendingBye).
+    private val pendingByes = PendingByeTracker()
 
     private val sipEnds = SipEndRequests { check ->
         scope.launch {
@@ -4497,8 +4502,48 @@ class UnifiedCallCoordinator(
     // ---------------------------------------------------------------- VoipEngineListener
 
     override fun onRegistrationChanged(status: AccountStatus) {
+        val previousState = _accountStatuses.value[status.accountId]?.state
         _accountStatuses.value = _accountStatuses.value + (status.accountId to status)
         SipForegroundService.updateStatusNotification(appContext)
+        // #1227: only a transition INTO REGISTERED proves a fresh connection;
+        // a refresh also reports REGISTERED and must not flush the debt early.
+        // (The #755 branch's onRegistrationAnswered is the sharper signal once
+        // it lands; the tracker's single-shot due-clear keeps that switch safe.)
+        if (status.state == RegistrationState.REGISTERED && previousState != RegistrationState.REGISTERED) {
+            retryPendingByes(status.accountId)
+        }
+    }
+
+    /**
+     * #1227: remember that a BYE is still owed for a call the media watchdog
+     * ended locally (RFC 3261 section 15.1 BYE over a dead transport cannot
+     * be delivered; section 17.1.1 retransmissions die with the socket). The
+     * immediate hangup in [requestSipEnd] still runs; if the stack retained
+     * the call, [retryPendingByes] re-issues it after re-registration. The
+     * tracker window bounds the debt (see PendingByeTracker.WINDOW_MS).
+     */
+    private fun recordPendingBye(info: UnifiedCallInfo) {
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId ?: return
+        pendingByes.record(info.callId, accountId, SystemClock.elapsedRealtime())
+        scope.launch {
+            delay(PendingByeTracker.WINDOW_MS)
+            if (pendingByes.expire(SystemClock.elapsedRealtime()).contains(info.callId)) {
+                onSipLog("sip_bye_retry_expired")
+            }
+        }
+    }
+
+    private fun retryPendingByes(accountId: String) {
+        val due = pendingByes.dueForRegistration(accountId, SystemClock.elapsedRealtime())
+        val owner = engine
+        for (callId in due) {
+            if (owner != null && owner.hasCall(callId)) {
+                owner.hangup(callId)
+                onSipLog("sip_bye_retry_sent")
+            } else {
+                onSipLog("sip_bye_retry_no_call")
+            }
+        }
     }
 
     // #754 F8a: interrupted-badge slot keyed by callId (SipCallTransitions.kt);
