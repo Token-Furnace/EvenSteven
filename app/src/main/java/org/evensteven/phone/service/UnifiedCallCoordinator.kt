@@ -1426,7 +1426,7 @@ class UnifiedCallCoordinator(
                 // (covers every app-side answer funnel: in-call UI buttons,
                 // notification/lock-screen ACTION_ANSWER intents through
                 // CallActionReceiver/InCallActivity, automation).
-                telecomServiceUnmuted = false
+                telecomUnmuteOrigin = null
                 markTelecomMuteArtefactEvent()
                 // #1178-cell answer-cooldown: Telecom's answer-time mute(false)
                 // policy flip fires synchronously inside this dispatch, AFTER
@@ -1477,7 +1477,15 @@ class UnifiedCallCoordinator(
     fun toggleMute() {
         val primary = callState.value.primaryCall ?: return
         when (primary.transportType) {
-            CallTransportType.CELLULAR -> cellularCallManager.toggleMute()
+            CallTransportType.CELLULAR -> {
+                // #1178-cand2 per-leg origin: a cellular toggle unmutes a
+                // different leg — its honored echo must never bless a SIP
+                // delivery. Clear any stale stamp at entry (preferred clear
+                // site) and mark the push so the echo stamps non-matching.
+                telecomUnmuteOrigin = null
+                cellularUnmutePushArmed = true
+                cellularCallManager.toggleMute()
+            }
             CallTransportType.SIP -> toggleSipMute()
         }
     }
@@ -2757,7 +2765,7 @@ class UnifiedCallCoordinator(
         // #1178 dialing (second call creation) is a call-state change whose
         // Telecom mute re-deliveries must stay artefacts: drop any stale
         // genuine-unmute transition before the new call exists.
-        telecomServiceUnmuted = false
+        telecomUnmuteOrigin = null
         markTelecomMuteArtefactEvent()
         // Telecom took its time: a quiet call may have come in since the dial.
         leaveQuietSipCallToDial()
@@ -2877,7 +2885,7 @@ class UnifiedCallCoordinator(
     fun acceptIncomingConnection(callId: String, conn: VoipConnection): Boolean {
         // #1178 a second incoming call is a call-state change whose Telecom
         // mute re-deliveries to the live call must stay artefacts.
-        telecomServiceUnmuted = false
+        telecomUnmuteOrigin = null
         markTelecomMuteArtefactEvent()
         val current = _sipActiveCall.value
         val alreadyBound = sipConnections[callId]?.let { it !== conn } ?: false
@@ -2966,7 +2974,7 @@ class UnifiedCallCoordinator(
         // #1178 answering is exactly the call-state change whose Telecom mute
         // re-deliveries must stay artefacts: drop any stale genuine-unmute
         // transition before the answer is published or dispatched.
-        telecomServiceUnmuted = false
+        telecomUnmuteOrigin = null
         markTelecomMuteArtefactEvent()
         val isSecondary = _sipSecondaryLeg.value?.callId == callId
         val info = (if (isSecondary) _sipSecondaryLeg.value else _sipActiveCall.value) ?: return
@@ -3391,33 +3399,56 @@ class UnifiedCallCoordinator(
      * connection-side callbacks; revoking an ack is the genuine-unmute reset).
      */
     fun onInCallServiceMuteEcho() {
-        telecomServiceUnmuted = false
+        telecomUnmuteOrigin = null
+        // #1178-cand2: a true echo is never our cellular unmute push's echo;
+        // disarm the armed push so the flag cannot eat a later genuine flip.
+        cellularUnmutePushArmed = false
         val id = _sipActiveCall.value?.callId ?: return
         sipConnections[id]?.recordTelecomMutedAck()
     }
 
     /**
-     * #1178 genuine-unmute origin flag: set only while Telecom's service-wide
-     * muted state actually transitioned true -> false off the bound InCallService
-     * (InCallService.onMuteStateChanged(false), API 34+, or the deprecated
-     * onCallAudioStateChanged snapshot flip), stale-binding-guarded. Telecom
-     * re-delivers its mute state to connection callbacks on call-state changes
+     * #1178 genuine-unmute origin stamp (#1178-cand2 per-leg scoping): set only
+     * while Telecom's service-wide muted state actually transitioned true -> false
+     * off the bound InCallService (InCallService.onMuteStateChanged(false), API 34+,
+     * or the deprecated onCallAudioStateChanged snapshot flip), stale-binding-guarded.
+     * Telecom re-delivers its mute state to connection callbacks on call-state changes
      * (hold/resume/second-call creation/route change) WITHOUT any true->false
      * transition; those re-deliveries are artefacts and must never unmute an
      * in-app-muted call even when the connection's Telecom ack
-     * ([VoipConnection.telecomAckedMuted]) still reads true. Consumed by the
-     * primary SIP leg's next Telecom mute forward; cleared on every app mute
-     * toggle, true echo, hold/resume entry and dial so a stale flag can never
-     * bless a later artefact.
+     * ([VoipConnection.telecomAckedMuted]) still reads true. The stamp may bless
+     * only the SIP leg named by [TelecomUnmuteOrigin.callId], within
+     * [AnswerFlipCooldown.WINDOW_MS] of [TelecomUnmuteOrigin.atMs]; a flip that
+     * unmuted a different leg stamps a non-matching callId and can never bless
+     * this leg's deliveries. Consumed by the primary SIP leg's next Telecom mute
+     * forward (one-shot); cleared on every app mute toggle, true echo,
+     * hold/resume entry and dial so a stale stamp can never bless a later artefact.
      */
-    private var telecomServiceUnmuted: Boolean = false
+    private var telecomUnmuteOrigin: TelecomUnmuteOrigin? = null
+
+    /**
+     * #1178-cand2 per-leg origin stamp: the service-wide true->false flip's
+     * blessing is scoped to [callId] (the SIP primary leg at set time; null
+     * never matches any SIP delivery) within [AnswerFlipCooldown.WINDOW_MS] of
+     * [atMs] (mono clock, same domain as the artefact windows).
+     */
+    private data class TelecomUnmuteOrigin(val callId: String?, val atMs: Long)
+
+    /**
+     * #1178-cand2: armed while a cellular toggle's unmute push is in flight
+     * (coordinator [toggleMute] CELLULAR entry). The honored push's Telecom
+     * echo is app-origin on a different leg: [onInCallServiceUnmuteEcho]
+     * stamps null while armed so cellular-origin flips cannot bless SIP.
+     * Disarmed by the first mute-state echo of either direction (one-shot).
+     */
+    private var cellularUnmutePushArmed: Boolean = false
 
     /**
      * #599: true while the current muted state originated from Telecom
      * itself (headset/car/system mute applied via
      * [onSipTelecomMuteUpdated]), false for app-toggle mutes. On SIP-only
      * calls the bound InCallService never connects, so the genuine-
-     * transition flag above can never be set there; the artefact-window
+     * transition stamp above can never be set there; the artefact-window
      * verdict in [SipCallTransitions.shouldApplyTelecomUnmute] uses this
      * origin plus the ack to decide trust instead.
      */
@@ -3444,7 +3475,19 @@ class UnifiedCallCoordinator(
         // for the window; after it closes (settled or expired) the echo marks
         // the genuine transition exactly as before.
         if (AnswerFlipCooldown.echoArtefact()) return
-        telecomServiceUnmuted = true
+        // #1178-cand2 per-leg origin: the flip may bless only the SIP primary
+        // leg at set time, so stamp exactly that leg's callId. An echo of our
+        // own cellular unmute push unmuted a different (cellular) leg: stamp
+        // null, which never matches any SIP callId — cellular-origin flips
+        // cannot bless SIP because the app owns that unmute on its own leg and
+        // blessing another leg would unmute a call the user did not unmute.
+        val ownCellularPush = cellularUnmutePushArmed
+        cellularUnmutePushArmed = false
+        val blessCallId = if (ownCellularPush) null else _sipActiveCall.value?.callId
+        telecomUnmuteOrigin = TelecomUnmuteOrigin(
+            callId = blessCallId,
+            atMs = SystemClock.elapsedRealtime()
+        )
     }
 
     private fun toggleSipMute() {
@@ -3452,7 +3495,7 @@ class UnifiedCallCoordinator(
         // #1178 an app toggle re-arms mute state from the UI: any pending
         // genuine-unmute transition belongs to the toggle's own echo, not to a
         // later artefact.
-        telecomServiceUnmuted = false
+        telecomUnmuteOrigin = null
         // #599: an app toggle is app-origin mute state by definition.
         sipMuteOriginTelecom = false
         val next = !info.isMuted
@@ -3534,10 +3577,12 @@ class UnifiedCallCoordinator(
      * forward-unmute an in-app-muted call even while the connection's ack
      * still reads true (the ack can be armed by our own push echo or a
      * headset mute echo long before the state change). A Telecom false
-     * therefore reaches the seam only while [telecomServiceUnmuted] says
-     * Telecom itself transitioned muted true -> false off the bound
-     * InCallService (genuine Telecom-origin unmute: headset/system unmute).
-     * #599: on SIP-only calls that service never binds, so the flag can
+     * therefore reaches the seam only while the [telecomUnmuteOrigin] stamp
+     * says Telecom itself transitioned muted true -> false off the bound
+     * InCallService for this very leg (genuine Telecom-origin unmute:
+     * headset/system unmute on the primary SIP leg); a stamp naming another
+     * leg (cellular toggle/SIM unmute) or expired never blesses this leg.
+     * #599: on SIP-only calls that service never binds, so the stamp can
      * never be set there; the window verdict
      * ([SipCallTransitions.shouldApplyTelecomUnmute]) additionally accepts
      * a false once the artefact window has passed when acked or
@@ -3553,18 +3598,25 @@ class UnifiedCallCoordinator(
         // window marks origin normally again. Pre-flip re-deliveries keep it
         // open until the flip echo arrives.
         if (AnswerFlipCooldown.settleReady()) AnswerFlipCooldown.settle()
-        // #1178 consume the genuine-unmute origin flag on every primary-leg
+        // #1178 consume the genuine-unmute origin stamp on every primary-leg
         // delivery (equal echoes included) so it can never bless a later
-        // artefact re-delivery.
-        val genuineUnmute = telecomServiceUnmuted
-        telecomServiceUnmuted = false
+        // artefact re-delivery. #1178-cand2 per-leg scoping: the flip blesses
+        // only when its stamp names this leg (post-primary-guard the delivering
+        // callId IS the primary leg) and is still inside the window; a
+        // mismatched or expired stamp is no marker (artefact path: suppress +
+        // bounded re-push below), and the consume still clears it — one-shot.
+        val origin = telecomUnmuteOrigin
+        telecomUnmuteOrigin = null
+        val genuineUnmute = origin != null &&
+            origin.callId == callId &&
+            SystemClock.elapsedRealtime() - origin.atMs < AnswerFlipCooldown.WINDOW_MS
         if (info.isMuted == muted) return
         val connection = sipConnections[callId]
         val acked = connection?.telecomAckedMuted == true
         val seamOk = SipCallTransitions.shouldApplyTelecomMute(info, muted, acked)
         // #599: on SIP-only calls the bound service never connects, so
         // genuineUnmute can never be set there and every headset unmute
-        // was dropped. The window verdict replaces flag-only trust for
+        // was dropped. The window verdict replaces marker-only trust for
         // the false direction: genuine+acked as before, else the
         // artefact window must have passed AND (acked OR Telecom-origin
         // mute). Mute=true keeps the seam rule unchanged (always applies).
@@ -3602,7 +3654,7 @@ class UnifiedCallCoordinator(
         // #1178 hold/resume is exactly the call-state change whose Telecom
         // mute re-delivery must stay an artefact: drop any stale genuine-unmute
         // transition before Telecom reports the new call state.
-        telecomServiceUnmuted = false
+        telecomUnmuteOrigin = null
         markTelecomMuteArtefactEvent()
         val operation = if (hold) "hold" else "resume"
         val liveEngine = engine
@@ -5540,7 +5592,7 @@ class UnifiedCallCoordinator(
     private fun clearSipActiveCall(callKey: String) {
         // #1178 a call end is a state boundary: no Telecom mute re-delivery of
         // the ended call may bless a later call's artefact.
-        telecomServiceUnmuted = false
+        telecomUnmuteOrigin = null
         // #754: the media watchdog only ever belongs to the primary call.
         if (mediaWatchdogKey == callKey) stopMediaWatchdog()
         // Issue #60: ending the recorded call stops its recording first.
