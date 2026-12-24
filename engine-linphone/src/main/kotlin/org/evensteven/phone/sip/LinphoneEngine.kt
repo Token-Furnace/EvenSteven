@@ -456,6 +456,9 @@ class LinphoneEngine(
         core.verifyServerCertificates(true)
         core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
+        // #1114: take non-text MESSAGE bodies, so the user is told about them
+        // (RFC 3428 section 7).
+        SipIncomingMessagePolicy.ACCEPTED_CONTENT_TYPES.forEach(core::addContentTypeSupport)
         core.setIpv6Enabled(false)
         core.setMtu(TUNNEL_SAFE_MTU)
         core.setVideoCaptureEnabled(true)
@@ -718,8 +721,6 @@ class LinphoneEngine(
 
     private fun handleIncomingSipMessage(chatRoom: ChatRoom, message: ChatMessage) {
         if (message.isOutgoing) return
-        val text = runCatching { message.utf8Text }.getOrNull().orEmpty()
-            .ifBlank { runCatching { message.textContent }.getOrNull().orEmpty() }
         // #1114: a text-less message meant for the user (a picture or file, or
         // one empty piece of a long text) is stored as a visible placeholder
         // row, never dropped silently; only typing notices and delivery
@@ -728,7 +729,16 @@ class LinphoneEngine(
         val parts = runCatching { message.contents.toList() }.getOrDefault(emptyList())
         val partTypes = parts.mapNotNull { runCatching { "${it.type.orEmpty()}/${it.subtype.orEmpty()}" }.getOrNull() }
         val partSizes = parts.mapNotNull { runCatching { it.size }.getOrNull() }
-        when (SipIncomingMessagePolicy.classify(text, contentType, partTypes)) {
+        // Text is read from text/plain parts only (RFC 3428 section 7); every
+        // other body is handled by type and never read as text.
+        val text = parts.mapNotNull { part ->
+            runCatching {
+                if (!"text".equals(part.type, true) || !"plain".equals(part.subtype, true)) return@runCatching null
+                part.utf8Text?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        }.joinToString("\n")
+        val kind = SipIncomingMessagePolicy.classify(text, contentType, partTypes)
+        when (kind) {
             SipIncomingMessagePolicy.Kind.NOT_FOR_USER -> {
                 log("<- SIP MESSAGE suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
                 return
@@ -758,7 +768,10 @@ class LinphoneEngine(
             ?: accountMeta.keys.firstOrNull()
             ?: ""
 
-        val msgId = message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
+        val nonText = kind == SipIncomingMessagePolicy.Kind.UNSUPPORTED_PLACEHOLDER &&
+            SipIncomingMessagePolicy.isNonText(contentType, partTypes)
+        val msgId = (if (nonText) SipIncomingMessagePolicy.NON_TEXT_ID_PREFIX else "") +
+            message.messageId.orEmpty().ifBlank { UUID.randomUUID().toString() }
         log("<- SIP MESSAGE received")
         listener.onSipMessageReceived(
             accountId = accountId,

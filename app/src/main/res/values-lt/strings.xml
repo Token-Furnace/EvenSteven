@@ -311,6 +311,10 @@
     <string name="messages_composer_picture">siunčiama viena vaizdo žinute</string>
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Per ilga arba per didelė siųsti šia linija</string>
     <string name="msg_err_store_unavailable">Žinutė neišsiųsta: žinučių saugykla nepasiekiama</string>
     <string name="msg_not_saved">Neišsaugota: žinučių saugykla nepasiekiama</string>
@@ -719,6 +723,7 @@
     <string name="messages_new_picture_too_many_recipients">Paveikslėlį galima siųsti daugiausiai 10 žmonių</string>
     <string name="messages_mms_tap_to_retry">Bakstelėkite ir bandykite atsisiųsti dar kartą</string>
     <string name="messages_mms_picture_not_sent">Nepavyko išsiųsti paveikslėlio</string>
+    <string name="messages_mms_gif_still_notice">Animuotas paveikslėlis per didelis SIM kortelei; bus siunčiamas tik nejudantis paveikslėlis.</string>
     <string name="messages_mms_group_reply_sender_only">Grupės žinutė, bet jūsų numeris nežinomas. Atsakymą gaus tik siuntėjas.</string>
     <string name="messages_mms_picture_unavailable">Paveikslėlis nepasiekiamas</string>
     <string name="messages_mms_picture_message">Vaizdo žinutė</string>
