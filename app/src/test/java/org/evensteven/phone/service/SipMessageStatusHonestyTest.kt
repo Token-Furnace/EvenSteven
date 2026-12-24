@@ -73,8 +73,8 @@ class SipMessageStatusHonestyTest {
     @Test
     fun dispatchedSipMessageArmsANoVerdictDeadline() {
         assertTrue(
-            "every dispatched engine message id must arm the deadline",
-            coordinator.contains("armSipMessageDeadline(msgId)"),
+            "every stored SIP send must arm the deadline",
+            coordinator.contains("row?.let { armSipMessageDeadline(it.id) }"),
         )
         val window = coordinatorDeadlineWindow()
         assertTrue(
@@ -98,9 +98,16 @@ class SipMessageStatusHonestyTest {
             repository.contains("pendingStatusUpdates"),
         )
         val initBlock = repository.substringAfter("init {").substringBefore("\n    }")
+        assertTrue("launch must go through start()", initBlock.contains("start("))
+        val startBlock = repository.substringAfter("private fun start(").substringBefore("\n    }")
         assertTrue(
             "startup must reconcile interrupted SIP sends",
-            initBlock.contains("reconcileInterruptedSipSends()"),
+            startBlock.contains("reconcileInterruptedSipSends()"),
+        )
+        val retryBlock = repository.substringAfter("fun retry() {").substringBefore("\n    }")
+        assertTrue(
+            "texts copied after the start are reconciled too, but no send of this process",
+            retryBlock.substringAfter("importLegacyStore()").contains("reconcileInterruptedSipSends(sentBeforeMs = startedAtMs)"),
         )
         val reconcile = repository.substringAfter("private fun reconcileInterruptedSipSends(")
         assertTrue(

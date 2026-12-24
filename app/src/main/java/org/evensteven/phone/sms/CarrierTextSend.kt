@@ -54,6 +54,9 @@ class CarrierRetryClaims {
 /** "Failed (no sms manager)": the outcome in the user's language, then the category. */
 fun carrierFailureText(failure: VoipMessageSendResult.Failed, failed: String, notConfirmed: String): String {
     val label = if (failure.mayHaveLeft) notConfirmed else failed
+    // #1103: the lost-role category in plain words, not the internal code
+    // or its underscore-spaced echo.
+    if (failure.reason == "sms_role_not_held") return "$label (EvenSteven is not the SMS app)"
     val category = failure.reason.removePrefix("carrier_send_").replace('_', ' ').trim()
     return if (category.isEmpty()) label else "$label ($category)"
 }

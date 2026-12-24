@@ -8,15 +8,19 @@ import org.junit.Test
 /**
  * regression tests for permission decisions, derived from the original
  * MainActivity permission code:
- *  - startup launchers: RECORD_AUDIO, READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE,
+ *  - startup launchers: READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE,
  *    ANSWER_PHONE_CALLS, then POST_NOTIFICATIONS on SDK >= 33 (Tiramisu), then
- *    BLUETOOTH_CONNECT on SDK >= 31 (S) — in that append order;
+ *    BLUETOOTH_CONNECT on SDK >= 31 (S) — in that append order. #1105 removed
+ *    RECORD_AUDIO from the startup ask (it is a first-need permission now,
+ *    needsMicrophonePermissionForCall at call placement);
  *  - after becoming default dialer: READ_CALL_LOG then WRITE_CALL_LOG, gated on
  *    actually being the default dialer;
  *  - contacts tab requests READ_CONTACTS + READ_PHONE_STATE + CALL_PHONE, shows
  *    content only when contacts AND phone are granted, but device contacts are
  *    loaded with contacts permission alone (intentional asymmetry);
  *  - camera is requested only for video calls without the camera permission;
+ *  - microphone is requested at call placement when missing and not an emergency
+ *    dial (#1105), never at startup;
  *  - the SIP foreground service starts when an enabled SIP account exists OR
  *    embedded Tailscale is enabled.
  *
@@ -37,14 +41,15 @@ class MainPermissionDecisionsTest {
         const val WRITE_CALL_LOG = "android.permission.WRITE_CALL_LOG"
         const val CAMERA = "android.permission.CAMERA"
 
-        val BASE = listOf(RECORD_AUDIO, READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE, ANSWER_PHONE_CALLS)
+        val BASE = listOf(READ_CONTACTS, READ_PHONE_STATE, CALL_PHONE, ANSWER_PHONE_CALLS)
     }
 
     // ---------- startupPermissions() at the API 33 floor ----------
 
     @Test
     fun startupPermissions_exactListAndOrder() {
-        // Append order: base, then TIRAMISU (33) POST_NOTIFICATIONS, then S (31) BLUETOOTH_CONNECT.
+        // Floor 33 (#851): POST_NOTIFICATIONS (33) and BLUETOOTH_CONNECT (31) are
+        // unconditional. #1105: RECORD_AUDIO is not part of the startup ask.
         assertEquals(
             BASE + listOf(POST_NOTIFICATIONS, BLUETOOTH_CONNECT),
             MainPermissionDecisions.startupPermissions()
@@ -53,11 +58,11 @@ class MainPermissionDecisionsTest {
 
     @Test
     fun startupPermissions_alwaysIncludesPostNotificationsAndBluetoothConnect() {
-        // The floor is 33 (#851): both version-gated permissions are unconditional now.
         val actual = MainPermissionDecisions.startupPermissions()
         assertTrue(actual.contains(POST_NOTIFICATIONS))
         assertTrue(actual.contains(BLUETOOTH_CONNECT))
-        assertEquals(7, actual.size)
+        assertFalse(actual.contains(RECORD_AUDIO))
+        assertEquals(6, actual.size)
     }
 
     // ---------- missingPermissions(requested, granted) ----------
@@ -227,6 +232,38 @@ class MainPermissionDecisionsTest {
         )
         assertFalse(
             MainPermissionDecisions.needsCameraPermissionForCall(withVideo = false, hasCamera = true)
+        )
+    }
+
+    // ---------- microphone: first-need at call placement, never at startup (#1105) ----------
+
+    @Test
+    fun needsMicrophonePermissionForCall_missingMicAsksBeforeCallPlacement() {
+        assertTrue(
+            "mic missing and dialable must ask before placing",
+            MainPermissionDecisions.needsMicrophonePermissionForCall(hasMic = false)
+        )
+        assertTrue(
+            MainPermissionDecisions.needsMicrophonePermissionForCall(hasMic = false, emergencyDial = false)
+        )
+    }
+
+    @Test
+    fun needsMicrophonePermissionForCall_grantedMicNeverAsks() {
+        assertFalse(
+            "granted mic must place directly",
+            MainPermissionDecisions.needsMicrophonePermissionForCall(hasMic = true)
+        )
+        assertFalse(
+            MainPermissionDecisions.needsMicrophonePermissionForCall(hasMic = true, emergencyDial = true)
+        )
+    }
+
+    @Test
+    fun needsMicrophonePermissionForCall_emergencyDialNeverAsksEvenWhenMicMissing() {
+        assertFalse(
+            "an emergency dial must never wait for a microphone prompt",
+            MainPermissionDecisions.needsMicrophonePermissionForCall(hasMic = false, emergencyDial = true)
         )
     }
 

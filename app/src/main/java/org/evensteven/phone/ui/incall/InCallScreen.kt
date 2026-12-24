@@ -137,10 +137,12 @@ import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.protection
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.audioRouteLabelRes
 import org.evensteven.phone.model.callPhaseLabelRes
+import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -465,15 +467,26 @@ internal fun PixelInCallScreen(
                     fontScale = LocalDensity.current.fontScale
                 )
 
+            // #966: a phone held sideways has little height above the controls.
+            // Keep number and timer on screen: tighter header, no avatar.
+            val compactHeader = call.phase != CallPhase.INCOMING &&
+                InCallLogic.compactIncomingPresentation(
+                    landscape = landscapeWindow,
+                    windowHeightDp = maxHeight.value,
+                    fontScale = LocalDensity.current.fontScale
+                )
+
         val shortWindow = maxHeight < 600.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = if (transcript && shortWindow) 8.dp else 16.dp),
+                .padding(horizontal = 24.dp, vertical = if (compactHeader) 4.dp else if (transcript && shortWindow) 8.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Outside the scrolling part, so it can never leave the screen (#50).
+            UnencryptedCallBanner(call.protection)
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
             // above takes the height that is left and scrolls when it does
@@ -493,11 +506,21 @@ internal fun PixelInCallScreen(
                     )
             ) {
             val infoHeight = maxHeight
-            InfoWithTranscript(infoHeight, Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            val infoScroll = rememberScrollState()
+            // The slow-phone question comes last; on a small window bring it into view.
+            LaunchedEffect(askSlowPhone, infoScroll.maxValue) {
+                if (askSlowPhone) infoScroll.scrollTo(infoScroll.maxValue)
+            }
+            InfoWithTranscript(
+                height = infoHeight,
+                minSecond = if (askSlowPhone) minOf(240.dp, infoHeight) else TRANSCRIPT_MIN_HEIGHT,
+                modifier = Modifier.fillMaxWidth().verticalScroll(infoScroll)
+            ) {
+            CappedFontScale(enabled = compactHeader) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (transcript) Modifier else Modifier.heightIn(min = infoHeight)),
+                    .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
@@ -815,7 +838,11 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                Spacer(Modifier.height(if (keypadVisible || compactIncoming || transcript) 8.dp else 28.dp))
+                Spacer(
+                    Modifier.height(
+                        if (compactHeader) 2.dp else if (keypadVisible || compactIncoming || transcript) 8.dp else 28.dp
+                    )
+                )
 
                 // Caller Identity (compacts cleanly when DTMF keypad is open on small screens)
                 val callerBadge = InCallLogic.callerSourceBadge(call, presentationAllowsName)
@@ -827,10 +854,10 @@ internal fun PixelInCallScreen(
                     ) {
                         Text(
                             text = call.remoteName.ifBlank { call.remoteNumber },
-                            style = if (keypadVisible || transcript) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
+                            style = if (keypadVisible || transcript || compactHeader) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.Normal,
                             textAlign = TextAlign.Center,
-                            maxLines = if (keypadVisible || compactIncoming || transcript) 1 else 2,
+                            maxLines = if (keypadVisible || compactIncoming || transcript || compactHeader) 1 else 2,
                             overflow = TextOverflow.Ellipsis,
                             color = if (onVideoScrim) Color.White else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f, fill = false)
@@ -964,7 +991,7 @@ internal fun PixelInCallScreen(
                     }
                 }
 
-                Spacer(Modifier.height(if (keypadVisible) 4.dp else 8.dp))
+                Spacer(Modifier.height(if (compactHeader) 0.dp else if (keypadVisible) 4.dp else 8.dp))
 
                 // Isolated timer composable so 500ms ticks don't recompose avatar/controls
                 IdentityScrim(onVideo = onVideoScrim) {
@@ -986,7 +1013,7 @@ internal fun PixelInCallScreen(
                         // weight-only placeholder the live-video stage uses) so the
                         // full-screen Answer/Decline controls below stay on-screen.
                         Spacer(Modifier.weight(1f))
-                    } else if (showVideoStage && remoteVideoLive) {
+                    } else if (compactHeader || (showVideoStage && remoteVideoLive)) {
                         SpareHeightSpacer(call.phase, parts = 1, onSpareHeight)
                     } else {
                         SpareHeightSpacer(call.phase, parts = 2, onSpareHeight)
@@ -1096,17 +1123,19 @@ internal fun PixelInCallScreen(
                 // #834: live captions region (DESIGN-C 2.2) - inside the deck's
                 // vertical flow, after the keypad block and before the controls.
                 // Composes nothing when captions are off for this call.
-                if (askSlowPhone) {
-                    // #834 slow-phone question: inside the scrolling part, so it
-                    // can never push hang-up or mute off the screen. The cap is
-                    // needed because the card scrolls its own text.
+                if (!transcript && !askSlowPhone) {
+                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
+                }
+            }
+            }
+            if (askSlowPhone) {
+                // #834: gets the height the info leaves and scrolls its own text, so it
+                // can never push hang-up or mute off the screen.
+                Box(contentAlignment = Alignment.BottomCenter) {
                     SlowPhoneCaptionsCard(
                         onChoose = onSlowPhoneCaptions,
                         onDismiss = { SlowPhonePrompt.dismiss(call.callId) },
-                        modifier = Modifier.heightIn(max = maxOf(infoHeight, 240.dp)),
                     )
-                } else if (!transcript) {
-                    InCallCaptions(captions = captions, near = captionPlan?.near ?: NearCaptions.LIVE)
                 }
             }
             if (transcript) {
@@ -1186,14 +1215,16 @@ internal fun PixelInCallScreen(
                         ) {
                             Icon(Icons.Rounded.CallEnd, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.decline),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            CappedFontScale {
+                                Text(
+                                    stringResource(R.string.decline),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         Button(
@@ -1214,14 +1245,16 @@ internal fun PixelInCallScreen(
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.answer),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            CappedFontScale {
+                                Text(
+                                    stringResource(R.string.answer),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -1372,7 +1405,7 @@ internal fun PixelInCallScreen(
                                             onToggleVideo()
                                         }
                                     )
-                                    if (InCallLogic.shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)) {
+                                    if (InCallLogic.shouldShowSwitchCameraTile(call)) {
                                         PixelControlTile(
                                             icon = Icons.Rounded.Cameraswitch,
                                             label = stringResource(R.string.switch_camera),
@@ -1437,8 +1470,8 @@ internal fun PixelInCallScreen(
                     .statusBarsPadding()
                     .padding(top = 64.dp, end = 16.dp)
                     .size(width = 104.dp, height = 148.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable(enabled = call.canSwitchCamera) {
+                    .clip(RoundedCornerShape(18.dp)).testTag("incall_local_video_pip")
+                    .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
                         EvenStevenEvents.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
                         onSwitchCamera()
                     }
@@ -1712,6 +1745,8 @@ private fun VideoFailureBanner(failure: VideoFailure?, detail: SipFailureText? =
         VideoFailure.CAMERA_NOT_WORKING -> R.string.in_call_camera_failed
         VideoFailure.VIDEO_DISPLAY_ERROR -> R.string.in_call_video_display_failed
         VideoFailure.UPGRADE_REJECTED -> R.string.sip_video_not_available
+        VideoFailure.NO_HARDWARE_CODEC -> R.string.in_call_video_no_hardware
+        VideoFailure.NO_SHARED_CODEC -> R.string.in_call_video_no_shared_codec
         null -> return
     }
     val baseText = stringResource(textRes)
@@ -1851,16 +1886,16 @@ private fun ColumnScope.SpareHeightSpacer(phase: CallPhase, parts: Int, onSpareH
 /**
  * The call info and, as an optional second child, the transcript below it. The
  * transcript gets all of [height] the info leaves, but at least
- * [TRANSCRIPT_MIN_HEIGHT]; if that is more than there is, the caller's scroll reaches the rest.
+ * [minSecond]; if that is more than there is, the caller's scroll reaches the rest. The slow-phone question uses the same place.
  */
 @Composable
-private fun InfoWithTranscript(height: Dp, modifier: Modifier, content: @Composable () -> Unit) {
+private fun InfoWithTranscript(height: Dp, minSecond: Dp, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
         val info = measurables[0].measure(constraints.copy(minHeight = 0))
         val transcript = measurables.getOrNull(1)?.measure(
             Constraints.fixed(
                 constraints.maxWidth,
-                maxOf(height.roundToPx() - info.height, TRANSCRIPT_MIN_HEIGHT.roundToPx())
+                maxOf(height.roundToPx() - info.height, minSecond.roundToPx())
             )
         )
         layout(constraints.maxWidth, info.height + (transcript?.height ?: 0)) {

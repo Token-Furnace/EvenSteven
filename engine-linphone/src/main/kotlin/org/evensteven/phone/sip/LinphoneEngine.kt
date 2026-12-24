@@ -37,6 +37,7 @@ import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.SipMediaEncryption
+import org.evensteven.phone.model.VideoFailure
 import org.evensteven.phone.model.SipTransport
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.lab.LabAudioConfig
@@ -123,6 +124,8 @@ class LinphoneEngine(
     // silent-call guard in applyAudioRoute); application context only.
     private val appContext: Context = context.applicationContext
 
+    // #834: before the Factory, which loads the Linphone SDK (see VideoCodecOpener).
+    private val videoCodecs = VideoCodecGuard(VIDEO_WIDTH, VIDEO_HEIGHT) { log(it) }
     private val factory: Factory = Factory.instance()
     private val core: Core
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -181,6 +184,12 @@ class LinphoneEngine(
     // Keys asked to report their next decoded frame, and those that did.
     private val videoFrameAskedKeys = HashSet<String>()
     private val videoFrameSeenKeys = HashSet<String>()
+
+    // #834: calls that owe the user a reason for having no video.
+    private val pendingVideoNotices = HashMap<String, VideoFailure>()
+    private val offeredVideoKeys = HashSet<String>() // we accepted the peer's video
+    private val invitedWithVideoKeys = HashSet<String>()
+    private val videoRunningSinceMs = HashMap<String, Long>()
     // Per-call SOCKS+TURN binding pinned at call creation/incoming INVITE (#49/#52/#53)
     // so mid-call account edits cannot orphan re-INVITE or fail-closed TURN teardown.
     private val callSocksTurnBindingByKey = HashMap<String, Pair<String, SocksTurnBinding>>()
@@ -203,6 +212,10 @@ class LinphoneEngine(
     private val encryptionTerminateRunnables = HashMap<String, DeferredEncryptionTermination>()
     private val incomingPins = HashMap<String, Pair<String, SipMediaEncryption>>()
     private val connectedKeys = HashSet<String>()
+    // Issue #1102: keys whose end was initiated on this phone (hangup/
+    // decline). A peer final response racing our own hangup keeps its
+    // code+phrase rendering; only remote ends get the Q.850 suppression.
+    private val locallyEndedKeys = HashSet<String>()
     // Issue #532: keys with a sent-but-unsettled mid-call video upgrade
     // re-INVITE. The next settled StreamsRunning (or an Error) resolves it:
     // video params enabled = accepted; otherwise the upgrade was rejected
@@ -430,6 +443,7 @@ class LinphoneEngine(
         core.verifyServerCn(true)
         core.setUserAgent("EvenSteven", "1.0")
         core.setIpv6Enabled(false)
+        core.setMtu(TUNNEL_SAFE_MTU)
         core.setVideoCaptureEnabled(true)
         core.setVideoDisplayEnabled(true)
         core.videoActivationPolicy?.let { policy ->
@@ -492,16 +506,9 @@ class LinphoneEngine(
             }
         }
         val videoTypes = runCatching { core.videoPayloadTypes }.getOrDefault(emptyArray())
-        // Enable standard interoperable video codecs (VP8, H264, H263/H263-1998) for Asterisk/PBX compatibility
-        val preferredVideoMimes = setOf("VP8", "H264", "H263-1998", "H263")
-        videoTypes.forEach { pt ->
-            if (pt.mimeType.uppercase() in preferredVideoMimes) {
-                runCatching { pt.enable(true) }
-            }
-        }
-        if (videoTypes.isNotEmpty() && videoTypes.none { it.enabled() }) {
-            videoTypes.first().enable(true)
-        }
+        // #834: only codecs this phone runs in hardware. None = audio only.
+        applyVideoCodecs(videoCodecs.offer())
+        log("Video codecs: ${videoCodecs.summary()}")
         val loadedCodecs = getAudioCodecs().filter { it.enabled }.joinToString(", ") { "${it.mimeType}/${it.clockRate}" }
         val loadedVideo = videoTypes.filter { it.enabled() }.joinToString(", ") { it.mimeType }
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
@@ -699,7 +706,23 @@ class LinphoneEngine(
         if (message.isOutgoing) return
         val text = runCatching { message.utf8Text }.getOrNull().orEmpty()
             .ifBlank { runCatching { message.textContent }.getOrNull().orEmpty() }
-        if (text.isBlank()) return
+        // #1114: a text-less message meant for the user (a picture or file, or
+        // one empty piece of a long text) is stored as a visible placeholder
+        // row, never dropped silently; only typing notices and delivery
+        // reports stay invisible. The log carries type and size, never content.
+        val contentType = runCatching { message.contentType }.getOrNull()
+        val parts = runCatching { message.contents.toList() }.getOrDefault(emptyList())
+        val partTypes = parts.mapNotNull { runCatching { "${it.type.orEmpty()}/${it.subtype.orEmpty()}" }.getOrNull() }
+        val partSizes = parts.mapNotNull { runCatching { it.size }.getOrNull() }
+        when (SipIncomingMessagePolicy.classify(text, contentType, partTypes)) {
+            SipIncomingMessagePolicy.Kind.NOT_FOR_USER -> {
+                log("<- SIP MESSAGE suppressed ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+                return
+            }
+            SipIncomingMessagePolicy.Kind.UNSUPPORTED_PLACEHOLDER ->
+                log("<- SIP MESSAGE without text ${SipIncomingMessagePolicy.describe(contentType, partTypes, partSizes)}")
+            SipIncomingMessagePolicy.Kind.TEXT -> Unit
+        }
 
         val from = message.fromAddress ?: chatRoom.peerAddress
         val fromUser = from?.username.orEmpty()
@@ -950,6 +973,23 @@ class LinphoneEngine(
             log("SOCKS+TURN media relay lost — terminating call (fail-closed)")
             finishCall(key, "TURN media relay lost")
             hangup(key)
+        }
+    }
+
+    /** The SDK's own no-RTP limits in seconds (running, on hold), kept while they are off. */
+    private var sdkSilenceLimits: Pair<Int, Int>? = null
+
+    override fun setHangUpOnSilence(enabled: Boolean) {
+        if (closedFlag) return
+        val saved = sdkSilenceLimits
+        if (enabled && saved != null) {
+            core.nortpTimeout = saved.first
+            core.nortpOnholdTimeout = saved.second
+            sdkSilenceLimits = null
+        } else if (!enabled && saved == null) {
+            sdkSilenceLimits = core.nortpTimeout to core.nortpOnholdTimeout
+            core.nortpTimeout = NO_SILENCE_HANGUP_SEC
+            core.nortpOnholdTimeout = NO_SILENCE_HANGUP_SEC
         }
     }
 
@@ -1372,6 +1412,8 @@ class LinphoneEngine(
                 return@postDelayed
             }
             runCatching { logVideoStats(key, call) }
+            runCatching { checkVideoCodecs(key, call) }
+                .onFailure { log("Video codec check failed: ${it.javaClass.simpleName}") }
             scheduleVideoStatsLog(key)
         }, VIDEO_STATS_LOG_INTERVAL_MS)
     }
@@ -1397,8 +1439,8 @@ class LinphoneEngine(
                 captureFps = params.sentFramerate,
                 receivedSize = received?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
                 sentSize = sent?.let { LinphoneStatsMapping.previewSize(it.width, it.height) },
-                decoder = VideoCodecComponent.describe(codec, encoder = false),
-                encoder = VideoCodecComponent.describe(codec, encoder = true),
+                decoder = videoCodecs.describe(encoder = false),
+                encoder = videoCodecs.describe(encoder = true),
             )
         )
     }
@@ -1560,6 +1602,31 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Calls
 
+    /** True only while [makeEmergencyCall] places its INVITE (main thread). */
+    private var emergencyDialing = false
+    private var emergencyAllowUnencrypted = true
+    private var emergencyAllowPathSkip = true
+
+    override fun makeEmergencyCall(
+        accountId: String,
+        target: String,
+        withVideo: Boolean,
+        allowUnencrypted: Boolean,
+        allowPathSkip: Boolean,
+        onCreated: (String) -> Unit
+    ): String? {
+        emergencyAllowUnencrypted = allowUnencrypted
+        emergencyAllowPathSkip = allowPathSkip
+        emergencyDialing = true
+        return try {
+            makeCall(accountId, target, withVideo, onCreated)
+        } finally {
+            emergencyDialing = false
+            emergencyAllowUnencrypted = true
+            emergencyAllowPathSkip = true
+        }
+    }
+
     /** Strictly requires the exact requested accountId to exist in Linphone Core. Never falls back. */
     override fun makeCall(
         accountId: String,
@@ -1576,7 +1643,8 @@ class LinphoneEngine(
         }
         // Issue #50 defense in depth (syncAccounts already refuses these):
         // never place a mandatory call the engine cannot protect.
-        if (meta.mediaEncryptionMandatory &&
+        // Emergency calls: bypass mandatory encryption if allowUnencrypted=true.
+        if (!(emergencyDialing && emergencyAllowUnencrypted) && meta.mediaEncryptionMandatory &&
             (meta.mediaEncryption == SipMediaEncryption.NONE || meta.transport != SipTransport.TLS)
         ) {
             log("Call blocked: mandatory encryption cannot be enforced for this account")
@@ -1599,20 +1667,25 @@ class LinphoneEngine(
         runCatching { core.defaultAccount = linAccount }
         params.setAccount(linAccount)
         params.mediaEncryption = toLinphoneEncryption(meta.mediaEncryption)
-        params.isVideoEnabled = withVideo
-        params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
+        val video = withVideo && refreshVideoCodecs()
+        params.isVideoEnabled = video
+        params.videoDirection = if (video) MediaDirection.SendRecv else MediaDirection.Inactive
 
         // Issue #50: after a 488 to an RTP/SAVP offer liblinphone sends the
         // INVITE again by itself with RTP/AVP (MediaSessionPrivate::failure).
         // It reads this switch when the 488 arrives, so it stays off while any
         // call that requires encryption is alive. Lines with optional
         // encryption keep the fallback.
-        val requiredMode = EncryptionGuard.requiredEncryption(
-            meta.mediaEncryption, meta.mediaEncryptionMandatory,
-        )
+        // An emergency call pins no requirement and may fall back to RTP/AVP
+        // unless allowUnencrypted is false.
+        val requiredMode = if (emergencyDialing && emergencyAllowUnencrypted) {
+            null
+        } else {
+            EncryptionGuard.requiredEncryption(meta.mediaEncryption, meta.mediaEncryptionMandatory)
+        }
         core.config.setInt(
             "sip", "retry_invite_after_offeranswer_failure",
-            if (requiredMode != null || requiredByKey.isNotEmpty()) 0 else 1,
+            if ((requiredMode != null || requiredByKey.isNotEmpty()) && !(emergencyDialing && emergencyAllowUnencrypted)) 0 else 1,
         )
 
         val key = UUID.randomUUID().toString()
@@ -1620,12 +1693,15 @@ class LinphoneEngine(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
+                resetMicForNewCall(key)
                 attachCallListener(key, it)
                 requiredMode?.let { required -> requiredByKey[key] = required }
                 socksTurnBindings[accountId]?.let { binding ->
                     callSocksTurnBindingByKey[key] = accountId to binding
                 }
-                if (MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy) && accountId !in socksTurnBindings) {
+                if (!(emergencyDialing && emergencyAllowPathSkip) && accountId !in socksTurnBindings &&
+                    MediaRelayGuard.requiredRelay(meta.mediaRelayPolicy)
+                ) {
                     relayRequiredByKey.add(key)
                 }
             },
@@ -1657,7 +1733,9 @@ class LinphoneEngine(
         if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
             captureProbeArmedKeys.add(key)
         }
-        val modeTag = if (withVideo) "VIDEO " else ""
+        if (video) invitedWithVideoKeys += key
+        if (withVideo && !video) pendingVideoNotices[key] = VideoFailure.NO_HARDWARE_CODEC
+        val modeTag = if (video) "VIDEO " else ""
         val encTag = if (meta.mediaEncryption != SipMediaEncryption.NONE) " [${meta.mediaEncryption.shortLabel}]" else ""
         log("${modeTag}INVITE queued$encTag")
 
@@ -1692,6 +1770,7 @@ class LinphoneEngine(
             log("Answer failed: mandatory encryption pin mismatch")
             return
         }
+        resetMicForNewCall(key)
         runCatching {
             // Issue #49 residual: mode and mandatory bit both come from the
             // INVITE-time pin, never from current account meta. requiredByKey
@@ -1705,8 +1784,11 @@ class LinphoneEngine(
                 return@runCatching
             }
             params.isAudioEnabled = true
-            params.isVideoEnabled = withVideo
-            params.videoDirection = if (withVideo) MediaDirection.SendRecv else MediaDirection.Inactive
+            val video = withVideo && refreshVideoCodecs()
+            if (video) offeredVideoKeys += key
+            if (withVideo && !video) pendingVideoNotices[key] = VideoFailure.NO_HARDWARE_CODEC
+            params.isVideoEnabled = video
+            params.videoDirection = if (video) MediaDirection.SendRecv else MediaDirection.Inactive
             if (pinnedEncryption != SipMediaEncryption.NONE) {
                 params.mediaEncryption = toLinphoneEncryption(pinnedEncryption)
             }
@@ -1718,7 +1800,7 @@ class LinphoneEngine(
             // preselectBluetoothDevices). Ringing already stopped in the
             // coordinator, so no ringtone reroutes.
             if (!labActive) preselectBluetoothDevices(key, call)
-            log("Accepting SIP call (state=${st.name}, video=$withVideo)")
+            log("Accepting SIP call (state=${st.name}, video=$video)")
             call.acceptWithParams(params)
         }.onFailure { err ->
             log("Answer error: ${err.javaClass.simpleName}")
@@ -1727,15 +1809,110 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Video & Encryption Controls
 
+    private val videoWindows = VideoWindowBinder(
+        setRemote = { core.nativeVideoWindowId = it },
+        setPreview = { core.nativePreviewWindowId = it }
+    )
+
     override fun setVideoWindows(remoteView: Any?, previewView: Any?) {
-        runCatching {
-            core.nativeVideoWindowId = remoteView
-            core.nativePreviewWindowId = previewView
+        runCatching { videoWindows.bind(remoteView, previewView) }
+    }
+
+    /**
+     * #834: offers [codecs] in this order and switches every other video codec
+     * off. True only when the core confirms that nothing else is left on.
+     */
+    private fun applyVideoCodecs(codecs: List<String>): Boolean = runCatching {
+        val types = core.videoPayloadTypes
+        types.forEach { it.enable(it.mimeType.uppercase() in codecs) }
+        val (on, off) = types.partition { it.enabled() }
+        core.setVideoPayloadTypes(
+            (on.sortedBy { codecs.indexOf(it.mimeType.uppercase()) } + off).toTypedArray(),
+        )
+        val left = core.videoPayloadTypes.filter { it.enabled() }.map { it.mimeType.uppercase() }
+        left.all { it in codecs } && (codecs.isEmpty() || left.isNotEmpty())
+    }.onFailure { log("Video codec setup failed: ${it.javaClass.simpleName}") }.getOrDefault(false)
+
+    /** Applies the current offer before video starts; false = this phone must stay on audio. */
+    private fun refreshVideoCodecs(): Boolean {
+        val offer = videoCodecs.offer()
+        val applied = applyVideoCodecs(offer)
+        if (offer.isEmpty()) log("Video not started: no hardware codec")
+        return applied && offer.isNotEmpty()
+    }
+
+    /** #834: the opened codecs are not hardware or stopped working. Audio keeps running. */
+    private fun checkVideoCodecs(key: String, call: Call) {
+        if (call.state != Call.State.StreamsRunning) return
+        val params = call.currentParams ?: return
+        val direction = params.videoDirection
+        if (!params.isVideoEnabled || direction == MediaDirection.Inactive) {
+            videoRunningSinceMs.remove(key)
+            return
         }
+        val sends = direction != MediaDirection.RecvOnly
+        val receives = direction != MediaDirection.SendOnly
+        val used = params.usedVideoPayloadType?.mimeType.orEmpty()
+        val now = SystemClock.elapsedRealtime()
+        val since = videoRunningSinceMs.getOrPut(key) { now }
+        if (videoCodecs.verdict(used, now - since, sends, receives) == HardwareVideoPolicy.Verdict.OK) return
+
+        log(
+            "Video codec $used unusable (decoder=${videoCodecs.describe(encoder = false)} " +
+                "encoder=${videoCodecs.describe(encoder = true)}), going to audio only"
+        )
+        // Stop feeding the encoder now, whether or not the update can be sent.
+        call.isCameraEnabled = false
+        val update = core.createCallParams(call) ?: return
+        // Issue #50: re-pin the mandatory mode on every renegotiation.
+        requiredByKey[key]?.let { update.mediaEncryption = toLinphoneEncryption(it) }
+        update.isVideoEnabled = false
+        update.videoDirection = MediaDirection.Inactive
+        val rc = call.update(update)
+        if (rc != 0) {
+            // The verdict stays, so the next check tries again.
+            log("Video codec change could not be sent rc=$rc")
+            return
+        }
+        videoCodecs.forget()
+        videoRunningSinceMs.remove(key)
+        listener.onSipVideoUnavailable(key, VideoFailure.NO_HARDWARE_CODEC)
+    }
+
+    /** #834: tells the user once why a call with requested video runs on audio only. */
+    private fun publishVideoNotice(key: String, call: Call) {
+        val accepted = offeredVideoKeys.remove(key)
+        val invited = invitedWithVideoKeys.remove(key)
+        val videoOn = call.currentParams?.isVideoEnabled == true
+        // We accepted video and the peer offered some, so the only way to end
+        // up without is that the two sides had no codec in common.
+        val noShared = accepted && call.remoteParams?.isVideoEnabled == true
+        val failure = pendingVideoNotices.remove(key)
+            ?: VideoFailure.NO_SHARED_CODEC.takeIf { noShared }
+            // The peer may lack the codec or simply not want video.
+            ?: VideoFailure.UPGRADE_REJECTED.takeIf { invited }
+        if (failure != null && !videoOn) {
+            log("Video unavailable: ${failure.name}")
+            // Reverts the optimistic state of the app, which would otherwise
+            // overwrite the notice (this can run inside acceptUpdate).
+            if (accepted) listener.onSipVideoUpgradeRejected(key, "no shared video codec")
+            listener.onSipVideoUnavailable(key, failure)
+        }
+    }
+
+    private fun refuseVideo(key: String) {
+        // The first event reverts the optimistic toggle, the second says why.
+        listener.onSipVideoUpgradeRejected(key, "no hardware video codec")
+        listener.onSipVideoUnavailable(key, VideoFailure.NO_HARDWARE_CODEC)
     }
 
     override fun setVideoEnabled(key: String, enabled: Boolean) {
         val call = calls[key] ?: return
+        if (enabled && !refreshVideoCodecs()) {
+            // A deferred request of the peer still needs its answer (#595).
+            if (call.state == Call.State.UpdatedByRemote) respondToRemoteVideoUpgrade(key, accept = false)
+            return refuseVideo(key)
+        }
         runCatching {
             val params = core.createCallParams(call) ?: return
             // Issue #50: re-pin the mandatory mode on every renegotiation;
@@ -1810,6 +1987,10 @@ class LinphoneEngine(
 
     override fun respondToRemoteVideoUpgrade(key: String, accept: Boolean) {
         val call = calls[key] ?: return
+        if (accept && !refreshVideoCodecs()) {
+            respondToRemoteVideoUpgrade(key, accept = false)
+            return refuseVideo(key)
+        }
         runCatching {
             val params = core.createCallParams(call) ?: return
             // Issue #50: re-pin the mandatory mode on renegotiation.
@@ -1817,8 +1998,11 @@ class LinphoneEngine(
             params.isVideoEnabled = accept
             params.videoDirection = if (accept) MediaDirection.SendRecv else MediaDirection.Inactive
             call.isCameraEnabled = accept
+            // Before the call: Linphone can report StreamsRunning inside it.
+            if (accept) offeredVideoKeys += key
             refusedVideoPackets.remove(key)
             val acceptRc = call.acceptUpdate(params)
+            if (acceptRc != 0) offeredVideoKeys -= key
             emitEncryptionState(key, call, settled = true) // #50: verify no downgrade.
             if (acceptRc == 0) {
                 log("Remote video upgrade ${if (accept) "accepted" else "declined"}")
@@ -1844,8 +2028,12 @@ class LinphoneEngine(
         val next = cameras[(idx + 1) % cameras.size]
         return runCatching {
             core.videoDevice = next
+            // #819/#825: the restarted camera needs its preview attached again.
+            videoWindows.rebindPreview()
             log("Camera switched")
             true
+        }.onFailure { err ->
+            log("Camera switch error: ${err.javaClass.simpleName}")
         }.getOrDefault(false)
     }
 
@@ -1942,6 +2130,11 @@ class LinphoneEngine(
                 // Connected-distinct-from-confirmed (#50): no protected
                 // forward and no encryption-confirmed event while held.
                 log("Media encryption unconfirmed enc=$encName required=$reqName (awaiting settled negotiation)")
+                // Plain media is never shown as protected, not even for the
+                // short wait before the call is ended.
+                if (enc == SipMediaEncryption.NONE) {
+                    listener.onCallEncryptionChanged(key, SipMediaEncryption.NONE, false, "")
+                }
                 scheduleEncryptionSettle(key, call)
                 return false
             }
@@ -2197,11 +2390,13 @@ class LinphoneEngine(
 
     override fun decline(key: String, busy: Boolean): Boolean {
         val call = calls[key] ?: return false
+        locallyEndedKeys.add(key)
         return runCatching { call.decline(if (busy) Reason.Busy else Reason.Declined) == 0 }.getOrDefault(false)
     }
 
     override fun hangup(key: String): Boolean {
         val call = calls[key] ?: return false
+        locallyEndedKeys.add(key)
         val accepted = runCatching { call.terminate() == 0 }.getOrDefault(false)
         if (accepted) cancelBluetoothRetry(key)
         return accepted
@@ -2327,7 +2522,31 @@ class LinphoneEngine(
         }.getOrNull()
     }
 
+    // Keys for which mute was deliberately requested while they were live.
+    // Prevents answer() from discarding a pre-answer mute for the same call,
+    // while still allowing reset for a genuinely new call after a muted one ended.
+    private val muteRequestedForKeys = HashSet<String>()
+
+    /**
+     * `core.setMicEnabled` is core-wide and outlives the call it was set for,
+     * while the app starts every call unmuted. Without this, the call after a
+     * muted one sends silence although the screen says unmuted (#845).
+     * Skipped while another call exists, so its mute is never undone.
+     */
+    private fun resetMicForNewCall(key: String) {
+        val liveKeys = calls.keys.filterNot { it in endedKeys }.toSet()
+        if (!shouldResetMicForNewCall(key, liveKeys, core.isMicEnabled, muteRequestedForKeys)) return
+        log("mic re-enabled for a new call")
+        setMute(false)
+    }
+
     override fun setMute(muted: Boolean) {
+        if (muted) {
+            muteRequestedForKeys.clear()
+            muteRequestedForKeys.addAll(calls.keys.filterNot { it in endedKeys })
+        } else {
+            muteRequestedForKeys.clear()
+        }
         core.setMicEnabled(!muted)
         // #834 defence in depth: the NEAR tap copies nothing while muted
         // (the app-side queue gates again before its ring).
@@ -2357,6 +2576,8 @@ class LinphoneEngine(
         }
         return confirmed
     }
+
+    override fun canUseVideo(): Boolean = videoCodecs.offer().isNotEmpty()
 
     /**
      * Issue #60 S2 staging: the pinned SDK exposes recording (javap-verified
@@ -3707,6 +3928,7 @@ class LinphoneEngine(
                 // can leave the file input unattached; re-assert it once.
                 if (state == Call.State.StreamsRunning) {
                     labAudioResync(key)
+                    publishVideoNotice(key, call)
                     if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
                 }
             }
@@ -3755,7 +3977,13 @@ class LinphoneEngine(
             Call.State.End, Call.State.Error -> {
                 val key = keyOf(call) ?: return
                 unbindTap(key)
-                val reason = endReasonText(call, message)
+                // Issue #1102: a Q.850-Reason-derived code on an answered,
+                // remotely ended call renders as the plain hangup text, not
+                // as a peer final SIP response prefix.
+                val reason = endReasonText(
+                    call, message,
+                    suppressSipPrefix = q850ReasonPrefixSuppressed(key, call, state)
+                )
                 // Issue #532: an Error resolving a pending video upgrade is
                 // reported as an upgrade rejection too (reason surfacing);
                 // the pre-existing end handling below is unchanged.
@@ -3771,7 +3999,16 @@ class LinphoneEngine(
                     // #532: a bare Released used to collapse to the generic
                     // message and lose the final response. errorInfo is
                     // still on the call here, so keep the code+phrase.
-                    if (!endedKeys.contains(key)) finishCall(key, endReasonText(call, message))
+                    // Issue #1102: same Q.850-Reason suppression as End.
+                    if (!endedKeys.contains(key)) {
+                        finishCall(
+                            key,
+                            endReasonText(
+                                call, message,
+                                suppressSipPrefix = q850ReasonPrefixSuppressed(key, call, Call.State.Released)
+                            )
+                        )
+                    }
                     calls.remove(key)
                     endedKeys.remove(key)
                 }
@@ -3788,14 +4025,45 @@ class LinphoneEngine(
      * both paths keep the code instead of collapsing to [fallback].
      * Availability is honest: ErrorInfo exposes no SIP `Server` header, so
      * the server stays absent app-side.
+     *
+     * Issue #1102: [suppressSipPrefix] is true exactly when the errorInfo
+     * code was derived from a BYE/CANCEL `Reason: Q.850;...` header instead
+     * of a SIP final response (see [q850ReasonPrefixSuppressed]); the
+     * Q.850 cause is not a SIP status code, so the prefix must not render.
      */
-    private fun endReasonText(call: Call, fallback: String): String {
+    private fun endReasonText(call: Call, fallback: String, suppressSipPrefix: Boolean = false): String {
         val info = runCatching { call.errorInfo }.getOrNull()
-        return callEndReasonText(info?.protocolCode ?: 0, info?.phrase.orEmpty(), fallback)
+        return callEndReasonText(
+            info?.protocolCode ?: 0,
+            info?.phrase.orEmpty(),
+            fallback,
+            suppressSipPrefix = suppressSipPrefix
+        )
+    }
+
+    /**
+     * Issue #1102: true when [call]'s terminal errorInfo carries a code that
+     * liblinphone derived from a `Reason: Q.850;...` header (protocol Q.850,
+     * no primary SIP final response) inside the peer-final-response class
+     * 300..699 - liblinphone maps cause 0 to protocolCode 400 there, and
+     * downstream would read the rendered "SIP <code>" prefix as a peer
+     * final SIP response. Suppressed only for a call that WAS answered
+     * ([connectedKeys] membership), a remote end (not one of our own
+     * hangup/decline keys), and never on the Error state (transport/media
+     * failure ends keep today's rendering).
+     */
+    private fun q850ReasonPrefixSuppressed(key: String, call: Call, state: Call.State): Boolean {
+        if (state == Call.State.Error) return false
+        if (key !in connectedKeys || key in locallyEndedKeys) return false
+        val info = runCatching { call.errorInfo }.getOrNull() ?: return false
+        if (info.protocol?.equals("Q.850", ignoreCase = true) != true) return false
+        val code = runCatching { info.protocolCode }.getOrNull() ?: return false
+        return code in 300..699
     }
 
     private fun finishCall(key: String, reason: String) {
         unbindTap(key)
+        locallyEndedKeys.remove(key)
         cancelEncryptionHold(key)
         cancelBluetoothRetry(key)
         // #831: the SDK stops the streams before it reports the end. Inside the
@@ -3825,6 +4093,11 @@ class LinphoneEngine(
         relayFirstNonRelayAtMsByKey.remove(key)
         connectedKeys.remove(key)
         pendingVideoUpgradeKeys.remove(key) // #532
+        pendingVideoNotices.remove(key)
+        offeredVideoKeys.remove(key)
+        invitedWithVideoKeys.remove(key)
+        videoRunningSinceMs.remove(key)
+        if (lastCall) videoCodecs.forget()
         cancelVideoUpgradeWatch(key)
         refusedVideoPackets.remove(key)
         remoteHeldKeys.remove(key)
@@ -4031,10 +4304,16 @@ class LinphoneEngine(
     companion object {
         private const val TAG = "EvenStevenSip"
         private const val ENCRYPTION_SETTLE_GRACE_MS = 3_000L
+        /** A week: the SDK has no documented "off" value for its no-RTP limits. */
+        private const val NO_SILENCE_HANGUP_SEC = 604_800
         // #831 D5: settle time before the debug capture probe reads the mic, so
         // it starts after the SDK's own capture stream is up (StreamsRunning).
         private const val CAPTURE_PROBE_SETTLE_MS = 2_000L
         private const val VIDEO_STATS_LOG_INTERVAL_MS = 5_000L
+
+        // Linphone's default video definition (VGA); a codec must support it.
+        private const val VIDEO_WIDTH = 640
+        private const val VIDEO_HEIGHT = 480
         // Issue #755: the recovery ladder moved to TransportLivenessPolicy
         // .REREGISTER_BACKOFF_MS (same 3/6/12/20/30s values) and the fast
         // attempt count to .REREGISTER_FAST_ATTEMPTS (6) — one source for
@@ -4080,10 +4359,22 @@ internal fun incomingAccountSnapshot(
  * core's plain message when no code/phrase is available (e.g. a normal
  * remote hangup). Pure so the mapping is table-testable without a Core.
  * The SIP `Server` header is not part of ErrorInfo and cannot be added here.
+ *
+ * Issue #1102: [suppressSipPrefix] drops the "SIP <code>" prefix so a code
+ * that liblinphone derived from a BYE/CANCEL `Reason: Q.850;...` header
+ * (sal_error_info_set maps cause 0 -> protocolCode 400) can no longer
+ * masquerade as a peer final SIP response for a normal remote hangup. The
+ * phrase/message fallback is exactly the plain path's: phrase when non-blank,
+ * else [message], no prefix, no invented text.
  */
-internal fun callEndReasonText(code: Int, phrase: String, message: String): String =
+internal fun callEndReasonText(
+    code: Int,
+    phrase: String,
+    message: String,
+    suppressSipPrefix: Boolean = false,
+): String =
     buildString {
-        if (code > 0) append("SIP $code ")
+        if (code > 0 && !suppressSipPrefix) append("SIP $code ")
         append(phrase.ifBlank { message })
     }.trim()
 

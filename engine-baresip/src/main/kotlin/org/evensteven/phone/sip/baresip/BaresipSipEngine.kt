@@ -513,29 +513,20 @@ class BaresipSipEngine(
                 is SocksTurnRelayPolicy.Admission.SocksTurnPlugin -> admission.loopbackPort
                 else -> null
             }
-            // Overnight §2: plugin-relayed lines REQUIRE media encryption -
-            // force mandatory semantics (mirrors LinphoneEngine). The
-            // effective copy flows into validation, native account, and
-            // the stored entry so change detection stays stable.
-            val effectiveAccount = if (socksLoopbackPort != null && !account.mediaEncryptionMandatory) {
-                account.copy(mediaEncryptionMandatory = true)
-            } else {
-                account
-            }
             // RFC 8599 Contact params: captured ONCE per account per syncAccounts,
             // before the skip check so a provider change forces re-register even
             // for unchanged accounts (and so toNative never re-calls the provider).
             val currentContactParams = pushContactParamsProvider().orEmpty()
             if (existing != null &&
                 routeResult is SignalingRoute.Spec &&
-                existing.account == effectiveAccount &&
+                existing.account == account &&
                 existing.socksLoopbackPort == socksLoopbackPort &&
                 existing.contactParams == currentContactParams &&
                 admission !is SocksTurnRelayPolicy.Admission.Refused
             ) {
                 continue
             }
-            val rejection = validateAccount(effectiveAccount, routeResult, admission, caps)
+            val rejection = validateAccount(account, routeResult, admission, caps)
             if (rejection != null) {
                 if (existing != null) {
                     removeAccount(id)
@@ -546,9 +537,9 @@ class BaresipSipEngine(
                 listener.onSipLog("evensteven: account rejected: $rejection")
                 continue
             }
-            if (!effectiveAccount.mediaEncryptionMandatory &&
-                (effectiveAccount.transport != SipTransport.TLS ||
-                    effectiveAccount.mediaEncryption == SipMediaEncryption.NONE)
+            if (!account.mediaEncryptionMandatory &&
+                (account.transport != SipTransport.TLS ||
+                    account.mediaEncryption == SipMediaEncryption.NONE)
             ) {
                 listener.onSipLog(
                     "evensteven: WARNING account explicitly configured without encryption",
@@ -561,25 +552,25 @@ class BaresipSipEngine(
             // validateAccount above refused every non-Spec route and Refused admission.
             val routeSpec = (routeResult as SignalingRoute.Spec)
             val resolvedAdmission = admission ?: SocksTurnRelayPolicy.Admission.Standard
-            val native = effectiveAccount.toNative(routeSpec, resolvedAdmission, currentContactParams)
+            val native = account.toNative(routeSpec, resolvedAdmission, currentContactParams)
             val result = if (existing == null) port.addAccount(native) else port.updateAccount(native)
             if (result is BaresipNativePort.Result.Ok) {
                 val socksTurnPlugin = resolvedAdmission as? SocksTurnRelayPolicy.Admission.SocksTurnPlugin
                 accounts[id] = AccountEntry(
-                    account = effectiveAccount,
+                    account = account,
                     socksLoopbackPort = socksLoopbackPort,
                     socksTurnRoute = socksTurnPlugin?.route,
                     socksTurnSpec = socksTurnPlugin?.turn,
                     contactParams = currentContactParams,
                 )
                 val droppedOrClampedFields =
-                    SignalingRoute.droppedOrClampedFields(effectiveAccount, SipEngineKind.BARESIP)
+                    SignalingRoute.droppedOrClampedFields(account, SipEngineKind.BARESIP)
                 if (droppedOrClampedFields.isNotEmpty()) {
                     val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
                     listener.onSipLog("evensteven: account route fields not applied by this engine: $fieldNames")
                 }
                 // Issue #755: per-account route/expiry record for tunnel correlation.
-                diagnostics?.accountApplied("baresip", effectiveAccount)
+                diagnostics?.accountApplied("baresip", account)
                 register(id, refresh = false, announce = true, trigger = if (existing == null) RefreshTrigger.INITIAL else RefreshTrigger.ACCOUNT_UPDATE)
             } else {
                 if (existing != null) removeAccount(id)
@@ -645,8 +636,6 @@ class BaresipSipEngine(
                             "invalid TURN relay fields: " + admission.fields.sorted().joinToString(",")
                         SocksTurnRelayPolicy.RefusalKind.MEDIA_RELAY_UNAVAILABLE ->
                             "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy"
-                        SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED ->
-                            "media encryption required for relayed calls in this engine: mediaEncryption"
                         SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE ->
                             "signaling proxy unavailable in this engine: " +
                                 (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +

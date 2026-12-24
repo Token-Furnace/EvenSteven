@@ -321,7 +321,7 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         body = """
         ServiceCompat.startForeground(this, 1, notif, FgsTypePolicy.stateMask(FgsTypePolicy.State.ACTIVE_VIDEO, isVideoCall = true, hasCameraPermission = true) ?: 4)
 """
-        rc, out, err = self.one("phoneCall|dataSync|camera", body)
+        rc, out, err = self.one("phoneCall|specialUse|camera", body)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("0 violation(s): 0 error, 0 warning", out)
         self.assertNotIn("fgs-type-unresolved", out)
@@ -497,7 +497,8 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         # Decision (coordinator, #2 prep): the two ``fgsType`` conditionals
         # in SipForegroundService.kt pass literal 0 only in the pre-API-34
         # else branch (foreground service types do not exist below Android
-        # 14), so all three zero sites are allowlisted with reasons and the
+        # 14), so all zero sites are allowlisted (the ongoing-call
+        # one twice: with and without the microphone bit) with reasons and the
         # real tree is clean. The API 34+ branches pass explicit types and
         # remain audited by fgs-type-undeclared.
         r = subprocess.run(
@@ -508,7 +509,7 @@ class CheckForegroundServiceTypesTests(unittest.TestCase):
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 0, out)
         self.assertIn(
-            "0 violation(s): 0 error, 0 warning, 3 allowlisted", out
+            "0 violation(s): 0 error, 0 warning, 4 allowlisted", out
         )
         self.assertNotIn("fgs-type-zero", out)
         self.assertNotIn("fgs-type-undeclared", out)
