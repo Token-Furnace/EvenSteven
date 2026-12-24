@@ -78,10 +78,10 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.testTag
 import java.text.SimpleDateFormat
@@ -106,6 +106,7 @@ fun ContactCardSheet(
     detailsRecord: UnifiedCallRecord? = null,
     transcriptCallIds: Set<Long> = emptySet(),
     onViewTranscript: (UnifiedCallRecord) -> Unit = {},
+    eventsSink: EvenStevenEventSinkSeam,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -281,7 +282,7 @@ fun ContactCardSheet(
                         cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
                         val copied = context.getString(R.string.contact_number_copied)
                         Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(kind = "toast", text = copied)
+                        eventsSink.text(kind = "toast", text = copied)
                     }
                 )
                 ContactActionCircle(
@@ -291,7 +292,7 @@ fun ContactCardSheet(
                         onAddToFavorites()
                         val added = context.getString(R.string.add_to_favorites)
                         Toast.makeText(context, added, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(kind = "toast", text = added)
+                        eventsSink.text(kind = "toast", text = added)
                     }
                 )
             }
@@ -540,20 +541,15 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
-                val reasonMain = CallFailureDisplay.reasonMain(fields, transport)
-                val reasonCode = CallFailureDisplay.codeLine(fields, transport)
-                // B3 repair: no invented sentence. With no reported reason
-                // text, the code line itself is the main line and the small
-                // code line is suppressed, so each code appears once.
-                val mainReason = reasonMain
-                    ?: reasonCode
-                    ?: ("code " + (fields?.telecomCode ?: 0))
+                val (mainReason, smallReason) = CallFailureDisplay.lines(
+                    fields, transport, org.evensteven.phone.ui.callFailureWords(LocalContext.current)
+                )
                 Text(
                     text = mainReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                (if (reasonMain != null) reasonCode else null)?.let { code ->
+                smallReason?.let { code ->
                     Text(
                         text = code,
                         style = MaterialTheme.typography.labelSmall,
@@ -620,8 +616,9 @@ private fun ContactActionCircle(
 
 /**
  * #833: one labelled raw cause-chain row ("Label: value"). Emits nothing for
- * blank values so only received fields are rendered; the section-level
- * main line falls back to the reported code line ("code N" / "SIP …").
+ * blank values so only received fields are rendered; the section-level main
+ * line with no reported reason text is "Call not connected" with the code
+ * line underneath, never the bare code as main.
  */
 @Composable
 private fun FailureCauseRow(@StringRes labelRes: Int, value: String?) {

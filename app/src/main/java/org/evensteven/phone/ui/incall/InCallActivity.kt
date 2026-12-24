@@ -51,12 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.diagnostics.EvenStevenEvents
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.diagnostics.InCallEventSites
 import org.evensteven.phone.diagnostics.InCallTags
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -73,6 +74,8 @@ import org.evensteven.phone.ui.theme.EvenStevenTheme
  * [InCallLogic] / [DtmfBuffer] (InCallLogic.kt).
  */
 class InCallActivity : ComponentActivity() {
+
+    private val eventsSink: EvenStevenEventSinkSeam = AppSeamEvenStevenEventSink
 
     private var proximityWakeLock: PowerManager.WakeLock? = null
     // #1221: set by the call screen; onResume bumps it so the mic notice re-reads RECORD_AUDIO.
@@ -522,7 +525,8 @@ class InCallActivity : ComponentActivity() {
                             micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
                         },
                         presentationAllowsName = primary.callerNameAllowsName,
-                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }
+                        captions = liveCaptions?.takeIf { it.callKey == primary.callId },
+                        eventsSink = eventsSink
                     )
                 }
 
@@ -542,7 +546,7 @@ class InCallActivity : ComponentActivity() {
                 }
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
-                        message = callFailureLine(hostContext, org.evensteven.phone.ui.chainToFailureVerdict(chain)),
+                        message = callFailureLine(org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },
                         kind = "failure"
                     )
@@ -557,7 +561,7 @@ class InCallActivity : ComponentActivity() {
                 val consentTitle = stringResource(R.string.recording_consent_title)
                 val consentBody = stringResource(R.string.recording_consent_body)
                 LaunchedEffect(showRecordingConsent, consentTitle) {
-                    EvenStevenEvents.text(
+                    eventsSink.text(
                         kind = "dialog",
                         text = "$consentTitle: $consentBody",
                         screen = InCallEventSites.SCREEN
@@ -570,7 +574,7 @@ class InCallActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_START)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_START)
                                 showRecordingConsent = false
                                 val grantedNow = ContextCompat.checkSelfPermission(
                                     hostContext, Manifest.permission.RECORD_AUDIO
@@ -590,7 +594,7 @@ class InCallActivity : ComponentActivity() {
                     dismissButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_CANCEL)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_CANCEL)
                                 showRecordingConsent = false
                             },
                             modifier = Modifier.testTag(

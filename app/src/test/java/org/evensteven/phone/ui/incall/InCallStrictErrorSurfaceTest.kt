@@ -80,7 +80,8 @@ class InCallStrictErrorSurfaceTest {
     @Test
     fun noticeBlock_sitsOutsidePrimaryRenderGuard_andDerivesFromFlowOnly() {
         val guardClose = "presentationAllowsName = primary.callerNameAllowsName,\n" +
-            "                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }\n" +
+            "                        captions = liveCaptions?.takeIf { it.callKey == primary.callId },\n" +
+            "                        eventsSink = eventsSink\n" +
             "                    )\n                }"
         assertTrue(
             "InCallActivity must still render the in-call screen",

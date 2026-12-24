@@ -12,7 +12,15 @@ data class FailureVerdict(
     val retryAdvice: RetryAdvice,
     val blame: FailureBlame,
     val rawChainEcho: String,
-)
+    /** What the network or SIP server said, as received; null when it sent no text. */
+    val networkSaid: String? = null,
+    /** What Android said about a SIM call, as supplied; null when it gave no text. */
+    val androidSaid: String? = null,
+) {
+    /** True when a received text isn't in the two lines; the message then offers "More info". */
+    val hasMoreInfo: Boolean
+        get() = listOfNotNull(networkSaid, androidSaid).any { it !in plainMessage && it !in exactCode }
+}
 
 enum class RetryAdvice {
     retryNow,

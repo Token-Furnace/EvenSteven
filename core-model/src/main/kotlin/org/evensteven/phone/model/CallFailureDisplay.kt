@@ -14,9 +14,9 @@ package org.evensteven.phone.model
  *   from the Reason header, where a Q.850-protocol Reason actually carried
  *   it (RFC 3326 §2; RFC 3398 §7.2.4.1 maps Q.850 to SIP, this only echoes
  *   what was received), is appended as a labelled received cause.
- * - CELLULAR transport: Android DisconnectCause label/description OS-localized
- *   as the OS supplied: label, else description, else the network's own
- *   words (ImsReasonInfo extra message), else the telecomCode fallback
+ * - CELLULAR transport: the network's own words (ImsReasonInfo extra message),
+ *   else Android's DisconnectCause label, else its description, as the OS
+ *   supplied them, else the telecomCode fallback
  *   "code N". The DisconnectCause reason string is NOT used as
  *   display text (Android documents it as not-for-display/logging); it
  *   stays in the raw fields for the details view only. Never empty:
@@ -79,9 +79,10 @@ object CallFailureDisplay {
         // supplied. The reason string is deliberately NOT display text:
         // Android documents DisconnectCause.reason as not intended for
         // display (logging only); it remains available in raw fields.
-        val osSupplied = fields?.telecomLabel?.takeIf { it.isNotBlank() }
+        // The network's own words come first (Shri, 24 December 2026).
+        val osSupplied = fields?.imsExtraText?.takeIf { it.isNotBlank() }
+            ?: fields?.telecomLabel?.takeIf { it.isNotBlank() }
             ?: fields?.telecomDescription?.takeIf { it.isNotBlank() }
-            ?: fields?.imsExtraText?.takeIf { it.isNotBlank() }
 
         return osSupplied?.takeIf { it.isNotBlank() } ?: "code $code"
     }
@@ -103,32 +104,39 @@ object CallFailureDisplay {
     // J1 fields/callers keep compiling; verbatimRowText remains the stored
     // failureVerbatim source of truth.
     //
-    // LAYOUT (Steve+Shri): main line = reason text EXACTLY as reported
-    // (SIP reason phrase / Android cause text); small line under it = code
-    // ("SIP <code>" plus Q.850 cause when the Reason header is present;
-    // cellular "code N" family format). Wording below is PENDING-SHRI-RULING;
+    // LAYOUT (Steve+Shri 21 Dec, Shri correction 13:32Z): main line = reason
+    // text EXACTLY as reported (SIP reason phrase / Android cause text);
+    // small line under it = code ("SIP <code>" plus Q.850 cause when the
+    // Reason header is present; cellular "code N" family format). When no
+    // reason text was reported the main line is "Call not connected" with the
+    // code line underneath (never code-as-main, never "Call failed"). Two
+    // lines only - no three-line layout. Wording below is PENDING-SHRI-RULING;
     // the receipt plumbing is exact verbatim-first.
     // =========================================================================
 
     /**
      * Main reason line for a failed call: exactly what the OS/network
      * reported, never invented wording. Null when no reason *text* was
-     * reported; the caller then shows the code line as the main line
-     * instead (code appears once, never duplicated - reviews B3/m2).
+     * reported; the caller then shows "Call not connected" as the main line
+     * with the code line underneath it (Shri correction 13:32Z: no-reason
+     * replaces "Call failed" as main line; code appears once, underneath).
      *
      * SIP: the SIP reason phrase exactly as received (e.g. "Busy Here").
      * No phrase -> null (the bare status belongs on the code line only).
-     * CELLULAR: the Android DisconnectCause label, else description, as
-     * the OS supplied it, else the ImsReasonInfo extra message. The reason string is never main-line text
+     * Without a SIP status, this app's own reason ("Connection lost") comes first.
+     * CELLULAR: the network's own words (ImsReasonInfo extra message), else
+     * the Android DisconnectCause label, else description. The reason string is never main-line text
      * (Android: not-for-display/logging; raw details view only).
      */
     fun reasonMain(fields: CallFailureFields?, transport: CallTransportType): String? =
         when (transport) {
-            CallTransportType.SIP -> fields?.sipPhrase?.takeIf { it.isNotBlank() }
+            CallTransportType.SIP ->
+                fields?.telecomDescription?.takeIf { fields.sipStatus == null && it.isNotBlank() }
+                    ?: fields?.sipPhrase?.takeIf { it.isNotBlank() }
             CallTransportType.CELLULAR -> fields?.let {
-                it.telecomLabel?.takeIf { it.isNotBlank() }
+                it.imsExtraText?.takeIf { it.isNotBlank() }
+                    ?: it.telecomLabel?.takeIf { it.isNotBlank() }
                     ?: it.telecomDescription?.takeIf { it.isNotBlank() }
-                    ?: it.imsExtraText?.takeIf { it.isNotBlank() }
             }
         }
 
@@ -140,8 +148,8 @@ object CallFailureDisplay {
      * (RFC 3326 §2; never derived from the SIP code per RFC 3398 §7.2.4.1).
      * With neither status nor phrase reported, the reported telecom
      * constant "code N" (review m3: a FAILED row never shows no reason).
-     * CELLULAR: the reported telecom constant "code N" (interim family
-     * format, unchanged). Null only when there is nothing to report
+     * CELLULAR: "SIP <status>" when the mobile network sent one
+     * ([networkSipStatus]), else the reported telecom constant "code N". Null only when there is nothing to report
      * (no fields, or a phrase-only SIP snapshot).
      */
     fun codeLine(fields: CallFailureFields?, transport: CallTransportType): String? {
@@ -159,10 +167,94 @@ object CallFailureDisplay {
                 }
             }
             CallTransportType.CELLULAR -> {
-                val code = fields?.telecomCode ?: 0
-                // Interim "code N" family format (unchanged pending ruling).
-                "code $code"
+                networkSipStatus(fields?.imsCode, fields?.imsExtra)?.let { "SIP $it" }
+                    ?: "code ${fields?.telecomCode ?: 0}"
             }
         }
     }
+
+    /**
+     * The SIP status the mobile network sent for a SIM call, or null. Android
+     * gives it as the extra code of ImsReasonInfo for its SIP codes (321
+     * CODE_SIP_REDIRECTED to 362 CODE_SIP_GLOBAL_ERROR) and for 1515
+     * CODE_UNOBTAINABLE_NUMBER, as seen on the S25: "332, 403, Forbidden".
+     * Other IMS codes use the extra code for something else.
+     * RFC 3261 §7.2: 3xx to 6xx are the final responses that aren't a success.
+     */
+    fun networkSipStatus(imsCode: Int?, imsExtra: Int?): Int? =
+        imsExtra?.takeIf {
+            it in 300..699 && ((imsCode != null && imsCode in IMS_SIP_FIRST..IMS_SIP_LAST) || imsCode == IMS_UNOBTAINABLE_NUMBER)
+        }
+
+    // ---- "Call not connected" (#833, approved by Shri and Steve 2026-12-23) ----
+
+    /** Android ImsReasonInfo: CODE_SIP_FORBIDDEN, CODE_SIP_NOT_FOUND, CODE_UNOBTAINABLE_NUMBER. */
+    private const val IMS_FORBIDDEN = 332
+    private const val IMS_NOT_FOUND = 333
+    private const val IMS_UNOBTAINABLE_NUMBER = 1515
+    private const val IMS_SIP_FIRST = 321
+    private const val IMS_SIP_LAST = 362
+
+    /** Q.850 cause 1, unallocated (unassigned) number. */
+    private const val Q850_UNALLOCATED_NUMBER = 1
+
+    /** The app's own texts, translated by the caller. Everything else is shown as reported. */
+    data class Words(val notConnected: String, val declined: String, val numberNotFound: String)
+
+    /** The two lines of a failed call: [main], and [small] underneath. */
+    data class Lines(val main: String, val small: String?)
+
+    /**
+     * The two lines shown for a failed call (Shri, 23 and 24 December 2026).
+     * [reported] is the reason text as received, [code] the code line.
+     *
+     * - The number certainly doesn't exist: "Call not connected", with
+     *   "Number not found" and the code underneath. That is certain only for
+     *   604 (RFC 3261 §21.6.3: "The server has authoritative information that the
+     *   user indicated in the Request-URI does not exist anywhere"), 410 (§21.4.11:
+     *   "no longer available at the server and no forwarding address is known")
+     *   and a received Q.850 cause 1, unallocated number.
+     * - 603 (§21.6.2: "the user explicitly does not wish to or cannot
+     *   participate"): "Call declined". The standard text "Decline" reads like a
+     *   button. It doesn't say who declined: carriers also use 603 when they block.
+     * - No text, 403 or 404: "Call not connected", the reported text underneath.
+     *   403 (§21.4.4) is "refusing to fulfill it" and doesn't say why. 404
+     *   (§21.4.5) should mean that the user doesn't exist, but RFC 3398 §7.2.4.1
+     *   also maps "no route" to it, and the S25 reported it for a number that rang
+     *   and wasn't answered (IMS 1515 with 404, 22 December 2026).
+     * - Anything else: the reason exactly as reported.
+     */
+    fun lines(
+        reported: String?,
+        code: String?,
+        sipStatus: Int?,
+        imsCode: Int?,
+        imsExtra: Int?,
+        q850Causes: List<Int>,
+        words: Words,
+    ): Lines {
+        val status = sipStatus ?: networkSipStatus(imsCode, imsExtra)
+        fun under(text: String?) = listOfNotNull(text, code).joinToString(" · ").ifBlank { null }
+        return when {
+            status == 604 || status == 410 || Q850_UNALLOCATED_NUMBER in q850Causes ->
+                Lines(words.notConnected, under(words.numberNotFound))
+            status == 603 -> Lines(words.declined, under(reported))
+            reported == null || status == 403 || status == 404 ||
+                imsCode == IMS_FORBIDDEN || imsCode == IMS_NOT_FOUND ->
+                Lines(words.notConnected, under(reported))
+            else -> Lines(reported, code)
+        }
+    }
+
+    /** [lines] for a stored call: Recents and the contact card. */
+    fun lines(fields: CallFailureFields?, transport: CallTransportType, words: Words): Lines = lines(
+        reported = reasonMain(fields, transport),
+        code = codeLine(fields, transport),
+        sipStatus = fields?.sipStatus,
+        imsCode = fields?.imsCode,
+        imsExtra = fields?.imsExtra,
+        // Android's precise cause uses the Q.850 number for an unallocated number.
+        q850Causes = listOfNotNull(fields?.q850Cause(), fields?.preciseCause?.takeIf { !fields.preciseCauseDefaulted }),
+        words = words,
+    )
 }

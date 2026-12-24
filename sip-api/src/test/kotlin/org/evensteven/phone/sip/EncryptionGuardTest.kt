@@ -106,6 +106,11 @@ class EncryptionGuardTest {
 
     @Test
     fun mandatoryDtlsTerminatesNone() {
+        // EncryptionGuard.decide is the settled-snapshot guard: it has no
+        // settled flag and intentionally terminates on NONE (#50). The
+        // Linphone live path differs: EncryptionConfirmationPolicy holds a
+        // settled DTLS/ZRTP NONE for the grace window before terminating
+        // (#1212). This guard expectation is unchanged and restored verbatim.
         assertEquals(
             EncryptionGuard.Decision.Terminate,
             decide(SipMediaEncryption.DTLS, mandatory = true, SipMediaEncryption.NONE),
@@ -124,6 +129,10 @@ class EncryptionGuardTest {
             EncryptionGuard.Decision.Terminate,
             decide(SipMediaEncryption.ZRTP, mandatory = true, SipMediaEncryption.SRTP),
         )
+        // EncryptionGuard is the settled-snapshot guard: it terminates on
+        // NONE for every mandatory mode (#50). The live Linphone policy holds
+        // DTLS/ZRTP NONE for the grace window before terminating (#1212);
+        // see the policy tests below.
         assertEquals(
             EncryptionGuard.Decision.Terminate,
             decide(SipMediaEncryption.ZRTP, mandatory = true, SipMediaEncryption.NONE),
@@ -249,37 +258,237 @@ class EncryptionGuardTest {
         )
     }
 
+    // ----------------------------- DTLS/ZRTP NONE pending handshake (#1212)
+    //
+    // EncryptionConfirmationPolicy is the Linphone live-path decision. It
+    // keeps EncryptionGuard.decide's exact-mode termination for any non-NONE
+    // mismatch (#50), but treats a settled NONE differently for DTLS/ZRTP:
+    // the key exchange happens on the media path after StreamsRunning, so a
+    // settled NONE there is a pending handshake, not a clear-media refusal.
+    // SRTP is SDP-known, so SRTP+NONE+settled still terminates immediately.
+
+    @Test
+    fun mandatoryDtlsWithNONEatStreamsRunningHoldsNotTerminates() {
+        // Issue #1212: at StreamsRunning, negotiated reports NONE for DTLS
+        // because the keys have not been exchanged yet on the media path.
+        // First settled observation (firstSeen not recorded yet) must Hold so
+        // the engine records it and schedules the grace re-check. The old
+        // code terminated here before the handshake could complete.
+        assertEquals(
+            "DTLS required + NONE + settled first observation -> Hold",
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        // Same, inside the grace window: still Hold, not Terminate.
+        assertEquals(
+            "DTLS required + NONE + settled within grace -> Hold",
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 2_999L),
+        )
+    }
+
+    @Test
+    fun mandatoryZrtpWithNONEatStreamsRunningHoldsNotTerminates() {
+        // Issue #1212: same as the DTLS case for ZRTP.
+        assertEquals(
+            "ZRTP required + NONE + settled first observation -> Hold",
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+        assertEquals(
+            "ZRTP required + NONE + settled within grace -> Hold",
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 2_999L),
+        )
+    }
+
+    @Test
+    fun mandatoryDtlsGraceExpiredWithNONEStillTerminates() {
+        // Unsettled (Connected) NONE sustained past grace still terminates.
+        assertEquals(
+            "DTLS required + NONE + unsettled past grace -> Terminate",
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+        )
+        // The engine's settle runnable re-decides with settled = true; it must
+        // terminate once the handshake never completes, not hold forever.
+        assertEquals(
+            "DTLS required + NONE + settled past grace -> Terminate",
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+        )
+        // Grace boundary: 2_999 ms elapsed holds, 3_000 ms terminates.
+        assertEquals(
+            "DTLS required + NONE + settled 2_999 ms -> Hold",
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 3_999L),
+        )
+        assertEquals(
+            "DTLS required + NONE + settled 3_000 ms -> Terminate",
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+        )
+    }
+
+    @Test
+    fun mandatoryZrtpGraceExpiredWithNONEStillTerminates() {
+        // Same grace contract for ZRTP, settled and unsettled.
+        assertEquals(
+            "ZRTP required + NONE + unsettled past grace -> Terminate",
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+        )
+        assertEquals(
+            "ZRTP required + NONE + settled past grace -> Terminate",
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+        )
+        assertEquals(
+            "ZRTP required + NONE + settled 2_999 ms -> Hold",
+            EncryptionConfirmationPolicy.Decision.Hold,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 3_999L),
+        )
+    }
+
+    @Test
+    fun mandatorySrtpWithNONEatStreamsRunningStillTerminates() {
+        // Regression test: SRTP+NONE+settled MUST terminate immediately, as
+        // before. SRTP is negotiated in SDP (known at StreamsRunning), so
+        // NONE means it was never negotiated at all — mandatory SRTP with
+        // clear media is always a termination.
+        assertEquals(
+            "SRTP required + NONE + settled -> Terminate (regression, unchanged)",
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 1_100L),
+        )
+        // Even with no firstSeen yet: SRTP is settled/known, not pending.
+        assertEquals(
+            "SRTP required + NONE + settled, no firstSeen -> Terminate (regression)",
+            EncryptionConfirmationPolicy.Decision.Terminate,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+        )
+    }
+
     @Test
     fun dtlsRequiredMismatchTerminatesEvenUnsettled() {
-        // Wrong non-NONE mode is an explicit negotiation result, not lag:
-        // it terminates immediately, settled or not (no plaintext forward,
-        // no wrong-mode forward).
+        // Original #1212 wrong-mode coverage, restored: a non-NONE mode that
+        // differs from the pin is an explicit negotiation result, never params
+        // lag. It terminates immediately, settled or not, in both directions.
+        // (The old trailing DTLS+NONE+settled -> Terminate assertion is
+        // superseded: a settled DTLS NONE is a pending handshake, #1212, and
+        // is covered by the Hold tests above.)
         assertEquals(
+            "DTLS required, SRTP negotiated, unsettled -> Terminate",
             EncryptionConfirmationPolicy.Decision.Terminate,
             confirm(SipMediaEncryption.DTLS, SipMediaEncryption.SRTP, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
         )
         assertEquals(
+            "DTLS required, SRTP negotiated, settled -> Terminate",
             EncryptionConfirmationPolicy.Decision.Terminate,
             confirm(SipMediaEncryption.DTLS, SipMediaEncryption.SRTP, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
         )
         assertEquals(
+            "SRTP required, DTLS negotiated, unsettled -> Terminate",
             EncryptionConfirmationPolicy.Decision.Terminate,
             confirm(SipMediaEncryption.SRTP, SipMediaEncryption.DTLS, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
         )
-        // Mandatory DTLS with settled NONE terminates; unsettled NONE holds.
         assertEquals(
+            "SRTP required, DTLS negotiated, settled -> Terminate",
             EncryptionConfirmationPolicy.Decision.Terminate,
-            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.DTLS, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
         )
+        // DTLS unsettled NONE still holds (no firstSeen yet), and exact DTLS
+        // still forwards before settlement.
         assertEquals(
+            "DTLS required, NONE, unsettled, no firstSeen -> Hold",
             EncryptionConfirmationPolicy.Decision.Hold,
             confirm(SipMediaEncryption.DTLS, SipMediaEncryption.NONE, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
         )
-        // Exact DTLS match forwards even before settlement.
         assertEquals(
+            "DTLS exact, unsettled -> Forward",
             EncryptionConfirmationPolicy.Decision.Forward,
             confirm(SipMediaEncryption.DTLS, SipMediaEncryption.DTLS, settled = false, firstMismatchAtMs = null, nowMs = 1_000L),
         )
+    }
+
+    @Test
+    fun wrongModeTerminationAllNonNonePairsEvenUnsettled() {
+        // #50 table: every non-NONE pair that is not an exact match terminates,
+        // settled or not, for DTLS/ZRTP/SRTP.
+        val modes = listOf(SipMediaEncryption.SRTP, SipMediaEncryption.DTLS, SipMediaEncryption.ZRTP)
+        for (required in modes) {
+            for (negotiated in modes) {
+                if (required == negotiated) continue
+                for (settled in listOf(false, true)) {
+                    assertEquals(
+                        "required=$required negotiated=$negotiated settled=$settled -> Terminate",
+                        EncryptionConfirmationPolicy.Decision.Terminate,
+                        confirm(required, negotiated, settled, firstMismatchAtMs = null, nowMs = 1_000L),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun dtlsZrtpNONEsettledThenGraceExpiryTerminates() {
+        // Issue #1212 engine-loop contract: the first settled observation has
+        // firstMismatchAtMs == null, so the Hold branch records it and
+        // scheduleEncryptionSettle re-decides with settled = true when the
+        // grace runnable fires. Model that two-step contract: the first
+        // observation holds, then the grace re-check terminates. Before the
+        // #1212 policy fix the second step held forever.
+        for (mode in listOf(SipMediaEncryption.DTLS, SipMediaEncryption.ZRTP)) {
+            assertEquals(
+                "$mode first settled observation (firstSeen null) -> Hold",
+                EncryptionConfirmationPolicy.Decision.Hold,
+                confirm(mode, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = null, nowMs = 1_000L),
+            )
+            assertEquals(
+                "$mode grace re-check (firstSeen recorded, past grace) -> Terminate",
+                EncryptionConfirmationPolicy.Decision.Terminate,
+                confirm(mode, SipMediaEncryption.NONE, settled = true, firstMismatchAtMs = 1_000L, nowMs = 4_000L),
+            )
+        }
+    }
+
+    @Test
+    fun exactMatchForwardsEvenAtStreamsRunning() {
+        // Exact matches Forward even when the settlement observation triggers
+        // a re-check; these are the "confirmed" path.
+        assertEquals(
+            "DTLS exact at settled -> Forward",
+            EncryptionConfirmationPolicy.Decision.Forward,
+            confirm(SipMediaEncryption.DTLS, SipMediaEncryption.DTLS, settled = true, firstMismatchAtMs = 1_000L, nowMs = 1_001L),
+        )
+        assertEquals(
+            "ZRTP exact at settled -> Forward",
+            EncryptionConfirmationPolicy.Decision.Forward,
+            confirm(SipMediaEncryption.ZRTP, SipMediaEncryption.ZRTP, settled = true, firstMismatchAtMs = 1_000L, nowMs = 1_001L),
+        )
+        assertEquals(
+            "SRTP exact at settled -> Forward",
+            EncryptionConfirmationPolicy.Decision.Forward,
+            confirm(SipMediaEncryption.SRTP, SipMediaEncryption.SRTP, settled = true, firstMismatchAtMs = 1_000L, nowMs = 1_001L),
+        )
+    }
+
+    @Test
+    fun optionalNONEforwardsAtSettledUnchanged() {
+        // Optional mode behavior unchanged. None-required + ANY negotiated
+        // mode -> Forward, settled or not.
+        for (negotiated in SipMediaEncryption.entries) {
+            assertEquals(
+                "optional: negotiated=$negotiated unsettled -> Forward",
+                EncryptionConfirmationPolicy.Decision.Forward,
+                confirm(null, negotiated, settled = false, firstMismatchAtMs = 1_000L, nowMs = 1_001L),
+            )
+            assertEquals(
+                "optional: negotiated=$negotiated settled -> Forward",
+                EncryptionConfirmationPolicy.Decision.Forward,
+                confirm(null, negotiated, settled = true, firstMismatchAtMs = 1_000L, nowMs = 1_001L),
+            )
+        }
     }
 
     // --------------------------------- posted-termination race (#284 HOLD)

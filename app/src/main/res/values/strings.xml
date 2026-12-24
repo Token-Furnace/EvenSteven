@@ -84,7 +84,13 @@
 
     <!-- Strict Routing Errors -->
     <!-- #833 slice b never-empty neutral fallback title; interim wording PENDING-SHRI-RULING (consume Shri ruling before PR wording finalizes) -->
-    <string name="call_fail_title_failed">Call failed</string>
+    <string name="call_not_connected">Call not connected</string>
+    <string name="call_declined">Call declined</string>
+    <string name="call_number_not_found">Number not found</string>
+    <string name="call_failure_more_info">More info</string>
+    <string name="call_failure_network_said">Network said: %1$s</string>
+    <string name="call_failure_android_said">Android said: %1$s</string>
+    <string name="call_again">Call again</string>
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>

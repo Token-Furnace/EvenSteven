@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.incall
 
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.systemBars
@@ -130,6 +131,7 @@ class InCallSmallScreenTest {
                             .consumeWindowInsets(WindowInsets.systemBars).padding(top = 24.dp)
                     ) {
                         PixelInCallScreen(
+                            eventsSink = AppSeamEvenStevenEventSink,
                             call = change(UnifiedCallInfo(
                                 callId = "call-1",
                                 transportType = CallTransportType.SIP,

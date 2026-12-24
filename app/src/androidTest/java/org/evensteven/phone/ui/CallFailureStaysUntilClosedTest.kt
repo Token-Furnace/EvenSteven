@@ -9,7 +9,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallPhase
+import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.sip.CauseChain
@@ -38,6 +40,34 @@ class CallFailureStaysUntilClosedTest {
     fun clearFailure() {
         ringing.forEach { onMain { coordinator.onCallEnded(it, "Call ended") } }
         coordinator.consumeLastCallFailure()
+    }
+
+    @Test
+    fun callAgainBelongsToTheNewestFailureOnly() {
+        val target = FailedCallTarget("5550100", CallLineId.Sip("no-such-line"), "", withVideo = false)
+        val first = CauseChain(telecomCode = 3, sipStatus = 503, neverConnected = true)
+        coordinator.reportCallFailure(first, target)
+        assertEquals(target, coordinator.callAgainTarget(first))
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(CALL_AGAIN).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // A later normal end changes nothing; a later failure without a target has no button.
+        coordinator.reportCallFailure(CauseChain(telecomCode = 3))
+        assertEquals(target, coordinator.callAgainTarget(first))
+        val second = CauseChain(telecomCode = 3, sipStatus = 480, neverConnected = true)
+        coordinator.reportCallFailure(second)
+        assertNull(coordinator.callAgainTarget(first))
+        assertNull(coordinator.callAgainTarget(second))
+
+        // Busy: the target is known, but trying again right away is pointless.
+        val busy = CauseChain(telecomCode = 3, sipStatus = 486, neverConnected = true)
+        coordinator.reportCallFailure(busy, target)
+        assertNull(coordinator.callAgainTarget(busy))
+        composeRule.waitUntil(10_000) {
+            composeRule.onAllNodesWithTag(CALL_AGAIN).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag(CLOSE).assertIsDisplayed()
     }
 
     @Test
@@ -201,6 +231,7 @@ class CallFailureStaysUntilClosedTest {
         private const val HANGUP = "incall_hangup_button"
         private const val BANNER = "in_call_failure_banner"
         private const val CLOSE = "call_failure_close"
+        private const val CALL_AGAIN = "call_failure_call_again"
 
         /** The rule launches the activity before @Before, so a dark screen is woken here. */
         @BeforeClass
