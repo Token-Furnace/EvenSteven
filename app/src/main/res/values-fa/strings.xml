@@ -453,6 +453,9 @@
     <string name="battery_opt_title">بهینه‌سازی باتری فعال است</string>
     <string name="battery_opt_subtitle">EvenSteven را از بهینه‌سازی باتری مستثنی کنید تا تماس‌های ورودی SIP پایدار بمانند</string>
     <string name="battery_opt_action">تنظیمات</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">تماس‌های ورودی نمی‌توانند از تمام صفحه استفاده کنند</string>
     <string name="fsi_explainer_subtitle">به تماس‌های ورودی اجازه دهید از تمام صفحه استفاده کنند تا صفحه تماس روی صفحه قفل ظاهر شود. در غیر این صورت از اعلان پاسخ دهید.</string>
     <string name="sip_log_copy">کپی گزارش</string>
