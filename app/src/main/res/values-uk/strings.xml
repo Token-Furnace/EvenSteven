@@ -357,6 +357,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Введіть номер або SIP-адресу</string>
     <string name="dialpad_keyboard_open">Введіть SIP-адресу</string>
     <string name="dialpad_keypad_open">Показати клавіатуру</string>
@@ -721,6 +723,7 @@
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Невідомий відправник</string>
     <string name="messages_unreadable_body">Надійшло текстове повідомлення, але його не вдалося прочитати. Можливо, воно ще є на сайті вашого оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фотоповідомлення не завантажено</string>
@@ -981,6 +984,14 @@
     <string name="exit_prompt_title">EvenSteven неочікувано зупинився</string>
     <string name="exit_prompt_body">Короткий звіт допоможе це виправити. Ви зможете прочитати його перед надсиланням.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
+    <string name="counterjoin_sent_k_of_m">Надіслано %1$d з %2$d</string>
+    <string name="counterjoin_too_many_parts">Повідомлення задовге — потрібно понад 20 частин</string>
+    <string name="counterjoin_pacer_refused">Надсилання відхилено через обмеження темпу надсилання</string>
+    <string name="counterjoin_offer_title">Повідомлення буде надіслано частинами</string>
+    <string name="counterjoin_offer_sends_as">Буде надіслано %1$d частинами замість %2$d</string>
+    <string name="counterjoin_offer_original">Оригінал</string>
+    <string name="counterjoin_offer_replacement">Заміна</string>
+    <string name="counterjoin_show_parts">Показати початкові частини</string>
     <string name="call_checking_security">Перевірка безпеки…</string>
     <string name="unencrypted_call_title">НЕЗАШИФРОВАНИЙ ДЗВІНОК</string>
     <string name="unencrypted_call_audio">Звук цього дзвінка не зашифровано.</string>

@@ -347,6 +347,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Nummer oder SIP-Adresse eingeben</string>
     <string name="dialpad_keyboard_open">SIP-Adresse eingeben</string>
     <string name="dialpad_keypad_open">Tastatur anzeigen</string>
@@ -697,6 +699,7 @@
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Unbekannter Absender</string>
     <string name="messages_unreadable_body">Eine Textnachricht ist eingegangen, konnte aber nicht gelesen werden. Vielleicht ist sie noch auf der Website deines Anbieters zu sehen.</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>
@@ -711,6 +714,14 @@
     <string name="messages_mms_dismiss">Schließen</string>
     <string name="messages_mms_access_unavailable">Nachricht nicht verfügbar</string>
     <string name="messages_mms_empty_carrier_messages">Keine Nachrichten vom Anbieter</string>
+    <string name="counterjoin_sent_k_of_m">%1$d von %2$d gesendet</string>
+    <string name="counterjoin_too_many_parts">Nachricht für den Versand in Teilen zu lang; bitte kürzen</string>
+    <string name="counterjoin_pacer_refused">Kürzlich zu viele Nachrichtenteile gesendet; später erneut versuchen</string>
+    <string name="counterjoin_offer_title">In Teilen senden?</string>
+    <string name="counterjoin_offer_sends_as">Wird als %1$d Teile statt %2$d gesendet</string>
+    <string name="counterjoin_offer_original">Original senden</string>
+    <string name="counterjoin_offer_replacement">Einfache Zeichen senden</string>
+    <string name="counterjoin_show_parts">Ursprüngliche Teile anzeigen</string>
     <string name="retry_button">Erneut versuchen</string>
     <string name="account_caller_id_name">Anrufer-ID-Name:</string>
     <string name="account_caller_id_name_hint">Optional, bis zu 15 Zeichen. Wird als dein Anrufername angezeigt. Leer lassen für Anbieter-Abfrage.</string>

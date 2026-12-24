@@ -1579,6 +1579,28 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun videoState_userPickedEarpieceFirstVideo_noUpgrade() {
+        // #1160: first video arriving after the user picked the
+        // earpiece must not upgrade to speaker; notify still fires.
+        val current = sipCall(
+            isVideoCall = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(audioRouteChosenByUser = true)
+
+        val result = SipCallTransitions.videoState(
+            current, callId,
+            local = true,
+            remote = false,
+            incomingOffer = false,
+            canSwitch = true
+        )
+
+        assertTrue(result.shouldNotify)
+        assertFalse(result.shouldUpgradeToSpeaker)
+        assertTrue(result.nowVideo)
+    }
+
+    @Test
     fun videoState_audioToVideoFromSpeaker_notifiesWithoutUpgrade() {
         val current = sipCall(isVideoCall = false, audioRoute = AudioRoute.SPEAKER)
 
@@ -1773,6 +1795,21 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun toggleVideo_userPickedEarpiece_noUpgrade() {
+        // #1160: video off/on after the user picked the earpiece must
+        // leave the route alone (the surprising loudspeaker jump).
+        val current = sipCall(
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(audioRouteChosenByUser = true)
+
+        val result = SipCallTransitions.toggleVideo(current, true)
+
+        assertEquals(true, result?.nextEnabled)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
     fun toggleVideo_enablingWithPermissionFromSpeaker_noUpgrade() {
         val current = sipCall(
             localVideoEnabled = false,
@@ -1879,6 +1916,22 @@ class SipCallTransitionsTest {
         assertEquals(true, result?.info?.localVideoEnabled)
         assertEquals(true, result?.info?.isVideoCall)
         assertEquals(true, result?.shouldUpgradeToSpeaker)
+    }
+
+    @Test
+    fun respondToVideoUpgrade_userPickedEarpiece_noUpgrade() {
+        // #1160: accepting the far side's video must not override a
+        // route the user picked this call.
+        val current = sipCall(
+            incomingVideoOffer = true,
+            localVideoEnabled = false,
+            audioRoute = AudioRoute.EARPIECE
+        ).copy(audioRouteChosenByUser = true)
+
+        val result = SipCallTransitions.respondToVideoUpgrade(current, true, true)
+
+        assertEquals(true, result?.canAccept)
+        assertEquals(false, result?.shouldUpgradeToSpeaker)
     }
 
     @Test
@@ -3402,6 +3455,46 @@ class SipCallTransitionsTest {
         assertEquals(CallDirection.OUTGOING, ended.direction)
         assertFalse(ended.failed)
         assertNull(ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_answeredQ850Cause0SuppressedText_notFailed() {
+        // #1102: answered BYE Q.850 cause=0 reaches the coordinator as
+        // code-less suppressed text -> normal outgoing, not FAILED.
+        val info = outgoingSip(connectedAtMs = 100_000L)
+        val endReason = SipEndReason.parse("Normal call clearing")
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L, endReason = endReason)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_answeredQ850Cause16_notFailed() {
+        // #1102: cause=16 keeps its "SIP 16" rendering but code 16 is
+        // outside the peer-final class, so the end is still normal.
+        val info = outgoingSip(connectedAtMs = 100_000L)
+        val endReason = SipEndReason.parse("SIP 16 Normal call clearing")
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L, endReason = endReason)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_answeredSip503_stillFailed() {
+        // #1102 boundary: a genuine SIP-protocol failure after answer
+        // (re-INVITE 503) stays FAILED.
+        val info = outgoingSip(connectedAtMs = 100_000L)
+        val endReason = SipEndReason.parse("SIP 503 Service Unavailable")
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
     }
 
     @Test

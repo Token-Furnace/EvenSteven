@@ -342,6 +342,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">番号またはSIPアドレスを入力</string>
     <string name="dialpad_keyboard_open">SIPアドレスを入力</string>
     <string name="dialpad_keypad_open">ダイヤルパッドを表示</string>
@@ -685,6 +687,7 @@
     <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">不明な送信者</string>
     <string name="messages_unreadable_body">テキストメッセージが届きましたが、読み取れませんでした。プロバイダのウェブサイトで確認できる場合があります。</string>
     <string name="messages_mms_picture_not_downloaded">写真メッセージがダウンロードされていません</string>
@@ -945,6 +948,14 @@
     <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
     <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
     <string name="exit_prompt_not_now">今はしない</string>
+    <string name="counterjoin_sent_k_of_m">%2$d 件中 %1$d 件を送信しました</string>
+    <string name="counterjoin_too_many_parts">メッセージが長すぎます（20 個を超える分割が必要です）</string>
+    <string name="counterjoin_pacer_refused">送信レート制限のため送信が拒否されました</string>
+    <string name="counterjoin_offer_title">メッセージは複数に分割して送信されます</string>
+    <string name="counterjoin_offer_sends_as">%2$d 個ではなく %1$d 個に分割して送信されます</string>
+    <string name="counterjoin_offer_original">原文</string>
+    <string name="counterjoin_offer_replacement">置換後の文</string>
+    <string name="counterjoin_show_parts">元の分割メッセージを表示</string>
     <string name="call_checking_security">セキュリティを確認中…</string>
     <string name="unencrypted_call_title">暗号化されていない通話</string>
     <string name="unencrypted_call_audio">この通話の音声は暗号化されていません。</string>

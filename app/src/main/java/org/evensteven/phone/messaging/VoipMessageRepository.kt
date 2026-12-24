@@ -688,16 +688,18 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         body: String,
         transport: VoipMessageTransport,
         externalId: String = "",
+        status: VoipMessageStatus = VoipMessageStatus.SENDING,
+        errorDetail: String = "",
     ): VoipMessage? {
         val msg = VoipMessageFactory.outgoing(
             accountId = accountId,
             remoteAddress = remoteAddress,
             remoteDisplayName = remoteDisplayName,
             body = body,
-            status = VoipMessageStatus.SENDING,
+            status = status,
             transport = transport,
             externalId = externalId,
-            errorDetail = "",
+            errorDetail = errorDetail,
             timestampMs = System.currentTimeMillis(),
             newId = { UUID.randomUUID().toString() },
         )
@@ -737,10 +739,17 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     private fun settleLocked(rowId: String, status: VoipMessageStatus, errorDetail: String) {
-        if (logFailedWrite { applyStatus(rowId, status, errorDetail) } && dao != null) return
         val waiting = unsavedStatuses[rowId]?.first
-        // "Not confirmed" gives way to a real answer; a real answer stays.
-        if (waiting == null || waiting == VoipMessageStatus.UNKNOWN) unsavedStatuses[rowId] = status to errorDetail
+        val waitingIsProgress = waiting == VoipMessageStatus.QUEUED || waiting == VoipMessageStatus.SENDING
+        if (logFailedWrite { applyStatus(rowId, status, errorDetail) } && dao != null) {
+            // Older progress of a long text (#747) must not come after this.
+            if (waitingIsProgress) unsavedStatuses.remove(rowId)
+            return
+        }
+        // "Not confirmed" and progress give way to a real answer; a real answer stays.
+        if (waiting == null || waitingIsProgress || waiting == VoipMessageStatus.UNKNOWN) {
+            unsavedStatuses[rowId] = status to errorDetail
+        }
         planUnsavedRetry()
     }
 
@@ -835,6 +844,10 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
         errorDetail: String
     ): Pair<VoipMessageStatus, String>? {
         if (row.transport != VoipMessageTransport.SIP_SIMPLE) return status to errorDetail
+        // #747: the row of a long text also shows progress ("k of m sent"), not only outcomes.
+        if (row.id.startsWith(SipMessageOutcomePolicy.PIECES_ROW_PREFIX)) {
+            return SipMessageOutcomePolicy.decidePieces(row.status, status, errorDetail)?.let { it.status to it.errorDetail }
+        }
         val outcome = when (status) {
             VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
                 SipMessageOutcomePolicy.Outcome.Accepted
@@ -864,23 +877,22 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
      */
     private fun reconcileInterruptedSipSends(sentBeforeMs: Long = Long.MAX_VALUE) {
         val dao = dao ?: return
-        val interrupted = mutableListOf<Pair<String, VoipMessageStatus>>()
+        val interrupted = mutableListOf<Triple<String, VoipMessageStatus, String>>()
         dao.rowsWithStatus(
             VoipMessageTransport.SIP_SIMPLE.name,
             listOf(VoipMessageStatus.QUEUED.name, VoipMessageStatus.SENDING.name)
         ).filter { it.timestampMs < sentBeforeMs }.forEach { row ->
             val status = runCatching { VoipMessageStatus.valueOf(row.status) }.getOrNull()
-            if (status != null) interrupted += row.id to status
+            if (status != null) interrupted += Triple(row.id, status, row.errorDetail)
         }
-        for ((id, status) in interrupted) {
-            val update = SipMessageOutcomePolicy.decide(
-                status,
-                SipMessageOutcomePolicy.Outcome.NotConfirmed
-            ) ?: continue
+        // Same rule as Outcome.NotConfirmed; only a long text with pieces that
+        // never left is FAILED (#747).
+        for ((id, status, detail) in interrupted) {
+            val update = SipMessageOutcomePolicy.afterRestart(id, status, detail) ?: continue
             dao.updateStatus(id, update.status.name, update.errorDetail)
         }
         if (interrupted.isNotEmpty()) {
-            Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size} to ${VoipMessageStatus.UNKNOWN.name}")
+            Log.w(TAG, "reconciled interrupted SIP sends count=${interrupted.size}")
         }
     }
 

@@ -347,6 +347,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">Sisesta number või SIP-aadress</string>
     <string name="dialpad_keyboard_open">Sisesta SIP-aadress</string>
     <string name="dialpad_keypad_open">Näita klaviatuuri</string>
@@ -697,6 +699,7 @@
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Tundmatu saatja</string>
     <string name="messages_unreadable_body">Saabus tekstsõnum, kuid seda ei saanud lugeda. See võib olla veel näha teenusepakkuja veebisaidil.</string>
     <string name="messages_mms_picture_not_downloaded">Pilt on alla laadimata</string>
@@ -711,6 +714,14 @@
     <string name="messages_mms_dismiss">Loobu</string>
     <string name="messages_mms_access_unavailable">Sõnum pole saadaval</string>
     <string name="messages_mms_empty_carrier_messages">Operaatori sõnumeid pole</string>
+    <string name="counterjoin_sent_k_of_m">Saadetud %1$d %2$d-st</string>
+    <string name="counterjoin_too_many_parts">Sõnum on liiga pikk, et saata osadena; lühenda seda</string>
+    <string name="counterjoin_pacer_refused">Hiljuti saadeti liiga palju sõnumiosi; proovi hiljem uuesti</string>
+    <string name="counterjoin_offer_title">Saata osadena?</string>
+    <string name="counterjoin_offer_sends_as">Saadetakse %1$d osa %2$d asemel</string>
+    <string name="counterjoin_offer_original">Saada originaal</string>
+    <string name="counterjoin_offer_replacement">Saada tavalisi märke</string>
+    <string name="counterjoin_show_parts">Näita algseid osi</string>
     <string name="retry_button">Proovi uuesti</string>
     <string name="account_caller_id_name">Helistaja ID nimi:</string>
     <string name="account_caller_id_name_hint">Valikuline, kuni 15 tähemärki. Kuvatakse teie helistajanimega. Jätke tühjaks operaatori otsingu jaoks.</string>

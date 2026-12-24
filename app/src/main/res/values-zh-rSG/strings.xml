@@ -342,6 +342,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">输入号码或 SIP 地址</string>
     <string name="dialpad_keyboard_open">输入 SIP 地址</string>
     <string name="dialpad_keypad_open">显示拨号键盘</string>
@@ -685,6 +687,7 @@
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">未知发件人</string>
     <string name="messages_unreadable_body">收到一条短信，但无法读取。您或许仍可在服务商网站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">图片消息未下载</string>
@@ -945,6 +948,14 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份简短的报告有助于修复问题。发送前您可以先阅读。</string>
     <string name="exit_prompt_not_now">以后再说</string>
+    <string name="counterjoin_sent_k_of_m">已发送 %1$d / %2$d</string>
+    <string name="counterjoin_too_many_parts">分段数量过多</string>
+    <string name="counterjoin_pacer_refused">发送速率受限，已拒绝发送</string>
+    <string name="counterjoin_offer_title">分段发送建议</string>
+    <string name="counterjoin_offer_sends_as">将分为 %1$d 段发送，而非 %2$d 段</string>
+    <string name="counterjoin_offer_original">原始内容</string>
+    <string name="counterjoin_offer_replacement">替换内容</string>
+    <string name="counterjoin_show_parts">显示原始分段</string>
     <string name="call_checking_security">正在检查安全性…</string>
     <string name="unencrypted_call_title">未加密通话</string>
     <string name="unencrypted_call_audio">此通话的声音未加密。</string>

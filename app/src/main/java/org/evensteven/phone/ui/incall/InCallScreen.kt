@@ -277,7 +277,10 @@ internal fun PixelInCallScreen(
         actualAtMs = actualRoutesObservedAtElapsedMs,
         confirmedAtMs = confirmedAtMs,
         requestedAtMs = requestedAtMs,
-        engineReportUnavailable = engineReportUnavailable
+        engineReportUnavailable = engineReportUnavailable,
+        // #1165: device-truth offered set so an earpiece-less device
+        // never displays/reports EARPIECE as the playing route.
+        offeredRoutes = call.availableRoutes
     )
     // Issue #29/#30: the keypad (and its compact layout) is effective only
     // while this call can send DTMF (ACTIVE). A keypad requested during
@@ -782,7 +785,7 @@ internal fun PixelInCallScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
                             .testTag(InCallTags.SECONDARY_BANNER)
-                            .clickable(enabled = canSwapWith(secondaryInfo)) {
+                            .clickable(enabled = canSwapWith(secondaryInfo, call.phase)) {
                                 EvenStevenEvents.press(InCallTags.SECONDARY_BANNER, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }
@@ -809,7 +812,7 @@ internal fun PixelInCallScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            if (canSwapWith(secondaryInfo)) TextButton(onClick = {
+                            if (canSwapWith(secondaryInfo, call.phase)) TextButton(onClick = {
                                 EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                                 onSwap()
                             }) {
@@ -1350,7 +1353,7 @@ internal fun PixelInCallScreen(
                                             if (InCallLogic.needsAudioRouteDialog(call.availableRoutes.size)) {
                                                 showAudioDialog = true
                                             } else {
-                                                onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary))
+                                                onSelectAudioRoute(InCallLogic.nextAudioRoute(routeDisplay.primary, call.availableRoutes))
                                             }
                                         }
                                     )

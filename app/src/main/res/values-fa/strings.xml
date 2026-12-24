@@ -347,6 +347,8 @@
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
+    <string name="sms_role_lost_notice_title">EvenSteven is not the SMS app</string>
+    <string name="sms_role_lost_notice_body">SIM texts are not shown. Set EvenSteven as default SMS app to see them.</string>
     <string name="enter_number_or_sip">شماره یا نشانی SIP را وارد کنید</string>
     <string name="dialpad_keyboard_open">نشانی SIP را وارد کنید</string>
     <string name="dialpad_keypad_open">نمایش صفحه‌شماره‌گیر</string>
@@ -697,6 +699,7 @@
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">فرستنده ناشناس</string>
     <string name="messages_unreadable_body">یک پیامک رسید اما خوانده نشد. شاید هنوز در وب‌سایت ارائه‌دهنده شما دیده شود.</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>
@@ -711,6 +714,14 @@
     <string name="messages_mms_dismiss">بستن</string>
     <string name="messages_mms_access_unavailable">پیام در دسترس نیست</string>
     <string name="messages_mms_empty_carrier_messages">پیام اپراتوری وجود ندارد</string>
+    <string name="counterjoin_sent_k_of_m">%1$d از %2$d ارسال شد</string>
+    <string name="counterjoin_too_many_parts">پیام برای ارسال در بخش‌ها بیش از حد طولانی است؛ کوتاهش کنید</string>
+    <string name="counterjoin_pacer_refused">به‌تازگی بخش‌های زیادی از پیام ارسال شده است؛ بعداً دوباره تلاش کنید</string>
+    <string name="counterjoin_offer_title">ارسال به‌صورت بخش‌بخش؟</string>
+    <string name="counterjoin_offer_sends_as">به‌جای %2$d، به‌صورت %1$d بخش ارسال می‌شود</string>
+    <string name="counterjoin_offer_original">ارسال نسخه اصلی</string>
+    <string name="counterjoin_offer_replacement">ارسال نویسه‌های ساده</string>
+    <string name="counterjoin_show_parts">نمایش بخش‌های اصلی</string>
     <string name="retry_button">تلاش مجدد</string>
     <string name="account_caller_id_name">نام شناسه تماس‌گیرنده:</string>
     <string name="account_caller_id_name_hint">اختیاری، حداکثر ۱۵ نویسه. به‌عنوان نام تماس‌گیرنده نشان داده می‌شود. برای جستجوی اپراتور خالی بگذارید.</string>
