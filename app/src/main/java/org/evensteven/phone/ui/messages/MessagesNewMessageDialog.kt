@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,7 +51,11 @@ fun NewMessageDialogUi(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.messages_new)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // #963: scroll, so a short (landscape) window never squeezes the Message field.
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 // A started draft stays visible with its reason when its last line is gone (#41).
                 if (accountOptions.isEmpty() && !state.draftStarted) {
                     Text(
