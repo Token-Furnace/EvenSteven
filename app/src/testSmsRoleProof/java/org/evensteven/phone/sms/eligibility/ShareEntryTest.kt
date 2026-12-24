@@ -154,6 +154,16 @@ class ShareEntryTest {
         assertTrue(dismissTab.contains("scopedShareCacheClear(dialogContext, it)"))
         assertTrue(tab.contains("share_picture_\${it}."))
         assertTrue(main.contains(".takeLast(SHARE_CONSUMED_KEPT)"))
+        // round5: send-terminal branches clear scoped immediately, retryable failure does not.
+        val dispatched = tab.substringAfter("is VoipMessageSendResult.Dispatched -> {").substringBefore("is VoipMessageSendResult.Failed ->")
+        assertTrue(dispatched.contains("clearShareScopedTerminal()"))
+        assertTrue(dispatched.indexOf("clearShareScopedTerminal()") < dispatched.indexOf("dismissWithClear()"))
+        val mayHaveLeft = tab.substringAfter("if (res.storedInThread) onOpenThread(payload.accountId, payload.target, \"\")").substringBefore("} else {")
+        assertTrue(mayHaveLeft.contains("clearShareScopedTerminal()"))
+        assertTrue(mayHaveLeft.indexOf("clearShareScopedTerminal()") < mayHaveLeft.indexOf("dismissWithClear()"))
+        val retryable = tab.substringAfter("NewMessageUiEvent.SendFailed(res.reason)").substringBefore("\n                true")
+        assertFalse(retryable.contains("clearShareScopedTerminal()"))
+        assertTrue(tab.contains("fun clearShareScopedTerminal()"))
         val composer = read("messages/MessagesComposer.kt")
         assertTrue(composer.contains("produceState<ImageBitmap?>(null, uri)"))
     }

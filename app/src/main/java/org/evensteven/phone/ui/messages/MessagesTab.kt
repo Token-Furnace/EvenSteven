@@ -1183,17 +1183,28 @@ fun NewSipMessageDialog(
         onDismiss()
     }
 
+    /** #1152 round5: this delivery's unique cache prefix; null outside a share. */
+    val sharePrefix = initialShareId?.take(12)?.let { "share_picture_${it}." }
+
+    fun clearShareScopedTerminal() {
+        sharePrefix?.let { scopedShareCacheClear(dialogContext, it) }
+    }
+
     val onSent: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean = { payload, res ->
         sendToken = null
         when (res) {
             is VoipMessageSendResult.Dispatched -> {
                 onOpenThread(payload.accountId, payload.target, res.threadKey)
+                // #1152 round5: terminal send — outcome settled and read done, so the
+                // share cache file goes now (immediate, no hook); retryable failure below keeps it.
+                clearShareScopedTerminal()
                 dismissWithClear()
                 true
             }
             is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
                 // Staying open would invite a second copy; the thread shows the text as not confirmed.
                 if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                clearShareScopedTerminal()
                 dismissWithClear()
                 false
             } else {
