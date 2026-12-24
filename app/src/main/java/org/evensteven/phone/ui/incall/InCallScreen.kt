@@ -143,6 +143,7 @@ import org.evensteven.phone.sip.CallProblem
 import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.ui.CallProblemLine
 import org.evensteven.phone.ui.CallQualityReportDialog
+import org.evensteven.phone.ui.CallQualityScore
 import org.evensteven.phone.ui.CallQualityVerdict
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
@@ -1691,6 +1692,7 @@ internal fun PixelInCallScreen(
                             modifier = Modifier.testTag("incall_quality_details")
                         ) { Text(stringResource(R.string.quality_details)) }
                         if (!showStatsDetails) return@Column
+                        liveQuality?.let { CallQualityScore(it) }
                         if (st.remotePeer.isNotBlank()) {
                             CallStatRow(stringResource(R.string.call_stats_peer), st.remotePeer)
                         }

@@ -98,7 +98,7 @@ fun CallProblemLine(problem: CallProblem?, onClick: () -> Unit) {
     }
 }
 
-/** The plain-language part: a word per direction, then each problem with what to try. */
+/** The plain-language part: a word per direction, then each problem and one piece of advice. */
 @Composable
 fun CallQualityVerdict(quality: CallQualitySummary, problems: List<CallProblem>, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().testTag("call_quality"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -108,21 +108,42 @@ fun CallQualityVerdict(quality: CallQualitySummary, problems: List<CallProblem>,
         quality.theySee?.let { QualityRow(stringResource(R.string.quality_your_picture), stringResource(it.textRes())) }
         if (problems.isEmpty()) {
             Text(stringResource(R.string.quality_no_problems), style = MaterialTheme.typography.bodyMedium)
-        }
-        problems.forEach { problem ->
-            Column(Modifier.testTag("call_problem_${problem.name.lowercase()}")) {
+        } else {
+            problems.forEach { problem ->
                 Text(
                     stringResource(problem.textRes()),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    stringResource(problem.adviceRes()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("call_problem_${problem.name.lowercase()}"),
                 )
             }
+            val worst = problems.first()
+            Text(
+                stringResource(worst.adviceRes()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("call_quality_advice"),
+            )
         }
+    }
+}
+
+/** Estimated sound score (details only). */
+@Composable
+fun CallQualityScore(quality: CallQualitySummary) {
+    val locale = LocalConfiguration.current.locales[0]
+    val scoreFormat = remember(locale) {
+        NumberFormat.getNumberInstance(locale).apply { minimumFractionDigits = 1; maximumFractionDigits = 1 }
+    }
+    val scoreText = quality.estimatedScore?.let { stringResource(R.string.quality_score_value, scoreFormat.format(it.toDouble())) }
+        ?: stringResource(R.string.quality_unknown)
+    Column(Modifier.fillMaxWidth().testTag("call_quality_score")) {
+        QualityRow(stringResource(R.string.quality_score), scoreText)
+        Text(
+            stringResource(R.string.quality_score_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -155,7 +176,7 @@ private fun CallQualityFigures(quality: CallQualitySummary) {
         )
         QualityRow(
             stringResource(R.string.quality_round_trip),
-            quality.roundTripMs?.let { secondsText(it.toLong()) } ?: unknown,
+            quality.roundTripMs?.let { NumberFormat.getIntegerInstance(locale).format(it) + " ms" } ?: unknown,
         )
         if (quality.silentSeconds > 0) {
             QualityRow(stringResource(R.string.quality_silent_time), secondsText(quality.silentSeconds * 1000L))
@@ -175,7 +196,10 @@ fun CallQualitySection(quality: CallQualitySummary) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.quality_title), style = MaterialTheme.typography.titleMedium)
         CallQualityVerdict(quality, quality.problems)
-        if (details) CallQualityFigures(quality)
+        if (details) {
+            CallQualityScore(quality)
+            CallQualityFigures(quality)
+        }
         Row {
             TextButton(onClick = { details = !details }, modifier = Modifier.testTag("call_quality_details")) {
                 Text(stringResource(R.string.quality_details))

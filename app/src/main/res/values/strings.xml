@@ -508,6 +508,9 @@
     <string name="quality_frozen_time">Picture frozen</string>
     <string name="quality_black_time">Picture black</string>
     <string name="quality_seconds">%1$s s</string>
+    <string name="quality_score">Estimated sound score</string>
+    <string name="quality_score_value">%1$s of 5</string>
+    <string name="quality_score_note">Worked out from codec, loss and delay. An ordinary phone line reaches about 3.3.</string>
     <string name="call_stats_title">Call statistics</string>
     <string name="call_stats_unavailable">Waiting for RTP media stream&#8230;</string>
     <string name="call_stats_peer">Peer</string>

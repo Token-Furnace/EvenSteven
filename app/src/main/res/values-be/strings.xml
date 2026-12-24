@@ -1060,4 +1060,7 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Пашырана</string>
     <string name="emergency_advanced_removed_line">Раней выбраная лінія — больш недаступная</string>
+    <string name="quality_score">Ацэнка якасці гуку</string>
+    <string name="quality_score_value">%1$s з 5</string>
+    <string name="quality_score_note">Разлічана па кодэку, стратах і затрымцы. Звычайная тэлефонная лінія дае каля 3,3.</string>
 </resources>

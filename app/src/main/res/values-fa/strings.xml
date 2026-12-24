@@ -1036,4 +1036,7 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">پیشرفته</string>
     <string name="emergency_advanced_removed_line">خطی که قبلاً انتخاب شده بود — دیگر در دسترس نیست</string>
+    <string name="quality_score">امتیاز تخمینی صدا</string>
+    <string name="quality_score_value">%1$s از ۵</string>
+    <string name="quality_score_note">بر اساس کدک، از دست رفتن و تأخیر محاسبه شده است. یک خط تلفن معمولی حدود ۳٫۳ است.</string>
 </resources>

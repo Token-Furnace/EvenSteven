@@ -1084,4 +1084,7 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">متقدم</string>
     <string name="emergency_advanced_removed_line">السطر المختار سابقًا — لم يعد متاحًا</string>
+    <string name="quality_score">درجة الصوت المقدّرة</string>
+    <string name="quality_score_value">%1$s من 5</string>
+    <string name="quality_score_note">محسوبة من برنامج الترميز والفقدان والتأخير. يصل خط الهاتف العادي إلى نحو 3.3.</string>
 </resources>

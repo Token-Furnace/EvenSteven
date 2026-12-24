@@ -28,8 +28,10 @@ class CallQualityViewTest {
         composeRule.setContent { MaterialTheme { CallQualitySection(quality) } }
         composeRule.onNodeWithTag("call_problem_picture_frozen").assertIsDisplayed()
         composeRule.onAllNodesWithTag("call_quality_figures").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("call_quality_score").assertCountEquals(0)
         composeRule.onNodeWithTag("call_quality_details").performClick()
         composeRule.onNodeWithTag("call_quality_figures").assertIsDisplayed()
+        composeRule.onNodeWithTag("call_quality_score").assertIsDisplayed()
         composeRule.onNodeWithTag("call_quality_share").performClick()
         composeRule.onNodeWithTag("call_quality_report_text").assertIsDisplayed()
     }

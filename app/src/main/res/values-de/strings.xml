@@ -490,6 +490,9 @@
     <string name="quality_frozen_time">Bild eingefroren</string>
     <string name="quality_black_time">Bild schwarz</string>
     <string name="quality_seconds">%1$s s</string>
+    <string name="quality_score">Geschätzte Tonqualität</string>
+    <string name="quality_score_value">%1$s von 5</string>
+    <string name="quality_score_note">Berechnet aus Codec, Verlust und Verzögerung. Ein normales Telefon erreicht etwa 3,3.</string>
     <string name="call_stats_title">Anrufstatistik</string>
     <string name="call_stats_unavailable">Warte auf RTP-Medienstrom&#8230;</string>
     <string name="call_stats_peer">Gegenstelle</string>

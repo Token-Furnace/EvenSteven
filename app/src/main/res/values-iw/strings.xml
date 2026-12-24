@@ -1057,4 +1057,7 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">מתקדם</string>
     <string name="emergency_advanced_removed_line">הקו שנבחר קודם — אינו זמין עוד</string>
+    <string name="quality_score">ציון שמע משוער</string>
+    <string name="quality_score_value">%1$s מתוך 5</string>
+    <string name="quality_score_note">מחושב לפי מקודד, אובדן והשהיה. קו טלפון רגיל מגיע לכ-3.3.</string>
 </resources>

@@ -51,6 +51,8 @@ data class CallQualitySummary(
     val frozenMs: Long,
     val longestFreezeMs: Long,
     val blackSeconds: Int,
+    /** Estimated listening score (1.0..4.5, E-model), or null when unknown. Received direction only. */
+    val estimatedScore: Float? = null,
 ) {
     /** `key=value` pairs; [decode] ignores keys it does not know, so later versions can add some. */
     fun encode(): String = listOf(
@@ -58,7 +60,7 @@ data class CallQualitySummary(
         "problems" to problems.joinToString(","), "a" to audioCodec, "v" to videoCodec, "enc" to encryption,
         "lossrx" to lossReceivedPercent, "losstx" to lossSentPercent, "rtt" to roundTripMs,
         "silent" to silentSeconds, "freezes" to freezes, "frozen" to frozenMs, "longest" to longestFreezeMs,
-        "black" to blackSeconds,
+        "black" to blackSeconds, "mos" to estimatedScore,
     ).filter { it.second != null }.joinToString(";") { (key, value) ->
         "$key=" + value.toString().filter { it != ';' && it != '=' }
     }
@@ -75,6 +77,7 @@ data class CallQualitySummary(
         append("Audio: $audioCodec, lost receiving ${one(lossReceivedPercent)} %, ")
         append("lost sending ${lossSentPercent?.let { one(it) + " %" } ?: "unknown"}\n")
         append("Round trip: ${roundTripMs?.let { "$it ms" } ?: "unknown"}, no sound arriving: $silentSeconds s\n")
+        append("Estimated sound score: ${estimatedScore?.let { one(it) + " of 5 (E-model, ITU-T G.107.2, full-band scale)" } ?: "unknown"}\n")
         if (youSee != null || videoCodec.isNotBlank()) {
             append("Video: ${videoCodec.ifBlank { "unknown" }}, freezes: $freezes, frozen: $frozenMs ms, ")
             append("longest: $longestFreezeMs ms, black: $blackSeconds s\n")
@@ -110,6 +113,7 @@ data class CallQualitySummary(
                 frozenMs = map["frozen"]?.toLongOrNull() ?: 0L,
                 longestFreezeMs = map["longest"]?.toLongOrNull() ?: 0L,
                 blackSeconds = map["black"]?.toIntOrNull() ?: 0,
+                estimatedScore = map["mos"]?.toFloatOrNull(),
             )
         }
     }
@@ -151,6 +155,10 @@ class CallQualityTracker {
     private var videoLossOutCount = 0
     private var videoCodec = ""
     private var lastFlow: VideoFlow? = null
+    private var lastBytesRecv = -1L
+    private val rateWindow = ArrayDeque<Long>()
+    private var rateWindowSum = 0L
+    private var maxAvgPayloadKbps: Float? = null
 
     /** Call only while media is expected: time on hold is not part of the quality. */
     fun onSample(stats: SipCallStatsSnapshot, picture: VideoHealthState, muted: Boolean) {
@@ -171,6 +179,25 @@ class CallQualityTracker {
         val lossOut = stats.lossRateTxPercent.takeIf { rtt != null || it > 0f }
         if (lossOut != null) { lossOutSum += lossOut; lossOutCount++ }
         if (rtt != null) { rttSum += rtt; rttCount++ }
+
+        // Payload bit rate: highest average over any 5 s, because the encoder uses less in pauses.
+        // A lower counter means a new stream.
+        val bytes = stats.bytesRecv.toLong()
+        if (lastBytesRecv < 0L || bytes < lastBytesRecv) {
+            lastBytesRecv = bytes
+            rateWindow.clear()
+            rateWindowSum = 0L
+        } else {
+            val delta = bytes - lastBytesRecv
+            lastBytesRecv = bytes
+            rateWindow.addLast(delta)
+            rateWindowSum += delta
+            if (rateWindow.size > RATE_WINDOW_S) rateWindowSum -= rateWindow.removeFirst()
+            if (rateWindow.size == RATE_WINDOW_S) {
+                val kbps = (rateWindowSum.toFloat() * 8f / 1000f) / RATE_WINDOW_S
+                maxAvgPayloadKbps = maxOf(maxAvgPayloadKbps ?: 0f, kbps)
+            }
+        }
 
         if (picture != VideoHealthState.NOT_EXPECTED) {
             pictureSeconds++
@@ -224,6 +251,26 @@ class CallQualityTracker {
         val frozenShare = if (pictureSeconds > 0) (flow?.frozenMs ?: 0L) / 10f / pictureSeconds else 0f
         val badShare = if (pictureSeconds > 0) maxOf(frozenShare, badPictureSeconds * 100f / pictureSeconds) else 0f
         val silent = longestSilent >= SILENT_AFTER_S
+        val problems = CallProblem.entries.filter {
+            when (it) {
+                CallProblem.NO_SOUND_RECEIVED -> silent
+                CallProblem.MICROPHONE_SILENT -> micSilentSeen
+                CallProblem.NO_PICTURE -> noPictureSeen
+                CallProblem.PICTURE_FROZEN -> frozenSeen || (flow?.freezeCount ?: 0) > 0
+                CallProblem.PICTURE_BLACK -> blackSeconds > 0
+                CallProblem.LOSS_RECEIVING -> lossIn >= LOSS_FAIR
+                CallProblem.LOSS_SENDING -> (lossOut ?: 0f) >= LOSS_FAIR
+                CallProblem.DELAY -> (rtt ?: 0f) > RTT_POOR
+            }
+        }
+        val oneWayDelayMs = rtt?.let { it / 2f + stats.jitterMs + DEVICE_DELAY_MS }
+        val estimatedScore = if (stats.packetsRecv == 0 || CallProblem.NO_SOUND_RECEIVED in problems) null
+        else EModel.estimate(
+            codec = stats.audioCodec,
+            payloadKbps = maxAvgPayloadKbps,
+            lossPercent = lossIn,
+            oneWayDelayMs = oneWayDelayMs,
+        )
         return CallQualitySummary(
             seconds = seconds,
             youHear = when {
@@ -243,18 +290,7 @@ class CallQualityTracker {
                 videoLossOutCount == 0 -> QualityGrade.UNKNOWN
                 else -> byLoss((videoLossOutSum / videoLossOutCount).toFloat())
             },
-            problems = CallProblem.entries.filter {
-                when (it) {
-                    CallProblem.NO_SOUND_RECEIVED -> silent
-                    CallProblem.MICROPHONE_SILENT -> micSilentSeen
-                    CallProblem.NO_PICTURE -> noPictureSeen
-                    CallProblem.PICTURE_FROZEN -> frozenSeen || (flow?.freezeCount ?: 0) > 0
-                    CallProblem.PICTURE_BLACK -> blackSeconds > 0
-                    CallProblem.LOSS_RECEIVING -> lossIn >= LOSS_FAIR
-                    CallProblem.LOSS_SENDING -> (lossOut ?: 0f) >= LOSS_FAIR
-                    CallProblem.DELAY -> (rtt ?: 0f) > RTT_POOR
-                }
-            },
+            problems = problems,
             audioCodec = stats.audioCodec,
             videoCodec = videoCodec,
             encryption = stats.encryption,
@@ -266,6 +302,7 @@ class CallQualityTracker {
             frozenMs = flow?.frozenMs ?: 0L,
             longestFreezeMs = flow?.longestFreezeMs ?: 0L,
             blackSeconds = blackSeconds,
+            estimatedScore = estimatedScore,
         )
     }
 
@@ -290,5 +327,7 @@ class CallQualityTracker {
         const val LOSS_POOR = 8f
         const val RTT_FAIR = 200f
         const val RTT_POOR = 300f
+        const val RATE_WINDOW_S = 5
+        const val DEVICE_DELAY_MS = 30f
     }
 }

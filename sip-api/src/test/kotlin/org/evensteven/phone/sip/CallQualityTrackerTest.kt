@@ -170,6 +170,91 @@ class CallQualityTrackerTest {
         assertEquals(audio, CallQualitySummary.decode(audio.encode()))
     }
 
+    @Test
+    fun `old stored text without mos decodes to null estimated score`() {
+        val read = CallQualitySummary.decode("s=7;hear=GOOD;heard=FAIR;problems=;a=opus;enc=SRTP;lossrx=0.0")!!
+        assertNull(read.estimatedScore)
+    }
+
+    @Test
+    fun `estimated score is present for a clean g711 call and keeps grades unchanged`() {
+        val t = CallQualityTracker()
+        var packets = 0
+        var bytes = 0
+        repeat(10) {
+            packets += 50
+            bytes += 10000 // 80 kbit/s payload, plenty for G.711
+            t.onSample(
+                sample("PCMU", 8000, packets, bytes, 40f, 20f),
+                VideoHealthState.NOT_EXPECTED, false,
+            )
+        }
+        val s = t.summary()!!
+        // Hand check (G.107.2): clean G.711 about 3.25
+        assertTrue(s.estimatedScore != null && s.estimatedScore!! in 3.15f..3.35f)
+        assertEquals(QualityGrade.GOOD, s.youHear)
+        assertEquals(QualityGrade.GOOD, s.theyHear)
+        assertTrue(s.report().contains("Estimated sound score:"))
+        assertTrue(s.report().contains("of 5 (E-model, ITU-T G.107.2, full-band scale)"))
+    }
+
+    @Test
+    fun `estimated score is null when nothing arrived or sound was missing`() {
+        val t = CallQualityTracker()
+        // no packets arrived at all
+        t.onSample(
+            SipCallStatsSnapshot("", "", "PCMU", 8000, "", "None", 0f, 0f, 0, 0, 0, 0, 0f, 0f, 0, 0f, 0f),
+            VideoHealthState.NOT_EXPECTED, false,
+        )
+        assertNull(t.summary()!!.estimatedScore)
+
+        // NO_SOUND_RECEIVED case
+        val t2 = CallQualityTracker()
+        var packets = 0
+        var bytes = 0
+        repeat(5) { packets += 50; bytes += 10000; t2.onSample(sample("PCMU", 8000, packets, bytes, 40f, 20f, packets), VideoHealthState.NOT_EXPECTED, false) }
+        repeat(6) { t2.onSample(sample("PCMU", 8000, packets, bytes, 40f, 20f, packets), VideoHealthState.NOT_EXPECTED, false) }
+        val s2 = t2.summary()!!
+        assertTrue(CallProblem.NO_SOUND_RECEIVED in s2.problems)
+        assertNull(s2.estimatedScore)
+    }
+
+    @Test
+    fun `estimated score uses the highest 5 s payload rate`() {
+        val t = CallQualityTracker()
+        var packets = 0
+        var bytes = 0
+        // 5 seconds at 16 kbit/s (2000 bytes/s), then 5 seconds at 32 kbit/s (4000 bytes/s)
+        repeat(5) { packets += 50; bytes += 2000; t.onSample(sample("opus", 48000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        repeat(5) { packets += 50; bytes += 4000; t.onSample(sample("opus", 48000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        val high = t.summary()!!.estimatedScore!! // should reflect 32 kbit/s, not 16
+        val tLow = CallQualityTracker()
+        var p2 = 0; var b2 = 0
+        repeat(10) { p2 += 50; b2 += 2000; tLow.onSample(sample("opus", 48000, p2, b2, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        val low = tLow.summary()!!.estimatedScore!!
+        assertTrue("high=$high low=$low", high > low)
+    }
+
+    @Test
+    fun `estimated score unknown codec is null`() {
+        val t = CallQualityTracker()
+        var packets = 0; var bytes = 0
+        repeat(10) { packets += 50; bytes += 4000; t.onSample(sample("G726", 8000, packets, bytes, 40f, 20f), VideoHealthState.NOT_EXPECTED, false) }
+        assertNull(t.summary()!!.estimatedScore)
+        assertTrue(t.summary()!!.report().contains("Estimated sound score: unknown"))
+    }
+
+    private fun sample(
+        codec: String, rate: Int, packetsRecv: Int, bytes: Int, rttMs: Float, jitterMs: Float, packetsSent: Int = packetsRecv,
+    ) = SipCallStatsSnapshot(
+        remotePeer = "", sipCallId = "", audioCodec = codec, audioSampleRateHz = rate,
+        videoCodec = "", encryption = "SRTP", downloadKbps = 40f, uploadKbps = 40f,
+        packetsRecv = packetsRecv, packetsSent = packetsSent,
+        bytesRecv = bytes, bytesSent = bytes, lossRateRxPercent = 0f, lossRateTxPercent = 0f,
+        discardedPackets = 0, jitterMs = jitterMs, roundTripMs = rttMs,
+        lateRatePercent = 0f, micSilenced = false, videoStream = null,
+    )
+
     private fun lastAudio() = SipCallStatsSnapshot(
         "", "", "PCMU", 8000, "", "None", 0f, 0f, 1, 1, 1, 1, 0f, 0f, 0, 0f, 0f,
     )
