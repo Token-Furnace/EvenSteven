@@ -23,7 +23,7 @@ UI_FILES = {
     "SettingsNetworkSections.kt": NETWORK,
     "SettingsScreeningSections.kt": SCREENING_UI,
 }
-BASE = "1a34cee"  # stacked #36 base this UI branch builds on
+BASE = "6c497828d"  # re-pinned 2026-12-24: manifest since 1a34cee evolved via landed PRs (#844 ringing meta, #834 NearWriteUpJobService + taskAffinity, #957/#1097/#1131 FGS specialUse/microphone types, #1096 CALL_PHONE permission, #1019 fullUser); guard tracks changes from this pin forward, screening shape still hermetically checked below
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 DISCLAIMER = (
     r"Screens SIP calls, and cellular calls that Android passes to EvenSteven.\n"
