@@ -1190,6 +1190,75 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
     }
 
     /**
+     * Issue #987 backup: every stored text oldest insertion first, with the merged-conversation
+     * seq rows. Throws when the store cannot be read, so a backup never silently misses texts.
+     */
+    fun exportMessagesHistory(): Pair<List<VoipMessageRow>, List<ConversationSeqRow>> {
+        val current = dao ?: throw IllegalStateException("message store unavailable")
+        return current.allByRowid() to current.conversationSeqs()
+    }
+
+    /**
+     * Issue #987 restore: writes the texts back oldest insertion first, then re-publishes the seq
+     * rows in seq order. False when the store cannot take them (quarantined or closed); true even
+     * when every id already exists, which updates in place and keeps each rowid (#609).
+     */
+    fun restoreMessagesHistory(
+        rows: List<VoipMessageRow>,
+        seqs: List<ConversationSeqRow>,
+        backupAnnounced: Map<String, Int> = emptyMap(),
+    ): Boolean {
+        val db = database ?: return false
+        val current = dao ?: return false
+        // Never wait for a long import on the main thread: refuse instead, the summary says so.
+        if (!onMainThread) statusLock.lock() else if (!statusLock.tryLock()) return false
+        try {
+            db.runInTransaction {
+                rows.forEach { row ->
+                    val old = current.byId(row.id)
+                    when {
+                        old == null -> current.upsert(withBackupAnnounced(row, backupAnnounced[row.id]))
+                        else -> current.upsert(keepMarks(row, old))
+                    }
+                }
+                seqs.sortedBy { it.seq }.forEach { current.insertConversationSeq(it) }
+            }
+        } finally {
+            statusLock.unlock()
+        }
+        refreshConversations()
+        return true
+    }
+
+    /**
+     * Same-id redelivery policy as [insertOrReplace] (:1150): the marks that are not part of a
+     * message stay too, so restoring an older backup over live rows never resets a fail-closed
+     * send-attempt mark or drops a copy pairing (#987 repair D2). #950's `announced` column, when
+     * the schema has it, is kept the same way (D4).
+     */
+    private fun keepMarks(row: VoipMessageRow, old: VoipMessageRow): VoipMessageRow {
+        val kept = row.copy(sendAttemptStarted = old.sendAttemptStarted, copyId = old.copyId)
+        announcedOf(old)?.let { setAnnounced(kept, it) }
+        return kept
+    }
+
+    private fun withBackupAnnounced(row: VoipMessageRow, announced: Int?): VoipMessageRow {
+        if (announced == null) return row
+        setAnnounced(row, announced)
+        return row
+    }
+
+    /** #950's `announced` column through reflection: absent on this schema, present after #950. */
+    private val announcedField by lazy {
+        runCatching { VoipMessageRow::class.java.getDeclaredField("announced").apply { isAccessible = true } }.getOrNull()
+    }
+
+    private fun announcedOf(row: VoipMessageRow): Int? = announcedField?.get(row) as? Int
+    private fun setAnnounced(row: VoipMessageRow, value: Int) {
+        announcedField?.set(row, value)
+    }
+
+    /**
      * #609 merged-seq adapter (VoIP messages DB, parallel to the call-log
      * DB's `merged_call_seq`): one AUTOINCREMENT seq per conversation
      * last-message identity in `merged_conv_seq`, assigned in encounter

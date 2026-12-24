@@ -607,6 +607,7 @@ val patchLinphoneAar = tasks.register<org.gradle.api.tasks.Exec>("patchLinphoneA
     inputs.files(linphoneUpstream)
     inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/build-linphone-aar.py"))
     inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/MediastreamerAndroidContext.java"))
+    inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/BuildConfig.java"))
     inputs.file(androidJarForPatch)
     // The class bytes come from the daemon's javac; a different JDK is a
     // different input even when the AAR and the source are unchanged.
@@ -795,6 +796,11 @@ androidComponents.onVariants { variant ->
             // demanding an arm64 library.
             if (!engineFree && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/liblinphone.so")
+            }
+            // G.729 plugin (linphone-patch/README.md). The F-Droid recipe deletes
+            // the prebuilt file and builds the codec into the SDK instead.
+            if (!engineFree && !fdroidWithoutAmr) {
+                shipped64.forEach { command += listOf("--require-lib", "$it/libmsbcg729.so") }
             }
             command += nativeInputs.files.map { it.absolutePath }
             command += jniLibDirs.map { it.absolutePath }

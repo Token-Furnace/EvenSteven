@@ -39,6 +39,7 @@ tree ships today:
 |---|---|---|---|
 | Linphone engine | Bundled (Maven SDK) | Bundled, built from source by the recipe | None |
 | AMR codec | `libmsamr.so` vendored for arm64-v8a/armeabi-v7a, but SDK 5.4.129 does not register it, so AMR/AMR-WB are not offered | Removed in recipe prebuild | None |
+| G.729 codec | Required (`libmsbcg729.so`, from pinned bcg729 source) | Built into the source-built SDK | None |
 | Tailscale bridge | Bundled (local AAR) | Built from source in the recipe build | None |
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
@@ -222,13 +223,14 @@ Please remove account details, phone numbers and private logs before filing issu
 - **End-to-End & Media Encryption:** Per-account media encryption selector supporting **SRTP**, **DTLS-SRTP**, and **ZRTP (E2E)** with an optional *"Require encryption"* strict mode, live lock indicator in `InCallActivity`, interactive **ZRTP SAS 4-character verification dialog**, and **SIP over TLS**.
 - **SIP Video Calls (Direct & Over Tailscale):** Dedicated **Audio** and **Video** dialpad actions for SIP lines (with on-demand `CAMERA` permission), full-screen remote video + draggable/tappable local camera PiP preview, front/rear camera switching, incoming *"Answer with video"* option, mid-call audio-to-video re-INVITE upgrade/accept/decline, and Android 14/15-compliant dynamic `FOREGROUND_SERVICE_CAMERA` handling.
 - **Audio Codec Manager:** Reorder and toggle the SIP speech codecs the
-  Linphone core actually registers (`Opus`, `PCMU`, `PCMA`, `Speex` on shipped
-  builds) with mandatory `PCMU`/`PCMA` fallback protection. `libmsamr.so`
-  (`msamr` + `opencore-amr` + `vo-amrwbenc`) is vendored for
-  `arm64-v8a`/`armeabi-v7a`, but SDK 5.4.129 does not register it (there is
-  no public plugin-load API), so AMR/AMR-WB are not offered; G.722/GSM/iLBC
-  are not packaged either. The settings list is filtered per ABI/variant, and
-  the AMR-enable block stays dormant until a build registers the plugin.
+  Linphone core actually registers (`Opus`, `G.722`, `G.729`, `GSM`, `PCMU`,
+  `PCMA`, `Speex` on shipped builds) with mandatory `PCMU`/`PCMA` fallback
+  protection. `libmsamr.so` (`msamr` + `opencore-amr` + `vo-amrwbenc`) is
+  vendored for `arm64-v8a`/`armeabi-v7a`, but SDK 5.4.129 does not register
+  it (there is no public plugin-load API), so AMR/AMR-WB are not offered;
+  the settings list is filtered per ABI/variant, and the AMR-enable block
+  stays dormant until a build registers the plugin. `G.729` comes from
+  `libmsbcg729.so` (see the variant matrix above).
 - **SIP MESSAGE (RFC 3428 / Asterisk & SIP-SMS):** Dedicated **Messages** tab backed by local SQLite, unified canonical `user@domain` threads, delivery status tracking, long-press Copy / Delete single message, and background notifications.
 
 ### Embedded Tailscale (`tsnet`), UnifiedPush / ntfy & System Tailscale Integration
@@ -309,6 +311,7 @@ gradle assembleRelease
 
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
+- G.729 by Belledonne **`bcg729`** (GPLv3).
 - Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). The library also contains Silero VAD (MIT) and data from pyannote speaker-diarization-community-1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to C++). Notices for these and the other third-party components we identified ship in APKs built with the engine: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.

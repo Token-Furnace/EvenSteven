@@ -84,6 +84,8 @@ class TestCheckDistributionDex(unittest.TestCase):
         if variant == "standard":
             entries["lib/arm64-v8a/libmsamr.so"] = elf
             entries["lib/armeabi-v7a/libmsamr.so"] = b""
+            entries["lib/arm64-v8a/libmsbcg729.so"] = elf
+            entries["lib/armeabi-v7a/libmsbcg729.so"] = b""
         entries.update(dex_entries)
         with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for name, data in entries.items():

@@ -38,6 +38,7 @@ Debug builds use the AGP debug signer.
 | Feature | Play release | F-Droid recipe build | Non-Play SMS ship | Lab debug | Shell-only |
 |---|---|---|---|---|---|
 | AMR codec | Vendored (`libmsamr.so` both ABIs) but not registered by SDK 5.4.129, so not offered | Omitted (recipe deletes lib + sets property; filter hides AMR) | Vendored, not registered/offered | Vendored, not registered/offered | None (`:app` excluded) |
+| G.729 codec | Bundled (`libmsbcg729.so` both ABIs) | Built into the SDK from source (`ENABLE_G729`) | Bundled | Bundled | None |
 | SMS role proof | Absent (no flavor/permissions/components) | Absent (recipe sets neither property) | **Bundled** (flavor+release, main package, `-smsproof` versionName) | Only with `-PsmsRoleProof=true` (debug, `.smsroleproof` app) | None |
 | Embedded Tailscale | Bundled by default (CI `TS_STANDARD`; `aarless` omits AAR+bridge) | Bundled, built from source by recipe (CI `TS_FDROID`) | Bundled | Bundled | None |
 | Linphone engine | Bundled (SDK 5.4.129) | Bundled (source-built by recipe) | Bundled | Bundled | None |
