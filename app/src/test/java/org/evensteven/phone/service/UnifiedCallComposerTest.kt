@@ -674,9 +674,23 @@ class UnifiedCallComposerTest {
 
     @Test
     fun planSwap_sipSip_none() {
+        // #1056: SIP+SIP swap is now planned (was NONE — the button did
+        // nothing); an INCOMING secondary still cannot be swapped.
+        assertEquals(
+            SwapAction.SIP_SWAP,
+            UnifiedCallActionPlanner.planSwap(CallTransportType.SIP, CallTransportType.SIP)
+        )
         assertEquals(
             SwapAction.NONE,
-            UnifiedCallActionPlanner.planSwap(CallTransportType.SIP, CallTransportType.SIP)
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.SIP, CallPhase.INCOMING
+            )
+        )
+        assertEquals(
+            SwapAction.SIP_SWAP,
+            UnifiedCallActionPlanner.planSwap(
+                CallTransportType.SIP, CallTransportType.SIP, CallPhase.ON_HOLD
+            )
         )
     }
 

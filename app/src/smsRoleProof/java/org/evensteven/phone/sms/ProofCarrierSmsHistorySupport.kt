@@ -529,75 +529,42 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 cursor.getInt(7) == Telephony.Sms.STATUS_COMPLETE,
             unconfirmed = cursor.getInt(8) == ERROR_UNCONFIRMED,
         )
-        val cappedRows = runCatching {
+        val smsRows = runCatching {
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
                 projection,
                 null,
                 null,
                 // #609 follow-up: _ID is the provider's insert order (persisted
-                // at insert); DESC primary keeps the arrival-newest rows inside
-                // the MAX_ROWS cap under clock jumps. Wall DATE stays
-                // display-only (rows carry dateMs for display).
+                // at insert); DESC primary keeps the rows arrival-newest inside
+                // any window under clock jumps. Wall DATE stays display-only
+                // (rows carry dateMs for display). #1110: the history load no
+                // longer caps at MAX_ROWS newest-first across all threads —
+                // every row loads, so no conversation (or older message inside
+                // one) can vanish behind the cap.
                 "${Telephony.Sms._ID} DESC",
             )?.use { cursor ->
                 val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
-                while (cursor.moveToNext() && out.size < MAX_ROWS) out += smsRow(cursor)
+                while (cursor.moveToNext()) out += smsRow(cursor)
                 out
             }.orEmpty()
         }.getOrDefault(emptyList())
-        // #1110: the capped load above is newest-first across all threads,
-        // so a conversation whose rows are all older than the cap used to
-        // vanish from the list. Scan ids only (no bodies) to find each
-        // thread's latest row, then fetch the full rows the cap missed.
-        // History inside a thread stays capped as before; every thread
-        // now at least appears, with its latest message as the preview.
-        val backfillRows = runCatching {
-            val skeleton = context.contentResolver.query(
-                Telephony.Sms.CONTENT_URI,
-                arrayOf(Telephony.Sms._ID, Telephony.Sms.SUBSCRIPTION_ID, Telephony.Sms.ADDRESS),
-                null,
-                null,
-                "${Telephony.Sms._ID} DESC",
-            )?.use { cursor ->
-                buildList {
-                    while (cursor.moveToNext()) {
-                        add(
-                            CarrierSmsHistoryMapper.ThreadSkeletonRow(
-                                providerId = cursor.getLong(0),
-                                subscriptionId = cursor.getInt(1),
-                                address = cursor.getString(2).orEmpty(),
-                            )
-                        )
-                    }
-                }
-            }.orEmpty()
-            val presentThreadKeys = cappedRows
-                .map { CarrierSmsHistoryMapper.carrierThreadKey(it.subscriptionId, it.address) }
-                .toSet()
-            val missingIds = CarrierSmsHistoryMapper.missingLatestIds(
-                CarrierSmsHistoryMapper.latestProviderIdPerThread(skeleton),
-                presentThreadKeys,
-            )
-            missingIds.chunked(500).flatMap { chunk ->
-                context.contentResolver.query(
-                    Telephony.Sms.CONTENT_URI,
-                    projection,
-                    "${Telephony.Sms._ID} IN (${chunk.joinToString(",")})",
-                    null,
-                    null,
-                )?.use { cursor ->
-                    buildList { while (cursor.moveToNext()) add(smsRow(cursor)) }
-                }.orEmpty()
-            }
-        }.getOrDefault(emptyList())
-        val mmsLatestIds = org.evensteven.phone.sms.eligibility.MmsLive.latestPerThreadIds(context).values.toSet()
-        val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context, mmsLatestIds)
-        return CarrierSmsHistoryMapper.mapHistory(cappedRows + backfillRows + mmsRows).also { cache = it }
+        // #1110: the loads above are uncapped, so every thread's latest row
+        // (and every older row inside it) is already among [smsRows]/[mmsRows];
+        // the per-thread latest-row backfill #1127 added is superseded and gone.
+        val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
+        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows).also { cache = it }
     }
 
     private companion object {
         const val LOG_TAG = "EvenStevenCarrierSms"
+        // History cap lifted (#1110): the load reads every row in one _id DESC
+        // query instead of capping newest-first across threads, so no
+        // conversation (or older message inside one) can vanish behind the cap.
+        // Cost, deliberate: a whole-store full-row read at Messages open,
+        // bounded by store size (no silent 500->5000 raise); kept uncapped so
+        // history per thread is complete. The const stays because the
+        // SQL-mirror pin reads it.
         const val MAX_ROWS = 500
         const val MAX_BLOCKED_ROWS = 500
         const val ERROR_UNCONFIRMED = SmsReports.ERROR_UNCONFIRMED
