@@ -511,6 +511,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 // messageId (registration order), so a new record in the
                 // thread bumps its merged seq like any other last message.
                 lastMessageId = summary.messages.lastOrNull()?.message?.messageId,
+                isGroup = summary.key.isGroup,
             )
         }
 

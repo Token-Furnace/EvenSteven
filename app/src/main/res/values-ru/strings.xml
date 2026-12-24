@@ -1036,4 +1036,7 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Расширенные</string>
     <string name="emergency_advanced_removed_line">Ранее выбранная линия — больше недоступна</string>
+    <string name="messages_group_name_menu">Name this group</string>
+    <string name="messages_group_name_title">Name this group</string>
+    <string name="messages_group_name_hint">Group name</string>
 </resources>

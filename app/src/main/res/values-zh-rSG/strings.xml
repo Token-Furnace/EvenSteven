@@ -987,4 +987,7 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">高级设置</string>
     <string name="emergency_advanced_removed_line">之前选择的线路 — 已不可用</string>
+    <string name="messages_group_name_menu">Name this group</string>
+    <string name="messages_group_name_title">Name this group</string>
+    <string name="messages_group_name_hint">Group name</string>
 </resources>

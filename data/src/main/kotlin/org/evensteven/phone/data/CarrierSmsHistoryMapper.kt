@@ -205,6 +205,7 @@ object CarrierSmsHistoryMapper {
                 // (carrier:<providerId> or MMS external id), so the merged
                 // conversations sort can key its unified sequence on it.
                 lastMessageId = last.id,
+                isGroup = addressesOf(last.remoteAddress).size > 1,
             )
         }
         // Newest-first by each thread's latest unified key (the same key

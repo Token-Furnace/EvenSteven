@@ -75,5 +75,9 @@ data class VoipConversation(
      * external ids). Null only for stub conversations with no such row
      * (MMS registry stubs), which fall back to [threadKey] as identity.
      */
-    val lastMessageId: String? = null
+    val lastMessageId: String? = null,
+    /** True when the thread has more than one recipient (carrier group or group MMS). */
+    val isGroup: Boolean = false,
+    /** The user's own name for a group thread; null when none is set. */
+    val customName: String? = null
 )

@@ -11,6 +11,7 @@ import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -232,6 +233,23 @@ class CarrierSmsHistoryMapperTest {
         for ((address, key) in mapOf("+12125550101" to "2125550101", "72727" to "72727", "" to "", "Bank" to "bank", "Shop" to "shop", "a1@example.com" to "a1@example.com")) {
             assertEquals("carrier:4|$key", CarrierSmsHistoryMapper.carrierThreadKey(4, address))
         }
+    }
+
+    @Test
+    fun `group conversations are flagged and single ones are not`() {
+        val rows = listOf(
+            row(1, address = "2125550101;2125550102", body = "group"),
+            row(2, address = "+12125550103", body = "single"),
+        )
+
+        val (conversations, _) = CarrierSmsHistoryMapper.mapHistory(rows)
+
+        val group = conversations.single { it.threadKey == "carrier:1|2125550101;2125550102" }
+        val single = conversations.single { it.threadKey == "carrier:1|2125550103" }
+        assertTrue(group.isGroup)
+        assertEquals("2125550101;2125550102", group.remoteDisplayName)
+        assertFalse(single.isGroup)
+        assertEquals("+12125550103", single.remoteDisplayName)
     }
 
     @Test

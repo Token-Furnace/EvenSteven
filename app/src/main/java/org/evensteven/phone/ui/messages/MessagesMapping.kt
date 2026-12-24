@@ -97,9 +97,9 @@ fun VoipConversation.toThreadListItemUi(
     accountId = accountId,
     remoteAddress = remoteAddress,
     remoteDisplayName = remoteDisplayName,
-    title = remoteDisplayName,
+    title = resolvedTitle(),
     preview = lastMessagePreview,
-    initial = initialFor(remoteDisplayName),
+    initial = initialFor(resolvedTitle()),
     unreadCount = unreadCount,
     timestampMs = lastTimestampMs,
     accountLabel = accountLabelOrFallback(accountLabel),
@@ -107,8 +107,19 @@ fun VoipConversation.toThreadListItemUi(
     // #1114: a blank preview on a plain SIP thread is a text-less arrival
     // stored as a placeholder row, never a picture message.
     previewIsCannotShow = lastMessagePreview.isBlank() &&
-        transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE
+        transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE,
+    isGroup = isGroup,
+    customName = customName,
 )
+
+/**
+ * #1113 group conversation naming: the presentation title of a conversation —
+ * the user-chosen group name when set, else the display name. Never written
+ * back into [remoteDisplayName]: the member list stays the data source for
+ * sending and member display.
+ */
+fun VoipConversation.resolvedTitle(): String =
+    customName?.takeIf { it.isNotBlank() } ?: remoteDisplayName
 
 /**
  * Whole-list mapping with the original lookups applied per row:

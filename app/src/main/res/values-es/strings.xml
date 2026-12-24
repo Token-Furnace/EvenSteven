@@ -1002,4 +1002,7 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Avanzado</string>
     <string name="emergency_advanced_removed_line">Línea elegida anteriormente — ya no disponible</string>
+    <string name="messages_group_name_menu">Name this group</string>
+    <string name="messages_group_name_title">Name this group</string>
+    <string name="messages_group_name_hint">Group name</string>
 </resources>

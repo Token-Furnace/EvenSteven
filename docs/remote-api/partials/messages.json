@@ -312,7 +312,7 @@
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow`",
-      "dataSource": "ThreadListItemUi.title = VoipConversation.remoteDisplayName",
+      "dataSource": "ThreadListItemUi.title = VoipConversation.resolvedTitle(): customName?.takeIf { it.isNotBlank() } ?: remoteDisplayName; customName overlaid from ConversationNameRepository.names() in MainActivity",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesState.kt#`accountId`",
       "enginePaths": {
         "baresip": "No engine call.",
@@ -568,7 +568,7 @@
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation`",
-      "dataSource": "VoipConversation.remoteDisplayName",
+      "dataSource": "VoipConversation.resolvedTitle(): customName?.takeIf { it.isNotBlank() } ?: remoteDisplayName; the sheet receives the overlay from ConversationNameRepository.names() in MainActivity",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/VoipMessage.kt#`body`",
       "enginePaths": {
         "baresip": "No engine call.",
@@ -2778,6 +2778,302 @@
       },
       "conditions": "Close button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_dismiss.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`"
+    },
+    {
+      "id": "messages_thread_header_menu",
+      "parent": "messages_thread_header",
+      "kind": "menu",
+      "role": "Menu",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.messages_group_name_menu",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "collapsed",
+        "expanded",
+        "group_thread_only",
+        "hidden_for_one_to_one_and_blocked"
+      ],
+      "actions": [],
+      "codePath": "Header overflow DropdownMenu (messages_thread_header_menu_button) with the group rename item; shown only when isGroup && !blocked",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick={renameMenuExpanded=true}`",
+      "dataSource": "conversation.isGroup && !isBlockedThread gate; DropdownMenu expanded state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation`",
+      "enginePaths": {
+        "baresip": "No engine call; presentation only.",
+        "linphone": "No engine call; presentation only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Rendered in the thread sheet header of group threads that are not blocked; the overflow button opens it.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick={renameMenuExpanded=true}`"
+    },
+    {
+      "id": "messages_thread_header_menu_name_group_item",
+      "parent": "messages_thread_header_menu",
+      "kind": "menu_item",
+      "role": "MenuItem",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_group_name_menu",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "tap: open the group rename dialog"
+      ],
+      "codePath": "DropdownMenuItem onClick closes the menu and opens GroupRenameDialog for this thread",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:DropdownMenuItem|onClick={renameMenuExpanded=false}`",
+      "dataSource": "R.string.messages_group_name_menu label; threadKey of the open thread",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation`",
+      "enginePaths": {
+        "baresip": "No engine call; presentation only.",
+        "linphone": "No engine call; presentation only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Group threads only, unblocked; tap records nothing itself, it opens the dialog.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:DropdownMenuItem|onClick={renameMenuExpanded=false}`"
+    },
+    {
+      "id": "messages_mms_thread_header_menu_button",
+      "parent": "messages_thread_sheet",
+      "kind": "icon_button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.messages_group_name_menu",
+        "contentDescriptionText": null
+      },
+      "states": [
+        "group_thread_only",
+        "hidden_for_one_to_one_and_blocked"
+      ],
+      "actions": [
+        "tap: open header menu with Name this group"
+      ],
+      "codePath": "mms: branch header overflow IconButton (testTag messages_thread_header_menu_button) opens the same menu",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:IconButton|onClick={mmsRenameMenuExpanded=true}`",
+      "dataSource": "conversation.isGroup && !isBlockedThread gate",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`",
+      "enginePaths": {
+        "baresip": "No engine call; presentation only.",
+        "linphone": "No engine call; presentation only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "mms: registry threads render the same header treatment inside their branch.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:IconButton|onClick={mmsRenameMenuExpanded=true}`"
+    },
+    {
+      "id": "messages_mms_thread_header_menu_name_group_item",
+      "parent": "messages_thread_header_menu",
+      "kind": "menu_item",
+      "role": "MenuItem",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_group_name_menu",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "tap: open the group rename dialog"
+      ],
+      "codePath": "mms: branch DropdownMenuItem closes the menu and opens GroupRenameDialog",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:DropdownMenuItem|onClick={mmsRenameMenuExpanded=false}`",
+      "dataSource": "R.string.messages_group_name_menu label",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`",
+      "enginePaths": {
+        "baresip": "No engine call; presentation only.",
+        "linphone": "No engine call; presentation only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Group mms threads only, unblocked.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:DropdownMenuItem|onClick={mmsRenameMenuExpanded=false}`"
+    },
+    {
+      "id": "messages_group_rename_dialog",
+      "parent": "messages_thread_sheet",
+      "kind": "dialog",
+      "role": "Dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "open",
+        "dismissed",
+        "reset_shown_when_name_exists"
+      ],
+      "actions": [
+        "save records name",
+        "reset clears name",
+        "cancel dismisses"
+      ],
+      "codePath": "GroupRenameDialog AlertDialog over the thread sheet header menu Name this group item",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "dataSource": "currentName = conversation.customName prefill; onRenameGroup/onClearGroupName callbacks wired to ConversationNameRepository in MainActivity",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "enginePaths": {
+        "baresip": "No engine call; naming sends nothing.",
+        "linphone": "No engine call; naming sends nothing.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Opened from the header menu item only for group threads; Save with blank text clears (setGroupName blank clears).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`"
+    },
+    {
+      "id": "messages_group_rename_title",
+      "parent": "messages_group_rename_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_group_name_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always_visible"
+      ],
+      "actions": [],
+      "codePath": "AlertDialog title Text(stringResource(R.string.messages_group_name_title))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "dataSource": "Static string resource",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Dialog title of the group rename dialog.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`"
+    },
+    {
+      "id": "messages_group_rename_field",
+      "parent": "messages_group_rename_dialog",
+      "kind": "text_field",
+      "role": "TextField",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_group_name_hint",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "prefilled_current_name",
+        "empty_when_unnamed"
+      ],
+      "actions": [
+        "type name"
+      ],
+      "codePath": "OutlinedTextField singleLine fillMaxWidth, label hint, prefill conversation.customName",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:OutlinedTextField|onValueChange={text=it},label={Text(stringResource(R.string.mes}`",
+      "dataSource": "currentName.orEmpty() prefill; typed text held in dialog state until Save",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Single line; Save sends the field text to onRenameGroup even when blank (repository clears on blank).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:OutlinedTextField|onValueChange={text=it},label={Text(stringResource(R.string.mes}`"
+    },
+    {
+      "id": "messages_group_rename_save",
+      "parent": "messages_group_rename_dialog",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.save",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "tap: record the typed name and close"
+      ],
+      "codePath": "Button onClick { onRenameGroup(threadKey, text); onDismiss() }",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:Button|onClick={onRenameGroup(threadKey,text)}`",
+      "dataSource": "typed text; onRenameGroup wired to ConversationNameRepository.setGroupName in MainActivity",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "enginePaths": {
+        "baresip": "No engine call; naming sends nothing.",
+        "linphone": "No engine call; naming sends nothing.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Always enabled; blank text clears the name through the repository blank-clears rule.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:Button|onClick={onRenameGroup(threadKey,text)}`"
+    },
+    {
+      "id": "messages_group_rename_reset",
+      "parent": "messages_group_rename_dialog",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.reset",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_name_exists",
+        "hidden_when_unnamed"
+      ],
+      "actions": [
+        "tap: clear the recorded name and close"
+      ],
+      "codePath": "TextButton onClick { onClearGroupName(threadKey); onDismiss() } shown while currentName?.isNotBlank()",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:TextButton|onClick={onClearGroupName(threadKey)}`",
+      "dataSource": "currentName non-blank; onClearGroupName wired to ConversationNameRepository.clearGroupName in MainActivity",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "enginePaths": {
+        "baresip": "No engine call; naming sends nothing.",
+        "linphone": "No engine call; naming sends nothing.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Reset-to-blank shown only while a name exists.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:TextButton|onClick={onClearGroupName(threadKey)}`"
+    },
+    {
+      "id": "messages_group_rename_cancel",
+      "parent": "messages_group_rename_dialog",
+      "kind": "button",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "enabled"
+      ],
+      "actions": [
+        "tap: dismiss without recording"
+      ],
+      "codePath": "TextButton onClick = onDismiss",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "none; dismiss only",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Cancel/back/outside dismiss never records.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`GroupRenameDialog|call:TextButton|onClick=onDismiss`"
     }
   ]
 }

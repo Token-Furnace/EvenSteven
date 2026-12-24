@@ -66,6 +66,8 @@ class MessagesRegressionTest {
         displayName: String = "Alice",
         lastTimestampMs: Long = 1_000L,
         unreadCount: Int = 0,
+        isGroup: Boolean = false,
+        customName: String? = null,
     ) = VoipConversation(
         threadKey = threadKey,
         accountId = accountId,
@@ -75,6 +77,8 @@ class MessagesRegressionTest {
         lastTimestampMs = lastTimestampMs,
         unreadCount = unreadCount,
         transport = VoipMessageTransport.SIP_SIMPLE,
+        isGroup = isGroup,
+        customName = customName,
     )
 
     private fun message(
@@ -902,6 +906,83 @@ class MessagesRegressionTest {
         val first = account(id = "acc-1", displayName = "First")
         val second = account(id = "acc-1", displayName = "Second")
         assertEquals("Second", listOf(first, second).toAccountLabels()["acc-1"])
+    }
+
+    // ------------------------------------------------------------ #1113 group conversation naming
+
+    @Test
+    fun namedGroupMapsTitleToCustomNameWhileRemoteDisplayNameStaysMemberList() {
+        val conv = conversation(
+            threadKey = "group-1",
+            displayName = "Alice, Bob, Carol",
+            isGroup = true,
+            customName = "Family",
+        )
+        val item = listOf(conv).toThreadListItems(emptyList(), emptyMap()).single()
+        assertEquals("Family", item.title)
+        // The member list stays the data source: remoteDisplayName is untouched.
+        assertEquals("Alice, Bob, Carol", item.remoteDisplayName)
+        assertEquals("Alice, Bob, Carol", conv.remoteDisplayName)
+        // Avatar initial comes from the resolved title.
+        assertEquals("F", item.initial)
+        assertEquals("F", initialFor(item.title))
+        // Group flags ride along untouched.
+        assertTrue(item.isGroup)
+        assertEquals("Family", item.customName)
+    }
+
+    @Test
+    fun blankCustomNameFallsBackToMemberListTitle() {
+        for (blank in listOf("", "   ")) {
+            val conv = conversation(threadKey = "group-2", displayName = "Alice, Bob", isGroup = true, customName = blank)
+            val item = listOf(conv).toThreadListItems(emptyList(), emptyMap()).single()
+            assertEquals("Alice, Bob", item.title)
+            assertEquals("Alice, Bob", item.remoteDisplayName)
+            assertEquals("A", item.initial)
+        }
+    }
+
+    @Test
+    fun nullCustomNameFallsBackToOneToOneDisplayName() {
+        val conv = conversation(threadKey = "k-1", displayName = "Alice", isGroup = false, customName = null)
+        val item = listOf(conv).toThreadListItems(emptyList(), emptyMap()).single()
+        assertEquals("Alice", item.title)
+        assertEquals("Alice", item.remoteDisplayName)
+        assertEquals("A", item.initial)
+        assertFalse(item.isGroup)
+        assertNull(item.customName)
+    }
+
+    @Test
+    fun oneToOneConversationUnchangedWithoutNamingFields() {
+        val conv = conversation(threadKey = "k-2", displayName = "Bob")
+        val item = listOf(conv).toThreadListItems(emptyList(), emptyMap()).single()
+        assertEquals("Bob", item.title)
+        assertEquals("Bob", item.remoteDisplayName)
+        assertEquals("B", item.initial)
+        assertEquals("preview-k-2", item.preview)
+        assertFalse(item.isGroup)
+        assertNull(item.customName)
+    }
+
+    @Test
+    fun resolvedTitlePrefersCustomNameOverDisplayName() {
+        assertEquals("Family", conversation(displayName = "A, B", customName = "Family").resolvedTitle())
+        assertEquals("A, B", conversation(displayName = "A, B", customName = "").resolvedTitle())
+        assertEquals("A, B", conversation(displayName = "A, B", customName = null).resolvedTitle())
+        assertEquals("A, B", conversation(displayName = "A, B", isGroup = true).resolvedTitle())
+        assertEquals("Solo", conversation(displayName = "Solo", customName = "  ").resolvedTitle())
+    }
+
+    @Test
+    fun wholeListMappingResolvesEachRowIndependently() {
+        val named = conversation(threadKey = "g", displayName = "X, Y", isGroup = true, customName = "Team")
+        val plain = conversation(threadKey = "p", displayName = "Zed")
+        val items = listOf(named, plain).toThreadListItems(emptyList(), emptyMap())
+        assertEquals(listOf("Team", "Zed"), items.map { it.title })
+        assertEquals(listOf("X, Y", "Zed"), items.map { it.remoteDisplayName })
+        assertEquals(listOf("T", "Z"), items.map { it.initial })
+        assertEquals(listOf(true, false), items.map { it.isGroup })
     }
 
     // ------------------------------------------------------------ send outcome & time formatting

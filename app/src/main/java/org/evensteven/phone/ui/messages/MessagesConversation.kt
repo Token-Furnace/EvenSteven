@@ -45,13 +45,18 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -107,6 +112,11 @@ fun ColumnScope.ThreadConversation(
     onDeleteThread: () -> Unit,
     canDeleteThread: Boolean = true,
     threadKey: String = "",
+    /** #1113: members line under the title for a named group; null hides it. */
+    membersLine: String? = null,
+    /** #1113: group rename affordance (overflow menu with "Name this group"); group-only. */
+    showGroupRename: Boolean = false,
+    onGroupRenameClick: (threadKey: String) -> Unit = {},
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
@@ -121,6 +131,8 @@ fun ColumnScope.ThreadConversation(
     // header trash tap only opens a confirmation (mirrors the SIP line
     // delete in SipAccountCard); Cancel/dismiss never deletes.
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    // #1113: header overflow menu with the group rename item.
+    var renameMenuExpanded by remember { mutableStateOf(false) }
 
     // Thread Header
     Row(
@@ -135,6 +147,15 @@ fun ColumnScope.ThreadConversation(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            membersLine?.let { members ->
+                Text(
+                    text = members,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -165,6 +186,31 @@ fun ColumnScope.ThreadConversation(
                     contentDescription = stringResource(R.string.delete),
                     tint = MaterialTheme.colorScheme.error
                 )
+            }
+        }
+        if (showGroupRename) {
+            Box {
+                IconButton(
+                    onClick = { renameMenuExpanded = true },
+                    modifier = Modifier.testTag("messages_thread_header_menu_button")
+                ) {
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.messages_group_name_menu)
+                    )
+                }
+                DropdownMenu(
+                    expanded = renameMenuExpanded,
+                    onDismissRequest = { renameMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.messages_group_name_menu)) },
+                        onClick = {
+                            renameMenuExpanded = false
+                            onGroupRenameClick(threadKey)
+                        }
+                    )
+                }
             }
         }
     }
@@ -328,6 +374,70 @@ private fun deleteFacts(context: Context, threadKey: String): DeleteFacts? = run
         DeleteFacts(app.voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).size, true)
     }
 }.getOrNull()
+
+/**
+ * #1113 group conversation naming: rename dialog for a group thread, the
+ * [SimRenameDialog] pattern (prefilled current name, single-line field, Save,
+ * Reset-to-blank while a name exists, Cancel). Naming sends nothing: the
+ * callbacks only record the choice presentation-side.
+ */
+@Composable
+fun GroupRenameDialog(
+    threadKey: String,
+    currentName: String?,
+    onRenameGroup: (threadKey: String, name: String) -> Unit,
+    onClearGroupName: (threadKey: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember(threadKey) { mutableStateOf(currentName.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.messages_group_name_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.messages_group_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("messages_group_rename_field")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onRenameGroup(threadKey, text)
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("messages_group_rename_save")
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (currentName?.isNotBlank() == true) {
+                    TextButton(
+                        onClick = {
+                            onClearGroupName(threadKey)
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("messages_group_rename_reset")
+                    ) {
+                        Text(stringResource(R.string.reset))
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("messages_group_rename_cancel")
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        }
+    )
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

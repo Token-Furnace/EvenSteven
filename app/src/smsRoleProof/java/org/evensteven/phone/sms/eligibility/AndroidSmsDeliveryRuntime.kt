@@ -455,9 +455,14 @@ internal fun postCarrierAlert(
             .build(),
     ).build()
 
+    // #1113 group naming: a recorded group name is the alert's content title
+    // when present; otherwise the existing displayName?:sender fallback. The
+    // name is presentation-only here too — the reply still sends to [sender].
+    val app = context.applicationContext as? org.evensteven.phone.EvenStevenApp
+    val groupName = app?.conversationNameRepository?.nameFor(threadKey)?.takeIf { it.isNotBlank() }
     val notification = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
-        .setContentTitle(displayName?.takeIf { it.isNotBlank() } ?: sender)
+        .setContentTitle(groupName ?: displayName?.takeIf { it.isNotBlank() } ?: sender)
         .setContentText(body.take(120))
         .setStyle(Notification.BigTextStyle().bigText(body))
         .setContentIntent(openPending)

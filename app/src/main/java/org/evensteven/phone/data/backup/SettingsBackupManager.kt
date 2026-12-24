@@ -2,6 +2,7 @@ package org.evensteven.phone.data.backup
 
 import android.content.Context
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.data.ConversationNameRepository
 import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
@@ -29,6 +30,8 @@ data class RestoreSummary(
     val tailscaleNodeStateIncluded: Boolean = false,
     /** Null when there is nothing to say about spam lists. */
     val spamLists: SpamRestoreResult? = null,
+    /** Number of restored group conversation names; 0 when the file carried none. */
+    val conversationNames: Int = 0,
 )
 
 /** The spam lists on this phone after a restore. */
@@ -56,6 +59,13 @@ internal fun spamListsPart(payload: JSONObject, canRestore: (JSONArray) -> Boole
     return part
 }
 
+/** The conversation names part of a backup, null in an older one; throws [BackupException] when damaged. */
+internal fun conversationNamesPart(payload: JSONObject, canRestore: (JSONObject) -> Boolean): JSONObject? {
+    val part = payload.optJSONObject("conversationNames")
+    if (payload.has("conversationNames") && part?.let(canRestore) != true) throw BackupException(BackupFailure.DAMAGED)
+    return part
+}
+
 /** What one file would restore, checked before anything is applied (clash warning, #783). */
 data class RestoreInspection(
     val lines: Int,
@@ -75,6 +85,7 @@ class SettingsBackupManager internal constructor(
     private val sip: SipAccountRepository,
     private val ring: RingSettingsRepository,
     private val sims: SimRepository,
+    private val conversationNames: ConversationNameRepository,
     private val tailscale: EmbeddedTailscaleManager,
     private val spamLists: SpamListStore,
 ) {
@@ -93,6 +104,7 @@ class SettingsBackupManager internal constructor(
             .put("sip", sip.exportSnapshot(includeCredentials = withCredentials))
             .put("ring", ring.exportBackup(includeSimHandles = withCredentials))
             .put("spamLists", spamLists.exportBackup(includePrivate = withCredentials))
+            .put("conversationNames", conversationNames.exportBackup())
         if (withCredentials) payload.put("simNames", sims.exportCustomNames())
         var nodeState: ByteArray? = null
         try {
@@ -115,6 +127,7 @@ class SettingsBackupManager internal constructor(
         val sipPart: JSONObject,
         val ringPart: JSONObject?,
         val simNames: JSONObject?,
+        val conversationNames: JSONObject?,
         val spamPart: JSONArray?,
         /** Decoded node state when the payload carries one; caller wipes it. */
         val nodeState: ByteArray?,
@@ -153,7 +166,8 @@ class SettingsBackupManager internal constructor(
                 throw BackupException(BackupFailure.DAMAGED)
             }
             val spamPart = spamListsPart(payload, spamLists::canRestoreBackup)
-            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState)
+            val namesPart = conversationNamesPart(payload, conversationNames::canRestoreBackup)
+            return ValidatedParts(prefs, sipPart, ringPart, simNames, namesPart, spamPart, nodeState)
         } catch (e: Exception) {
             nodeState?.fill(0)
             throw e
@@ -192,6 +206,9 @@ class SettingsBackupManager internal constructor(
                         ring.restoreBackup(it, keepSimEntries = parts.sipPart.optJSONObject("credentials") == null)
                     } },
                     parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
+                    parts.conversationNames?.let { RestoreTransaction.Step(conversationNames::checkpoint) {
+                        conversationNames.restoreBackup(it)
+                    } },
                     parts.spamPart?.let { RestoreTransaction.Step(spamLists::checkpoint) {
                         spamUrlsBefore = spamLists.lists.value.mapTo(HashSet()) { list -> list.offer.url }
                         spamLists.restoreBackup(it, withPrivate = parts.sipPart.optJSONObject("credentials") != null)
@@ -218,6 +235,7 @@ class SettingsBackupManager internal constructor(
                 credentialsIncluded = cred != null,
                 tailscaleNodeStateIncluded = parts.nodeState != null,
                 spamLists = parts.spamPart?.let { spamRestoreResult(spamUrlsBefore, spamLists.lists.value, cred != null) },
+                conversationNames = parts.conversationNames?.length() ?: 0,
             )
         } finally {
             parts.nodeState?.fill(0)
@@ -242,7 +260,7 @@ class SettingsBackupManager internal constructor(
     companion object {
         fun forApp(app: EvenStevenApp) = SettingsBackupManager(
             app.settingsRepository, app.sipAccountRepository, app.ringSettingsRepository, app.simRepository,
-            app.embeddedTailscaleManager, app.spamLists)
+            app.conversationNameRepository, app.embeddedTailscaleManager, app.spamLists)
 
         /**
          * Restarts SIP registration, message sources and Built-in Tailscale from the restored state.
