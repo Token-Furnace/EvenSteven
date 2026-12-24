@@ -113,6 +113,12 @@ class CellularCallManager(
     // coordinator publishes it to the shared lastCallFailure slot and logs a
     // category-only line. Defaulted so existing constructions keep compiling.
     private val onCellularCallFailure: (CauseChain, FailedCallTarget?) -> Unit = { _, _ -> },
+    // #1230: the SIM call transitioned ringing -> answered, whoever answered
+    // it (call key, headset/car button, watch, another app through Telecom,
+    // auto-answer). Telecom's answer-time mute(false) policy flip runs for
+    // every answerer, so the #1207 answer-window guard must arm on this
+    // platform transition too, not only in the app's own Answer funnel.
+    private val onSimCallAnswered: () -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -240,6 +246,17 @@ class CellularCallManager(
     private val incomingCallFlags = HashMap<Call, Boolean>()
 
     /**
+     * #1230: last seen Telecom state per tracked call, for the ringing ->
+     * answered transition detection that arms the platform answer funnel for
+     * every answerer. Entries die with the call (releaseCall), like the other
+     * per-call maps.
+     */
+    private val simCallPrevStates = HashMap<Call, Int>()
+
+    /** #1230: calls whose answered transition already fired the platform funnel once. */
+    private val simCallAnswerFired = HashSet<Call>()
+
+    /**
      * 3-layer isolation guard: ensures self-managed SIP calls can NEVER be double-handled
      * as cellular calls by EvenStevenInCallService.
      */
@@ -273,6 +290,11 @@ class CellularCallManager(
         calls.add(call)
         callIds[call] = callId
         incomingCallFlags[call] = call.stateCompat() == Call.STATE_RINGING // #833 B2 fallback direction
+        simCallPrevStates[call] = call.stateCompat()
+        // #1230: a call added already answered (quiet call answered on a watch
+        // or headset shows up now) never saw a ringing state here: fire the
+        // platform answer funnel once for it too, whoever answered it.
+        detectSimCallAnswered(call, call.stateCompat(), fromAdd = true)
         audioAssertedCalls.remove(call)
         registerContactsObserver()
 
@@ -287,6 +309,9 @@ class CellularCallManager(
                 if (state == Call.STATE_DISCONNECTED &&
                     binding.owns(service) && callbacks[call] === this) {
                     c.details?.let { captureDisconnectCause(c, it) }
+                }
+                if (binding.owns(service) && callbacks[call] === this) {
+                    detectSimCallAnswered(c, state)
                 }
                 refreshIfCurrent()
             }
@@ -359,6 +384,33 @@ class CellularCallManager(
         }
     }
 
+    /**
+     * #1230 platform answer funnel trigger: the SIM call transitioned
+     * ringing -> answered, whoever answered it (call key, headset/car button,
+     * watch, another app through Telecom, auto-answer). Telecom's answer-time
+     * mute(false) policy flip runs for every answerer, not only the app's own
+     * Answer button (AOSP Telecomm CallAudioManager.onIncomingCallAnswered:
+     * "Turn off mute when a new incoming call is answered iff it's not a
+     * handover." -> mute(false)), so the #1207 answer-window guard must arm
+     * on this platform transition too. Fires once per call cycle; outgoing
+     * calls never fire (the flip is incoming-answered only).
+     */
+    private fun detectSimCallAnswered(c: Call, newState: Int, fromAdd: Boolean = false) {
+        val prev = simCallPrevStates[c]
+        simCallPrevStates[c] = newState
+        if (c.parent != null) return
+        if (!isIncomingSimCall(c)) return
+        if (newState !in ANSWERED_STATES) return
+        if (!fromAdd && prev != Call.STATE_RINGING) return
+        if (simCallAnswerFired.add(c)) onSimCallAnswered()
+    }
+
+    private fun isIncomingSimCall(c: Call): Boolean {
+        val details = c.details
+        if (details != null) return captureIsIncoming(c, details)
+        return incomingCallFlags[c] == true
+    }
+
     /** The SIM [call] is on, or while that is not known every SIM it may be on. */
     private fun linesOf(call: Call): Collection<String> = knownSimLine(call)?.let(::listOf)
         ?: EvenStevenApp.instance.effectiveScreeningConfig.actions
@@ -396,6 +448,8 @@ class CellularCallManager(
         if (calls.isEmpty()) userMuteToggledInSession = false
         callIds.remove(call)
         screened.remove(call)
+        simCallPrevStates.remove(call)
+        simCallAnswerFired.remove(call)
         callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)
         incomingCallFlags.remove(call)

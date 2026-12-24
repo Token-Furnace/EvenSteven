@@ -335,7 +335,8 @@ class UnifiedCallCoordinator(
             // so the read-side FAILED join annotates the outgoing system row
             // (Recents FAILED row reason + code). Annotation only.
             callLogRepository.noteCallFailure(chain)
-        }
+        },
+        onSimCallAnswered = { onSimCallAnsweredTransition() }
     )
 
     // #834: per-call captions pipelines (per-leg queue + drain threads +
@@ -1463,6 +1464,40 @@ class UnifiedCallCoordinator(
                 answerSipCall(id, withVideo = withVideo)
             }
         }
+    }
+
+    /**
+     * #1230 platform funnel: a SIM call transitioned ringing -> answered,
+     * whoever answered it — call key, headset/car button, watch, another app
+     * through Telecom, auto-answer. Telecom's answer-time mute(false) policy
+     * flip runs for every answerer, not only the app's own Answer button
+     * (AOSP Telecomm CallAudioManager.onIncomingCallAnswered: "Turn off mute
+     * when a new incoming call is answered iff it's not a handover." ->
+     * mute(false /* shouldMute */); the #1207 guard description: the flip
+     * fires "inside the answer dispatch (ActionAnswerCall fires
+     * onIncomingCallAnswered -> CallAudioManager.mute(false) before
+     * Connection.onAnswer)"). An answer from outside never passes the app's
+     * Answer funnel ([answerCurrentOrById] CELLULAR branch), so the guard must
+     * arm here too, on the platform call-state transition every answerer
+     * produces, and the user's mute on an active SIP call must be re-asserted
+     * (InCallService.setMuted docs: "Sets the microphone mute state. When this
+     * request is honored, there will be change to the `getCallAudioState()`";
+     * state = "true if the microphone should be muted; false otherwise").
+     */
+    fun onSimCallAnsweredTransition() {
+        val primary = _sipActiveCall.value ?: return
+        if (primary.phase == CallPhase.ENDED || primary.phase == CallPhase.DISCONNECTING ||
+            primary.phase == CallPhase.IDLE
+        ) return
+        // The platform flip's service-wide true->false echo may have raced ahead
+        // of this transition callback and blessed the genuine-unmute marker:
+        // capture it before the clear so the re-assert below still fires.
+        val flipBlessed = telecomServiceUnmuted
+        telecomServiceUnmuted = false
+        markTelecomMuteArtefactEvent()
+        if (!AnswerFlipCooldown.open(SystemClock.elapsedRealtime())) AnswerFlipCooldown.arm()
+        val connection = sipConnections[primary.callId] ?: return
+        if (primary.isMuted || flipBlessed) connection.setMuted(true)
     }
 
     fun declineCurrentOrById(callId: String? = null, transportHint: CallTransportType? = null) {
