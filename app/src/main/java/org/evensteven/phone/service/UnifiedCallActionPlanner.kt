@@ -11,6 +11,14 @@ object UnifiedCallActionPlanner {
         CELLULAR_SWAP,
         CELLULAR_HOLD_SIP_UNHOLD,
         SIP_HOLD_CELLULAR_TOGGLE,
+        /** #1056: two SIP legs — hold the active one, resume the held one. */
+        SIP_SWAP,
+        /**
+         * #1050: both legs ringing — Swap only flips which call
+         * Answer/Decline act on (coordinator front state). Never
+         * hold/resume: resuming a ringing SIP leg answers it.
+         */
+        FLIP_RINGING_FRONT,
         NONE
     }
 
@@ -78,17 +86,29 @@ object UnifiedCallActionPlanner {
     fun planSwap(
         primaryTransport: CallTransportType?,
         secondaryTransport: CallTransportType?,
-        secondaryPhase: CallPhase? = null
-    ): SwapAction = when {
-        // A ringing call can be answered or declined, not held or resumed.
-        secondaryPhase == CallPhase.INCOMING -> SwapAction.NONE
+        secondaryPhase: CallPhase? = null,
+        primaryPhase: CallPhase? = null
+    ): SwapAction {
+        val primaryRinging = primaryPhase == CallPhase.INCOMING || primaryPhase == CallPhase.RINGING
+        val secondaryRinging = secondaryPhase == CallPhase.INCOMING || secondaryPhase == CallPhase.RINGING
+        return when {
+            // #1050: both legs ringing — flip the front call only; never
+            // hold/resume (resuming a ringing SIP leg answers it).
+            primaryRinging && secondaryRinging -> SwapAction.FLIP_RINGING_FRONT
+            // A single ringing leg can be answered or declined, not held
+            // or resumed onto/from.
+            primaryRinging || secondaryRinging -> SwapAction.NONE
         primaryTransport == CallTransportType.CELLULAR &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.CELLULAR_SWAP
         primaryTransport == CallTransportType.CELLULAR &&
             secondaryTransport == CallTransportType.SIP -> SwapAction.CELLULAR_HOLD_SIP_UNHOLD
         primaryTransport == CallTransportType.SIP &&
             secondaryTransport == CallTransportType.CELLULAR -> SwapAction.SIP_HOLD_CELLULAR_TOGGLE
-        else -> SwapAction.NONE
+        // #1056: SIP+SIP swap (was NONE — the button did nothing).
+        primaryTransport == CallTransportType.SIP &&
+            secondaryTransport == CallTransportType.SIP -> SwapAction.SIP_SWAP
+            else -> SwapAction.NONE
+        }
     }
 
     /**
@@ -204,7 +224,12 @@ object UnifiedCallActionPlanner {
         }
     }
 
-    fun shouldPauseSipOnCellularIncoming(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
+    /**
+     * #827: an active SIP call is parked only when the user answers the waiting
+     * SIM call, never when it merely rings. Ringing leaves SIP live both ways,
+     * with just the call-waiting tone.
+     */
+    fun shouldPauseSipOnCellularAnswer(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
         sipPhase == CallPhase.ACTIVE && !sipIsOnHold
 
     fun shouldStopCustomRingback(cellPhase: CallPhase?): Boolean =

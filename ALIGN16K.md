@@ -13,7 +13,7 @@ The final check also needs Android SDK Build Tools with `zipalign -P 16`.
 scripts/build-tailscale-bridge.sh
 gradle :app:verifyRelease16kNativeInputs :app:assembleRelease
 python3 scripts/verify-16k-apk.py --abi arm64-v8a \
-  --require-lib libgojni.so --require-lib libmsamr.so \
+  --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
   --require-zipalign app/build/outputs/apk/release/app-release-unsigned.apk
 python3 -m unittest discover -s scripts -p 'test_*.py'
 ```
@@ -22,12 +22,13 @@ The Gradle check runs automatically in each variant's `preBuild`. It scans
 the resolved runtime AARs and the variant's JNI directories before app
 compilation. The ABI filters, APK splits and checker all use `shippedAbis`.
 This project ships ARM64 and ARMv7. Only ARM64 is a 64-bit target.
-Standard ARM64 builds require both the Go bridge and the AMR plugin.
+Standard ARM64 builds require the Go bridge, the AMR plugin and liblinphone.
 The draft F-Droid recipe removes the prebuilt AMR plugin and sets
 `fdroidWithoutAmr=true` in the build checkout. Only the pre-build AMR
 presence check is skipped. The Go bridge is still required, and every
 present 64-bit library is still graded. The standard release APK check
-always requires both libraries. Use NDK r27 or newer and install both
+always requires the Go bridge, the AMR plugin and liblinphone (the AMR
+requirement drops out only for the F-Droid no-AMR recipe above). Use NDK r27 or newer and install both
 pinned Go tools without running `gomobile init`, which installs
 `gobind@latest`.
 

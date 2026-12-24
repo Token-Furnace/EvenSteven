@@ -84,6 +84,14 @@ class LinphoneStatsMappingTest {
     }
 
     @Test
+    fun ratingIsAbsentUntilTheEngineHasOne() {
+        assertNull(LinphoneStatsMapping.rating(-1f))
+        assertNull(LinphoneStatsMapping.rating(null))
+        assertEquals(0f, LinphoneStatsMapping.rating(0f))
+        assertEquals(4.5f, LinphoneStatsMapping.rating(4.5f))
+    }
+
+    @Test
     fun onlyH26xMapsToMediaCodec() {
         assertEquals("video/avc", LinphoneStatsMapping.mediaCodecMime("h264"))
         assertEquals("video/hevc", LinphoneStatsMapping.mediaCodecMime("H265"))

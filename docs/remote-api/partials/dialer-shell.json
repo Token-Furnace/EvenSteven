@@ -27,16 +27,16 @@
       ],
       "actions": [],
       "codePath": "EvenStevenMainScreen → Scaffold; navigation via snapshotNav()/applyNav() onto MainNavigationState reducers (openDialpad/closeDialpad/selectTab/applyIncomingEvent)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:969",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "settings, sipAccounts, sipStatuses, availableLines, callState, callLogs, favorites, tailscaleStatus, strictError, conversations, totalUnreadMessages StateFlows + selectedTab/showDialpad/dialpadNumber local state",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:278",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`parseIntent`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Always composed by MainActivity.onCreate setContent",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:279"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`parseIntent`"
     },
     {
       "id": "main_search_hint",
@@ -50,20 +50,21 @@
         "contentDescriptionText": null
       },
       "states": [
-        "visible_when_query_empty"
+        "visible_when_query_empty",
+        "hidden_from_talkback"
       ],
       "actions": [],
-      "codePath": "Placeholder Text rendered behind BasicTextField when searchQuery.isEmpty()",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:997",
+      "codePath": "Placeholder Text rendered behind BasicTextField when searchQuery.isEmpty(); cleared from the accessibility tree (#1190) so TalkBack reads the hint once, on the field itself",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "searchQuery.isEmpty()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:996",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "searchQuery empty",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:998"
+      "conditions": "searchQuery empty; decorative only (#1190)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_lines_settings_button",
@@ -92,16 +93,16 @@
         "tap"
       ],
       "codePath": "Surface clickable { showSettingsSheet = true } → LinesAndSettingsSheet",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1088",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|mod:clickable|showSettingsSheet=true`",
       "dataSource": "statusDotColor (sipStatuses × sims), badgeLabel (sims × enabled SIP accounts)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:922",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "registration state via UnifiedCallCoordinator.accountStatuses",
         "linphone": "registration state via UnifiedCallCoordinator.accountStatuses",
         "parity": "identical"
       },
       "conditions": "Top app bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1089"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_lines_badge_text",
@@ -122,20 +123,20 @@
         "sim_only",
         "no_lines",
         "hidden_when_compact",
-        "composite badgeLabel (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:740-715 hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
+        "composite badgeLabel (app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav` hardcoded format): '<n> SIM • SIP' when SIMs and enabled SIPs exist, '<n> SIM' SIM-only, else R.string.sip_badge / R.string.lines_badge; device-verified on S25, S20 (no SIM) shows 'SIP'"
       ],
       "actions": [],
       "codePath": "Text(badgeLabel) inside the lines/settings pill",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1097",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "badgeLabel: \"${sims.size} SIM • SIP\" | R.string.sip_badge | \"${sims.size} SIM\" | R.string.lines_badge",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:951",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "!compactSearch (hidden when maxWidth < 308.dp or fontScale >= 1.2f)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1098"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_lines_status_dot",
@@ -157,16 +158,16 @@
       ],
       "actions": [],
       "codePath": "Decorative Box background(statusDotColor) inside the lines/settings pill (no semantics of its own)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1065",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "statusDotColor",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:922",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Always composed inside the settings pill",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1069"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_active_call_banner",
@@ -189,16 +190,16 @@
         "tap"
       ],
       "codePath": "Surface clickable → context.startActivity(InCallActivity, FLAG_ACTIVITY_SINGLE_TOP)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1126",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|mod:clickable|context.startActivity(Intent(context,InC`",
       "dataSource": "callState.primaryCall (remoteName, remoteNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1117",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "call state via UnifiedCallCoordinator",
         "linphone": "call state via UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callState.primaryCall != null",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1125"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_set_default_dialer_button",
@@ -219,21 +220,21 @@
         "tap"
       ],
       "codePath": "TextButton onClick = requestDefaultDialer → DefaultDialerHelper.createRequestDefaultDialerIntent + defaultDialerLauncher",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1267",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1135"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
       ],
       "dataSource": "requestDefaultDialer lambda",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:748",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Inside main_default_dialer_banner (second instance at line 985 in wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1267",
+      "conditions": "Inside main_default_dialer_banner (second instance in wide layout)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1286"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
       ]
     },
     {
@@ -255,22 +256,25 @@
         "tap"
       ],
       "codePath": "IconButton onClick { dismissDefaultBanner = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1248",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true}~1`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1247",
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1295"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true}~1`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true}~2`"
       ],
       "dataSource": "dismissDefaultBanner",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:505",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Inside main_default_dialer_banner (second instance at line 1274 in the wide layout)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1248",
+      "conditions": "Inside main_default_dialer_banner (second instance in the wide layout)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true}~1`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1295"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:TextButton|onClick=requestDefaultDialer~1`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:TextButton|onClick=requestDefaultDialer~2`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true}~2`"
       ]
     },
     {
@@ -291,16 +295,16 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick → applyNav(snapshotNav().openDialpad())",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1296",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:FloatingActionButton|onClick={applyNav(snapshotNav().openDialp}`",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
-      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:105",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt#`fabAction`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab != MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1296"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:FloatingActionButton|onClick={showNewMessageDialog=true}`"
     },
     {
       "id": "main_fab_compose_message",
@@ -320,16 +324,16 @@
         "tap"
       ],
       "codePath": "FloatingActionButton onClick { showNewMessageDialog = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1286",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:FloatingActionButton|onClick={showNewMessageDialog=true}`",
       "dataSource": "shellPlan.fabAction ← MainNavigationState.fabAction()",
-      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:105",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt#`fabAction`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Selected tab == MESSAGES",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1285"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_tab_favorites",
@@ -352,16 +356,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 0 } → LaunchedEffect(selectedTab) applyNav(selectTab(FAVORITES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1306",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:306",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; label maxLines = 2 when compact (maxWidth < 340.dp or fontScale >= 1.2f)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1306"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:FloatingActionButton|onClick={applyNav(snapshotNav().openDialp}`"
     },
     {
       "id": "main_tab_recents",
@@ -384,18 +388,19 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 1 } → LaunchedEffect(selectedTab) applyNav(selectTab(RECENTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1331",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=1},label={Text(stringResource(R.string.tab}`",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:311",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1331",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1348"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=1},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -419,16 +424,16 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 2 } → LaunchedEffect(selectedTab) applyNav(selectTab(CONTACTS))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1319",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
       "dataSource": "selectedTab",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:306",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1319"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_tab_messages",
@@ -453,18 +458,19 @@
         "tap"
       ],
       "codePath": "NavigationBarItem onClick { selectedTab = 3 } → LaunchedEffect(selectedTab) applyNav(selectTab(MESSAGES))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1364",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=3},label={Text(stringResource(R.string.tab}`",
       "dataSource": "selectedTab; totalUnreadMessages for BadgedBox",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:340",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Bottom navigation bar",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1364",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1361"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=3},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -484,16 +490,16 @@
       ],
       "actions": [],
       "codePath": "Badge { Text(totalUnreadMessages.coerceAtMost(99).toString()) } on the Messages tab icon",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1324",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`",
       "dataSource": "totalUnreadMessages (voipMessageRepository.totalUnreadCount)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:299",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "totalUnreadMessages > 0",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1324"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`"
     },
     {
       "id": "main_settings_sheet_host",
@@ -513,16 +519,16 @@
         "swipe"
       ],
       "codePath": "LinesAndSettingsSheet(...) with onDismiss { showSettingsSheet = false }; inner controls are covered by the settings slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1438",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "showSettingsSheet; settings; simInventory; sipAccounts; sipStatuses",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:381",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showSettingsSheet (opened from main_lines_settings_button)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1598"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "contact_card_sheet",
@@ -542,16 +548,16 @@
         "swipe"
       ],
       "codePath": "ContactCardSheet(...) with onDismiss { selectContact(null) }; inner controls are covered by the contacts slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1613",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "selectedContactForCard",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:366",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showContactCard (contact row tapped)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1634"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_line_picker_host",
@@ -572,16 +578,16 @@
       ],
       "actions": [],
       "codePath": "LinePickerDialog(targetDisplay, lines, filterKind, onSelectLine → placeCallAndCloseDialpad, onDismiss → pendingLinePick = null); inner UI in components/LinePickerDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1638",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "pendingLinePick (number, displayName, filterKind, withVideo)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:389",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showLinePicker (list tap AskUser, dialpad AskLine or incoming intent openLinePicker)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1657"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "message_thread_sheet",
@@ -602,16 +608,16 @@
         "swipe"
       ],
       "codePath": "MessageThreadSheet(...) with onDismiss { applyNav(closeMessageThread()) }; inner controls are covered by the messages slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1677",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "activeMessageThreadKey + conversations + threadMessages",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:387",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showMessageThread (active thread key has a matching conversation)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1840"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "new_message_dialog",
@@ -629,16 +635,16 @@
       ],
       "actions": [],
       "codePath": "NewSipMessageDialog(onSend → callCoordinator.sendSipMessage, onDismiss → showNewMessageDialog = false); inner controls covered by the messages slice",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1846",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "showNewMessageDialog; sipAccounts; sipStatuses",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:388",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showNewMessageDialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1903"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "favorite_editor_dialog",
@@ -658,16 +664,16 @@
       ],
       "actions": [],
       "codePath": "FavoriteEditorDialog(existing, availableLines, onSave → addFavorite/updateFavorite, onDismiss → clear flags)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1908",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "showAddFavoriteDialog, editingFavorite",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:382",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showFavoriteEditor; title is add_favorite_title or edit_favorite_title",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1932"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "main_incoming_intent_navigation",
@@ -694,16 +700,16 @@
       ],
       "actions": [],
       "codePath": "MainIntentRouter.route/routeNullable → toEvent → IncomingIntentEvent → LaunchedEffect applyNav(applyIncomingEvent(event)) (+ markThreadRead)",
-      "codeRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:74",
+      "codeRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt#`toEvent`",
       "dataSource": "Intent extras EXTRA_OPEN_MESSAGE_THREAD / EXTRA_INITIAL_NUMBER / EXTRA_OPEN_LINE_PICKER and data scheme/schemeSpecificPart",
-      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt:27",
+      "dataRef": "ui/src/main/java/org/evensteven/phone/ui/MainIntentRouting.kt#`route`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "MainActivity.onCreate/onNewIntent parseIntent",
-      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt:43"
+      "sourceRef": "ui/src/main/java/org/evensteven/phone/ui/MainNavigationState.kt#`applyIncomingEvent`"
     },
     {
       "id": "favorite_name_field",
@@ -724,16 +730,16 @@
         "text_input"
       ],
       "codePath": "OutlinedTextField onValueChange { name = it }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:245",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog|call:OutlinedTextField|onValueChange={name=it},label={Text(stringResource(R.string.fav}`",
       "dataSource": "name",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:221",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:248"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog|call:OutlinedTextField|onValueChange={name=it},label={Text(stringResource(R.string.fav}`"
     },
     {
       "id": "favorite_number_field",
@@ -754,16 +760,16 @@
         "text_input"
       ],
       "codePath": "OutlinedTextField onValueChange { number = it }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:252",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog|call:OutlinedTextField|onValueChange={number=it},label={Text(stringResource(R.string.fav}`",
       "dataSource": "number",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:222",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:255"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog|call:OutlinedTextField|onValueChange={number=it},label={Text(stringResource(R.string.fav}`"
     },
     {
       "id": "favorite_line_optional_label",
@@ -781,16 +787,16 @@
       ],
       "actions": [],
       "codePath": "Text shown when allLineOptions.size > 1",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:260",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`",
       "dataSource": "allLineOptions (null + sims + enabledSips)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:259",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "More than one selectable line",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:261"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`"
     },
     {
       "id": "favorite_line_option",
@@ -812,16 +818,16 @@
         "tap"
       ],
       "codePath": "Surface clickable { pinnedLine = id }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:276",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog|mod:clickable|pinnedLine=id`",
       "dataSource": "allLineOptions: null to line_any_default, sim.id to \"SIM • effectiveLabel\", sip.id to \"SIP • effectiveLabel\"",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:225",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog with more than one line option",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:277"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`"
     },
     {
       "id": "favorite_save_button",
@@ -844,16 +850,16 @@
         "tap"
       ],
       "codePath": "Button onClick → onSave(name.trim().ifBlank { cleanNum }, cleanNum, pinnedLine) → callLogRepository.addFavorite/updateFavorite",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:293",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog|call:Button|onClick={valcleanNum=number.trim()}`",
       "dataSource": "number.isNotBlank(); existing != null",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1910",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:298"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`"
     },
     {
       "id": "favorite_cancel_button",
@@ -873,16 +879,16 @@
         "tap"
       ],
       "codePath": "TextButton onClick = onDismiss → clears showAddFavoriteDialog/editingFavorite",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:304",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog|call:TextButton|onClick=onDismiss`",
       "dataSource": "none",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1932",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Favorite editor dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt:306"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/FavoritesTab.kt#`FavoriteEditorDialog`"
     },
     {
       "id": "dialpad_sheet",
@@ -905,22 +911,22 @@
         "skin_outline_oled",
         "selected_line_mode",
         "sim_and_sip_mode",
-        "ModalBottomSheet framework affordances: drag handle ('Drag handle' semantics), swipe-down dismiss, scrim tap dismiss ('Close sheet'); app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:272"
+        "ModalBottomSheet framework affordances: drag handle ('Drag handle' semantics), swipe-down dismiss, scrim tap dismiss ('Close sheet'); app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`execute`"
       ],
       "actions": [
         "swipe"
       ],
       "codePath": "ModalBottomSheet onDismissRequest { keyboardController.hide(); onDismiss() } → applyNav(closeDialpad()); seeded by initialNumber",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:278",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`execute`",
       "dataSource": "MainNavigationState.showDialpad/dialpadNumber; settings.dialpadSkin/dialpadCallButtonMode/selectedLineId/forceEmergencyViaSim/listTapBehavior",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1404",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showDialpadSheet (FAB tap, deep link tel:/sip:, or openDialpadOnStart)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:102"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`"
     },
     {
       "id": "dialpad_line_selector",
@@ -947,16 +953,16 @@
         "tap"
       ],
       "codePath": "Surface clickable(role = Role.Button) { onClick() } → DialpadSheet { lineMenuSipOnly = false; showLineMenu = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:77",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineSelectorPill|mod:clickable|role=Role.Button`",
       "dataSource": "resolved.selectedSim/selectedSip effectiveLabel; dialpadSelectorKind(resolved); selectedSip.registrationState",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:169",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`",
       "enginePaths": {
         "baresip": "line selection only",
         "linphone": "line selection only",
         "parity": "engine-neutral"
       },
       "conditions": "Dialpad sheet",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:299"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_line_menu",
@@ -980,16 +986,19 @@
       ],
       "actions": [],
       "codePath": "DropdownMenu(expanded = showLineMenu, onDismissRequest { showLineMenu = false; lineMenuSipOnly = false })",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:157",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`",
       "dataSource": "showLineMenu, lineMenuSipOnly, dialpadLineMenuModel(sipOnly, lines)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:128",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Expanded after line-selector or SIP-needs-line banner tap",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:312"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput|call:DialpadLineSelectorPill|label=currentLineLabel,onClick={lineMenuSipOnly=false}`"
+      ]
     },
     {
       "id": "dialpad_line_menu_sim_header",
@@ -1007,16 +1016,16 @@
       ],
       "actions": [],
       "codePath": "Section header Text inside DropdownMenu",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:162",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`",
       "dataSource": "dialpadLineMenuModel.showSimSection",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:160",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadLineMenuModel`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "!sipOnly && lines.sims.isNotEmpty()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:163"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`"
     },
     {
       "id": "dialpad_line_menu_sim_item",
@@ -1039,16 +1048,16 @@
         "tap"
       ],
       "codePath": "DropdownMenuItem onClick { onSelectLine(sim.id) } → settingsRepository.setSelectedLine(id, markAsUserChosen = true)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:201",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu|call:DropdownMenuItem|onClick={onSelectLine(sim.id)}`",
       "dataSource": "lines.sims (effectiveLabel, systemLabel, phoneNumber)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:168",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "cellular-only"
       },
       "conditions": "SIM section shown in line menu",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:170"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu|call:DropdownMenuItem|onClick={onSelectLine(sim.id)}`"
     },
     {
       "id": "dialpad_line_menu_sip_header",
@@ -1066,16 +1075,16 @@
       ],
       "actions": [],
       "codePath": "Section header Text inside DropdownMenu",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:211",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`",
       "dataSource": "dialpadLineMenuModel.showSipSection",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:162",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadLineMenuModel`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "lines.enabledSips.isNotEmpty()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:212"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`"
     },
     {
       "id": "dialpad_line_menu_sip_item",
@@ -1103,16 +1112,16 @@
         "tap"
       ],
       "codePath": "DropdownMenuItem onClick { onSelectLine(sip.id) } → settingsRepository.setSelectedLine(id, markAsUserChosen = true)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:250",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu|call:DropdownMenuItem|onClick={onSelectLine(sip.id)}`",
       "dataSource": "lines.enabledSips (effectiveLabel, username, domain) labeled via registrationStateLabelRes(sip.registrationState.labelKey)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:218",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`",
       "enginePaths": {
         "baresip": "line selection only",
         "linphone": "line selection only",
         "parity": "engine-neutral"
       },
       "conditions": "SIP section shown in line menu",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:224"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu`"
     },
     {
       "id": "dialpad_line_menu_empty_item",
@@ -1133,16 +1142,16 @@
         "tap"
       ],
       "codePath": "DropdownMenuItem onClick = onDismissRequest",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:270",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu|call:DropdownMenuItem|onClick=onDismissRequest`",
       "dataSource": "dialpadLineMenuModel.emptyMessage",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:150",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadLineMenuModel`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "No enabled SIPs and (sipOnly or no SIMs); label is R.string.sip_uri_needs_sip_line when sipOnly, else R.string.no_lines_available",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt:256"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadLineSelector.kt#`DialpadLineMenu|call:DropdownMenuItem|onClick={onSelectLine(sip.id)}`"
     },
     {
       "id": "dialpad_emergency_override_banner",
@@ -1160,16 +1169,16 @@
       ],
       "actions": [],
       "codePath": "showDialpadEmergencyOverride(...) → DialpadEmergencyOverrideBanner()",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:61",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt#`DialpadEmergencyOverrideBanner`",
       "dataSource": "isEmergencyNumber, forceEmergencyViaSim, resolved.selectedSip != null",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:91",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`showDialpadEmergencyOverride`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "cellular-only"
       },
       "conditions": "Emergency number + forceEmergencyViaSim + a SIP line selected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:329"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_sip_needs_line_banner",
@@ -1190,16 +1199,16 @@
         "tap"
       ],
       "codePath": "Surface clickable(role = Role.Button) { onClick() } → DialpadSheet { lineMenuSipOnly = true; showLineMenu = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:91",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt#`DialpadSipNeedsLineBanner|mod:clickable|role=Role.Button`",
       "dataSource": "singleButtonState.sipNeedsLine ← dialpadSipNeedsLine(callButtonMode, selectedSim, isSipLikeInput)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:346",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
       "enginePaths": {
         "baresip": "line selection only",
         "linphone": "line selection only",
         "parity": "engine-neutral"
       },
       "conditions": "Selected-line mode, SIM selected and SIP-like input",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:351"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_quick_match_item",
@@ -1220,16 +1229,16 @@
         "tap"
       ],
       "codePath": "Surface clickable { onPick(contact) } → number = contact.number",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:159",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt#`DialpadQuickMatchSuggestions|mod:clickable|onPick(contact)`",
       "dataSource": "quickMatches ← quickContactMatches(number, contacts) (digitsOnly/t9Name)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:191",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "!keyboardMode && quickMatches.isNotEmpty()",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:356"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput|call:DialpadSipNeedsLineBanner|onClick={lineMenuSipOnly=true}`"
     },
     {
       "id": "dialpad_number_display",
@@ -1254,16 +1263,16 @@
       ],
       "actions": [],
       "codePath": "Text(number.ifEmpty { hint }) inside Box horizontalScroll(numberScrollState); auto-scrolls to end on change",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:439",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
       "dataSource": "number",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:126",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "!keyboardMode",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:440"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_number_textfield",
@@ -1272,29 +1281,30 @@
       "role": "TextField",
       "label": {
         "text": null,
-        "stringResource": "R.string.enter_number_or_sip",
-        "contentDescriptionResource": null,
+        "stringResource": null,
+        "contentDescriptionResource": "R.string.enter_number_or_sip",
         "contentDescriptionText": null
       },
       "states": [
         "empty_hint",
         "value",
-        "ime_go_action"
+        "ime_go_action",
+        "contentDescription_enter_number_or_sip_empty_or_filled"
       ],
       "actions": [
         "text_input"
       ],
       "codePath": "BasicTextField onValueChange { number = it }; KeyboardActions onGo → execute(decideKeyboardGoCall(currentActionInput()))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:377",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
       "dataSource": "number",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:126",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "keyboardMode (ABC keyboard toggled on)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:379"
+      "conditions": "keyboardMode (ABC keyboard toggled on); #1190 the field carries enter_number_or_sip as contentDescription empty or filled and the decorative hint behind it is cleared from TalkBack",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_keyboard_mode_toggle",
@@ -1316,16 +1326,16 @@
         "tap"
       ],
       "codePath": "clickable { keyboardMode = DialpadInput.toggleKeyboardMode(keyboardMode) }; LaunchedEffect(keyboardMode) requests focus/shows IME or clears focus/hides IME",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:489",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput|mod:clickable|keyboardMode=DialpadInput.toggleKeyboard`",
       "dataSource": "keyboardMode",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:127",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Dialpad sheet",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:489"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_backspace",
@@ -1346,16 +1356,16 @@
         "long_press"
       ],
       "codePath": "combinedClickable onClick → haptic KEYBOARD_TAP + number = DialpadInput.backspace(number); onLongClick → haptic LONG_PRESS + number = \"\"",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:499",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput|mod:combinedClickable|onClick={view.performHapticFeedback(Hapti},onLongClick={view.performHapticFeedback(Hapti}`",
       "dataSource": "number.isNotEmpty()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:501",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Dialpad number row with non-empty number",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:508"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_resolved_target_preview",
@@ -1373,16 +1383,16 @@
       ],
       "actions": [],
       "codePath": "resolvedPreviewToShow?.let { preview → Text(resolved_target_hint, isolateLtr(preview.uri)) }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:523",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
       "dataSource": "resolvedPreviewToShow.uri ← dialpadResolvedPreviewToShow(...)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:181",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`DialpadSheet`",
       "enginePaths": {
         "baresip": "SIP target resolution preview",
         "linphone": "SIP target resolution preview",
         "parity": "identical"
       },
       "conditions": "A SIP preview resolves and differs from the typed number",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:524"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_key_1",
@@ -1408,21 +1418,27 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_1), 90) + number = DialpadInput.appendDigit(number, \"1\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"1\", \"\", DialTone.DTMF_1)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:43",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey|mod:combinedClickable|onClick=onTap,onLongClick=onLongPress~1`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey|mod:combinedClickable|onClick=onTap,onLongClick=onLongPress~2`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey|mod:combinedClickable|onClick=onTap,onLongClick=onLongPress~3`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey|mod:combinedClickable|onClick=onTap,onLongClick=onLongPress~4`"
+      ]
     },
     {
       "id": "dialpad_key_2",
@@ -1449,21 +1465,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_2), 90) + number = DialpadInput.appendDigit(number, \"2\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"2\", \"ABC\", DialTone.DTMF_2)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:44",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_3",
@@ -1490,21 +1506,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_3), 90) + number = DialpadInput.appendDigit(number, \"3\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"3\", \"DEF\", DialTone.DTMF_3)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:45",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_4",
@@ -1531,21 +1547,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_4), 90) + number = DialpadInput.appendDigit(number, \"4\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"4\", \"GHI\", DialTone.DTMF_4)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:48",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_5",
@@ -1572,21 +1588,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_5), 90) + number = DialpadInput.appendDigit(number, \"5\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"5\", \"JKL\", DialTone.DTMF_5)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:49",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_6",
@@ -1613,21 +1629,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_6), 90) + number = DialpadInput.appendDigit(number, \"6\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"6\", \"MNO\", DialTone.DTMF_6)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:50",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_7",
@@ -1654,21 +1670,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_7), 90) + number = DialpadInput.appendDigit(number, \"7\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"7\", \"PQRS\", DialTone.DTMF_7)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:53",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_8",
@@ -1695,21 +1711,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_8), 90) + number = DialpadInput.appendDigit(number, \"8\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"8\", \"TUV\", DialTone.DTMF_8)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:54",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_9",
@@ -1736,21 +1752,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_9), 90) + number = DialpadInput.appendDigit(number, \"9\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"9\", \"WXYZ\", DialTone.DTMF_9)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:55",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_star",
@@ -1776,21 +1792,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_STAR), 90) + number = DialpadInput.appendDigit(number, \"*\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"*\", \"\", DialTone.DTMF_STAR)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:58",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_0",
@@ -1817,21 +1833,21 @@
         "long_press"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_0), 90) + number = DialpadInput.appendDigit(number, \"0\"); onKeyLongPress → haptic LONG_PRESS + number = DialpadInput.appendLongPress(number, \"0\") (appends +)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"0\", \"+\", DialTone.DTMF_0); longPressDialOutput(\"0\") = \"+\"",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:59",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_key_pound",
@@ -1857,21 +1873,21 @@
         "tap"
       ],
       "codePath": "onKeyTap → haptic KEYBOARD_TAP + ToneGenerator.startTone(dialToneConstant(DTMF_POUND), 90) + number = DialpadInput.appendDigit(number, \"#\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:185",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:108",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:132",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:160"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey`"
       ],
       "dataSource": "DIAL_KEY_ROWS DialKeySpec(\"#\", \"\", DialTone.DTMF_POUND)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt:60",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadState.kt#`DIAL_KEY_ROWS`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable at 108/132/160/185 depending on skin",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt:80"
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
       "id": "dialpad_dual_sim_call_button",
@@ -1898,16 +1914,16 @@
         "tap"
       ],
       "codePath": "Button onClick = onSimClick → execute(decideDualSimCall(currentActionInput())) → DialAction.PlaceCall/AskLine",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:85",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadDualCallButtons|call:Button|onClick=onSimClick`",
       "dataSource": "dialpadDualCallButtonState(...).canCallSim; dialpadSimButtonLabel(...)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:633",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadSimButtonLabel`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "cellular-only"
       },
       "conditions": "callButtonMode == SIM_AND_SIP",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:573"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_dual_sip_audio_button",
@@ -1930,19 +1946,19 @@
         "tap"
       ],
       "codePath": "SipCallActionButton onClick = onSipAudioClick → execute(decideDualSipCall(currentActionInput(), withVideo = false))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:117",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadDualCallButtons|call:SipCallActionButton|label=stringResource(R.string.audio),onClick=onSipAudioClick`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:328"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`dialpadSingleButtonColors`"
       ],
       "dataSource": "dialpadDualCallButtonState(...).canCallSip",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:609",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadDualCallButtonState`",
       "enginePaths": {
         "baresip": "SIP-via-UnifiedCallCoordinator",
         "linphone": "SIP-via-UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callButtonMode == SIM_AND_SIP",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:574"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_dual_sip_video_button",
@@ -1965,19 +1981,19 @@
         "tap"
       ],
       "codePath": "SipCallActionButton onClick = onSipVideoClick → execute(decideDualSipCall(currentActionInput(), withVideo = true))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:140",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadDualCallButtons|call:SipCallActionButton|label=stringResource(R.string.video),onClick=onSipVideoClick`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:328"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`dialpadSingleButtonColors`"
       ],
       "dataSource": "dialpadDualCallButtonState(...).canCallSip",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:609",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadDualCallButtonState`",
       "enginePaths": {
         "baresip": "SIP-via-UnifiedCallCoordinator",
         "linphone": "SIP-via-UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "callButtonMode == SIM_AND_SIP",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:575"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_sip_audio_button",
@@ -2001,22 +2017,22 @@
       "actions": [
         "tap"
       ],
-      "codePath": "onAudioClick → execute(decideSelectedSipCall(currentActionInput(), withVideo = false)); SipCircleActionButton (line 149) or SipCallActionButton (line 167)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:175",
+      "codePath": "onAudioClick → execute(decideSelectedSipCall(currentActionInput(), withVideo = false)); SipCircleActionButton or SipCallActionButton",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadDualCallButtons|call:SipCallActionButton|label=stringResource(R.string.audio),onClick=onSipAudioClick`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:204",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:364",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:404"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSipAudioVideoButtons|call:SipCallActionButton|label=audioLabel,onClick=onAudioClick`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCallActionButton`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCircleActionButton`"
       ],
       "dataSource": "enabled = number.isNotBlank()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:533",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
       "enginePaths": {
         "baresip": "SIP-via-UnifiedCallCoordinator",
         "linphone": "SIP-via-UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode and singleButtonState.showSipAudioVideoButtons (selected SIP, non-emergency number)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:534"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`"
     },
     {
       "id": "dialpad_sip_video_button",
@@ -2040,22 +2056,25 @@
       "actions": [
         "tap"
       ],
-      "codePath": "onVideoClick → execute(decideSelectedSipCall(currentActionInput(), withVideo = true)); SipCircleActionButton (line 155) or SipCallActionButton (line 177)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:215",
+      "codePath": "onVideoClick → execute(decideSelectedSipCall(currentActionInput(), withVideo = true)); SipCircleActionButton or SipCallActionButton",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadDualCallButtons|call:SipCallActionButton|label=stringResource(R.string.video),onClick=onSipVideoClick`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:182",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:364",
-        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:404"
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSipAudioVideoButtons|call:SipCircleActionButton|onClick=onVideoClick`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCallActionButton`",
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCircleActionButton`"
       ],
       "dataSource": "enabled = number.isNotBlank()",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:533",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
       "enginePaths": {
         "baresip": "SIP-via-UnifiedCallCoordinator",
         "linphone": "SIP-via-UnifiedCallCoordinator",
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode and singleButtonState.showSipAudioVideoButtons (selected SIP, non-emergency number)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:535"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSipAudioVideoButtons|call:SipCallActionButton|label=videoLabel,onClick=onVideoClick`"
+      ]
     },
     {
       "id": "dialpad_single_pill_call_button",
@@ -2085,16 +2104,16 @@
         "tap"
       ],
       "codePath": "Button onClick → execute(decideSingleCall(currentActionInput())) → PlaceCall/AskLine/OpenLineMenu",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:250",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSinglePillCallButton|call:Button|onClick=onClick`",
       "dataSource": "DialpadSingleButtonState (flavor, canPlace, askOnDial, sipNeedsLine); currentLineLabel",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:683",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadSingleButtonState`",
       "enginePaths": {
         "baresip": "SIP-via-UnifiedCallCoordinator on SIP line",
         "linphone": "SIP-via-UnifiedCallCoordinator on SIP line",
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode and skin MATERIAL_PILLS or OUTLINE_OLED",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:642"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput|call:DialpadSinglePillCallButton|onClick={execute(decideSingleCall(current}`"
     },
     {
       "id": "dialpad_single_circular_call_button",
@@ -2125,106 +2144,19 @@
         "tap"
       ],
       "codePath": "Button onClick → execute(decideSingleCall(currentActionInput()))",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:280",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSingleCircularCallButton|call:Button|onClick=onClick`",
       "dataSource": "DialpadSingleButtonState.actionKind/flavor",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt:704",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadDecision.kt#`dialpadSingleButtonState`",
       "enginePaths": {
         "baresip": "SIP-via-UnifiedCallCoordinator on SIP line",
         "linphone": "SIP-via-UnifiedCallCoordinator on SIP line",
         "parity": "identical"
       },
       "conditions": "SELECTED_LINE mode, skin MINIMAL_FLAT or CLASSIC_CIRCLES, and not showSipAudioVideoButtons",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt:633"
-    },
-    {
-      "id": "recent_row_name_source_label",
-      "parent": "main_tab_recents",
-      "kind": "text",
-      "role": "Text",
-      "label": {
-        "text": null,
-        "stringResource": "R.string.history_name_source_contact",
-        "contentDescriptionResource": null,
-        "contentDescriptionText": "R.string.history_name_source_cached for SYSTEM_CACHED"
-      },
-      "states": [
-        "contact",
-        "system_cached",
-        "hidden_for_number_unknown_or_other_sources"
-      ],
-      "actions": [],
-      "codePath": "recentNameSourceLabel(record.nameSource) → RecentNameSourceLabel.labelRes",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:23",
-      "dataSource": "UnifiedCallRecord.nameSource (CallerNameSource)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:28",
-      "enginePaths": {
-        "baresip": "none",
-        "linphone": "none",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Recents row subtitle; only CONTACT (history_name_source_contact) and SYSTEM_CACHED (history_name_source_cached) get a label",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:34"
-    },
-    {
-      "id": "recent_row_subtitle",
-      "parent": "main_tab_recents",
-      "kind": "text",
-      "role": "Text",
-      "label": {
-        "text": null,
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "line_only",
-        "with_personal_label",
-        "with_source_label",
-        "with_number_append",
-        "with_time",
-        "with_duration",
-        "segments_joined_by_bullet"
-      ],
-      "actions": [],
-      "codePath": "buildRecentSubtitle(lineLabel, timeText, durationSec, sourceLabelWord, numberAppend, personalLabelWord)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:87",
-      "dataSource": "line • personal label • source • number • time • duration",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:103",
-      "enginePaths": {
-        "baresip": "none",
-        "linphone": "none",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Recents row (RecentsTab renders it)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:87"
-    },
-    {
-      "id": "recent_row_content_description",
-      "parent": "main_tab_recents",
-      "kind": "other",
-      "role": "None",
-      "label": {
-        "text": null,
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "title_and_subtitle",
-        "source_word_appended_when_missing"
-      ],
-      "actions": [],
-      "codePath": "recentRowContentDescription(title, subtitle, sourceLabelWord) → TalkBack description",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:116",
-      "dataSource": "row title, visible subtitle, source label word",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:124",
-      "enginePaths": {
-        "baresip": "none",
-        "linphone": "none",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Assistive tech on a Recents row",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt:116"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadSheet.kt#`currentActionInput|call:DialpadSingleCircularCallButton|onClick={execute(decideSingleCall(current}`"
+      ]
     },
     {
       "id": "remote_control_indicator",
@@ -2249,17 +2181,17 @@
       "actions": [
         "tap -> onTapToEnd() ends the remote-control session"
       ],
-      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar",
-      "codeRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlIndicator.kt:48",
-      "dataSource": "RemoteControlSessionManager.state (indicatorRequired, activeSessionCount, activeTransports)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt:125",
+      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar (switch-on builds; via LabBanner seam)",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
+      "dataSource": "RemoteControlSessionManager.state via LabControlHolder (indicatorRequired, activeSessionCount, activeTransports)",
+      "dataRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "state.indicatorRequired && state.activeSessionCount > 0",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:963"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
     },
     {
       "id": "dialpad_sip_call_action_button",
@@ -2280,16 +2212,16 @@
         "tap -> onClick passed by the call site"
       ],
       "codePath": "SipCallActionButton -> Button(onClick = onClick) shared pill action",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:344",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCallActionButton|call:Button|onClick=onClick`",
       "dataSource": "label/accessibilityLabel/icon/enabled/onClick parameters",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:309",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCallActionButton`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "used by DialpadDualCallButtons and DialpadSipAudioVideoButtons",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:112"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadDualCallButtons|call:SipCallActionButton|label=stringResource(R.string.audio),onClick=onSipAudioClick`"
     },
     {
       "id": "dialpad_sip_circle_action_button",
@@ -2312,16 +2244,16 @@
         "tap -> onClick passed by the call site"
       ],
       "codePath": "SipCircleActionButton -> Button(onClick = onClick) circular SIP action",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:412",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCircleActionButton|call:Button|onClick=onClick`",
       "dataSource": "icon/contentDescription/enabled/onClick/testTag parameters",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:375",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`SipCircleActionButton`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "used by DialpadSipAudioVideoButtons when a SIP line is explicitly selected",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt:158"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadCallButtons.kt#`DialpadSipAudioVideoButtons|call:SipCircleActionButton|onClick=onAudioClick`"
     },
     {
       "id": "call_failure_dialog",
@@ -2330,28 +2262,33 @@
       "role": "call_failure",
       "label": {
         "text": null,
-        "stringResource": "R.string.call_fail_title_failed",
+        "stringResource": "R.string.call_not_connected",
+        "alternativeStringResources": [
+          "R.string.call_declined",
+          "R.string.call_number_not_found",
+          "R.string.video_call_not_connected",
+          "R.string.video_call_not_connected_server_said"
+        ],
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "title: neutral failed-call title, R.string.call_fail_title_failed",
-        "main line: reason exactly as reported",
-        "small line: exact code, hidden when blank",
+        "main line: reason exactly as reported; R.string.call_not_connected when it is missing or vague; R.string.call_declined for SIP 603",
+        "small line: exact code; for a vague or declined reason the reported text goes before it, for a number that certainly does not exist (SIP 604, 410, Q.850 1) R.string.call_number_not_found",
         "stays until closed"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:51",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog`",
       "dataSource": "FailureVerdict",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:48",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog`",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "A failed outgoing call; never incoming, user-cancelled or normally ended calls (#833)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:51"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog`"
     },
     {
       "id": "call_failure_close",
@@ -2369,16 +2306,16 @@
         "click: closes the message; never redials"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:85",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CloseButton|call:TextButton|onClick=onDismiss`",
       "dataSource": "onDismiss",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:49",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog`",
       "enginePaths": {
         "baresip": "shared UI (engine-agnostic)",
         "linphone": "shared UI (engine-agnostic)",
         "parity": "identical"
       },
       "conditions": "call_failure_dialog is shown",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt:85"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CloseButton|call:TextButton|onClick=onDismiss`"
     },
     {
       "id": "dialpad_reason_line",
@@ -2401,9 +2338,9 @@
       ],
       "actions": [],
       "codePath": "DialpadReasonLine(reason) in DialpadSheet reason area",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:122",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt#`DialpadReasonLine`",
       "dataSource": "LineAvailability (DialpadDecision predicates)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:122",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt#`DialpadReasonLine`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
@@ -2411,7 +2348,7 @@
         "parityNote": "presentation only; routing safety unchanged in CallRouter"
       },
       "conditions": "Shown instead of any modal when the selected/dual line is unavailable or a dial attempt was refused (#750).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt:122"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadStatusBanners.kt#`DialpadReasonLine`"
     },
     {
       "id": "main_search_clear",
@@ -2431,19 +2368,23 @@
         "tap"
       ],
       "codePath": "IconButton onClick = { searchQuery = \"\" }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1059",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "sourceRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1046"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
       ],
       "dataSource": "searchQuery",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:422",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`EvenStevenMainScreen`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Search field shown (!compactSearch) and query non-empty; clears the query",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1059"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={searchQuery=}~1`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:IconButton|onClick={searchQuery=}~2`"
+      ]
     },
     {
       "id": "strict_route_error_dialog",
@@ -2462,16 +2403,82 @@
       ],
       "actions": [],
       "codePath": "StrictRouteErrorDialog(message, onDismiss → callCoordinator.consumeStrictError()); inner UI in components/LinePickerDialog.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1847",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "dataSource": "callCoordinator.lastStrictError",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:274",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`parseIntent`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "shellPlan.showStrictError (strict call routing refused a placement)",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt:1849"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`"
+    },
+    {
+      "id": "call_failure_call_again",
+      "parent": "call_failure_dialog",
+      "kind": "button",
+      "role": "confirm",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_again",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "click: closes the message and calls the same number on the same line"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:TextButton|onClick=onCallAgain`",
+      "dataSource": "onCallAgain",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "call_failure_dialog is shown and trying again is not certainly pointless (offersCallAgain, #833)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`CallFailureDialog|call:TextButton|onClick=onCallAgain`"
+    },
+    {
+      "id": "call_failure_more_info",
+      "parent": "call_failure_dialog",
+      "kind": "button",
+      "role": "expand",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "alternativeStringResources": [
+          "R.string.call_failure_network_said",
+          "R.string.call_failure_android_said",
+          "R.string.call_failure_server_said",
+          "R.string.call_failure_server",
+          "R.string.call_failure_connection",
+          "R.string.connection_wifi",
+          "R.string.connection_mobile_data"
+        ]
+      },
+      "states": [
+        "button",
+        "after a tap: what the network, Android or the server said, then line, server, time and connection, each only when known"
+      ],
+      "actions": [
+        "click: shows the received texts in place of the button"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`",
+      "dataSource": "verdict.networkSaid, verdict.androidSaid",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "call_failure_dialog is shown and there is more to show than its two lines (#833)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/CallFailureDialog.kt#`MoreInfo|call:TextButton|onClick={shown=true}`"
     }
   ]
 }

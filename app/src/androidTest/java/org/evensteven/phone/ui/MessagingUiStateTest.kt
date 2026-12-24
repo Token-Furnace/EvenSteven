@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,9 +13,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.content.ComponentName
 import android.telecom.PhoneAccountHandle
 import org.evensteven.phone.R
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.data.BoundSimLine
 import org.evensteven.phone.data.SimInventory
 import org.evensteven.phone.data.SimStatus
@@ -78,7 +84,10 @@ class MessagingUiStateTest {
     )
 
     @androidx.compose.runtime.Composable
-    private fun Thread(messages: List<VoipMessage>) = MessageThreadSheet(
+    private fun Thread(
+        messages: List<VoipMessage>,
+        onActiveThreadChanged: (String?) -> Unit = {},
+    ) = MessageThreadSheet(
         conversation = conversation,
         messages = messages,
         account = null,
@@ -88,10 +97,31 @@ class MessagingUiStateTest {
         onCallPeer = { _, _, _ -> },
         onDeleteMessage = {},
         onDeleteThread = {},
-        onActiveThreadChanged = {},
+        onActiveThreadChanged = onActiveThreadChanged,
         onDismiss = {},
-        store = store
+        store = store,
+        eventsSink = AppSeamEvenStevenEventSink
     )
+
+    /** #1155: left open behind Home or the lock screen, a conversation is not on screen. */
+    @Test
+    fun openConversationIsOnScreenOnlyWhileTheActivityIsStarted() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        val seen = mutableListOf<String?>()
+        compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                Thread(emptyList(), onActiveThreadChanged = { seen += it })
+            }
+        }
+        compose.runOnIdle { assertEquals(listOf<String?>("acct|600"), seen) }
+        compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        compose.runOnIdle { assertEquals(listOf("acct|600", null), seen) }
+        compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.runOnIdle { assertEquals(listOf("acct|600", null, "acct|600"), seen) }
+    }
 
     @Test
     fun replyDraftSurvivesRecreation() {
@@ -113,7 +143,7 @@ class MessagingUiStateTest {
                 sipStatuses = emptyMap(),
                 // With no line at all the dialog shows only a hint, no fields.
                 carrierOptions = listOf(AccountOptionUi("carrier:1", "SIM", RegistrationKind.REGISTERED)),
-                onSend = { _, _, _, _ -> },
+                onSend = { _, _, _, _, _ -> },
                 onOpenThread = { _, _, _ -> },
                 onDismiss = {}
             )
@@ -137,7 +167,7 @@ class MessagingUiStateTest {
                 // A SIP line: a SIM needs the text role and a real card to pass the gate (#41).
                 sipAccounts = listOf(SipAccount(id = "acct", displayName = "Lab", username = "lab", password = "", domain = "pbx.local")),
                 sipStatuses = mapOf("acct" to AccountStatus("acct", RegistrationState.REGISTERED)),
-                onSend = { _, _, _, onResult ->
+                onSend = { _, _, _, _, onResult ->
                     sends++
                     settle = onResult
                 },

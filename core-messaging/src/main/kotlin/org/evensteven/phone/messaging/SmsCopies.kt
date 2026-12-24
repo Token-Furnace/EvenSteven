@@ -35,6 +35,10 @@ class SmsCopies(private val rows: Rows) {
     fun isSecondCopy(
         accountId: String, way: Way, id: String, peer: String, text: String, timeMs: Long, record: Boolean = true,
     ): Boolean {
+        // #1114: a blank arrival is a placeholder row for a text-less user
+        // message (or one empty piece of a long text), never a duplicate to
+        // pair away. Every blank arrival keeps its own row so the gap shows.
+        if (text.isBlank()) return false
         // SIP comes after voip.ms got the text, never before: only the phone's clock may be somewhat behind.
         val (other, times) = when (way) {
             Way.SIP -> Way.MAILBOX to timeMs - MAX_SIP_DELAY_MS..timeMs + CLOCK_DIFFERENCE_MS

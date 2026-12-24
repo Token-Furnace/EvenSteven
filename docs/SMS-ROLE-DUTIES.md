@@ -7,6 +7,11 @@
 > `feature-api` is consumed by the proof flavour's snapshot gate only
 > (§5); nothing in the release build consumes it.
 
+> **SUPERSEDED by #1299 (2026-12-25):** carrier SIM texting is part of the
+> normal app now; the release build declares the role-eligible SMS
+> permissions/components and the proof flavour is gone. §1's "release
+> disabled status quo" rows are historical; the duties rows still apply.
+
 > **Historical (noted 2026-12-22).** The "as-is" columns below describe the
 > first proof. The `smsRoleProof` build now requests the role, sends SIM texts,
 > stores and shows MMS, and sends "Reply with a text" replies. For what ships,
@@ -60,7 +65,7 @@ suffixes casually.
 | `android.permission.READ_SMS` | Needed to read the provider inbox the default app owns; decide declared-vs-role-granted before enabling. | Not declared in main manifest (`app/src/main/AndroidManifest.xml:19-25`); blocked in release by `scripts/test_play_policy.py:23-25`; not declared in the proof manifest either (`app/src/smsRoleProof/AndroidManifest.xml:1-30` has no `<uses-permission>`). |
 | `android.permission.RECEIVE_SMS` | Needed for the `SMS_DELIVER` path outside the default-role grant; review against the receiver design in §2. | Same evidence as `READ_SMS` above. |
 | `android.permission.SEND_SMS` | Needed for any outgoing carrier SMS; there is no send path today (§1), so this is a new-surface decision, not a checkbox. | Same evidence as `READ_SMS` above; no `SmsManager` send in tree. |
-| `android.permission.WRITE_SMS` | Needed for provider writes by a non-default app on older models; on the default-app path the role itself grants provider access. | Same evidence as `READ_SMS` above; role-grants-provider-access rationale at `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:19-21`. |
+| `android.permission.WRITE_SMS` | Not declared (dropped after the emulator proof: default-app role grants provider access; without the role provider writes are refused by the role gates). | Role-grants-provider-access rationale at `app/src/main/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:19-21`; WRITE_SMS field removed at API 23, minSdk 26. |
 | `android.permission.BROADCAST_SMS` | Sender guard (`android:permission`) for the SMS delivery receiver, so only the platform can deliver to it. | Proof manifest component guard: `app/src/smsRoleProof/AndroidManifest.xml:5-9`. |
 | `android.permission.BROADCAST_WAP_PUSH` | Sender guard for the MMS (`WAP_PUSH_DELIVER`) receiver. | Proof manifest component guard: `app/src/smsRoleProof/AndroidManifest.xml:11-15`. |
 | `android.permission.SEND_RESPOND_VIA_MESSAGE` | Sender guard for the respond-via-message service. | Proof manifest component guard: `app/src/smsRoleProof/AndroidManifest.xml:24-28`. |
@@ -72,14 +77,14 @@ Note the distinction the manifest makes today: the proof manifest's three
 `<uses-permission>` declarations — the proof requests no runtime SMS
 permission at all.
 
-## 4. SDK / role-API note (API 26 floor vs API 29 role model)
+## 4. SDK / role-API note (API 33 floor)
 
 | Fact | Evidence |
 |---|---|
-| `minSdk = 26`, so API 26–28 devices are in scope for any enablement decision. | `app/build.gradle.kts:38` |
-| `RoleManager` (and `ROLE_SMS` request/availability APIs) exists only on API 29+. The generic pure contract is documented as "Implemented over RoleManager on SDK 29+". | `feature-api/src/main/kotlin/org/evensteven/phone/screening/RoleGateway.kt:3-13` |
-| The proof gate does **not** use `RoleManager`; it compares `Telephony.Sms.getDefaultSmsPackage(context)` to the app package — an API that works pre-29 but cannot answer `isRoleAvailable` or build a request intent. | `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:23-26` |
-| Consequence: below API 29 the eligibility snapshot's `roleSupported`/`roleAvailable` cannot come from `RoleManager` and must be decided explicitly (e.g. UNSUPPORTED) rather than silently defaulted — this decision is deferred with the Android snapshot adapter. | `feature-api/src/main/kotlin/org/evensteven/smsprovider/SmsProviderContracts.kt:23-26` (current boolean gate carries no availability/support dimension) |
+| `minSdk = 33` (#851 no-back-compat), the S20 FE's level: every supported device has the full API 29+ role model. | `app/build.gradle.kts:247` |
+| `RoleManager` (and `ROLE_SMS` request/availability APIs) exists on API 29+, so it is always available at this floor. The generic pure contract is implemented over RoleManager. | `feature-api/src/main/kotlin/org/evensteven/phone/screening/RoleGateway.kt:3-13` |
+| The proof gate answers `isSmsRoleHeld()` from a RoleManager snapshot; the pre-29 `Telephony.Sms.getDefaultSmsPackage` fallback is gone with the floor. | `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:26-31` |
+| The eligibility snapshot's `roleSupported` is `true` unconditionally; `roleAvailable`/`roleHeld` still come from RoleManager and are decided explicitly rather than silently defaulted. | `app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/AndroidSmsRoleSnapshotProducer.kt:38-54` |
 
 ## 5. Eligibility model (pure; consumed by the proof gate only, not release)
 

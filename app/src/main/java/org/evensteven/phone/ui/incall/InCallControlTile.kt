@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.incall
 
+import org.evensteven.phone.ui.CappedFontScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +27,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.InCallEventSites
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 
 /**
  * Equal-width control tile. Tiles share the row via weight(1f) instead of a fixed width, so
@@ -53,7 +53,8 @@ internal fun RowScope.PixelControlTile(
     stateDescription: String? = null,
     // Issue #489 slice A: stable remote-control ref for the seen export.
     testTag: String? = null,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -77,7 +78,7 @@ internal fun RowScope.PixelControlTile(
                         // emit again for the same press. After-state is null: the
                         // following call_state event carries the transition.
                         InCallEventSites.pressTile(
-                            dispatcher = EvenStevenEvents.dispatcher,
+                            dispatcher = eventsSink.dispatcher,
                             tag = testTag,
                             active = active,
                             enabled = enabled,
@@ -110,21 +111,23 @@ internal fun RowScope.PixelControlTile(
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clearAndSetSemantics {}
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            color = if (enabled) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        CappedFontScale {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

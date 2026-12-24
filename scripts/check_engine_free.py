@@ -65,12 +65,11 @@ SMUGGLE_SCOPES = ("app/src/main", "app/src/test")
 
 LANGUAGE_IMPORT = re.compile(r"(?m)^\s*import\s+org\.linphone\.")
 BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.baresip\.")
-# #834: ML Kit is a Google artifact; it may only be imported from the
-# opt-in mlkitFull source tree, never from app/src/main or the stub.
+# #1299: the ML Kit and Moonshine caption engines are removed and must not come back.
 MLKIT_IMPORT = re.compile(r"(?m)^\s*import\s+com\.google\.mlkit\.")
-# #834 K11: the Moonshine AAR may only be imported from the opt-in moonshineFull
-# source tree, never from app/src/main, the stub or a shared test tree.
 MOONSHINE_IMPORT = re.compile(r"(?m)^\s*import\s+ai\.moonshine\.")
+# #834: the one line that decides which builds have captions.
+NPU_CAPTIONS_LINE = "val npuCaptions = !engineFree && !fdroidWithoutAmr"
 SYSTEM_LOAD_CALL = "System.load("
 ENGINE_KIND_TOKENS = (
     "SipEngineKind.BARESIP",
@@ -96,6 +95,27 @@ def _text(root, rel):
 
 
 ENGINE_FREE_ABSENCE = re.compile(r'!providers\.gradleProperty\("engineFree"\)\.isPresent')
+
+# Parity with check_engine_linphone.py: Gradle Kotlin DSL accepts both
+# project(":x") and project(path = ":x"); match by captured path so neither
+# form evades the guard checks, and flag project(...) calls the literal scan
+# cannot resolve (a variable holding ":engine-baresip" would escape entirely).
+# The closing quote must be followed by the call's closing paren: a concat-headed
+# project(":engine-" + "baresip") then falls through to the unresolvable flag
+# instead of prefix-matching. project and ( may be spaced (FP guard parity).
+PROJECT_DEP = re.compile(r"""project\s*\(\s*(?:path\s*=\s*)?["'](:[^"']+)["']\s*\)""")
+PROJECT_CALL = re.compile(r"\bproject\s*\(")
+# Type-safe project accessors (projects.engineBaresip, also backticked
+# projects.`engineBaresip`) spell the same module dependency; unguarded they
+# ship the engine module into an engine-free build.
+TYPESAFE_BARESIP = re.compile(r"projects\s*\.\s*`?engineBaresip`?(?!\w)")
+TYPESAFE_LINPHONE = re.compile(r"projects\s*\.\s*`?engineLinphone`?(?!\w)")
+# The unpatched Linphone SDK coordinate is legitimate only in the non-consumed
+# linphoneUpstream holder (patchLinphoneAar's input), never as an app dep.
+# Concat spellings ("org.linphone:" + "linphone-sdk-android:5.3.9") are caught
+# by the chain joiner below; the exclude(group = "org.linphone", module = ...)
+# form has no colon after org.linphone and must never match.
+LINPHONE_COORDINATE = re.compile(r"org\.linphone\s*:\s*linphone-sdk-android")
 
 
 def _comment_spans(text):
@@ -203,6 +223,83 @@ def _if_blocks(text):
         if k < len(text) and text[k] == "{":
             blocks.append((cond, k))
     return blocks
+
+
+def _holder_spans(text):
+    """[(start, end)] of linphoneUpstream(...) calls, paren-nesting aware with
+    string literals skipped, so nested parens (files("a.jar"), ...) stay inside
+    the holder span instead of truncating it at the first ')'."""
+    spans = []
+    for m in re.finditer(r"linphoneUpstream\s*\(", text):
+        open_i = m.end() - 1
+        depth = 0
+        k = open_i
+        n = len(text)
+        closed = False
+        while k < n:
+            ch = text[k]
+            if ch in "\"'":
+                k = _skip_string_literal(text, k)
+                continue
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    spans.append((m.start(), k + 1))
+                    closed = True
+                    break
+            k += 1
+        if not closed:
+            spans.append((m.start(), n))
+    return spans
+
+
+_STRING_LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+
+
+def _concat_chains(text):
+    """[(start, end, joined)] maximal "a" + "b" literal chains: consecutive
+    double-quoted literals joined by '+' only (whitespace allowed around the
+    plus). Values concatenate in order, so split spellings of one path join
+    back into it; variable-held fragments break the chain and stay out of
+    scope (lexical checker)."""
+    lits = [
+        (m.start(), m.end(), m.group(1))
+        for m in _STRING_LIT.finditer(text)
+        # skip triple-quote artifacts: a literal touching another quote on
+        # either side is part of a """ raw string, not a concat operand
+        if not (
+            (m.start() > 0 and text[m.start() - 1] == '"')
+            or (m.end() < len(text) and text[m.end()] == '"')
+        )
+    ]
+    chains = []
+    i = 0
+    n = len(lits)
+    while i < n:
+        j = i
+        while j + 1 < n:
+            gap = text[lits[j][1]:lits[j + 1][0]]
+            if re.fullmatch(r"\s*\+\s*", gap) is None:
+                break
+            j += 1
+        if j > i:
+            joined = "".join(lit[2] for lit in lits[i:j + 1])
+            chains.append((lits[i][0], lits[j][1], joined))
+            i = j + 1
+        else:
+            i += 1
+    return chains
+
+
+def _needle_anywhere(raw, code, needle):
+    """True when needle occurs in the raw text or inside any concat chain value
+    (split spellings still satisfy presence; comment mentions in raw keep the
+    old raw behaviour)."""
+    if needle in raw:
+        return True
+    return any(needle in joined for _s, _e, joined in _concat_chains(code))
 
 
 def _inside_guard_block(text, index, cond_pred):
@@ -424,7 +521,7 @@ def problems(root):
     else:
         settings_code = _strip_comments(settings)
         indexes = [m.start() for m in re.finditer(
-            r'include\s*\(\s*":engine-baresip"\s*\)', settings_code)]
+            r'include\s*\(\s*(?:path\s*=\s*)?["\']:engine-baresip["\']\s*\)', settings_code)]
         if not indexes:
             out.append("settings.gradle.kts does not include :engine-baresip at all")
         for index in indexes:
@@ -449,37 +546,120 @@ def problems(root):
                 "(module-side :engine-linphone owns it)"
             )
         app_code = _strip_comments(app_build)
-        linphone_indexes = [m.start() for m in re.finditer(re.escape('project(":engine-linphone")'), app_code)]
-        if not linphone_indexes:
+        # #25 mutation: a direct Maven linphone coordinate dependency evaded the
+        # catalog-alias check above. The unpatched SDK coordinate may live only
+        # in the non-consumed linphoneUpstream holder (patchLinphoneAar's
+        # input); every other occurrence must sit inside the engineFree-absence
+        # guard (parity check_engine_linphone.py). Holder spans are paren
+        # nesting aware (nested args stay inside) and concat spellings are
+        # caught through their joined chain value.
+        holder_spans = _holder_spans(app_code)
+        coordinate_text = list(app_code)
+        for s, e in holder_spans:
+            for k in range(s, min(e, len(coordinate_text))):
+                coordinate_text[k] = " "
+        coordinate_text = "".join(coordinate_text)
+        coordinate_hits = [m.start() for m in LINPHONE_COORDINATE.finditer(coordinate_text)]
+        for start, end, joined in _concat_chains(app_code):
+            if any(s <= start < e for s, e in holder_spans):
+                continue
+            if any(start <= h < end for h in coordinate_hits):
+                continue  # a literal inside the chain already matched directly
+            if "org.linphone:linphone-sdk-android" in joined:
+                coordinate_hits.append(start)
+        coordinate_hits = list(dict.fromkeys(coordinate_hits))
+        for index in coordinate_hits:
+            if not _inside_absence_guard(app_code, index):
+                out.append(
+                    "app/build.gradle.kts carries the Linphone SDK coordinate "
+                    "outside the engineFree guard"
+                )
+        linphone_indexes = [m.start() for m in PROJECT_DEP.finditer(app_code)
+                            if m.group(1) == ":engine-linphone"]
+        if not linphone_indexes and not any(TYPESAFE_LINPHONE.finditer(app_code)):
             out.append('app/build.gradle.kts no longer declares project(":engine-linphone")')
         for index in linphone_indexes:
             if not _inside_absence_guard(app_code, index):
                 out.append(":engine-linphone dependency is not guarded by if (!engineFree)")
-        baresip_indexes = [m.start() for m in re.finditer(re.escape('project(":engine-baresip")'), app_code)]
-        if not baresip_indexes:
+        baresip_indexes = [m.start() for m in PROJECT_DEP.finditer(app_code)
+                           if m.group(1) == ":engine-baresip"]
+        if not baresip_indexes and not any(TYPESAFE_BARESIP.finditer(app_code)):
             out.append('app/build.gradle.kts no longer declares project(":engine-baresip")')
         for index in baresip_indexes:
             if not _inside_absence_guard(app_code, index):
                 out.append(":engine-baresip dependency is not guarded by if (!engineFree)")
-        if "src/engineFull/java" not in app_build:
+        # #25 mutation: project(path = ":engine-baresip") and a variable-held
+        # path must not escape the literal scan (parity check_engine_linphone).
+        for m in PROJECT_CALL.finditer(app_code):
+            if not PROJECT_DEP.match(app_code, m.start()):
+                out.append(
+                    "app/build.gradle.kts has a project(...) dependency the checker "
+                    "cannot resolve to a literal path"
+                )
+        for pattern, module in ((TYPESAFE_BARESIP, ":engine-baresip"),
+                                (TYPESAFE_LINPHONE, ":engine-linphone")):
+            for m in pattern.finditer(app_code):
+                if not _inside_absence_guard(app_code, m.start()):
+                    out.append(
+                        f"{module} dependency is not guarded by if (!engineFree) "
+                        f"(projects accessor)"
+                    )
+        if not _needle_anywhere(app_build, app_code, "src/engineFull/java"):
             out.append("app/build.gradle.kts does not add src/engineFull/java")
         else:
             src_indexes = [m.start() for m in re.finditer(re.escape("src/engineFull/java"), app_code)]
+            for start, end, joined in _concat_chains(app_code):
+                if "src/engineFull/java" in joined and not any(
+                    start <= h < end for h in src_indexes
+                ):
+                    src_indexes.append(start)
             for index in src_indexes:
                 if not _inside_absence_guard(app_code, index):
                     out.append("src/engineFull/java is not guarded by if (!engineFree)")
-        if "src/engineFree/AndroidManifest.xml" not in app_build:
+        # #25 mutation: the engineFull resources source set, the engineFullTest
+        # source set and the engineFree manifest overlay registration each
+        # passed unguarded; split spellings join through their concat chain and
+        # are guard-checked at the chain start (guarded splits stay green).
+        for needle in ("src/engineFull/resources", "src/engineFullTest/java"):
+            indexes = [m.start() for m in re.finditer(re.escape(needle), app_code)]
+            for start, end, joined in _concat_chains(app_code):
+                if needle in joined and not any(start <= h < end for h in indexes):
+                    indexes.append(start)
+            indexes = list(dict.fromkeys(indexes))
+            for index in indexes:
+                if not _inside_absence_guard(app_code, index):
+                    out.append(f"{needle} is not guarded by if (!engineFree)")
+        overlay_indexes = [
+            m.start() for m in re.finditer(re.escape("src/engineFree/AndroidManifest.xml"), app_code)
+        ]
+        for start, end, joined in _concat_chains(app_code):
+            if "src/engineFree/AndroidManifest.xml" in joined and not any(
+                start <= h < end for h in overlay_indexes
+            ):
+                overlay_indexes.append(start)
+        overlay_indexes = list(dict.fromkeys(overlay_indexes))
+        for index in overlay_indexes:
+            if not _inside_if_guard(app_code, index, "engineFree", negated=False):
+                out.append(
+                    "src/engineFree/AndroidManifest.xml overlay is not registered "
+                    "inside the if (engineFree) guard"
+                )
+        if not _needle_anywhere(app_build, app_code, "src/engineFree/AndroidManifest.xml"):
             out.append("app/build.gradle.kts does not register the engineFree manifest overlay")
         if "merges +=" not in app_build or str(SERVICE_REL) not in app_build:
             out.append("app/build.gradle.kts does not merge the provider service files")
         for m in re.finditer(r"jniLibs\.srcDir\(", app_code):
-            if not _inside_baresip_native_guard(app_code, m.start()):
+            # #834: the NPU captions build stages its four pinned libraries from
+            # generated/npuCaptionsJni behind if (npuCaptions) - the same
+            # opt-in shape as the baresip payload, never in a base build.
+            if not (_inside_baresip_native_guard(app_code, m.start())
+                    or _inside_if_guard(app_code, m.start(), "npuCaptions", negated=False)):
                 line_no = app_code.count("\n", 0, m.start()) + 1
                 out.append(
                     f"app/build.gradle.kts:{line_no}: "
-                    "jniLibs.srcDir outside the baresipNative guard"
+                    "jniLibs.srcDir outside the baresipNative/npuCaptions guard"
                 )
-        # #834: the app's only native CMake module (Linphone PCM tap) must
+        # #834: the app's only native CMake module (codec guard, PCM tap) must
         # never be configured for an engine-free build.
         for m in re.finditer(r"src/main/cpp/CMakeLists\.txt", app_build):
             if not _inside_if_guard(app_build, m.start(), "engineFree", negated=True):
@@ -494,76 +674,9 @@ def problems(root):
                     out.append(
                         f"app/build.gradle.kts:{n}: packaging pickFirst mentions libbaresip"
                     )
-        # #834 ML Kit gating: the Google artifact only behind -PmlkitEngine,
-        # exactly one of the full/stub catalogs on the source path, and an
-        # engineFree combination rejected.
-        # Every declaration, not just the first: a second unguarded line must
-        # fail (mutation-resistant, K11).
-        mlkit_indexes = [
-            m.start()
-            for m in re.finditer(re.escape("libs.mlkit.genai.speech.recognition"), app_build)
-        ]
-        if not mlkit_indexes:
-            out.append("app/build.gradle.kts no longer declares libs.mlkit.genai.speech.recognition")
-        for idx in mlkit_indexes:
-            window = app_build[max(0, idx - 800):idx]
-            if "if (mlkitEngine)" not in window:
-                out.append("libs.mlkit.genai.speech.recognition is not guarded by if (mlkitEngine)")
-        for needle, guard in (
-            ('"src/mlkitFull/java"', "if (mlkitEngine)"),
-            ('"src/mlkitStub/java"', "else"),
-        ):
-            idx = app_build.find(needle)
-            if idx < 0:
-                out.append(f"app/build.gradle.kts does not add {needle}")
-            else:
-                window = app_build[max(0, idx - 300):idx]
-                if guard not in window:
-                    out.append(f"{needle} is not behind the {guard} source-set split")
-        if "mlkitEngine && engineFree" not in app_build:
-            out.append("app/build.gradle.kts does not reject -PmlkitEngine with -PengineFree")
-        if "mlkitEngine && fdroidWithoutAmr" not in app_build:
-            out.append("app/build.gradle.kts does not reject -PmlkitEngine with -PfdroidWithoutAmr")
-        if re.search(r"compileOnly\s*\(\s*libs\.mlkit", app_build):
-            out.append("app/build.gradle.kts smuggles ML Kit through compileOnly")
-        # #834 K11: same confinement for Moonshine (the review showed no guard
-        # script mentioned it, so moving the AAR out of its guard stayed green).
-        moonshine_indexes = [
-            m.start()
-            for m in re.finditer(re.escape("ai.moonshine:moonshine-voice"), app_build)
-        ]
-        if not moonshine_indexes:
-            out.append("app/build.gradle.kts no longer declares the Moonshine AAR")
-        for idx in moonshine_indexes:
-            window = app_build[max(0, idx - 800):idx]
-            if "if (moonshineEngine)" not in window:
-                out.append("ai.moonshine:moonshine-voice is not guarded by if (moonshineEngine)")
-        for needle, guard in (
-            ('"src/moonshineFull/java"', "if (moonshineEngine)"),
-            ('"src/moonshineStub/java"', "else"),
-        ):
-            idx = app_build.find(needle)
-            if idx < 0:
-                out.append(f"app/build.gradle.kts does not add {needle}")
-            else:
-                window = app_build[max(0, idx - 300):idx]
-                if guard not in window:
-                    out.append(f"{needle} is not behind the {guard} source-set split")
-        # Exact positive condition text + a throw in the body: a flipped
-        # `!moonshineEngine && engineFree` must not satisfy the pin (K11/K23).
+        # Exact positive condition text + a throw in the body: an engine-free
+        # build must still reject the baresip engine.
         for pattern, label in (
-            (
-                r"if\s*\(\s*moonshineEngine\s*&&\s*engineFree\s*\)",
-                "-PmoonshineEngine with -PengineFree",
-            ),
-            (
-                r"if\s*\(\s*moonshineEngine\s*&&\s*fdroidWithoutAmr\s*\)",
-                "-PmoonshineEngine with -PfdroidWithoutAmr=true",
-            ),
-            (
-                r"if\s*\(\s*engineFree\s*&&\s*linphoneTapNative\s*\)",
-                "-PlinphoneTapNative with -PengineFree",
-            ),
             (
                 r"if\s*\(\s*engineFree\s*&&\s*baresipNative\s*\)",
                 "-PbaresipNative with -PengineFree",
@@ -572,8 +685,34 @@ def problems(root):
             m = re.search(pattern, app_build)
             if m is None or "GradleException" not in app_build[m.end():m.end() + 400]:
                 out.append(f"app/build.gradle.kts does not reject {label}")
-        if re.search(r"compileOnly\s*\(\s*(libs\.moonshine|\"ai\.moonshine)", app_build):
-            out.append("app/build.gradle.kts smuggles Moonshine through compileOnly")
+        # #834 captions gating: one line decides which builds have captions
+        # (all but engine-free and F-Droid). Those two compile the empty stub
+        # and never get the Qualcomm files or the sherpa AAR.
+        if not re.search(r"(?m)^%s$" % re.escape(NPU_CAPTIONS_LINE), app_build):
+            out.append(f"app/build.gradle.kts does not decide captions by `{NPU_CAPTIONS_LINE}`")
+        for needle, guard in (
+            ('"src/nemotronNpu/java"', "if (npuCaptions)"),
+            ('"src/nemotronStub/java"', "else"),
+        ):
+            idx = app_build.find(needle)
+            if idx < 0:
+                out.append(f"app/build.gradle.kts does not add {needle}")
+            else:
+                window = app_build[max(0, idx - 300):idx]
+                if guard not in window:
+                    out.append(f"{needle} is not behind the {guard} source-set split")
+        sherpa_indexes = [
+            m.start()
+            for m in re.finditer(r"files\(\s*sherpaQnnAar\b", app_build)
+        ]
+        if not sherpa_indexes:
+            out.append("app/build.gradle.kts no longer declares the pinned sherpa AAR for captions")
+        for idx in sherpa_indexes:
+            window = app_build[max(0, idx - 800):idx]
+            if "if (npuCaptions && " not in window:
+                out.append("the pinned sherpa AAR is not guarded by npuCaptions")
+        if re.search(r"compileOnly\s*\(\s*files\(sherpaQnnAar", app_build):
+            out.append("app/build.gradle.kts smuggles the sherpa AAR through compileOnly")
 
     module_build = _text(root, MODULE_BUILD)
     if module_build is None:
@@ -604,17 +743,17 @@ def problems(root):
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import outside engineFull")
             if MLKIT_IMPORT.search(text):
-                out.append(f"{rel}: com.google.mlkit import outside mlkitFull")
+                out.append(f"{rel}: com.google.mlkit import of a removed caption engine")
             for n in _token_lines(text, "org.linphone.", LANGUAGE_IMPORT):
                 out.append(f"{rel}:{n}: org.linphone reference outside engineFull")
             for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference outside engineFull")
             for n in _token_lines(text, "com.google.mlkit.", MLKIT_IMPORT):
-                out.append(f"{rel}:{n}: com.google.mlkit reference outside mlkitFull")
+                out.append(f"{rel}:{n}: com.google.mlkit reference of a removed caption engine")
             if MOONSHINE_IMPORT.search(text):
-                out.append(f"{rel}: ai.moonshine import outside moonshineFull")
+                out.append(f"{rel}: ai.moonshine import of a removed caption engine")
             for n in _token_lines(text, "ai.moonshine.", MOONSHINE_IMPORT):
-                out.append(f"{rel}:{n}: ai.moonshine reference outside moonshineFull")
+                out.append(f"{rel}:{n}: ai.moonshine reference of a removed caption engine")
             if SYSTEM_LOAD_CALL in text:
                 for n, line in enumerate(text.splitlines(), 1):
                     if SYSTEM_LOAD_CALL in line:
@@ -644,9 +783,7 @@ def problems(root):
             for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference in always-compiled test source")
 
-    # #834: ML Kit is Android-only and opt-in. The shared test and
-    # instrumented trees compile in BOTH variants, so a Google import there
-    # breaks the default build - only src/mlkitFull may name it.
+    # The shared test and instrumented trees compile in every build.
     # K24: the variant trees that still compile in every build are scanned too.
     for extra in (
         root / "app/src/test",

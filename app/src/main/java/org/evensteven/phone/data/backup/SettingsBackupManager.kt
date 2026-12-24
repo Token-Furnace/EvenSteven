@@ -6,6 +6,8 @@ import org.evensteven.phone.data.RingSettingsRepository
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
 import org.evensteven.phone.data.SipAccountRepository
+import org.evensteven.phone.messaging.ProviderMediaStore
+import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.NodeStateWriteException
 import org.evensteven.phone.network.TailscaleNodeState
@@ -15,6 +17,7 @@ import org.evensteven.phone.spamlist.SpamListStore
 import org.evensteven.phone.spamlist.SubscribedSpamList
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Base64
 import kotlin.concurrent.thread
 
@@ -29,7 +32,17 @@ data class RestoreSummary(
     val tailscaleNodeStateIncluded: Boolean = false,
     /** Null when there is nothing to say about spam lists. */
     val spamLists: SpamRestoreResult? = null,
-)
+    /** Restored texts, null when the file carries none (issue #987). */
+    val texts: Int? = null,
+    /** Restored pictures, null when the file carries none (issue #987). */
+    val pictures: Int? = null,
+    /** True when the file carries texts or pictures but they could not be written back. */
+    val historyFailed: Boolean = false,
+) {
+    /** Counts are shown only when they really came back; a failure hides them (repair D3). */
+    val textsShown: Int? get() = if (historyFailed) null else texts
+    val picturesShown: Int? get() = if (historyFailed) null else pictures
+}
 
 /** The spam lists on this phone after a restore. */
 data class SpamRestoreResult(
@@ -62,12 +75,26 @@ data class RestoreInspection(
     val tailscaleNodeState: Boolean,
 )
 
+/** A part field that must be well formed when present; null when the file predates it. */
+private fun partOrDamaged(
+    payload: JSONObject,
+    field: String,
+    wellFormed: (JSONObject) -> Boolean,
+): JSONObject? {
+    if (!payload.has(field)) return null
+    val part = payload.optJSONObject(field) ?: throw BackupException(BackupFailure.DAMAGED)
+    if (!wellFormed(part)) throw BackupException(BackupFailure.DAMAGED)
+    return part
+}
+
 /**
  * Settings backup and restore (issue #783). One file: all preferences, every SIP line and the
  * Built-in Tailscale settings and each line's ring settings; with a passphrase also every credential (line passwords,
  * Tailscale auth key, tokens) and — only when this install really signed in — the Tailscale
  * node state, so the restored phone comes back as the same Tailscale device with no new
  * sign-in. Without a passphrase the file is plain: no credentials and no node state.
+ * With a passphrase the file also carries the texts and pictures (issue #987); without one they
+ * are left out, because a plain file must not hold personal messages.
  * Credentials are re-encrypted under this install's Keystore key on restore.
  */
 class SettingsBackupManager internal constructor(
@@ -77,11 +104,13 @@ class SettingsBackupManager internal constructor(
     private val sims: SimRepository,
     private val tailscale: EmbeddedTailscaleManager,
     private val spamLists: SpamListStore,
+    private val messages: VoipMessageRepository,
+    private val media: ProviderMediaStore,
 ) {
     /**
-     * Builds the file bytes. A non-empty [passphrase] encrypts everything including credentials
-     * and (when signed in) the Tailscale node state; otherwise credentials and node state are
-     * left out.
+     * Builds the file bytes. A non-empty [passphrase] encrypts everything including credentials,
+     * the texts, the pictures and (when signed in) the Tailscale node state; otherwise credentials,
+     * texts and pictures are left out.
      */
     suspend fun createBackup(passphrase: CharArray?): ByteArray {
         // A file without the lines that this phone cannot read right now would look like a good backup.
@@ -101,6 +130,11 @@ class SettingsBackupManager internal constructor(
                 nodeState?.let {
                     payload.put(SettingsBackupCodec.NODE_STATE_FIELD, Base64.getEncoder().encodeToString(it))
                 }
+                // Issue #987: texts and pictures ride the passphrase-protected file only; a plain
+                // backup leaves them out (the codec refuses them in plain files).
+                val (rows, seqs) = messages.exportMessagesHistory()
+                payload.put(SettingsBackupCodec.MESSAGES_FIELD, MessagesHistoryBackup.encode(rows, seqs))
+                payload.put(SettingsBackupCodec.PICTURES_FIELD, media.exportPictures())
             }
             return if (withCredentials) SettingsBackupCodec.encrypt(payload, passphrase!!) else SettingsBackupCodec.plain(payload)
         } finally {
@@ -118,6 +152,10 @@ class SettingsBackupManager internal constructor(
         val spamPart: JSONArray?,
         /** Decoded node state when the payload carries one; caller wipes it. */
         val nodeState: ByteArray?,
+        /** Issue #987 texts part, null in older backups and in files without a passphrase. */
+        val messagesPart: JSONObject?,
+        /** Issue #987 pictures part, null in older backups and in files without a passphrase. */
+        val picturesPart: JSONObject?,
     )
 
     /**
@@ -153,7 +191,17 @@ class SettingsBackupManager internal constructor(
                 throw BackupException(BackupFailure.DAMAGED)
             }
             val spamPart = spamListsPart(payload, spamLists::canRestoreBackup)
-            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState)
+            val messagesPart = partOrDamaged(payload, SettingsBackupCodec.MESSAGES_FIELD) { part ->
+                runCatching {
+                    MessagesHistoryBackup.rows(part)
+                    MessagesHistoryBackup.seqs(part)
+                    // R2: the announced values are parsed here too, so a crafted non-int or
+                    // out-of-range value fails the whole restore before any write.
+                    MessagesHistoryBackup.backupAnnounced(part)
+                }.isSuccess
+            }
+            val picturesPart = partOrDamaged(payload, SettingsBackupCodec.PICTURES_FIELD, media::picturesPartWellFormed)
+            return ValidatedParts(prefs, sipPart, ringPart, simNames, spamPart, nodeState, messagesPart, picturesPart)
         } catch (e: Exception) {
             nodeState?.fill(0)
             throw e
@@ -185,6 +233,8 @@ class SettingsBackupManager internal constructor(
         try {
             var spamUrlsBefore = emptySet<String>()
             val applySettings = {
+                val fileTexts = extractTextsKeysFromBackupPrefs(parts.prefs)
+                val withPrivate = parts.sipPart.optJSONObject("credentials") != null
                 RestoreTransaction.run(listOfNotNull(
                     RestoreTransaction.Step(sip::checkpoint) { sip.restoreSnapshot(parts.sipPart) },
                     RestoreTransaction.Step(settings::checkpoint) { restorePrefs(parts) },
@@ -194,8 +244,17 @@ class SettingsBackupManager internal constructor(
                     parts.simNames?.let { RestoreTransaction.Step(sims::checkpoint) { sims.restoreCustomNames(it) } },
                     parts.spamPart?.let { RestoreTransaction.Step(spamLists::checkpoint) {
                         spamUrlsBefore = spamLists.lists.value.mapTo(HashSet()) { list -> list.offer.url }
-                        spamLists.restoreBackup(it, withPrivate = parts.sipPart.optJSONObject("credentials") != null)
+                        if (!spamLists.restoreBackup(it, withPrivate = withPrivate)) false
+                        else if (!withPrivate) {
+                            // Plain (unauthenticated) import: never activate Texts filtering from file.
+                            true
+                        } else if (fileTexts.isEmpty()) true
+                        else settings.alignTextsKeysAfterSpamRestore(spamLists.restoredIds, fileTexts)
                     } },
+                    // No spamLists part: still apply file texts on protected restore (same-device round-trip).
+                    if (parts.spamPart == null && withPrivate && fileTexts.isNotEmpty()) RestoreTransaction.Step(settings::checkpoint) {
+                        settings.alignTextsKeysAfterSpamRestore(emptyMap(), fileTexts)
+                    } else null,
                 ))
             }
             if (parts.nodeState == null) {
@@ -209,6 +268,7 @@ class SettingsBackupManager internal constructor(
             }
             val cred = parts.sipPart.optJSONObject("credentials")
             val s = settings.current
+            val history = restoreHistory(parts)
             return RestoreSummary(
                 lines = parts.sipPart.optJSONArray("sipAccounts")?.length() ?: 0,
                 tailscaleSettings = s.embeddedTailscaleEnabled || s.embeddedTailscaleControlUrl.isNotBlank() ||
@@ -218,10 +278,67 @@ class SettingsBackupManager internal constructor(
                 credentialsIncluded = cred != null,
                 tailscaleNodeStateIncluded = parts.nodeState != null,
                 spamLists = parts.spamPart?.let { spamRestoreResult(spamUrlsBefore, spamLists.lists.value, cred != null) },
+                texts = history.first,
+                pictures = history.second,
+                historyFailed = history.third,
             )
         } finally {
             parts.nodeState?.fill(0)
         }
+    }
+
+    /**
+     * Issue #987: writes the texts and pictures of the file back, after the settings transaction
+     * succeeded. A failure here never undoes the settings (they are already applied); the summary
+     * carries [RestoreSummary.historyFailed] so the UI can say the texts did not come back instead
+     * of silently losing them again.
+     */
+    private fun restoreHistory(parts: ValidatedParts): Triple<Int?, Int?, Boolean> {
+        if (parts.messagesPart == null && parts.picturesPart == null) return Triple(null, null, false)
+        val textsPlanned = parts.messagesPart?.let { MessagesHistoryBackup.rows(it).size }
+        val picturesPlanned = parts.picturesPart?.let(::countPictureFiles)
+        // Each part is attempted on its own: a quarantined message store must not keep the
+        // pictures from coming back too (#987 repair D5). Counts are reported only for the
+        // parts that actually came back, so a failure never prints "restored" (D3).
+        val textsOk = parts.messagesPart == null || runCatching {
+            val mp = parts.messagesPart!!
+            check(
+                messages.restoreMessagesHistory(
+                    MessagesHistoryBackup.rows(mp), MessagesHistoryBackup.seqs(mp), MessagesHistoryBackup.backupAnnounced(mp),
+                )
+            )
+        }.isSuccess
+        val picturesOk = parts.picturesPart == null || runCatching { media.restorePictures(parts.picturesPart) }.isSuccess
+        val failed = (parts.messagesPart != null && !textsOk) || (parts.picturesPart != null && !picturesOk)
+        return Triple(if (textsOk) textsPlanned else null, if (picturesOk) picturesPlanned else null, failed)
+    }
+
+    private fun countPictureFiles(part: JSONObject): Int {
+        var files = 0
+        part.keys().forEach { name -> files += part.getJSONObject(name).getJSONObject("files").length() }
+        return files
+    }
+
+    /**
+     * Extract the file's own texts-choice keys from the backup prefs envelope.
+     * This reads only texts keys (all-lines default + per-list cells) so remap never touches
+     * unrelated local keys. Values are kept as raw Any? for normalized validation in the store.
+     */
+    private fun extractTextsKeysFromBackupPrefs(prefsObj: JSONObject): Map<String, Any?> {
+        val settingsObj = prefsObj.optJSONObject("settings") ?: return emptyMap()
+        val out = linkedMapOf<String, Any?>()
+        for (k in settingsObj.keys()) {
+            if (!org.evensteven.phone.data.isTextsChoiceKey(k)) continue
+            val entry = settingsObj.optJSONObject(k) ?: continue
+            val t = entry.optString("t")
+            val v = entry.opt("v") ?: continue
+            // texts choices are stored as strings; tolerate wrong type -> pass through for fail-closed normalization
+            out[k] = when (t) {
+                "s" -> v as? String ?: v.toString()
+                else -> v
+            }
+        }
+        return out
     }
 
     /**
@@ -242,7 +359,8 @@ class SettingsBackupManager internal constructor(
     companion object {
         fun forApp(app: EvenStevenApp) = SettingsBackupManager(
             app.settingsRepository, app.sipAccountRepository, app.ringSettingsRepository, app.simRepository,
-            app.embeddedTailscaleManager, app.spamLists)
+            app.embeddedTailscaleManager, app.spamLists, app.voipMessageRepository,
+            ProviderMediaStore(File(app.filesDir, "provider_media")))
 
         /**
          * Restarts SIP registration, message sources and Built-in Tailscale from the restored state.

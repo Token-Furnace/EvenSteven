@@ -151,6 +151,7 @@ class VoipMsDualPortTest {
     @Test
     fun `a wordless refusal from direct gets the interim wording and is not re-routed`() {
         direct.body = refused.toByteArray()
+        // #738 D5: the direct port now names its wordless refusal.
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON), port.send(message()))
         assertEquals(1, direct.requests.size)
         assertTrue("a refusal must not fall back to the relay and send the text twice", relay.requests.isEmpty())
@@ -228,7 +229,12 @@ class VoipMsDualPortTest {
         relay.body = relayAccepted.toByteArray()
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED), port.send(message(ref = "relay-out:a", text = "x".repeat(161))))
         relay.code = 422
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED), port.send(message(ref = "relay-out:b", text = "x".repeat(161))))
+        // #1145 signature 4: relay refusals carry a category reason so the
+        // bubble can say why in plain words (never a reasonless failure).
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED),
+            port.send(message(ref = "relay-out:b", text = "x".repeat(161))),
+        )
         relay.code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message(ref = "relay-out:c", text = "x".repeat(161))))
         assertTrue(direct.requests.isEmpty())

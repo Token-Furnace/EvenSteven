@@ -20,16 +20,16 @@
         "tap"
       ],
       "codePath": "start(onRetry)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={start(onRetry)}`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={start(onRetry)}`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:53"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={start(onRetry)}`"
     },
     {
       "id": "closed_store_start_fresh_button",
@@ -49,16 +49,16 @@
         "tap"
       ],
       "codePath": "confirming = true }",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=true}`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=true}`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:58"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=true}`"
     },
     {
       "id": "closed_store_confirm_button",
@@ -78,16 +78,16 @@
         "tap"
       ],
       "codePath": "start(startFresh.run)",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=false}~tag=closed_store_confirm_button`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=false}~tag=closed_store_confirm_button`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:70"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=false}~tag=closed_store_confirm_button`"
     },
     {
       "id": "closed_store_cancel_button",
@@ -107,16 +107,16 @@
         "tap"
       ],
       "codePath": "testTag(\"closed_store_cancel_button\")",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=false}~tag=closed_store_cancel_button`",
       "dataSource": "store state of the closed store",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=false}~tag=closed_store_cancel_button`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
       "conditions": "Only while stored data cannot be opened",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt:75"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/ClosedStoreNotice.kt#`ClosedStoreNotice|call:TextButton|onClick={confirming=false}~tag=closed_store_cancel_button`"
     }
   ]
 }

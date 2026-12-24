@@ -5,6 +5,7 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
+import org.evensteven.phone.model.SimServiceState
 
 /**
  * Pure interface for emergency number detection so routing is 100% deterministic and unit-testable.
@@ -15,6 +16,7 @@ fun interface EmergencyNumberDetector {
 
 data class RoutingPolicy(
     val forceEmergencyViaSim: Boolean = true,
+    val emergencyNoSimLine: CallLineId? = null,
     val listTapBehavior: ListTapBehavior = ListTapBehavior.SMART_REMEMBER
 )
 
@@ -203,6 +205,9 @@ object CallRouter {
     fun extractEmergencyCandidate(input: String): String =
         DialStringNormalizer.extractEmergencyCandidate(input)
 
+    fun reachesEmergencyNumber(input: String, isEmergency: (String) -> Boolean): Boolean =
+        DialStringNormalizer.reachesEmergencyNumber(input, isEmergency)
+
     fun normalizeCellularNumber(input: String): String =
         DialStringNormalizer.normalizeCellularNumber(input)
 
@@ -227,7 +232,7 @@ object CallRouter {
     }
 
     private fun AvailableLinesSnapshot.toSnapshot(): RoutingSnapshot = RoutingSnapshot(
-        sims = sims.map { SimRoutingLine(storageKey = it.id.storageKey, handleId = it.id.handleId) },
+        sims = sims.map { SimRoutingLine(storageKey = it.id.storageKey, handleId = it.id.handleId, serviceState = it.serviceState.toRouting()) },
         sips = sips.map {
             SipRoutingLine(
                 accountId = it.accountId,
@@ -240,8 +245,25 @@ object CallRouter {
         }
     )
 
+    private fun SimServiceState.toRouting(): RoutingSimServiceState = when (this) {
+        SimServiceState.UNKNOWN -> RoutingSimServiceState.UNKNOWN
+        SimServiceState.IN_SERVICE -> RoutingSimServiceState.IN_SERVICE
+        SimServiceState.OUT_OF_SERVICE -> RoutingSimServiceState.OUT_OF_SERVICE
+        SimServiceState.AIRPLANE_MODE -> RoutingSimServiceState.AIRPLANE_MODE
+        SimServiceState.SIM_ABSENT -> RoutingSimServiceState.SIM_ABSENT
+    }
+
+    private fun RoutingSimServiceState.toSimServiceState(): SimServiceState = when (this) {
+        RoutingSimServiceState.UNKNOWN -> SimServiceState.UNKNOWN
+        RoutingSimServiceState.IN_SERVICE -> SimServiceState.IN_SERVICE
+        RoutingSimServiceState.OUT_OF_SERVICE -> SimServiceState.OUT_OF_SERVICE
+        RoutingSimServiceState.AIRPLANE_MODE -> SimServiceState.AIRPLANE_MODE
+        RoutingSimServiceState.SIM_ABSENT -> SimServiceState.SIM_ABSENT
+    }
+
     private fun RoutingPolicy.toInput(): RoutingPolicyInput = RoutingPolicyInput(
         forceEmergencyViaSim = forceEmergencyViaSim,
+        emergencyNoSimLine = emergencyNoSimLine.toRef(),
         listTapBehavior = listTapBehavior.toRouting()
     )
 

@@ -86,6 +86,105 @@ object MergedSeqOrdering {
         compareByDescending<T> { item -> keyOf(item)?.let { seq[it] } ?: Long.MIN_VALUE }
             .thenByDescending(timestampOf)
     )
+
+    // ------------------------------------------------------------------
+    // #1328 merged-call-seq rule: ONE-TIME repair renumbers every listed
+    // call by its wall time (newest first, tie source_id); afterwards new
+    // calls keep #609 arrival order. Exception (#1334): a new row older
+    // than one day than the phone clock NOW did not just arrive — place it
+    // by time (renumber again by time when that happens). After a clock
+    // jump new calls are close to now, so they stay on top.
+    // ------------------------------------------------------------------
+
+    /** More than this age vs the phone clock NOW: a new row did not just arrive. */
+    const val OLD_ARRIVAL_WINDOW_MS = 86_400_000L // one day
+
+    /**
+     * #1328 one-time renumber plan: every listed call renumbered by its
+     * wall time, newest first, tie source_id descending (then source, so
+     * the order is total). Numbers start ABOVE the highest seq ever used
+     * ([highWater] = max of the table's MAX(seq) and sqlite_sequence, and
+     * above every row left untouched) handed out top-first, so seq DESC
+     * reproduces the time order exactly, the row-by-row UPDATE can never
+     * collide with a seq another row still has (seq INTEGER PRIMARY KEY)
+     * and no number is ever reused. Rows outside the encounter are
+     * invisible and keep their seqs until they surface.
+     */
+    fun renumberByWallTimePlan(
+        seqs: Map<MergedSeqKey, Long>,
+        encounter: List<Pair<MergedSeqKey, Long>>,
+        highWater: Long = 0L,
+    ): Map<MergedSeqKey, Long> {
+        val walls = encounter.toMap()
+        val renumberable = encounter.map { it.first }.distinct().filter { it in seqs }
+        if (renumberable.isEmpty()) return emptyMap()
+        val renumbered = renumberable.toSet()
+        val untouchedMax = seqs.filterKeys { it !in renumbered }.values.maxOrNull() ?: 0L
+        val base = maxOf(untouchedMax, highWater)
+        val ordered = renumberable.sortedWith(
+            compareByDescending<MergedSeqKey> { walls[it] ?: Long.MIN_VALUE }
+                .thenByDescending { it.sourceId.toLongOrNull() ?: 0L }
+                .thenBy { it.source },
+        )
+        val plan = mutableMapOf<MergedSeqKey, Long>()
+        val count = ordered.size
+        for ((index, key) in ordered.withIndex()) {
+            plan[key] = base + (count - index)
+        }
+        return plan
+    }
+
+    /**
+     * #1328 exception: true when a newly listed row (a key first seen this
+     * publication) carries a wall time more than one day older than the
+     * phone clock NOW, so it did not just arrive (#1334 restored old calls,
+     * cap-raise old listings, call-log access granted later). Such rows
+     * place by time: the caller renumbers again by time when this fires.
+     * After a clock jump new calls are close to now and stay on top.
+     */
+    fun hasOldArrival(
+        newKeys: Set<MergedSeqKey>,
+        encounter: List<Pair<MergedSeqKey, Long>>,
+        nowMs: Long,
+    ): Boolean {
+        val walls = encounter.toMap()
+        val cutoff = nowMs - OLD_ARRIVAL_WINDOW_MS
+        return newKeys.any { key -> (walls[key] ?: Long.MAX_VALUE) < cutoff }
+    }
+
+    /**
+     * #1328/#1321 self-heal: a row whose call-log wall time is more than one
+     * day older than the phone clock NOW must not sit above rows that are
+     * recent relative to NOW. This catches a previously-inserted key that was
+     * given a top AUTOINCREMENT seq but never renumbered by wall time (e.g.
+     * the old-arrival decision was missed, or the renumber did not follow the
+     * insert) so it is no longer "new" and [hasOldArrival] cannot see it again.
+     * When such a misplaced old row exists, the caller renumbers by wall time.
+     * Recent-vs-recent ordering is left to #609 arrival order when no old row
+     * is misplaced.
+     */
+    fun hasMisplacedOldArrival(
+        seqs: Map<MergedSeqKey, Long>,
+        encounter: List<Pair<MergedSeqKey, Long>>,
+        nowMs: Long,
+    ): Boolean {
+        val cutoff = nowMs - OLD_ARRIVAL_WINDOW_MS
+        var maxOldSeq = Long.MIN_VALUE
+        var minRecentSeq = Long.MAX_VALUE
+        var hasOld = false
+        var hasRecent = false
+        for ((key, wall) in encounter) {
+            val seq = seqs[key] ?: continue
+            if (wall < cutoff) {
+                hasOld = true
+                if (seq > maxOldSeq) maxOldSeq = seq
+            } else {
+                hasRecent = true
+                if (seq < minRecentSeq) minRecentSeq = seq
+            }
+        }
+        return hasOld && hasRecent && maxOldSeq > minRecentSeq
+    }
 }
 
 /** Call-recents rows keyed by their per-store persisted insert id. */

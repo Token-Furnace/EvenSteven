@@ -118,14 +118,14 @@ class MutationTests(Case):
         )
         self.fails("current_version_matches_gradle")
 
-    def test_recipe_enabling_moonshine_fails(self):
-        # K11: the F-Droid recipe must never turn the Moonshine AAR on.
+    def test_npu_captions_in_fdroid_build_fails(self):
+        # #834: Qualcomm runtime files never ship in the F-Droid build.
         self.mutate(
-            "fdroid/org.evensteven.phone.yml",
-            "fdroidWithoutAmr=true",
-            "fdroidWithoutAmr=true -PmoonshineEngine",
+            "app/build.gradle.kts",
+            "val npuCaptions = !engineFree && !fdroidWithoutAmr",
+            "val npuCaptions = !engineFree",
         )
-        self.fails("recipe_never_enables_moonshine")
+        self.fails("fdroid_builds_have_no_npu_captions")
 
     def test_amr_removal_missing(self):
         self.mutate(
@@ -144,6 +144,14 @@ class MutationTests(Case):
         )
         p.write_text(t)
         self.fails("amr_removal_before_property")
+
+    def test_prebuilt_g729_left_in_recipe(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "rm -f src/main/jniLibs/*/libmsbcg729.so", "true")
+        self.fails("g729_built_from_source")
+
+    def test_g729_not_built_into_sdk(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "-DENABLE_G729=ON", "-DENABLE_G729=OFF")
+        self.fails("g729_built_from_source")
 
     def test_property_name_typo_in_gradle(self):
         self.mutate(
@@ -176,6 +184,58 @@ class MutationTests(Case):
                 count=100,
             )
         self.fails("ci_release_gate_requires_amr")
+
+    def test_ci_release_gate_loses_linphone_requirement(self):
+        # Remove BOTH requirement forms everywhere: the checker counts the
+        # bare "--require-lib liblinphone.so" (>= 4 engine-full sites) plus
+        # the ABI-qualified "--require-lib arm64-v8a/liblinphone.so"
+        # (>= 3), so removing only the exact form can leave the count in a
+        # merged tree.
+        self.mutate(".github/workflows/android-ci.yml", "--require-lib liblinphone.so", "", count=100)
+        ci = self.root / ".github/workflows/android-ci.yml"
+        if "--require-lib arm64-v8a/liblinphone.so" in ci.read_text():
+            self.mutate(
+                ".github/workflows/android-ci.yml",
+                "--require-lib arm64-v8a/liblinphone.so",
+                "",
+                count=100,
+            )
+        self.fails("ci_release_gate_requires_linphone")
+
+    def test_ci_enginefree_gains_linphone_requirement(self):
+        # Inject the bare requirement into the engine-free job's arm64 APK
+        # verify: engine-free drops Linphone by design, so requiring it
+        # there would fail a correct build.
+        old = (
+            "--require-lib libgojni.so --require-lib libmsamr.so \\\n"
+            "            --require-zipalign app/build/outputs/apk/release/"
+            "app-arm64-v8a-release-unsigned.apk"
+        )
+        new = (
+            "--require-lib libgojni.so --require-lib libmsamr.so "
+            "--require-lib liblinphone.so \\\n"
+            "            --require-zipalign app/build/outputs/apk/release/"
+            "app-arm64-v8a-release-unsigned.apk"
+        )
+        self.mutate(".github/workflows/android-ci.yml", old, new)
+        self.fails("ci_enginefree_requires_no_linphone")
+
+    def test_ci_enginefree_gains_linphone_abi_requirement(self):
+        # Inject the ABI-qualified requirement into the engine-free job's
+        # bundle-split verify (same reason: engine-free drops Linphone).
+        old = (
+            "--require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so "
+            "--require-lib arm64-v8a/libsqlcipher.so \\\n"
+            '            "$RUNNER_TEMP/ef-arm64.apks"'
+        )
+        new = (
+            "--require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so "
+            "--require-lib arm64-v8a/libsqlcipher.so "
+            "--require-lib arm64-v8a/liblinphone.so \\\n"
+            '            "$RUNNER_TEMP/ef-arm64.apks"'
+        )
+        self.mutate(".github/workflows/android-ci.yml", old, new)
+        self.fails("ci_enginefree_requires_no_linphone")
 
     def test_ci_fdroid_step_property_dropped(self):
         self.mutate(".github/workflows/android-ci.yml", "-PfdroidWithoutAmr=true", "")
@@ -250,6 +310,42 @@ class MutationTests(Case):
             "true",
         )
         self.fails("recipe_builds_tailscale")
+
+    def test_recipe_tailscale_aarless_mode_passes(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "bash ../scripts/build-tailscale-bridge.sh",
+            "echo withoutEmbeddedTailscale=true >> ../gradle.properties",
+        )
+        r = validate(self.root, tailscale="aarless")
+        self.assertEqual(r["tailscale_mode"], "aarless", r)
+        for name in ("recipe_tailscale_mode_consistent",
+                     "recipe_tailscale_mode_matches",
+                     "recipe_builds_tailscale", "srclibs_pinned"):
+            self.assertTrue(
+                any(c["check"] == name and c["ok"] for c in r["checks"]),
+                (name, r["checks"]),
+            )
+        # Auto-detect agrees.
+        self.assertEqual(validate(self.root)["tailscale_mode"], "aarless")
+
+    def test_recipe_tailscale_both_present_fails_consistency(self):
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "bash ../scripts/build-tailscale-bridge.sh",
+            "bash ../scripts/build-tailscale-bridge.sh && "
+            "echo withoutEmbeddedTailscale=true >> ../gradle.properties",
+        )
+        self.fails("recipe_tailscale_mode_consistent")
+
+    def test_recipe_tailscale_explicit_mismatch_fails(self):
+        # Real (bundled) recipe validated as aarless must fail the match.
+        r = validate(self.root, tailscale="aarless")
+        self.assertTrue(
+            any(c["check"] == "recipe_tailscale_mode_matches" and not c["ok"]
+                for c in r["checks"]),
+            r["checks"],
+        )
 
     def test_gradle_gms_exclude_missing(self):
         self.mutate(

@@ -27,7 +27,7 @@ import org.evensteven.phone.sip.SocksTurnRelayPolicy
  * Decisions encoded here mirror `LinphoneEngine.syncAccounts` exactly:
  * - Refused route -> refuse; IPv6-literal route -> refuse (Linphone disables
  *   IPv6 core-wide); refused admission -> refuse per refusal kind;
- * - plugin-loopback accounts force mandatory media encryption;
+ * - a proxy or relay never changes the user's "Require encryption" choice;
  * - mandatory encryption requires non-NONE media over TLS signalling;
  * - a required embedded relay needs a live loopback port (never direct);
  * - a wired relay-token provider must supply a token for relay accounts.
@@ -159,12 +159,6 @@ fun linphoneAccountGate(
                         detail = "relay-only media unavailable",
                         log = "account media relay refused: fields=mediaRelayPolicy mode=" + acc.mediaRelayPolicy.name,
                     )
-                SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED ->
-                    LinphoneAccountGate.Refused(
-                        state = RegistrationState.ERROR,
-                        detail = "media encryption required for relayed calls",
-                        log = "account media relay refused: fields=mediaEncryption",
-                    )
                 SocksTurnRelayPolicy.RefusalKind.TLS_CERT_DATE ->
                     LinphoneAccountGate.Refused(
                         state = RegistrationState.ERROR,
@@ -172,6 +166,12 @@ fun linphoneAccountGate(
                             CertDateClockSkew.detailSuffix(admissionResult.certDateCause),
                         log = "account signaling proxy refused: fields=signalingProxyType certDate=" +
                             admissionResult.certDateCause,
+                    )
+                SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED ->
+                    LinphoneAccountGate.Refused(
+                        state = RegistrationState.ERROR,
+                        detail = "Server certificate not trusted",
+                        log = "account signaling proxy refused: fields=signalingProxyType certTrust=untrusted",
                     )
             }
         }
@@ -199,29 +199,20 @@ fun linphoneAccountGate(
         }
     }
 
-    // Overnight §2: plugin-relayed lines REQUIRE media encryption -
-    // force mandatory semantics for this registration (policy already
-    // refuses NONE; this bars unencrypted fallback for SRTP-capable
-    // accounts that left mandatory off).
-    val effectiveAcc = if (socksLoopbackPort != null && !acc.mediaEncryptionMandatory) {
-        acc.copy(mediaEncryptionMandatory = true)
-    } else {
-        acc
-    }
     // Issue #50: mandatory media encryption is a setup refusal, not a
     // per-call hope. Mirrors BaresipSipEngine.validateAccount:
     // mandatory+NONE or mandatory over non-TLS signalling is refused
     // here (removeAccount + ERROR + field-name log) so such an account
     // can never be registered and never pin a null requirement that
     // would let clear media flow.
-    if (effectiveAcc.mediaEncryptionMandatory && effectiveAcc.mediaEncryption == SipMediaEncryption.NONE) {
+    if (acc.mediaEncryptionMandatory && acc.mediaEncryption == SipMediaEncryption.NONE) {
         return LinphoneAccountGate.Refused(
             state = RegistrationState.ERROR,
             detail = "mandatory encryption unavailable",
             log = "account mandatory encryption refused: fields=mediaEncryptionMandatory,mediaEncryption",
         )
     }
-    if (effectiveAcc.mediaEncryptionMandatory && effectiveAcc.transport != SipTransport.TLS) {
+    if (acc.mediaEncryptionMandatory && acc.transport != SipTransport.TLS) {
         return LinphoneAccountGate.Refused(
             state = RegistrationState.ERROR,
             detail = "mandatory encryption unavailable",
@@ -257,6 +248,18 @@ fun linphoneAccountGate(
                 tlsDateCause,
         )
     }
+    // Issue #1116: certificate-not-trusted on the embedded-Tailscale TLS
+    // leg (EnsureSipRelay -4) renders the plain-words refusal instead of
+    // the generic offline detail — checked BEFORE the offline refusal and
+    // the token gate below, which would otherwise swallow the negative
+    // setup code into "Built-in Tailscale offline".
+    if (relayPort == SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED) {
+        return LinphoneAccountGate.Refused(
+            state = RegistrationState.ERROR,
+            detail = "Server certificate not trusted",
+            log = "account signaling proxy refused: fields=signalingProxyType certTrust=untrusted",
+        )
+    }
     if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {
         return LinphoneAccountGate.Refused(
             state = RegistrationState.UNREGISTERED,
@@ -285,10 +288,10 @@ fun linphoneAccountGate(
         pushContactParamsProvider().orEmpty(),
         relayToken,
     )
-    val fields = effectiveAcc.linphoneRegistrationFields(relayPort, contactParams)
+    val fields = acc.linphoneRegistrationFields(relayPort, contactParams)
     return LinphoneAccountGate.Admitted(
         routeSpec = routeSpec,
-        effectiveAccount = effectiveAcc,
+        effectiveAccount = acc,
         socksLoopbackPort = socksLoopbackPort,
         viaSocksTurn = viaSocksTurn,
         socksTurnRoute = socksTurnRoute,

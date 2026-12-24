@@ -51,24 +51,22 @@ class RecentRowFailureReasonTest {
     /** Read-only mirror of the RecentsTab row wiring: default null when the call did not fail. */
     private fun reasonSegments(rec: UnifiedCallRecord): Pair<String?, String?> =
         rec.failureFields?.let { fields ->
-            Pair(
-                CallFailureDisplay.reasonMain(fields, rec.transportType),
-                CallFailureDisplay.codeLine(fields, rec.transportType)
-            )
+            CallFailureDisplay.lines(
+                fields, rec.transportType,
+                CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+            ).let { it.main to it.small }
         } ?: Pair(null, null)
 
+    // Mirror of the current row drawing (#1293): reasonMain, then reasonCode,
+    // then the time word -- the old subtitle builder no longer exists.
     private fun subtitleFor(rec: UnifiedCallRecord, timeText: String = "10:00"): String {
         val (reasonMain, reasonCode) = reasonSegments(rec)
-        val numberAppend = recentNumberToAppend(rec)
-        return buildRecentSubtitle(
-            lineLabel = rec.lineLabel,
-            timeText = timeText,
-            durationSec = rec.durationSec,
-            sourceLabelWord = null,
-            numberAppend = numberAppend,
-            reasonMain = reasonMain,
-            reasonCode = reasonCode
-        )
+        val numberAppend = if (
+            rec.remoteName.isNotBlank() && rec.remoteNumber.isNotBlank() &&
+            rec.remoteName != rec.remoteNumber
+        ) rec.remoteNumber else null
+        return listOfNotNull(rec.lineLabel, numberAppend, reasonMain, reasonCode, timeText, "${rec.durationSec}s")
+            .filter { it.isNotBlank() }.joinToString(" • ")
     }
 
     @Test
@@ -122,23 +120,25 @@ class RecentRowFailureReasonTest {
     }
 
     @Test
-    fun failedRowUnknownCause_reasonMainSegmentAbsent_reasonCodeKeptBetweenNumberAndTime() {
+    fun failedRowUnknownCause_mainCallNotConnectedSegment_reasonCodeKeptBetweenNumberAndTime() {
         val rec = record(
             transport = CallTransportType.CELLULAR,
             fields = CallFailureFields(telecomCode = 7)
         )
         val (main, code) = reasonSegments(rec)
-        // reasonMain is null when nothing was reported: the row keeps the default-null
-        // segment dropped and shows only the code segment (the reported constant,
-        // never an invented sentence).
-        assertNull(main)
+        // No reason text reported: the row shows the vague/unknown main
+        // segment "Call not connected" (Shri correction 13:32Z) with the code
+        // segment after it - never the bare code as main, never "Call failed".
+        assertEquals("Call not connected", main)
         assertEquals("code 7", code)
         val subtitle = subtitleFor(rec)
         assertFalse(subtitle.contains("Call failed"))
         val number = subtitle.indexOf("+15550100")
+        val reasonMain = subtitle.indexOf("Call not connected")
         val reasonCode = subtitle.indexOf("code 7")
         val time = subtitle.indexOf("10:00")
-        assertTrue(number >= 0 && reasonCode > number)
+        assertTrue(number >= 0 && reasonMain > number)
+        assertTrue(reasonCode > reasonMain)
         assertTrue(time > reasonCode)
     }
 
@@ -189,27 +189,17 @@ class RecentRowFailureReasonTest {
     }
 
     @Test
-    fun failedRow_sourceLabelStillWinsSubtitleSpace_overReasonSegmentsOrder() {
+    fun failedRow_sourceLabelDoesNotSuppressReasonSegments() {
+        // #1293: the name-source word is drawn nowhere now (old subtitle
+        // chain removed); a CONTACT-sourced failed row keeps the exact
+        // same reason segments as an unlabeled one.
         val rec = record(
             transport = CallTransportType.CELLULAR,
             fields = CallFailureFields(telecomCode = 5, telecomLabel = "Number unobtainable"),
             name = "Alice"
         )
-        // CONTACT source label: number append dropped, source word third, reason segments still between source and time.
         val labeled = rec.copy(nameSource = CallerNameSource.CONTACT)
-        val (reasonMain, reasonCode) = reasonSegments(labeled)
-        val subtitle = buildRecentSubtitle(
-            lineLabel = labeled.lineLabel,
-            timeText = "10:00",
-            durationSec = labeled.durationSec,
-            sourceLabelWord = "Contact",
-            numberAppend = recentNumberToAppend(labeled),
-            reasonMain = reasonMain,
-            reasonCode = reasonCode
-        )
-        assertEquals(
-            "SIM 1 • Contact • Number unobtainable • code 5 • 10:00 • 32s",
-            subtitle
-        )
+        assertEquals(reasonSegments(rec), reasonSegments(labeled))
+        assertEquals(Pair("Number unobtainable", "code 5"), reasonSegments(labeled))
     }
 }

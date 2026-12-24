@@ -26,6 +26,7 @@ object SipMessageOutcomePolicy {
         data class Failed(val detail: String) : Outcome
 
         /**
+         * The provider refused the message; [detail] is its own words, byte for byte.
          * The server answered the MESSAGE with a final non-2xx response, so it
          * refused the text; [detail] is its status code and reason
          * phrase as received. RFC 3428 section 7: "A 4xx or 5xx response indicates that
@@ -66,6 +67,17 @@ object SipMessageOutcomePolicy {
                 VoipMessageStatus.QUEUED,
                 VoipMessageStatus.SENDING,
                 VoipMessageStatus.UNKNOWN -> Update(VoipMessageStatus.REJECTED, outcome.detail)
+                // Owner ruling (#757): a refusal that arrives after 'accepted' turns
+                // the text into Rejected with the provider's words; a text must never
+                // look sent when the provider said no. Only a real 'delivered' report
+                // from the receiving side is final.
+                VoipMessageStatus.SENT -> Update(VoipMessageStatus.REJECTED, outcome.detail)
+                // A settled rejection keeps its words: a later wordful report onto a
+                // blank REJECTED promotes the provider's words; a wordless duplicate
+                // stays null so stored words are never erased (#757).
+                VoipMessageStatus.REJECTED -> if (outcome.detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, outcome.detail) else null
+                // A provider refusal is definitive: other settled states are never
+                // rewritten by a later or out-of-order report, and never turns SENT.
                 else -> null
             }
             is Outcome.NotConfirmed -> when (current) {
@@ -74,4 +86,35 @@ object SipMessageOutcomePolicy {
                 else -> null
             }
         }
+
+    /** Row id prefix of a long text sent as "(n/m)" pieces (#747): one row for all pieces. */
+    const val PIECES_ROW_PREFIX = "cj:"
+
+    /**
+     * Progress of a pieces row. QUEUED (pieces left to send) and SENDING (last
+     * piece handed over) may move on; UNKNOWN only to a real verdict; a settled
+     * row never changes.
+     */
+    fun decidePieces(current: VoipMessageStatus, next: VoipMessageStatus, detail: String): Update? =
+        when (current) {
+            VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
+            VoipMessageStatus.UNKNOWN ->
+                if (next == VoipMessageStatus.SENT || next == VoipMessageStatus.FAILED) Update(next, detail) else null
+            // Owner ruling (#757): a refusal after accepted turns the pieces row Rejected with words.
+            VoipMessageStatus.SENT -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+            // A settled blank REJECTED pieces row still takes the provider's words (#757).
+            VoipMessageStatus.REJECTED -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
+            else -> null
+        }
+
+    /**
+     * An unfinished row at process start. A pieces row still QUEUED certainly
+     * has unsent pieces: FAILED with its "k of m sent". Everything else may
+     * have reached the server: UNKNOWN.
+     */
+    fun afterRestart(id: String, current: VoipMessageStatus, detail: String): Update? {
+        val update = decide(current, Outcome.NotConfirmed) ?: return null
+        if (!id.startsWith(PIECES_ROW_PREFIX)) return update
+        return Update(if (current == VoipMessageStatus.QUEUED) VoipMessageStatus.FAILED else update.status, detail)
+    }
 }

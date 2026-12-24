@@ -90,18 +90,29 @@ class ProviderMessageSync(
 
     /** [handOver] is called right before the port is asked: from then on the message may have left. */
     fun deliver(message: ProviderOutgoing, handOver: () -> Unit = {}) {
-        // Asked whatever the port is now: only a port that cannot repeat safely
-        // writes the mark, and the line may have got a relay since. The relay
-        // never saw that attempt, so repeating it there could send the text twice.
+        // An earlier attempt may already have left (or may have). Asked
+        // whatever the port is now: the line may have got another route
+        // since (a token after a relay-only attempt, #948), and repeating
+        // the attempt there could send the text twice. The one safe repeat
+        // is the same kind of route the mark came from: a retry-safe route
+        // dedupes by clientRef, so another pass there repeats with the
+        // same reference. Every other marked attempt becomes UNKNOWN here
+        // and is not sent again by itself.
         if (attemptLog?.started(message.clientRef) == true) {
-            // An attempt already left (or may have): never send again.
-            handOver()
-            apply(message.clientRef, ProviderStatus.UNKNOWN)
-            attemptLog.finished(message.clientRef)
-            return
+            val sameRetrySafeRoute = port.retriesNoAnswer &&
+                attemptLog.startedOnRetrySafeRoute(message.clientRef)
+            if (!sameRetrySafeRoute) {
+                handOver()
+                apply(message.clientRef, ProviderStatus.UNKNOWN)
+                attemptLog.finished(message.clientRef)
+                return
+            }
         }
-        // The mark comes before the hand-over: if it cannot be stored, nothing left the phone.
-        if (!port.retriesNoAnswer) attemptLog?.markStarted(message.clientRef)
+        // The mark comes before the hand-over, on every route: if it cannot
+        // be stored, nothing left the phone. A no-answer repeat on a
+        // retry-safe route keeps its mark (below), so a later route change
+        // still finds it.
+        attemptLog?.markStarted(message.clientRef, port.retriesNoAnswer)
         handOver()
         val answer = try {
             port.send(message)
@@ -112,13 +123,17 @@ class ProviderMessageSync(
             return
         }
         when (val outcome = answer) {
-            is ProviderSendOutcome.Answered -> apply(message.clientRef, outcome.status, outcome.reason)
+            is ProviderSendOutcome.Answered -> {
+                apply(message.clientRef, outcome.status, outcome.reason)
+                attemptLog?.finished(message.clientRef)
+            }
             ProviderSendOutcome.NoAnswer ->
-                if (port.retriesNoAnswer) Unit // stays SENDING; the next pass repeats it with the same reference
-                else apply(message.clientRef, ProviderStatus.UNKNOWN) // may have been sent; never retried, user resend only
-        }
-        if (!port.retriesNoAnswer) {
-            attemptLog?.finished(message.clientRef)
+                if (port.retriesNoAnswer) Unit // stays SENDING and keeps its mark; the next pass on this route repeats it with the same reference
+                else {
+                    // May have been sent; never retried, user resend only.
+                    apply(message.clientRef, ProviderStatus.UNKNOWN)
+                    attemptLog?.finished(message.clientRef)
+                }
         }
     }
 

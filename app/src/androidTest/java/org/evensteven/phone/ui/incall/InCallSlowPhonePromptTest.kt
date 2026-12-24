@@ -26,22 +26,19 @@ class InCallSlowPhonePromptTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun card_saysItRecords_andEachButtonReportsItsChoice() {
+    fun card_eachButtonReportsItsChoice() {
         val calls = mutableListOf<String>()
         composeRule.setContent {
             MaterialTheme {
                 SlowPhoneCaptionsCard(onChoose = { calls += it.name }, onDismiss = { calls += "dismiss" })
             }
         }
-        composeRule.onNodeWithText(context.getString(R.string.slow_captions_later_body), substring = true)
-            .performScrollTo().assertIsDisplayed()
         assertEquals("nothing is chosen for the user", emptyList<String>(), calls)
-        listOf("later", "other", "off", "dismiss").forEach {
+        listOf("other", "off", "dismiss").forEach {
             composeRule.onNodeWithTag("incall_slow_captions_$it").performScrollTo().performClick()
         }
         assertEquals(
             listOf(
-                SlowPhoneCaptions.MY_SIDE_LATER.name,
                 SlowPhoneCaptions.OTHER_PERSON_ONLY.name,
                 SlowPhoneCaptions.OFF.name,
                 "dismiss",
@@ -68,14 +65,16 @@ class InCallSlowPhonePromptTest {
     }
 
     @Test
-    fun live_ownSideLater_isSaid() {
-        live(NearCaptions.SAVE_FOR_LATER)
-        composeRule.onNodeWithText(context.getString(R.string.captions_near_later)).assertIsDisplayed()
-    }
-
-    @Test
     fun paused_saysThatCaptionsRestart() {
         live(NearCaptions.LIVE, CaptionsState.PAUSED_CANT_KEEP_UP)
         composeRule.onNodeWithText(context.getString(R.string.captions_restart)).assertIsDisplayed()
+    }
+
+    /** Without an engine nothing is captioned, so only that is said (#833 needs the height). */
+    @Test
+    fun noEngine_doesNotSpeakOfMissedWords() {
+        live(NearCaptions.LIVE, CaptionsState.UNAVAILABLE)
+        composeRule.onNodeWithTag("incall_captions_unavailable").assertIsDisplayed()
+        composeRule.onNodeWithTag("incall_captions_experimental").assertDoesNotExist()
     }
 }

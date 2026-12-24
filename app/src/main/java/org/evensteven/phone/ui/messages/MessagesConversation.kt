@@ -1,6 +1,21 @@
 package org.evensteven.phone.ui.messages
 
+import org.evensteven.phone.sms.CarrierSmsHistoryHolder
+import org.evensteven.phone.data.CarrierSmsHistoryMapper
+import org.evensteven.phone.EvenStevenApp
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import android.content.Context
+import androidx.compose.foundation.layout.ColumnScope
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -79,18 +94,21 @@ internal fun registrationKindColor(kind: RegistrationKind, errorColor: Color, ou
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ThreadConversation(
+fun ColumnScope.ThreadConversation(
     title: String,
     headerSubtitle: String,
     registrationKind: RegistrationKind,
     bannerText: String?,
     canCall: Boolean,
     items: List<MessageItemUi>,
+    /** Pieces of a long text are becoming one bubble: bubbles move and grow instead of jumping (#747). */
+    rearranging: Boolean = false,
     listState: LazyListState,
     isOnline: Boolean,
     onCall: () -> Unit,
     onDeleteThread: () -> Unit,
     canDeleteThread: Boolean = true,
+    threadKey: String = "",
     onLongPressMessage: (MessageItemUi) -> Unit,
     onRetryMessage: (MessageItemUi) -> Unit,
     onTapMessage: (MessageItemUi) -> Unit = {},
@@ -188,11 +206,15 @@ fun ThreadConversation(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 200.dp, max = 380.dp)
+            // #973: the list takes only the space left, so the composer stays above the keyboard.
+            .weight(1f, fill = false)
+            .heightIn(max = 380.dp)
     ) {
         items(items, key = { it.stableKey }) { msg ->
             MessageBubble(
                 item = msg,
+                modifier = if (rearranging) Modifier.animateItem() else Modifier,
+                growing = rearranging,
                 isOnline = isOnline,
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
@@ -217,6 +239,7 @@ fun ThreadConversation(
     if (showDeleteConfirm) {
         DeleteConversationConfirmDialog(
             conversationTitle = title,
+            threadKey = threadKey,
             onConfirm = {
                 showDeleteConfirm = false
                 onDeleteThread()
@@ -236,21 +259,68 @@ fun ThreadConversation(
 fun DeleteConversationConfirmDialog(
     conversationTitle: String,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    threadKey: String = ""
 ) {
+    val context = LocalContext.current
+    val carrier = threadKey.startsWith("carrier:") || threadKey.startsWith("mms:")
+    val sim = carrier && threadKey != CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+    // Null until counted; the dialog then still says that everything goes.
+    val facts by produceState<DeleteFacts?>(null, threadKey) {
+        value = withContext(Dispatchers.IO) { deleteFacts(context, threadKey) }
+    }
+    if (facts?.allowed == false) {
+        // Without the default texting app role Android refuses the delete: say so, offer no Delete.
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(stringResource(R.string.messages_delete_not_default_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.messages_delete_not_default_message, conversationTitle),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("messages_delete_not_default_cancel_button")
+                ) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+        return
+    }
+    val count = facts?.count?.takeIf { it > 0 }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.messages_delete_conversation_title)) },
         text = {
-            Text(stringResource(R.string.messages_delete_conversation_message, conversationTitle))
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.messages_delete_conversation_message, conversationTitle))
+                if (count != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        pluralStringResource(R.plurals.messages_delete_conversation_count, count, count),
+                        modifier = Modifier.testTag("messages_delete_conversation_count")
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(
+                        if (sim) R.string.messages_delete_conversation_sim
+                        else R.string.messages_delete_conversation_local
+                    )
+                )
+            }
         },
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
+                enabled = facts != null,
                 modifier = Modifier.testTag("messages_delete_conversation_confirm_button")
             ) {
                 Text(
-                    stringResource(R.string.delete),
+                    if (count == null) stringResource(R.string.delete)
+                    else pluralStringResource(R.plurals.messages_delete_conversation_confirm, count, count),
                     color = MaterialTheme.colorScheme.error
                 )
             }
@@ -266,6 +336,33 @@ fun DeleteConversationConfirmDialog(
     )
 }
 
+/** What the delete dialog says: how many messages, and whether Android lets us delete them. */
+private data class DeleteFacts(val count: Int?, val allowed: Boolean)
+
+/** Blocking: off the main thread only. */
+private fun deleteFacts(context: Context, threadKey: String): DeleteFacts? = runCatching {
+    if (threadKey.startsWith("carrier:") || threadKey.startsWith("mms:")) {
+        DeleteFacts(
+            CarrierSmsHistoryHolder.threadSize(context, threadKey),
+            CarrierSmsHistoryHolder.canDelete(context)
+        )
+    } else {
+        val app = context.applicationContext as EvenStevenApp
+        DeleteFacts(app.voipMessageRepository.getMessagesForThread(threadKey, Int.MAX_VALUE).size, true)
+    }
+}.getOrNull()
+
+/** Plain localized sentence for internal provider category codes; stored sentences pass through (#1145 signature 4). */
+@Composable
+private fun providerDetailText(item: MessageItemUi, detail: String): String = when (item.visibleErrorDetailKind) {
+    ProviderDetailKind.SEND_ERROR -> stringResource(R.string.msg_err_send_error)
+    ProviderDetailKind.NO_SOURCE -> stringResource(R.string.msg_err_no_source)
+    ProviderDetailKind.RELAY_REFUSED -> stringResource(R.string.msg_err_relay_refused)
+    ProviderDetailKind.RELAY_AUTH_REFUSED -> stringResource(R.string.msg_err_relay_auth)
+    ProviderDetailKind.PICTURE_NOT_READY -> stringResource(R.string.msg_err_picture_not_ready)
+    ProviderDetailKind.RAW -> detail
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -273,6 +370,8 @@ private fun MessageBubble(
     isOnline: Boolean,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    growing: Boolean = false,
     onTap: () -> Unit = {},
     pictures: List<ProviderMediaStore.Item> = emptyList(),
     providerName: String? = null,
@@ -282,7 +381,7 @@ private fun MessageBubble(
     val view = LocalView.current
     val isLocalRefusal = org.evensteven.phone.messaging.VoipMsDirectPort.isLocalRefusal(item.errorDetail)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (item.isOutgoing) Arrangement.End else Arrangement.Start
     ) {
         Surface(
@@ -296,6 +395,7 @@ private fun MessageBubble(
                 .testTag("message_bubble")
                 .widthIn(max = 280.dp)
                 .clip(RoundedCornerShape(16.dp))
+                .then(if (growing) Modifier.animateContentSize() else Modifier)
                 .combinedClickable(
                     onClick = onTap,
                     onLongClick = {
@@ -316,24 +416,40 @@ private fun MessageBubble(
                         value = decoded
                         decodeAttempted = true
                     }
-                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending")) {
-                        PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                    val partInfoRes by androidx.compose.runtime.produceState<Pair<String?, Boolean>?>(null, part) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val ct = partInfo(ctx, part).first
+                            ct to true
+                        }
+                    }
+                    val partCt = partInfoRes?.first
+                    val partInfoSettled = partInfoRes?.second == true
+                    val videoPart = partCt?.startsWith("video/") == true
+                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending") && partInfoSettled) {
+                        if (videoPart) {
+                            VideoAttachmentRow(part, partCt ?: "video/*", Modifier.testTag("message_video_attachment"))
+                        } else {
+                            PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                        }
                     } else {
                         picture?.let { bmp ->
                             androidx.compose.foundation.Image(
                                 bitmap = bmp,
                                 contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
                                 Modifier
-                                    .testTag("message_picture")
+                                    .testTag(if (videoPart) "message_video_thumbnail" else "message_picture")
                                     .widthIn(max = 240.dp)
-                                    .clickable { viewerPart = part },
+                                    .clickable { if (videoPart) openVideoPart(ctx, part, partCt ?: "video/*") else viewerPart = part },
                             )
                         }
                     }
                     viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
                 }
                 ProviderPictures(pictures)
-                if (item.body.isNotBlank()) Text(
+                // #747 whitespace-faithful bubbles: render the body verbatim
+                // whenever it holds any character (blank stays blank); never
+                // drop whitespace-only payloads by a blank check.
+                if (item.body.isNotEmpty()) Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (item.isOutgoing) {
@@ -341,7 +457,29 @@ private fun MessageBubble(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     }
-                )
+                ) else if (pictures.isEmpty() && !item.id.startsWith("mms:")) {
+                    // #1114: a text-less SIP arrival (only a picture or file, or
+                    // one empty piece of a long text) is a stored row with no
+                    // readable text and no picture to render: say so instead
+                    // of an empty bubble. Carrier picture rows keep their
+                    // picture / unavailable / pending rows above.
+                    Text(
+                        // #1145 signature 1: an empty piece in the burst of a
+                        // cut long text says part of the text was lost; a
+                        // standalone text-less arrival keeps the generic text.
+                        text = stringResource(
+                            if (item.lostPartPlaceholder) R.string.messages_sip_part_lost
+                            else R.string.messages_sip_cannot_show,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.isOutgoing) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.testTag("message_cannot_show")
+                    )
+                }
                 if (item.id.endsWith(":pending")) {
                     PicturePendingRow(Modifier.testTag("message_picture_retry_hint"))
                 }
@@ -410,14 +548,16 @@ private fun MessageBubble(
                             item.canRetry -> {
                                 Icon(
                                     Icons.Rounded.ErrorOutline,
-                                    contentDescription = stringResource(R.string.msg_status_failed),
+                                    contentDescription = stringResource(
+                                        if (item.status == MessageStatusKind.REJECTED) R.string.msg_status_rejected else R.string.msg_status_failed
+                                    ),
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                                 item.visibleErrorDetail?.let { detail ->
                                     SelectionContainer {
                                         Text(
-                                            text = detail,
+                                            text = providerDetailText(item, detail),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.error,
                                             // Wraps: the whole reason stays readable. The weight
@@ -452,7 +592,7 @@ private fun MessageBubble(
                                 // retry is offered for UNKNOWN.
                                 item.visibleErrorDetail?.let { detail ->
                                     Text(
-                                        text = detail,
+                                        text = providerDetailText(item, detail),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.weight(1f, fill = false)
@@ -475,7 +615,9 @@ private fun MessageBubble(
                                     )
                                 }
                                 // Only for the provider's words, not for a sentence of our own.
-                                if (!isLocalRefusal && detail != org.evensteven.phone.messaging.VoipMsDirectPort.REFUSED_NO_REASON) {
+                                val isOurSentence = detail == org.evensteven.phone.messaging.VoipMsDirectPort.REFUSED_NO_REASON ||
+                                    detail == org.evensteven.phone.messaging.VoipMsDirectPort.REFUSED_AUTH
+                                if (!isLocalRefusal && !isOurSentence) {
                                     IconButton(
                                         onClick = { onCopyProviderWords(detail) },
                                         modifier = Modifier.testTag("messages_message_copy_provider_words")
@@ -520,8 +662,10 @@ fun MessageActionDialog(
     onCopy: (MessageItemUi) -> Unit,
     onDelete: (MessageItemUi) -> Unit,
     showDelete: Boolean = true,
+    originalPieces: List<MessageItemUi> = emptyList(),
     onDismiss: () -> Unit
 ) {
+    var showPieces by remember(item.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -533,7 +677,26 @@ fun MessageActionDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (originalPieces.isNotEmpty() && !showPieces) {
+                    TextButton(
+                        onClick = { showPieces = true },
+                        modifier = Modifier.testTag("message_show_original_parts")
+                    ) { Text(stringResource(R.string.counterjoin_show_parts)) }
+                }
+                if (showPieces) originalPieces.forEach { piece ->
+                    Column(Modifier.fillMaxWidth().testTag("message_original_part")) {
+                        Text(piece.body, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            formatMessageTime(piece.timestampMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,

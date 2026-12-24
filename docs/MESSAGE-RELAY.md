@@ -108,6 +108,19 @@ stays. `off` puts the old webhook setting back.
   SIP MESSAGE, as before. Longer, up to 2048, and pictures: MMS. Without a
   relay a long text goes over SIP, and voip.ms splits it into several texts.
 - MMS only goes to North American phone numbers, never to extensions.
+- Sending with the line's own 3CX token needs no message server of the
+  owner's own: the app posts straight to voip.ms with the token of that one
+  line (the number must have the 3CX webhook on in its voip.ms settings).
+  The token cannot fetch, so receiving is unchanged: it stays on the number's
+  3CX webhook, by mailbox (ntfy — an ntfy server is still needed for
+  receiving) or by the relay above. On the token route one request carries
+  one recipient (a list is not read, so there is no group sending), a text
+  without a picture is at most 160 characters, and with a picture at most
+  2048 characters were documented (326 measured, 2026-12-19); pictures travel
+  inside the request. "Sent" means voip.ms took the message, not that it
+  arrived; a refusal gives no reason, so the app shows its own sentence for
+  why it refused, and a send with no answer is shown as not confirmed and is
+  never repeated by itself.
 - "Sent" is shown when voip.ms accepted the message, "delivered" only when
   voip.ms reports a handset receipt. Its first word is often "undelivered",
   which it corrects later. So that is shown as "not confirmed" with voip.ms's
@@ -128,6 +141,10 @@ stays. `off` puts the old webhook setting back.
 One conversation per line and number, however the number is written. A long text
 is one bubble. A picture that did not arrive shows "tap to retry". Separate
 incoming SMS are not joined: nothing in them proves that they belong together.
+
+voip.ms posts name only the receiving number: measured 2026-12-23 with one
+group message to three lines, each post carried no group or other recipients,
+so the app shows a group message as a private one-to-one message.
 
 With the webhook mailbox (ntfy) on, voip.ms gives a short text twice: by SIP and
 to the mailbox. The two copies share no id, so the app pairs them one to one

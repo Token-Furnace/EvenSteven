@@ -286,26 +286,54 @@ class NativeBaresipPort internal constructor(
         /** Native library name, loaded lazily behind this adapter only. */
         const val LIBRARY_NAME = "baresip"
 
+        @Volatile
+        private var libraryLoadableCache: Boolean? = null
+
+        /**
+         * #1300: whether the staged libbaresip actually loads here.
+         * Probed once and cached (loadLibrary is a no-op success for an
+         * already-loaded library); any load failure reads false so
+         * discovery can withhold the BARESIP factory in builds that do
+         * not stage the library (-PbaresipNative off).
+         */
+        fun libraryLoadable(): Boolean {
+            libraryLoadableCache?.let { return it }
+            val result = try {
+                System.loadLibrary(LIBRARY_NAME)
+                true
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            libraryLoadableCache = result
+            return result
+        }
+
         /** Upstream source a pinned build must be attributed to. */
         const val SOURCE_REPOSITORY = "https://github.com/baresip/baresip"
 
         /**
          * Exact pinned build identity reported by the staged shim
          * (`nativeRevisionString`), set only on builder receipt
-         * (scripts/build-baresip.sh, build s1-baresip44-004): baresip
+         * (scripts/build-baresip.sh, build s1-baresip44-005): baresip
          * v4.14.0 + libre v4.14.0 + OpenSSL 3.5.0. The library itself is
          * staged into the build via its feature path (never committed to
          * the base payload); until staged, every operation fails closed
          * with ERROR_LIBRARY_UNAVAILABLE and this stays the claim ceiling.
          * -003 adds the per-call media-stats getter (#754 Defect A).
+         * -005 shuts down without blocking the caller; nativeInit may answer EBUSY.
          */
-        val PINNED_REVISION: String? = "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-004"
+        val PINNED_REVISION: String? = "baresip-4.14.0/re-4.14.0/openssl-3.5.0+s1-baresip44-005"
 
         const val ERROR_LIBRARY_UNAVAILABLE = -4301
         const val ERROR_NOT_INITIALIZED = -4302
         const val ERROR_UNSUPPORTED_SETTING = -4303
         const val ERROR_UNKNOWN_ACCOUNT = -4304
         const val ERROR_NATIVE_LINK_MISSING = -4305
+
+        /** `EBUSY` from nativeInit: the old engine is not torn down yet. */
+        internal const val NATIVE_EBUSY = 16
 
         // Capability bits returned by BaresipNativeBridge.nativeCapabilitiesMask().
         const val CAP_TLS = 1 shl 0
@@ -345,7 +373,8 @@ class NativeBaresipPort internal constructor(
             srtp = mask and CAP_SRTP != 0,
             dtls = mask and CAP_DTLS != 0,
             zrtp = mask and CAP_ZRTP != 0,
-            video = mask and CAP_VIDEO != 0,
+            // #834: this engine cannot keep video off the CPU, so never video.
+            video = false,
             messaging = mask and CAP_MESSAGING != 0,
             callStats = mask and CAP_CALL_STATS != 0,
             zrtpSas = mask and CAP_ZRTP_SAS != 0,
@@ -426,6 +455,12 @@ class NativeBaresipPort internal constructor(
                 ERROR_NATIVE_LINK_MISSING, "baresip native entry points unavailable",
             )
         }
+        if (code == NATIVE_EBUSY) {
+            return BaresipNativePort.Result.Error(
+                BaresipNativePort.ERROR_SHUTDOWN_IN_PROGRESS,
+                "previous baresip engine is still shutting down",
+            )
+        }
         if (code != 0) {
             return BaresipNativePort.Result.Error(code, "baresip initialization failed")
         }
@@ -433,6 +468,9 @@ class NativeBaresipPort internal constructor(
         return BaresipNativePort.Result.Ok()
     }
 
+    // Runs on the main thread, so it must not wait: the native side refuses new
+    // work, asks its loop thread to stop and tear down, and returns. A later
+    // initialize() gets ERROR_SHUTDOWN_IN_PROGRESS until that is finished.
     @Synchronized
     override fun shutdown() {
         if (initialized) {

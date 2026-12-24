@@ -67,32 +67,37 @@ class TestCheckDistributionDex(unittest.TestCase):
         stub.chmod(stub.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         self.env = {**os.environ, "ANDROID_HOME": str(self.tmp / "sdk")}
 
-    def _apk(self, variant, dex_entries):
+    def _apk(self, variant, dex_entries, gojni=True):
         """dex_entries: {entry_name: bytes}. Lib entries satisfy the script's
         other floors minimally (arm64 libs graded by verify-16k-apk.py;
         armeabi-v7a entries are name-only there as --abi is arm64-v8a)."""
         path = self.tmp / f"{variant}.apk"
         elf = elf64_aarch64()
         entries = {
-            "lib/arm64-v8a/libgojni.so": elf,
             "lib/arm64-v8a/liblinphone.so": elf,
-            "lib/armeabi-v7a/libgojni.so": b"",
+            "lib/arm64-v8a/libevensteven_codecs.so": elf,
             "lib/armeabi-v7a/liblinphone.so": b"",
         }
+        if gojni:
+            entries["lib/arm64-v8a/libgojni.so"] = elf
+            entries["lib/armeabi-v7a/libgojni.so"] = b""
         if variant == "standard":
             entries["lib/arm64-v8a/libmsamr.so"] = elf
             entries["lib/armeabi-v7a/libmsamr.so"] = b""
+            entries["lib/arm64-v8a/libmsbcg729.so"] = elf
+            entries["lib/armeabi-v7a/libmsbcg729.so"] = b""
         entries.update(dex_entries)
         with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for name, data in entries.items():
                 zf.writestr(name, data)
         return path
 
-    def _run(self, variant, dex_entries):
-        apk = self._apk(variant, dex_entries)
+    def _run(self, variant, dex_entries, gojni=True, env_extra=None):
+        apk = self._apk(variant, dex_entries, gojni=gojni)
+        env = {**self.env, **(env_extra or {})}
         return subprocess.run(
             ["bash", str(SCRIPT), str(apk), variant],
-            cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=60,
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
         )
 
     def test_standard_with_tsbridge_passes(self):
@@ -113,12 +118,41 @@ class TestCheckDistributionDex(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn(MISSING_TSBRIDGE_MSG, r.stderr)
 
+    def test_aarless_standard_without_gojni_or_tsbridge_passes(self):
+        r = self._run("standard", {"classes.dex": CLEAN_CLASS}, gojni=False,
+                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "true"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_aarless_rejects_gojni_present(self):
+        r = self._run("standard", {"classes.dex": CLEAN_CLASS}, gojni=True,
+                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "true"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Unexpected libgojni.so in AAR-less build", r.stderr)
+
+    def test_aarless_rejects_tsbridge_dex(self):
+        r = self._run("fdroid", {"classes.dex": CLEAN_CLASS + TSBRIDGE},
+                      gojni=False,
+                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "true"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Unexpected embedded Tailscale bridge", r.stderr)
+
+    def test_aarless_invalid_env_value_exit2(self):
+        r = self._run("standard", {"classes.dex": CLEAN_CLASS + TSBRIDGE},
+                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "yes"})
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
     def test_tsbridge_only_in_secondary_dex_passes(self):
         # tsbridge only in classes2.dex -> pass (secondary dex scanned).
         r = self._run(
             "fdroid", {"classes.dex": CLEAN_CLASS, "classes2.dex": TSBRIDGE}
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_software_video_override_rejected(self):
+        dex = CLEAN_CLASS + TSBRIDGE + b"debug.evensteven.video.allow_sw"
+        r = self._run("standard", {"classes.dex": dex})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("software video override", r.stderr)
 
 
 if __name__ == "__main__":

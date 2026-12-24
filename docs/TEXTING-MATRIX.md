@@ -10,6 +10,9 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
 - **NOT POSSIBLE**: the carrier or provider does not support it.
 
 "Relay" is a SIP line with the voip.ms message relay ([MESSAGE-RELAY.md](MESSAGE-RELAY.md)).
+A SIP line can also send with its own voip.ms 3CX token and needs no message
+server of the owner's own for sending (L4); receiving then stays on the
+number's 3CX webhook, by mailbox or by relay.
 
 | # | Case | SIM to SIP | SIP to SIM |
 |---|---|---|---|
@@ -18,13 +21,13 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
 | 3 | Long text: complete, in order, once | PASS (R2, 6 parts, plain letters), received at voip.ms; app's SIP thread OPEN | Relay: OPEN. No relay: OPEN, needs #927 |
 | 4 | Long text with accents or emoji; part count shown is the count sent | 2 parts (110 characters): PASS (R8). Over 160: FAIL in the voip.ms message list (L3). Part count: OPEN | 191 characters with emoji, sent as MMS: PASS into the phone's store (R8). 135 characters: PASS into the app (R7), sent by script. Part count: OPEN |
 | 5 | Lengths at the edges: 160/161, 306/307, 70/71, 134/135 | 160: PASS (R7). 161, 307: PASS (R8). 70/71, 134/135, 306: OPEN | 70, 135, 160: PASS (R7). 161 and 307 arrived complete, but as MMS (L1), so they do not prove that SMS parts are joined. 71, 134, 306: OPEN |
-| 6 | Long incoming text on a SIP line without a relay | FAIL (R3): separate pieces, cut at 640 characters. #927 joins only numbered pieces, so it does not fix texts from ordinary phones. Use a relay | not applicable |
+| 6 | Long incoming text on a SIP line without a relay | FAIL (R3): separate pieces, cut at 640 characters. #927 joins only numbered pieces, so it does not fix texts from ordinary phones. Use a relay. An empty piece now shows as a "cannot show" row instead of being dropped (#1114), so a missing part is visible; a cut with no empty piece and no numbering is still undetectable in the delivered data | not applicable |
 | 7 | One picture with text | PASS (R4), and from the app without text (R8), received at voip.ms; app's SIP thread OPEN | PASS into the app (R4), sent by script; from the app OPEN |
 | 8 | Picture over the size limit is made smaller, or refused with a reason | OPEN | OPEN |
 | 9 | Large picture arrives at full quality | OPEN | NOT POSSIBLE to promise: a large picture was shrunk or lost between voip.ms and the SIM (R5) |
 | 10 | Picture on a SIP line without a relay or token | NOT POSSIBLE: voip.ms sends no SIP MESSAGE for MMS (R5) | NOT POSSIBLE, same reason; the app must say so |
 | 11 | Several pictures in one message | OPEN | OPEN, at most 3 files (L1) |
-| 12 | Group message | Send: PASS on an older test build (R6), OPEN on this one. Receive: OPEN | OPEN: support at voip.ms not confirmed (L2) |
+| 12 | Group message | Send: PASS on an older test build (R6), OPEN on this one. Receive: OPEN | Receive: shown as a private one-to-one message (L5) |
 | 13 | Refused send shows as failed, with Retry | OPEN on a phone (#932) | OPEN on a phone (#933) |
 | 14 | One part refused: the whole text shows as failed | OPEN; a carrier cannot be made to do this on demand, so unit tests are the proof (#932) | not applicable |
 | 15 | No answer shows as "not confirmed", and nothing is resent by itself | OPEN | OPEN |
@@ -41,6 +44,21 @@ build ([SMS-NONPLAY-RELEASE.md](SMS-NONPLAY-RELEASE.md)). "SIP" is a voip.ms lin
   before quoting it to users.
 - **L2, voip.ms group messages:** an old post in its forum says group messages
   are not supported; the wiki is unclear. Ask voip.ms or test before promising.
+- **L4, token route without our own message server:** a voip.ms line with its
+  3CX sending token and sending number sends straight to voip.ms; no relay of
+  the owner's own is needed for sending. The token cannot fetch, so receiving
+  stays on the number's 3CX webhook: the mailbox way (ntfy — an ntfy server
+  is still needed for receiving) or the relay. On this route one request
+  carries one recipient (a list is not read, so there is no group sending),
+  a text without a picture is at most 160 characters, and with a picture at
+  most 2048 characters were documented (326 measured, 2026-12-19); pictures
+  travel inside the request. "Sent" means voip.ms took the message, not that
+  it arrived; a refusal gives no reason (the app shows its own sentence), and
+  a send with no answer is never repeated by itself.
+- **L5, voip.ms group posts:** measured 2026-12-23 with one group message to
+  three lines: each post from voip.ms names only the receiving number, so the
+  app shows a group message as a private one-to-one message and cannot tell
+  that it was a group message.
 - **L3, voip.ms message list (`getMMS`):** a text over 160 characters is listed
   as MMS, and characters outside Latin-1 (`œ`, `ő`, emoji) are missing from the
   list. A text between two voip.ms numbers, with no phone involved, loses them

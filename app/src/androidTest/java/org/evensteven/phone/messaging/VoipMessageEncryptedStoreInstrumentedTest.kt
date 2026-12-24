@@ -912,6 +912,69 @@ class VoipMessageEncryptedStoreInstrumentedTest {
         assertEquals(VoipMessageStatus.FAILED, repo.getMessage(refused)!!.status)
     }
 
+    private fun storeLongText(repo: VoipMessageRepository, id: String) = repo.recordBeforeSending(
+        "acc", "200@pbx.example", "Peer", longText, VoipMessageTransport.SIP_SIMPLE,
+        externalId = "cj:$id", status = VoipMessageStatus.QUEUED, errorDetail = "0 of 3 sent",
+    )
+
+    /** #747: the row of a long text shows progress, and a settled row never moves back. */
+    @Test
+    fun aLongTextShowsItsProgressAndKeepsItsOutcome() {
+        val repo = repository()
+        assertEquals("cj:a", storeLongText(repo, "a")!!.id)
+        fun row() = repo.getMessage("cj:a")!!.let { it.status to it.errorDetail }
+        assertEquals(VoipMessageStatus.QUEUED to "0 of 3 sent", row())
+        repo.settleSipSend("cj:a", VoipMessageStatus.QUEUED, "1 of 3 sent")
+        assertEquals(VoipMessageStatus.QUEUED to "1 of 3 sent", row())
+        repo.settleSipSend("cj:a", VoipMessageStatus.SENDING, "2 of 3 sent")
+        assertEquals(VoipMessageStatus.SENDING to "2 of 3 sent", row())
+        repo.settleSipSend("cj:a", VoipMessageStatus.SENT, "")
+        repo.settleSipSend("cj:a", VoipMessageStatus.QUEUED, "1 of 3 sent")
+        assertEquals(VoipMessageStatus.SENT to "", row())
+        assertEquals(longText, repo.getMessage("cj:a")!!.body)
+    }
+
+    /** #747: unsent pieces are certain (failed, may be sent again); a last piece on its way is not. */
+    @Test
+    fun afterARestartOnlyALongTextWithUnsentPiecesIsFailed() {
+        repository().also { repo ->
+            storeLongText(repo, "stopped")
+            repo.settleSipSend("cj:stopped", VoipMessageStatus.QUEUED, "1 of 3 sent")
+            storeLongText(repo, "last")
+            repo.settleSipSend("cj:last", VoipMessageStatus.SENDING, "2 of 3 sent")
+        }.close()
+
+        val repo = repository()
+
+        fun row(id: String) = repo.getMessage(id)!!.let { it.status to it.errorDetail }
+        assertEquals(VoipMessageStatus.FAILED to "1 of 3 sent", row("cj:stopped"))
+        assertEquals(VoipMessageStatus.UNKNOWN to "2 of 3 sent", row("cj:last"))
+    }
+
+    /** #747: older progress that waited for a full disk must not come after newer progress or the outcome. */
+    @Test
+    fun aFullDiskKeepsTheNewestStateOfALongText() {
+        val repo = repository()
+        storeLongText(repo, "a")
+        fillDisk(repo)
+        repo.settleSipSend("cj:a", VoipMessageStatus.QUEUED, longText)
+        repo.settleSipSend("cj:a", VoipMessageStatus.SENDING, longText)
+        freeDisk(repo)
+        repo.writeUnsaved()
+        assertEquals(VoipMessageStatus.SENDING, repo.getMessage("cj:a")!!.status)
+
+        storeLongText(repo, "b")
+        fillDisk(repo)
+        repo.settleSipSend("cj:b", VoipMessageStatus.QUEUED, longText)
+        freeDisk(repo)
+        repo.settleSipSend("cj:b", VoipMessageStatus.SENDING, "2 of 3 sent")
+        repo.writeUnsaved()
+        assertEquals(VoipMessageStatus.SENDING, repo.getMessage("cj:b")!!.status)
+
+        fillDisk(repo)
+        assertEquals("not stored, so it must not leave", null, storeLongText(repo, "c"))
+    }
+
     @Test
     fun aLostKeyLeavesTheOldFileAlone() {
         repository().close()

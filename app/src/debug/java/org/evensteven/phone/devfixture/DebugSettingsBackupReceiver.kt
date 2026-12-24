@@ -47,7 +47,7 @@ class DebugSettingsBackupReceiver : BroadcastReceiver() {
                         val s = runBlocking { manager.restore(file.readBytes(), pass) }
                         SettingsBackupManager.restartServices(
                             context, app, restartTailscale = !s.tailscaleNodeStateIncluded)
-                        "OK imported lines=${s.lines} tsSignIn=${s.tailscaleSignIn} tsNode=${s.tailscaleNodeStateIncluded} prefs=${s.preferences} credentials=${s.credentialsIncluded}"
+                        "OK imported lines=${s.lines} tsSignIn=${s.tailscaleSignIn} tsNode=${s.tailscaleNodeStateIncluded} prefs=${s.preferences} credentials=${s.credentialsIncluded} texts=${s.texts ?: "-"} pictures=${s.pictures ?: "-"} historyFailed=${s.historyFailed}"
                     }
                     ACTION_SEED -> {
                         // FAKE test values only, passed by the proof tooling.

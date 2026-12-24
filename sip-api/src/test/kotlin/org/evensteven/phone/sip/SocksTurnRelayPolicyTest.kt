@@ -138,6 +138,46 @@ class SocksTurnRelayPolicyTest {
     }
 
     @Test
+    fun tlsCertTrustProviderCodeMapsToTrustRefusal() {
+        // Issue #1116 Go leg: bridge setup code -4 maps to the dedicated
+        // TLS_CERT_UNTRUSTED refusal without a date cause, in BOTH plugin
+        // branches, checked before the generic refusal; -1 stays generic.
+        val signalingOnly = socksTurnAccount(policy = MediaRelayPolicy.OFF)
+        val signalingRoute = SignalingRoute.resolve(signalingOnly) as SignalingRoute.Spec
+        val untrustedSignaling = SocksTurnRelayPolicy.admit(
+            account = signalingOnly,
+            route = signalingRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED },
+            socksTurnRelayProvider = { 5123 },
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                kind = SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED,
+                fields = setOf("signalingProxyType"),
+            ),
+            untrustedSignaling,
+        )
+
+        val turnAcc = socksTurnAccount()
+        val turnRoute = SignalingRoute.resolve(turnAcc) as SignalingRoute.Spec
+        val untrustedTurn = SocksTurnRelayPolicy.admit(
+            account = turnAcc,
+            route = turnRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = { 5001 },
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED },
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                kind = SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED,
+                fields = setOf("signalingProxyType"),
+            ),
+            untrustedTurn,
+        )
+    }
+
+    @Test
     fun invalidOrBlankTurnRefusesBeforeCallingAnyProvider() {
         for ((acc, expectedFields) in listOf(
             socksTurnAccount(turnHost = "") to setOf("turnRelayHost"),
@@ -315,62 +355,30 @@ class SocksTurnRelayPolicyTest {
     }
 
     @Test
-    fun pluginPathsRequireMediaEncryption() {
-        // Overnight §2: SRTP REQUIRED on SOCKS+TURN plugin lines, never
-        // cleartext RTP through the relay - refused before any provider
-        // is consulted (no relay/listener side effects).
-        var turnProviderCalls = 0
-        var socksProviderCalls = 0
-        val countingTurnProvider: (SipAccount) -> Int? = { turnProviderCalls++; 5123 }
-        val countingSocksProvider: (SipAccount) -> Int? = { socksProviderCalls++; 5123 }
-
-        val pluginAcc = socksTurnAccount().copy(mediaEncryption = SipMediaEncryption.NONE)
-        val pluginRoute = SignalingRoute.resolve(pluginAcc) as SignalingRoute.Spec
-        val pluginAdmission = SocksTurnRelayPolicy.admit(
-            account = pluginAcc,
-            route = pluginRoute,
-            nativeTurnRelayCapable = false,
-            socksRelayProvider = countingSocksProvider,
-            socksTurnRelayProvider = countingTurnProvider,
-        )
-        assertEquals(
-            SocksTurnRelayPolicy.Admission.Refused(
-                SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED,
-                setOf("mediaEncryption"),
-            ),
-            pluginAdmission,
-        )
-
-        val signalingAcc = socksTurnAccount(policy = MediaRelayPolicy.OFF)
-            .copy(mediaEncryption = SipMediaEncryption.NONE)
-        val signalingRoute = SignalingRoute.resolve(signalingAcc) as SignalingRoute.Spec
-        val signalingAdmission = SocksTurnRelayPolicy.admit(
-            account = signalingAcc,
-            route = signalingRoute,
-            nativeTurnRelayCapable = false,
-            socksRelayProvider = countingSocksProvider,
-            socksTurnRelayProvider = countingTurnProvider,
-        )
-        assertEquals(
-            SocksTurnRelayPolicy.Admission.Refused(
-                SocksTurnRelayPolicy.RefusalKind.MEDIA_ENCRYPTION_REQUIRED,
-                setOf("mediaEncryption"),
-            ),
-            signalingAdmission,
-        )
-        assertEquals(0, turnProviderCalls)
-        assertEquals(0, socksProviderCalls)
-
-        // DTLS also satisfies the requirement (encrypted media).
-        val dtlsAcc = socksTurnAccount().copy(mediaEncryption = SipMediaEncryption.DTLS)
-        val dtlsRoute = SignalingRoute.resolve(dtlsAcc) as SignalingRoute.Spec
-        val dtlsAdmission = SocksTurnRelayPolicy.admit(
-            account = dtlsAcc,
-            route = dtlsRoute,
-            nativeTurnRelayCapable = false,
-            socksRelayProvider = countingSocksProvider,
-            socksTurnRelayProvider = countingTurnProvider,
-        )
-        assertTrue(dtlsAdmission is SocksTurnRelayPolicy.Admission.SocksTurnPlugin)
+    fun pluginPathsLeaveCallEncryptionToTheUser() {
+        // Issue #50: only "Require encryption" refuses plaintext. The path
+        // (SOCKS5 alone or SOCKS5+TURN) admits every encryption setting.
+        SipMediaEncryption.entries.forEach { encryption ->
+            listOf(MediaRelayPolicy.OFF, MediaRelayPolicy.RELAY_ONLY).forEach { relay ->
+                val acc = socksTurnAccount(policy = relay)
+                    .copy(mediaEncryption = encryption, mediaEncryptionMandatory = false)
+                val admission = SocksTurnRelayPolicy.admit(
+                    account = acc,
+                    route = SignalingRoute.resolve(acc) as SignalingRoute.Spec,
+                    nativeTurnRelayCapable = false,
+                    socksRelayProvider = { 5123 },
+                    socksTurnRelayProvider = { 5124 },
+                )
+                if (relay == MediaRelayPolicy.RELAY_ONLY) {
+                    assertTrue("$encryption", admission is SocksTurnRelayPolicy.Admission.SocksTurnPlugin)
+                } else {
+                    assertEquals(
+                        "$encryption",
+                        SocksTurnRelayPolicy.Admission.SocksSignalingOnly(5123),
+                        admission,
+                    )
+                }
+            }
+        }
     }
 }

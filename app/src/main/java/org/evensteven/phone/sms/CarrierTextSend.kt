@@ -54,6 +54,17 @@ class CarrierRetryClaims {
 /** "Failed (no sms manager)": the outcome in the user's language, then the category. */
 fun carrierFailureText(failure: VoipMessageSendResult.Failed, failed: String, notConfirmed: String): String {
     val label = if (failure.mayHaveLeft) notConfirmed else failed
+    // #1103: the lost-role category in plain words, not the internal code
+    // or its underscore-spaced echo.
+    if (failure.reason == "sms_role_not_held") return "$label (EvenSteven is not the SMS app)"
+    // The entry gate reports the same lost SMS role under its own category.
+    if (failure.reason == "role_lost") return "$label (EvenSteven is not the SMS app)"
+    // #1153: the lost phone role hides every SIM (unreadable phone-account
+    // metadata), so the refusal names it and the fix instead of a generic
+    // send failure.
+    if (failure.reason == "phone_role_not_held") {
+        return "$label (EvenSteven is not the default phone app, so it cannot see the SIM; set EvenSteven as default phone app)"
+    }
     val category = failure.reason.removePrefix("carrier_send_").replace('_', ' ').trim()
     return if (category.isEmpty()) label else "$label ($category)"
 }

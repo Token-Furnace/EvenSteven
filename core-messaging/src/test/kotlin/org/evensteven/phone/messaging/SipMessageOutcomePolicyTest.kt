@@ -162,8 +162,35 @@ class SipMessageOutcomePolicyTest {
 
     @Test
     fun settledRejectedIsNeverOverwritten() {
-        for (late in listOf(Outcome.Accepted, Outcome.Failed("x"), Outcome.Refused("y"), Outcome.NotConfirmed)) {
+        for (late in listOf(Outcome.Accepted, Outcome.Failed("x"), Outcome.NotConfirmed)) {
             assertEquals(null, SipMessageOutcomePolicy.decide(VoipMessageStatus.REJECTED, late))
         }
+        // Owner ruling (#757): a settled rejection keeps its words; a wordful
+        // report promotes the provider's words onto it, a wordless duplicate stays null.
+        assertEquals(
+            Update(VoipMessageStatus.REJECTED, "y"),
+            SipMessageOutcomePolicy.decide(VoipMessageStatus.REJECTED, Outcome.Refused("y")),
+        )
+        assertEquals(null, SipMessageOutcomePolicy.decide(VoipMessageStatus.REJECTED, Outcome.Refused("")))
+    }
+
+    @Test
+    fun `restart fails a text with unsent pieces and keeps its count`() {
+        val id = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + "x"
+        fun after(rowId: String, s: VoipMessageStatus) = SipMessageOutcomePolicy.afterRestart(rowId, s, "2 of 5 sent")
+        assertEquals(SipMessageOutcomePolicy.Update(VoipMessageStatus.FAILED, "2 of 5 sent"), after(id, VoipMessageStatus.QUEUED))
+        assertEquals(SipMessageOutcomePolicy.Update(VoipMessageStatus.UNKNOWN, "2 of 5 sent"), after(id, VoipMessageStatus.SENDING))
+        assertEquals(SipMessageOutcomePolicy.Update(VoipMessageStatus.UNKNOWN, ""), after("plain", VoipMessageStatus.QUEUED))
+        assertEquals(null, after(id, VoipMessageStatus.SENT))
+    }
+
+    @Test
+    fun `pieces progress never changes a settled row`() {
+        val d = SipMessageOutcomePolicy::decidePieces
+        assertEquals(VoipMessageStatus.SENDING, d(VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING, "k")?.status)
+        assertEquals(VoipMessageStatus.SENT, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENT, "")?.status)
+        assertEquals(null, d(VoipMessageStatus.UNKNOWN, VoipMessageStatus.SENDING, "k"))
+        assertEquals(null, d(VoipMessageStatus.FAILED, VoipMessageStatus.SENT, ""))
+        assertEquals(null, d(VoipMessageStatus.SENT, VoipMessageStatus.FAILED, "k"))
     }
 }

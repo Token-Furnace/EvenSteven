@@ -66,14 +66,18 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
     // forever with a credential that no longer exists. Mirrors
     // VoipMsDirectPort's local refusal for an unusable config.
     override fun send(message: ProviderOutgoing): ProviderSendOutcome =
-        if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED) else try {
+        if (!config.isUsable) ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED) else try {
         val answer = request("/v1/messages", RelayMessageJson.outgoing(message).toByteArray(), MAX_JSON)
         when (answer.code) {
             // The relay's answer carries the provider's words when it has them.
             200 -> JSONObject(String(answer.body)).let {
                 ProviderSendOutcome.Answered(RelayMessageJson.status(it.getString("status")), RelayMessageJson.reason(it))
             }
-            // The relay looked at it and did not take it: nothing was sent. Its error field says why.
+            // The relay looked at it and did not take it: nothing was sent.
+            // Its error field says why: the provider's/relay's own words (#757),
+            // byte for byte, never replaced by a fixed category sentence. With
+            // no error words the category reason stays so the bubble still says
+            // why in plain words (#1145 signature 4).
             // 401 and 403: a bad or expired token or a forbidden line, refused before the
             // message was looked at, so not an uncertain no-answer either.
             // 5xx stays NoAnswer: a gateway/relay crash after handing the
@@ -82,6 +86,7 @@ class RelayMessagePort(private val config: MessageRelayConfig) : ProviderMessage
             400, 401, 403, 409, 413, 422 -> ProviderSendOutcome.Answered(
                 ProviderStatus.REFUSED,
                 runCatching { JSONObject(String(answer.body)).optString("error") }.getOrNull().orEmpty()
+                    .ifEmpty { if (answer.code == 401 || answer.code == 403) ProviderSendAttempts.RELAY_AUTH_REFUSED else ProviderSendAttempts.RELAY_REFUSED }
             )
             else -> ProviderSendOutcome.NoAnswer
         }
@@ -207,7 +212,6 @@ internal object RelayMessageJson {
         )
         .toString()
 
-    /** The carrier's words, or its error name ("limit_reached") made readable. */
     /** The provider's own words exactly as received: never trimmed, rewritten or cut (#757). */
     fun reason(answer: JSONObject): String = if (answer.isNull("reason")) "" else answer.optString("reason")
 

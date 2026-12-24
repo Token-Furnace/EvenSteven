@@ -77,11 +77,11 @@ class RelayMessagePortJ4bTest {
         )
 
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED),
             cleared.send(message()),
         )
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED),
             short.send(message(ref = "relay-out:j4b-2")),
         )
         assertTrue("nothing may leave the phone", requests.isEmpty())
@@ -100,7 +100,7 @@ class RelayMessagePortJ4bTest {
             MessageRelayConfig("http://127.0.0.1:${server.localPort}/", "")
         )
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED),
             afterRemoval.send(message(ref = "relay-out:j4b-3")),
         )
         assertEquals(1, requests.size)

@@ -49,6 +49,10 @@ object SettingsValueEncoder {
     const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
     const val KEY_SMS_SAVED_SENDERS_ONLY = SettingsSnapshotMapper.KEY_SMS_SAVED_SENDERS_ONLY
     const val KEY_SIP_ENGINE_CHOICE = SettingsSnapshotMapper.KEY_SIP_ENGINE_CHOICE
+    const val KEY_EMERGENCY_NO_SIM_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_NO_SIM_LINE
+    const val KEY_EMERGENCY_LINE_FAIL_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_LINE_FAIL_LINE
+    const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED
+    const val KEY_EMERGENCY_ALLOW_PATH_SKIP = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP
 
     fun encodeBoolean(value: Boolean): Boolean = value
 
@@ -89,4 +93,6 @@ object SettingsValueEncoder {
 
     /** Persisted inbound-alert preference: true = saved senders only, false (default) = all. */
     fun encodeSmsSavedSendersOnly(value: Boolean): Boolean = value
+
+    fun encodeEmergencyLineKey(lineId: CallLineId?): String? = lineId?.storageKey
 }

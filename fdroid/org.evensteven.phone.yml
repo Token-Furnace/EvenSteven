@@ -1,5 +1,6 @@
 # Draft F-Droid metadata recipe for submission to https://gitlab.com/fdroid/fdroiddata
-# Note: Prebuilt libmsamr.so binaries are removed in prebuild for F-Droid's strict build-from-source policy,
+# Note: Prebuilt libmsamr.so and libmsbcg729.so binaries are removed in prebuild for F-Droid's strict build-from-source policy
+# (G.729 is built into the SDK here: ENABLE_G729),
 # and tailscale-bridge.aar is compiled from source in tailscale-bridge/ via Go + gomobile.
 
 Categories:
@@ -17,7 +18,7 @@ Repo: https://github.com/WikiSteve/EvenSteven.git
 
 Builds:
   - versionName: 1.1.9-dev
-    versionCode: 12
+    versionCode: 15
     disable: Awaiting first EvenSteven release
     commit: c266ecae7431416f1d52123d28fe2e7364b8737b
     subdir: app
@@ -26,13 +27,13 @@ Builds:
     sudo:
       - apt-get update
       - apt-get install -y -t trixie-backports make golang-go
-      - apt-get install -y build-essential cmake doxygen meson nasm pkgconf python3-pystache python3-six yasm
+      - apt-get install -y build-essential cmake doxygen meson nasm ninja-build pkgconf python3-pystache python3-six yasm
     gradle:
       - yes
     ndk: 27.2.12479018
     srclibs:
       - go@go1.27.4
-      - linphone-sdk@5.4.129
+      - linphone-sdk@5.5.52
     # CI-only init scripts (not shipped): the scanner's Maven-URL regex
     # captures `new` from Groovy `new File(...)` and flags both files as
     # unknown repos. Verified false positives (fdroidserver 2.4.6 scanner
@@ -42,9 +43,10 @@ Builds:
       - .github/ci/sms-jdbc.init.gradle
     prebuild:
       - rm -f src/main/jniLibs/*/libmsamr.so
+      - rm -f src/main/jniLibs/*/libmsbcg729.so
       - echo fdroidWithoutAmr=true >> ../gradle.properties
       - pushd $$linphone-sdk$$
-      - test "$(git rev-parse HEAD)" = 8121d3ba2e0e00a3a900d2efc5f2d3e2e235d665
+      - test "$(git rev-parse HEAD)" = 40a0da77344ad3a25e2d71dd72154239ba4cb4fe
       - git submodule update --init --recursive --jobs 4
       - rm -r liblinphone/wrappers/java/classes/org/linphone/core/tools/firebase
       - sed -i -e '/import com.google.firebase.FirebaseApp/d' -e '/FirebaseApp.initializeApp/d' liblinphone/wrappers/java/classes/org/linphone/core/tools/PushNotificationUtils.java
@@ -82,4 +84,4 @@ AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
 CurrentVersion: 1.1.9-dev
-CurrentVersionCode: 12
+CurrentVersionCode: 15

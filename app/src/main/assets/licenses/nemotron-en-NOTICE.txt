@@ -1,0 +1,4 @@
+Nemotron Speech Streaming EN 0.6B by NVIDIA Corporation, licensed under the NVIDIA Open Model License
+Licensed by NVIDIA Corporation under the NVIDIA Open Model License
+Upstream: https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b
+Full licence text: nvidia-open-model-2025-10-24.txt shipped with this app.

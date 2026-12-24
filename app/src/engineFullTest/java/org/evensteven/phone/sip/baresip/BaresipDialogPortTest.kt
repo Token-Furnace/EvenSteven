@@ -420,23 +420,60 @@ class BaresipDialogPortTest {
         val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
 
         bridge.stats = nativeStats(rtcpSent = 10)
-        assertFalse("first read cannot prove freshness", dialogPort.callStats(key)!!.rtcpRecent)
+        val first = dialogPort.callStats(key)!!
+        assertFalse("first read cannot prove freshness", first.rtcpRecent)
+        assertNull("first read observed no far-end report yet", first.farReportAgeMs)
 
         nowMs += 1_000
         bridge.stats = nativeStats(rtcpSent = 20)
-        assertTrue("changed report is fresh", dialogPort.callStats(key)!!.rtcpRecent)
+        val changed = dialogPort.callStats(key)!!
+        assertTrue("changed report is fresh", changed.rtcpRecent)
+        assertEquals(0L, changed.farReportAgeMs)
 
         // Same report: still inside the 10 s window, still fresh.
         nowMs += 5_000
-        assertTrue(dialogPort.callStats(key)!!.rtcpRecent)
+        val same = dialogPort.callStats(key)!!
+        assertTrue(same.rtcpRecent)
+        assertEquals(5_000L, same.farReportAgeMs)
 
         // Nothing new for longer than the window: no RTCP evidence.
         nowMs += 15_000
-        assertFalse(dialogPort.callStats(key)!!.rtcpRecent)
+        val stale = dialogPort.callStats(key)!!
+        assertFalse(stale.rtcpRecent)
+        assertEquals(20_000L, stale.farReportAgeMs)
 
         // A later report re-arms it.
         bridge.stats = nativeStats(rtcpSent = 30)
+        val rearms = dialogPort.callStats(key)!!
+        assertTrue(rearms.rtcpRecent)
+        assertEquals(0L, rearms.farReportAgeMs)
+    }
+
+    @Test
+    fun rttOnlyReportChangeDoesNotRearmFreshness() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
+
+        bridge.stats = nativeStats(rtcpSent = 10)
+        assertNull(dialogPort.callStats(key)!!.farReportAgeMs)
+        nowMs += 1_000
+        bridge.stats = nativeStats(rtcpSent = 20)
         assertTrue(dialogPort.callStats(key)!!.rtcpRecent)
+        nowMs += RtcpFreshnessTracker.DEFAULT_FRESH_WINDOW_MS + 5_000
+        val stale = dialogPort.callStats(key)!!
+        assertFalse(stale.rtcpRecent)
+        val staleAge = stale.farReportAgeMs!!
+
+        nowMs += 1_000
+        bridge.stats = nativeStats(rtcpSent = 20).copy(rtcpRttUs = 77_000)
+        val rttOnly = dialogPort.callStats(key)!!
+        assertFalse("RTT is SR-derived: not a block change", rttOnly.rtcpRecent)
+        assertEquals(staleAge + 1_000, rttOnly.farReportAgeMs)
+
+        bridge.stats = nativeStats(rtcpSent = 30)
+        val rearms = dialogPort.callStats(key)!!
+        assertTrue(rearms.rtcpRecent)
+        assertEquals(0L, rearms.farReportAgeMs)
     }
 
     @Test

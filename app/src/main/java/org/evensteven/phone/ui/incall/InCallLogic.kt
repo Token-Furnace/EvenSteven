@@ -144,19 +144,18 @@ fun shouldShowRemoteVideoOffPlaceholder(call: UnifiedCallInfo?): Boolean =
 /**
  * The front/back camera-switch tile is offered only when the local camera is
  * sending and the engine can switch to another device (a second real camera or
- * an engine-reported capability). A held call or a remote-video-off peer
- * follows the same gate: [localVideoEnabled] is false while the local camera is
- * paused/stopped, and [canSwitchCamera] is false when there is no second device
- * or the engine reports no switch capability. SIP-only gating stays at the
+ * an engine-reported capability). [canSwitchCamera] is false when there is no
+ * second device or the engine reports no switch capability. Hold is checked by
+ * the call overload, because [localVideoEnabled] stays true on a held call. SIP-only gating stays at the
  * call site (the tile is only composed inside the SIP control deck), so this
  * predicate stays transport-neutral like [shouldShowLocalVideoPip].
  */
 fun shouldShowSwitchCameraTile(localVideoEnabled: Boolean, canSwitchCamera: Boolean): Boolean =
     localVideoEnabled && canSwitchCamera
 
-/** Null call never shows the tile; otherwise delegates to the primitive form. */
+/** Null or held call never offers a flip; otherwise delegates to the primitive form. */
 fun shouldShowSwitchCameraTile(call: UnifiedCallInfo?): Boolean =
-    call != null &&
+    call != null && !call.isOnHold &&
         shouldShowSwitchCameraTile(call.localVideoEnabled, call.canSwitchCamera)
 
 // ---------------------------------------------------------------------------
@@ -364,6 +363,20 @@ fun callerNameAllowsNameFor(info: UnifiedCallInfo?): Boolean =
 fun nextAudioRoute(current: AudioRoute): AudioRoute =
     if (current == AudioRoute.SPEAKER) AudioRoute.EARPIECE else AudioRoute.SPEAKER
 
+/**
+ * #1165: offered-aware tile cycle. Never cycles TO a route the device
+ * does not offer (e.g. EARPIECE on an earpiece-less device would stick
+ * the tile on "Phone" while sound stays on the loudspeaker): stay on
+ * the current route when offered, else SPEAKER when offered, else the
+ * legacy next. Null [offeredRoutes] keeps the legacy cycle.
+ */
+fun nextAudioRoute(current: AudioRoute, offeredRoutes: Set<AudioRoute>?): AudioRoute {
+    val next = nextAudioRoute(current)
+    if (offeredRoutes == null || next in offeredRoutes) return next
+    return if (current in offeredRoutes) current
+    else AudioRoute.SPEAKER.takeIf { it in offeredRoutes } ?: next
+}
+
 /** More than two available routes need the picker dialog instead of cycling. */
 fun needsAudioRouteDialog(availableRoutes: Collection<AudioRoute>): Boolean =
     availableRoutes.size > 2
@@ -505,7 +518,12 @@ fun reportedRouteDisplay(
     confirmedAtMs: Long? = null,
     requestedAtMs: Long? = null,
     engineReportUnavailable: Boolean = false,
-    actualAtMs: Long? = null
+    actualAtMs: Long? = null,
+    // #1165: routes the device actually offers (playback); null keeps the
+    // legacy display byte-identical. When EARPIECE is absent from the
+    // set, EARPIECE actual samples are suppressed and EARPIECE is never
+    // shown as primary (no earpiece hardware to play on).
+    offeredRoutes: Set<AudioRoute>? = null
 ): ReportedRouteDisplay {
     // #56 slice 6: stale actual observations expire after the settle window;
     // expired sides are treated as null everywhere below (selection, pending,
@@ -514,6 +532,15 @@ fun reportedRouteDisplay(
     val actualExpired = actualOverrideExpired(actualAgeMs)
     var effectiveActualPlayback = if (actualExpired) null else actualPlayback
     var effectiveActualCapture = if (actualExpired) null else actualCapture
+    // #1165: an EARPIECE actual sample on a device with no earpiece
+    // playback is the framework comm-device default, not the playing
+    // route (the SDK stream can be on the loudspeaker while the comm
+    // device still reads earpiece) — never let it win the display.
+    val earpieceUnoffered = offeredRoutes != null && AudioRoute.EARPIECE !in offeredRoutes
+    if (earpieceUnoffered) {
+        if (effectiveActualPlayback == AudioRoute.EARPIECE) effectiveActualPlayback = null
+        if (effectiveActualCapture == AudioRoute.EARPIECE) effectiveActualCapture = null
+    }
     // #831 D2 rule A (UNAVAILABLE guard): while the engine published
     // UNAVAILABLE (or nothing is confirmed at all against a live request) the
     // engine truth is absent, so a stuck Bluetooth actual must not win: show
@@ -549,7 +576,11 @@ fun reportedRouteDisplay(
         confirmedAtMs != null &&
         actualAtMs != null &&
         confirmedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: the grace cap is gone — a pre-switch sample older than the
+        // newest confirmation never wins, whatever its age (the 2 s grace let
+        // the old observation win again from 2 s until settle-window expiry).
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBStalePlayback) effectiveActualPlayback = null
     // #831-followup Q1 (rule B request-stamp extension): rule B above cannot
     // fire on an honest UNAVAILABLE report — there is no confirmed playback
@@ -568,7 +599,10 @@ fun reportedRouteDisplay(
         requestedAtMs != null &&
         actualAtMs != null &&
         requestedAtMs > actualAtMs &&
-        actualAgeMs != null && actualAgeMs <= ACTUAL_ROUTE_CONFIRM_GRACE_MS
+        actualAgeMs != null &&
+        // #1344: same cap removal — a pre-request sample older than the
+        // newest request never wins, whatever its age.
+        actualAgeMs <= ACTUAL_ROUTE_SETTLE_WINDOW_MS
     if (ruleBRequestStalePlayback) effectiveActualPlayback = null
     val playback = effectiveActualPlayback ?: confirmedPlayback
     val capture = effectiveActualCapture ?: confirmedCapture
@@ -580,7 +614,16 @@ fun reportedRouteDisplay(
         // this branch is exactly the unavailable state, so the request is
         // pending "Waiting for route", not settled).
         return ReportedRouteDisplay(
-            primary = requested ?: legacyFallback,
+            // #1165: never show EARPIECE as primary on a device that
+            // does not offer it — fall to SPEAKER when offered.
+            primary = if (earpieceUnoffered &&
+                (requested ?: legacyFallback) == AudioRoute.EARPIECE &&
+                AudioRoute.SPEAKER in offeredRoutes!!
+            ) {
+                AudioRoute.SPEAKER
+            } else {
+                requested ?: legacyFallback
+            },
             capture = null,
             mismatch = false,
             // Rule A (incl. Q2 expired detection) and Q1 request-stamp
@@ -592,7 +635,15 @@ fun reportedRouteDisplay(
     // #831 D2 rule A: the blocked stuck-Bluetooth actual must not win even
     // against a still-standing confirmation; the request (or legacy fallback)
     // is the display truth while the engine report is unavailable.
-    val primary = if (ruleABtPlaybackBlocked) requested ?: legacyFallback else primaryRaw
+    val primaryAfterRuleA = if (ruleABtPlaybackBlocked) requested ?: legacyFallback else primaryRaw
+    // #1165: mirror of the null-null guard for the derived primary.
+    val primary = if (earpieceUnoffered && primaryAfterRuleA == AudioRoute.EARPIECE &&
+        AudioRoute.SPEAKER in offeredRoutes!!
+    ) {
+        AudioRoute.SPEAKER
+    } else {
+        primaryAfterRuleA
+    }
     // Playback-only pending request (#56 slice 2): requested, shown
     // differently, and neither actual nor confirmed playback reports the
     // requested route as applied. Capture sides are deliberately excluded
@@ -711,47 +762,43 @@ fun compactIncomingPresentation(
 ): Boolean =
     landscape && (windowHeightDp < COMPACT_INCOMING_MAX_WINDOW_HEIGHT_DP || fontScale >= 1.2f)
 
-/**
- * #714 landscape on-hold: true when the in-call content column must scroll
- * instead of overflowing. A held call is the one state with no auto-hide
- * escape - hold suppresses auto-hide, so the full control deck stays composed
- * - and remote video is inactive while held, so the avatar/video-off block is
- * restored on top of it. In a short landscape window that sum exceeds the
- * root column, and the deck (last child) is measured to zero height: its
- * nodes - Resume, End, Mute, ... - vanish from the accessibility dump even
- * though the reveal state is "visible". The held landscape therefore reuses
- * the #678 scroll fallback. No height threshold is needed: a window that fits
- * has a zero scroll range and looks exactly as before. Portrait
- * (landscape = false) and non-held calls keep the previous layout.
- *
- * #714 nested-scroll crash (merged PR #719 review, defect pr719-dafdf3a2ce-r1):
- * [CallPhase.INCOMING] is excluded on purpose. Remote hold can be reported
- * while the phase is still INCOMING (SipCallTransitions stores early remote
- * hold until connected() confirms the call), and [UnifiedCallInfo.isOnHold]
- * folds remoteHold in at any phase, so `onHold` alone must not arm the outer
- * scroll for an incoming call: the incoming controls Column owns its own #678
- * same-axis scroll (`compactIncoming` fallback), and two nested same-axis
- * verticalScrolls measure the inner one with an infinite max height, which
- * throws IllegalStateException (checkScrollableContainerConstraints). The
- * incoming presentation therefore keeps the #678 inner scroll and compact
- * layout untouched, and this outer held-deck scroll applies to
- * ACTIVE/ON_HOLD/etc. only. The phase partition also makes the two scrolls
- * mutually exclusive by construction: outer needs phase != INCOMING, inner
- * needs phase == INCOMING.
- */
-fun heldLandscapeScroll(
-    landscape: Boolean,
-    phase: CallPhase?,
-    onHold: Boolean
-): Boolean =
-    landscape && phase != CallPhase.INCOMING && (onHold || phase == CallPhase.ON_HOLD)
-
 /** Secondary/held-call banner is shown exactly when a secondary call exists. */
 fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
 
-/** No swap with a call that still rings. */
-fun canSwapWith(secondary: SecondaryCallInfo): Boolean = secondary.phase != CallPhase.INCOMING
+/**
+ * #827: a SIM call ringing beside a live SIP call is shown as the call-waiting
+ * card over the SIP call (caller, SIM label, Answer/Reject) instead of the
+ * generic secondary banner. Answering parks SIP; rejecting or the caller
+ * giving up leaves SIP untouched. A held SIP primary is not live, so the
+ * ringing SIM call keeps the screen then (composer keeps it primary) and no
+ * card is needed.
+ */
+fun showsSimCallWaitingCard(
+    primaryTransport: CallTransportType?,
+    primaryPhase: CallPhase?,
+    secondary: SecondaryCallInfo?,
+): Boolean =
+    secondary != null &&
+        secondary.transportType == CallTransportType.CELLULAR &&
+        (secondary.phase == CallPhase.INCOMING || secondary.phase == CallPhase.RINGING) &&
+        primaryTransport == CallTransportType.SIP &&
+            primaryPhase == CallPhase.ACTIVE
+
+/**
+ * #1050: Swap is offered while the secondary leg is not ringing. While
+ * BOTH legs ring it stays available in flip-only mode (it changes which
+ * call Answer/Decline act on; the planner never holds/resumes then).
+ * Null [primaryPhase] keeps the legacy INCOMING-hidden rule (a RINGING
+ * secondary beside an unknown-phase primary is now hidden too — the
+ * planner would no-op it anyway).
+ */
+fun canSwapWith(secondary: SecondaryCallInfo, primaryPhase: CallPhase? = null): Boolean {
+    val secondaryRinging = secondary.phase == CallPhase.INCOMING || secondary.phase == CallPhase.RINGING
+    if (!secondaryRinging) return true
+    val primaryRinging = primaryPhase == CallPhase.INCOMING || primaryPhase == CallPhase.RINGING
+    return primaryRinging
+}
 
 /**
  * "Answer with video" button on the incoming screen: SIP, INCOMING phase and a
@@ -843,6 +890,11 @@ fun recordingTileEnabled(
         engineSupports &&
         recordAudioGranted
 
+internal fun engineRecordingSupported(
+    reported: Boolean,
+    verifiedOnDevice: Boolean
+): Boolean = reported && verifiedOnDevice
+
 /** Null call never enables the tile; otherwise delegates to the primitive predicate. */
 fun recordingTileEnabled(
     call: UnifiedCallInfo?,
@@ -862,19 +914,17 @@ fun recordingTileEnabled(
 
 /**
  * #56 slice 7 Bluetooth-denial guard policy: a Bluetooth audio-route request is
- * refused unless BLUETOOTH_CONNECT is granted. On API < 31 the permission does
- * not exist (MainPermissionDecisions requests it only on 31+), so the check is
- * a no-op there, exactly matching that startup gating. Non-BT routes never
- * consult the permission. The grant flag is injected so the decision table is
- * testable without an Android runtime; the coordinator wires it from
+ * refused unless BLUETOOTH_CONNECT is granted. The app floor is 33 (#851), so
+ * the permission always exists (it was API 31+); non-BT routes never consult
+ * it. The grant flag is injected so the decision table is testable without an
+ * Android runtime; the coordinator wires it from
  * ContextCompat.checkSelfPermission at tap time (never cached).
  */
 fun bluetoothRoutePermitted(
     route: AudioRoute,
-    sdkAtLeast31: Boolean,
     bluetoothConnectGranted: Boolean
 ): Boolean =
-    route != AudioRoute.BLUETOOTH || !sdkAtLeast31 || bluetoothConnectGranted
+    route != AudioRoute.BLUETOOTH || bluetoothConnectGranted
 
 // ---------------------------------------------------------------------------
 // DTMF keypad gating (issue #29/#30)
@@ -1100,14 +1150,6 @@ object InCallLogic {
     ): Boolean =
         org.evensteven.phone.ui.incall.compactIncomingPresentation(landscape, windowHeightDp, fontScale)
 
-    /** Delegates to the top-level [#714 heldLandscapeScroll]. */
-    fun heldLandscapeScroll(
-        landscape: Boolean,
-        phase: CallPhase?,
-        onHold: Boolean
-    ): Boolean =
-        org.evensteven.phone.ui.incall.heldLandscapeScroll(landscape, phase, onHold)
-
     /** Delegates to the top-level [shouldLockProximity]. */
     fun shouldLockProximity(
         phase: CallPhase?,
@@ -1214,6 +1256,16 @@ object InCallLogic {
     fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.showsSecondaryBanner(secondary)
 
+    /** #827: delegates to the top-level [showsSimCallWaitingCard]. */
+    fun showsSimCallWaitingCard(
+        primaryTransport: CallTransportType?,
+        primaryPhase: CallPhase?,
+        secondary: SecondaryCallInfo?,
+    ): Boolean =
+        org.evensteven.phone.ui.incall.showsSimCallWaitingCard(
+            primaryTransport, primaryPhase, secondary
+        )
+
     /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.shouldShowVideoFailureBanner(call)
@@ -1244,6 +1296,10 @@ object InCallLogic {
     fun nextAudioRoute(current: AudioRoute): AudioRoute =
         org.evensteven.phone.ui.incall.nextAudioRoute(current)
 
+    /** Offered-aware tile cycle (#1165); delegates to the top-level overload. */
+    fun nextAudioRoute(current: AudioRoute, offeredRoutes: Set<AudioRoute>?): AudioRoute =
+        org.evensteven.phone.ui.incall.nextAudioRoute(current, offeredRoutes)
+
     /** Delegates to the top-level [needsAudioRouteDialog] count form. */
     fun needsAudioRouteDialog(routeCount: Int): Boolean =
         org.evensteven.phone.ui.incall.needsAudioRouteDialog(routeCount)
@@ -1266,7 +1322,8 @@ object InCallLogic {
         confirmedAtMs: Long? = null,
         requestedAtMs: Long? = null,
         engineReportUnavailable: Boolean = false,
-        actualAtMs: Long? = null
+        actualAtMs: Long? = null,
+        offeredRoutes: Set<AudioRoute>? = null
     ): ReportedRouteDisplay =
         org.evensteven.phone.ui.incall.reportedRouteDisplay(
             requested = requested,
@@ -1279,7 +1336,8 @@ object InCallLogic {
             confirmedAtMs = confirmedAtMs,
             requestedAtMs = requestedAtMs,
             engineReportUnavailable = engineReportUnavailable,
-            actualAtMs = actualAtMs
+            actualAtMs = actualAtMs,
+            offeredRoutes = offeredRoutes
         )
 
     /** Alias for [needsAudioRouteDialog] (test-peer proposed name): count form. */

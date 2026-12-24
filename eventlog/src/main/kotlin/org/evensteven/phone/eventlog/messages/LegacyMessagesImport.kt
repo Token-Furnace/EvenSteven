@@ -50,11 +50,12 @@ object LegacyMessagesImport {
                     target.execSQL(
                         "INSERT INTO voip_messages (rowid, id, thread_key, account_id, remote_address, " +
                             "remote_display_name, body, direction, status, transport, timestamp_ms, is_read, " +
-                            "error_detail, send_attempt_started, copy_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            "error_detail, send_attempt_started, copy_id, announced) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         arrayOf<Any?>(
                             rowId + rowShift, row.id, row.threadKey, row.accountId, row.remoteAddress,
                             row.remoteDisplayName, row.body, row.direction, row.status, row.transport,
                             row.timestampMs, row.isRead, row.errorDetail, row.sendAttemptStarted, row.copyId,
+                            row.announced,
                         ),
                     )
                     check(dao.byId(row.id) == row) { "an imported message does not read back" }
@@ -182,6 +183,8 @@ object LegacyMessagesImport {
                         errorDetail = it.getString(12),
                         sendAttemptStarted = it.getInt(13),
                         copyId = it.getString(14),
+                        // #950: texts of an older app were announced by its own intake; never re-notice history.
+                        announced = 1,
                     ),
                 )
             }

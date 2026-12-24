@@ -21,15 +21,24 @@ Android language preference. Keep every advertised locale at full resource and
 format parity. Store listings stay English-only until all supported locales
 have equivalent listings. Do not stage partial translations elsewhere.
 
+## One main, one build (owner rule, 25 Dec)
+
+One main, one build for Play/GitHub/S25/S20: no new flavor, build type, build
+property or long-lived branch. Allowed differences are only the remoteControl
+switch (off by default), what F-Droid rules force, and CI-only checks that
+publish nothing. A phone that cannot do a feature shows it greyed out at run
+time instead of getting a separate build. Branches are short-lived: one pull
+request into main per change, the branch is deleted after merge, and no lab,
+release or feature branch lives beside main; no fork.
+
 ## Modularity is required
 
 Keep contacts, cellular calls, role management, screening and carrier messaging
 independent of optional SIP engines, VPNs, advanced recording and codecs.
 Use feature-api for platform-independent contracts. Keep SDK imports and native
-initialization behind adapters. Do not add optional native payloads to the base
-or expand its legacy inventory to pass CI. Shrink that inventory as modules move.
-For Google Play, use Play Feature Delivery for on-demand executable code.
-Preserve a Play-independent build. Test absent, disabled, failed installation,
+initialization behind adapters. Optional features stay in the one build and are
+greyed out at run time for phones that cannot do them; never build a separate
+flavor, build type or property for them. Test absent, disabled, failed installation,
 restart, role loss and teardown. Never route a failed feature through another
-engine, transport or SIM without explicit consent. Verify the actual bundle
-and per-device splits before claiming download savings or optional delivery.
+engine, transport or SIM without explicit consent. Do not claim download
+savings or optional delivery the one build does not have.

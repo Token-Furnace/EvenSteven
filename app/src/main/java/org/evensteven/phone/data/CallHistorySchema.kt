@@ -31,6 +31,18 @@ object CallHistorySchema {
         )
     """
 
+    // #1328 ONE-TIME renumber marker: the row remembers that the
+    // renumber-by-wall-time repair ran, written in the same transaction as
+    // the renumber itself so an abort rolls both back and the next start
+    // retries the repair.
+    const val MERGED_CALL_SEQ_FIX = """
+        CREATE TABLE IF NOT EXISTS merged_call_seq_fix (
+            flag TEXT PRIMARY KEY NOT NULL
+        )
+    """
+
+    const val MERGED_CALL_SEQ_FIX_FLAG = "renumber-by-time"
+
     // #834 (DESIGN-C 3.1): per-call transcript header. `evidence` is a
     // nullable opaque actual-mode string from the backend (DESIGN-D
     // checkStatus etc.); it is recorded, never parsed into a claim.
@@ -66,12 +78,13 @@ object CallHistorySchema {
     """
 
     /**
-     * #834: the user's own side, saved during the call and written up after it.
-     * `audio_id` names the encrypted file and is NULL once that is not needed;
-     * `next_frame` and `resume_ms` say how far the write-up got, `end_ms` is NULL
-     * until the file was closed properly. Created each time the store opens, not by
-     * an upgrade step: an older build ignores a table it does not know, but
-     * refuses a newer [VERSION] and would show no history at all.
+     * #834/#1280: the user's own side of a call, saved by an older version and
+     * written up after it. `audio_id` names the encrypted file and is NULL once
+     * that is not needed; `next_frame` and `resume_ms` say how far the write-up
+     * got, `end_ms` is NULL until the file was closed properly. Created each
+     * time the store opens, not by an upgrade step: an older build ignores a
+     * table it does not know, but refuses a newer [VERSION] and would show no
+     * history at all.
      */
     const val NEAR_WRITE_UP = """
         CREATE TABLE IF NOT EXISTS near_write_up (
@@ -133,6 +146,34 @@ object CallHistorySchema {
         )
     """
 
+    // Telemetry 2 (#851): one row per in-flight SIP call whose connect was
+    // observed, so a mid-call process death leaves evidence for the next start.
+    const val SIP_CALL_TRACE = """
+        CREATE TABLE IF NOT EXISTS sip_call_trace (
+            call_id TEXT PRIMARY KEY,
+            connected_at_ms INTEGER NOT NULL,
+            boot_count INTEGER NOT NULL DEFAULT -1,
+            version_code INTEGER NOT NULL DEFAULT -1,
+            version_name TEXT,
+            remote_number TEXT NOT NULL,
+            remote_name TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            account_label TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            name_source TEXT NOT NULL DEFAULT 'UNKNOWN',
+            is_incoming INTEGER NOT NULL
+        )
+    """
+
+    // Telemetry 2 (#851): why a traced call never reached a normal end; cascade keeps pair+row together.
+    const val CALL_END_REASON = """
+        CREATE TABLE IF NOT EXISTS call_end_reason (
+            call_id INTEGER PRIMARY KEY REFERENCES sip_call_logs(id) ON DELETE CASCADE,
+            reason TEXT NOT NULL,
+            enriched TEXT
+        )
+    """
+
     // #833: cellular failure causes (codes and text only, no numbers).
     const val CALL_FAILURES = """
         CREATE TABLE IF NOT EXISTS call_failures (
@@ -165,6 +206,8 @@ object CallHistorySchema {
         TRANSCRIPT_SEGMENTS,
         SCREENED_CALLS,
         CALL_FAILURES,
+        SIP_CALL_TRACE,
+        CALL_END_REASON,
         IMPORT_STATE,
     )
 

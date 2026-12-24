@@ -1,5 +1,7 @@
 package org.evensteven.phone.messaging
 
+import org.evensteven.phone.messaging.ProviderSendAttempts
+
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -22,6 +24,10 @@ class VoipMsDirectPortTest {
     private val token = "tok-" + "t".repeat(40)
     private val SETUP = "This line's sending token or DID number is missing or invalid."
     private val LONG = "Over 160 characters without pictures needs this line's message server, and none is paired on this line."
+    // #738 D5: the same sentences #1080 (#757) already carries in VoipMsDirectPort.
+    private val NUMBER = "This is not a full US or Canadian phone number. Nothing was sent."
+    private val LONG_WITH_PICTURE = "This text is too long to send with a picture. Nothing was sent."
+    private val PICTURES = "Too many pictures, or one is too large or of a type that cannot be sent. Nothing was sent."
     private val server = ServerSocket(0)
     private val requests = mutableListOf<String>()
     @Volatile private var code = 200
@@ -184,7 +190,7 @@ class VoipMsDirectPortTest {
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message().copy(clientRef = clientRefSafe())))
         code = 401
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON), port.send(message().copy(clientRef = clientRefSafe())))
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_AUTH), port.send(message().copy(clientRef = clientRefSafe())))
         code = 200
     }
 
@@ -197,12 +203,12 @@ class VoipMsDirectPortTest {
         // answer stay NoAnswer: acceptance cannot be ruled out there.
         code = 401
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_AUTH),
             port.send(message().copy(clientRef = clientRefSafe())),
         )
         code = 403
         assertEquals(
-            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_NO_REASON),
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, VoipMsDirectPort.REFUSED_AUTH),
             port.send(message().copy(clientRef = clientRefSafe())),
         )
         code = 502
@@ -220,6 +226,7 @@ class VoipMsDirectPortTest {
             message(peer = "1555") to "short code",
             message(peer = "+441632960961") to "foreign number",
             message(text = "x".repeat(161)) to "text without picture over 160",
+            message(text = "x".repeat(159) + "😀") to "text without picture over 160 counting an emoji as two",
             message(text = "x".repeat(2049), media = listOf(ProviderMedia("image/jpeg", byteArrayOf(1)))) to "text with picture over 2048",
             message(media = List(4) { ProviderMedia("image/jpeg", byteArrayOf(1)) }) to "four pictures",
             message(media = listOf(ProviderMedia("image/jpeg", big))) to "one picture over 1300 kB",
@@ -230,9 +237,15 @@ class VoipMsDirectPortTest {
             message(media = listOf(ProviderMedia("foo/jpg", byteArrayOf(1)))) to "unknown type with an allowed subtype",
         )
         for ((m, why) in cases) {
+            // #738 D5: no local refusal may come back with an empty reason.
+            val reason = when (why) {
+                "extension", "short code", "foreign number" -> NUMBER
+                "text without picture over 160", "text without picture over 160 counting an emoji as two" -> LONG
+                "text with picture over 2048" -> LONG_WITH_PICTURE
+                else -> PICTURES
+            }
             val answer = port.send(m.copy(clientRef = "ref-$why")) as ProviderSendOutcome.Answered
-            assertEquals(why, ProviderStatus.REFUSED, answer.status)
-            if (why == "text without picture over 160") assertEquals(LONG, answer.reason)
+            assertEquals(why, ProviderSendOutcome.Answered(ProviderStatus.REFUSED, reason), answer)
             // Our own check has words of its own and never blames voip.ms.
             assertTrue(why, VoipMsDirectPort.isLocalRefusal(answer.reason))
             assertFalse(why, answer.reason.contains("voip.ms"))
@@ -245,6 +258,9 @@ class VoipMsDirectPortTest {
         body = accepted.toByteArray()
         val okay = listOf(
             message(text = "x".repeat(160)),
+            // String.length 160 (158 letters + one emoji): the port counts length, not bytes.
+            message(text = "x".repeat(158) + "😀"),
+            message(text = "x".repeat(159) + "😀", media = listOf(ProviderMedia("image/jpeg", byteArrayOf(1)))),
             message(text = "x".repeat(326), media = listOf(ProviderMedia("image/jpeg", byteArrayOf(1)))),
             message(text = "x".repeat(2048), media = listOf(ProviderMedia("image/jpeg", byteArrayOf(1)))),
             message(media = List(3) { ProviderMedia("image/gif", byteArrayOf(1)) }),
@@ -269,9 +285,14 @@ class VoipMsDirectPortTest {
 
     @Test
     fun `a refused message is cached too, and a repeat sends nothing`() {
-        val first = port.send(message(peer = "100"))
-        assertEquals(ProviderStatus.REFUSED, (first as ProviderSendOutcome.Answered).status)
-        assertEquals(first, port.send(message(peer = "100", text = "anything")))
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, NUMBER),
+            port.send(message(peer = "100")),
+        )
+        assertEquals(
+            ProviderSendOutcome.Answered(ProviderStatus.REFUSED, NUMBER),
+            port.send(message(peer = "100", text = "anything")),
+        )
         assertTrue(requests.isEmpty())
     }
 
@@ -361,7 +382,7 @@ class VoipMsDirectPortTest {
     }
 
     @Test
-    fun `a long text refusal names the limit and relay while a wordless provider refusal gets the interim wording`() {
+    fun `a long text refusal names the limit and relay while a provider refusal names its missing reason`() {
         val long = message(text = "x".repeat(161)).copy(clientRef = clientRefSafe())
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long))
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, LONG), port.send(long.copy(text = "y".repeat(161), clientRef = clientRefSafe())))

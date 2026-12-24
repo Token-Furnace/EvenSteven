@@ -357,6 +357,35 @@ interface PcmTapNative {
     fun stats(slot: Int, out: LongArray)
     fun forceSoftwareEc(callPtr: Long): Int
     fun reset()
+
+    /**
+     * #819: from now on answer a lost picture of this call's running video with
+     * an RTCP PLI, when the peer negotiated no RTCP feedback. Call it again for
+     * every new video stream. Works without [register].
+     * @return one of the KEY_FRAME_* codes.
+     */
+    fun armKeyFrameRequests(callPtr: Long): Int = KEY_FRAME_UNAVAILABLE
+
+    /**
+     * #819: send a key frame of our own video now, when the peer negotiated no
+     * RTCP feedback and so may have no way to ask for one.
+     */
+    fun sendKeyFrame(callPtr: Long): Int = KEY_FRAME_UNAVAILABLE
+
+    /**
+     * #819: stop answering RTCP PLI key-frame requests for this call's video.
+     * Called at call end so the decoder callback's native pointer cannot dangle.
+     * Default no-op keeps engine-free builds and test fakes compiling.
+     */
+    fun unarmKeyFrameRequests(callPtr: Long) {}
+
+    companion object {
+        const val KEY_FRAME_ARMED = 1
+        /** The peer negotiated RTCP feedback: the SDK does it by itself. */
+        const val KEY_FRAME_NEGOTIATED = 0
+        const val KEY_FRAME_NO_STREAM = -1
+        const val KEY_FRAME_UNAVAILABLE = -2
+    }
 }
 
 /**

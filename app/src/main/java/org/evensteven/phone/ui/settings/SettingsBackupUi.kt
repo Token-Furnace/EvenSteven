@@ -34,14 +34,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.backup.BackupException
 import org.evensteven.phone.data.backup.BackupFailure
-import org.evensteven.phone.data.backup.RestoreSummary
 import org.evensteven.phone.data.backup.SettingsBackupCodec
-import org.evensteven.phone.data.backup.SettingsBackupManager
-import org.evensteven.phone.spamlist.SpamListStore
+import org.evensteven.phone.ui.seam.BackupSeam
+import org.evensteven.phone.ui.seam.SeamRestoreSummary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,7 +86,7 @@ private sealed interface Stage {
     class ConfirmNodeState(val file: ByteArray) : Stage
     /** This phone already has lines: ask before they are replaced. */
     class ConfirmReplace(val file: ByteArray) : Stage
-    data class Restored(val summary: RestoreSummary) : Stage
+    data class Restored(val summary: SeamRestoreSummary) : Stage
     data class Failed(val messageRes: Int) : Stage
 }
 
@@ -98,6 +96,7 @@ class BackupRestoreController internal constructor(
     private val scope: CoroutineScope,
     private val launchSave: (String) -> Unit,
     private val launchOpen: () -> Unit,
+    private val backup: BackupSeam,
 ) {
     private var stage by mutableStateOf<Stage>(Stage.Idle)
     private var pendingPassphrase: CharArray? = null
@@ -121,7 +120,7 @@ class BackupRestoreController internal constructor(
         workScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bytes = SettingsBackupManager.forApp(EvenStevenApp.instance).createBackup(pass)
+                    val bytes = backup.createBackup(pass)
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
                 }.isSuccess
             }
@@ -139,7 +138,7 @@ class BackupRestoreController internal constructor(
                 }.getOrNull()
             }
             if (bytes == null) { stage = Stage.Failed(R.string.restore_damaged); return@launch }
-            val needs = runCatching { SettingsBackupManager.forApp(EvenStevenApp.instance).needsPassphrase(bytes) }
+            val needs = runCatching { backup.needsPassphrase(bytes) }
             val failure = (needs.exceptionOrNull() as? BackupException)?.failure
             when {
                 failure != null -> stage = Stage.Failed(failureMessage(failure))
@@ -157,7 +156,7 @@ class BackupRestoreController internal constructor(
         stage = Stage.Working
         workScope.launch {
             val inspection = withContext(Dispatchers.IO) {
-                runCatching { SettingsBackupManager.forApp(EvenStevenApp.instance).inspectRestore(file, pass) }
+                backup.inspectRestore(file, pass)
             }
             val failure = (inspection.exceptionOrNull() as? BackupException)?.failure
             when {
@@ -177,7 +176,7 @@ class BackupRestoreController internal constructor(
                     pendingRestorePassphrase = pass
                     stage = Stage.ConfirmNodeState(file)
                 }
-                EvenStevenApp.instance.sipAccountRepository.getAccounts().isNotEmpty() -> {
+                backup.sipAccountsPresent() -> {
                     pendingRestorePassphrase = pass
                     stage = Stage.ConfirmReplace(file)
                 }
@@ -191,15 +190,15 @@ class BackupRestoreController internal constructor(
         stage = Stage.Working
         workScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { SettingsBackupManager.forApp(EvenStevenApp.instance).restore(file, pass) }
+                backup.restore(file, pass)
             }
             pass?.fill('\u0000')
             val failure = (result.exceptionOrNull() as? BackupException)?.failure
             stage = when {
                 result.isSuccess -> {
                     val summary = result.getOrThrow()
-                    SettingsBackupManager.restartServices(
-                        context, EvenStevenApp.instance,
+                    backup.restartServices(
+                        context,
                         restartTailscale = !summary.tailscaleNodeStateIncluded,
                     )
                     Stage.Restored(summary)
@@ -224,7 +223,7 @@ class BackupRestoreController internal constructor(
             Stage.Idle -> Unit
             Stage.Working -> WorkingDialog()
             Stage.AskBackup -> BackupPassphraseDialog(
-                hasTypedSpamLists = hasTypedSpamLists(),
+                hasTypedSpamLists = backup.typedSpamListsPresent(),
                 onCancel = { stage = Stage.Idle },
                 onSave = { pass ->
                     pendingPassphrase = pass
@@ -240,7 +239,8 @@ class BackupRestoreController internal constructor(
                 lines = buildList {
                     add(stringResource(if (s.withPasswords) R.string.backup_saved_with_passwords else R.string.backup_saved_without_passwords))
                     if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_tailscale))
-                    if (!s.withPasswords && hasTypedSpamLists()) add(stringResource(R.string.backup_plain_no_typed_lists))
+                    if (!s.withPasswords) add(stringResource(R.string.backup_plain_no_messages))
+                    if (!s.withPasswords && backup.typedSpamListsPresent()) add(stringResource(R.string.backup_plain_no_typed_lists))
                 },
                 onDone = { stage = Stage.Idle },
             )
@@ -288,7 +288,7 @@ class BackupRestoreController internal constructor(
     }
 
     @Composable
-    private fun restoredLines(s: RestoreSummary): List<String> = buildList {
+    private fun restoredLines(s: SeamRestoreSummary): List<String> = buildList {
         add(stringResource(R.string.restore_done_lines, s.lines))
         if (s.tailscaleNodeStateIncluded) add(stringResource(R.string.restore_done_tailscale_same_device))
         else if (s.tailscaleSignIn) add(stringResource(R.string.restore_done_tailscale_signin))
@@ -298,6 +298,9 @@ class BackupRestoreController internal constructor(
             add(stringResource(R.string.restore_done_spam_lists, it.lists, it.blocking))
             if (it.addedWithoutBlocking) add(stringResource(R.string.restore_done_spam_unblocked))
         }
+        s.textsShown?.let { add(stringResource(R.string.restore_done_texts, it)) }
+        s.picturesShown?.let { add(stringResource(R.string.restore_done_pictures, it)) }
+        if (s.historyFailed) add(stringResource(R.string.restore_history_failed))
         if (!s.credentialsIncluded) add(stringResource(R.string.restore_done_no_passwords))
     }
 
@@ -305,7 +308,7 @@ class BackupRestoreController internal constructor(
         "EvenSteven-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".evensteven-backup"
 
     companion object {
-        private const val MAX_READ = 8 * 1024 * 1024
+        private const val MAX_READ = 32 * 1024 * 1024
 
         /** Outlives the settings sheet: a started restore always finishes and restarts the services. */
         private val workScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -313,21 +316,21 @@ class BackupRestoreController internal constructor(
 }
 
 @Composable
-fun rememberBackupRestoreController(): BackupRestoreController {
+fun rememberBackupRestoreController(backupSeam: BackupSeam): BackupRestoreController {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var holder by remember { mutableStateOf<BackupRestoreController?>(null) }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { holder?.onSaveTarget(it) }
     val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { holder?.onOpenSource(it) }
-    return remember {
-        BackupRestoreController(context, scope, { saver.launch(it) }, { opener.launch(arrayOf("*/*")) }).also { holder = it }
+    return remember(backupSeam) {
+        BackupRestoreController(context, scope, { saver.launch(it) }, { opener.launch(arrayOf("*/*")) }, backupSeam).also { holder = it }
     }
 }
 
 /** The "Back up and restore" block of the settings sheet. */
 @Composable
-fun SettingsBackupSection() {
-    val controller = rememberBackupRestoreController()
+fun SettingsBackupSection(backupSeam: BackupSeam) {
+    val controller = rememberBackupRestoreController(backupSeam)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SettingsSectionHeader(title = stringResource(R.string.backup_section_title))
         BackupActionRow(R.string.backup_action_title, R.string.backup_action_subtitle, BackupTags.BACKUP_ROW) { controller.startBackup() }
@@ -394,6 +397,7 @@ private fun BackupPassphraseDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.backup_dialog_explain), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.backup_tailscale_note), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.backup_passphrase_messages_note), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = pass, onValueChange = { pass = it }, singleLine = true,
                     label = { Text(stringResource(R.string.backup_passphrase_label)) },
@@ -507,18 +511,9 @@ private fun MessageDialog(title: String, lines: List<String>, onDone: () -> Unit
     )
 }
 
-/** Reads at most [max] bytes (InputStream.readNBytes needs API 33; minSdk is 26). */
-private fun java.io.InputStream.readBounded(max: Int): ByteArray {
-    val out = java.io.ByteArrayOutputStream()
-    val buf = ByteArray(8192)
-    while (out.size() < max) {
-        val n = read(buf, 0, minOf(buf.size, max - out.size()))
-        if (n < 0) break
-        out.write(buf, 0, n)
-    }
-    return out.toByteArray()
+/** Reads at most [max] bytes (InputStream.readNBytes is API 33, the minSdk floor on this branch). Null when the file is larger: read one extra byte to detect oversize instead of silently truncating. */
+private fun java.io.InputStream.readBounded(max: Int): ByteArray? {
+    val bytes = readNBytes(max + 1)
+    return if (bytes.size > max) null else bytes
 }
 
-/** A backup without a passphrase leaves out list addresses the user typed. */
-private fun hasTypedSpamLists() =
-    EvenStevenApp.instance.spamLists.lists.value.any { SpamListStore.isPrivate(it.offer.url) }

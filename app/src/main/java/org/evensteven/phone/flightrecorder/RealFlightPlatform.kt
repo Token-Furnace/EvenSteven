@@ -465,7 +465,7 @@ class RealFlightPlatform(private val context: Context) : FlightPlatform {
 
     // ------------------------------------------------------------- receivers
 
-    /** Carrier SMS state; null in every build without the smsRoleProof source set. */
+    /** Carrier SMS state; null when no reader implementation is registered. */
     private val smsState: FlightSmsStateReader? by lazy { FlightSmsStateReader.load(context.classLoader) }
     private val heldReceivers = mutableListOf<android.content.BroadcastReceiver>()
 

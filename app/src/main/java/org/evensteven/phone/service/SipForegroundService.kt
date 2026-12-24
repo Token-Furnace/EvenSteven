@@ -38,9 +38,7 @@ import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
-import org.evensteven.phone.remote.RemoteControlAppServer
-import org.evensteven.phone.remote.RemoteControlKeyLoader
-import org.evensteven.phone.remote.RemoteControlStubHandler
+import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
@@ -49,6 +47,37 @@ import org.evensteven.phone.model.screeningNotice
 import org.evensteven.phone.model.withScreeningNotice
 import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.ui.incall.InCallActivity
+
+/**
+ * #1187: user-visible content of the line-status notification (id 1001) that
+ * decides whether reposting it changes anything on screen. Extracted from the
+ * built Notification by the thin adapter [SipForegroundService.statusNotificationFingerprint];
+ * equality means the shade already shows exactly this, so notify() would only
+ * repost the same content.
+ */
+internal data class StatusNotificationFingerprint(
+    val channelId: String?,
+    val title: String?,
+    val text: String?,
+    val subText: String?,
+    val infoText: String?,
+    val smallIconResId: Int,
+    val ongoing: Boolean,
+    val category: String?,
+    val priority: Int,
+    val defaults: Int
+)
+
+/**
+ * #1187: true when [next] shows exactly what [previous] already posted, so
+ * [SipForegroundService.updateStatusNotification] must skip notify(). A null
+ * [previous] — nothing posted by this path yet, e.g. first call after a
+ * service restart — always posts.
+ */
+internal fun statusNotificationUnchanged(
+    previous: StatusNotificationFingerprint?,
+    next: StatusNotificationFingerprint
+): Boolean = previous != null && previous == next
 
 class SipForegroundService : Service() {
 
@@ -82,7 +111,7 @@ class SipForegroundService : Service() {
         createNotificationChannels()
         val statusNotif = buildStatusNotification(this)
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE, isVideoCall = false, hasCameraPermission = false) ?: 0
+            FgsTypePolicy.stateMask(FgsTypePolicy.State.REGISTRATION_IDLE, isVideoCall = false, hasCameraPermission = false, hasMicrophonePermission = false) ?: 0
         } else 0
         if (tryStartRegistrationForeground(statusNotif, fgsType)) {
             continueAfterForeground()
@@ -99,6 +128,11 @@ class SipForegroundService : Service() {
         val started = attempt.isSuccess
         if (started) {
             recordFgsType(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType)
+            IncomingUnavailableNotice.clear(this)
+            // #1187: startForeground just posted id 1001 with exactly this
+            // content; remember it so an equal-content updateStatusNotification
+            // can safely skip instead of reposting the same notification.
+            lastPostedStatusFingerprint = statusNotificationFingerprint(statusNotif)
         } else {
             recordFgsFailure(this, FgsTypePolicy.State.REGISTRATION_IDLE, fgsType, attempt.exceptionOrNull())
         }
@@ -115,6 +149,7 @@ class SipForegroundService : Service() {
             runCatching {
                 EvenStevenApp.instance.pushLifecycle.onSipForegroundStartFailed()
             }
+            IncomingUnavailableNotice.show(this, IncomingUnavailableNotice.Reason.START_BLOCKED)
             stopSelf()
             return
         }
@@ -141,12 +176,9 @@ class SipForegroundService : Service() {
         val app = EvenStevenApp.instance
         app.embeddedTailscaleManager.startIfEnabled()
         app.pushLifecycle.startOrUpdate()
-        // #489 W1+W5+W6: loopback remote-control transport lives with
-        // this service. W6 glue (RemoteControlIntegration) supplies the
-        // real W2/W3 registry handler, W4 session-manager-backed hooks,
-        // and the W5 tailnet relay watch (tailnetManager). The
-        // per-request gate still re-reads hooks on every request.
-        org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
+        // Lab/debug remote-control transport lives with this service in
+        // debug builds; the release LabControl variant is a no-op.
+        LabControl.startServer(this)
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->
                 // Pre-unlock CE reads can spuriously emit empty: never sync
@@ -158,10 +190,9 @@ class SipForegroundService : Service() {
                 val cfg = app.settingsRepository.current
                 val tsEnabled = cfg.embeddedTailscaleEnabled
                 val directPushEnabled = app.pushLifecycle.keepsServiceAlive()
-                // #489: an enabled remote-control session also keeps the
-                // service (and its loopback transport) alive.
-                val remoteEnabled = RemoteControlAppServer.isEnabledNow() ||
-                    RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)
+                // An enabled lab session also keeps the service (and its
+                // loopback transport) alive; always false in release.
+                val remoteEnabled = LabControl.isEnabled(applicationContext.filesDir)
                 // Pre-unlock the CE stores are unreadable and the accounts
                 // flow can spuriously emit empty: never stopSelf on that
                 // evidence (issue #2 coldboot) — wait for unlock, when the
@@ -178,18 +209,19 @@ class SipForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // #489 rebind (device-lane trace 2026-12-20): session.stop / banner
-        // tap closes the listener via stopAll -> onStopRequested while the
-        // provisioning marker stays. Without this, nothing re-binds until
-        // the service is recreated, so the next API leg finds a dead
-        // listener. startServer is idempotent while running; the marker
-        // (removed only by the settings kill switch) is the intent signal.
-        if (RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)) {
-            runCatching {
-                org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
-            }
-        }
+        // Lab rebind: a session stop closes the listener while the
+        // provisioning marker stays; re-start here so the next API leg
+        // re-binds. No-op in switch-off builds (marker never read there).
+        LabControl.startIfMarked(this)
         return START_STICKY
+    }
+
+    // Android 15+: a time-limited service type ran out. The system crashes the
+    // app unless the service stops at once, so tell the user and stop.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w(TAG, "fgs_timeout type=$fgsType")
+        IncomingUnavailableNotice.show(this, IncomingUnavailableNotice.Reason.TIME_LIMIT)
+        stopSelf()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -198,7 +230,7 @@ class SipForegroundService : Service() {
         val cfg = app.settingsRepository.current
         val shouldStayAlive = app.sipAccountRepository.getAccounts().any { it.enabled } ||
             cfg.embeddedTailscaleEnabled ||
-            RemoteControlAppServer.isEnabledNow() ||
+            LabControl.isEnabled(applicationContext.filesDir) ||
             app.pushLifecycle.keepsServiceAlive()
         if (shouldStayAlive) {
             start(applicationContext)
@@ -210,11 +242,17 @@ class SipForegroundService : Service() {
     override fun onDestroy() {
         fgsRetryRunnable?.let { mainHandler.removeCallbacks(it) }
         fgsRetryRunnable = null
-        if (activeInstance === this) activeInstance = null
-        // #489 B2 amendment: remote-control server stops BEFORE the
-        // embedded tailnet (below), so no tsnet-proxied connection can
-        // reach a live listener after the node goes down.
-        RemoteControlAppServer.stop()
+        if (activeInstance === this) {
+            activeInstance = null
+            // #1187: the service (and its foreground notification) is gone;
+            // the next instance starts from startForeground again, so the
+            // cache must not suppress its first post (null previous posts).
+            lastPostedStatusFingerprint = null
+        }
+        // Lab server stops BEFORE the embedded tailnet (below), so no
+        // tsnet-proxied connection can reach a live listener after the
+        // node goes down. No-op in switch-off builds.
+        LabControl.stopServer()
         unregisterNetworkRecoveryCallback()
         releaseWifiLock()
         EvenStevenApp.instance.pushLifecycle.stop()
@@ -227,12 +265,9 @@ class SipForegroundService : Service() {
     private fun acquireWifiLock() {
         runCatching {
             val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-            } else {
-                @Suppress("DEPRECATION")
-                WifiManager.WIFI_MODE_FULL_HIGH_PERF
-            }
+            // minSdk 33 (#851): the API 29+ low-latency mode is the only one left;
+            // WIFI_MODE_FULL_HIGH_PERF (deprecated at 29) is gone.
+            val mode = WifiManager.WIFI_MODE_FULL_LOW_LATENCY
             wifiLock = wm.createWifiLock(mode, "EvenSteven:SipWifiLock").apply {
                 setReferenceCounted(false)
                 acquire()
@@ -407,6 +442,14 @@ class SipForegroundService : Service() {
         @Volatile
         private var activeInstance: SipForegroundService? = null
 
+        // #1187: fingerprint of the line-status notification (id 1001) last
+        // posted by updateStatusNotification's notify, seeded when
+        // startForeground posts it. null until then (and reset on destroy), so
+        // the first call after a service start always posts even when its
+        // content equals the startForeground post.
+        @Volatile
+        private var lastPostedStatusFingerprint: StatusNotificationFingerprint? = null
+
         private const val TAG = "SipForegroundService"
         private const val CHANNEL_SIP_STATUS = "evensteven_sip_status"
         // #843: v2 - the old "evensteven_sip_incoming" channel had the ringtone
@@ -428,7 +471,6 @@ class SipForegroundService : Service() {
         private const val CALL_NOTIFICATION_ID = 1002
         private const val MISSED_NOTIFICATION_ID = 1003
         private const val ONGOING_FOREGROUND_NOTIFICATION_ID = 1004
-        private const val MESSAGE_NOTIFICATION_BASE_ID = 2000
 
         // One structured greppable line per successful transition; the same
         // values are recorded on the service instance (activeFgsType).
@@ -463,6 +505,9 @@ class SipForegroundService : Service() {
             if (result.isFailure) {
                 val cause = result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"
                 Log.w(TAG, "fgs_start_denied state=service_start cause=$cause")
+                if (activeInstance == null) {
+                    IncomingUnavailableNotice.show(context, IncomingUnavailableNotice.Reason.START_BLOCKED)
+                }
             }
             return result.isSuccess
         }
@@ -471,8 +516,20 @@ class SipForegroundService : Service() {
             if (activeInstance == null) return
             val active = EvenStevenApp.instance.callCoordinator.callState.value.primaryCall
             if (active?.transportType == CallTransportType.SIP) return
+            val notif = runCatching { buildStatusNotification(context) }.getOrElse { return }
+            val next = statusNotificationFingerprint(notif)
+            // #1187: repost only when the shown content changes. Renewal emits
+            // Refreshing + registered pairs with identical content; reposting
+            // those twice a minute churns notification 1001 although nothing
+            // changed. Equal content is already on screen (startForeground
+            // posts id 1001, or this path posted it before), so skipping is a
+            // no-op for the user. A null previous (first call after start,
+            // cache reset on destroy) always posts.
+            if (statusNotificationUnchanged(lastPostedStatusFingerprint, next)) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            runCatching { nm.notify(STATUS_NOTIFICATION_ID, buildStatusNotification(context)) }
+            if (runCatching { nm.notify(STATUS_NOTIFICATION_ID, notif) }.isSuccess) {
+                lastPostedStatusFingerprint = next
+            }
         }
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
@@ -547,53 +604,51 @@ class SipForegroundService : Service() {
                 null
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val caller = Person.Builder()
-                    .setName(call.remoteName.ifBlank { call.remoteNumber })
-                    .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
-                    .setImportant(true)
-                    .build()
-                // Lockscreen defense-in-depth (issue #29 D2): generic public
-                // version with no number/name; answer/decline and
-                // contentIntent stay on the main notification only.
-                val publicVersion = Notification.Builder(context, channelId)
-                    .setSmallIcon(R.drawable.ic_launcher_foreground)
-                    .setContentTitle(context.getString(R.string.history_unknown))
-                    .build()
-                val notif = Notification.Builder(context, channelId)
-                    .setSmallIcon(R.drawable.ic_launcher_foreground)
-                    .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
-                    .setContentText(
-                        withScreeningNotice(
-                            warning,
-                            context.getString(
-                                R.string.incoming_call_sip_line_number,
-                                call.lineLabel,
-                                call.remoteNumber
-                            )
+            val caller = Person.Builder()
+                .setName(call.remoteName.ifBlank { call.remoteNumber })
+                .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
+                .setImportant(true)
+                .build()
+            // Lockscreen defense-in-depth (issue #29 D2): generic public
+            // version with no number/name; answer/decline and
+            // contentIntent stay on the main notification only.
+            val publicVersion = Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(context.getString(R.string.history_unknown))
+                .build()
+            val notif = Notification.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
+                .setContentText(
+                    withScreeningNotice(
+                        warning,
+                        context.getString(
+                            R.string.incoming_call_sip_line_number,
+                            call.lineLabel,
+                            call.remoteNumber
                         )
                     )
-                    .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
-                    .setContentIntent(fullScreenIntent)
-                    .setPublicVersion(publicVersion)
-                    .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
-                    .setCategory(Notification.CATEGORY_CALL)
-                    .setOngoing(true)
-                    .apply {
-                        // CallStyle.forIncomingCall only accepts answer/decline intents.
-                        // Video answer must be added via addAction() with visibility that
-                        // may be OEM-dependent (often less prominent on lock screen).
-                        answerVideoIntent?.let {
-                            addAction(
-                                R.drawable.ic_launcher_foreground,
-                                context.getString(R.string.answer_with_video),
-                                it
-                            )
-                        }
+                )
+                .setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent))
+                .setContentIntent(fullScreenIntent)
+                .setPublicVersion(publicVersion)
+                .apply { if (fullScreen) setFullScreenIntent(fullScreenIntent, true) }
+                .setCategory(Notification.CATEGORY_CALL)
+                .setOngoing(true)
+                .apply {
+                    // CallStyle.forIncomingCall only accepts answer/decline intents.
+                    // Video answer must be added via addAction() with visibility that
+                    // may be OEM-dependent (often less prominent on lock screen).
+                    answerVideoIntent?.let {
+                        addAction(
+                            R.drawable.ic_launcher_foreground,
+                            context.getString(R.string.answer_with_video),
+                            it
+                        )
                     }
-                    .build()
-                if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
-            }
+                }
+                .build()
+            if (runCatching { nm.notify(CALL_NOTIFICATION_ID, notif) }.isSuccess) return
 
             // Lockscreen defense-in-depth (issue #29 D2): generic public
             // version, no identity and no actions; main builder keeps its
@@ -627,6 +682,33 @@ class SipForegroundService : Service() {
                 .setOngoing(true)
                 .build()
             runCatching { nm.notify(CALL_NOTIFICATION_ID, fallback) }
+        }
+
+        /**
+         * The app is on screen now: give a call that runs without the microphone type (refused off
+         * screen, or RECORD_AUDIO granted only now) or without the camera type on a video call
+         * (refused off screen, or CAMERA granted only now) its type, so it keeps sending sound and
+         * video afterwards.
+         */
+        fun onAppVisible(context: Context) {
+            val service = activeInstance ?: return
+            val call = EvenStevenApp.instance.callCoordinator.sipActiveCall ?: return
+            // Also while dialing or connecting: after the answer the screen may already be off.
+            if (call.phase == CallPhase.INCOMING || call.phase == CallPhase.ENDED) return
+            val micAsserted = FgsTypePolicy.hasMicrophone(service.activeFgsType)
+            val cameraReassertNeeded = call.isVideoCall &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED &&
+                !FgsTypePolicy.hasCamera(service.activeFgsType)
+            if (micAsserted && !cameraReassertNeeded) return
+            if (!micAsserted &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED &&
+                !cameraReassertNeeded
+            ) return
+            showOngoingCallNotification(context, call)
         }
 
         fun showOngoingCallNotification(context: Context, call: UnifiedCallInfo) {
@@ -681,20 +763,21 @@ class SipForegroundService : Service() {
             } else {
                 context.getString(R.string.call_notification_title_with_markers, displayName, markerSuffix)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && service != null) {
+            if (service != null) {
                 val caller = Person.Builder()
                     .setName(call.remoteName.ifBlank { call.remoteNumber })
                     .setImportant(true)
                     .build()
                 val callStyleNotif = Notification.Builder(context, CHANNEL_ONGOING_CALL)
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
-                    // Issue #60 slice C: CallStyle owns the notification
-                    // content (setSubText is not rendered there), so the
-                    // markers go on the title instead.
+                    // Issue #60 slice C: CallStyle shows the caller's name in
+                    // place of the title and no subtext, so the markers go in
+                    // the content text; without them it says "Ongoing call".
                     .setContentTitle(displayTitle)
+                    .apply { if (markerSuffix.isNotEmpty()) setContentText(markerSuffix) }
                     .setContentIntent(openIntent)
                     .setStyle(Notification.CallStyle.forOngoingCall(caller, hangupIntent))
-                    .setUsesChronometer(true)
+                    .setUsesChronometer(call.connectedAtMs > 0L)
                     .setOngoing(true)
                     .build()
                 val hasCameraPerm = ContextCompat.checkSelfPermission(
@@ -706,15 +789,59 @@ class SipForegroundService : Service() {
                 } else {
                     FgsTypePolicy.State.ACTIVE_AUDIO
                 }
-                val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    FgsTypePolicy.stateMask(fgsState, isVideoCall = call.isVideoCall, hasCameraPermission = hasCameraPerm) ?: 0
-                } else 0
+                val hasMicPerm = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                // Also below Android 14: since Android 11 the camera and microphone types decide
+                // whether a service may use them while the app is off screen.
+                var fgsType = FgsTypePolicy.stateMask(fgsState, call.isVideoCall, hasCameraPerm, hasMicPerm) ?: 0
                 if (call.isVideoCall && !hasCameraPerm) {
                     // Not a failure: the policy excluded the camera bit upfront.
                     Log.i(TAG, "camera_type_not_asserted state=$fgsState mask=$fgsType")
                 }
-                val attempt = runCatching {
-                    ServiceCompat.startForeground(service, ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                var attempt = runCatching {
+                    // ServiceCompat (androidx.core 1.15.0) below Android 14 masks any non-NONE type
+                    // with ALLOWED_SINCE_Q: phoneCall/camera/microphone survive and only types added
+                    // later (specialUse, health, remoteMessaging, systemExempted, shortService,
+                    // mediaProcessing) are stripped; NONE(0) and MANIFEST pass untouched. This mask
+                    // holds none of the stripped types, so call the platform directly and pass it
+                    // through untouched on every version.
+                    service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                }
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasMicrophone(fgsType)
+                ) {
+                    // Android 14+ refuses the microphone type while the app is off screen (a call answered
+                    // with the screen off). Keep the call's service; onAppVisible asks for it again.
+                    Log.w(TAG, "microphone_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
+                    if (FgsTypePolicy.hasMicrophone(service.activeFgsType)) {
+                        // An update of a call that already has the microphone (hold, captions, recording):
+                        // starting again without it would silence the call. Change only the notification.
+                        runCatching { nm.notify(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif) }
+                        return
+                    }
+                    fgsType = FgsTypePolicy.withoutMicrophone(fgsType)
+                    attempt = runCatching {
+                        service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                    }
+                }
+                if (FgsTypePolicy.isStartRefused(attempt.exceptionOrNull()?.javaClass?.simpleName) &&
+                    FgsTypePolicy.hasCamera(fgsType)
+                ) {
+                    // Android 14+ refuses the camera type while the app is off screen (a video call
+                    // answered with the screen off). Keep the call's service; onAppVisible asks for it again.
+                    Log.w(TAG, "camera_type_refused state=$fgsState mask=$fgsType running=${service.activeFgsType}")
+                    if (FgsTypePolicy.hasCamera(service.activeFgsType)) {
+                        // An update of a call that already has the camera (video kept off screen):
+                        // starting again without it would cut the camera stream. Change only the notification.
+                        runCatching { nm.notify(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif) }
+                        return
+                    }
+                    fgsType = FgsTypePolicy.withoutCamera(fgsType)
+                    attempt = runCatching {
+                        service.startForeground(ONGOING_FOREGROUND_NOTIFICATION_ID, callStyleNotif, fgsType)
+                    }
                 }
                 if (attempt.isSuccess) {
                     recordFgsType(service, fgsState, fgsType)
@@ -797,6 +924,9 @@ class SipForegroundService : Service() {
         /**
          * #878: message notice for [lineLabel]. [accountKey] is the thread's
          * ring key ("sip:<id>"); null/unknown keeps the legacy channel.
+         *
+         * #1158: tag+id+requestCode are derived from the thread key so two
+         * conversations never share a notification slot or PendingIntent.
          */
         fun showIncomingMessageNotification(
             context: Context,
@@ -808,10 +938,10 @@ class SipForegroundService : Service() {
             tag: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val notifId = MESSAGE_NOTIFICATION_BASE_ID + (threadKey.hashCode() and 0x0FFF)
+            val identity = SipMessageNotificationIdentity.of(threadKey)
             val openThread = PendingIntent.getActivity(
                 context,
-                notifId,
+                identity.requestCode,
                 Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                     putExtra(MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
@@ -828,7 +958,30 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
-            runCatching { nm.notify(tag, notifId, notif) }
+            // #1155: an unsaved text is not in its thread, so the caller tags it
+            // with the message id and the next text must not replace it. #1158:
+            // saved texts use the thread-key identity instead (tag + full-hash
+            // id/requestCode), so two conversations never share a slot.
+            val effectiveTag = tag ?: identity.tag
+            if (tag == null) {
+                // Remove a pre-#1158 notification for this same thread (posted
+                // with no tag and the old colliding numeric id) so an upgrade
+                // does not leave a duplicate/stale slot behind.
+                runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
+            }
+            runCatching { nm.notify(effectiveTag, identity.id, notif) }
+        }
+
+        /**
+         * #1155/#1158: the thread is on screen, read, or deleted — its notice has
+         * done its work. Cancels the tagged #1158 identity and also clears any
+         * pre-#1158 notification for this thread (no tag, legacy colliding id).
+         */
+        fun cancelIncomingMessageNotification(context: Context, threadKey: String) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val identity = SipMessageNotificationIdentity.of(threadKey)
+            runCatching { nm.cancel(identity.tag, identity.id) }
+            runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
         }
 
         /**
@@ -871,18 +1024,55 @@ class SipForegroundService : Service() {
                 return
             }
             val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                FgsTypePolicy.stateMask(FgsTypePolicy.State.TEARDOWN_RESTORE, isVideoCall = false, hasCameraPermission = false) ?: 0
+                FgsTypePolicy.stateMask(FgsTypePolicy.State.TEARDOWN_RESTORE, isVideoCall = false, hasCameraPermission = false, hasMicrophonePermission = false) ?: 0
             } else 0
             val restored = runCatching {
                 ServiceCompat.startForeground(service, STATUS_NOTIFICATION_ID, statusNotif, fgsType)
             }
             if (restored.isSuccess) {
                 recordFgsType(service, FgsTypePolicy.State.TEARDOWN_RESTORE, fgsType)
+                // #1187: startForeground just posted id 1001 with exactly this
+                // content; remember it so an equal-content updateStatusNotification
+                // can safely skip instead of reposting the same notification.
+                lastPostedStatusFingerprint = statusNotificationFingerprint(statusNotif)
                 // The service owns the idle notification again. The call banner can now be removed.
                 nm.cancel(ONGOING_FOREGROUND_NOTIFICATION_ID)
             } else {
                 recordFgsFailure(service, FgsTypePolicy.State.TEARDOWN_RESTORE, fgsType, restored.exceptionOrNull())
+                // The idle restore failed: without this the call banner (id 1004) would outlive the
+                // call and the service would keep the call mask until the next transition, so cancel
+                // the banner and record the stuck type instead of leaving both behind.
+                runCatching { nm.cancel(ONGOING_FOREGROUND_NOTIFICATION_ID) }
+                Log.w(TAG, "clearCallNotification: restore failed, stuck fgs type mask=${service.activeFgsType}")
             }
+        }
+
+        /**
+         * #1187: thin adapter — the user-visible fields of the built status
+         * notification that decide whether reposting id 1001 changes anything.
+         * Platform/NotificationCompat builders write title/text/subText/infoText
+         * into extras (android.title/android.text/android.subText/android.infoText)
+         * and the channel id onto the notification, so reading them back is the
+         * same content the shade renders. Everything the builder pins
+         * (small icon, ongoing, category, priority, defaults) is compared too so
+         * a future builder change cannot hide behind equal text.
+         */
+        @Suppress("DEPRECATION")
+        private fun statusNotificationFingerprint(notif: Notification): StatusNotificationFingerprint {
+            val extras = notif.extras
+            fun cs(key: String): String? = extras?.getCharSequence(key)?.toString()
+            return StatusNotificationFingerprint(
+                channelId = notif.channelId,
+                title = cs(Notification.EXTRA_TITLE),
+                text = cs(Notification.EXTRA_TEXT),
+                subText = cs(Notification.EXTRA_SUB_TEXT),
+                infoText = cs(Notification.EXTRA_INFO_TEXT),
+                smallIconResId = notif.icon,
+                ongoing = notif.flags and Notification.FLAG_ONGOING_EVENT != 0,
+                category = notif.category,
+                priority = notif.priority,
+                defaults = notif.defaults
+            )
         }
 
         private fun buildStatusNotification(context: Context): Notification {

@@ -46,11 +46,16 @@ enum class RecordState {
  * nothing failed. Video is SIP-only; cellular calls never carry one.
  * [CAMERA_NOT_WORKING]/[VIDEO_DISPLAY_ERROR] come from the engine's media
  * callbacks, [UPGRADE_REJECTED] from a refused mid-call video upgrade.
+ * #834: [NO_HARDWARE_CODEC] means this phone cannot run the video in hardware
+ * (video never falls back to the CPU), [NO_SHARED_CODEC] that the other side
+ * offered none of our codecs. The call goes on with audio in both cases.
  */
 enum class VideoFailure {
     CAMERA_NOT_WORKING,
     VIDEO_DISPLAY_ERROR,
-    UPGRADE_REJECTED
+    UPGRADE_REJECTED,
+    NO_HARDWARE_CODEC,
+    NO_SHARED_CODEC
 }
 
 /**

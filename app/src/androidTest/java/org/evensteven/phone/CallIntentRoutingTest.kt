@@ -60,11 +60,26 @@ class CallIntentRoutingTest {
             .close()
     }
 
+    // The call entry requires CALL_PHONE from the caller (AndroidManifest); grant it the
+    // same way CallIntentExactHandleTest does, so the launch does not depend on a grant
+    // the device happened to keep from an earlier interactive run.
+    private fun grantCallPhone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation
+            .executeShellCommand("pm grant ${context.packageName} android.permission.CALL_PHONE")
+            .close()
+        automation
+            .executeShellCommand("appops set ${context.packageName} CALL_PHONE allow")
+            .close()
+    }
+
     @Test
     fun wrongPackageExplicitHandleSurfacesStrictErrorAndPlacesNothing() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         wakeAndDismissKeyguard()
         grantReadPhoneState()
+        grantCallPhone()
 
         val app = EvenStevenApp.instance
         val realLine = app.simRepository.refreshSims().lines.firstOrNull()

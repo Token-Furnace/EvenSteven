@@ -7,6 +7,7 @@ package org.evensteven.phone.sip
  * that backend is considered and its unavailability is reported, never worked
  * around. With [requested] == null (AUTO) the product order applies -
  * [TranscriptionBackendId.MLKIT_ADVANCED] -> [TranscriptionBackendId.MLKIT_BASIC]
+ * -> [TranscriptionBackendId.NEMOTRON] (the only one the app binds, #1299)
  * -> [TranscriptionBackendId.MOONSHINE] - followed by the legacy spike order
  * ([TranscriptionBackendId.LITERT] -> [TranscriptionBackendId.ORT_QNN] ->
  * [TranscriptionBackendId.WHISPER_CPP]); the spike chain is not v1 product
@@ -101,6 +102,13 @@ class TranscriptionEngine(
      * thread.
      */
     private val prepared: MutableSet<Transcriber> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * Backends stopped because their load finished after [stop]. They must not
+     * be bound by a later [start] and must not be stopped again by [stop].
+     */
+    private val deadAfterPrepare: MutableSet<Transcriber> =
         java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
@@ -242,7 +250,26 @@ class TranscriptionEngine(
                     "prepare crashed category=" + err.javaClass.simpleName,
                 )
             }
-            prepared.add(candidate)
+            // The call ended during the load: [stop] has already run and did not
+            // see this backend. It sets [stopped] before it reads [prepared], so
+            // one of the two always releases the model. Remove and mark the
+            // candidate under the same lock that start()/decideLocked() use so a
+            // later start cannot bind a backend that is being stopped here.
+            val stopNow = synchronized(lock) {
+                val shouldStop = stopped
+                if (shouldStop) {
+                    prepared.remove(candidate)
+                    val canStop = candidate !== active && candidate !== binding
+                    if (canStop) deadAfterPrepare.add(candidate)
+                    canStop
+                } else {
+                    // A fresh successful prepare makes this candidate usable again.
+                    deadAfterPrepare.remove(candidate)
+                    prepared.add(candidate)
+                    false
+                }
+            }
+            if (stopNow) safe { candidate.stop() }
             verdict
         }
 
@@ -250,6 +277,7 @@ class TranscriptionEngine(
     fun stop() {
         val current: Transcriber?
         val toStop: List<Transcriber>
+        val preparedToStop: List<Transcriber>
         val retained: Map<PcmTapDirection, Long>
         val gapBackend: TranscriptionBackendId?
         synchronized(lock) {
@@ -269,6 +297,8 @@ class TranscriptionEngine(
             excluded.clear()
             deferredIds.clear()
             reported.clear()
+            preparedToStop = prepared.filter { it !in deadAfterPrepare }.toList()
+            prepared.clear()
         }
         // Audio kept for a backend that never decoded it is surfaced, never
         // silently discarded: one gap per direction with the real span.
@@ -280,8 +310,7 @@ class TranscriptionEngine(
         (listOfNotNull(current) + toStop).forEach { safe { it.stop() } }
         // Release backends that were prepared but never started (idempotent
         // stop is part of the Transcriber contract).
-        for (candidate in prepared) safe { candidate.stop() }
-        prepared.clear()
+        for (candidate in preparedToStop) safe { candidate.stop() }
     }
 
     /**
@@ -367,6 +396,7 @@ class TranscriptionEngine(
         var pendingSeen = false
         for (candidate in orderedCandidates()) {
             if (candidate.id in excluded) continue
+            if (candidate in deadAfterPrepare) continue
             val verdict = availabilityForLocked(candidate, probe) ?: continue
             if (verdict.pending) {
                 pendingSeen = true
@@ -567,16 +597,18 @@ class TranscriptionEngine(
 
     /**
      * AUTO order (#834): product engines in preference order, then the legacy
-     * spike chain. ADVANCED before BASIC before MOONSHINE per the captions
-     * design; the spike stubs keep their historical relative order.
+     * spike chain. ADVANCED before BASIC before the NPU backend before
+     * MOONSHINE per the captions design; the spike stubs keep their
+     * historical relative order.
      */
     private fun priorityOf(id: TranscriptionBackendId): Int = when (id) {
         TranscriptionBackendId.MLKIT_ADVANCED -> 0
         TranscriptionBackendId.MLKIT_BASIC -> 1
-        TranscriptionBackendId.MOONSHINE -> 2
-        TranscriptionBackendId.LITERT -> 3
-        TranscriptionBackendId.ORT_QNN -> 4
-        TranscriptionBackendId.WHISPER_CPP -> 5
+        TranscriptionBackendId.NEMOTRON -> 2
+        TranscriptionBackendId.MOONSHINE -> 3
+        TranscriptionBackendId.LITERT -> 4
+        TranscriptionBackendId.ORT_QNN -> 5
+        TranscriptionBackendId.WHISPER_CPP -> 6
     }
 
     companion object {

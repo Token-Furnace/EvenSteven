@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Repackage the pinned Linphone SDK AAR with the EvenSteven #831 volume-hack no-op.
 
-The pinned artifact org.linphone:linphone-sdk-android:5.4.129 is a prebuilt AAR.
+The pinned artifact org.linphone:linphone-sdk-android:5.5.52 is a prebuilt AAR.
 Its Java class org.linphone.mediastream.MediastreamerAndroidContext runs an
 adjustSuggestedStreamVolume + adjustStreamVolume pair from native soundcard
 open (see MediastreamerAndroidContext.java next to this script). On a route
 switch the pair can land on different devices and step the call volume.
 
 This script takes the upstream AAR, compiles the patched Java source against it,
-replaces exactly that one class in its classes.jar and repacks the AAR. Every
-other entry keeps its upstream data; the output is written deterministically
+replaces that class in its classes.jar and repacks the AAR. It also replaces
+org.linphone.core.BuildConfig, whose plugin list gets the G.729 plugin
+(BuildConfig.java next to this script). Every other entry keeps its upstream data; the output is written deterministically
 (fixed entry order and timestamps) so the same inputs and toolchain give the
 same bytes.
 
@@ -23,6 +24,7 @@ the Java source references outside the SDK itself).
 import argparse
 import hashlib
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -31,9 +33,19 @@ import zipfile
 from pathlib import Path
 
 CLASS_ENTRY = "org/linphone/mediastream/MediastreamerAndroidContext.class"
-# The one pinned upstream artifact this patch is written against. A different
+# The pinned upstream artifact this patch is written against. A different
 # AAR must be reviewed, not silently compiled from this source snapshot.
-UPSTREAM_SHA256 = "7d47ce21839ba1438406a06d612f97e699ce6d1e5320134da2a7b203267dd57c"
+#
+# Linphone uploaded 5.5.52 twice under the same version (2026-12-23 and
+# 2026-12-24 21:56:44Z). Both files were compared entry by entry: 91 of 99
+# entries are identical, including classes.jar and every Linphone library.
+# Only libjpeg.so and libturbojpeg.so differ (each for 4 ABIs): the build date
+# in their version text and the addresses that move with it. Caches and builder
+# images hold the first file, the server only the second, so both are accepted.
+UPSTREAM_SHA256 = (
+    "2fee0d0defba7a1932ab59402543d032391e0b24b7e503ab64bbcf3672947188",  # 2026-12-23
+    "18c5384759513e2fe0f219d656d11266efe0d75b55b6c220fd324bfa3d5a1c16",  # 2026-12-24
+)
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 # The pinned SDK classes are Java 17 (class file major 61).
 JAVA_RELEASE = "17"
@@ -41,6 +53,11 @@ JAVA_RELEASE = "17"
 # methods used by the upstream body and setStreamVolume, which could replace
 # the hack with an equally volume-changing call.
 FORBIDDEN_NAMES = (b"adjustStreamVolume", b"adjustSuggestedStreamVolume", b"setStreamVolume")
+
+BUILD_CONFIG_ENTRY = "org/linphone/core/BuildConfig.class"
+BUILD_CONFIG_SOURCE = Path(__file__).with_name("BuildConfig.java")
+# The only plugin this patch adds to the list the SDK opens.
+ADDED_PLUGINS = {b"libmsbcg729.so"}
 
 
 def sha256(path):
@@ -109,6 +126,27 @@ def javap_members(class_file):
     return members
 
 
+def build_config_class(tmp, classes_jar, upstream):
+    """Compile BuildConfig.java; it may differ from upstream only by ADDED_PLUGINS."""
+    upstream_file = tmp / "upstream-BuildConfig.class"
+    upstream_file.write_bytes(upstream)
+    out_dir = tmp / "build-config"
+    proc = subprocess.run(
+        ["javac", f"--release={JAVA_RELEASE}", "-nowarn", "-classpath", str(classes_jar),
+         "-d", str(out_dir), str(BUILD_CONFIG_SOURCE)], capture_output=True, text=True)
+    if proc.returncode != 0:
+        sys.exit("javac failed:\n" + (proc.stdout + proc.stderr))
+    patched_file = out_dir / BUILD_CONFIG_ENTRY
+    patched = patched_file.read_bytes()
+    if javap_members(upstream_file) != javap_members(patched_file):
+        sys.exit("BuildConfig members differ from upstream; review BuildConfig.java")
+    plugins = [set(re.findall(rb"lib[A-Za-z0-9_]+\.so", data)) for data in (upstream, patched)]
+    if ADDED_PLUGINS & plugins[0] or plugins[1] != plugins[0] | ADDED_PLUGINS:
+        sys.exit(f"SDK plugin list changed: upstream={sorted(plugins[0])} patched={sorted(plugins[1])}; "
+                 "review BuildConfig.java")
+    return patched
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--upstream", required=True, type=Path, help="upstream Linphone SDK AAR")
@@ -122,10 +160,10 @@ def main():
         if not p.is_file():
             sys.exit(f"missing input: {p}")
     upstream_sha = sha256(args.upstream)
-    if upstream_sha != UPSTREAM_SHA256:
+    if upstream_sha not in UPSTREAM_SHA256:
         sys.exit(
             "upstream AAR is not the pinned artifact: sha256 "
-            f"{upstream_sha} != {UPSTREAM_SHA256}; review the new SDK and update "
+            f"{upstream_sha} is not one of {', '.join(UPSTREAM_SHA256)}; review the new SDK and update "
             "the patch source and this pin together"
         )
 
@@ -156,8 +194,19 @@ def main():
         if proc.returncode != 0:
             sys.exit("javac failed:\n" + (proc.stdout + proc.stderr))
         produced = sorted(p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*.class"))
-        if produced != [CLASS_ENTRY]:
-            sys.exit(f"expected exactly [{CLASS_ENTRY}] from javac, got {produced}")
+        # Nested classes come out of the same source file. They are not
+        # replaced, but javac must produce the same set upstream ships.
+        stem = CLASS_ENTRY[: -len(".class")]
+        upstream_set = sorted(
+            info.filename for info, _ in class_entries
+            if info.filename == CLASS_ENTRY or info.filename.startswith(stem + "$")
+        )
+        if produced != upstream_set:
+            sys.exit(f"expected exactly {upstream_set} from javac, got {produced}")
+        upstream_data = dict((info.filename, data) for info, data in class_entries)
+        for name in upstream_set:
+            if any(needle in upstream_data[name] for needle in FORBIDDEN_NAMES) and name != CLASS_ENTRY:
+                sys.exit(f"nested class {name} references a volume-changing method")
         patched_class = (out_dir / CLASS_ENTRY).read_bytes()
         patched_class_file = out_dir / CLASS_ENTRY
 
@@ -177,12 +226,19 @@ def main():
             if needle in patched_class:
                 sys.exit(f"patched class still references {needle.decode()}")
 
+        if sum(1 for info, _ in class_entries if info.filename == BUILD_CONFIG_ENTRY) != 1:
+            sys.exit(f"upstream classes.jar must contain exactly one {BUILD_CONFIG_ENTRY}")
+        patched_build_config = build_config_class(
+            tmp, classes_jar, dict((info.filename, data) for info, data in class_entries)[BUILD_CONFIG_ENTRY])
+
         new_classes_jar = tmp / "classes-patched.jar"
-        write_entries(new_classes_jar, replace_entry(class_entries, CLASS_ENTRY, patched_class))
+        write_entries(new_classes_jar, replace_entry(
+            replace_entry(class_entries, CLASS_ENTRY, patched_class),
+            BUILD_CONFIG_ENTRY, patched_build_config))
         write_entries(args.output, replace_entry(aar_entries, "classes.jar", new_classes_jar.read_bytes()))
 
     # Verify the written output (not the in-memory copies): exactly one entry
-    # changed against upstream and the inner class is the patched one.
+    # changed against upstream and the inner classes are the patched ones.
     out_entries = read_entries(args.output)
     if len(out_entries) != len(aar_entries):
         sys.exit("output entry count differs from upstream")
@@ -197,10 +253,11 @@ def main():
         inner_entries = read_entries(inner_path)
     if [info.filename for info, _ in inner_entries] != [info.filename for info, _ in class_entries]:
         sys.exit("output classes.jar entry list differs from upstream")
-    if dict((i.filename, d) for i, d in inner_entries)[CLASS_ENTRY] != patched_class:
-        sys.exit("output AAR does not carry the patched class")
+    changed = {a.filename: d for (a, b), (_, d) in zip(class_entries, inner_entries) if b != d}
+    if changed != {CLASS_ENTRY: patched_class, BUILD_CONFIG_ENTRY: patched_build_config}:
+        sys.exit(f"output AAR does not carry exactly the patched classes: {sorted(changed)}")
 
-    inputs = [args.upstream, args.source, Path(__file__), args.android_jar]
+    inputs = [args.upstream, args.source, BUILD_CONFIG_SOURCE, Path(__file__), args.android_jar]
     fingerprint = hashlib.sha256("".join(sha256(p) for p in inputs).encode()).hexdigest()
     print(f"upstream-sha256: {sha256(args.upstream)}")
     print(f"inputs-fingerprint: {fingerprint}")

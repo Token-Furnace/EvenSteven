@@ -1,0 +1,19 @@
+--- a/mediastreamer2/src/audiofilters/g729.c
++++ b/mediastreamer2/src/audiofilters/g729.c
+@@ -51,6 +51,16 @@
+ 	mblk_t *inputMessage, *outputMessage;
+ 
+ 	while ((inputMessage = ms_queue_get(f->inputs[0]))) {
++		/* Hardening: reject payloads whose length is not a whole number
++		 * of G.729 frames (10 bytes each, optionally followed by one
++		 * 2-byte SID frame) before decoding. */
++		size_t payloadSize = (size_t)(inputMessage->b_wptr - inputMessage->b_rptr);
++		if ((payloadSize % BITSTREAM_FRAME_SIZE) != 0 &&
++		    (payloadSize % BITSTREAM_FRAME_SIZE) != NOISE_BITSTREAM_FRAME_SIZE) {
++			ms_warning("MSBCG729Dec: dropping malformed payload of %u bytes", (unsigned int)payloadSize);
++			freemsg(inputMessage);
++			continue;
++		}
+ 		while (inputMessage->b_rptr < inputMessage->b_wptr) {
+ 			/* if remaining data in RTP payload have the size of a SID frame it must be one, see RFC3551 section 4.5.6 :
+ 			 * any SID frame must be the last one of the RPT payload */
