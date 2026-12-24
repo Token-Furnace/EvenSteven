@@ -12,6 +12,16 @@ public interface TailnetBridge {
         void onRelayMediaFailed(String key, String reason);
     }
 
+    /**
+     * #1209 async relay-setup certificate-date verdict: the bridge's test
+     * connection runs off the main thread, so a wrong-date certificate
+     * surfaces here when the test completes instead of blocking the caller.
+     * code is -2 expired / -3 not yet valid (SocksTurnRelayPolicy codes).
+     */
+    interface RelayDateFailureListener {
+        void onRelaySetupDateFailure(String key, int code);
+    }
+
     void start(String stateDirectory, String hostname, String authKey, String controlUrl,
                Listener listener);
     void updateInterfaces(String json);
@@ -78,6 +88,12 @@ public interface TailnetBridge {
     }
     default void rebindSocksTurnRelays() {}
     default void setRelayEventListener(RelayEventListener listener) {}
+    /**
+     * #1209: installs the listener for async relay-setup TLS certificate-date
+     * failures (RelayDateFailureListener.onRelaySetupDateFailure). Default
+     * no-op: bridges without the async event channel stay silent.
+     */
+    default void installRelayDateFailureListener(RelayDateFailureListener listener) {}
     default String turnRelayStats() { return "{}"; }
     void rebindRelays();
     void stop();

@@ -251,7 +251,7 @@
       "conditions": "One picker row per CaptionsEngine entry not skipped (engine-free ML Kit rows skipped); Row clickable(enabled = available), testTag captionsEngineRowTag(engine), semantics contentDescription = engineLabelText",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`CaptionsEnginePickerDialog`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`CaptionsEnginePickerDialog|mod:clickable|enabled=available`"
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`CaptionsEnginePickerDialog|call:selectable|onClick={onSelect(engine)}`"
       ]
     },
     {

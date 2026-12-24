@@ -162,10 +162,20 @@ fun LinesAndSettingsSheet(
     onToggleSipAccount: (SipAccount, Boolean) -> Unit,
     onReconnectAllSip: () -> Unit,
     onSetForceEmergencyViaSim: (Boolean) -> Unit,
+    onSetEmergencyNoSimLine: (CallLineId?) -> Unit = {},
+    onSetEmergencyLineFailLine: (CallLineId?) -> Unit = {},
+    onSetEmergencyAllowUnencrypted: (Boolean) -> Unit = {},
+    onSetEmergencyAllowPathSkip: (Boolean) -> Unit = {},
     onSetListTapBehavior: (ListTapBehavior) -> Unit,
     onSetDialpadCallButtonMode: (DialpadCallButtonMode) -> Unit,
     onSetDialpadSkin: (DialpadSkin) -> Unit,
     onSetOpenDialpadOnStart: (Boolean) -> Unit,
+    /**
+     * Issue #1186: returns the build-filtered speech codec list from the engine
+     * (LinphoneEngine.getAudioCodecs: registered payloads minus AMR when the ABI/
+     * variant cannot provide the vendored plugin). The dialog renders exactly
+     * these and never re-adds a codec the core did not register.
+     */
     onLoadAudioCodecs: () -> List<AudioCodecInfo>,
     onSaveAudioCodecs: (List<AudioCodecPreference>) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -202,8 +212,9 @@ fun LinesAndSettingsSheet(
     var renamingSim by remember { mutableStateOf<SimLineDescriptor?>(null) }
     var editingSip by remember { mutableStateOf<SipAccount?>(null) }
     var isCreatingSip by remember { mutableStateOf(false) }
-    var showEmergencyConfirm by remember { mutableStateOf(false) }
-    var showSipLogs by remember { mutableStateOf(false) }
+    var showEmergencyConfirm by rememberSaveable { mutableStateOf(false) }
+    var showEmergencyAdvanced by rememberSaveable { mutableStateOf(false) }
+    var showSipLogs by rememberSaveable { mutableStateOf(false) }
     var showFaq by remember { mutableStateOf(false) }
     var showPrivacyNotice by remember { mutableStateOf(false) }
     var showReportProblem by rememberSaveable { mutableStateOf(false) }
@@ -373,6 +384,7 @@ fun LinesAndSettingsSheet(
             item(key = "tailscale_card", contentType = "banner") {
                 TailscaleSettingsCard(
                     state = TailscaleCardState(
+                        embeddedAvailable = !org.evensteven.phone.BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                         embeddedEnabled = settings.embeddedTailscaleEnabled,
                         embeddedState = embeddedTailscaleStatus.state,
                         embeddedTailscaleIp = embeddedTailscaleStatus.tailscaleIp,
@@ -540,14 +552,17 @@ fun LinesAndSettingsSheet(
                         forceEmergencyViaSim = settings.forceEmergencyViaSim,
                         listTapBehavior = settings.listTapBehavior,
                         dialpadCallButtonMode = settings.dialpadCallButtonMode,
-                        openDialpadOnStart = settings.openDialpadOnStart
+                        openDialpadOnStart = settings.openDialpadOnStart,
+                        emergencyAllowUnencrypted = settings.emergencyAllowUnencrypted,
+                        emergencyAllowPathSkip = settings.emergencyAllowPathSkip
                     ),
                     onForceEmergencyToggled = { enable ->
                         if (enable) onSetForceEmergencyViaSim(true) else showEmergencyConfirm = true
                     },
                     onSetListTapBehavior = onSetListTapBehavior,
                     onSetDialpadCallButtonMode = onSetDialpadCallButtonMode,
-                    onSetOpenDialpadOnStart = onSetOpenDialpadOnStart
+                    onSetOpenDialpadOnStart = onSetOpenDialpadOnStart,
+                    onEmergencyAdvancedClick = { showEmergencyAdvanced = true }
                 )
             }
 
@@ -618,6 +633,8 @@ fun LinesAndSettingsSheet(
                     },
                     onPickRingbackClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
                     onResetRingback = onResetCustomRingback,
+                    // Issue #1186: the list is already build-filtered by the engine; render
+                    // it as-is and never re-add AMR/G.722/GSM/iLBC here.
                     onOpenAudioCodecs = { audioCodecsForDialog = onLoadAudioCodecs() },
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
@@ -761,6 +778,22 @@ fun LinesAndSettingsSheet(
                 showEmergencyConfirm = false
             },
             onDismiss = { showEmergencyConfirm = false }
+        )
+    }
+
+    if (showEmergencyAdvanced) {
+        EmergencyRoutingAdvancedDialog(
+            sims = simInventory.lines,
+            sipAccounts = sipAccounts,
+            noSimLine = settings.emergencyNoSimLine,
+            lineFailLine = settings.emergencyLineFailLine,
+            allowUnencrypted = settings.emergencyAllowUnencrypted,
+            allowPathSkip = settings.emergencyAllowPathSkip,
+            onSetNoSimLine = onSetEmergencyNoSimLine,
+            onSetLineFailLine = onSetEmergencyLineFailLine,
+            onSetAllowUnencrypted = onSetEmergencyAllowUnencrypted,
+            onSetAllowPathSkip = onSetEmergencyAllowPathSkip,
+            onDismiss = { showEmergencyAdvanced = false }
         )
     }
 
