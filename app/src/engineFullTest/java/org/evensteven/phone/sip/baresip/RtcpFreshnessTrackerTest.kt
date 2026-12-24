@@ -49,6 +49,18 @@ class RtcpFreshnessTrackerTest {
     }
 
     @Test
+    fun rttOnlyChangeDoesNotStamp() {
+        assertNull(tracker.ageMs("c1", stats(rtcpSent = 10)))
+        nowMs += 1_000
+        // RTT is SR-derived: a report that only moved RTT proves no block.
+        assertNull(tracker.ageMs("c1", stats(rtcpSent = 10).copy(rtcpRttUs = 99_000)))
+        assertFalse(tracker.observe("c1", stats(rtcpSent = 10).copy(rtcpRttUs = 99_000)))
+        nowMs += 500
+        assertEquals(0L, tracker.ageMs("c1", stats(rtcpSent = 20)))
+        assertTrue(tracker.observe("c1", stats(rtcpSent = 20)))
+    }
+
+    @Test
     fun recentBitExpiresWithTheWindowWhileAgeKeepsGrowing() {
         assertNull(tracker.ageMs("c1", stats(rtcpSent = 10)))
         nowMs += 1_000

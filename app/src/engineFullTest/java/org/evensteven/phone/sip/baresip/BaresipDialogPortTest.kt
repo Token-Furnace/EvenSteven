@@ -450,6 +450,33 @@ class BaresipDialogPortTest {
     }
 
     @Test
+    fun rttOnlyReportChangeDoesNotRearmFreshness() {
+        engine.syncAccounts(listOf(account()))
+        val key = engine.makeCall("acc-1", "sip:bob@example.com")!!
+
+        bridge.stats = nativeStats(rtcpSent = 10)
+        assertNull(dialogPort.callStats(key)!!.farReportAgeMs)
+        nowMs += 1_000
+        bridge.stats = nativeStats(rtcpSent = 20)
+        assertTrue(dialogPort.callStats(key)!!.rtcpRecent)
+        nowMs += RtcpFreshnessTracker.DEFAULT_FRESH_WINDOW_MS + 5_000
+        val stale = dialogPort.callStats(key)!!
+        assertFalse(stale.rtcpRecent)
+        val staleAge = stale.farReportAgeMs!!
+
+        nowMs += 1_000
+        bridge.stats = nativeStats(rtcpSent = 20).copy(rtcpRttUs = 77_000)
+        val rttOnly = dialogPort.callStats(key)!!
+        assertFalse("RTT is SR-derived: not a block change", rttOnly.rtcpRecent)
+        assertEquals(staleAge + 1_000, rttOnly.farReportAgeMs)
+
+        bridge.stats = nativeStats(rtcpSent = 30)
+        val rearms = dialogPort.callStats(key)!!
+        assertTrue(rearms.rtcpRecent)
+        assertEquals(0L, rearms.farReportAgeMs)
+    }
+
+    @Test
     fun engineSnapshotCarriesRtcpFreshnessIntoMediaEvidence() {
         engine.syncAccounts(listOf(account()))
         val key = engine.makeCall("acc-1", "sip:bob@example.com")!!

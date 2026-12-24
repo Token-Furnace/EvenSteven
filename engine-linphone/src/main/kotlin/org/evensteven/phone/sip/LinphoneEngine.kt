@@ -1543,8 +1543,7 @@ class LinphoneEngine(
                 ?.flow(SystemClock.elapsedRealtime()),
             farReportAgeMs = farReportAge.observe(
                 "$key/video",
-                freshEvidence = stats.rtcpDownloadBandwidth > 0f,
-                tuple = listOf(stats.receiverLossRate, stats.roundTripDelay),
+                tuple = listOf(stats.receiverLossRate, stats.receiverInterarrivalJitter),
             ),
         )
     }
@@ -2613,12 +2612,11 @@ class LinphoneEngine(
                 else it.receiverInterarrivalJitter * 1000f
             } ?: 0f
             val rttMs = ((audio?.roundTripDelay ?: 0f) * 1000f).coerceAtLeast(0f)
-            // #819: far-end RTCP report age for the audio stream, observed before
+            // #819: far-end RTCP report block age for the audio stream, observed before
             // the snapshot is built so a throw below cannot skip the observation.
             val farAudioAgeMs = farReportAge.observe(
                 "$key/audio",
-                freshEvidence = (audio?.rtcpDownloadBandwidth ?: 0f) > 0f,
-                tuple = listOf(audio?.receiverLossRate ?: 0f, audio?.roundTripDelay ?: 0f),
+                tuple = listOf(audio?.receiverLossRate ?: 0f, audio?.receiverInterarrivalJitter ?: 0f),
             )
             SipCallStatsSnapshot(
                 remotePeer = runCatching { call.remoteAddress?.asStringUriOnly() }.getOrNull().orEmpty(),

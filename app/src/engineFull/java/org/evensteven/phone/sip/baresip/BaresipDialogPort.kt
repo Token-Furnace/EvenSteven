@@ -523,9 +523,12 @@ private fun lossPercent(lost: Long, received: Long): Float {
  * RTCP freshness for baresip.
  *
  * `stream_rtcp_stats` is a snapshot refreshed only when an RTCP SR/RR is
- * processed, so a change of any report field between two reads is real
- * evidence that RTCP arrived (our sent count also advances with every
- * report while we transmit). Unlike a one-shot delta - which the first
+ * processed, so a change of any block-carried report field between two reads
+ * is real evidence that an RTCP report arrived (our sent count also advances
+ * with every report while we transmit). RTT (`rtcpRttUs`) is excluded from
+ * that set: it is SR-derived (LSR echo) and stays fresh while no reception
+ * report block for our SSRC arrives, so it must not re-arm freshness by
+ * itself. Unlike a one-shot delta - which the first
  * reader would consume, starving the watchdog when the in-call UI polls
  * too - the last change time is kept per call, so every reader gets the
  * same answer for [freshWindowMs] after the change.
@@ -552,8 +555,13 @@ class RtcpFreshnessTracker(
 
     @Synchronized
     private fun observeInternal(callId: String, stats: NativeCallStats): Long? {
+        // rtcpRttUs is deliberately NOT in the tuple: RTT is SR-derived (LSR
+        // echo) and stays fresh while no reception report block for our SSRC
+        // arrives - the quality rig measured exactly that (uplink block: RTT
+        // 4-76 ms fresh, far-end loss hidden behind a stale figure). Only the
+        // block/snapshot-carried slots below prove a report arrived.
         val tuple = listOf(
-            stats.rtcpRxSent, stats.rtcpRxLost, stats.rtcpRxJitterUs, stats.rtcpRttUs,
+            stats.rtcpRxSent, stats.rtcpRxLost, stats.rtcpRxJitterUs,
             stats.rtcpTxSent, stats.rtcpTxLost, stats.rtcpTxJitterUs,
         )
         val now = nowMs()

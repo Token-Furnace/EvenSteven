@@ -130,30 +130,34 @@ internal object LinphoneStatsMapping {
 }
 
 /**
- * Observation-based age of the far-end RTCP report for one media stream (#819).
+ * Observation-based age of the far-end RTCP report block for one media stream (#819).
  *
- * Why observation-based: neither pinned Linphone SDK exposes an RTCP timestamp
- * or report count on `CallStats` (javap-verified absence in 5.4.129 and 5.5.52),
- * so the closest public evidence is what a far-end report block leaves behind:
- * the oRTP RTCP receive-bandwidth sliding window
- * (`CallStats.rtcpDownloadBandwidth > 0` = an RTCP report arrived recently) and
- * a change of the report-carried figures (`CallStats.receiverLossRate`,
- * `CallStats.roundTripDelay`) between two polls.
+ * Why observation-based: neither pinned Linphone SDK exposes an RTCP timestamp,
+ * report count or highest-sequence field on `CallStats` (javap-verified absence
+ * in 5.4.129 and 5.5.52), so a block-carried figure change between two polls is
+ * the closest available evidence that a reception report block for our SSRC
+ * arrived.
  *
- * Fresh evidence = [freshEvidence] true OR the tuple changed since the previous
- * poll; either stamps the observation time, so the returned age restarts at 0.
- * The tuple-change half catches reports the bandwidth window misses (and vice
- * versa), but a peer whose reports are byte-identical for a long time reads as
- * stale - that is the honest answer, not a fabricated 0.
+ * SRs do NOT count as evidence for the far-end sending-loss figure. A far-end
+ * SR keeps RTT (LSR echo) and the RTCP receive-bandwidth window fresh without
+ * any report block for our SSRC - the quality rig measured exactly that shape:
+ * with 100% of outbound sound blocked (2007 packets, 0 delivered, 40 s) RTT
+ * stayed fresh at 4-76 ms while the true far-end loss (90.2) stayed hidden
+ * behind a stale 0.0 until the block ended. So freshness comes ONLY from a
+ * change of the far-reported figures the RR block carries:
+ * [observe]'s tuple is the receiver-* pair (`CallStats.receiverLossRate`,
+ * `CallStats.receiverInterarrivalJitter`); sender* fields are our local
+ * measurements and RTT/bandwidth are SR-derived and stay out.
+ *
+ * First sample never stamps: a first poll with reports already flowing shows
+ * unknown until the block-carried figures move (~1 poll, honest). A missed
+ * change detection only makes the age older, and an older age eventually
+ * crosses the caller's stale threshold - unknown, never a false measured 0
+ * sending loss.
  *
  * Resolution bound: [LinphoneEngine.getCallStats] polls at the media-health
  * sample cadence (MediaHealthMonitor.SAMPLE_INTERVAL_MS = 1000 ms), so ages are
- * quantized to the poll grid and a report that arrived between polls lands on
- * the next poll.
- *
- * Fail-safe direction: a missed change detection only makes the age older, and
- * an older age eventually crosses the caller's stale threshold - unknown, never
- * a false measured 0 sending loss.
+ * quantized to the poll grid.
  */
 class FarReportAgeTracker(
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
@@ -167,24 +171,23 @@ class FarReportAgeTracker(
     }
 
     /**
-     * Observe one poll of stream [id]. [freshEvidence] says the engine just saw
-     * RTCP from the far end; [tuple] is the report-carried figure set to compare
-     * with the previous poll. Returns the age in ms since the far-end report
-     * was last observed, or null when none has been observed yet on this call.
+     * Observe one poll of stream [id]. [tuple] is the far-reported (receiver-*)
+     * figure set to compare with the previous poll. Returns the age in ms since
+     * the block-carried figures last changed, or null when no change has been
+     * observed yet on this call.
      */
     @Synchronized
-    fun observe(id: String, freshEvidence: Boolean, tuple: List<Float>): Long? {
+    fun observe(id: String, tuple: List<Float>): Long? {
         val now = nowMs()
         val previous = seen[id]
         if (previous == null) {
-            // First sample for this call: nothing observed yet stamps nothing,
-            // fresh evidence stamps now (age 0, the report just arrived).
-            val changedAt = if (freshEvidence) now else Long.MIN_VALUE
-            seen[id] = Seen(tuple, changedAt)
-            return if (changedAt == Long.MIN_VALUE) null else (now - changedAt).coerceAtLeast(0)
+            // First sample never stamps: the snapshot may predate any report
+            // block for our SSRC, so nothing observed yet stays unknown.
+            seen[id] = Seen(tuple, Long.MIN_VALUE)
+            return null
         }
-        if (freshEvidence || previous.tuple != tuple) {
-            if (previous.tuple != tuple) previous.tuple = tuple
+        if (previous.tuple != tuple) {
+            previous.tuple = tuple
             previous.changedAtMs = now
         }
         return if (previous.changedAtMs == Long.MIN_VALUE) {
