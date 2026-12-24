@@ -125,7 +125,9 @@ class MessagesConversationScrollWindowCapTest {
             itemsState.value = rotate(itemsState.value, bubble(200, body = "row 200 incoming"))
         }
         composeRule.waitForIdle()
-        assertEquals(5, listState.firstVisibleItemIndex)
+        // The rotated-out oldest row sat above the viewport: the reader's row
+        // keeps its place on screen, its index shifts with the removed item.
+        assertEquals(4, listState.firstVisibleItemIndex)
         composeRule.onNodeWithText("row 5").assertIsDisplayed()
         assertFalse(atEnd(listState))
     }
