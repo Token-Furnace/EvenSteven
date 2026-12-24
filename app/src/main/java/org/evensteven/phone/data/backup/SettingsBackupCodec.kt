@@ -23,14 +23,21 @@ class BackupException(val failure: BackupFailure) : Exception(failure.name)
  * (12-byte random nonce, 128-bit tag). The header fields are bound as GCM associated
  * data, so changing the version, salt or iteration count fails authentication.
  *
- * With a passphrase the whole payload (settings, lines, credentials) is encrypted.
- * Without one the file is a plain envelope and the caller must have left credentials out.
+ * With a passphrase the whole payload (settings, lines, credentials, texts, pictures) is encrypted.
+ * Without one the file is a plain envelope and the caller must have left credentials, texts and pictures out.
  */
 object SettingsBackupCodec {
     const val FORMAT = "evensteven-settings-backup"
     /** Payload field carrying the Built-in Tailscale node state (base64). Protected files only. */
     const val NODE_STATE_FIELD = "tsNodeState"
-    const val VERSION = 1
+    /** Payload fields carrying texts and pictures (issue #987). Passphrase-protected files only. */
+    const val MESSAGES_FIELD = "messages"
+    const val PICTURES_FIELD = "pictures"
+    /**
+     * Version 2 adds the texts and pictures parts (issue #987). An older app refuses a v2 file
+     * with [BackupFailure.NEWER_VERSION] instead of silently dropping them; v1 files still restore.
+     */
+    const val VERSION = 2
     const val KDF = "PBKDF2WithHmacSHA256"
     const val CIPHER = "AES-256-GCM"
     const val ITERATIONS = 600_000
@@ -39,7 +46,8 @@ object SettingsBackupCodec {
     private const val SALT_BYTES = 16
     private const val NONCE_BYTES = 12
     private const val TAG_BITS = 128
-    private const val MAX_FILE_BYTES = 8 * 1024 * 1024
+    /** Room for picture parts (issue #987): one sent picture is up to ~1.3 MB, base64 inside JSON adds a third. */
+    private const val MAX_FILE_BYTES = 32 * 1024 * 1024
 
     private val random = SecureRandom()
 
@@ -70,7 +78,7 @@ object SettingsBackupCodec {
             .toByteArray(StandardCharsets.UTF_8))
     }
 
-    /** Plain envelope; [payload] must not contain credentials or the Tailscale node state. */
+    /** Plain envelope; [payload] must not contain credentials, the Tailscale node state, texts or pictures. */
     fun plain(payload: JSONObject): ByteArray {
         require(!hasProtectedParts(payload)) { "protected data must never be in a plain backup" }
         return plainEnvelope(payload)
@@ -79,6 +87,7 @@ object SettingsBackupCodec {
     /** Parts that only a passphrase-protected file may carry. */
     private fun hasProtectedParts(payload: JSONObject): Boolean =
         payload.has(NODE_STATE_FIELD) || payload.has("simNames") ||
+            payload.has(MESSAGES_FIELD) || payload.has(PICTURES_FIELD) ||
             payload.optJSONObject("sip")?.has("credentials") == true
 
     private fun plainEnvelope(payload: JSONObject): ByteArray = capped(JSONObject()
