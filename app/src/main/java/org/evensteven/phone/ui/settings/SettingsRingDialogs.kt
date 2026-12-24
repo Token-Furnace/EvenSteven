@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
@@ -146,6 +147,7 @@ internal fun RingSettingsDialog(
                         .selectable(
                             selected = tone == RingTone.SystemDefault,
                             enabled = toneEnabled,
+                            role = Role.RadioButton,
                             onClick = { tone = RingTone.SystemDefault }
                         )
                         .padding(vertical = 2.dp),
@@ -154,7 +156,7 @@ internal fun RingSettingsDialog(
                     RadioButton(
                         selected = tone == RingTone.SystemDefault,
                         enabled = toneEnabled,
-                        onClick = { tone = RingTone.SystemDefault },
+                        onClick = null,
                         modifier = Modifier.testTag("ring_tone_system")
                     )
                     Text(
@@ -170,6 +172,7 @@ internal fun RingSettingsDialog(
                                 selected = tone is RingTone.Preinstalled &&
                                     (tone as RingTone.Preinstalled).uri == item.uri,
                                 enabled = toneEnabled,
+                                role = Role.RadioButton,
                                 onClick = { tone = RingTone.Preinstalled(item.uri) }
                             )
                             .padding(vertical = 2.dp),
@@ -179,7 +182,7 @@ internal fun RingSettingsDialog(
                             selected = tone is RingTone.Preinstalled &&
                                 (tone as RingTone.Preinstalled).uri == item.uri,
                             enabled = toneEnabled,
-                            onClick = { tone = RingTone.Preinstalled(item.uri) },
+                            onClick = null,
                             modifier = Modifier.testTag("ring_tone_preinstalled")
                         )
                         Text(item.title, style = MaterialTheme.typography.bodyMedium)

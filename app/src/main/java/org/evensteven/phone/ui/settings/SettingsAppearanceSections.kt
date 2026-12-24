@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -142,13 +144,17 @@ internal fun RoutingSettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onSetListTapBehavior(behavior) }
+                .selectable(
+                    selected = state.listTapBehavior == behavior,
+                    role = Role.RadioButton,
+                    onClick = { onSetListTapBehavior(behavior) }
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = state.listTapBehavior == behavior,
-                onClick = { onSetListTapBehavior(behavior) }
+                onClick = null
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -175,13 +181,17 @@ internal fun RoutingSettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onSetDialpadCallButtonMode(mode) }
+                .selectable(
+                    selected = state.dialpadCallButtonMode == mode,
+                    role = Role.RadioButton,
+                    onClick = { onSetDialpadCallButtonMode(mode) }
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = state.dialpadCallButtonMode == mode,
-                onClick = { onSetDialpadCallButtonMode(mode) }
+                onClick = null
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -795,7 +805,12 @@ private fun CaptionsEnginePickerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = available) { onSelect(engine) }
+                            .selectable(
+                                selected = current == engine && (available || engine == CaptionsEngine.AUTO),
+                                enabled = available,
+                                role = Role.RadioButton,
+                                onClick = { onSelect(engine) }
+                            )
                             .testTag(captionsEngineRowTag(engine))
                             .semantics { contentDescription = engineLabelText }
                             .padding(vertical = 2.dp),
