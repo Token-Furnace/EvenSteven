@@ -1064,6 +1064,7 @@
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
           "R.string.msg_err_send_error",
+          "R.string.msg_err_picture_not_ready",
           "R.string.msg_err_no_source",
           "R.string.msg_err_relay_refused",
           "R.string.msg_err_relay_auth",
@@ -1405,7 +1406,34 @@
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
-      "conditions": "Always rendered as the AlertDialog title.",
+      "conditions": "Always rendered as the AlertDialog title: R.string.messages_new (SIP-only window) or R.string.messages_new_any_line when a SIM line can be chosen (#1143).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "messages_new_dialog_title_any_line",
+      "parent": "messages_new_message_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_new_any_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sim_line_choosable"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "dataSource": "newMessageWindowWording(simLineChoosable)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Neutral AlertDialog title (#1143) replacing New SIP Message when a SIM line can be chosen beside SIP lines.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1459,7 +1487,34 @@
         "linphone": "Static text.",
         "parity": "engine-neutral"
       },
-      "conditions": "Rendered only when accountOptions is not empty.",
+      "conditions": "Rendered only when accountOptions is not empty: R.string.messages_from_account (SIP-only window) or R.string.messages_from_any_line when a SIM line can be chosen (#1143).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
+    },
+    {
+      "id": "messages_new_from_account_label_any_line",
+      "parent": "messages_new_message_dialog",
+      "kind": "text",
+      "role": "Text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_from_any_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible_when_sim_line_choosable"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "dataSource": "newMessageWindowWording(simLineChoosable)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`",
+      "enginePaths": {
+        "baresip": "Static text.",
+        "linphone": "Static text.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Neutral label above the line chips (#1143) replacing Send via SIP account when a SIM line can be chosen beside SIP lines.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1493,7 +1548,7 @@
         "linphone": "No engine call; only reads account labels and registration kinds.",
         "parity": "engine-neutral"
       },
-      "conditions": "One chip per enabled account, horizontally scrollable; selection updates selectedRegistration and clears errorText.",
+      "conditions": "One chip per enabled account, wrapped onto further rows when they do not fit (#1143); selection updates selectedRegistration and clears errorText.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesNewMessageDialog.kt#`NewMessageDialogUi`"
     },
     {
@@ -1629,6 +1684,7 @@
           "R.string.msg_err_invalid_target",
           "R.string.msg_err_empty_body",
           "R.string.msg_err_send_error",
+          "R.string.msg_err_picture_not_ready",
           "R.string.msg_err_no_source",
           "R.string.msg_err_relay_refused",
           "R.string.msg_err_relay_auth",
