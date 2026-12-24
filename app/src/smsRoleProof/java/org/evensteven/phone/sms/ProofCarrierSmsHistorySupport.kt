@@ -364,12 +364,37 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         }
     }
 
-    override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
-        MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text).also { cache = null; blockedCache = null }
+    override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): VoipMessageSendResult {
+        val gate = AndroidSmsRoleGate(context)
+        if (!gate.isSmsRoleHeld()) {
+            // #1153: the closed role gate is the cause; the caller gets the
+            // category so the refusal names it instead of a generic failure.
+            return VoipMessageSendResult.Failed("sms_role_not_held")
+        }
+        val started = MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text)
+        cache = null; blockedCache = null
+        return if (started) {
+            VoipMessageSendResult.Dispatched(
+                "carrier-mms",
+                CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address),
+            )
+        } else {
+            VoipMessageSendResult.Failed("picture_not_sent")
+        }
+    }
 
-    override fun retryPictureSend(context: Context, messageId: String): Boolean {
-        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
-        return MmsLive.resend(context.applicationContext, row).also { cache = null; blockedCache = null }
+    override fun retryPictureSend(context: Context, messageId: String): VoipMessageSendResult {
+        val gate = AndroidSmsRoleGate(context)
+        if (!gate.isSmsRoleHeld()) {
+            // #1153 sibling: retrying a picture with the role lost must name
+            // the cause, not vanish into a bare false and a generic toast.
+            return VoipMessageSendResult.Failed("sms_role_not_held")
+        }
+        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull()
+            ?: return VoipMessageSendResult.Failed("picture_not_sent")
+        val started = MmsLive.resend(context.applicationContext, row)
+        cache = null; blockedCache = null
+        return if (started) VoipMessageSendResult.Dispatched("carrier-mms") else VoipMessageSendResult.Failed("picture_not_sent")
     }
 
     override fun retryPictureDownload(context: Context, messageId: String): Boolean {

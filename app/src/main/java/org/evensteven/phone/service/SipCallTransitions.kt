@@ -321,6 +321,42 @@ object SipCallTransitions {
     }
 
     /**
+     * #1178 Telecom-mute forward decision for a SIP call: may a Telecom
+     * mute-state delivery ([telecomMuted]) be applied to [info]?
+     *
+     * Acked-state semantics: [telecomAckedMuted] is true only while Telecom has
+     * reported muted=true for this connection after our mute push (the reverse
+     * sync's ack). While it is false, Telecom false is NOT trustworthy as an
+     * unmute for a muted call — our push may have silently no-oped (unbound
+     * InCallService), so applying it would forward-unmute a muted SIP call.
+     *
+     * Decision table:
+     *  - info == null -> false (nothing to forward to).
+     *  - telecomMuted == true -> true: genuine Telecom mute always applies
+     *    (#599 headset/car/system); an echo of our own push is absorbed by
+     *    [setMute]'s equal no-op.
+     *  - telecomMuted == false && info.isMuted && !telecomAckedMuted -> false:
+     *    suppress the forward-unmute (privacy fail-safe); the caller re-pushes
+     *    our mute to re-establish the ack instead.
+     *  - telecomMuted == false && info.isMuted && telecomAckedMuted -> true:
+     *    genuine external unmute while our mute was acked still applies.
+     *  - telecomMuted == false && !info.isMuted -> true: equal no-op path,
+     *    [setMute]'s equal guard in applySipMute handles it (nothing changes).
+     */
+    fun shouldApplyTelecomMute(
+        info: UnifiedCallInfo?,
+        telecomMuted: Boolean,
+        telecomAckedMuted: Boolean
+    ): Boolean {
+        val call = info ?: return false
+        if (telecomMuted) return true
+        if (!call.isMuted) return true
+        // Telecom false while this call is muted: only trustworthy when Telecom
+        // has acked our mute=true for it; otherwise suppress (privacy fail-safe).
+        return telecomAckedMuted
+    }
+
+    /**
      * Authorizes a local hold/resume and writes the pending display state.
      * A non-null result authorizes the engine request; nothing is published as
      * held/resumed until [confirmedLocalHold] runs on a matching confirmation.

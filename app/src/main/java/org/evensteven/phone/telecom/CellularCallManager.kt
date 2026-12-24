@@ -698,6 +698,24 @@ class CellularCallManager(
         onCallLogDirty()
     }
 
+    /**
+     * #1178: Telecom's mute-state echo on the bound InCallService (API 34+
+     * InCallService.onMuteStateChanged, which this manager's service now
+     * overrides). Mirrors onAudioStateChanged: stale bindings are dropped
+     * loudly. Only the true-echo matters for the SIP ack registry — Telecom
+     * muted=true is the ack of our mute push; false echoes are Telecom's own
+     * unmute state and reach the connection-side callbacks. Cellular mute
+     * display keeps flowing through onAudioStateChanged unchanged.
+     */
+    fun onMuteStateChanged(service: InCallService, muted: Boolean) {
+        if (!binding.owns(service)) {
+            droppedBindingCallbacks++
+            Log.w(TAG, "onMuteStateChanged dropped: stale-binding (dropped=$droppedBindingCallbacks)")
+            return
+        }
+        if (muted) EvenStevenApp.instance.callCoordinator.onInCallServiceMuteEcho()
+    }
+
     @Suppress("DEPRECATION")
     fun onAudioStateChanged(service: InCallService, audioState: CallAudioState) {
         if (!binding.owns(service)) {
