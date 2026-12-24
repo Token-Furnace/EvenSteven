@@ -3405,6 +3405,46 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun classifyEnded_answeredQ850Cause0SuppressedText_notFailed() {
+        // #1102: answered BYE Q.850 cause=0 reaches the coordinator as
+        // code-less suppressed text -> normal outgoing, not FAILED.
+        val info = outgoingSip(connectedAtMs = 100_000L)
+        val endReason = SipEndReason.parse("Normal call clearing")
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L, endReason = endReason)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureVerbatim)
+    }
+
+    @Test
+    fun classifyEnded_answeredQ850Cause16_notFailed() {
+        // #1102: cause=16 keeps its "SIP 16" rendering but code 16 is
+        // outside the peer-final class, so the end is still normal.
+        val info = outgoingSip(connectedAtMs = 100_000L)
+        val endReason = SipEndReason.parse("SIP 16 Normal call clearing")
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L, endReason = endReason)
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_answeredSip503_stillFailed() {
+        // #1102 boundary: a genuine SIP-protocol failure after answer
+        // (re-INVITE 503) stays FAILED.
+        val info = outgoingSip(connectedAtMs = 100_000L)
+        val endReason = SipEndReason.parse("SIP 503 Service Unavailable")
+
+        val ended = SipCallTransitions.classifyEnded(info, 165_000L, endReason = endReason)
+
+        assertEquals(CallDirection.FAILED, ended.direction)
+        assertTrue(ended.failed)
+    }
+
+    @Test
     fun classifyEnded_outgoingMediaLostMidCall_failed() {
         val info = outgoingSip(connectedAtMs = 100_000L)
 
