@@ -29,6 +29,7 @@ import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.sms.CARRIER_SEND_UNKNOWN
 import org.evensteven.phone.sms.CarrierSmsHistoryHolder
+import org.evensteven.phone.sms.carrierFailureText
 import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
@@ -336,7 +337,7 @@ internal fun sendPictureFromEntry(
     body: String,
     pictureUri: String?,
     sim: () -> EntrySim,
-    sendPicture: (Int, String, String, String) -> Boolean,
+    sendPicture: (Int, String, String, String) -> VoipMessageSendResult,
     show: (Int, VoipMessageSendResult) -> Unit,
 ): String {
     val people = MmsRules.recipients(recipient)
@@ -351,17 +352,19 @@ internal fun sendPictureFromEntry(
         }
         is EntrySim.Use -> {
             // A throw leaves open whether the picture went out.
-            val started = try {
+            val result = try {
                 sendPicture(chosen.subscriptionId, people.joinToString(";"), body, pictureUri)
             } catch (_: RuntimeException) {
                 show(chosen.subscriptionId, VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true))
-                return "failed"
+                return CARRIER_SEND_UNKNOWN
             }
-            if (started) {
+            if (result is VoipMessageSendResult.Dispatched) {
                 "dispatched"
             } else {
-                show(chosen.subscriptionId, VoipMessageSendResult.Failed("picture_not_sent"))
-                "failed"
+                // #1153: the refusal's category travels on (a lost role names
+                // itself) instead of being flattened to the generic code.
+                show(chosen.subscriptionId, result)
+                (result as? VoipMessageSendResult.Failed)?.reason ?: "failed"
             }
         }
     }
@@ -619,7 +622,11 @@ class ComposeEligibilityActivity : Activity() {
                 val category = sendPictureFromEntry(app, recipient, body, attachedPicture)
                 smsRoleLogger.logSafely("COMPOSE_SEND category=$category")
                 // Process-wide on purpose: the screen that ends this send may be a rebuilt one (#1106 review).
-                if (category != "dispatched") composeSends.fail(sendId, notSent)
+                if (category != "dispatched") {
+                    // #1153: a role-absent refusal names the cause and the fix on
+                    // the screen, never the generic not-sent words alone.
+                    composeSends.fail(sendId, sendFailureScreenText(this, category, notSent))
+                }
             } finally {
                 composeSends.end(sendId)
             }
@@ -669,6 +676,20 @@ class ComposeEligibilityActivity : Activity() {
 }
 
 /**
+ * Screen words for a refused send whose category names a lost role (#1153):
+ * the cause and the fix in plain words, never the generic not-sent words
+ * alone. Every other category keeps [fallback] unchanged.
+ */
+private fun sendFailureScreenText(context: Context, category: String, fallback: String): String = when (category) {
+    "phone_role_not_held", "role_lost", "sms_role_not_held" -> carrierFailureText(
+        VoipMessageSendResult.Failed(category),
+        context.getString(org.evensteven.phone.R.string.msg_status_failed),
+        context.getString(org.evensteven.phone.R.string.msg_status_not_confirmed),
+    )
+    else -> fallback
+}
+
+/**
  * SIM for a text from outside: [requested] by the caller, else the line
  * selected in the app, else the only eligible one (#41 uniqueness policy).
  * Never another SIM and never SIP.
@@ -701,7 +722,16 @@ private fun entrySim(context: Context, requested: Int?): EntrySim {
         ?.subscriptionId?.takeIf { it >= 0 }
     return when (val decision = SmsSubscriptionEligibility.decide(candidates, selected, roleReadyNow = true)) {
         is SmsSubscriptionEligibilityDecision.UniqueEligible -> EntrySim.Use(decision.candidate.subscriptionId)
-        SmsSubscriptionEligibilityDecision.NoneEligible -> EntrySim.None("no_subscription")
+        SmsSubscriptionEligibilityDecision.NoneEligible -> EntrySim.None(
+            if (org.evensteven.phone.telecom.DefaultDialerHelper.phoneRoleBlocksSimAccess(context)) {
+                // #1153: every SIM was dropped as metadata-unreadable because
+                // EvenSteven is not the default phone app; name the cause and
+                // the fix instead of a bare "no subscription".
+                "phone_role_not_held"
+            } else {
+                "no_subscription"
+            },
+        )
         is SmsSubscriptionEligibilityDecision.AmbiguousRequiresChoice -> EntrySim.None("ambiguous_requires_choice")
         is SmsSubscriptionEligibilityDecision.SelectionStale -> EntrySim.None("selection_stale")
         is SmsSubscriptionEligibilityDecision.NotReady -> EntrySim.None("not_ready")
