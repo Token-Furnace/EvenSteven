@@ -35,7 +35,7 @@ from pathlib import Path
 CLASS_ENTRY = "org/linphone/mediastream/MediastreamerAndroidContext.class"
 # The one pinned upstream artifact this patch is written against. A different
 # AAR must be reviewed, not silently compiled from this source snapshot.
-UPSTREAM_SHA256 = "2fee0d0defba7a1932ab59402543d032391e0b24b7e503ab64bbcf3672947188"
+UPSTREAM_SHA256 = "18c5384759513e2fe0f219d656d11266efe0d75b55b6c220fd324bfa3d5a1c16"
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 # The pinned SDK classes are Java 17 (class file major 61).
 JAVA_RELEASE = "17"
