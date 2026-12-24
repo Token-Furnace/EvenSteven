@@ -51,10 +51,10 @@ class RecentRowFailureReasonTest {
     /** Read-only mirror of the RecentsTab row wiring: default null when the call did not fail. */
     private fun reasonSegments(rec: UnifiedCallRecord): Pair<String?, String?> =
         rec.failureFields?.let { fields ->
-            Pair(
-                CallFailureDisplay.mainLine(fields, rec.transportType, "Call not connected"),
-                CallFailureDisplay.smallLine(fields, rec.transportType)
-            )
+            CallFailureDisplay.lines(
+                fields, rec.transportType,
+                CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+            ).let { it.main to it.small }
         } ?: Pair(null, null)
 
     private fun subtitleFor(rec: UnifiedCallRecord, timeText: String = "10:00"): String {

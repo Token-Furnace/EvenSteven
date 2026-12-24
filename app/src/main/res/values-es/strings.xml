@@ -95,6 +95,8 @@
     <string name="sip_incoming_unencrypted_refused">Llamada de %1$s rechazada: esta línea requiere cifrado y quien llama no lo ofreció.</string>
     <string name="route_err_cellular_failed">Error al realizar llamada SIM vía Android Telecom.</string>
     <string name="call_not_connected">Llamada no conectada</string>
+    <string name="call_declined">Llamada rechazada</string>
+    <string name="call_number_not_found">Número no encontrado</string>
     <string name="call_again">Llamar de nuevo</string>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
     <string name="dialpad_line_offline">%1$s no está en línea</string>

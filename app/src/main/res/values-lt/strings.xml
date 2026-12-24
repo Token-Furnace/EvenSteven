@@ -95,6 +95,8 @@
     <string name="sip_incoming_unencrypted_refused">Skambutis iš %1$s atmestas: šiai linijai būtinas šifravimas, o skambinantysis jo nepasiūlė.</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
     <string name="call_not_connected">Skambutis nesujungtas</string>
+    <string name="call_declined">Skambutis atmestas</string>
+    <string name="call_number_not_found">Numeris nerastas</string>
     <string name="call_again">Skambinti dar kartą</string>
     <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
     <string name="dialpad_line_offline">%1$s neprisijungusi</string>

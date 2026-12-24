@@ -540,13 +540,15 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
-                val mainReason = CallFailureDisplay.mainLine(fields, transport, stringResource(R.string.call_not_connected))
+                val (mainReason, smallReason) = CallFailureDisplay.lines(
+                    fields, transport, org.evensteven.phone.ui.callFailureWords(LocalContext.current)
+                )
                 Text(
                     text = mainReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                CallFailureDisplay.smallLine(fields, transport)?.let { code ->
+                smallReason?.let { code ->
                     Text(
                         text = code,
                         style = MaterialTheme.typography.labelSmall,

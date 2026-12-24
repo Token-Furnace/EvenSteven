@@ -78,18 +78,20 @@ class ContactCardSheetCauseSectionTest {
     private fun sectionVisible(contact: DeviceContact): Boolean =
         contact.sourceCall?.failureFields != null
 
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+
     private fun sectionMainReason(fields: CallFailureFields?, transport: CallTransportType): String =
         // Shri correction 13:32Z + vague list (Steve OK 13:59Z) mirror of
         // production: vague failures (no reason text, 403, 404-on-SIM) show
         // the "Call not connected" main line; clear reasons exactly as
         // reported; never code-as-main.
-        CallFailureDisplay.mainLine(fields, transport, "Call not connected")
+        CallFailureDisplay.lines(fields, transport, words).main
 
     private fun sectionCodeLine(fields: CallFailureFields?, transport: CallTransportType): String? =
         // Production renders the small line under the main line whenever there
         // is one to report: reported text + code on the vague list with text,
         // codes only without, clear failures keep the code line.
-        CallFailureDisplay.smallLine(fields, transport)
+        CallFailureDisplay.lines(fields, transport, words).small
 
     /** Ordered section render: [main reason line, small code line?, raw rows...]. */
     private fun sectionRenderOrder(contact: DeviceContact): List<String> {

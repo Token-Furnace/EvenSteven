@@ -2227,7 +2227,7 @@ private fun EvenStevenMainScreen(
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
-        val verdict = chainToFailureVerdict(chain, stringResource(R.string.call_not_connected))
+        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2324,6 +2324,13 @@ private fun sendCarrierTextFromCompose(
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+/** The translated texts for [CallFailureDisplay.lines]. */
+internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
+    notConnected = context.getString(R.string.call_not_connected),
+    declined = context.getString(R.string.call_declined),
+    numberNotFound = context.getString(R.string.call_number_not_found),
+)
+
 /**
  * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).
  * Maps the verbatim capture chain to the dialog layout:
@@ -2331,9 +2338,8 @@ private fun hasPermission(context: Context, permission: String): Boolean =
  *   phrase exactly as received (RFC 3261 §7.2 status-line text), Android
  *   DisconnectCause label/description OS-localized as supplied (the
  *   DisconnectCause reason string is not-for-display/logging per Android
- *   and is never used here). When the reason is missing or vague
- *   (CallFailureDisplay.isVague) the main line is [notConnected], the
- *   translated "Call not connected", and the reported text goes before the code.
+ *   and is never used here). A missing, vague or declined reason gets the
+ *   app's own translated [words] instead, see CallFailureDisplay.lines.
  *   small line under it = the code: "SIP <code>" plus " · Q.850 <cause>"
  *   only when a Q.850-protocol Reason header carried that cause
  *   (RFC 3326 §2; RFC 3398 §7.2.4.1 mapping context - echoed, never
@@ -2343,7 +2349,7 @@ private fun hasPermission(context: Context, permission: String): Boolean =
  * is never treated as a phrase: label == description is the code-only
  * shape and falls through to the no-reason main line above.
  */
-internal fun chainToFailureVerdict(chain: CauseChain, notConnected: String): FailureVerdict {
+internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.Words): FailureVerdict {
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -2373,9 +2379,16 @@ internal fun chainToFailureVerdict(chain: CauseChain, notConnected: String): Fai
             ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
             ?: chain.imsExtraText?.takeIf { it.isNotBlank() }
     }
-    val vague = CallFailureDisplay.isVague(phrase != null, chain.sipStatus, chain.imsCode, chain.imsExtra)
-    val main = phrase?.takeUnless { vague } ?: notConnected
-    val codeLine = if (vague && phrase != null) "$phrase · $reportedCodeLine" else reportedCodeLine
+    val (main, codeLine) = CallFailureDisplay.lines(
+        reported = phrase,
+        code = reportedCodeLine,
+        sipStatus = chain.sipStatus,
+        imsCode = chain.imsCode,
+        imsExtra = chain.imsExtra,
+        // Android's precise cause uses the Q.850 number for an unallocated number.
+        q850Causes = listOfNotNull(q850Cause, chain.preciseCause?.takeIf { !chain.preciseCauseDefaulted }),
+        words = words,
+    )
     val retryAdvice = when (chain.retryAdvice) {
         "retry-now" -> RetryAdvice.retryNow
         "retry-later" -> RetryAdvice.retryLater

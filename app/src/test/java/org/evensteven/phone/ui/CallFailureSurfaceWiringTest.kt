@@ -121,7 +121,7 @@ class CallFailureSurfaceWiringTest {
         assertTrue("block callFailure?.let chain",
             Regex("""callFailure\?\.let \{ chain ->""").containsMatchIn(main))
         assertTrue("verdict interim composition wired",
-            main.contains("chainToFailureVerdict(chain, stringResource(R.string.call_not_connected))"))
+            main.contains("chainToFailureVerdict(chain, callFailureWords(LocalContext.current))"))
         assertTrue("dismiss consumes svc-e slot once",
             main.contains("consumeLastCallFailure()"))
     }

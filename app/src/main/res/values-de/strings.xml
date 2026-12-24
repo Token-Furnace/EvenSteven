@@ -95,6 +95,8 @@
     <string name="sip_incoming_unencrypted_refused">Anruf von %1$s abgelehnt: Diese Leitung verlangt Verschlüsselung, der Anrufer hat keine angeboten.</string>
     <string name="route_err_cellular_failed">SIM-Anruf über Android Telecom fehlgeschlagen.</string>
     <string name="call_not_connected">Anruf nicht verbunden</string>
+    <string name="call_declined">Anruf abgelehnt</string>
+    <string name="call_number_not_found">Nummer nicht gefunden</string>
     <string name="call_again">Erneut anrufen</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>

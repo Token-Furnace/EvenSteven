@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui
 
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.ui.components.callFailureLine
 import org.junit.Assert.assertEquals
@@ -20,7 +21,9 @@ import org.junit.Test
 class CallFailureVerdictTest {
 
     /** The app passes the translated text; the tests use the English one. */
-    private fun chainToFailureVerdict(chain: CauseChain) = chainToFailureVerdict(chain, "Call not connected")
+    private val words = CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")
+
+    private fun chainToFailureVerdict(chain: CauseChain) = chainToFailureVerdict(chain, words)
 
     @Test
     fun sim404_unansweredOnS25_isVague_numberNotValidIsNeverTheMainLine() {
@@ -56,7 +59,9 @@ class CallFailureVerdictTest {
 
     @Test
     fun missingReason_usesTheTranslatedText() {
-        val verdict = chainToFailureVerdict(CauseChain(telecomCode = 1), "Anruf nicht verbunden")
+        val verdict = chainToFailureVerdict(
+            CauseChain(telecomCode = 1), words.copy(notConnected = "Anruf nicht verbunden")
+        )
         assertEquals("Anruf nicht verbunden", verdict.plainMessage)
     }
 
@@ -122,21 +127,32 @@ class CallFailureVerdictTest {
         assertEquals("SIP 486", verdict.exactCode)
     }
 
-    @Test
-    fun sip404_keepsNotFoundMainLine_genericVerbatimPath() {
-        // SIP 404 keeps "Not Found" as the main line exactly as reported
-        // (Shri 13:48Z scope: SIP 404 is NOT vague); generic verbatim path,
-        // code underneath, no special layout branch.
-        val verdict = chainToFailureVerdict(
-            CauseChain(
-                telecomCode = 3,
-                telecomLabel = "SIP 404",
-                telecomDescription = "Not Found",
-                sipStatus = 404,
-            )
+    private fun sip(status: Int, phrase: String?, q850: Int? = null) = chainToFailureVerdict(
+        CauseChain(
+            telecomCode = 3, telecomLabel = "SIP $status", telecomDescription = phrase, sipStatus = status,
+            sipReasonProtocol = q850?.let { "Q.850" }, sipReasonCause = q850,
         )
-        assertEquals("Not Found", verdict.plainMessage)
-        assertEquals("SIP 404", verdict.exactCode)
+    ).let { it.plainMessage to it.exactCode }
+
+    @Test
+    fun sip404_isNotCertain_mainCallNotConnected_reportedTextUnderneath() {
+        // Shri, 24 December 2026: "Not Found" doesn't say what isn't found.
+        assertEquals("Call not connected" to "Not Found · SIP 404", sip(404, "Not Found"))
+    }
+
+    @Test
+    fun numberCertainlyNotFound_saysSoUnderneath() {
+        assertEquals("Call not connected" to "Number not found · SIP 604", sip(604, "Does Not Exist Anywhere"))
+        assertEquals("Call not connected" to "Number not found · SIP 410", sip(410, "Gone"))
+        assertEquals("Call not connected" to "Number not found · SIP 404 · Q.850 1", sip(404, "Not Found", q850 = 1))
+        // Q.850 3, no route: the number may well exist.
+        assertEquals("Call not connected" to "Not Found · SIP 404 · Q.850 3", sip(404, "Not Found", q850 = 3))
+    }
+
+    @Test
+    fun sip603_mainCallDeclined_reportedTextUnderneath() {
+        assertEquals("Call declined" to "Decline · SIP 603", sip(603, "Decline"))
+        assertEquals("Call declined" to "SIP 603", sip(603, null))
     }
 
     @Test
@@ -173,9 +189,9 @@ class CallFailureVerdictTest {
     }
 
     @Test
-    fun sim404_imsNotFoundCode_vagueListOnSimCallsOnly_mainCallNotConnected() {
-        // Steve OK 13:59Z: 404 on SIM calls only -> vague; small line reported
-        // text + code. SIP 404 keeps "Not Found" (pinned separately).
+    fun sim404_imsNotFoundCode_mainCallNotConnected() {
+        // Steve OK 13:59Z: 404 -> vague; small line reported
+        // text + code.
         val verdict = chainToFailureVerdict(
             CauseChain(
                 telecomCode = 5,

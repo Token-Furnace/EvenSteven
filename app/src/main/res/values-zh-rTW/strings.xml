@@ -95,6 +95,8 @@
     <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">透過 Android Telecom 撥打 SIM 電話失敗。</string>
     <string name="call_not_connected">通話未接通</string>
+    <string name="call_declined">通話已被拒接</string>
+    <string name="call_number_not_found">找不到該號碼</string>
     <string name="call_again">再次撥打</string>
     <string name="route_err_remote_emergency">遠端控制無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>

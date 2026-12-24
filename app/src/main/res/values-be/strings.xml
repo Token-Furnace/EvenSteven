@@ -95,6 +95,8 @@
     <string name="sip_incoming_unencrypted_refused">Выклік ад %1$s адхілены: гэтая лінія патрабуе шыфравання, а абанент яго не прапанаваў.</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
     <string name="call_not_connected">Выклік не злучаны</string>
+    <string name="call_declined">Выклік адхілены</string>
+    <string name="call_number_not_found">Нумар не знойдзены</string>
     <string name="call_again">Патэлефанаваць зноў</string>
     <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
     <string name="dialpad_line_offline">%1$s не ў сетцы</string>

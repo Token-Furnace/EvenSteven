@@ -95,6 +95,8 @@
     <string name="sip_incoming_unencrypted_refused">تم رفض المكالمة من %1$s: يتطلب هذا الخط التشفير ولم يعرضه المتصل.</string>
     <string name="route_err_cellular_failed">فشل إجراء مكالمة SIM عبر Android Telecom.</string>
     <string name="call_not_connected">لم يتم توصيل المكالمة</string>
+    <string name="call_declined">تم رفض المكالمة</string>
+    <string name="call_number_not_found">لم يتم العثور على الرقم</string>
     <string name="call_again">اتصال مرة أخرى</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
     <string name="dialpad_line_offline">%1$s غير متصل</string>

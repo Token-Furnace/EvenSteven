@@ -2349,12 +2349,16 @@
       "label": {
         "text": null,
         "stringResource": "R.string.call_not_connected",
+        "alternativeStringResources": [
+          "R.string.call_declined",
+          "R.string.call_number_not_found"
+        ],
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
       "states": [
-        "main line: reason exactly as reported, or R.string.call_not_connected when it is missing or vague",
-        "small line: exact code; for a vague reason the reported text goes before it",
+        "main line: reason exactly as reported; R.string.call_not_connected when it is missing or vague; R.string.call_declined for SIP 603",
+        "small line: exact code; for a vague or declined reason the reported text goes before it, for a number that certainly does not exist (SIP 604, 410, Q.850 1) R.string.call_number_not_found",
         "stays until closed"
       ],
       "actions": [],

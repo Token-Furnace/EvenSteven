@@ -95,6 +95,8 @@
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
     <string name="call_not_connected">Zvans nav savienots</string>
+    <string name="call_declined">Zvans noraidīts</string>
+    <string name="call_number_not_found">Numurs nav atrasts</string>
     <string name="call_again">Zvanīt vēlreiz</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>

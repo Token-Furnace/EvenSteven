@@ -194,32 +194,66 @@ object CallFailureDisplay {
     private const val IMS_SIP_FIRST = 321
     private const val IMS_SIP_LAST = 362
 
+    /** Q.850 cause 1, unallocated (unassigned) number. */
+    private const val Q850_UNALLOCATED_NUMBER = 1
+
+    /** The app's own texts, translated by the caller. Everything else is shown as reported. */
+    data class Words(val notConnected: String, val declined: String, val numberNotFound: String)
+
+    /** The two lines of a failed call: [main], and [small] underneath. */
+    data class Lines(val main: String, val small: String?)
+
     /**
-     * True when what was reported doesn't tell the user why the call failed:
-     * - no reason text at all;
-     * - 403, RFC 3261 §21.4.4: "The server understood the request, but is
-     *   refusing to fulfill it." It doesn't say why;
-     * - 404 on a SIM call only. RFC 3261 §21.4.5 says "The server has definitive
-     *   information that the user does not exist", but the S25 reported it for a
-     *   number that rang and wasn't answered (IMS 1515 with 404, 22 December 2026).
-     * A SIP 404 has no IMS code and keeps "Not Found".
+     * The two lines shown for a failed call (Shri, 23 and 24 December 2026).
+     * [reported] is the reason text as received, [code] the code line.
+     *
+     * - The number certainly doesn't exist: "Call not connected", with
+     *   "Number not found" and the code underneath. That is certain only for
+     *   604 (RFC 3261 §21.6.3: "The server has authoritative information that the
+     *   user indicated in the Request-URI does not exist anywhere"), 410 (§21.4.11:
+     *   "no longer available at the server and no forwarding address is known")
+     *   and a received Q.850 cause 1, unallocated number.
+     * - 603 (§21.6.2: "the user explicitly does not wish to or cannot
+     *   participate"): "Call declined". The standard text "Decline" reads like a
+     *   button. It doesn't say who declined: carriers also use 603 when they block.
+     * - No text, 403 or 404: "Call not connected", the reported text underneath.
+     *   403 (§21.4.4) is "refusing to fulfill it" and doesn't say why. 404
+     *   (§21.4.5) should mean that the user doesn't exist, but RFC 3398 §7.2.4.1
+     *   also maps "no route" to it, and the S25 reported it for a number that rang
+     *   and wasn't answered (IMS 1515 with 404, 22 December 2026).
+     * - Anything else: the reason exactly as reported.
      */
-    fun isVague(hasText: Boolean, sipStatus: Int?, imsCode: Int?, imsExtra: Int?): Boolean =
-        !hasText || sipStatus == 403 ||
-            imsCode == IMS_FORBIDDEN || imsCode == IMS_NOT_FOUND ||
-            (imsCode == IMS_UNOBTAINABLE_NUMBER && imsExtra == 404)
-
-    private fun isVague(fields: CallFailureFields?, transport: CallTransportType): Boolean =
-        isVague(reasonMain(fields, transport) != null, fields?.sipStatus, fields?.imsCode, fields?.imsExtra)
-
-    /** Main line: the reason as reported, or [notConnected] (translated by the caller) when it is vague. */
-    fun mainLine(fields: CallFailureFields?, transport: CallTransportType, notConnected: String): String =
-        reasonMain(fields, transport)?.takeUnless { isVague(fields, transport) } ?: notConnected
-
-    /** Small line: the code; for a vague reason the reported text goes before it, "Forbidden · SIP 403". */
-    fun smallLine(fields: CallFailureFields?, transport: CallTransportType): String? {
-        val code = codeLine(fields, transport)
-        if (!isVague(fields, transport)) return code
-        return listOfNotNull(reasonMain(fields, transport), code).joinToString(" · ").ifBlank { null }
+    fun lines(
+        reported: String?,
+        code: String?,
+        sipStatus: Int?,
+        imsCode: Int?,
+        imsExtra: Int?,
+        q850Causes: List<Int>,
+        words: Words,
+    ): Lines {
+        val status = sipStatus ?: networkSipStatus(imsCode, imsExtra)
+        fun under(text: String?) = listOfNotNull(text, code).joinToString(" · ").ifBlank { null }
+        return when {
+            status == 604 || status == 410 || Q850_UNALLOCATED_NUMBER in q850Causes ->
+                Lines(words.notConnected, under(words.numberNotFound))
+            status == 603 -> Lines(words.declined, under(reported))
+            reported == null || status == 403 || status == 404 ||
+                imsCode == IMS_FORBIDDEN || imsCode == IMS_NOT_FOUND ->
+                Lines(words.notConnected, under(reported))
+            else -> Lines(reported, code)
+        }
     }
+
+    /** [lines] for a stored call: Recents and the contact card. */
+    fun lines(fields: CallFailureFields?, transport: CallTransportType, words: Words): Lines = lines(
+        reported = reasonMain(fields, transport),
+        code = codeLine(fields, transport),
+        sipStatus = fields?.sipStatus,
+        imsCode = fields?.imsCode,
+        imsExtra = fields?.imsExtra,
+        // Android's precise cause uses the Q.850 number for an unallocated number.
+        q850Causes = listOfNotNull(fields?.q850Cause(), fields?.preciseCause?.takeIf { !fields.preciseCauseDefaulted }),
+        words = words,
+    )
 }
