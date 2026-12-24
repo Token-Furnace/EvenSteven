@@ -169,6 +169,29 @@ test('sending the same report again returns the first receipt', async () => {
   assert.equal((await rows()).length, 2);
 });
 
+test('stores a keyed hash, not a plain hash of the text and e-mail', async () => {
+  const install = newInstall();
+  const value = reportWithEmail('Froze on 2026-12-23.', 'reporter@example.com');
+  const first = await send(install, value);
+  assert.equal(first.status, 201);
+  const [row] = await rows();
+  const payload = `1\n${row.text}\n${value.email}`;
+  assert.notEqual(row.text_hash, createHash('sha256').update(payload).digest('hex'));
+  assert.equal(row.text_hash, createHmac('sha256', 'x'.repeat(40))
+    .update(`evensteven-report-hash-v1\n${payload}`).digest('hex'));
+  // The same report still returns its first receipt; other content is refused.
+  const again = await send(install, value);
+  assert.equal(again.status, 200);
+  assert.equal(again.receipt, first.receipt);
+  assert.equal((await send(install, { ...value, text: 'Changed' })).answer, '409 submission_changed');
+
+  const noEmail = report('Froze on 2026-12-23.');
+  assert.equal((await send(install, noEmail)).status, 201);
+  const plain = createHash('sha256').update(`0\n${noEmail.text}`).digest('hex');
+  const saved = (await rows()).find((entry) => entry.submission_id === noEmail.submissionId);
+  assert.notEqual(saved.text_hash, plain);
+});
+
 // --- optional contact e-mail (#828) ---
 
 test('stores an e-mail when given and never echoes it', async () => {

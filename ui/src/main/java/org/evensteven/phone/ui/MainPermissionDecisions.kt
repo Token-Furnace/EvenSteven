@@ -16,7 +16,11 @@ object MainPermissionDecisions {
     ): Boolean = denied.isNotEmpty() &&
         denied.none { it in rationaleBefore || it in rationaleAfter }
     fun startupPermissions(sdkInt: Int): List<String> = buildList {
-        add(Manifest.permission.RECORD_AUDIO)
+        // #1105: RECORD_AUDIO is deliberately NOT asked at startup any more —
+        // opening any screen (a conversation included) must never prompt for
+        // the microphone. It is asked at first need (call placement) via
+        // needsMicrophonePermissionForCall. Every other startup permission,
+        // its order and the #982 once-per-task ask stay unchanged.
         add(Manifest.permission.READ_CONTACTS)
         add(Manifest.permission.READ_PHONE_STATE)
         add(Manifest.permission.CALL_PHONE)
@@ -59,6 +63,15 @@ object MainPermissionDecisions {
 
     fun needsCameraPermissionForCall(withVideo: Boolean, hasCamera: Boolean): Boolean =
         withVideo && !hasCamera
+
+    /**
+     * #1105: the microphone is a first-need permission. True when placing a
+     * call requires asking for RECORD_AUDIO first: it is missing and the dial
+     * is not an emergency one (never delay an emergency dial with a prompt).
+     * Emergency dials and granted microphones place directly.
+     */
+    fun needsMicrophonePermissionForCall(hasMic: Boolean, emergencyDial: Boolean = false): Boolean =
+        !hasMic && !emergencyDial
 
     fun shouldStartSipForegroundService(
         hasEnabledSip: Boolean,

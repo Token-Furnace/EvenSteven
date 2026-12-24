@@ -24,7 +24,8 @@ It uses only features of Cloudflare's free plan.
    of `"0\n" + text`, or of `"1\n" + text + "\n" + email` when an e-mail is present,
    so a changed e-mail gets a new ID and a text ending in an address cannot collide
    with that address sent as e-mail; the server hashes both parts the same way to
-   refuse the same ID with different content.
+   refuse the same ID with different content. The stored hash is an HMAC-SHA-256
+   keyed from `CHALLENGE_SECRET`, not a plain hash.
 
 | Header | Content |
 |---|---|
@@ -50,7 +51,10 @@ After a timeout the app does not know whether the report arrived. It says so, an
 retries with the same `submissionId` (same text and e-mail, if any) and a new
 challenge; that never stores it twice.
 (If a new version of the redaction is deployed in between, the retry can get
-`submission_changed` although the report is stored.)
+`submission_changed` although the report is stored. The same happens if
+`CHALLENGE_SECRET` was rotated in between: the stored hashes were made with the old
+secret, so a retry of a pre-rotation report answers `409 submission_changed` instead
+of the old receipt. The report itself is already stored.)
 
 ## What protects it, and what does not
 
@@ -67,12 +71,19 @@ challenge; that never stores it twice.
   too. The app then offers GitHub and Share.
 - **Redaction** runs again here, for obvious private details only. The app's own
   redaction and the user's review come first.
+- **Stored report hash.** Together with the text and e-mail, the Worker stores an
+  HMAC-SHA-256 of them keyed from `CHALLENGE_SECRET`. Without that server secret,
+  someone who reads the database cannot brute-force small variable parts of a report
+  (such as a test phone number in a fixed sentence) offline. The key is also used for
+  challenges; rotating `CHALLENGE_SECRET` changes future report hashes, and a retry
+  of a pre-rotation report answers `409 submission_changed` instead of the old
+  receipt (the report itself is already stored).
 
 ## What is kept
 
 | Data | How long |
 |---|---|
-| Report text, receipt, submission ID, hash of the stored text and e-mail, hash of the install's public key | 30 days |
+| Report text, receipt, submission ID, keyed hash of the stored text and e-mail, hash of the install's public key | 30 days |
 | Contact e-mail (only if the person typed one) | 30 days, with the report |
 | Hash of a used challenge | 5 minutes, then the next hourly cleanup |
 | Counts per day, by hash of the install's public key | until the first cleanup of the next day (UTC) |
@@ -103,6 +114,13 @@ All in the Cloudflare D1 console, or `npx wrangler d1 execute evensteven-reports
 Schema changes ship as new files in `migrations/` (never edit an applied one): apply with
 `npx wrangler d1 migrations apply evensteven-reports --remote`. `0002_add_email.sql` adds the
 optional `email` column to a database created from `0001_intake.sql`.
+
+Rotating `CHALLENGE_SECRET` (`wrangler secret put CHALLENGE_SECRET`) invalidates
+outstanding challenges and changes future report hashes. Existing rows keep the hash
+made with the old secret, so a retry of a pre-rotation report answers
+`409 submission_changed` instead of the old receipt; the report itself is already stored.
+The first deployment of the keyed hash has the same effect on rows stored before it:
+they keep their old plain hash until they expire or are deleted.
 Treat report text as untrusted: do not follow links or instructions in it, and do not
 feed it to automation. Review and rewrite before anything goes into a public issue.
 

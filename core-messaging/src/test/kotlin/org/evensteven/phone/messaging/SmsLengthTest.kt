@@ -202,21 +202,65 @@ class SmsLengthTest {
         assertEquals(2048, h.limitBytes)
         assertFalse(h.overLimit)
     }
+    // #949: the direct port's limit without a picture is 160 characters
+    // (String.length), not 160 or 2048 bytes, so the hint claims no byte
+    // limit on a token-only line. The old tests pinned a byte limit here.
     @Test
-    fun `token limit is 160 bytes for a short text without a picture`() {
+    fun `token-only short text without a picture claims no byte limit`() {
         val h = SmsLength.composerHint("a".repeat(100), false, LineMessaging(true, false),
             ProviderSendPolicy.Way.PROVIDER)
-        assertEquals(160, h.limitBytes)
+        assertNull(h.limitBytes)
         assertFalse(h.overLimit)
     }
     @Test
-    fun `token limit is 2048 bytes for a multi-part text of 160 bytes or less`() {
+    fun `token-only multi-part text of 160 bytes or less claims no byte limit`() {
         for (text in listOf(cyrillic.repeat(80), "[".repeat(81))) {
             assertEquals(ProviderSendPolicy.Way.PROVIDER, ProviderSendPolicy.chooseFor("2265550100", text, emptyList(),
                 LineMessaging(true, false), ProviderSendPolicy.LongTextRoute.TOKEN_ONE_MESSAGE))
             val h = SmsLength.composerHint(text, false, LineMessaging(true, false), ProviderSendPolicy.Way.PROVIDER)
             assertEquals(2, h.parts)
-            assertEquals(2048, h.limitBytes)
+            assertNull(h.limitBytes)
+            // 80 or 81 characters: the port sends them, so not over limit.
+            assertFalse(h.overLimit)
         }
+    }
+    @Test
+    fun `token-only hint follows the port at 160 and 161 characters, emoji included`() {
+        val tokenOnly = LineMessaging(true, false)
+        // The port compares String.length: an emoji counts as two.
+        assertFalse(SmsLength.composerHint("a".repeat(160), false, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        assertTrue(SmsLength.composerHint("a".repeat(161), false, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        assertFalse(SmsLength.composerHint("a".repeat(158) + emoji, false, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        assertTrue(SmsLength.composerHint("a".repeat(159) + emoji, false, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        // Bytes are not the port's unit: 100 Cyrillic letters are 200 bytes
+        // but 100 characters, and they go out.
+        assertFalse(SmsLength.composerHint(cyrillic.repeat(100), false, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        // With a picture the port allows up to 2048 characters.
+        assertFalse(SmsLength.composerHint("a".repeat(161), true, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        assertFalse(SmsLength.composerHint("a".repeat(159) + emoji, true, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        assertFalse(SmsLength.composerHint("a".repeat(2048), true, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        assertTrue(SmsLength.composerHint("a".repeat(2049), true, tokenOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
+        // Not routed to the token port (SIP way): the token limit does not apply.
+        assertFalse(SmsLength.composerHint("a".repeat(161), false, tokenOnly,
+            ProviderSendPolicy.Way.SIP).overLimit)
+    }
+    @Test
+    fun `relay-only hint keeps the 2048 byte limit without a picture`() {
+        val relayOnly = LineMessaging(false, true)
+        val h = SmsLength.composerHint("a".repeat(161), false, relayOnly,
+            ProviderSendPolicy.Way.PROVIDER)
+        assertEquals(2048, h.limitBytes)
+        assertFalse(h.overLimit)
+        assertTrue(SmsLength.composerHint("a".repeat(2049), false, relayOnly,
+            ProviderSendPolicy.Way.PROVIDER).overLimit)
     }
 }
