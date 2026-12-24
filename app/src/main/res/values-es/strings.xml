@@ -460,9 +460,9 @@
     <string name="sip_log_clear">Limpiar</string>
     <string name="quality_title">Calidad de la llamada</string>
     <string name="quality_you_hear">Usted oye</string>
-    <string name="quality_they_hear">La otra persona oye</string>
+    <string name="quality_your_sound">Su sonido</string>
     <string name="quality_you_see">Usted ve</string>
-    <string name="quality_they_see">La otra persona ve</string>
+    <string name="quality_your_picture">Su imagen</string>
     <string name="quality_good">Buena</string>
     <string name="quality_fair">Regular</string>
     <string name="quality_poor">Mala</string>

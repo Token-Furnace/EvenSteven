@@ -451,9 +451,9 @@
     <string name="sip_log_clear">清空</string>
     <string name="quality_title">通话质量</string>
     <string name="quality_you_hear">您听到的声音</string>
-    <string name="quality_they_hear">对方听到的声音</string>
+    <string name="quality_your_sound">您的声音</string>
     <string name="quality_you_see">您看到的画面</string>
-    <string name="quality_they_see">对方看到的画面</string>
+    <string name="quality_your_picture">您的画面</string>
     <string name="quality_good">良好</string>
     <string name="quality_fair">一般</string>
     <string name="quality_poor">较差</string>

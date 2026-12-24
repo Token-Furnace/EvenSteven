@@ -491,9 +491,9 @@
     <string name="sip_log_clear">Очистить</string>
     <string name="quality_title">Качество звонка</string>
     <string name="quality_you_hear">Вы слышите</string>
-    <string name="quality_they_hear">Собеседник слышит</string>
+    <string name="quality_your_sound">Ваш звук</string>
     <string name="quality_you_see">Вы видите</string>
-    <string name="quality_they_see">Собеседник видит</string>
+    <string name="quality_your_picture">Ваше изображение</string>
     <string name="quality_good">Хорошо</string>
     <string name="quality_fair">Средне</string>
     <string name="quality_poor">Плохо</string>

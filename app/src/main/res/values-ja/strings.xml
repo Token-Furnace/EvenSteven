@@ -451,9 +451,9 @@
     <string name="sip_log_clear">クリア</string>
     <string name="quality_title">通話品質</string>
     <string name="quality_you_hear">自分に聞こえる音</string>
-    <string name="quality_they_hear">相手に聞こえる音</string>
+    <string name="quality_your_sound">自分の音声</string>
     <string name="quality_you_see">自分に見える映像</string>
-    <string name="quality_they_see">相手に見える映像</string>
+    <string name="quality_your_picture">自分の映像</string>
     <string name="quality_good">良好</string>
     <string name="quality_fair">普通</string>
     <string name="quality_poor">不良</string>

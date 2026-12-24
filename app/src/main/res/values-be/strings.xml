@@ -478,9 +478,9 @@
     <string name="sip_log_clear">Ачысціць</string>
     <string name="quality_title">Якасць выкліку</string>
     <string name="quality_you_hear">Вы чуеце</string>
-    <string name="quality_they_hear">Суразмоўца чуе</string>
+    <string name="quality_your_sound">Ваш гук</string>
     <string name="quality_you_see">Вы бачыце</string>
-    <string name="quality_they_see">Суразмоўца бачыць</string>
+    <string name="quality_your_picture">Ваша выява</string>
     <string name="quality_good">Добра</string>
     <string name="quality_fair">Пасрэдна</string>
     <string name="quality_poor">Дрэнна</string>

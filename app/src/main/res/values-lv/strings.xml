@@ -469,9 +469,9 @@
     <string name="sip_log_clear">Notīrīt</string>
     <string name="quality_title">Zvana kvalitāte</string>
     <string name="quality_you_hear">Jūs dzirdat</string>
-    <string name="quality_they_hear">Otra puse dzird</string>
+    <string name="quality_your_sound">Jūsu skaņa</string>
     <string name="quality_you_see">Jūs redzat</string>
-    <string name="quality_they_see">Otra puse redz</string>
+    <string name="quality_your_picture">Jūsu attēls</string>
     <string name="quality_good">Laba</string>
     <string name="quality_fair">Viduvēja</string>
     <string name="quality_poor">Slikta</string>

@@ -103,9 +103,9 @@ fun CallProblemLine(problem: CallProblem?, onClick: () -> Unit) {
 fun CallQualityVerdict(quality: CallQualitySummary, problems: List<CallProblem>, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().testTag("call_quality"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         QualityRow(stringResource(R.string.quality_you_hear), stringResource(quality.youHear.textRes()))
-        QualityRow(stringResource(R.string.quality_they_hear), stringResource(quality.theyHear.textRes()))
+        QualityRow(stringResource(R.string.quality_your_sound), stringResource(quality.theyHear.textRes()))
         quality.youSee?.let { QualityRow(stringResource(R.string.quality_you_see), stringResource(it.textRes())) }
-        quality.theySee?.let { QualityRow(stringResource(R.string.quality_they_see), stringResource(it.textRes())) }
+        quality.theySee?.let { QualityRow(stringResource(R.string.quality_your_picture), stringResource(it.textRes())) }
         if (problems.isEmpty()) {
             Text(stringResource(R.string.quality_no_problems), style = MaterialTheme.typography.bodyMedium)
         }

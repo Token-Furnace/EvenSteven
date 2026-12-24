@@ -460,9 +460,9 @@
     <string name="sip_log_clear">Tühjenda</string>
     <string name="quality_title">Kõne kvaliteet</string>
     <string name="quality_you_hear">Sina kuuled</string>
-    <string name="quality_they_hear">Teine pool kuuleb</string>
+    <string name="quality_your_sound">Teie heli</string>
     <string name="quality_you_see">Sina näed</string>
-    <string name="quality_they_see">Teine pool näeb</string>
+    <string name="quality_your_picture">Teie pilt</string>
     <string name="quality_good">Hea</string>
     <string name="quality_fair">Rahuldav</string>
     <string name="quality_poor">Halb</string>

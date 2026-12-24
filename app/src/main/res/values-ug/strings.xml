@@ -460,9 +460,9 @@
     <string name="sip_log_clear">تازىلاش</string>
     <string name="quality_title">چاقىرىش سۈپىتى</string>
     <string name="quality_you_hear">سىز ئاڭلايسىز</string>
-    <string name="quality_they_hear">قارشى تەرەپ ئاڭلايدۇ</string>
+    <string name="quality_your_sound">ئاۋازىڭىز</string>
     <string name="quality_you_see">سىز كۆرىسىز</string>
-    <string name="quality_they_see">قارشى تەرەپ كۆرىدۇ</string>
+    <string name="quality_your_picture">كۆرۈنۈشىڭىز</string>
     <string name="quality_good">ياخشى</string>
     <string name="quality_fair">ئوتتۇراھال</string>
     <string name="quality_poor">ناچار</string>

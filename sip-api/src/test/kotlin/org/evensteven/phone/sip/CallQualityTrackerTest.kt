@@ -152,6 +152,14 @@ class CallQualityTrackerTest {
     }
 
     @Test
+    fun `a full uplink is poor even while the far end still reports no loss`() {
+        // Seen with a 64 kbit/s cap: 0.0 % reported, 1.2 s round trip, a quarter of the packets dropped.
+        repeat(9) { second(lossOut = 0f, rttMs = 1200f) }
+        assertEquals(QualityGrade.POOR, summary.theyHear)
+        assertEquals(listOf(CallProblem.DELAY), tracker.live())
+    }
+
+    @Test
     fun `the stored form comes back equal`() {
         repeat(9) { second(lossIn = 3f, lossOut = 9f, picture = VideoHealthState.BLACK, video = video(lossOut = 4f)) }
         assertEquals(summary, CallQualitySummary.decode(summary.encode()))

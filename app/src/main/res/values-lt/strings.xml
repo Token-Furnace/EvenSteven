@@ -478,9 +478,9 @@
     <string name="sip_log_clear">Išvalyti</string>
     <string name="quality_title">Skambučio kokybė</string>
     <string name="quality_you_hear">Jūs girdite</string>
-    <string name="quality_they_hear">Kita pusė girdi</string>
+    <string name="quality_your_sound">Jūsų garsas</string>
     <string name="quality_you_see">Jūs matote</string>
-    <string name="quality_they_see">Kita pusė mato</string>
+    <string name="quality_your_picture">Jūsų vaizdas</string>
     <string name="quality_good">Gera</string>
     <string name="quality_fair">Vidutinė</string>
     <string name="quality_poor">Prasta</string>

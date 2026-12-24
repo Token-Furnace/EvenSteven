@@ -30,6 +30,10 @@ enum class CallProblem {
 data class CallQualitySummary(
     val seconds: Int,
     val youHear: QualityGrade,
+    /**
+     * Our sound as far as the next media endpoint reports it. A PBX in between answers for
+     * itself, so this is no claim about what the other person hears.
+     */
     val theyHear: QualityGrade,
     /** Null for a call without that picture. */
     val youSee: QualityGrade?,
@@ -63,9 +67,9 @@ data class CallQualitySummary(
     fun report(): String = buildString {
         fun one(value: Float) = String.format(Locale.ROOT, "%.1f", value)
         append("Length: $seconds s\n")
-        append("You hear: ${word(youHear)}, they hear: ${word(theyHear)}\n")
+        append("You hear: ${word(youHear)}, your sound: ${word(theyHear)}\n")
         if (youSee != null || theySee != null) {
-            append("You see: ${word(youSee)}, they see: ${word(theySee)}\n")
+            append("You see: ${word(youSee)}, your picture: ${word(theySee)}\n")
         }
         append("Problems: ${problems.joinToString { it.name.lowercase().replace('_', ' ') }.ifEmpty { "none found" }}\n")
         append("Audio: $audioCodec, lost receiving ${one(lossReceivedPercent)} %, ")
@@ -168,7 +172,7 @@ class CallQualityTracker {
         if (lossOut != null) { lossOutSum += lossOut; lossOutCount++ }
         if (rtt != null) { rttSum += rtt; rttCount++ }
 
-        if (picture != VideoHealthState.NOT_EXPECTED && picture != VideoHealthState.UNSUPPORTED) {
+        if (picture != VideoHealthState.NOT_EXPECTED) {
             pictureSeconds++
             if (stats.videoCodec.isNotBlank()) videoCodec = stats.videoCodec
         }

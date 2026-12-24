@@ -478,9 +478,9 @@
     <string name="sip_log_clear">Clear</string>
     <string name="quality_title">Call quality</string>
     <string name="quality_you_hear">You hear</string>
-    <string name="quality_they_hear">They hear</string>
+    <string name="quality_your_sound">Your sound</string>
     <string name="quality_you_see">You see</string>
-    <string name="quality_they_see">They see</string>
+    <string name="quality_your_picture">Your picture</string>
     <string name="quality_good">Good</string>
     <string name="quality_fair">Fair</string>
     <string name="quality_poor">Poor</string>

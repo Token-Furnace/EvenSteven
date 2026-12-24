@@ -460,9 +460,9 @@
     <string name="sip_log_clear">Tyhjennä</string>
     <string name="quality_title">Puhelun laatu</string>
     <string name="quality_you_hear">Sinä kuulet</string>
-    <string name="quality_they_hear">Toinen osapuoli kuulee</string>
+    <string name="quality_your_sound">Oma ääni</string>
     <string name="quality_you_see">Sinä näet</string>
-    <string name="quality_they_see">Toinen osapuoli näkee</string>
+    <string name="quality_your_picture">Oma kuva</string>
     <string name="quality_good">Hyvä</string>
     <string name="quality_fair">Kohtalainen</string>
     <string name="quality_poor">Huono</string>

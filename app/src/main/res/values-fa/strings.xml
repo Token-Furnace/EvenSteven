@@ -460,9 +460,9 @@
     <string name="sip_log_clear">پاک کردن</string>
     <string name="quality_title">کیفیت تماس</string>
     <string name="quality_you_hear">آنچه شما می‌شنوید</string>
-    <string name="quality_they_hear">آنچه طرف مقابل می‌شنود</string>
+    <string name="quality_your_sound">صدای شما</string>
     <string name="quality_you_see">آنچه شما می‌بینید</string>
-    <string name="quality_they_see">آنچه طرف مقابل می‌بیند</string>
+    <string name="quality_your_picture">تصویر شما</string>
     <string name="quality_good">خوب</string>
     <string name="quality_fair">متوسط</string>
     <string name="quality_poor">ضعیف</string>

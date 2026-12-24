@@ -496,9 +496,9 @@
     <string name="sip_log_clear">مسح</string>
     <string name="quality_title">جودة المكالمة</string>
     <string name="quality_you_hear">ما تسمعه</string>
-    <string name="quality_they_hear">ما يسمعه الطرف الآخر</string>
+    <string name="quality_your_sound">صوتك</string>
     <string name="quality_you_see">ما تراه</string>
-    <string name="quality_they_see">ما يراه الطرف الآخر</string>
+    <string name="quality_your_picture">صورتك</string>
     <string name="quality_good">جيدة</string>
     <string name="quality_fair">متوسطة</string>
     <string name="quality_poor">ضعيفة</string>

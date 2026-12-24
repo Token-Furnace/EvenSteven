@@ -475,9 +475,9 @@
     <string name="sip_log_clear">נקה</string>
     <string name="quality_title">איכות השיחה</string>
     <string name="quality_you_hear">מה שומעים אצלך</string>
-    <string name="quality_they_hear">מה שומעים בצד השני</string>
+    <string name="quality_your_sound">הקול שלך</string>
     <string name="quality_you_see">מה רואים אצלך</string>
-    <string name="quality_they_see">מה רואים בצד השני</string>
+    <string name="quality_your_picture">התמונה שלך</string>
     <string name="quality_good">טובה</string>
     <string name="quality_fair">בינונית</string>
     <string name="quality_poor">גרועה</string>

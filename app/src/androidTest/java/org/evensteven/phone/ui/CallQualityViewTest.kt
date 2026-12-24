@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -36,9 +37,11 @@ class CallQualityViewTest {
     @Test
     fun theLineInTheCallIsOnlyThereWithAProblem() {
         var taps = 0
-        var problem: CallProblem? = CallProblem.NO_SOUND_RECEIVED
-        composeRule.setContent { MaterialTheme { CallProblemLine(problem) { taps++ } } }
+        val problem = mutableStateOf<CallProblem?>(CallProblem.NO_SOUND_RECEIVED)
+        composeRule.setContent { MaterialTheme { CallProblemLine(problem.value) { taps++ } } }
         composeRule.onNodeWithTag("incall_problem_line").performClick()
         assertEquals(1, taps)
+        composeRule.runOnIdle { problem.value = null }
+        composeRule.onAllNodesWithTag("incall_problem_line").assertCountEquals(0)
     }
 }
