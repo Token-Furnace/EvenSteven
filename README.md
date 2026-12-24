@@ -119,6 +119,12 @@ revoked role, or a reached deadline lets the call ring instead of rejecting
 it. A blocked SIP call is answered 486, so other phones on the same number keep
 ringing. Blocked calls stay in Recents with the reason. Outgoing calls are not screened.
 
+## Disclosures for this release
+
+- **ScamCallCheck:** per-line consent + master screening on; automatic lookup sends caller digits only (GET scamcallcheck.com/api/number/{digits}) on eligible incoming calls; no name/message body/timestamp/line ID. Manual report (call or SMS) opens scamcallcheck.com/number/{digits}#report in browser only after confirm; CANCEL opens no report page and sends nothing for the report — but note an automatic lookup may already have occurred during the call if consent was on.
+- **Spam-list publishers:** lists are downloaded/refreshed FROM publishers at fixed HTTPS URLs (cite SpamListCatalog lines); matching happens locally on-device; your calls/messages are not sent to publishers for matching.
+- **Blocked texts:** texts from blocked senders are kept in EvenSteven's private Blocked folder/storage, NOT the normal inbox/shared SMS store.
+
 For call history (#15): `:app` -> `:data` -> `:core-model`, where
 `:data` is a pure-JVM module holding the Android-free `HistorySnapshot`
 publication policy, the system/SIP row mapping (`SystemCallLogMapper`)
