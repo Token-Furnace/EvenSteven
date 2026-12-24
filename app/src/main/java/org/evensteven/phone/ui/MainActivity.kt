@@ -2348,12 +2348,20 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
  */
 internal fun FailureVerdict.withRefusedVideo(
     context: Context, chain: CauseChain, placedWithVideo: Boolean, short: Boolean = false
+): FailureVerdict = withRefusedVideo(
+    chain, placedWithVideo, short,
+    notConnected = context.getString(R.string.video_call_not_connected),
+    serverSaidText = { context.getString(R.string.video_call_not_connected_server_said, it) },
+)
+
+internal fun FailureVerdict.withRefusedVideo(
+    chain: CauseChain, placedWithVideo: Boolean, short: Boolean,
+    notConnected: String, serverSaidText: (String) -> String,
 ): FailureVerdict {
     if (!placedWithVideo || chain.sipStatus != 488) return this
-    val main = context.getString(R.string.video_call_not_connected)
-    val said = serverSaid ?: return copy(plainMessage = main)
-    return if (short) copy(plainMessage = main, exactCode = "$said · $exactCode")
-    else copy(plainMessage = context.getString(R.string.video_call_not_connected_server_said, said))
+    val said = serverSaid ?: return copy(plainMessage = notConnected)
+    return if (short) copy(plainMessage = notConnected, exactCode = "$said · $exactCode")
+    else copy(plainMessage = serverSaidText(said))
 }
 
 /** The app's own facts as lines for "More info": line, server, time and connection, each only when known. */

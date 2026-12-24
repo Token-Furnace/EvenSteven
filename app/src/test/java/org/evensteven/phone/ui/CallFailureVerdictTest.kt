@@ -46,6 +46,25 @@ class CallFailureVerdictTest {
     }
 
     @Test
+    fun refusedVideoCall_saysSo_onlyForA488OnACallPlacedWithVideo() {
+        fun lines(code: Int, text: String?, video: Boolean, short: Boolean = false): Pair<String, String> {
+            val chain = CauseChain(telecomLabel = "SIP $code", telecomDescription = text, sipStatus = code)
+            val v = chainToFailureVerdict(chain).withRefusedVideo(
+                chain, video, short, "Video call not connected",
+            ) { "Video call not connected. Server said: \"$it\"" }
+            return v.plainMessage to v.exactCode
+        }
+        val said = "Not Acceptable Here"
+        assertEquals("Video call not connected. Server said: \"$said\"" to "SIP 488", lines(488, said, video = true))
+        // Toast and banner: a short main line, the server's words before the code.
+        assertEquals("Video call not connected" to "$said · SIP 488", lines(488, said, video = true, short = true))
+        assertEquals("Video call not connected" to "SIP 488", lines(488, null, video = true))
+        // A voice call, or another reason, keeps its own message.
+        assertEquals(said to "SIP 488", lines(488, said, video = false))
+        assertEquals("Busy Here" to "SIP 486", lines(486, "Busy Here", video = true))
+    }
+
+    @Test
     fun simSmallLine_isTheNetworksSipCode_onlyWhenAndroidSaysItIsOne() {
         fun sim(label: String?, ims: Int?, extra: Int?) =
             chainToFailureVerdict(CauseChain(telecomCode = 1, telecomLabel = label, imsCode = ims, imsExtra = extra))
