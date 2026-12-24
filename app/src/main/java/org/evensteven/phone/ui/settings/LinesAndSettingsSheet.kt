@@ -813,6 +813,7 @@ fun LinesAndSettingsSheet(
             text = { Text(stringResource(R.string.battery_exemption_ask_body)) },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.testTag("battery_exemption_allow_button"),
                     onClick = {
                         app.settingsRepository.setBatteryExemptionAsked()
                         showBatteryExemptionAsk = false
@@ -824,6 +825,7 @@ fun LinesAndSettingsSheet(
             },
             dismissButton = {
                 TextButton(
+                    modifier = Modifier.testTag("battery_exemption_not_now_button"),
                     onClick = {
                         app.settingsRepository.setBatteryExemptionAsked()
                         showBatteryExemptionAsk = false
