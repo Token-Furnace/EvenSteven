@@ -1063,4 +1063,10 @@
     <string name="quality_score">Ацэнка якасці гуку</string>
     <string name="quality_score_value">%1$s з 5</string>
     <string name="quality_score_note">Разлічана па кодэку, стратах і затрымцы. Звычайная тэлефонная лінія дае каля 3,3.</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

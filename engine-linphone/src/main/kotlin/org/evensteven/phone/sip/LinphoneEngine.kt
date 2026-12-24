@@ -520,14 +520,11 @@ class LinphoneEngine(
         // keepalive above stays enabled; the tick adds the end-to-end proof
         // and the honest dead-transport verdict between registration cycles).
         scheduleKeepaliveTick()
-        // Enable AMR-WB / AMR-NB when the msamr plugin is loaded so VoLTE/PBX gateways can
-        // negotiate AMR out of the box (saved user preferences in applyAudioCodecPreferences still override).
+        // Codecs liblinphone leaves off but providers may require (saved user preferences in
+        // applyAudioCodecPreferences still override).
         runCatching {
             core.audioPayloadTypes.forEach { pt ->
-                val mime = pt.mimeType.uppercase()
-                if (mime == "AMR" || mime == "AMR-WB") {
-                    pt.enable(true)
-                }
+                if (DefaultAudioCodecs.turnOn(pt.mimeType)) pt.enable(true)
             }
         }
         val videoTypes = runCatching { core.videoPayloadTypes }.getOrDefault(emptyArray())

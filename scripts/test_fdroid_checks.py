@@ -145,6 +145,14 @@ class MutationTests(Case):
         p.write_text(t)
         self.fails("amr_removal_before_property")
 
+    def test_prebuilt_g729_left_in_recipe(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "rm -f src/main/jniLibs/*/libmsbcg729.so", "true")
+        self.fails("g729_built_from_source")
+
+    def test_g729_not_built_into_sdk(self):
+        self.mutate("fdroid/org.evensteven.phone.yml", "-DENABLE_G729=ON", "-DENABLE_G729=OFF")
+        self.fails("g729_built_from_source")
+
     def test_property_name_typo_in_gradle(self):
         self.mutate(
             "app/build.gradle.kts",
