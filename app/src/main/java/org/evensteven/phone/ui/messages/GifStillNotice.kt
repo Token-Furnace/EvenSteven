@@ -2,7 +2,6 @@ package org.evensteven.phone.ui.messages
 
 import android.content.Context
 import android.net.Uri
-import android.telephony.SmsManager
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,12 +28,9 @@ internal object GifStillNotice {
     fun stillOnly(declared: String?, bytes: Int, cap: Int, textBytes: Int): Boolean =
         declared == "image/gif" && bytes > room(cap, textBytes)
 
-    private fun carrierConfig(context: Context, sub: Int): android.os.Bundle? = runCatching {
-        SmsManager.getSmsManagerForSubscriptionId(sub)?.carrierConfigValues
-    }.getOrNull()
-
-    private fun cap(config: android.os.Bundle?): Int =
-        config?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, DEFAULT_CAP)?.coerceIn(MIN_CAP, MAX_CAP) ?: DEFAULT_CAP
+    private fun cap(context: Context, sub: Int): Int =
+        CarrierMessageSizeCap.load(context.classLoader)?.capBytes(context, sub)
+            ?.coerceIn(MIN_CAP, MAX_CAP) ?: DEFAULT_CAP
 
     /**
      * Whether the picture at [uri] is a declared GIF the carrier limit cannot
@@ -45,7 +41,7 @@ internal object GifStillNotice {
         val picture = uri?.takeIf { it.isNotBlank() } ?: return false
         val declared = context.contentResolver.getType(Uri.parse(picture)).orEmpty()
         if (declared != "image/gif") return false
-        val r = room(cap(carrierConfig(context, sub)), textBytes)
+        val r = room(cap(context, sub), textBytes)
         // Bounded: only whether the stream holds more than room bytes matters.
         var over = r < 0
         if (!over) {
