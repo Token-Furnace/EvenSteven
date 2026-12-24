@@ -332,6 +332,9 @@
     <string name="msg_status_not_confirmed">未确认</string>
     <string name="notif_carrier_reply">回复</string>
     <string name="notif_carrier_not_sent">未发送: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">输入号码或 SIP 地址</string>
     <string name="dialpad_keyboard_open">输入 SIP 地址</string>
     <string name="dialpad_keypad_open">显示拨号键盘</string>

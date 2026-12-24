@@ -337,6 +337,9 @@
     <string name="msg_status_not_confirmed">تأییدنشده</string>
     <string name="notif_carrier_reply">پاسخ</string>
     <string name="notif_carrier_not_sent">ارسال نشد: %1$s</string>
+    <string name="notif_mms_not_sent">Message was not sent</string>
+    <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
+    <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
     <string name="enter_number_or_sip">شماره یا نشانی SIP را وارد کنید</string>
     <string name="dialpad_keyboard_open">نشانی SIP را وارد کنید</string>
     <string name="dialpad_keypad_open">نمایش صفحه‌شماره‌گیر</string>
