@@ -1358,9 +1358,10 @@ class UnifiedCallComposerTest {
             seen += primary.callId
             assertEquals(CallPhase.INCOMING, secondary.phase)
             assertEquals(
-                SwapAction.SWITCH_RINGING,
+                SwapAction.FLIP_RINGING_FRONT,
                 UnifiedCallActionPlanner.planSwap(
-                    primary.transportType, secondary.transportType, primary.phase, secondary.phase
+                    primary.transportType, secondary.transportType,
+                    secondaryPhase = secondary.phase, primaryPhase = primary.phase
                 )
             )
             front = secondary.callId
