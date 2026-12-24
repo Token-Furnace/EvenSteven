@@ -230,6 +230,8 @@ class InCallActivity : ComponentActivity() {
                 }
             }
 
+            CallOrientationEffect(this@InCallActivity, InCallLogic.showVideoStage(primary))
+
             // Smart proximity sensor lock: active only when on earpiece during live/dialing audio call and keypad closed
             LaunchedEffect(primary?.phase, primary?.audioRoute, primary?.isVideoCall, showKeypad) {
                 val shouldLockProximity = primary != null &&
@@ -567,6 +569,11 @@ class InCallActivity : ComponentActivity() {
     override fun onStop() {
         if (!isChangingConfigurations) IncomingCallUiVisibility.visible.value = false
         super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        org.evensteven.phone.service.SipForegroundService.onAppVisible(this)
     }
 
     override fun onNewIntent(intent: Intent) {

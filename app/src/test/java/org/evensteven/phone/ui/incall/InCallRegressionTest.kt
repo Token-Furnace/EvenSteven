@@ -1382,10 +1382,10 @@ class InCallRegressionTest {
                 unifiedCall(localVideoEnabled = true, canSwitchCamera = false)
             )
         )
-        // Held call: local video is paused while held, so the gate stays closed.
+        // Held call: the camera is paused although localVideoEnabled stays true.
         assertFalse(
             InCallLogic.shouldShowSwitchCameraTile(
-                unifiedCall(localVideoEnabled = false, canSwitchCamera = true, localHold = LocalHoldState.HELD)
+                unifiedCall(localVideoEnabled = true, canSwitchCamera = true, localHold = LocalHoldState.HELD)
             )
         )
     }
