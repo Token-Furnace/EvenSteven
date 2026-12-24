@@ -48,7 +48,8 @@ manifest content, app/src/main/kotlin resurrection):
       EvenStevenApp.instance (composition-root ownership) and are exempt:
       MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt,
       EmergencyFallbackActivity.kt (main-side emergency host);
-      messages/MessagesTab.kt and messages/MessagesConversation.kt stay
+      messages/MessagesTab.kt, messages/MessagesConversation.kt and the
+      rebase-brought counter-join messages/CounterJoinOfferDialog.kt stay
       out-of-scope blockers this slice.
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
@@ -164,10 +165,14 @@ ALLOWED_HOSTS = (
 
 # #20 slice 6 check 14 out-of-scope blockers this slice: main-side screens that
 # keep direct EvenStevenApp uses outside the settings-family cut. Path-exact
-# suffixes so same-named files elsewhere stay scanned.
+# suffixes so same-named files elsewhere stay scanned. CounterJoinOfferDialog
+# is the rebase-brought main-side counter-join #747 blocker (messages family,
+# the slice-7 cut) exempted beside MessagesTab/MessagesConversation so the
+# clean-tree check passes after the slice5-ship rebase.
 OUT_OF_SCOPE_SCREENS = (
     "/messages/MessagesTab.kt",
     "/messages/MessagesConversation.kt",
+    "/messages/CounterJoinOfferDialog.kt",
 )
 
 MOVED = {
