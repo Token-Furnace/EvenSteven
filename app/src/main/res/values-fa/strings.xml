@@ -287,6 +287,8 @@
     <string name="messages_no_sip_hint">برای ارسال یا دریافت پیام، یک حساب SIP را در تنظیمات فعال و ثبت کنید</string>
     <string name="messages_new">پیام SIP جدید</string>
     <string name="messages_from_account">ارسال با حساب SIP</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">نشانی SIP URI یا شماره (مثلاً sip:100@pbx.local)</string>
     <string name="messages_input_hint">پیام</string>
     <string name="messages_send">ارسال</string>

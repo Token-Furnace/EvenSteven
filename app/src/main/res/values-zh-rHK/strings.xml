@@ -283,6 +283,8 @@
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳戶以收發 SIP 訊息</string>
     <string name="messages_new">新增 SIP 訊息</string>
     <string name="messages_from_account">透過 SIP 帳戶傳送</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI 或號碼（例如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">訊息</string>
     <string name="messages_send">傳送</string>

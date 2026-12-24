@@ -287,6 +287,8 @@
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>
     <string name="messages_new">Neue SIP-Nachricht</string>
     <string name="messages_from_account">Über SIP-Konto senden</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP-URI oder Nummer (z.B. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Nachricht</string>
     <string name="messages_send">Senden</string>

@@ -287,6 +287,8 @@
     <string name="messages_no_sip_hint">ئۇچۇر ئەۋەتىش ئۈچۈن تەڭشەكتىن SIP ھېساباتىنى قوزغىتىڭ</string>
     <string name="messages_new">يېڭى SIP ئۇچۇرى</string>
     <string name="messages_from_account">SIP ھېساباتىدىن ئەۋەتىش</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI ياكى نومۇر (مەسىلەن sip:100@pbx.local)</string>
     <string name="messages_input_hint">ئۇچۇر</string>
     <string name="messages_send">ئەۋەتىش</string>

@@ -295,6 +295,8 @@
     <string name="messages_no_sip_hint">הפעל ורשום חשבון SIP בהגדרות כדי לשלוח ולקבל הודעות</string>
     <string name="messages_new">הודעת SIP חדשה</string>
     <string name="messages_from_account">שלח מחשבון SIP</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">כתובת SIP URI או מספר (למשל sip:100@pbx.local)</string>
     <string name="messages_input_hint">הודעה</string>
     <string name="messages_send">שלח</string>
