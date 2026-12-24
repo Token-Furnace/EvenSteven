@@ -250,5 +250,15 @@
             android:name="ai.moonshine.voice.MicrophonePermissionActivity"
             tools:ignore="MissingClass"
             tools:node="remove" />
+
+        <!-- Emergency fallback activity -->
+        <activity
+            android:name=".ui.EmergencyFallbackActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:finishOnTaskLaunch="false"
+            android:theme="@style/Theme.EvenSteven.Transparent"
+        />
     </application>
 </manifest>

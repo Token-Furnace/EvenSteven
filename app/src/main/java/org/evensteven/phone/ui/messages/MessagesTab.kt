@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.messages
 
+import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import androidx.compose.ui.platform.LocalDensity
@@ -389,6 +390,7 @@ fun MessageThreadSheet(
     onCallPeer: (accountId: String, target: String, displayName: String) -> Unit,
     onDeleteMessage: (messageId: String) -> Unit,
     onDeleteThread: () -> Unit,
+    /** The thread key each time this thread comes on screen, null each time it leaves it. */
     onActiveThreadChanged: (String?) -> Unit,
     onDismiss: () -> Unit,
     /** A text sent from another line is in that line's thread: show it there. */
@@ -531,11 +533,14 @@ fun MessageThreadSheet(
     val messageItems = remember(messages) { messages.toMessageItems() }
 
     DisposableEffect(conversation.threadKey) {
+        onDispose { shown.set(false) }
+    }
+    // #1155: Home and the screen lock stop the activity but keep this sheet composed.
+    // The thread is on screen only while the activity is started, so that a text
+    // arriving in between gives its notice and stays unread.
+    LifecycleStartEffect(conversation.threadKey) {
         onActiveThreadChanged(conversation.threadKey)
-        onDispose {
-            shown.set(false)
-            onActiveThreadChanged(null)
-        }
+        onStopOrDispose { onActiveThreadChanged(null) }
     }
 
     LaunchedEffect(messageItems.size) {
