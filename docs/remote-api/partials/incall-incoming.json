@@ -3345,8 +3345,8 @@
       "kind": "banner",
       "role": "Banner",
       "label": {
-        "text": "failed-call title, code and reason",
-        "stringResource": "R.string.call_fail_title_failed",
+        "text": "failed-call reason, code under it",
+        "stringResource": "R.string.call_not_connected",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },

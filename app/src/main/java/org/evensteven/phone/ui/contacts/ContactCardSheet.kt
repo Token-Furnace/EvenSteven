@@ -540,20 +540,15 @@ fun ContactCardSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(6.dp))
-                val reasonMain = CallFailureDisplay.reasonMain(fields, transport)
-                val reasonCode = CallFailureDisplay.codeLine(fields, transport)
-                // B3 repair: no invented sentence. With no reported reason
-                // text, the code line itself is the main line and the small
-                // code line is suppressed, so each code appears once.
-                val mainReason = reasonMain
-                    ?: reasonCode
-                    ?: ("code " + (fields?.telecomCode ?: 0))
+                val (mainReason, smallReason) = CallFailureDisplay.lines(
+                    fields, transport, org.evensteven.phone.ui.callFailureWords(LocalContext.current)
+                )
                 Text(
                     text = mainReason,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                (if (reasonMain != null) reasonCode else null)?.let { code ->
+                smallReason?.let { code ->
                     Text(
                         text = code,
                         style = MaterialTheme.typography.labelSmall,
@@ -620,8 +615,9 @@ private fun ContactActionCircle(
 
 /**
  * #833: one labelled raw cause-chain row ("Label: value"). Emits nothing for
- * blank values so only received fields are rendered; the section-level
- * main line falls back to the reported code line ("code N" / "SIP …").
+ * blank values so only received fields are rendered; the section-level main
+ * line with no reported reason text is "Call not connected" with the code
+ * line underneath, never the bare code as main.
  */
 @Composable
 private fun FailureCauseRow(@StringRes labelRes: Int, value: String?) {
