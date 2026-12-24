@@ -396,6 +396,36 @@ private fun sendFromEntry(context: Context, recipient: String, body: String, req
         show = { sub, result -> showEntryResult(context, recipient, body, sub, result) },
     )
 
+/**
+ * #1152: what another app's ACTION_SEND share asks of EvenSteven. Pure: it
+ * sends nothing, creates no row and touches no URI, so the host can test it.
+ * [ShareEntry.Picture] carries the stream and the caption words; [ShareEntry.Text]
+ * is a text-only share, treated as compose text exactly like SENDTO's
+ * EXTRA_TEXT prefill below; [Refused] is every unsupported shape, refused
+ * visibly by the caller.
+ */
+internal sealed class ShareEntry {
+    data class Picture(val uri: String, val caption: String?) : ShareEntry()
+    data class Text(val caption: String?) : ShareEntry()
+    data object Refused : ShareEntry()
+}
+
+internal const val SHARE_ACTION_SEND = "android.intent.action.SEND"
+
+internal fun shareEntryOf(action: String?, type: String?, streamUri: String?, caption: String?): ShareEntry {
+    if (action != SHARE_ACTION_SEND) return ShareEntry.Refused
+    val mime = type.orEmpty().lowercase()
+    val words = caption?.takeIf { it.isNotBlank() }
+    return when {
+        !streamUri.isNullOrBlank() -> when (mime) {
+            "image/jpeg", "image/gif" -> ShareEntry.Picture(streamUri, words)
+            else -> ShareEntry.Refused
+        }
+        mime == "text/plain" || mime.isEmpty() -> ShareEntry.Text(words)
+        else -> ShareEntry.Refused
+    }
+}
+
 private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {
     val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient)
     val shown = runCatching {
@@ -432,6 +462,12 @@ class ComposeEligibilityActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // #1152: a share from another app is handled at entry and never falls
+        // into the SENDTO guard below, which would open the app silently.
+        if (intent.action == Intent.ACTION_SEND) {
+            shareFromEntry(intent)
+            return
+        }
         val recipient = intent.entryRecipient()
         // A tapped sms: link arrives as VIEW with the same address forms.
         val link = intent.action == Intent.ACTION_VIEW && SmsRoleEntry.COMPOSE.matches(Intent(intent).setAction(Intent.ACTION_SENDTO))
@@ -461,6 +497,49 @@ class ComposeEligibilityActivity : Activity() {
             }
             ComposeStep.Done -> finish()
         }
+    }
+
+    /**
+     * #1152 entry: another app shared something with EvenSteven. Supported
+     * picture shares (and text-only shares) open the app's new-message compose
+     * with the attachment pre-attached through the #1106 picture pipeline and
+     * the recipient field empty for the user; nothing leaves before Send there.
+     * Every unsupported shape is refused out loud and attaches nothing.
+     */
+    @Suppress("DEPRECATION")
+    private fun shareFromEntry(intent: Intent) {
+        val action = runCatching { intent.action }.getOrDefault(null)
+        val type = runCatching { intent.type }.getOrDefault(null)
+        val streamUri = runCatching {
+            val raw = intent.extras?.get(Intent.EXTRA_STREAM)
+            when (raw) {
+                is Uri -> raw.toString()
+                is ArrayList<*> -> raw.filterIsInstance<Uri>().firstOrNull()?.toString()
+                else -> null
+            }
+        }.getOrDefault(null)
+        val caption = runCatching { intent.getStringExtra(Intent.EXTRA_TEXT) }
+            .getOrDefault(null)?.takeIf { it.isNotBlank() }
+        when (val entry = shareEntryOf(action, type, streamUri, caption)) {
+            ShareEntry.Refused -> {
+                smsRoleLogger.logSafely("SHARE category=refused")
+                Toast.makeText(this, R.string.messages_mms_unsupported_attachment, Toast.LENGTH_LONG).show()
+                finish()
+            }
+            is ShareEntry.Picture -> shareOpenCompose(entry.uri, entry.caption)
+            is ShareEntry.Text -> shareOpenCompose(null, entry.caption)
+        }
+    }
+
+    /** #1152: open the app's new-message compose; nothing leaves until its own Send. */
+    private fun shareOpenCompose(uri: String?, words: String?) {
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                if (uri != null) putExtra(MainActivity.EXTRA_SHARE_STREAM, uri)
+                putExtra(MainActivity.EXTRA_SHARE_CAPTION, words ?: "")
+            }
+        )
+        finish()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

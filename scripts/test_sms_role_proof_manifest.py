@@ -74,8 +74,15 @@ class SmsRoleProofManifest(unittest.TestCase):
         compose = comps["org.evensteven.phone.sms.eligibility.ComposeEligibilityActivity"]
         self.assertEqual(compose["exported"], "true")
         self.assertIn("android.intent.action.SENDTO", compose["actions"])
+        self.assertIn("android.intent.action.VIEW", compose["actions"])
         for scheme in ("sms", "smsto", "mms", "mmsto"):
             self.assertIn(scheme, compose["schemes"])
+        # #1152: the share entry declares the supported picture types; video waits
+        # for the #1151 video send pipeline, so it must not be claimed here.
+        self.assertIn("android.intent.action.SEND", compose["actions"])
+        for mime in ("image/jpeg", "image/gif"):
+            self.assertIn(mime, compose["mime"])
+        self.assertNotIn("video/mp4", compose["mime"])
 
         respond = comps["org.evensteven.phone.sms.eligibility.RespondEligibilityService"]
         self.assertEqual(respond["permission"], "android.permission.SEND_RESPOND_VIA_MESSAGE")

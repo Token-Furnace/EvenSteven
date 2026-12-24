@@ -1065,7 +1065,10 @@ fun NewSipMessageDialog(
     onSend: (accountId: String, target: String, body: String, pictureUri: String?, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
     onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit,
-    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
+    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
+    /** #1152: a shared picture pre-attached at open; nothing leaves until Send. */
+    initialPictureUri: String? = null,
+    initialCaption: String? = null
 ) {
     val withCounterJoinOffer = rememberCounterJoinOffer(org.evensteven.phone.EvenStevenApp.instance)
     val dialogContext = LocalContext.current
@@ -1098,15 +1101,27 @@ fun NewSipMessageDialog(
         record = store.dialogRecord(),
     )
 
+    /** #1152: a share pre-attaches its picture and carries its caption words into a fresh dialog. */
+    fun seededDialogState(): NewMessageUiState = seedDialogUiState().let { seeded ->
+        var out = seeded
+        if (initialPictureUri != null) {
+            out = out.copy(attachedPicture = initialPictureUri, draftStarted = true)
+        }
+        if (initialCaption != null && out.body.isBlank()) {
+            out = out.copy(body = initialCaption)
+        }
+        out
+    }
+
     var uiState by rememberSaveable(
         stateSaver = Saver(
             save = { it.encodeNewMessageUiSaveable() },
             restore = {
-                (decodeNewMessageUiSaveable(it) ?: seedDialogUiState()).copy(sending = sendToken != null)
+                (decodeNewMessageUiSaveable(it) ?: seededDialogState()).copy(sending = sendToken != null)
             }
         )
     ) {
-        mutableStateOf(seedDialogUiState())
+        mutableStateOf(seededDialogState())
     }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     // Blank initialTarget never clobbers a restart-restored recipient (Refs #41 persistence leg).

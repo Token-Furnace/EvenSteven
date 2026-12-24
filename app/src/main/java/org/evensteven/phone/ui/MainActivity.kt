@@ -215,6 +215,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
+    private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -233,7 +234,9 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     EvenStevenMainScreen(
                         incomingEvent = pendingEvent,
-                        onConsumeIncomingEvent = { intentEvents.value = null }
+                        sharePending = shareRequest.collectAsState().value,
+                        onConsumeIncomingEvent = { intentEvents.value = null },
+                        onShareConsumed = { shareRequest.value = null }
                     )
                     CrashPromptHost()
                 }
@@ -273,6 +276,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun parseIntent(intent: Intent?) {
+        // #1152 share entry: the messaging entry activity forwards the share here
+        // with the stream uri and caption words; it opens new-message compose, never
+        // a dialpad route, and nothing leaves before the dialog's own Send.
+        if (intent != null && (intent.hasExtra(EXTRA_SHARE_STREAM) || intent.hasExtra(EXTRA_SHARE_CAPTION))) {
+            val uri = runCatching { intent.getStringExtra(EXTRA_SHARE_STREAM) }
+                .getOrDefault(null)?.takeIf { it.isNotBlank() }
+            val caption = runCatching { intent.getStringExtra(EXTRA_SHARE_CAPTION) }
+                .getOrDefault(null)?.takeIf { it.isNotBlank() }
+            shareRequest.value = ShareRequest(uri, caption)
+            return
+        }
         // Routing precedence lives in MainIntentRouter; only tel: parts are Uri-decoded there
         // (via decodeTel), so SIP %40 escapes can never turn into '@'.
         val route = MainIntentRouter.routeNullable(
@@ -294,8 +308,14 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_INITIAL_NUMBER = "extra_initial_number"
         const val EXTRA_OPEN_LINE_PICKER = "extra_open_line_picker"
         const val EXTRA_OPEN_MESSAGE_THREAD = "extra_open_message_thread"
+        /** #1152 share entry: the shared stream uri (string) and its caption words, set by ComposeEligibilityActivity. */
+        const val EXTRA_SHARE_STREAM = "evensteven_share_stream"
+        const val EXTRA_SHARE_CAPTION = "evensteven_share_caption"
     }
 }
+
+/** #1152: a share another app handed to the messaging entry activity. */
+data class ShareRequest(val streamUri: String?, val caption: String?)
 
 // #489 catalog ids for controls rendered by two mutually exclusive
 // layout branches: one const, one runtime instance — never both at once.
@@ -305,7 +325,9 @@ private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner
 @Composable
 private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
-    onConsumeIncomingEvent: () -> Unit
+    sharePending: ShareRequest? = null,
+    onConsumeIncomingEvent: () -> Unit,
+    onShareConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -463,6 +485,10 @@ private fun EvenStevenMainScreen(
     // #41 persistence leg: the new-message dialog carries draft fields (target/
     // body/line chip), so it must survive recreation like the open thread key.
     var showNewMessageDialog by rememberSaveable { mutableStateOf(false) }
+    // #1152: a share opens this dialog with its picture pre-attached; the uri
+    // stays saveable so a recreation keeps it until the dialog is dismissed.
+    var shareStreamUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var shareCaption by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingLinePick by rememberSaveable(
         stateSaver = Saver(
             save = { pick ->
@@ -772,6 +798,18 @@ private fun EvenStevenMainScreen(
                 SipForegroundService.cancelIncomingMessageNotification(context, incomingEvent.openMessageThreadKey)
             }
             onConsumeIncomingEvent()
+        }
+    }
+
+    // #1152: a share opens new-message compose with the attachment pre-attached
+    // through the #1106 picture pipeline; the recipient field stays empty for
+    // the user and nothing leaves until the dialog's own Send.
+    LaunchedEffect(sharePending) {
+        if (sharePending != null) {
+            shareStreamUri = sharePending.streamUri
+            shareCaption = sharePending.caption
+            showNewMessageDialog = true
+            onShareConsumed()
         }
     }
 
@@ -2168,8 +2206,14 @@ private fun EvenStevenMainScreen(
                 }
                 applyNav(snapshotNav().openMessageThread(key))
             },
-            onDismiss = { showNewMessageDialog = false },
+            onDismiss = {
+                showNewMessageDialog = false
+                shareStreamUri = null
+                shareCaption = null
+            },
             simInventory = simInventory,
+            initialPictureUri = shareStreamUri,
+            initialCaption = shareCaption,
         )
     }
 
