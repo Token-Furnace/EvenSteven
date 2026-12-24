@@ -140,6 +140,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
 import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
 import org.evensteven.phone.appseam.AppSeamRemoteControlSession
@@ -156,6 +157,7 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
+import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -1893,7 +1895,8 @@ private fun EvenStevenMainScreen(
             foregroundStarter = AppSeamForegroundServiceStarter,
             fsiCompat = AppSeamCanUseFullScreenIntent,
             killSwitch = AppSeamRemoteControlKillSwitch,
-            sessionSeam = AppSeamRemoteControlSession
+            sessionSeam = AppSeamRemoteControlSession,
+            eventsSink = AppSeamEvenStevenEventSink
         )
     }
 
@@ -1930,7 +1933,8 @@ private fun EvenStevenMainScreen(
                 // transcript viewer for the exact record.
                 selectContact(null)
                 transcriptRecord = rec
-            }
+            },
+            eventsSink = AppSeamEvenStevenEventSink
         )
     }
 
@@ -2130,7 +2134,8 @@ private fun EvenStevenMainScreen(
                 onSentInOtherThread = { otherKey ->
                     composerStore.clear(threadKey)
                     applyNav(snapshotNav().openMessageThread(otherKey))
-                }
+                },
+                eventsSink = AppSeamEvenStevenEventSink
             )
         }
     }
@@ -2219,7 +2224,7 @@ private fun EvenStevenMainScreen(
                         // A dialog closed meanwhile cannot show the failure: say it on a toast.
                         if (!onResult(result) && result is VoipMessageSendResult.Failed) {
                             android.widget.Toast.makeText(app, result.reason, android.widget.Toast.LENGTH_LONG).show()
-                            org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = result.reason)
+                            AppSeamEvenStevenEventSink.text(kind = "toast", text = result.reason)
                         }
                     }
                 } else {
@@ -2300,14 +2305,22 @@ private fun EvenStevenMainScreen(
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
-        val verdict = chainToFailureVerdict(chain)
+        val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
         android.util.Log.i("EvenStevenCallFailure", "dialog codes-only echo=${verdict.rawChainEcho}")
         CallFailureDialog(
             verdict = verdict,
-            onDismiss = { app.callCoordinator.consumeLastCallFailure() }
+            onDismiss = { app.callCoordinator.consumeLastCallFailure() },
+            // #833: same number, same line, only on tap. A line that is gone gives
+            // a notice from placeCall, never a switch to another line.
+            onCallAgain = app.callCoordinator.callAgainTarget(chain)?.let { target ->
+                {
+                    app.callCoordinator.consumeLastCallFailure()
+                    placeCallAndCloseDialpad(target.number, target.lineId, target.displayName, target.withVideo)
+                }
+            }
         )
     }
 }
@@ -2380,7 +2393,7 @@ private fun sendCarrierTextFromCompose(
     },
     notify = { text ->
         android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
-        org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = text)
+        AppSeamEvenStevenEventSink.text(kind = "toast", text = text)
     },
     onResult = onResult,
     send = send,
@@ -2389,26 +2402,32 @@ private fun sendCarrierTextFromCompose(
 private fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+/** The translated texts for [CallFailureDisplay.lines]. */
+internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
+    notConnected = context.getString(R.string.call_not_connected),
+    declined = context.getString(R.string.call_declined),
+    numberNotFound = context.getString(R.string.call_number_not_found),
+)
+
 /**
- * #833 verdict composition (review B1/B3 repair). Maps the verbatim capture
- * chain to the dialog layout:
+ * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).
+ * Maps the verbatim capture chain to the dialog layout:
  *   main line = the network's reason EXACTLY as received - SIP reason
  *   phrase exactly as received (RFC 3261 §7.2 status-line text), Android
  *   DisconnectCause label/description OS-localized as supplied (the
  *   DisconnectCause reason string is not-for-display/logging per Android
- *   and is never used here). When no reason text was reported, the code
- *   line itself is the main line ("SIP 503 · Q.850 34" / "code N" - the
- *   reported constant, never an invented sentence) and the small line is
- *   blank, so each code appears exactly once.
+ *   and is never used here). A missing, vague or declined reason gets the
+ *   app's own translated [words] instead, see CallFailureDisplay.lines.
  *   small line under it = the code: "SIP <code>" plus " · Q.850 <cause>"
  *   only when a Q.850-protocol Reason header carried that cause
  *   (RFC 3326 §2; RFC 3398 §7.2.4.1 mapping context - echoed, never
- *   derived from the SIP code); SIM "code N" telecom constant interim.
+ *   derived from the SIP code); SIM: the network's own "SIP <code>" when it sent
+ *   one (CallFailureDisplay.networkSipStatus), else the telecom constant "code N".
  * The SIP code-line label (telecomLabel "SIP <code>" [+ · Q.850 suffix])
  * is never treated as a phrase: label == description is the code-only
- * shape and falls through to the code-line-as-main rule above.
+ * shape and falls through to the no-reason main line above.
  */
-internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
+internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.Words): FailureVerdict {
     // Q.850 cause only for a Q.850-protocol Reason (or the legacy shape
     // where the protocol was not recorded); a SIP-protocol cause is a SIP
     // status code and is never relabelled Q.850.
@@ -2421,7 +2440,13 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
             q850Cause?.let { append(" · Q.850 $it") }
         }
     }
-    val reportedCodeLine = sipCodeLine ?: "code ${chain.telecomCode}"
+    val reportedCodeLine = sipCodeLine
+        ?: CallFailureDisplay.networkSipStatus(chain.imsCode, chain.imsExtra)?.let { "SIP $it" }
+        ?: "code ${chain.telecomCode}"
+    val networkText = chain.imsExtraText?.takeIf { it.isNotBlank() }
+    // The reason string is deliberately excluded (Android: not for display).
+    val androidText = chain.telecomLabel?.takeIf { it.isNotBlank() }
+        ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
     val phrase = if (chain.sipStatus != null) {
         // SIP end: reason phrase exactly as received (description), unless
         // description is just the code-line label repeated (code-only end).
@@ -2429,17 +2454,20 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
         chain.telecomDescription?.takeIf { it.isNotBlank() }
             ?.takeIf { desc -> (label == null || desc != label) && desc != sipCodeLine }
     } else {
-        // Cellular/Android end: OS label/description as supplied; when both
-        // are empty, the network's own words from ImsReasonInfo (#833 "Done
-        // when"). The reason string is deliberately excluded (not-for-display).
-        chain.telecomLabel?.takeIf { it.isNotBlank() }
-            ?: chain.telecomDescription?.takeIf { it.isNotBlank() }
-            ?: chain.imsExtraText?.takeIf { it.isNotBlank() }
+        // SIM call: the network's own words first (ImsReasonInfo), then
+        // Android's (Shri, 24 December 2026).
+        networkText ?: androidText
     }
-    val main = phrase ?: reportedCodeLine
-    // Code-only shape: the code already IS the main line; blank small line
-    // (dialog hides it) so the code is shown exactly once.
-    val codeLine = if (phrase != null) reportedCodeLine else ""
+    val (main, codeLine) = CallFailureDisplay.lines(
+        reported = phrase,
+        code = reportedCodeLine,
+        sipStatus = chain.sipStatus,
+        imsCode = chain.imsCode,
+        imsExtra = chain.imsExtra,
+        // Android's precise cause uses the Q.850 number for an unallocated number.
+        q850Causes = listOfNotNull(q850Cause, chain.preciseCause?.takeIf { !chain.preciseCauseDefaulted }),
+        words = words,
+    )
     val retryAdvice = when (chain.retryAdvice) {
         "retry-now" -> RetryAdvice.retryNow
         "retry-later" -> RetryAdvice.retryLater
@@ -2463,10 +2491,12 @@ internal fun chainToFailureVerdict(chain: CauseChain): FailureVerdict {
     }
     return FailureVerdict(
         plainMessage = main,
-        exactCode = codeLine,
+        exactCode = codeLine ?: reportedCodeLine,
         retryAdvice = retryAdvice,
         blame = blame,
-        rawChainEcho = rawEcho
+        rawChainEcho = rawEcho,
+        networkSaid = if (chain.sipStatus != null) phrase else networkText,
+        androidSaid = androidText.takeIf { chain.sipStatus == null },
     )
 }
 

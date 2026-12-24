@@ -103,6 +103,9 @@ object SipCallTransitions {
      * @param provisionalCodes the provisional response codes (180/183)
      *     observed app-side, if any.
      * @param waitMs INVITE-start to end wait duration in ms, if tracked.
+     * @param localReasonText this app's own reason, such as "Connection lost".
+     *     Kept only without a final SIP code, as in [telecomDisconnectText], so
+     *     the row says the same as the message.
      */
     fun classifyEnded(
         info: UnifiedCallInfo,
@@ -115,6 +118,7 @@ object SipCallTransitions {
         mediaLost: Boolean = false,
         provisionalCodes: List<Int>? = null,
         waitMs: Long = 0L,
+        localReasonText: String? = null,
     ): EndedLog {
         val durationSec = if (info.connectedAtMs > 0L && info.connectedElapsedMs > 0L) {
             // Monotonic stamp present: wall jumps cannot move the recorded duration.
@@ -173,6 +177,8 @@ object SipCallTransitions {
                 val reasonHeader = endReason?.raw?.let { parseReasonHeader(it) }
                 failureFields = CallFailureFields(
                     telecomCode = disconnectCause,
+                    telecomDescription = localReasonText?.let(::boundedSipText)
+                        ?.takeIf { it.isNotBlank() && !isFinalResponse },
                     sipStatus = endReason?.code,
                     // Peer text shown in Recents: same bound as the dialog
                     // (RFC 3261 §7.2: a reason phrase is one line).
@@ -1315,6 +1321,21 @@ object SipCallTransitions {
         if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null
         return current.copy(phase = CallPhase.DISCONNECTING, detailBadge = label)
     }
+
+    /**
+     * #1238: should the secondary leg take the front (active) slot?
+     * The slot must always hold the talking call: End call, Hold and Mute
+     * act on the front slot (#1056's swap promotes on confirmed swap; this
+     * covers the other two ways the talking call changes — a second call
+     * connecting while the first is held, and a held call resuming).
+     * True only when the secondary is talking (ACTIVE) and the front call
+     * is genuinely on hold; a conference front never promotes (its legs
+     * are merged, not swapped), and a still-talking front wins ties.
+     */
+    fun shouldPromoteSecondary(primary: UnifiedCallInfo, secondary: UnifiedCallInfo): Boolean =
+        secondary.phase == CallPhase.ACTIVE &&
+            primary.phase == CallPhase.ON_HOLD &&
+            !primary.isConference
 
     // #833 svc-e job 2: SIP no-final-response timeout honest class wiring.
 
