@@ -123,6 +123,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -1092,14 +1093,18 @@ private fun EvenStevenMainScreen(
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                 if (searchQuery.isEmpty()) {
+                                    // #1190: decorative hint behind the field; hidden from
+                                    // TalkBack so the field's own name is read once.
                                     Text(
                                         text = stringResource(R.string.search_hint),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.clearAndSetSemantics { }
                                     )
                                 }
+                                val searchFieldLabel = stringResource(R.string.search_hint)
                                 BasicTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
@@ -1111,7 +1116,10 @@ private fun EvenStevenMainScreen(
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     // Compact: reserve end space for the overlaid clear
                                     // button below so typed text never slides under it.
-                                    modifier = Modifier.fillMaxWidth().then(
+                                    // #1190: constant name, empty or filled.
+                                    modifier = Modifier.fillMaxWidth()
+                                        .semantics { contentDescription = searchFieldLabel }
+                                        .then(
                                         if (compactSearch && searchQuery.isNotEmpty()) {
                                             Modifier.padding(end = 32.dp)
                                         } else {
