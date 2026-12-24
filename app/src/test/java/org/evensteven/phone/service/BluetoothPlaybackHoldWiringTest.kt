@@ -114,19 +114,6 @@ class BluetoothPlaybackHoldWiringTest {
     }
 
     @Test
-    fun incomingAnswerArmsHoldBeforeAcceptAfterSamplingBeforePreselect() {
-        val answerFn = body(
-            engine,
-            "override fun answer(key: String, withVideo: Boolean) {",
-            "// ---------------------------------------------------------------- Video & Encryption Controls"
-        )
-        assertBefore(answerFn, "val btWantedAtAnswer", "preselectBluetoothDevices(key, call)", "incoming wanted sampled before preselect")
-        assertBefore(answerFn, "holdLocalPlayback(key)", "call.acceptWithParams(params)", "incoming hold armed before accept")
-        assertTrue(answerFn.contains("releaseLocalPlayback(key, \"answer failed\")"))
-        assertBefore(answerFn, "holdLocalPlayback(key)", "schedulePlaybackHoldGate(key, call)", "incoming gate scheduled with the arm")
-    }
-
-    @Test
     fun preselectBailIsLogged() {
         val preselectFn = body(engine, "private fun preselectBluetoothDevices(key: String, call: Call) {", "private fun applyAudioRoute(")
         assertTrue(preselectFn.contains("bluetooth preselect skipped: no BT output listed"))

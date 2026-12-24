@@ -300,7 +300,7 @@ object BluetoothAudioRoutePolicy {
     fun bluetoothWantedForHold(permissionGranted: Boolean, scoDeviceAvailable: Boolean): Boolean =
         permissionGranted && scoDeviceAvailable
 
-    /** Arm the call-start playback hold (outgoing dial or incoming answer) only when a headset is wanted, its audio link is not yet connected, and the call is not an emergency call. */
+    /** Arm the outgoing call-start playback hold only when a headset is wanted, its audio link is not yet connected, and the call is not an emergency call. (Incoming measured clean on clean bases: S20 0/10, S25 0/30 — no incoming arm.) */
     fun shouldHoldPlaybackAtCallStart(
         bluetoothWanted: Boolean,
         headsetAudioConnected: Boolean,

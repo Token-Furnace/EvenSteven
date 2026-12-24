@@ -2021,35 +2021,14 @@ class LinphoneEngine(
             // #845: incoming calls are never file-fed (the guard refuses
             // before any media); they keep the normal mic and speaker.
             val labActive = labAudioBegin(key, accountId, incoming = true, targetUser = null)
-            // #831: sample "Bluetooth wanted" BEFORE preselect (preselect can
-            // flip the comm device to Bluetooth before SCO connects, and a
-            // wanted-read after it would skip the hold while the streams
-            // still open on the earpiece — S25 first-call incoming leak).
-            val btWantedAtAnswer = LabAudioRegistry.configFor(accountId) == null &&
-                BluetoothAudioRoutePolicy.shouldHoldPlaybackAtCallStart(
-                    bluetoothWanted = BluetoothAudioRoutePolicy.bluetoothWantedForHold(
-                        permissionGranted = bluetoothConnectGrantedForReassert(),
-                        scoDeviceAvailable = scoDeviceAvailableForHold()
-                    ),
-                    headsetAudioConnected = bluetoothAudioConnectedNow(),
-                    emergencyCall = false
-                )
             // #831 preselect: choose Bluetooth before accept opens the
             // streams, so they open once on the headset (see
             // preselectBluetoothDevices). Ringing already stopped in the
             // coordinator, so no ringtone reroutes.
             if (!labActive) preselectBluetoothDevices(key, call)
-            // #831: arm the playback hold before accept opens the streams;
-            // the poller releases it on headset-audio-connected / limit /
-            // route tap / unmute / call end / lost headset.
-            if (btWantedAtAnswer && !labActive) {
-                holdLocalPlayback(key)
-                schedulePlaybackHoldGate(key, call)
-            }
             log("Accepting SIP call (state=${st.name}, video=$video)")
             call.acceptWithParams(params)
         }.onFailure { err ->
-            releaseLocalPlayback(key, "answer failed")
             log("Answer error: ${err.javaClass.simpleName}")
         }
     }
