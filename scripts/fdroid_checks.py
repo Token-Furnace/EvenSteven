@@ -335,13 +335,13 @@ def validate(root, tailscale=None):
     ok("no_download_tools", not re.search(r"\b(curl|wget)\b", recipe))
     ok(
         "srclibs_pinned",
-        "linphone-sdk@5.4.129" in recipe
+        "linphone-sdk@5.5.52" in recipe
         and (mode == "aarless" or "go@go1.27.4" in recipe),
         f"mode={mode}",
     )
     ok(
         "linphone_head_pinned_and_tested",
-        "8121d3ba2e0e00a3a900d2efc5f2d3e2e235d665" in recipe
+        "40a0da77344ad3a25e2d71dd72154239ba4cb4fe" in recipe
         and "git rev-parse HEAD" in recipe,
     )
     # gomobile and gobind pins identical across recipe, CI, bridge script;
