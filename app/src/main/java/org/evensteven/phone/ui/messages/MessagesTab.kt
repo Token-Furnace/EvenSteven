@@ -342,6 +342,19 @@ internal fun Blocked.plain(context: Context): String {
             context.getString(R.string.msg_status_not_confirmed),
         )
         SimLossReasonKind.AmbiguousRequiresChoice -> context.getString(R.string.choose_line)
+        // #1153: without the phone role every SIM is invisible, so "no
+        // eligible SIM" names the cause and the fix instead of a bare
+        // unavailable-line notice.
+        SimLossReasonKind.NoneEligible ->
+            if (org.evensteven.phone.telecom.DefaultDialerHelper.phoneRoleBlocksSimAccess(context)) {
+                carrierFailureText(
+                    VoipMessageSendResult.Failed("phone_role_not_held"),
+                    context.getString(R.string.msg_status_failed),
+                    context.getString(R.string.msg_status_not_confirmed),
+                )
+            } else {
+                context.getString(R.string.messages_sim_unavailable, label)
+            }
         else -> context.getString(R.string.messages_sim_unavailable, label)
     }
 }
@@ -650,22 +663,37 @@ fun MessageThreadSheet(
                         app.providerMessages.retry(item.id)
                         return@retry
                     }
-                    if (isCarrier && item.id.startsWith("mms:")) {
-                        Thread {
-                            if (!org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)) {
-                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
-                                    Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(kind = "toast", text = notSent)
-                                }
-                            }
-                        }.start()
-                        return@retry
-                    }
-                    // Before the failed row is taken: a blocked retry must leave it there (Refs #41).
+                    // #1153: a role-absent retry must name the cause before any
+                    // carrier retry is attempted; a blocked retry leaves the row.
                     val gate = computeSimLossGate()
                     if (gate is Blocked) {
                         blockSend(gate)
+                        return@retry
+                    }
+                    if (isCarrier && item.id.startsWith("mms:")) {
+                        Thread {
+                            val retryResult = org.evensteven.phone.sms.CarrierSmsHistoryHolder.retryPictureSend(context, item.id)
+                            if (retryResult !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    // #1153 sibling: a lost-role refusal names
+                                    // itself; other refusals keep generic words.
+                                    val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                                    val words = when (val failure = retryResult as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
+                                        null -> notSent
+                                        else -> when (failure.reason) {
+                                            "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
+                                                failure,
+                                                context.getString(R.string.msg_status_failed),
+                                                context.getString(R.string.msg_status_not_confirmed),
+                                            )
+                                            else -> notSent
+                                        }
+                                    }
+                                    Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
+                                    EvenStevenEvents.text(kind = "toast", text = words)
+                                }
+                            }
+                        }.start()
                         return@retry
                     }
                     if (isCarrier) {
@@ -749,21 +777,38 @@ fun MessageThreadSheet(
                     }
                     val sub = sendAccountId().removePrefix("carrier:").toIntOrNull() ?: -1
                     Thread {
-                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
+                        val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
                             context, sub, conversation.remoteAddress, picked, words,
                         )
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
                             val notSent = context.getString(R.string.messages_mms_picture_not_sent)
+                            // #1153: a role-absent refusal names the cause and
+                            // the fix; every other failure keeps the generic words.
+                            val failedReason = when (val failure = result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed) {
+                                null -> null
+                                else -> when (failure.reason) {
+                                    "sms_role_not_held", "phone_role_not_held" -> carrierFailureText(
+                                        failure,
+                                        context.getString(R.string.msg_status_failed),
+                                        context.getString(R.string.msg_status_not_confirmed),
+                                    )
+                                    else -> notSent
+                                }
+                            }
                             threadState = reduceThreadUiState(
                                 threadState,
                                 ThreadUiEvent.PictureSendSettled(
                                     words,
-                                    if (sent) SendOutcome.Dispatched() else SendOutcome.Failed(notSent),
+                                    if (result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                        SendOutcome.Dispatched()
+                                    } else {
+                                        SendOutcome.Failed(failedReason ?: notSent)
+                                    },
                                 ),
                             )
-                            if (!sent) {
-                                Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                                EvenStevenEvents.text(kind = "toast", text = notSent)
+                            if (result !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
+                                Toast.makeText(context, failedReason ?: notSent, Toast.LENGTH_SHORT).show()
+                                EvenStevenEvents.text(kind = "toast", text = failedReason ?: notSent)
                             }
                         }
                     }.start()
