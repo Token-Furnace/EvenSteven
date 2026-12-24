@@ -147,7 +147,7 @@ class B833BusyCarryPinsTest {
         // chain for never-connected emergency calls (one dialog only).
         val gate = ended.substringAfter("} else if (pendingEnd == null").substringBefore(") {")
         assertTrue("only a tracked call reports a failure, gate: $gate", gate.contains("endedInfo != null"))
-        assertTrue(ended.contains("reportCallFailure(failureChain)"))
+        assertTrue(ended.contains("reportCallFailure(failureChain, failedCallTargetOf(endedInfo))"))
     }
 
     /** #833 + #957: a busy or failed call was still dialled, so the call back must ring. */
