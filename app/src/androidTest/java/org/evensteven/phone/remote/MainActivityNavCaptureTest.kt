@@ -229,8 +229,8 @@ class MainActivityNavCaptureTest {
             }
             // Fail loudly if a startup permission from MainPermissionDecisions
             // is still missing (undeclared on this API level, grant raced, ...).
+            // #1105: RECORD_AUDIO is no longer a startup permission.
             val startup = buildList {
-                add("android.permission.RECORD_AUDIO")
                 add("android.permission.READ_CONTACTS")
                 add("android.permission.READ_PHONE_STATE")
                 add("android.permission.CALL_PHONE")

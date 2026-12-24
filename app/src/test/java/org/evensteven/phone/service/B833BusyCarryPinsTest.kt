@@ -142,8 +142,12 @@ class B833BusyCarryPinsTest {
     fun endOfUntrackedCall_publishesNoFailure() {
         val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
         val ended = ucc.substringAfter("override fun onCallEnded(callKey: String, reason: String) {")
-        val gate = ended.substringBefore("reportCallFailure(").substringAfterLast("} else if (").substringBefore(") {")
+        // Only a tracked call reaches the failure/fallback publish at all; the
+        // emergency branches inside that gate replace the generic failure
+        // chain for never-connected emergency calls (one dialog only).
+        val gate = ended.substringAfter("} else if (pendingEnd == null").substringBefore(") {")
         assertTrue("only a tracked call reports a failure, gate: $gate", gate.contains("endedInfo != null"))
+        assertTrue(ended.contains("reportCallFailure(failureChain)"))
     }
 
     /** #833 + #957: a busy or failed call was still dialled, so the call back must ring. */

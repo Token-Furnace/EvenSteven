@@ -70,12 +70,16 @@ import org.evensteven.phone.service.moonshineModelPresent
  * Strict call-routing block. Inputs are only the four values this block renders;
  * [onForceEmergencyToggled] is the sheet-level event (enable applies immediately,
  * disable is intercepted by the sheet to show the emergency confirmation dialog).
+ * [emergencyAllowUnencrypted] and [emergencyAllowPathSkip] are display-only
+ * state for the advanced emergency dialog; the dialog owns editing.
  */
 internal data class RoutingSectionState(
     val forceEmergencyViaSim: Boolean,
     val listTapBehavior: ListTapBehavior,
     val dialpadCallButtonMode: DialpadCallButtonMode,
-    val openDialpadOnStart: Boolean
+    val openDialpadOnStart: Boolean,
+    val emergencyAllowUnencrypted: Boolean = true,
+    val emergencyAllowPathSkip: Boolean = true
 )
 
 @Composable
@@ -84,7 +88,8 @@ internal fun RoutingSettingsSection(
     onForceEmergencyToggled: (Boolean) -> Unit,
     onSetListTapBehavior: (ListTapBehavior) -> Unit,
     onSetDialpadCallButtonMode: (DialpadCallButtonMode) -> Unit,
-    onSetOpenDialpadOnStart: (Boolean) -> Unit
+    onSetOpenDialpadOnStart: (Boolean) -> Unit,
+    onEmergencyAdvancedClick: () -> Unit
 ) {
     Spacer(Modifier.height(16.dp))
     HorizontalDivider()
@@ -109,6 +114,15 @@ internal fun RoutingSettingsSection(
         onCheckedChange = onForceEmergencyToggled,
         testTag = "settings_routing_emergency_switch"
     )
+
+    Spacer(Modifier.height(10.dp))
+
+    OutlinedButton(
+        onClick = onEmergencyAdvancedClick,
+        modifier = Modifier.testTag("settings_routing_emergency_advanced_button")
+    ) {
+        Text(stringResource(R.string.emergency_advanced))
+    }
 
     Spacer(Modifier.height(10.dp))
     Text(

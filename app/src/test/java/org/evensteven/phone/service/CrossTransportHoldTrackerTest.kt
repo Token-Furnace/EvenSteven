@@ -402,6 +402,59 @@ class CrossTransportHoldTrackerTest {
         assertTrue(tracker.onSipHoldConfirmed("sip-1", hold = true).isEmpty())
     }
 
+    // ------------------------------------------------- #1056 SIP+SIP swap
+
+    private fun registerSipSipSwap(): Long = tracker.register(
+        kind = CrossTransportHoldTracker.Kind.SIP_HOLD_THEN_SIP_RESUME,
+        sipCallId = "sip-a",
+        cellularCallId = null,
+        secondarySipCallId = "sip-b"
+    )
+
+    @Test
+    fun sipSipSwap_confirmedHold_resumesSecondaryLeg() {
+        val token = registerSipSipSwap()
+
+        val actions = tracker.onSipHoldConfirmed("sip-a", hold = true)
+
+        assertEquals(1, actions.size)
+        assertEquals(CrossTransportHoldTracker.ActionKind.RESUME_SIP, actions[0].kind)
+        assertEquals("sip-b", actions[0].sipCallId)
+        assertFalse(tracker.isPending(token))
+    }
+
+    @Test
+    fun sipSipSwap_resumeSignalAndExpiry_doNotResume() {
+        val token = registerSipSipSwap()
+
+        // A resume (hold=false) confirmation for the tracked leg is not
+        // the swap trigger; the registration is consumed without acting.
+        assertTrue(tracker.onSipHoldConfirmed("sip-a", hold = false).isEmpty())
+        assertFalse(tracker.isPending(token))
+
+        val token2 = registerSipSipSwap()
+        now += CrossTransportHoldTracker.CONFIRM_TIMEOUT_MS + 1
+        assertTrue(tracker.expireIfTimedOut(token2, now).isEmpty())
+        assertFalse(tracker.isPending(token2))
+        // Late confirmation after expiry is a no-op.
+        assertTrue(tracker.onSipHoldConfirmed("sip-a", hold = true).isEmpty())
+    }
+
+    @Test
+    fun sipSipSwap_secondaryLegEnded_dropsRegistration() {
+        val token = registerSipSipSwap()
+
+        tracker.onSipCallEnded("sip-b")
+
+        assertFalse(tracker.isPending(token))
+        assertTrue(tracker.onSipHoldConfirmed("sip-a", hold = true).isEmpty())
+    }
+
+    @Test
+    fun sipSipSwap_doubleRegister_returnsSameToken() {
+        assertEquals(registerSipSipSwap(), registerSipSipSwap())
+    }
+
     @Test
     fun swapAndOutgoingContingenciesOnSameSipHold_resolveTogether() {
         registerSipSwap()
