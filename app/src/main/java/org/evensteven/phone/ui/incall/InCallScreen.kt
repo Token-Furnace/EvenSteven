@@ -1882,10 +1882,13 @@ private fun ZrtpBanner(call: UnifiedCallInfo, onVerify: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = {
-                    EvenStevenEvents.press(InCallTags.ZRTP_VERIFY_ACTION)
-                    onVerify()
-                }) {
+                TextButton(
+                    onClick = {
+                        EvenStevenEvents.press(InCallTags.ZRTP_VERIFY_ACTION)
+                        onVerify()
+                    },
+                    modifier = Modifier.testTag("incall_zrtp_banner_verify")
+                ) {
                     Text(stringResource(R.string.zrtp_verify_action))
                 }
             }
@@ -1926,13 +1929,13 @@ private fun VideoUpgradeBanner(call: UnifiedCallInfo, onRespondVideoUpgrade: (Bo
                 TextButton(onClick = {
                     EvenStevenEvents.press(InCallTags.VIDEO_UPGRADE_DECLINE)
                     onRespondVideoUpgrade(false)
-                }) {
+                }, modifier = Modifier.testTag("incall_video_upgrade_decline")) {
                     Text(stringResource(R.string.decline))
                 }
                 TextButton(onClick = {
                     EvenStevenEvents.press(InCallTags.VIDEO_UPGRADE_ANSWER)
                     onRespondVideoUpgrade(true)
-                }) {
+                }, modifier = Modifier.testTag("incall_video_upgrade_answer")) {
                     Text(stringResource(R.string.answer))
                 }
             }
@@ -1984,7 +1987,7 @@ private fun SecondaryCallBanner(secondary: SecondaryCallInfo?, onSwap: () -> Uni
                 TextButton(onClick = {
                     EvenStevenEvents.press(InCallTags.SECONDARY_SWAP, before = "phase=${secondaryInfo.phase.name}")
                     onSwap()
-                }) {
+                }, modifier = Modifier.testTag("incall_secondary_swap_button")) {
                     Icon(Icons.Rounded.SwapCalls, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.swap))
@@ -2017,7 +2020,8 @@ private fun ConferenceParticipants(
                     EvenStevenEvents.press(InCallTags.PARTICIPANT_HANGUP, before = "canEnd=${control.canEnd}")
                     onEndParticipant(control.callId)
                 },
-                enabled = control.canEnd
+                enabled = control.canEnd,
+                modifier = Modifier.testTag("incall_conference_participant_end")
             ) {
                 Text(stringResource(R.string.hangup))
             }

@@ -319,7 +319,7 @@ class VideoCallScreenTest {
         assertNotNull(views[0])
         call = call.copy(phase = CallPhase.ON_HOLD, localHold = LocalHoldState.HELD)
         rule.waitForIdle()
-        rule.onNodeWithTag("incall_remote_video_off").assertIsDisplayed()
+        rule.onNodeWithTag("incall_video_remote_off").assertIsDisplayed()
         rule.onNodeWithTag("incall_hold").assertIsDisplayed()
         assertEquals(null, views[0])
         shot("portrait-held")

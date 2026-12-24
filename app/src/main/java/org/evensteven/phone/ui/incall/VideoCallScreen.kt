@@ -740,7 +740,7 @@ private fun RemoteVideoOff(call: UnifiedCallInfo, onToggleHold: () -> Unit, modi
             ),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("incall_remote_video_off")
+            modifier = Modifier.testTag("incall_video_remote_off")
         )
         // Stays, greyed out, until the other side confirms the resume.
         if (call.isOnHold && (call.canToggleHold || call.holdPending)) {

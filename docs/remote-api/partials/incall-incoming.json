@@ -242,7 +242,7 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#VideoUpgradeBanner",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`VideoUpgradeBanner|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~1`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`VideoUpgradeBanner`",
       "dataSource": "UnifiedCallInfo.transportType + phase + incomingVideoOffer",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`detailBadge`",
       "enginePaths": {
@@ -252,7 +252,7 @@
         "parityNote": "SIP-only; cellular has no video upgrade path"
       },
       "conditions": "SIP && phase == ACTIVE && incomingVideoOffer (InCallLogic.shouldShowIncomingVideoUpgradeBanner).",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`VideoUpgradeBanner|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~2`",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`VideoUpgradeBanner`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`detailBadge` (incomingVideoOffer)"
     },
@@ -272,7 +272,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#VideoUpgradeBanner.decline",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`VideoUpgradeBanner|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~tag=incall_video_upgrade_decline`",
       "dataSource": "UnifiedCallInfo.incomingVideoOffer",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`detailBadge`",
       "enginePaths": {
@@ -282,7 +282,7 @@
         "parityNote": "SIP-only banner"
       },
       "conditions": "Visible with the video upgrade banner.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`VideoUpgradeBanner|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~tag=incall_video_upgrade_decline`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
     },
     {
@@ -301,7 +301,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#VideoUpgradeBanner.answer",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~3`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`VideoUpgradeBanner|call:TextButton|onClick={EvenStevenEvents.press(InCallTag}~tag=incall_video_upgrade_answer`",
       "dataSource": "UnifiedCallInfo.incomingVideoOffer",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`detailBadge`",
       "enginePaths": {
@@ -2009,6 +2009,35 @@
       },
       "conditions": "Rendered under the avatar when showVideoStage is true (remote video off/held during SIP video call).",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
+    },
+    {
+      "id": "incall_video_remote_off",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "remote_video_off_indicator",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.in_call_remote_video_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: SIP video stage with remote video off or the call held",
+        "value: explains that remote video is off instead of showing a frozen frame"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#RemoteVideoOff",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RemoteVideoOff`",
+      "dataSource": "UnifiedCallInfo.remoteVideoLive + isOnHold",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`transportType`",
+      "enginePaths": {
+        "baresip": "none (shared UI; no engine call)",
+        "linphone": "none (shared UI; no engine call)",
+        "parity": "engine-neutral",
+        "parityNote": "same UI indicator for both SIP engines"
+      },
+      "conditions": "Composed by VideoCallOverlay when the remote picture is off or the call is held.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/VideoCallScreen.kt#`RemoteVideoOff`"
     },
     {
       "id": "incall_zrtp_dialog",
