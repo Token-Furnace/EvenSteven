@@ -122,4 +122,24 @@ class CarrierActiveSuppressionShapesWiringTest {
             fetched.contains("failureNotice = true")
         )
     }
+
+    @Test
+    fun failureNoticeDefaultsToFalsePinSuppressionEligible() {
+        // Checker D1 hardening: flipping either default would exempt every
+        // SMS/picture arrival from suppression while the routing pins above
+        // still passed. Pin both signature defaults verbatim.
+        assertTrue(
+            "postCarrierAlert failureNotice must default to false",
+            runtime.contains("failureNotice: Boolean = false")
+        )
+        val mmsLive = source(
+            "smsRoleProof/java/org/evensteven/phone/sms/eligibility/MmsLive.kt"
+        )
+        assertTrue(
+            "MmsLive.alert failureNotice must default to false",
+            mmsLive.contains(
+                "private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false)"
+            )
+        )
+    }
 }
