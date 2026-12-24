@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -75,6 +76,19 @@ class SipIncomingMessagePolicyTest {
             SipIncomingMessagePolicy.Kind.TEXT,
             SipIncomingMessagePolicy.classify("delivered", "message/delivery-status"),
         )
+    }
+
+    @Test
+    fun libraryIsAskedToTakePictureAndFileTypes() {
+        // A type missing here is answered 415 and the user sees nothing.
+        val accepted = SipIncomingMessagePolicy.ACCEPTED_CONTENT_TYPES
+        listOf(
+            "image/png", "image/jpeg", "video/mp4", "audio/amr", "application/pdf", "text/vcard",
+            "application/x-acro-filetransfer+json", "multipart/mixed",
+        ).forEach {
+            assertTrue(it, it in accepted)
+        }
+        assertEquals(accepted.size, accepted.distinct().size)
     }
 
     @Test

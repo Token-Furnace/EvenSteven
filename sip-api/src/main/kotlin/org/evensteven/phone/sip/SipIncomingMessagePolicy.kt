@@ -31,7 +31,34 @@ object SipIncomingMessagePolicy {
         NOT_FOR_USER,
     }
 
-    /** Content types that are protocol chatter, never user text (RFC 5485, RFC 5366 IMDN). */
+    /**
+     * Types the engine asks its SIP library to take in a MESSAGE (RFC 3428
+     * section 7: a UA answers 415 to a body type it does not accept, so an
+     * unlisted type never reaches the app and the user sees nothing). The
+     * library matches exactly, with no wildcard, so the common ones are named.
+     * All of them become the "cannot show" row; nothing is opened or fetched.
+     * The multipart types cover a body the library does not split into parts
+     * (RFC 5621 section 4.2).
+     */
+    val ACCEPTED_CONTENT_TYPES: List<String> = listOf(
+        "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/gif", "image/webp", "image/bmp",
+        "image/heic", "image/heif", "image/avif", "image/tiff", "image/svg+xml",
+        "video/mp4", "video/3gpp", "video/3gpp2", "video/quicktime", "video/webm", "video/mpeg",
+        "audio/mpeg", "audio/mp4", "audio/aac", "audio/amr", "audio/amr-wb", "audio/3gpp", "audio/ogg",
+        "audio/wav", "audio/x-wav", "audio/webm",
+        "application/pdf", "application/octet-stream", "application/zip", "application/json", "application/xml",
+        "application/msword", "application/rtf", "application/smil", "application/vcard+xml",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "text/html", "text/vcard", "text/x-vcard", "text/directory", "text/x-vcalendar", "text/xml",
+        "text/markdown", "text/rtf", "message/cpim",
+        "multipart/mixed", "multipart/related", "multipart/alternative",
+        // Acrobits / Groundwire file transfer (a link; never fetched).
+        "application/x-acro-filetransfer+json",
+    )
+
+    /** Content types that are protocol chatter, never user text (RFC 3994 isComposing, RFC 5438 IMDN). */
     private val NOT_FOR_USER_MARKERS = listOf("im-iscomposing", "delivery-status", "imdn")
 
     fun classify(body: String, contentType: String?, contentTypes: List<String> = emptyList()): Kind {
