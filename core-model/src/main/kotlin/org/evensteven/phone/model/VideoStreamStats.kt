@@ -31,7 +31,7 @@ data class VideoStreamStats(
     val captureFps: Float? = null,
     val receivedSize: Pair<Int, Int>? = null,
     val sentSize: Pair<Int, Int>? = null,
-    /** Null while no picture is expected on this phone. */
+    /** Null while no picture is expected on this phone, or the other side has not agreed to video yet. */
     val flow: VideoFlow? = null,
 )
 

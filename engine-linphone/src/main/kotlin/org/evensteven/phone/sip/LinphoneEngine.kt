@@ -1508,7 +1508,9 @@ class LinphoneEngine(
     }
 
     private fun videoPictureExpected(call: Call): Boolean =
-        videoWindows.remoteBound && call.state == Call.State.StreamsRunning && receivesVideo(call)
+        videoWindows.remoteBound && call.state == Call.State.StreamsRunning && receivesVideo(call) &&
+            // A PBX agrees to video before the other person does.
+            keyOf(call)?.let(videoUpgradeWatch::isWatching) != true
 
     private fun onVideoFrameProbed(key: String) {
         videoFrameProbes[key]?.onDecoded(SystemClock.elapsedRealtime())
