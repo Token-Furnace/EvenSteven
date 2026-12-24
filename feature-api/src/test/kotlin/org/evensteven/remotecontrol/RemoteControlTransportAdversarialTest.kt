@@ -1127,7 +1127,185 @@ class RemoteControlTransportAdversarialTest {
     }
 
     // ------------------------------------------------------------------
+    // #854 app-wiring restart (pipeline level): RemoteControlAppServer.start()
+    // needs android.util.Log, which host-side unit tests stub, so the app
+    // lifecycle (start -> stop -> start over the same filesDir/store) is
+    // exercised here with app-like wiring (nonceTtlMs=150s at maxSkewMs=60s)
+    // over the same store seam (:637 pattern). Limitation noted: the app
+    // object's bind/log path itself is source-pinned in RemoteControlAppServerTest.
+    // ------------------------------------------------------------------
 
+    @Test(timeout = 30_000)
+    fun appWiringRestartRefusesByteIdenticalReplayWithReplayRefusedHandlerOnceAndLedgerExists() {
+        val fx = makeFixture(maxSkewMs = 60_000L)
+        val counter = AtomicInteger()
+        val handler = RemoteControlRequestHandler {
+            counter.incrementAndGet()
+            RemoteControlHandlerResult.Result("{\"restarts\":true}")
+        }
+        val env = signEnvelope(fx, requestId = "app-restart-1", nonce = "app-restart-nonce-1")
+        val bytes = RemoteControlEnvelopeJson.encode(env).toByteArray(Charsets.UTF_8)
+
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-app.txt")
+        val store = TestFileStore(storeFile)
+        fun seededPipeline(): RemoteControlPipeline {
+            val guard = RemoteControlEnvelopeGuard(
+                verifier = fx.verifier,
+                clockMs = { fx.clock.get() },
+                maxSkewMs = 60_000L,
+                nonceTtlMs = 150_000L,
+                idempotencyTtlMs = 300_000L,
+                handledCommandStore = store,
+            )
+            return newPipeline(fx, guard, RemoteControlAuditRingBuffer(), handler)
+        }
+
+        val serverA = startServer(seededPipeline())
+        val jsonA = str(request(serverA.boundPort, bytes))
+        assertTrue("instance A should accept the envelope, got: $jsonA", jsonA.contains("\"result\""))
+        assertEquals(1, counter.get())
+        assertTrue("ledger must be persisted on accept", storeFile.isFile && storeFile.length() > 0)
+        serverA.stop()
+
+        // Restart over the same store: byte-identical resend inside the skew window.
+        val serverB = startServer(seededPipeline())
+        val jsonB = str(request(serverB.boundPort, bytes))
+        assertEquals(
+            "cross-restart byte-identical replay must be REPLAY_REFUSED (#854), got: $jsonB",
+            "REPLAY_REFUSED",
+            jsonStringField(jsonB, "code"),
+        )
+        assertEquals(
+            "cross-restart refusal message",
+            "duplicate request across restart; cached reply unavailable",
+            jsonStringField(jsonB, "message"),
+        )
+        assertEquals("handler must run exactly once across restart", 1, counter.get())
+        assertTrue("ledger file must still exist after restart", storeFile.isFile && storeFile.length() > 0)
+        assertTrue("new server should be running", serverB.isRunning)
+        serverB.stop()
+    }
+
+    // ------------------------------------------------------------------
+    // #854 cross-key restart independence: the ledger is per (keyId, identifier),
+    // so the same requestId under a second enrolled key stays independent across a
+    // restart (and the same nonce string under another key is not a replay).
+    // ------------------------------------------------------------------
+
+    @Test(timeout = 20_000)
+    fun crossKeyRestartIndependenceSameRequestIdTwoKeys() {
+        val fx = makeFixture()
+        val kpg2 = KeyPairGenerator.getInstance("Ed25519")
+        val kp2 = kpg2.generateKeyPair()
+        val verifierBoth = Ed25519SignatureVerifier(
+            mapOf(fx.keyId to fx.publicKeyX509, "key-2" to kp2.public.encoded),
+        )
+        fun signAs(keyId: String, private: java.security.PrivateKey, requestId: String, nonce: String): RemoteControlEnvelope {
+            val unsigned = RemoteControlEnvelope(
+                requestId = requestId,
+                timestampMs = fx.clock.get(),
+                nonce = nonce,
+                keyId = keyId,
+                action = "ping",
+                targetNumber = "+15550199",
+                payloadCanonicalJson = "{\"source\":\"cross-key\"}",
+                signatureBase64 = "",
+            )
+            val sig = java.security.Signature.getInstance("Ed25519")
+            sig.initSign(private)
+            sig.update(unsigned.canonicalSigningPayload())
+            return unsigned.copy(signatureBase64 = java.util.Base64.getEncoder().encodeToString(sig.sign()))
+        }
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-ck.txt")
+        val store = TestFileStore(storeFile)
+        fun seededGuard(): RemoteControlEnvelopeGuard = RemoteControlEnvelopeGuard(
+            verifier = verifierBoth,
+            clockMs = { fx.clock.get() },
+            maxSkewMs = fx.maxSkewMs,
+            nonceTtlMs = 150_000L,
+            handledCommandStore = store,
+        )
+
+        val envA = signAs(fx.keyId, fx.privateKey, "shared-req", "shared-nonce")
+        val guardA = seededGuard()
+        assertTrue("key-1 accept must succeed", guardA.evaluate(envA) is GuardOutcome.Accepted)
+
+        val guardB = seededGuard() // restart: seeded from the store
+        val envB = signAs("key-2", kp2.private, "shared-req", "key2-nonce")
+        val outB = guardB.evaluate(envB)
+        assertTrue(
+            "same requestId under key-2 must stay independent across restart, got: $outB",
+            outB is GuardOutcome.Accepted,
+        )
+        val envB2 = signAs("key-2", kp2.private, "key2-other-req", "shared-nonce")
+        val outB2 = guardB.evaluate(envB2)
+        assertTrue(
+            "same nonce string under key-2 must not be a cross-key replay, got: $outB2",
+            outB2 is GuardOutcome.Accepted,
+        )
+        val replayA = guardB.evaluate(envA)
+        assertTrue(
+            "key-1 replay of the handled requestId must still be refused, got: $replayA",
+            replayA is GuardOutcome.DuplicateIdempotent,
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // #854 clock-jump seed clamp: a backward wall jump at seed must not extend the
+    // seeded replay window beyond the configured TTL (remaining clamped to <= TTL).
+    // ------------------------------------------------------------------
+
+    @Test(timeout = 20_000)
+    fun backwardWallJumpSeedClampKeepsSeededRemainingWithinTtl() {
+        val fx = makeFixture()
+        val acceptAll = RemoteControlSignatureVerifier { _, _, _ -> true }
+        val storeFile = File(java.nio.file.Files.createTempDirectory("rc854-ledger").toFile(), "ledger-clamp.txt")
+        val store = TestFileStore(storeFile)
+        val recordExpiresAt = fx.clock.get() + 1_000_000L // far future when stamped normally
+        storeFile.writeText(
+            "nonce\tkey-1\tclamp-nonce\t-\t$recordExpiresAt\n" +
+                "idem\tkey-1\tclamp-req\t-\t$recordExpiresAt\n",
+        )
+
+        var wall = fx.clock.get() - 800_000L // backward jump: naive remaining would be 1.8M ms
+        var mono = 5_000_000L
+        val guard = RemoteControlEnvelopeGuard(
+            verifier = acceptAll,
+            clockMs = { wall },
+            maxSkewMs = 30_000L,
+            nonceTtlMs = 120_000L,
+            idempotencyTtlMs = 120_000L,
+            elapsedMs = { mono },
+            handledCommandStore = store,
+        )
+        val replayEnv = RemoteControlEnvelope("other-req", wall, "clamp-nonce", "key-1", "ping", null, "{}", "sig")
+        val outArmed = guard.evaluate(replayEnv)
+        assertTrue(
+            "seeded nonce must still be armed inside the clamped TTL, got: $outArmed",
+            outArmed is GuardOutcome.RejectedNonceReplay,
+        )
+        val conflictEnv = RemoteControlEnvelope("clamp-req", wall, "other-nonce", "key-1", "ping", null, "{}", "sig")
+        val conflictArmed = guard.evaluate(conflictEnv)
+        assertTrue(
+            "seeded idem must still be armed inside the clamped TTL, got: $conflictArmed",
+            conflictArmed is GuardOutcome.IdempotencyConflict,
+        )
+
+        // Real (monotonic) time passes the clamped TTL (120s); wall stays jumped back.
+        mono += 125_000L
+        val outExpired = guard.evaluate(replayEnv.copy(requestId = "other-req-2", nonce = "clamp-nonce"))
+        assertTrue(
+            "seeded nonce must expire at <= the clamped TTL despite the backward wall jump, got: $outExpired",
+            outExpired is GuardOutcome.Accepted,
+        )
+        val conflictExpired = guard.evaluate(
+            RemoteControlEnvelope("clamp-req-2", wall, "other-nonce-2", "key-1", "ping", null, "{}", "sig"),
+        )
+        assertTrue(
+            "seeded idem must expire at <= the clamped TTL despite the backward wall jump, got: $conflictExpired",
+            conflictExpired is GuardOutcome.Accepted,
+        )
+    }
 }
 
 /**
