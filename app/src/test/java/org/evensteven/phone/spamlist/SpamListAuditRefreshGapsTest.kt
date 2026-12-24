@@ -1,5 +1,6 @@
 package org.evensteven.phone.spamlist
 
+import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +14,11 @@ import org.junit.rules.TemporaryFolder
 /**
  * Audit gaps for #958 invalid-only/cancel/refresh: validators, caps, refusal
  * mappings, stale confirm, dismiss persistence. Synthetic numbers/data only.
+ * The manual-refresh cells follow decision B (#958 mir-test): a guarded shrink
+ * keeps the last good copy, boards the held download with its exact snapshot
+ * and content hash, and only explicit acceptance of this very download replaces
+ * it; cancellation keeps the retained copy, superseded boardings are refused,
+ * and a failed acceptance save surfaces instead of a silent success.
  */
 class SpamListAuditRefreshGapsTest {
     @get:Rule val folder = TemporaryFolder()
@@ -28,6 +34,9 @@ class SpamListAuditRefreshGapsTest {
     private var clock = 1_000L
     private fun ok(text: String, etag: String? = "\"v1\"", lastModified: String? = null) =
         SpamListResponse(200, text.toByteArray(), etag, lastModified)
+
+    private fun sha256(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+        .joinToString("") { "%02x".format(it) }
 
     private fun open(root: java.io.File = folder.root): SpamListStore {
         fetches = 0
@@ -185,10 +194,111 @@ class SpamListAuditRefreshGapsTest {
         val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
         answer = { ok("+12025550199\n") }
         store.refresh(id, userAsked = true)
-        val refreshed = store.lists.value.single()
-        assertNull(refreshed.error)
-        assertEquals(1, refreshed.count)
-        assertTrue(store.hit("+12025550199", null) != null)
+        // Decision B (#958 mir-test): userAsked alone never rides past the shrink
+        // guard. The earlier copy stays in use and the row says SHRANK; the held
+        // download is boarded with its exact snapshot and content hash, and only
+        // the user's explicit acceptance of this very download replaces the copy.
+        val held = store.lists.value.single()
+        assertEquals(SpamListError.SHRANK, held.error)
+        assertEquals(3, held.count)
+        assertTrue(store.hit(number, null) != null)
+        assertTrue(store.hit("+12025550144", null) != null)
+        assertNull(store.hit("+12025550199", null))
+        val review = store.pendingReview.value!!
+        assertEquals(id, review.listId)
+        assertEquals(SpamListError.SHRANK, review.tripped)
+        assertEquals(3, review.beforeCount)
+        assertEquals(1, review.snapshot.size)
+        assertTrue(review.snapshot.contains("12025550199"))
+        assertFalse(review.snapshot.contains("12025550143"))
+        assertEquals(sha256("+12025550199\n"), review.contentHash)
+        assertEquals("\"v1\"", review.etag)
+        assertNull(review.lastModified)
+        // Explicit acceptance accepts the shrunk list: exactly the reviewed
+        // snapshot installs, the guards clear and the boarded warning is spent.
+        assertTrue(store.confirmReview(review))
+        assertNull(store.pendingReview.value)
+        val installed = store.lists.value.single()
+        assertNull(installed.error)
+        assertEquals(1, installed.count)
+        assertNotNull(store.hit("+12025550199", null))
+        assertNull(store.hit(number, null))
+        assertFalse(store.confirmReview(review))
+    }
+
+    @Test fun cancellationDismissesTheHeldShrinkAndKeepsTheRetainedCopyInUse() {
+        answer = { ok("$number\n+12025550144\n+12025550145\n") }
+        val store = open()
+        val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
+        answer = { ok("+12025550199\n") }
+        store.refresh(id, userAsked = true)
+        val review = store.pendingReview.value!!
+        store.dismissReview()
+        assertNull(store.pendingReview.value)
+        // Cancellation: the retained previous copy continues in use, no replace.
+        val kept = store.lists.value.single()
+        assertEquals(SpamListError.SHRANK, kept.error)
+        assertEquals(3, kept.count)
+        assertTrue(store.hit(number, null) != null)
+        assertTrue(store.hit("+12025550144", null) != null)
+        assertNull(store.hit("+12025550199", null))
+        // The dismissed boarding cannot authorize anything afterwards.
+        assertFalse(store.confirmReview(review))
+        assertNull(store.hit("+12025550199", null))
+        assertEquals(3, store.lists.value.single().count)
+        assertTrue(store.hit(number, null) != null)
+    }
+
+    @Test fun acceptingASupersededSnapshotAfterANewerRefreshIsRefused() {
+        answer = { ok("$number\n+12025550144\n+12025550145\n") }
+        val store = open()
+        val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
+        answer = { ok("+12025550199\n") }
+        store.refresh(id, userAsked = true)
+        val first = store.pendingReview.value!!
+        answer = { ok("+12025550198\n") }
+        store.refresh(id, userAsked = true)
+        val second = store.pendingReview.value
+        assertNotNull(second)
+        assertFalse(second === first)
+        // The superseded snapshot is refused: nothing of the first download installs.
+        assertFalse(store.confirmReview(first))
+        assertNull(store.hit("+12025550199", null))
+        assertNull(store.hit("+12025550198", null))
+        assertEquals(3, store.lists.value.single().count)
+        assertTrue(store.hit(number, null) != null)
+        // Only the current boarding accepts, and it installs exactly its own snapshot.
+        assertTrue(store.confirmReview(second!!))
+        assertNull(store.pendingReview.value)
+        assertNotNull(store.hit("+12025550198", null))
+        assertNull(store.hit("+12025550199", null))
+        assertEquals(1, store.lists.value.single().count)
+        assertNull(store.hit(number, null))
+    }
+
+    @Test fun saveFailureOnAcceptanceSurfacesKeepsLastGoodAndNeverSilent() {
+        val root = folder.root
+        answer = { ok("$number\n+12025550144\n+12025550145\n") }
+        val store = open(root)
+        val id = (store.beginAdd(offer) as AddOutcome.Installed).list.id
+        answer = { ok("+12025550199\n") }
+        store.refresh(id, userAsked = true)
+        val review = store.pendingReview.value!!
+        assertTrue(File(root, "$id.txt").delete())
+        assertTrue(File(root, "$id.txt").mkdir())
+        assertFalse(store.confirmReview(review))
+        // The acceptance save failed: nothing installed, no silent success.
+        assertTrue(store.pendingReview.value === review)
+        assertEquals(3, store.lists.value.single().count)
+        assertEquals(SpamListError.SAVE_FAILED, store.lists.value.single().error)
+        assertTrue(store.hit(number, null) != null)
+        assertNull(store.hit("+12025550199", null))
+        // The failure is surfaced; after the save path is repaired the retry accepts.
+        assertTrue(File(root, "$id.txt").delete())
+        assertTrue(store.confirmReview(review))
+        assertNull(store.pendingReview.value)
+        assertEquals(1, store.lists.value.single().count)
+        assertNotNull(store.hit("+12025550199", null))
         assertNull(store.hit(number, null))
     }
 
