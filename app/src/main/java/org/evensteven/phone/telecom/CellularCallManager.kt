@@ -251,6 +251,12 @@ class CellularCallManager(
      * Never persisted; category-only logging elsewhere.
      */
     private val scamVerdicts = mutableMapOf<String, ScamCallCheckVerdict>()
+    /**
+     * ES-PEI23 REVOCATION-FOLD: the carry each stored verdict was resolved
+     * under, rechecked on every snapshot rebuild re-apply before the verdict
+     * resurfaces (live consent, token, line, digits binding).
+     */
+    private val scamCarries = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckCarry>()
 
     // #844: owner token of the app-owned ring while a SIM call is ringing.
     private var cellRingOwner: String? = null
@@ -438,6 +444,7 @@ class CellularCallManager(
         incomingCallFlags.remove(call)
         audioAssertedCalls.remove(call)
         if (callKey != null) scamVerdicts.remove(callKey)
+        if (callKey != null) scamCarries.remove(callKey)
         // Issue #30: invalidate so any in-flight lookup for this call is stale.
         if (callKey != null) lookupGuard.invalidate(callKey)
         // Issue #29/#30: drop the cached contact with the call itself, so a
@@ -1243,7 +1250,8 @@ class CellularCallManager(
             },
             callerNameAllowsName = presentation.showName,
             screening = screened.note(call),
-            scamVerdict = scamVerdicts[id]?.takeIf { phase == CallPhase.INCOMING },
+            scamVerdict = scamVerdicts[id]?.takeIf { phase == CallPhase.INCOMING }
+                ?.let { if (scamReapplyStill(call, id)) it else null },
         )
     }
 
@@ -1867,6 +1875,7 @@ class CellularCallManager(
         val primary = _snapshot.value.primary
         if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
         scamVerdicts[callId] = verdict
+        scamCarries[callId] = carry
         // Publish only this call's verdict: no full refreshState (that would
         // re-arm ring/glyph and log paths); the next Telecom sync re-applies
         // the call-scoped verdict from the map while it still rings.
@@ -1874,6 +1883,29 @@ class CellularCallManager(
         _snapshot.value = _snapshot.value.copy(primary = updated)
         postCellularNotification(updated)
         return true
+    }
+
+    /**
+     * ES-PEI23 REVOCATION-FOLD snapshot re-apply recheck: the stored verdict
+     * resurfaces on this rebuild only while it still binds this call instance
+     * live - consent ENABLED fail-closed, lifetime token current, resolved line
+     * and consent line still the gate's, digits still this caller's canonical
+     * digits. Revoked/unclear consent, a superseding re-arm or a refined
+     * line/digits clears the verdict for this call instance: zero resurface,
+     * display state cleared, a re-enabled line never re-shows it (a new call
+     * lookups and displays once on its own).
+     */
+    private fun scamReapplyStill(call: Call, id: String): Boolean {
+        val carry = scamCarries[id] ?: return false
+        val binding = currentSimLineBinding(call)
+        val still = org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.reapplyVerdictStill(
+            id, carry, binding?.lineKey, binding?.digits
+        )
+        if (!still) {
+            scamVerdicts.remove(id)
+            scamCarries.remove(id)
+        }
+        return still
     }
 
     private fun cancelCellularNotification() {

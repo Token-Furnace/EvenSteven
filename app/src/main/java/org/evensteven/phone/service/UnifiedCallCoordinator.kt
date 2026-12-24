@@ -429,6 +429,11 @@ class UnifiedCallCoordinator(
     val accountStatuses: StateFlow<Map<String, AccountStatus>> = _accountStatuses.asStateFlow()
 
     private val _sipActiveCall = MutableStateFlow<UnifiedCallInfo?>(null)
+    /**
+     * ES-PEI23 REVOCATION-FOLD: the carry each stored SIP verdict was resolved
+     * under, rechecked whenever the ringing verdict resurfaces on a rebuild.
+     */
+    private val sipScamCarries = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckCarry>()
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
 
@@ -598,7 +603,8 @@ class UnifiedCallCoordinator(
         _sipActiveCall,
         _sipSecondaryLeg
     ) { cellSnap, sipCall, sipSecondary ->
-        val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipCall)
+        val sipLive = sipCall?.let(::sipScamVerdictLive)
+        val composed = UnifiedCallComposer.compose(cellSnap.primary, cellSnap.secondary, sipLive)
         // #59 fix-4: surface same-account second SIP leg via existing secondary channel when free.
         val withSecondary =
             if (sipSecondary != null && sipCall != null && composed.secondaryCall == null) {
@@ -4122,6 +4128,7 @@ class UnifiedCallCoordinator(
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
         runCatching { org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(callKey) } // ES-PEI23 call-scoped expiry
         if (callKey.isNotBlank()) sipSccCaptureGens.remove(callKey) // ES-PEI23 TOKEN-FOLD: the call instance's capture token dies with the call; tokens never reset/reused per key so removal+restart can never alias
+        sipScamCarries.remove(callKey) // ES-PEI23 REVOCATION-FOLD: the stored verdict's carry dies with the call
         // #834: stop this call's captions pipeline (bounded drain runs on its
         // drain threads, never here); the finished transcript goes with the
         // call-history row written below.
@@ -4754,9 +4761,38 @@ class UnifiedCallCoordinator(
         val primary = _sipActiveCall.value
         if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
         val updated = primary.copy(scamVerdict = verdict)
+        sipScamCarries[callId] = carry
         _sipActiveCall.value = updated
         SipForegroundService.showIncomingCallNotification(appContext, updated)
         return true
+    }
+
+    /**
+     * ES-PEI23 REVOCATION-FOLD snapshot re-apply recheck (SIP manager): the
+     * stored verdict resurfaces on a rebuild only while it still binds this
+     * call instance live - consent ENABLED fail-closed, lifetime token current,
+     * resolved line and consent line still the gate's, digits still this
+     * caller's canonical digits. Revoked/unclear consent, a superseding re-arm
+     * or a refined line/digits clears the verdict for this call instance: zero
+     * resurface, display state cleared (chip and notice), a re-enabled line
+     * never re-shows it (a new call lookups and displays once on its own).
+     */
+    private fun sipScamVerdictLive(info: UnifiedCallInfo): UnifiedCallInfo {
+        if (info.scamVerdict == null || info.phase != CallPhase.INCOMING) return info
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId
+        val lineKey = if (!accountId.isNullOrBlank()) RingAccountKeys.sip(accountId) else null
+        val carry = sipScamCarries[info.callId]
+        val still = carry != null && org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.reapplyVerdictStill(
+            info.callId,
+            carry,
+            lineKey,
+            org.evensteven.phone.screening.SipCaller.phoneNumber(info.remoteNumber),
+        )
+        if (still) return info
+        sipScamCarries.remove(info.callId)
+        val cleared = info.copy(scamVerdict = null)
+        runCatching { SipForegroundService.showIncomingCallNotification(appContext, cleared) }
+        return cleared
     }
 
     private fun clearSipActiveCall(callKey: String) {

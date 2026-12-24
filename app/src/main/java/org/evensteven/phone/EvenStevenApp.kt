@@ -412,6 +412,7 @@ class EvenStevenApp : Application() {
                             callerIdentity = lookup.callerIdentityClass,
                             consentGeneration = lookup.consentGeneration,
                             consentLine = lookup.consentLine,
+                            digits = lookup.requestedDigits,
                         ),
                     )
                 }

@@ -31,6 +31,8 @@ data class ScamCallCheckLookup(
     val consentLine: String? = null,
     /** ES-PEI23 stale-display carry: consent resolution generation at lookup start. */
     val consentGeneration: Long = -1L,
+    /** ES-PEI23 REVOCATION-FOLD re-apply: the canonical digits this result was looked up under. */
+    val requestedDigits: String? = null,
 )
 
 sealed class ScamCallCheckParseOutcome {
@@ -71,6 +73,7 @@ object ScamCallCheckParse {
                 riskSuspicious = riskSuspicious,
                 reportCount = reportCount,
                 canonicalLink = CANONICAL_TEMPLATE + requestedDigits,
+                requestedDigits = requestedDigits,
             )
         )
     }

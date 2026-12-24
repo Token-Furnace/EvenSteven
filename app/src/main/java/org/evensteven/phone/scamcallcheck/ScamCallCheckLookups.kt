@@ -39,6 +39,7 @@ object ScamCallCheckLookups {
         var callerClass: String? = null,
         var consentGen: Long = -1L,
         var digits: String? = null,
+        var homeCountry: String? = null,
     )
 
     private data class GateSnapshot(
@@ -185,6 +186,7 @@ object ScamCallCheckLookups {
                 gate.callerClass = caller.identity?.let { it.javaClass.simpleName }
                 gate.consentGen = consentGeneration
                 gate.digits = digits
+                gate.homeCountry = caller.homeCountry
                 if (gate.started) return
                 gate.started = true
             } else {
@@ -193,6 +195,7 @@ object ScamCallCheckLookups {
                     it.callerClass = caller.identity?.let { c -> c.javaClass.simpleName }
                     it.consentGen = consentGeneration
                     it.digits = digits
+                    it.homeCountry = caller.homeCountry
                 }
             }
         }
@@ -277,6 +280,40 @@ object ScamCallCheckLookups {
         if (!gate.ringing) return false
         true
     } && consentStill(carry.consentLine)
+
+    /**
+     * ES-PEI23 REVOCATION-FOLD re-apply recheck: a stored verdict resurfaces on
+     * a snapshot rebuild only while it still binds this call instance live with
+     * the FULL stale-display carry criteria - every lifetime fact [verifyCarry]
+     * revalidates (lifetime token, generation, resolved line, consent line,
+     * caller identity class, consent generation, ringing) plus live consent
+     * fail-closed, plus the digits binding (the lookup's canonical digits must
+     * still be the gate's and still canonicalize from the current caller) and
+     * the published leg's line binding. No subset: an A->B->A digits refinement
+     * under the same token and line bumps the gate's consent generation and
+     * caller class facts, so the old A carry fails the full binding and never
+     * resurfaces after the rebuild; unchanged duplicate snapshots keep exactly
+     * one display (no over-discard).
+     */
+    internal fun reapplyVerdictStill(
+        callId: String,
+        carry: org.evensteven.phone.model.ScamCallCheckCarry,
+        currentLineKey: String?,
+        currentRawNumber: String?,
+    ): Boolean {
+        if (!verifyCarry(callId, carry)) return false
+        synchronized(lock) {
+            val gate = startedCalls[callId] ?: return false
+            if (gate.identity != currentLineKey) return false
+            val carryDigits = carry.digits ?: return false
+            if (carryDigits != gate.digits) return false
+            val nowDigits = ScamCallCheckNumbers.lookupDigits(
+                currentRawNumber, gate.homeCountry
+            )
+            if (carryDigits != nowDigits) return false
+            return true
+        }
+    }
 
     /** Test accessor: gate per callId (internal pin support). */
     internal fun startedIdentities(callId: String): Set<String> =

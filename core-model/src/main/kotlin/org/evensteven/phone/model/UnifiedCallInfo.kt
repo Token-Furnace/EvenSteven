@@ -31,6 +31,8 @@ data class ScamCallCheckCarry(
     val callerIdentity: String? = null,
     val consentGeneration: Long = -1L,
     val consentLine: String? = null,
+    /** ES-PEI23 REVOCATION-FOLD: the lookup's canonical digits this verdict was resolved under. */
+    val digits: String? = null,
 )
 
 data class UnifiedCallInfo(
