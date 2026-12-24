@@ -91,6 +91,9 @@
     <string name="in_call_connection_lost">连接已断开</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相机权限被拒绝 - 视频未启动</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">通话被拒绝：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒绝来自 %1$s 的通话：此线路要求加密，但对方未提供加密。</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>

@@ -2230,6 +2230,7 @@ class BaresipSipEngine(
         roundTripMs = roundTripMs,
         iceState = iceState,
         rtcpRecent = rtcpRecent,
+        farReportAgeMs = farReportAgeMs,
     )
 }
 

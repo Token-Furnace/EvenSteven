@@ -140,6 +140,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
 import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
 import org.evensteven.phone.appseam.AppSeamRemoteControlSession
@@ -1846,7 +1847,8 @@ private fun EvenStevenMainScreen(
             foregroundStarter = AppSeamForegroundServiceStarter,
             fsiCompat = AppSeamCanUseFullScreenIntent,
             killSwitch = AppSeamRemoteControlKillSwitch,
-            sessionSeam = AppSeamRemoteControlSession
+            sessionSeam = AppSeamRemoteControlSession,
+            eventsSink = AppSeamEvenStevenEventSink
         )
     }
 
@@ -1883,7 +1885,8 @@ private fun EvenStevenMainScreen(
                 // transcript viewer for the exact record.
                 selectContact(null)
                 transcriptRecord = rec
-            }
+            },
+            eventsSink = AppSeamEvenStevenEventSink
         )
     }
 
@@ -2083,7 +2086,8 @@ private fun EvenStevenMainScreen(
                 onSentInOtherThread = { otherKey ->
                     composerStore.clear(threadKey)
                     applyNav(snapshotNav().openMessageThread(otherKey))
-                }
+                },
+                eventsSink = AppSeamEvenStevenEventSink
             )
         }
     }
@@ -2172,7 +2176,7 @@ private fun EvenStevenMainScreen(
                         // A dialog closed meanwhile cannot show the failure: say it on a toast.
                         if (!onResult(result) && result is VoipMessageSendResult.Failed) {
                             android.widget.Toast.makeText(app, result.reason, android.widget.Toast.LENGTH_LONG).show()
-                            org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = result.reason)
+                            AppSeamEvenStevenEventSink.text(kind = "toast", text = result.reason)
                         }
                     }
                 } else {
@@ -2352,7 +2356,7 @@ private fun sendCarrierTextFromCompose(
     },
     notify = { text ->
         android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
-        org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = text)
+        AppSeamEvenStevenEventSink.text(kind = "toast", text = text)
     },
     onResult = onResult,
     send = send,
@@ -2377,12 +2381,20 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
  */
 internal fun FailureVerdict.withRefusedVideo(
     context: Context, chain: CauseChain, placedWithVideo: Boolean, short: Boolean = false
+): FailureVerdict = withRefusedVideo(
+    chain, placedWithVideo, short,
+    notConnected = context.getString(R.string.video_call_not_connected),
+    serverSaidText = { context.getString(R.string.video_call_not_connected_server_said, it) },
+)
+
+internal fun FailureVerdict.withRefusedVideo(
+    chain: CauseChain, placedWithVideo: Boolean, short: Boolean,
+    notConnected: String, serverSaidText: (String) -> String,
 ): FailureVerdict {
     if (!placedWithVideo || chain.sipStatus != 488) return this
-    val main = context.getString(R.string.video_call_not_connected)
-    val said = serverSaid ?: return copy(plainMessage = main)
-    return if (short) copy(plainMessage = main, exactCode = "$said · $exactCode")
-    else copy(plainMessage = context.getString(R.string.video_call_not_connected_server_said, said))
+    val said = serverSaid ?: return copy(plainMessage = notConnected)
+    return if (short) copy(plainMessage = notConnected, exactCode = "$said · $exactCode")
+    else copy(plainMessage = serverSaidText(said))
 }
 
 /** The app's own facts as lines for "More info": line, server, time and connection, each only when known. */

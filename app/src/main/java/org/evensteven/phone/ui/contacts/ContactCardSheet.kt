@@ -78,10 +78,10 @@ import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.DeviceContact
 import org.evensteven.phone.model.RegistrationState
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.testTag
 import java.text.SimpleDateFormat
@@ -106,6 +106,7 @@ fun ContactCardSheet(
     detailsRecord: UnifiedCallRecord? = null,
     transcriptCallIds: Set<Long> = emptySet(),
     onViewTranscript: (UnifiedCallRecord) -> Unit = {},
+    eventsSink: EvenStevenEventSinkSeam,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -281,7 +282,7 @@ fun ContactCardSheet(
                         cm.setPrimaryClip(ClipData.newPlainText(copy.label, copy.number))
                         val copied = context.getString(R.string.contact_number_copied)
                         Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(kind = "toast", text = copied)
+                        eventsSink.text(kind = "toast", text = copied)
                     }
                 )
                 ContactActionCircle(
@@ -291,7 +292,7 @@ fun ContactCardSheet(
                         onAddToFavorites()
                         val added = context.getString(R.string.add_to_favorites)
                         Toast.makeText(context, added, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(kind = "toast", text = added)
+                        eventsSink.text(kind = "toast", text = added)
                     }
                 )
             }
