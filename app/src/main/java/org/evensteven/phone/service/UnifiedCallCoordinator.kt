@@ -81,6 +81,7 @@ import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.VoipMessage
+import org.evensteven.phone.model.VoipMessageDirection
 import org.evensteven.phone.model.VoipMessageStatus
 import org.evensteven.phone.model.VoipMessageTransport
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -165,6 +166,16 @@ import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
 import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import java.io.File
+import org.evensteven.counterjoin.Analysis
+import org.evensteven.counterjoin.CjStatus
+import org.evensteven.counterjoin.CounterJoinOfferState
+import org.evensteven.counterjoin.CounterJoinPacer
+import org.evensteven.counterjoin.CounterJoinProgress
+import org.evensteven.counterjoin.CounterJoinRequest
+import org.evensteven.counterjoin.CounterJoinSender
+import org.evensteven.counterjoin.CounterJoinSequencer
+import org.evensteven.counterjoin.CounterJoinSplitSeam
+import org.evensteven.counterjoin.Plan
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -268,6 +279,8 @@ class UnifiedCallCoordinator(
      * An empty map means no provider: likewise fail-closed.
      */
     sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap(),
+    /** #747: splits long texts for a plain SIP line; null keeps the single MESSAGE. */
+    private val counterJoinSplitSeam: CounterJoinSplitSeam? = null,
     /** #834: where the own side is saved on slow phones; null saves nothing. */
     private val nearAudioStore: () -> NearAudioStore? = { null },
     private val captionSpeeds: () -> CaptionSpeeds? = { null },
@@ -2193,6 +2206,21 @@ class UnifiedCallCoordinator(
             ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_engine_unavailable, engineInitReason))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
         val canonicalThreadKey = VoipMessageRepository.threadKeyOf(accountId, canonicalRemote, usableAccount.domain)
+
+        // #747: on a plain SIP line a text that does not fit one SMS leaves as
+        // "(n/m)" pieces. The thread keeps ONE row with the whole text.
+        when (val plan = counterJoinSplitSeam?.planPieces(cleanBody)) {
+            is Plan.Refused ->
+                return VoipMessageSendResult.Failed(appContext.getString(R.string.counterjoin_too_many_parts))
+            is Plan.Pieces -> if (plan.bodies.size >= 2) {
+                val label = displayName.trim().ifBlank { canonicalRemote.substringBefore('@').ifBlank { canonicalRemote } }
+                return sendCounterJoinPieces(
+                    accountId, cleanTarget, canonicalRemote, canonicalThreadKey, label, cleanBody, plan.bodies
+                )
+            }
+            null -> Unit
+        }
+
         val label = displayName.trim().ifBlank { canonicalRemote.substringBefore('@').ifBlank { canonicalRemote } }
         // Stored first: with a full disk the text would leave without a row and without an outcome.
         val row = voipMessageRepository?.let { repo ->
@@ -2219,6 +2247,110 @@ class UnifiedCallCoordinator(
             VoipMessageSendResult.Failed(err, storedInThread = voipMessageRepository != null)
         }
     }
+
+    /** Always taken with a time limit, so it ends by itself. */
+    private val counterJoinWakeLock by lazy {
+        (appContext.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+            .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "EvenSteven:longText")
+            .apply { setReferenceCounted(false) }
+    }
+
+    /** #747: sends the pieces of one long text; its single row shows the outcome of all of them. */
+    private val counterJoinSender by lazy {
+        CounterJoinSender(
+            clockMs = { SystemClock.elapsedRealtime() },
+            pacer = CounterJoinPacer({ SystemClock.elapsedRealtime() }),
+            confirmTimeoutMs = SIP_MESSAGE_CONFIRM_TIMEOUT_MS,
+            schedule = { delayMs, action ->
+                // A sleeping phone would stretch the gap past the receiver's join window.
+                runCatching { counterJoinWakeLock.acquire(delayMs + COUNTER_JOIN_WAKE_MARGIN_MS) }
+                scope.launch {
+                    delay(delayMs)
+                    action()
+                }
+            },
+            sendPiece = { request, piece ->
+                runCatching { ensureEngine()?.sendSipMessage(request.accountId, request.target, piece) }
+                    .onFailure { Log.w(TAG, "SIP MESSAGE piece: engine threw ${it.javaClass.simpleName}") }
+                    .getOrThrow()
+            },
+            report = ::recordCounterJoinProgress,
+            unclaimedStatus = { id, status, detail ->
+                settleSipMessage(id, VoipMessageStatus.valueOf(status.name), detail)
+            }
+        )
+    }
+
+    private fun sendCounterJoinPieces(
+        accountId: String,
+        target: String,
+        canonicalRemote: String,
+        threadKey: String,
+        label: String,
+        text: String,
+        pieces: List<String>
+    ): VoipMessageSendResult {
+        // The row exists before the first piece leaves, so no outcome can be lost;
+        // a text that cannot be stored does not leave.
+        val rowId = SipMessageOutcomePolicy.PIECES_ROW_PREFIX + java.util.UUID.randomUUID()
+        voipMessageRepository?.let { repo ->
+            repo.recordBeforeSending(
+                accountId = accountId,
+                remoteAddress = canonicalRemote,
+                remoteDisplayName = label,
+                body = text,
+                transport = VoipMessageTransport.SIP_SIMPLE,
+                externalId = rowId,
+                status = VoipMessageStatus.QUEUED,
+                errorDetail = appContext.getString(R.string.counterjoin_sent_k_of_m, 0, pieces.size)
+            ) ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
+        }
+        counterJoinSender.start(CounterJoinRequest(rowId, accountId, target, canonicalRemote), pieces)
+        // Dispatched means "the row now carries the outcome", also when the
+        // first piece was refused at once: that row then already shows FAILED.
+        return VoipMessageSendResult.Dispatched(rowId, threadKey)
+    }
+
+    private fun recordCounterJoinProgress(rowId: String, progress: CounterJoinProgress) {
+        val kOfM = appContext.getString(R.string.counterjoin_sent_k_of_m, progress.kSent, progress.m)
+        val (status, detail) = when (progress) {
+            // QUEUED = some pieces were never handed to the engine; SENDING =
+            // the last one was. After a process death this decides between
+            // FAILED and UNKNOWN (SipMessageOutcomePolicy.afterRestart).
+            is CounterJoinProgress.InProgress ->
+                (if (progress.lastPieceLeaving) VoipMessageStatus.SENDING else VoipMessageStatus.QUEUED) to kOfM
+            is CounterJoinProgress.Sent -> VoipMessageStatus.SENT to ""
+            is CounterJoinProgress.NotConfirmed -> VoipMessageStatus.UNKNOWN to kOfM
+            is CounterJoinProgress.Failed -> {
+                val reason = when (progress.reason) {
+                    CounterJoinSequencer.StopReason.PacerRefused -> appContext.getString(R.string.counterjoin_pacer_refused)
+                    CounterJoinSequencer.StopReason.EngineRefused ->
+                        appContext.getString(R.string.msg_err_engine_refused, "").trim()
+                    CounterJoinSequencer.StopReason.Unanswered -> appContext.getString(R.string.msg_status_not_confirmed)
+                    CounterJoinSequencer.StopReason.PieceFailed -> progress.detail
+                }
+                VoipMessageStatus.FAILED to listOf(kOfM, reason).filter { it.isNotBlank() }.joinToString(" — ")
+            }
+        }
+        voipMessageRepository?.settleSipSend(rowId, status, detail)
+    }
+
+    /**
+     * #747: plain characters for curly quotes and long dashes, when that makes
+     * [body] leave in fewer pieces; null when there is nothing to offer (also
+     * on a line whose provider service carries long texts itself).
+     */
+    fun counterJoinOffer(accountId: String, target: String, body: String): Analysis? {
+        val seam = counterJoinSplitSeam ?: return null
+        if (sipAccountRepository.getAccount(accountId) == null) return null
+        val text = body.trim()
+        val ready = providerMessages?.isReady(accountId) == true
+        if (ProviderSendPolicy.choose(target.trim(), text, emptyList(), ready) != ProviderSendPolicy.Way.SIP) return null
+        return seam.analysis(text)?.takeIf { it.savesPieces }
+    }
+
+    /** #747: which unsent texts were already asked about; it outlives the screen that asked. */
+    val counterJoinOfferState = CounterJoinOfferState()
 
     /**
      * Pictures, with optional text, on a line with a provider service. There
@@ -4910,20 +5042,22 @@ class UnifiedCallCoordinator(
             val lineLabel = account?.effectiveLabel ?: "SIP"
             // #878: only a real SIP account has a ring key; carrier/provider
             // rows without one keep the legacy channel.
+            // #747: joined text once a "(n/m)" set completes, else the piece.
+            val body = notificationBodyFor(saved).ifBlank {
+                // #1114: a text-less SIP message is stored as a placeholder
+                // row; the shade must say it cannot be shown, not call it
+                // a picture. Blank provider rows really are pictures.
+                if (saved.transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE) {
+                    appContext.getString(R.string.messages_sip_cannot_show)
+                } else {
+                    appContext.getString(R.string.messages_mms_picture_message)
+                }
+            }
             SipForegroundService.showIncomingMessageNotification(
                 context = appContext,
                 lineLabel = lineLabel,
                 senderName = saved.remoteDisplayName,
-                body = saved.body.ifBlank {
-                    // #1114: a text-less SIP message is stored as a placeholder
-                    // row; the shade must say it cannot be shown, not call it
-                    // a picture. Blank provider rows really are pictures.
-                    if (saved.transport == org.evensteven.phone.model.VoipMessageTransport.SIP_SIMPLE) {
-                        appContext.getString(R.string.messages_sip_cannot_show)
-                    } else {
-                        appContext.getString(R.string.messages_mms_picture_message)
-                    }
-                },
+                body = body,
                 threadKey = saved.threadKey,
                 accountKey = account?.let { RingAccountKeys.sip(it.id) },
                 tag = if (unsaved) saved.id else null
@@ -4931,11 +5065,34 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * Notification body for an incoming message: the joined text once the
+     * counter-join set completes on this arrival, otherwise the piece body
+     * with its counter (provider/token-route messages: unchanged body).
+     */
+    private fun notificationBodyFor(saved: VoipMessage): String {
+        if (saved.transport != VoipMessageTransport.SIP_SIMPLE ||
+            saved.direction != VoipMessageDirection.INCOMING
+        ) {
+            return saved.body
+        }
+        val rows = voipMessageRepository?.getMessagesForThread(saved.threadKey).orEmpty()
+        return JoinNotificationPolicy.notificationBody(saved, rows)
+    }
+
     override fun onSipMessageStateChanged(
         messageId: String,
         status: VoipMessageStatus,
         errorDetail: String
     ) {
+        // #747: a piece has no row of its own; its verdict moves the whole text.
+        val pieceStatus = runCatching { CjStatus.valueOf(status.name) }.getOrDefault(CjStatus.UNKNOWN)
+        if (counterJoinSender.onStatus(messageId, pieceStatus, errorDetail)) return
+        settleSipMessage(messageId, status, errorDetail)
+    }
+
+    /** One engine verdict for a SIP MESSAGE that has its own row. */
+    private fun settleSipMessage(messageId: String, status: VoipMessageStatus, errorDetail: String) {
         val repo = voipMessageRepository ?: return
         val outcome = when (status) {
             VoipMessageStatus.SENT, VoipMessageStatus.DELIVERED ->
@@ -5430,5 +5587,6 @@ class UnifiedCallCoordinator(
          * always wins the race; this only catches a lost event.
          */
         const val SIP_MESSAGE_CONFIRM_TIMEOUT_MS = 90_000L
+        private const val COUNTER_JOIN_WAKE_MARGIN_MS = 5_000L
     }
 }

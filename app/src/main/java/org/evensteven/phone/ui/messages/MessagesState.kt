@@ -116,7 +116,15 @@ data class MessageItemUi(
     val isOutgoing: Boolean,
     val status: MessageStatusKind,
     val errorDetail: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    /**
+     * True for a blank plain-SIP placeholder that follows readable text
+     * from the same thread within the burst window (#1145 signature 1,
+     * the ~640-char cut): the bubble says part of the text was lost
+     * instead of the generic cannot-show wording. Deterministic from
+     * list neighbours only; content is never guessed.
+     */
+    val lostPartPlaceholder: Boolean = false
 ) {
     /**
      * Error text to render: outgoing + (FAILED or UNKNOWN) + non-blank

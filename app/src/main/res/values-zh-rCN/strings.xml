@@ -685,6 +685,7 @@
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">未知发件人</string>
     <string name="messages_unreadable_body">收到一条短信，但无法读取。您或许仍可在服务商网站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">图片消息未下载</string>
@@ -945,6 +946,14 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份简短的报告有助于修复问题。发送前您可以先阅读。</string>
     <string name="exit_prompt_not_now">以后再说</string>
+    <string name="counterjoin_sent_k_of_m">已发送 %1$d / %2$d</string>
+    <string name="counterjoin_too_many_parts">分段数量过多</string>
+    <string name="counterjoin_pacer_refused">发送速率受限，已拒绝发送</string>
+    <string name="counterjoin_offer_title">分段发送建议</string>
+    <string name="counterjoin_offer_sends_as">将分为 %1$d 段发送，而非 %2$d 段</string>
+    <string name="counterjoin_offer_original">原始内容</string>
+    <string name="counterjoin_offer_replacement">替换内容</string>
+    <string name="counterjoin_show_parts">显示原始分段</string>
     <string name="call_checking_security">正在检查安全性…</string>
     <string name="unencrypted_call_title">未加密通话</string>
     <string name="unencrypted_call_audio">此通话的声音未加密。</string>

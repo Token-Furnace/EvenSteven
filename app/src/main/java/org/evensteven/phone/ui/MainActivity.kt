@@ -1974,8 +1974,10 @@ private fun EvenStevenMainScreen(
                 },
                 onDeleteMessage = { msgId ->
                     if (!isCarrier) {
-                        app.voipMessageRepository.deleteMessage(msgId)
-                        app.providerMessages.forget(listOf(msgId))
+                        // A joined bubble id names its piece rows; delete them all.
+                        val ids = org.evensteven.phone.ui.messages.resolveDeleteMessageIds(msgId)
+                        ids.forEach { app.voipMessageRepository.deleteMessage(it) }
+                        app.providerMessages.forget(ids)
                     } else {
                         deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
                             org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteMessage(app, msgId)
