@@ -38,9 +38,12 @@ class AttachWarnWiringTest {
         val tab = src("ui/messages/MessagesTab.kt")
         val composer = tab.substring(tab.indexOf("MessageComposer(")).substringBefore("NewSipMessageDialog(")
         assertFalse("composer send path carries no warning", composer.contains("AttachWarn"))
-        val carrier = tab.substringBefore("app.providerMessages.isReady")
-        assertTrue(carrier.contains("CarrierSmsHistoryHolder.sendPicture("))
-        assertFalse("carrier attach pick carries no warning wiring", carrier.contains("AttachWarn"))
+        val pickRegion = tab.substring(tab.indexOf("val pick ="), tab.indexOf("val sendAttached"))
+        assertTrue("pick result must run the content-detect check", pickRegion.contains("warnEngine.check(lineAccount, accountId, picked"))
+        val sendRegion = tab.substring(tab.indexOf("val sendAttached"), tab.indexOf("warnDialog?.let"))
+        assertFalse("send path carries no warning", sendRegion.contains("AttachWarn"))
+        assertTrue(sendRegion.contains("CarrierSmsHistoryHolder.sendPicture("))
+        assertFalse("carrier attach pick carries no warning wiring", sendRegion.substringBefore("} else {").contains("AttachWarn"))
     }
 
     @Test
