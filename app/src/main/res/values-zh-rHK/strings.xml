@@ -703,6 +703,7 @@
     <string name="messages_mms_tap_to_retry">按一下重新下載圖片</string>
     <string name="messages_mms_picture_not_sent">圖片傳送失敗</string>
     <string name="messages_mms_gif_still_notice">動態圖片對於 SIM 卡過大，將只傳送靜態圖片。</string>
+    <string name="messages_mms_video_too_large">影片對於 SIM 卡過大，未傳送任何內容。</string>
     <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件人。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>

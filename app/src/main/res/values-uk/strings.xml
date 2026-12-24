@@ -739,6 +739,7 @@
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
     <string name="messages_mms_gif_still_notice">Анімоване зображення завелике для SIM-картки; буде надіслано лише статичне зображення.</string>
+    <string name="messages_mms_video_too_large">Відео занадто велике для SIM-картки; нічого не надіслано.</string>
     <string name="messages_mms_group_reply_sender_only">Групове повідомлення, але ваш власний номер невідомий. Відповідь отримає лише відправник.</string>
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>

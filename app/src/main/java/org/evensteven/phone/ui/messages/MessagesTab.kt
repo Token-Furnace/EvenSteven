@@ -750,7 +750,7 @@ fun MessageThreadSheet(
                     onClick = {
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
-                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                             ),
                         )
                     },
@@ -784,6 +784,13 @@ fun MessageThreadSheet(
                         val textBytes = words.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
                         if (runCatching { GifStillNotice.stillOnlyNow(context, picked.toString(), textBytes, sub) }.getOrElse { false }) {
                             val notice = context.getString(R.string.messages_mms_gif_still_notice)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
+                            }
+                        } else if (runCatching { VideoSendGate.tooLargeNow(context, picked.toString(), textBytes, sub) }.getOrElse { false }) {
+                            // #1151: an oversize video cannot go out byte-identical at all: refuse
+                            // before the carrier path is touched, nothing leaves.
+                            val notice = context.getString(R.string.messages_mms_video_too_large)
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
                             }
@@ -1269,10 +1276,21 @@ fun NewSipMessageDialog(
         } else null
     }
 
+    val videoTooLargeNotice by produceState<String?>(null, uiState.attachedPicture, uiState.body, uiState.selectedAccountId) {
+        value = if (uiState.attachedPicture != null && uiState.selectedAccountId.startsWith("carrier:")) {
+            val sub = uiState.selectedAccountId.removePrefix("carrier:").toIntOrNull() ?: -1
+            val textBytes = uiState.body.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+            if (VideoSendGate.tooLarge(dialogContext, uiState.attachedPicture, textBytes, sub)) {
+                dialogContext.getString(R.string.messages_mms_video_too_large)
+            } else null
+        } else null
+    }
+
     NewMessageDialogUi(
         state = dialogState,
         accountOptions = accountOptions,
         gifStillNotice = gifStillNotice,
+        videoTooLargeNotice = videoTooLargeNotice,
         // #1143: the recovery picker offers SIM lines, so the window wording must not say SIP-only.
         simRecoveryPickerOffered = isSimLossBlocked,
         // The warning is worded for SIP accounts; a lost SIM has its own reason.
@@ -1326,7 +1344,7 @@ fun NewSipMessageDialog(
         onAddPicture = {
             pickPicture.launch(
                 androidx.activity.result.PickVisualMediaRequest(
-                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                 ),
             )
         },

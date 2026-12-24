@@ -670,7 +670,7 @@ class ComposeEligibilityActivity : Activity() {
     private fun pickPicture() {
         val contract = ActivityResultContracts.PickVisualMedia()
         startActivityForResult(
-            contract.createIntent(this, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)),
+            contract.createIntent(this, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)),
             REQUEST_PICTURE,
         )
     }
