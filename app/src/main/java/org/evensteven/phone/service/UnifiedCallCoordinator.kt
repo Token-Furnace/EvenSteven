@@ -3012,7 +3012,7 @@ class UnifiedCallCoordinator(
         // landed during the engine call (it invalidates the sequence and has
         // already applied the revert); overwriting it here re-claimed video.
         if (videoToggles.isCurrent(info.callId, seq)) {
-            _sipActiveCall.value = result.info
+            _sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)
             if (result.shouldUpgradeToSpeaker) {
                 selectSipAudioRoute(AudioRoute.SPEAKER)
             }
@@ -3048,7 +3048,7 @@ class UnifiedCallCoordinator(
         engine?.respondToRemoteVideoUpgrade(info.callId, result.canAccept)
         // Same ordering guard as toggleSipVideo above.
         if (videoToggles.isCurrent(info.callId, seq)) {
-            _sipActiveCall.value = result.info
+            _sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)
             if (result.shouldUpgradeToSpeaker) {
                 selectSipAudioRoute(AudioRoute.SPEAKER)
             }
