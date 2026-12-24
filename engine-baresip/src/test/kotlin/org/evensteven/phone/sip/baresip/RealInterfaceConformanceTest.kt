@@ -30,6 +30,7 @@ class RealInterfaceConformanceTest {
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
+        "reopenMicCapture", // #1221 mid-call grant capture reopen (baresip keeps the default refusal)
     )
 
     private val callbacks = setOf(
@@ -66,13 +67,13 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe47Operations() {
+    fun realEngineSurfaceIsExactlyThe48Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47.
-        assertEquals(47, operations.size)
+        // + makeEmergencyCall = 47, + reopenMicCapture (#1221) = 48.
+        assertEquals(48, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 

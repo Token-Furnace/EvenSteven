@@ -2772,6 +2772,47 @@ class LinphoneEngine(
         tapBridge?.setNearMuted(muted)
     }
 
+    /**
+     * #1221 reopen: re-initialize capture on the RUNNING call after RECORD_AUDIO
+     * was granted mid-call. The stream was opened mic-less at answer/invite
+     * (resetMicForNewCall only runs there), and no SDK permission listener
+     * re-opens it, so the grant must drive a re-apply here.
+     *
+     * Lever (exposed SDK APIs only): refresh the sound-device list, re-assert
+     * the call's input device (no-op when unchanged, harmless), then notify
+     * `core.audioRouteChanged()` — the in-tree route-apply fallback already
+     * relies on exactly this notification to make the SDK restart mic/player
+     * after a device change (applyAudioRoute fallback branch, "tell the SDK
+     * the Android route changed so mic/player restart on the fallback"), and
+     * the AAudio recorder re-opens on restart, where the permission check
+     * (`RECORD_AUDIO permission hasn't been granted!` at stream open) re-runs
+     * with the grant now in place. Binary SDK behaviour beyond these exposed
+     * calls is not in this tree; a device rerun measures whether capture flows.
+     *
+     * While media has not started yet (pre-StreamsRunning signalling states)
+     * the capture opens at stream start with the permission already granted,
+     * so there is nothing to reopen and the request counts as invoked.
+     */
+    override fun reopenMicCapture(key: String): MicReopenResult {
+        if (closedFlag) return MicReopenResult.Refused(MicReopenRefusal.ENGINE_CLOSED)
+        val call = calls[key] ?: return MicReopenResult.Refused(MicReopenRefusal.UNKNOWN_CALL)
+        if (key in endedKeys) return MicReopenResult.Refused(MicReopenRefusal.CALL_ENDED)
+        val st = runCatching { call.state }.getOrNull()
+        if (st == null) return MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR)
+        val streaming =
+            st == Call.State.StreamsRunning || st == Call.State.Paused ||
+                st == Call.State.Pausing || st == Call.State.Resuming
+        if (!streaming) return MicReopenResult.Invoked
+        val ok = runCatching {
+            core.reloadSoundDevices()
+            val input = runCatching { call.inputAudioDevice }.getOrNull()
+            if (input != null) call.inputAudioDevice = input
+            core.audioRouteChanged()
+        }
+        return if (ok.isSuccess) MicReopenResult.Invoked
+        else MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR)
+    }
+
     override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.
 
     override fun setHold(key: String, hold: Boolean): Boolean {

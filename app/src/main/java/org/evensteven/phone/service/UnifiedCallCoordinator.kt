@@ -145,6 +145,8 @@ import org.evensteven.phone.sip.EngineBinding
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaHealthMonitor
+import org.evensteven.phone.sip.MicReopenRefusal
+import org.evensteven.phone.sip.MicReopenResult
 import org.evensteven.phone.sip.VideoHealthMonitor
 import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.Selection
@@ -383,6 +385,10 @@ class UnifiedCallCoordinator(
 
     private var engine: SipEngine? = null
     private var engineInitError: String? = null
+    // #1221 reopen: per-call outcome of the mid-call-grant capture reopen, so a
+    // repeat grant handling for the same call returns the cached result instead
+    // of invoking the engine twice (cleared by micReopenReset on permission loss).
+    private val micReopenedByCall = mutableMapOf<String, MicReopenResult>()
 
     /** Raw category of the last engine failure, shown under a text's error (#864). */
     private var engineInitReason: String = "SIP_ENGINE_UNAVAILABLE"
@@ -3578,6 +3584,45 @@ class UnifiedCallCoordinator(
             engine?.setMute(updated.isMuted)
             pipeline?.setNearMuted(false)
         }
+    }
+
+    /**
+     * #1221 reopen: RECORD_AUDIO was granted mid-call while [callId] is live —
+     * re-initialize the engine's capture on the RUNNING call so the far side
+     * hears us again in THIS call (Option A), not only on the next one. The
+     * engine result is observable host-side at this seam: [Invoked] = reopen
+     * performed (notice may clear), [Refused] = nothing reopened (notice must
+     * keep the honest persisted state, Option B wording).
+     *
+     * Exactly-once per grant: a repeat call for the same call before the flag
+     * is reset returns the cached result without invoking the engine again
+     * (the Allow onResult and the onResume return can both fire for one grant).
+     * [micReopenReset] clears the flag when the permission is observed lost
+     * again, so a revoke->grant cycle re-opens once more.
+     *
+     * Mute survives the reopen: after an invoked reopen the user's current mute
+     * state is re-applied to the engine (a muted user stays muted; an unmuted
+     * call keeps capture flowing).
+     */
+    fun reopenMicCaptureOnGrant(callId: String): MicReopenResult {
+        micReopenedByCall[callId]?.let { cached -> return cached }
+        val eng = engine
+        val result =
+            if (eng == null) MicReopenResult.Refused(MicReopenRefusal.NO_ENGINE)
+            else runCatching { eng.reopenMicCapture(callId) }
+                .getOrDefault(MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR))
+        micReopenedByCall[callId] = result
+        if (result is MicReopenResult.Invoked) {
+            val muted = _sipActiveCall.value?.isMuted ?: false
+            runCatching { eng?.setMute(muted) }
+        }
+        onSipLog("mic_reopen call=$callId result=${result.javaClass.simpleName}")
+        return result
+    }
+
+    /** #1221 reopen: forget the per-call reopen flag (permission observed lost again). */
+    fun micReopenReset(callId: String) {
+        micReopenedByCall.remove(callId)
     }
 
     /**

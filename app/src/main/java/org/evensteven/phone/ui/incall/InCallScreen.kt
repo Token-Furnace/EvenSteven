@@ -234,6 +234,12 @@ internal fun PixelInCallScreen(
     showMicNotice: Boolean = false,
     /** #1221: allow the microphone (request, or App info when Android no longer asks). */
     onAllowMic: () -> Unit = {},
+    /**
+     * #1221 reopen: true when the grant mid-call could not reopen capture
+     * (Option B): the notice persists honestly until the call ends instead of
+     * claiming sound; card without the Allow button (permission is granted).
+     */
+    showMicAllowedDead: Boolean = false,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -885,6 +891,35 @@ internal fun PixelInCallScreen(
                             ) {
                                 Text(stringResource(R.string.mic_missing_notice_allow))
                             }
+                        }
+                    }
+                }
+
+                // #1221 reopen Option B: granted mid-call but the capture reopen
+                // was refused — the notice does NOT clear on grant; it persists
+                // honestly until the call ends, wording PROPOSED for Shri.
+                if (showMicAllowedDead) {
+                    Spacer(Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.testTag(InCallTags.MIC_NOTICE)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_title),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.mic_allowed_dead_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
