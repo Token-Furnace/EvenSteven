@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import android.content.Context
+import android.os.SystemClock
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,8 @@ fun mlKitBackends(
                     "aicore=${deviceInfo.aicoreVersion() ?: "unknown"}"
             },
             errorSink = errorSink,
+            // The transcript counts call time on this clock, for every engine.
+            nowMs = SystemClock::elapsedRealtime,
         )
     }
 }
