@@ -156,7 +156,7 @@ class BackupRestoreController internal constructor(
         stage = Stage.Working
         workScope.launch {
             val inspection = withContext(Dispatchers.IO) {
-                runCatching { backup.inspectRestore(file, pass) }
+                backup.inspectRestore(file, pass)
             }
             val failure = (inspection.exceptionOrNull() as? BackupException)?.failure
             when {
@@ -190,7 +190,7 @@ class BackupRestoreController internal constructor(
         stage = Stage.Working
         workScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { backup.restore(file, pass) }
+                backup.restore(file, pass)
             }
             pass?.fill('\u0000')
             val failure = (result.exceptionOrNull() as? BackupException)?.failure

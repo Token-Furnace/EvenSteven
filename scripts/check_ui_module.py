@@ -150,7 +150,12 @@ APP_ONLY_FQ_RE = re.compile(
     r"\.[A-Za-z_$][\w.$]*")
 
 # #20 slice 6 check 14 hosts: composition-root activities keep EvenStevenApp.
-ALLOWED_HOSTS = ("MainActivity.kt", "InCallActivity.kt", "CallIntentActivity.kt")
+# Path-exact suffixes (not basenames) so same-named files elsewhere stay scanned.
+ALLOWED_HOSTS = (
+    "/org/evensteven/phone/ui/MainActivity.kt",
+    "/org/evensteven/phone/ui/incall/InCallActivity.kt",
+    "/org/evensteven/phone/ui/CallIntentActivity.kt",
+)
 
 MOVED = {
     "MainNavigationState.kt": (
@@ -438,8 +443,7 @@ def problems(root):
             continue
         for p in sorted(appui.rglob("*.kt")):
             rel = str(p.relative_to(root))
-            base = p.name
-            if base in ALLOWED_HOSTS or rel.endswith("/messages/MessagesTab.kt"):
+            if any(rel.endswith(s) for s in ALLOWED_HOSTS) or rel.endswith("/messages/MessagesTab.kt"):
                 continue
             text = p.read_text(encoding="utf-8", errors="replace")
             stripped = _strip_block_comments(text)

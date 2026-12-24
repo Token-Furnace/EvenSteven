@@ -305,7 +305,7 @@ the audit names 9 family files but enumerates 8 with sites; the tree census
 found exactly those 8 settings files with EvenStevenApp sites (no ninth),
 counts as above.
 
-Seams (13 interfaces, pure signatures only): SipAccountSeam, ProviderMessagesSeam,
+Seams (9 interfaces, pure signatures only): SipAccountSeam, ProviderMessagesSeam,
 SettingsSeam (narrow writer funs with primitive args; enum entry names resolved
 app-side), PushUiSeam (pushUiDelegate ops + lifecycle startOrUpdate +
 distributor discovery + WebPush keys + ntfy token, runtime state mirrored as
@@ -350,12 +350,14 @@ code is byte-unchanged except types.
 
 Guard: check 14 bans the EvenStevenApp token comment-stripped (slice-4 check-13
 scan style) in migrated screens = app ui package, EXCEPT hosts
-{MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt}. Delta vs
+{MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt} matched by
+path-exact suffixes (no basename matching, so same-named files elsewhere stay
+scanned). Delta vs
 the audit's host list: messages/MessagesTab.kt:392 keeps an out-of-scope
 `org.evensteven.phone.EvenStevenApp.instance` app use (OUT OF SCOPE this slice),
 so the exemption extends to `messages/MessagesTab.kt` as a documented
 out-of-scope blocker — without it the clean-tree check would fail today.
-SEAM_IFACES gains all 13 new iface names (anti-resurrection app-side);
+SEAM_IFACES gains all 9 new iface names (anti-resurrection app-side);
 SEAM_ALLOWED_IMPORTS needed no additions (seam files import only phone.model/
 phone.ui prefixes already allowlisted); SEAM_PROJECTS unchanged (:data not
 added). 10 new mutation cases in scripts/test_check_ui_module.py (resurrection

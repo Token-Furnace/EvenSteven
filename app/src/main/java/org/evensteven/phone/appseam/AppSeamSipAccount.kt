@@ -43,7 +43,7 @@ object AppSeamSipAccount : SipAccountSeam {
 
     override fun setNtfyTopicUrl(accountId: String, url: String?): Boolean = repo.setNtfyTopicUrl(accountId, url)
 
-    override fun getVoipMsDid(accountId: String): String? = repo.getVoipMsDid(accountId)
+    override fun getVoipMsDid(accountId: String): String = repo.getVoipMsDid(accountId)
 
     override fun setVoipMsDid(accountId: String, did: String?) = repo.setVoipMsDid(accountId, did)
 
