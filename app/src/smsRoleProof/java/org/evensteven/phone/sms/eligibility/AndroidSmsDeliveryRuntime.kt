@@ -592,6 +592,49 @@ internal fun postCarrierAlert(
 }
 
 /**
+ * Says in the shade how a text sent from outside the app ended. "Not sent" is
+ * only claimed when that is known. False when it could not be shown.
+ */
+internal fun postCarrierSendResult(
+    context: Context,
+    threadKey: String,
+    notifId: Int,
+    address: String,
+    text: String,
+    result: org.evensteven.phone.messaging.VoipMessageSendResult?,
+): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    val sent = result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched
+    val open = android.app.PendingIntent.getActivity(
+        context, notifId,
+        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        },
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    manager.notify(
+        threadKey, notifId,
+        Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(address)
+            .setContentText(if (sent) text else carrierSendProblem(context, text, result))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .apply { if (sent) setTimeoutAfter(1_000) }
+            .build(),
+    )
+    return manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
+}
+/**
  * ES-SMS23 Texts WARN notice (binding 4): exactly ONE warning notice per
  * sender, reusing the SpamWarningNotification pattern — channel `spam_warning`,
  * title = sender digits, content = list name warning string
@@ -669,49 +712,6 @@ class CarrierSmsReplyReceiver : android.content.BroadcastReceiver() {
     }
 }
 
-/**
- * Says in the shade how a text sent from outside the app ended. "Not sent" is
- * only claimed when that is known. False when it could not be shown.
- */
-internal fun postCarrierSendResult(
-    context: Context,
-    threadKey: String,
-    notifId: Int,
-    address: String,
-    text: String,
-    result: org.evensteven.phone.messaging.VoipMessageSendResult?,
-): Boolean {
-    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-    val channel = "sms_carrier"
-    manager.createNotificationChannel(
-        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
-    )
-    val sent = result is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched
-    val open = android.app.PendingIntent.getActivity(
-        context, notifId,
-        android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
-            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
-        },
-        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
-    )
-    manager.notify(
-        threadKey, notifId,
-        Notification.Builder(context, channel)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(address)
-            .setContentText(if (sent) text else carrierSendProblem(context, text, result))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .apply { if (sent) setTimeoutAfter(1_000) }
-            .build(),
-    )
-    return manager.areNotificationsEnabled() &&
-        manager.getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
-}
 
 internal fun carrierSendProblem(
     context: Context,
