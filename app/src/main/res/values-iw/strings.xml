@@ -736,6 +736,7 @@
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
     <string name="messages_mms_gif_still_notice">התמונה המונפשת גדולה מדי עבור ה-SIM; תישלח רק תמונה סטטית.</string>
+    <string name="messages_mms_video_too_large">הסרטון גדול מדי עבור ה-SIM; לא נשלח דבר.</string>
     <string name="messages_mms_group_reply_sender_only">הודעה קבוצתית, אבל המספר שלך אינו ידוע. התשובה תגיע רק לשולח.</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>

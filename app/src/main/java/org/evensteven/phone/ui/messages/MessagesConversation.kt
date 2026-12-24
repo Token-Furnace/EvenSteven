@@ -389,17 +389,30 @@ private fun MessageBubble(
                         value = decoded
                         decodeAttempted = true
                     }
-                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending")) {
-                        PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                    val partInfoRes by androidx.compose.runtime.produceState<Pair<String?, Boolean>?>(null, part) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val ct = partInfo(ctx, part).first
+                            ct to true
+                        }
+                    }
+                    val partCt = partInfoRes?.first
+                    val partInfoSettled = partInfoRes?.second == true
+                    val videoPart = partCt?.startsWith("video/") == true
+                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending") && partInfoSettled) {
+                        if (videoPart) {
+                            VideoAttachmentRow(part, partCt ?: "video/*", Modifier.testTag("message_video_attachment"))
+                        } else {
+                            PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                        }
                     } else {
                         picture?.let { bmp ->
                             androidx.compose.foundation.Image(
                                 bitmap = bmp,
                                 contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
                                 Modifier
-                                    .testTag("message_picture")
+                                    .testTag(if (videoPart) "message_video_thumbnail" else "message_picture")
                                     .widthIn(max = 240.dp)
-                                    .clickable { viewerPart = part },
+                                    .clickable { if (videoPart) openVideoPart(ctx, part, partCt ?: "video/*") else viewerPart = part },
                             )
                         }
                     }

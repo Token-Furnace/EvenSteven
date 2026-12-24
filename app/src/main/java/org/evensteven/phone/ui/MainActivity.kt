@@ -2129,8 +2129,14 @@ private fun EvenStevenMainScreen(
                             val gifBlocked = runCatching {
                                 org.evensteven.phone.ui.messages.GifStillNotice.stillOnlyNow(app, pictureUri, textBytes, subId)
                             }.getOrElse { false }
+                            val videoBlocked = runCatching {
+                                org.evensteven.phone.ui.messages.VideoSendGate.tooLargeNow(app, pictureUri, textBytes, subId)
+                            }.getOrElse { false }
                             if (gifBlocked) {
                                 VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_gif_still_notice))
+                            } else if (videoBlocked) {
+                                // #1151: an oversize video cannot leave byte-identical at all.
+                                VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_video_too_large))
                             } else {
                                 // One group MMS for every recipient, picture and words together (#1106):
                                 // one call, with the de-duplicated recipient list as one address.
