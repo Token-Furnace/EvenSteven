@@ -302,6 +302,13 @@
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
     <string name="msg_err_too_large">Selle liini kaudu saatmiseks liiga pikk või liiga suur</string>
+    <string name="msg_err_store_unavailable">Sõnumit ei saadetud: sõnumite hoidla pole saadaval</string>
+    <string name="msg_not_saved">Salvestamata: sõnumite hoidla pole saadaval</string>
+    <string name="msg_store_closed">Sinu sõnumeid ei saa avada. Need on endiselt selles telefonis. Uusi sõnumeid ei salvestata.</string>
+    <string name="msg_store_old_pending">Vanemaid sõnumeid ei saanud veel laadida. Need on endiselt selles telefonis.</string>
+    <string name="msg_store_start_fresh">Alusta uuesti, säilita vana fail</string>
+    <string name="msg_store_restart_hint">Kui uuesti proovimine ei aita, taaskäivitage telefon ja proovige siis uuesti.</string>
+    <string name="msg_store_fresh_warning">Rakendus alustab tühja sõnumiloendiga. Teie vanad sõnumid jäävad sellesse telefoni eraldi faili, kuid keegi ei saa neid lugeda, kui nende võti on tõesti kadunud.</string>
     <string name="msg_err_account_missing">Sõnumit ei saadetud. SIP-kontot pole enam olemas.\n%1$s</string>
     <string name="msg_err_account_disabled">Sõnumit ei saadetud. SIP-konto „%1$s“ on keelatud.\n%2$s</string>
     <string name="msg_err_account_offline">Sõnumit ei saadetud. SIP-konto „%1$s“ pole võrgus.\n%2$s</string>

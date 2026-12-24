@@ -311,6 +311,13 @@
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
     <string name="msg_err_too_large">ארוך או גדול מדי לשליחה בקו הזה</string>
+    <string name="msg_err_store_unavailable">ההודעה לא נשלחה: אחסון ההודעות אינו זמין</string>
+    <string name="msg_not_saved">לא נשמרה: אחסון ההודעות אינו זמין</string>
+    <string name="msg_store_closed">לא ניתן לפתוח את ההודעות שלך. הן עדיין בטלפון הזה. הודעות חדשות לא נשמרות.</string>
+    <string name="msg_store_old_pending">עדיין לא ניתן היה לטעון הודעות ישנות. הן עדיין בטלפון הזה.</string>
+    <string name="msg_store_start_fresh">התחלה מחדש ושמירת הקובץ הישן</string>
+    <string name="msg_store_restart_hint">אם הניסיון החוזר לא עוזר, יש להפעיל מחדש את הטלפון ולנסות שוב.</string>
+    <string name="msg_store_fresh_warning">האפליקציה תתחיל עם רשימת הודעות ריקה. ההודעות הישנות שלך יישמרו בטלפון הזה בקובץ נפרד, אבל איש לא יוכל לקרוא אותן אם המפתח שלהן באמת אבד.</string>
     <string name="msg_err_account_missing">ההודעה לא נשלחה. חשבון ה-SIP אינו קיים עוד.\n%1$s</string>
     <string name="msg_err_account_disabled">ההודעה לא נשלחה. חשבון ה-SIP ”%1$s“ מושבת.\n%2$s</string>
     <string name="msg_err_account_offline">ההודעה לא נשלחה. חשבון ה-SIP ”%1$s“ אינו מחובר.\n%2$s</string>

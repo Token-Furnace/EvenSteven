@@ -856,7 +856,8 @@ class SipForegroundService : Service() {
             senderName: String,
             body: String,
             threadKey: String,
-            accountKey: String? = null
+            accountKey: String? = null,
+            tag: String? = null
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val identity = SipMessageNotificationIdentity.of(threadKey)
@@ -879,10 +880,18 @@ class SipForegroundService : Service() {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
-            // Remove a pre-#1158 notification for this same thread (posted with no tag and the
-            // old colliding numeric id) so an upgrade does not leave a duplicate/stale slot behind.
-            runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
-            runCatching { nm.notify(identity.tag, identity.id, notif) }
+            // #1155: an unsaved text is not in its thread, so the caller tags it
+            // with the message id and the next text must not replace it. #1158:
+            // saved texts use the thread-key identity instead (tag + full-hash
+            // id/requestCode), so two conversations never share a slot.
+            val effectiveTag = tag ?: identity.tag
+            if (tag == null) {
+                // Remove a pre-#1158 notification for this same thread (posted
+                // with no tag and the old colliding numeric id) so an upgrade
+                // does not leave a duplicate/stale slot behind.
+                runCatching { nm.cancel(null, SipMessageNotificationIdentity.legacyId(threadKey)) }
+            }
+            runCatching { nm.notify(effectiveTag, identity.id, notif) }
         }
 
         /**

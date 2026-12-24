@@ -67,8 +67,9 @@ import org.evensteven.phone.diagnostics.EvenStevenCallSignal
 import org.evensteven.phone.diagnostics.EvenStevenEndReason
 import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
+import org.evensteven.phone.messaging.IncomingSipText
+import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.messaging.NanpNumber
-import org.evensteven.phone.messaging.SipMessageIntake
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.ProviderSendPolicy
@@ -167,6 +168,7 @@ import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -2174,6 +2176,11 @@ class UnifiedCallCoordinator(
         val usableAccount = account!!
         val registeredStatus = status!!
 
+        // A text that cannot be saved would leave with no row and no visible outcome.
+        if (voipMessageRepository?.isWritable == false) {
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
+        }
+
         // Issue #42: what does not fit one SMS leaves through the line's
         // provider service (if it has one), the same for every SIP engine.
         when (ProviderSendPolicy.choose(cleanTarget, cleanBody, emptyList(), providerMessages?.isReady(accountId) == true)) {
@@ -2186,35 +2193,29 @@ class UnifiedCallCoordinator(
             ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_engine_unavailable, engineInitReason))
         val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(cleanTarget, usableAccount.domain)
         val canonicalThreadKey = VoipMessageRepository.threadKeyOf(accountId, canonicalRemote, usableAccount.domain)
-        val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
         val label = displayName.trim().ifBlank { canonicalRemote.substringBefore('@').ifBlank { canonicalRemote } }
-        return if (msgId != null) {
-            voipMessageRepository?.recordOutgoing(
+        // Stored first: with a full disk the text would leave without a row and without an outcome.
+        val row = voipMessageRepository?.let { repo ->
+            repo.recordBeforeSending(
                 accountId = accountId,
                 remoteAddress = canonicalRemote,
                 remoteDisplayName = label,
                 body = cleanBody,
-                status = VoipMessageStatus.SENDING,
-                transport = VoipMessageTransport.SIP_SIMPLE,
-                externalId = msgId
-            )
-            armSipMessageDeadline(msgId)
-            VoipMessageSendResult.Dispatched(msgId, canonicalThreadKey)
+                transport = VoipMessageTransport.SIP_SIMPLE
+            ) ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
+        }
+        row?.let { armSipMessageDeadline(it.id) }
+        val msgId = eng.sendSipMessage(accountId, cleanTarget, cleanBody)
+        return if (msgId != null) {
+            row?.let { voipMessageRepository?.linkEngineId(msgId, it.id) }
+            VoipMessageSendResult.Dispatched(row?.id ?: msgId, canonicalThreadKey)
         } else {
             // The account is registered here; the engine only answers null.
             val err = appContext.getString(
                 R.string.msg_err_engine_refused,
                 SipCallGuards.rawAccountState(registeredStatus.state, registeredStatus.detail)
             )
-            voipMessageRepository?.recordOutgoing(
-                accountId = accountId,
-                remoteAddress = canonicalRemote,
-                remoteDisplayName = label,
-                body = cleanBody,
-                status = VoipMessageStatus.FAILED,
-                transport = VoipMessageTransport.SIP_SIMPLE,
-                errorDetail = err
-            )
+            row?.let { voipMessageRepository?.settleSipSend(it.id, VoipMessageStatus.FAILED, err) }
             VoipMessageSendResult.Failed(err, storedInThread = voipMessageRepository != null)
         }
     }
@@ -2245,12 +2246,17 @@ class UnifiedCallCoordinator(
         displayName: String,
         pictures: List<ProviderMedia>
     ): VoipMessageSendResult {
+        // A text that cannot be saved would leave with no row and no visible outcome.
+        if (voipMessageRepository?.isWritable == false) {
+            return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
+        }
         val remote = NanpNumber.sameContact(
             VoipMessageRepository.canonicalizeRemoteAddress(target, account.domain),
             voipMessageRepository?.remoteAddresses(account.id).orEmpty()
         )
         val label = displayName.trim().ifBlank { remote.substringBefore('@') }
         val stored = providerMessages!!.send(account.id, remote, label, body, pictures)
+            ?: return VoipMessageSendResult.Failed(appContext.getString(R.string.msg_err_store_unavailable))
         return VoipMessageSendResult.Dispatched(stored.id, stored.threadKey)
     }
 
@@ -4867,28 +4873,37 @@ class UnifiedCallCoordinator(
         body: String,
         messageId: String
     ) {
-        val repo = voipMessageRepository ?: return
-        // Null: a repeat of a text that is already stored and was announced.
-        val rowId = SipMessageIntake.newRowId(accountId, messageId) { repo.getMessage(it) } ?: return
-        val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
-        val canonicalRemote = VoipMessageRepository.canonicalizeRemoteAddress(
-            fromAddress,
-            account?.domain.orEmpty()
-        )
-        // Null when the voip.ms mailbox already brought this text: then it is stored and announced.
-        val saved = repo.recordSipIncoming(
+        val repository = voipMessageRepository ?: return
+        val domain = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }?.domain.orEmpty()
+        val incoming = IncomingSipText(
             accountId = accountId,
-            remoteAddress = NanpNumber.sameContact(canonicalRemote, repo.remoteAddresses(accountId)),
+            messageId = messageId.ifBlank { UUID.randomUUID().toString() },
+            remoteAddress = VoipMessageRepository.canonicalizeRemoteAddress(fromAddress, domain),
             remoteDisplayName = fromName,
             body = body,
-            messageId = rowId
-        ) ?: return
-        announceIncomingMessage(saved)
+            receivedAtMs = System.currentTimeMillis()
+        )
+        repository.receiveSipText(incoming) { text, kept ->
+            when (kept) {
+                SipTextKept.STORED -> announceIncomingMessage(text)
+                // Safe on the disk but not in its thread yet.
+                SipTextKept.HELD -> announceIncomingMessage(text, unsaved = true)
+                // This text exists nowhere else, so the notification must say that it was not kept.
+                SipTextKept.MEMORY_ONLY -> announceIncomingMessage(
+                    text.copy(body = text.body + "\n" + appContext.getString(R.string.msg_not_saved)),
+                    unsaved = true
+                )
+            }
+        }
     }
 
-    /** Notification, or "read" when its thread is on screen; the same for SIP and provider messages. */
-    fun announceIncomingMessage(saved: VoipMessage) {
-        if (activeMessageThreadKey == saved.threadKey) {
+    /**
+     * Notification, or "read" when its thread is on screen; the same for SIP and provider messages.
+     * An [unsaved] text is not in its thread, so it always gets a notification, and its own one:
+     * the next text of the thread must not replace it.
+     */
+    fun announceIncomingMessage(saved: VoipMessage, unsaved: Boolean = false) {
+        if (!unsaved && activeMessageThreadKey == saved.threadKey) {
             voipMessageRepository?.markThreadRead(saved.threadKey)
             // #1158: clear any existing notice for the thread the user is already reading.
             SipForegroundService.cancelIncomingMessageNotification(appContext, saved.threadKey)
@@ -4912,7 +4927,8 @@ class UnifiedCallCoordinator(
                     }
                 },
                 threadKey = saved.threadKey,
-                accountKey = account?.let { RingAccountKeys.sip(it.id) }
+                accountKey = account?.let { RingAccountKeys.sip(it.id) },
+                tag = if (unsaved) saved.id else null
             )
         }
     }
@@ -4936,13 +4952,13 @@ class UnifiedCallCoordinator(
         // A callback can beat the row insert (engine thread vs this call);
         // the repository holds the status for the unknown id and applies it
         // on insert, so never drop it here.
-        val current = repo.getMessage(messageId)?.status ?: VoipMessageStatus.SENDING
+        val current = repo.getMessage(repo.rowIdOf(messageId))?.status ?: VoipMessageStatus.SENDING
         val update = SipMessageOutcomePolicy.decide(current, outcome)
         if (update == null) {
             onSipLog("sip_message_status_settled status=$current")
             return
         }
-        repo.updateStatus(messageId, update.status, update.errorDetail)
+        repo.settleSipSend(messageId, update.status, update.errorDetail)
     }
 
     /**
@@ -4962,7 +4978,7 @@ class UnifiedCallCoordinator(
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             ) ?: return@launch
             onSipLog("sip_message_no_verdict status=${row.status}")
-            repo.updateStatus(messageId, update.status, update.errorDetail)
+            repo.settleSipSend(messageId, update.status, update.errorDetail)
         }
     }
 
