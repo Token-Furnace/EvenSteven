@@ -171,6 +171,13 @@ class LinphoneEngine(
     // AND the native library is packaged; per-call sinks attach when the
     // captions pipeline starts. Default off: no bridge, no name change.
     private var tapBridge: LinphoneTapBridge? = null
+    // #819: the same native library also sends RTCP key-frame requests. That
+    // needs no enabled tap; null when the library is not packaged.
+    private val videoFeedback: PcmTapNative? by lazy {
+        runCatching {
+            java.util.ServiceLoader.load(PcmTapNativeFactory::class.java).firstOrNull()?.create()
+        }.getOrNull()
+    }
     private val tapSinks = HashMap<String, PcmTapSink>()
     // Calls whose AudioStream is running: a sink attached later binds now.
     private val tapRunningKeys = HashSet<String>()
@@ -185,6 +192,9 @@ class LinphoneEngine(
     // Keys asked to report their next decoded frame, and those that did.
     private val videoFrameAskedKeys = HashSet<String>()
     private val videoFrameSeenKeys = HashSet<String>()
+    // #819: last key-frame arm result per call key, so re-arming from the
+    // 5 s tick does not log a line every tick on a stable arm.
+    private val keyFrameArmResults = HashMap<String, Int>()
 
     // #834: calls that owe the user a reason for having no video.
     private val pendingVideoNotices = HashMap<String, VideoFailure>()
@@ -1412,13 +1422,51 @@ class LinphoneEngine(
                 videoStatsLogKeys.remove(key)
                 videoFrameAskedKeys.remove(key)
                 videoFrameSeenKeys.remove(key)
+                keyFrameArmResults.remove(key)
                 return@postDelayed
             }
             runCatching { logVideoStats(key, call) }
             runCatching { checkVideoCodecs(key, call) }
                 .onFailure { log("Video codec check failed: ${it.javaClass.simpleName}") }
+            // #819: the SDK's own key-frame interval is 20 s and has no setting.
+            // Without negotiated feedback the far end may be unable to ask, so
+            // its picture must not stay frozen longer than this 5 s tick.
+            if (call.state == Call.State.StreamsRunning && call.currentParams?.isVideoEnabled == true) {
+                runCatching { videoFeedback?.sendKeyFrame(call.nativePointer) }
+                // #819: re-arm from the tick every time. Native arm is
+                // idempotent and now only ever touches the fresh live decoder
+                // (never a destroyed previous one), so this also heals a
+                // stream/decoder rebuilt without a new StreamsRunning.
+                // Logging fires only when the arm result changes.
+                armKeyFrameRequests(call)
+            }
             scheduleVideoStatsLog(key)
         }, VIDEO_STATS_LOG_INTERVAL_MS)
+    }
+
+    // #819: every StreamsRunning can bring a new video stream (upgrade, resume,
+    // re-INVITE), so arm again each time; the native side never doubles it.
+    // The 5 s tick also re-arms (see scheduleVideoStatsLog). The result is
+    // cached per call key so the log fires only when it actually changes.
+    private fun armKeyFrameRequests(call: Call) {
+        if (call.currentParams?.isVideoEnabled != true) return
+        val result = runCatching { videoFeedback?.armKeyFrameRequests(call.nativePointer) }.getOrNull()
+        val key = keyOf(call)
+        if (key != null && result != null) {
+            val previous = keyFrameArmResults.put(key, result)
+            if (previous == result) return // same arm result as before: no log
+        }
+        val how = when (result) {
+            PcmTapNative.KEY_FRAME_ARMED -> "info+pli"
+            PcmTapNative.KEY_FRAME_NEGOTIATED -> "negotiated"
+            else -> "info"
+        }
+        log("video key-frame requests by=$how category=video")
+    }
+
+    /** #819: drop the key-frame decoder callback's arm so its native pointer cannot dangle at call end. */
+    private fun unarmKeyFrameRequests(call: Call) {
+        runCatching { videoFeedback?.unarmKeyFrameRequests(call.nativePointer) }
     }
 
     private fun logVideoStats(key: String, call: Call) {
@@ -3949,6 +3997,7 @@ class LinphoneEngine(
                     labAudioResync(key)
                     publishVideoNotice(key, call)
                     if (videoStatsLogKeys.add(key)) scheduleVideoStatsLog(key)
+                    armKeyFrameRequests(call)
                 }
             }
 
@@ -3981,6 +4030,11 @@ class LinphoneEngine(
                 // #834: the AudioStream is stopped (and recreated) on hold.
                 tapRunningKeys.remove(key)
                 tapBridge?.unbind(key)
+                // #819: the stream is stopped on hold and recreated on
+                // resume, so unarm now. Native unarm only clears its armed
+                // registry (the callback then self-drops); it never calls
+                // into a possibly-destroyed decoder filter.
+                unarmKeyFrameRequests(call)
                 localPauseMarker.onPausedConfirmed(key)
                 listener.onSipLocalHoldChanged(key, true)
             }
@@ -3996,6 +4050,8 @@ class LinphoneEngine(
             Call.State.End, Call.State.Error -> {
                 val key = keyOf(call) ?: return
                 unbindTap(key)
+                // #819: unarm at call end (registry-clear only; see Paused).
+                unarmKeyFrameRequests(call)
                 // Issue #1102: a Q.850-Reason-derived code on an answered,
                 // remotely ended call renders as the plain hangup text, not
                 // as a peer final SIP response prefix.
@@ -4015,6 +4071,8 @@ class LinphoneEngine(
             Call.State.Released -> {
                 storedKeyOf(call)?.let { key ->
                     unbindTap(key)
+                    // #819: unarm at call end (registry-clear only; see Paused).
+                    unarmKeyFrameRequests(call)
                     // #532: a bare Released used to collapse to the generic
                     // message and lose the final response. errorInfo is
                     // still on the call here, so keep the code+phrase.
