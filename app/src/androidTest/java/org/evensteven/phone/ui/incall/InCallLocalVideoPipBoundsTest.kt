@@ -41,24 +41,30 @@ class InCallLocalVideoPipBoundsTest {
     private var problems by mutableStateOf(emptyList<CallProblem>())
     private val normal = DpSize(411.dp, 700.dp)
 
-    @Test
-    fun ownVideoPreviewStaysBelowStatsButtonWithAndWithoutCallProblem() {
-        show(normal)
-        assertPreviewBelowStatsButton("without call problem")
+    @Test fun previewOnA360x780Phone() = previewStaysClear(DpSize(360.dp, 780.dp), mustShow = true)
+    @Test fun previewOnA411x914Phone() = previewStaysClear(DpSize(411.dp, 914.dp), mustShow = true)
+
+    /** Too little room here with a problem line: the preview may go away, but never cover the button. */
+    @Test fun previewOnAShortScreen() = previewStaysClear(normal, mustShow = false)
+
+    private fun previewStaysClear(size: DpSize, mustShow: Boolean) {
+        show(size)
+        assertPreviewBelowStatsButton("$size without call problem", mustShow)
         problems = listOf(CallProblem.LOSS_SENDING)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("incall_problem_line").assertExists()
-        assertPreviewBelowStatsButton("with call problem")
+        assertPreviewBelowStatsButton("$size with call problem", mustShow)
     }
 
-    private fun assertPreviewBelowStatsButton(state: String) {
+    private fun assertPreviewBelowStatsButton(state: String, mustShow: Boolean) {
         composeRule.waitForIdle()
         val preview = composeRule.onNodeWithTag("incall_local_video_pip").fetchSemanticsNode().boundsInRoot
         val button = composeRule.onNodeWithTag("incall_stats_button").fetchSemanticsNode().boundsInRoot
-        assertTrue(
-            "$state: preview $preview covers the stats button $button",
-            preview.top >= button.bottom
-        )
+        println("PIP $state: preview $preview button $button")
+        if (mustShow) assertTrue("$state: no preview", !preview.isEmpty)
+        if (!preview.isEmpty) {
+            assertTrue("$state: preview $preview covers the stats button $button", preview.top >= button.bottom)
+        }
     }
 
     private fun show(size: DpSize) {
