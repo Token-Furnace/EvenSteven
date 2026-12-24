@@ -70,7 +70,7 @@ fun CallFailureDialog(
         },
         // Two lines (Shri): the reason is the title, the code is under it. Any other
         // received text is one tap away, never left out (Shri and Steve, 24 December 2026).
-        title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium) },
+        title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) },
         text = verdict.exactCode.takeIf { it.isNotBlank() }?.let { code ->
             {
                 // Centred like the title above it.
@@ -116,7 +116,9 @@ private fun MoreInfo(verdict: FailureVerdict) {
         listOfNotNull(
             verdict.networkSaid?.let { stringResource(R.string.call_failure_network_said, it) },
             verdict.androidSaid?.let { stringResource(R.string.call_failure_android_said, it) },
-            verdict.serverSaid?.let { stringResource(R.string.call_failure_server_said, it) }
+            // One source on a SIP call: its words aren't repeated when they are already above.
+            verdict.serverSaid?.takeIf { it !in verdict.plainMessage && it !in verdict.exactCode }
+                ?.let { stringResource(R.string.call_failure_server_said, it) }
         ).plus(verdict.details).forEach { Text(it, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
     }
 }
