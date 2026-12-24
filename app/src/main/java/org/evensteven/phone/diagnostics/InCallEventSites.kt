@@ -117,6 +117,7 @@ object InCallTags {
     const val PARTICIPANT_HANGUP = "incall_participant_hangup"
     const val RECORDING = "incall_recording_button"
     const val CAMERA_PIP = "incall_camera_pip"
+    const val SCAM_CHECK_ATTRIBUTION = "incall_scam_check_attribution"
 
     const val ZRTP_DIALOG_CONFIRM = "incall_zrtp_dialog_confirm"
     const val ZRTP_DIALOG_REJECT = "incall_zrtp_dialog_reject"

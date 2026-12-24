@@ -288,10 +288,11 @@ class SettingsBackupCodecTest {
     }
 
     @Test
-    fun plainFileWithCredentialsOrSimNamesIsRefused() {
+    fun plainFileWithCredentialsSimNamesOrSimLinesIsRefused() {
         val altered = listOf(
             JSONObject().put("sip", JSONObject().put("credentials", JSONObject().put("tailscaleAuthKey", "x"))),
             JSONObject().put("simNames", JSONObject()),
+            JSONObject().put("simLines", JSONObject().put("1", "sim2:4:test:1:a:1:0")),
         )
         for (payload in altered) {
             assertTrue(runCatching { SettingsBackupCodec.plain(payload) }.isFailure)

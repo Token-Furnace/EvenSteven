@@ -371,6 +371,10 @@
     <string name="messages_delete_single">Ištrinti žinutę</string>
     <string name="messages_delete_conversation_title">Ištrinti pokalbį?</string>
     <string name="messages_delete_conversation_message">Ištrinti pokalbį su %1$s? Visos jo žinutės bus ištrintos. To negalima atšaukti.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">Bus ištrinta %1$d žinutė kartu su joje esančia nuotrauka.</item>
         <item quantity="few">Bus ištrintos %1$d žinutės kartu su jose esančiomis nuotraukomis.</item>
@@ -448,6 +452,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">Redaguoti mėgstamą</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -648,14 +657,20 @@
     <string name="spam_list_error_download">Paskutinis atsisiuntimas nepavyko. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_large">Sąrašas per didelis. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_unreadable">Atsisiųstas failas nebuvo nuskaitomas numerių sąrašas. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
-    <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
-    <string name="spam_list_error_grew">Naujas sąrašas yra daug didesnis nei ankstesnis, todėl vis dar naudojama ankstesnė kopija. Palieskite „Atnaujinti dabar“, kad jį priimtumėte.</string>
+    <string name="spam_list_error_needs_review">Šį sąrašą reikia peržiūrėti prieš atsisiunčiant. Pašalinkite jį ir pridėkite dar kartą, kad patvirtintumėte jo aprėptį.</string>
+    <string name="spam_list_error_shrank">Naujas sąrašas yra mažesnis nei pusė ankstesnio dydžio, todėl vis dar naudojama ankstesnė kopija. Peržiūrėkite pakeitimą, kad su juo sutiktumėte.</string>
+    <string name="spam_list_error_grew">Naujas sąrašas yra daug didesnis nei ankstesnis, todėl vis dar naudojama ankstesnė kopija. Peržiūrėkite pakeitimą, kad su juo sutiktumėte.</string>
     <string name="spam_list_error_unsupported">Naujame sąraše nėra palaikomos šalies (US, CA, CL, CO, PY) numerių. Ankstesnė kopija, jei yra, vis dar naudojama.</string>
     <string name="spam_list_error_save">Šiame telefone nepavyko išsaugoti sąrašo. Patikrinkite laisvą vietą ir bandykite dar kartą.</string>
     <string name="screening_reason_spam_list">brukalų sąraše</string>
     <string name="spam_warning">Galimas brukalas: sąraše %1$s</string>
     <string name="spam_list_duplicate">Šis sąrašas jau pridėtas.</string>
     <string name="spam_list_full">Pasiektas sąrašų limitas (%1$d). Pašalinkite vieną, kad pridėtumėte kitą.</string>
+    <string name="spam_list_texts_label">Tekstai</string>
+    <string name="spam_list_texts_off">Išjungta</string>
+    <string name="spam_list_texts_warn">Įspėti</string>
+    <string name="spam_list_texts_move_to_blocked">Perkelti į blokuojamus</string>
+    <string name="spam_list_texts_gate_off">Tekstų pasirinkimui reikia įjungto gaunamų tekstų filtravimo.</string>
     <string name="channel_spam_warnings">Įspėjimai apie brukalą</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d Kanados numeris mūsų tikrinimo metu</item>
@@ -675,7 +690,29 @@
         <item quantity="many">Praleista neįskaitomų eilučių: %1$d</item>
         <item quantity="other">Praleista neįskaitomų eilučių: %1$d</item>
     </plurals>
+    <string name="scam_call_check_headline">Galimas šlamštas</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="one">%1$d bendruomenės pranešimas</item>
+        <item quantity="few">%1$d bendruomenės pranešimai</item>
+        <item quantity="many">%1$d bendruomenės pranešimo</item>
+        <item quantity="other">%1$d bendruomenės pranešimų</item>
+    </plurals>
+    <string name="scam_call_check_attribution">Teikia ScamCallCheck</string>
+    <string name="scam_call_check_notification">Galimas šlamštas: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">SMS filtravimas</string>
     <string name="sms_screening_enable_title">Filtruoti gaunamus tekstus</string>
     <string name="sms_screening_enable_subtitle">Padeda nuspręsti, kurie gaunami tekstiniai pranešimai pristatomi.</string>
@@ -810,6 +847,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: nustatymai ir prisijungimas atkurti</string>
     <string name="restore_done_tailscale_settings">Tailscale: nustatymai atkurti. Gali tekti prisijungti dar kartą.</string>
     <string name="restore_done_prefs">Nuostatos atkurtos: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">Brukalo sąrašai: %1$d, blokuojantys: %2$d</string>
     <string name="restore_done_spam_unblocked">Šiam telefonui nauji sąrašai tik įspėja. Blokavimą jiems įjunkite brukalo numerių sąrašuose.</string>
     <string name="restore_done_no_passwords">Šioje kopijoje nėra slaptažodžių. Įveskite juos dar kartą kiekvienoje linijoje.</string>
@@ -984,6 +1022,17 @@
     <string name="exit_prompt_title">„EvenSteven“ netikėtai sustojo</string>
     <string name="exit_prompt_body">Trumpa ataskaita padės tai ištaisyti. Galėsite ją perskaityti prieš išsiunčiant.</string>
     <string name="exit_prompt_not_now">Ne dabar</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">Šiame atsisiuntime yra %1$d numerių, o sąraše buvo %2$d.</string>
+    <string name="spam_list_review_attest">Bakstelėdami „Sutikti su šiuo pakeitimu“ patvirtinate, kad peržiūrėjote šio atsisiuntimo pakeitimą; EvenSteven įdiegs būtent šį atsisiuntimą.</string>
+    <string name="spam_list_review_accept">Sutikti su šiuo pakeitimu</string>
     <string name="counterjoin_sent_k_of_m">Išsiųsta %1$d iš %2$d</string>
     <string name="counterjoin_too_many_parts">Žinutė per ilga – reikėtų daugiau nei 20 dalių</string>
     <string name="counterjoin_pacer_refused">Siuntimas atmestas dėl siuntimo dažnio apribojimo</string>

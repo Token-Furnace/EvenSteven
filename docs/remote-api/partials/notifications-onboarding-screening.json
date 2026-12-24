@@ -2664,7 +2664,7 @@
       "role": "refresh",
       "label": {
         "text": null,
-        "stringResource": "R.string.spam_list_update; R.string.spam_list_blocks; R.string.spam_list_warns; R.string.spam_list_accepted; R.string.spam_list_error_download; R.string.spam_list_error_large; R.string.spam_list_error_unreadable; R.string.spam_list_error_shrank",
+        "stringResource": "R.string.spam_list_update; R.string.spam_list_blocks; R.string.spam_list_warns; R.string.spam_list_accepted; R.string.spam_list_error_download; R.string.spam_list_error_large; R.string.spam_list_error_unreadable; R.string.spam_list_error_shrank; R.string.spam_list_review_diff; R.string.spam_list_review_attest; R.string.spam_list_review_accept",
         "contentDescriptionResource": null,
         "contentDescriptionText": null
       },
@@ -2686,7 +2686,10 @@
       },
       "conditions": "spam list section shown",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`TermsStep`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:SettingsSwitchRow|onCheckedChange={onSetBlock(list.id,it)}`"
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:SettingsSwitchRow|onCheckedChange={onSetBlock(list.id,it)}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/ReviewedChangeStep.kt#`ReviewedChangeStep|call:TextButton|onClick=onConfirm`; app/src/main/java/org/evensteven/phone/ui/settings/ReviewedChangeStep.kt#`ReviewedChangeStep|call:TextButton|onClick=onDismiss`"
+      ]
     },
     {
       "id": "spam_list_remove",
@@ -3557,6 +3560,37 @@
       "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`"
     },
     {
+      "id": "spam_list_error_needs_review_text",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "description",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_error_needs_review",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "a held list needs review before it can download"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`",
+      "dataSource": "SpamListCatalog",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "a held list needs review before it can download",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onUpdate(list.id)}`"
+    },
+    {
       "id": "spam_list_needs_contacts_text",
       "parent": "SpamListsSection",
       "kind": "text",
@@ -4243,6 +4277,484 @@
       },
       "conditions": "ScreeningPerLineDialog is open",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/ScreeningPerLine.kt#`ScreeningPerLineDialog`"
+    },
+    {
+      "id": "spam_list_texts_per_line",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "open per-line Texts overrides",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_per_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown",
+        "disabled while textsGate is false"
+      ],
+      "actions": [
+        "click -> perLineId = list.id, opens per_line_texts_dialog for this list"
+      ],
+      "codePath": "TextButton(onClick = { onPerLine(list.id) }) testTag spam_list_texts_per_line",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onPerLine(list.id)}`",
+      "dataSource": "SubscribedSpamList.id; onPerLine = { perLineId = it }",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 per-list Texts controls next to each installed-list row; enabled = textsGate honesty cascade.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onPerLine(list.id)}`"
+    },
+    {
+      "id": "spam_list_texts_choice_chip",
+      "parent": "SpamListsSection",
+      "kind": "filter_chip",
+      "role": "select per-list Texts choice",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_off; R.string.spam_list_texts_warn; R.string.spam_list_texts_move_to_blocked",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one chip per TextsChoice option, selected = textsChoice == option",
+        "disabled while textsGate is false"
+      ],
+      "actions": [
+        "click -> onSetTextsChoice(list.id, option) writes sms_texts_choice_<listId>; testTag spam_list_texts_choice_<option>"
+      ],
+      "codePath": "FilterChip(selected/enabled/onClick = { onSetTextsChoice(list.id, option) }) testTag spam_list_texts_choice_${option.name.lowercase()}",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "dataSource": "TextsChoice.entries; textsChoice = textsChoiceOf(list.id)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`schedule`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 per-list Texts choice Off/Warn/Move-to-Blocked beside the label chip row testTag spam_list_texts_choice; label = textsChoiceLabelRes(option).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:FilterChip|onClick={onSetTextsChoice(list.id,option)},label={Text(stringResource(textsChoiceL}`"
+    },
+    {
+      "id": "spam_list_texts_reset",
+      "parent": "SpamListsSection",
+      "kind": "button",
+      "role": "reset per-list Texts choice to inherited",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_reset",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown",
+        "disabled while textsGate is false"
+      ],
+      "actions": [
+        "click -> onResetTexts(list.id) = settingsRepository.resetListToInherited(it)"
+      ],
+      "codePath": "TextButton(onClick = { onResetTexts(list.id) }) testTag spam_list_texts_reset",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onResetTexts(list.id)}`",
+      "dataSource": "SubscribedSpamList.id; onResetTexts wiring",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 per-list Texts reset inside the choice chip row.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:FilterChip|onClick={onSetTextsChoice(list.id,option)},label={Text(stringResource(textsChoiceL}`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList|call:TextButton|onClick={onResetTexts(list.id)}`"
+    },
+    {
+      "id": "spam_list_texts_gate_off",
+      "parent": "SpamListsSection",
+      "kind": "note",
+      "role": "master-gate honesty text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_gate_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown only while textsGate is false"
+      ],
+      "actions": [],
+      "codePath": "Note(stringResource(R.string.spam_list_texts_gate_off))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "dataSource": "textsGate master SMS screening switch",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 master-gate cascade honesty: master SMS screening off/unavailable -> Texts controls must not imply protection.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`"
+    },
+    {
+      "id": "spam_list_texts_label",
+      "parent": "SpamListsSection",
+      "kind": "text",
+      "role": "label beside the Texts chips",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_label",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "spam list section shown",
+        "all-lines default row shown"
+      ],
+      "actions": [],
+      "codePath": "Text(stringResource(R.string.spam_list_texts_label), style = labelSmall)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "dataSource": "static label",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 labelSmall beside spam_list_texts_choice chips and the all-lines default chips.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SubscribedList`"
+    },
+    {
+      "id": "spam_list_texts_all_default_choice",
+      "parent": "SpamListsSection",
+      "kind": "filter_chip",
+      "role": "select all-lines default Texts choice",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_off; R.string.spam_list_texts_warn; R.string.spam_list_texts_move_to_blocked",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one chip per TextsChoice option, selected = allLineDefault == option",
+        "disabled while enabled/textsGate is false"
+      ],
+      "actions": [
+        "click -> onSetAllLineDefault(option) writes sms_texts_all_default; testTag spam_list_texts_all_default_<option>"
+      ],
+      "codePath": "FilterChip(selected/enabled/onClick = { onSetAllLineDefault(option) }) testTag spam_list_texts_all_default_${option.name.lowercase()}",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`AllLinesDefaultRow`",
+      "dataSource": "TextsChoice.entries; allLineDefault = repo.allLineDefault()",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`schedule`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 all-lines default Texts selector row testTag spam_list_texts_all_default: the inherited fallback for lists without their own cell.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`AllLinesDefaultRow`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`AllLinesDefaultRow|call:FilterChip|onClick={onSetAllLineDefault(option)},label={Text(stringResource(textsChoiceL}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`AllLinesDefaultRow|call:FilterChip|onClick={onSetAllLineDefault(option)},label={Text(stringResource(textsChoiceL}`"
+      ]
+    },
+    {
+      "id": "per_line_texts_dialog",
+      "parent": "SpamListsSection",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_per_line",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceTitle": "R.string.spam_list_texts_per_line"
+      },
+      "states": [
+        "open for one list while perLineId is set"
+      ],
+      "actions": [],
+      "codePath": "AlertDialog(onDismissRequest = onDismiss)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`",
+      "dataSource": "perLineId from spam_list_texts_per_line; inventory.bindings lines with subscriptionId",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 per-SIM-line Texts overrides for one list: live State flows, compact stacked layout, user-meaningful line labels; onDismiss = { perLineId = null }.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`"
+    },
+    {
+      "id": "per_line_texts_apply_note",
+      "parent": "per_line_texts_dialog",
+      "kind": "text",
+      "role": "note",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_apply_note",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "always shown inside per_line_texts_dialog"
+      ],
+      "actions": [],
+      "codePath": "Text(stringResource(R.string.spam_list_texts_apply_note))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`",
+      "dataSource": "static",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 per-line Texts apply note above the per-line rows.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`"
+    },
+    {
+      "id": "per_line_texts_no_lines",
+      "parent": "per_line_texts_dialog",
+      "kind": "text",
+      "role": "empty-state text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_no_lines",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown only while lines.isEmpty()"
+      ],
+      "actions": [],
+      "codePath": "Text(stringResource(R.string.spam_list_texts_no_lines))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`",
+      "dataSource": "simRepository.inventory.bindings with subscriptionId",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 no eligible line note inside per_line_texts_dialog.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`"
+    },
+    {
+      "id": "spam_list_texts_line_off",
+      "parent": "per_line_texts_dialog",
+      "kind": "text_button",
+      "role": "set Texts Off for this line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_off",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one row per line with a subscriptionId",
+        "disabled while textsGate is false"
+      ],
+      "actions": [
+        "click -> repo.setSimOverride(subId, listId, TextsChoice.OFF), per-SIM override sms_texts_sim_<subId>"
+      ],
+      "codePath": "TextButton(onClick = { repo.setSimOverride(subId, listId, TextsChoice.OFF) }) testTag spam_list_texts_line_off",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_off`",
+      "dataSource": "repo.simOverride(subId, listId); repo.effectiveTextsChoiceFor(subId, listId)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_off`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 ONE shared resolver: the effective choice the line really delivers, identical to intake matching (malformed override -> explicit OFF).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_off`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_off`"
+    },
+    {
+      "id": "spam_list_texts_line_warn",
+      "parent": "per_line_texts_dialog",
+      "kind": "text_button",
+      "role": "set Texts Warn for this line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_warn",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one row per line with a subscriptionId",
+        "disabled while textsGate is false"
+      ],
+      "actions": [
+        "click -> repo.setSimOverride(subId, listId, TextsChoice.WARN), per-SIM override sms_texts_sim_<subId>"
+      ],
+      "codePath": "TextButton(onClick = { repo.setSimOverride(subId, listId, TextsChoice.WARN) }) testTag spam_list_texts_line_warn",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_warn`",
+      "dataSource": "repo.simOverride(subId, listId); repo.effectiveTextsChoiceFor(subId, listId)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_warn`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 ONE shared resolver: the effective choice the line really delivers, identical to intake matching (malformed override -> explicit OFF).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_warn`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_warn`"
+    },
+    {
+      "id": "spam_list_texts_line_move_to_blocked",
+      "parent": "per_line_texts_dialog",
+      "kind": "text_button",
+      "role": "set Texts Move-to-Blocked for this line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_move_to_blocked",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "one row per line with a subscriptionId",
+        "disabled while textsGate is false"
+      ],
+      "actions": [
+        "click -> repo.setSimOverride(subId, listId, TextsChoice.MOVE_TO_BLOCKED), per-SIM override sms_texts_sim_<subId>"
+      ],
+      "codePath": "TextButton(onClick = { repo.setSimOverride(subId, listId, TextsChoice.MOVE_TO_BLOCKED) }) testTag spam_list_texts_line_move_to_blocked",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_move_to_blocked`",
+      "dataSource": "repo.simOverride(subId, listId); repo.effectiveTextsChoiceFor(subId, listId)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_move_to_blocked`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 ONE shared resolver: the effective choice the line really delivers, identical to intake matching (malformed override -> explicit OFF).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_move_to_blocked`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.setSimOverride(subId,listId}~tag=spam_list_texts_line_move_to_blocked`"
+    },
+    {
+      "id": "spam_list_texts_revert",
+      "parent": "per_line_texts_dialog",
+      "kind": "text_button",
+      "role": "revert this line to inherited",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_revert",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "rendered only while override != null for this line",
+        "disabled while textsGate is false"
+      ],
+      "actions": [
+        "click -> repo.removeSimOverride(subId, listId): the line falls back to inherited"
+      ],
+      "codePath": "TextButton(onClick = { repo.removeSimOverride(subId, listId) }) testTag spam_list_texts_revert",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.removeSimOverride(subId,lis}`",
+      "dataSource": "repo.simOverride(subId, listId)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.removeSimOverride(subId,lis}`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 revert override button beside the three choice buttons; Both Off allowed WITHOUT removing subscription.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.removeSimOverride(subId,lis}`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick={repo.removeSimOverride(subId,lis}`"
+    },
+    {
+      "id": "spam_list_texts_close",
+      "parent": "per_line_texts_dialog",
+      "kind": "text_button",
+      "role": "dismiss button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "inside per_line_texts_dialog confirmButton slot"
+      ],
+      "actions": [
+        "click -> onDismiss closes the dialog without changing any override"
+      ],
+      "codePath": "TextButton(onClick = onDismiss) testTag spam_list_texts_close",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "perLineId",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSpamListsSection.kt#`SpamListsSection`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 close button labelled spam_list_texts_close dismisses per_line_texts_dialog.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick=onDismiss`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "per_line_texts_inherited",
+      "parent": "per_line_texts_dialog",
+      "kind": "text",
+      "role": "inherited badge",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.spam_list_texts_inherited",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "override == null shows inherited(effective); otherwise the override name"
+      ],
+      "actions": [],
+      "codePath": "Text(inheritedLabelLive(override, effective))",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`",
+      "dataSource": "repo.simOverride(subId, listId); repo.effectiveTextsChoiceFor(subId, listId)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`inheritedLabelLive`",
+      "enginePaths": {
+        "baresip": "No engine call; settings UI only.",
+        "linphone": "No engine call; settings UI only.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 per-line inherited label: override == null -> stringResource(R.string.spam_list_texts_inherited, textsChoiceNameLive(effective)) else textsChoiceNameLive(override).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`PerLineTextsDialog`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/PerLineTextsDialog.kt#`inheritedLabelLive`"
+    },
+    {
+      "id": "scam_call_check_notification",
+      "parent": "incoming_call_notification",
+      "kind": "text",
+      "role": "warning",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.scam_call_check_notification",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "incoming SIM or SIP call ringing, verdict suspicious"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt#`verdictApplies`",
+      "dataSource": "ScamCallCheckSurface.notificationLine",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt#`verdictApplies`",
+      "enginePaths": {
+        "baresip": "shared",
+        "linphone": "shared",
+        "parity": "identical",
+        "parityNote": "same"
+      },
+      "conditions": "ringing INCOMING suspicious; attribution scamcallcheck.com visible in the notice",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt#`verdictApplies`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheckSurface.kt#`verdictApplies`"
     },
     {
       "id": "channel_incoming_unavailable",

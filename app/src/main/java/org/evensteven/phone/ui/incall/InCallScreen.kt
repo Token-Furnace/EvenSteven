@@ -84,6 +84,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -470,6 +471,23 @@ internal fun PixelInCallScreen(
                     fontScale = LocalDensity.current.fontScale
                 )
 
+            // ES-PEI23 compact landscape incoming warning overlay: the readable
+            // chip overlays the top edge (never displaces Answer/Decline); it
+            // renders only while that same call rings with a suspicious verdict.
+            if (compactIncoming &&
+                org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .zIndex(10f)
+                ) {
+                    ScamCallCheckChip(call = call)
+                }
+            }
+
             // #966: a phone held sideways has little height above the controls.
             // Keep number and timer on screen: tighter header, no avatar.
             val compactHeader = call.phase != CallPhase.INCOMING &&
@@ -675,6 +693,21 @@ internal fun PixelInCallScreen(
                         }
                     }
                 }
+
+            // ES-PEI23 ScamCallCheck warning chip: three Steve-approved lines,
+            // only while that same call rings and the verdict is suspicious.
+            // Answer/end leave INCOMING, so the phase gate clears it at once;
+            // the verdict rides the callId-bound call info, so the next call
+            // starts clean. Compact landscape incoming (#678) renders the
+            // readable chip as a top-edge overlay before the column (nonempty
+            // bounds, answer/decline not displaced), so this in-flow chip is
+            // skipped there.
+            if (!compactIncoming &&
+                org.evensteven.phone.scamcheck.ScamCallCheckSurface.chipVisible(call.scamVerdict, call.phase)
+            ) {
+                Spacer(Modifier.height(10.dp))
+                ScamCallCheckChip(call = call)
+            }
 
                 // ZRTP SAS verification prompt banner
                 if (call.transportType == CallTransportType.SIP &&

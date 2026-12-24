@@ -27,12 +27,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Why the last refresh kept the older copy. The name is stored. */
-internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW, UNSUPPORTED_COUNTRY, SAVE_FAILED }
+internal enum class SpamListError { NETWORK, SERVER, TOO_LARGE, NOT_A_LIST, INCOMPLETE, SHRANK, GREW, UNSUPPORTED_COUNTRY, SAVE_FAILED, NEEDS_REVIEW }
+
+/** A declared scope token: one ISO alpha-2 country code. Anything else is malformed, not a scope. */
+private val SCOPE_TOKEN = Regex("[A-Z]{2}")
 
 /** Size and format errors: the same download would fail the same way at every app start. Disk errors are not. */
 private val FAILS_AGAIN = setOf(
     SpamListError.TOO_LARGE, SpamListError.NOT_A_LIST, SpamListError.SHRANK, SpamListError.GREW,
-    SpamListError.UNSUPPORTED_COUNTRY, SpamListError.INCOMPLETE,
+    SpamListError.UNSUPPORTED_COUNTRY, SpamListError.INCOMPLETE, SpamListError.NEEDS_REVIEW,
 )
 
 internal data class SubscribedSpamList(
@@ -54,6 +57,23 @@ internal data class SubscribedSpamList(
     val coveredCount: Long = 0,
     /** False while this phone has no readable copy, so no caller is matched. Not stored. */
     val hasCopy: Boolean = true,
+    /**
+     * The scope the downloaded copy was validated under, stamped at
+     * install time and persisted in the index. Reloads trust a copy
+     * only when this equals [scopeCountries]: a stale or orphaned copy
+     * file left behind by a failed invalidation can never resurrect
+     * numbers under a scope they were not validated for. Null = no
+     * stamp (pre-stamp index, or invalidated): the copy is not trusted
+     * and the list re-downloads under its current scope.
+     */
+    val copyScope: Set<String>? = null,
+    /**
+     * Persisted marker that the copy was deliberately invalidated (scope
+     * change). Distinct from a legacy index that simply has no stamp:
+     * legacy copies are re-validated under the current scope on load,
+     * invalidated copies are never trusted again under any bytes.
+     */
+    val copyInvalidated: Boolean = false,
 ) {
     val rule: CallRule get() = CallRule.spamList(id)
 
@@ -72,6 +92,27 @@ internal data class PendingAdd(
     val duplicateCount: Int,
     val etag: String?,
     val lastModified: String?,
+)
+
+/**
+ * A refresh the size guard kept back, held for the user's review (#958 ATTEST22):
+ * the reviewed warning shows THIS download, and only an explicit acceptance of
+ * this very download installs it. [contentHash] binds the acceptance to the
+ * actual download bytes that were reviewed; [turn] is the refresh turn that
+ * fetched them, so a download fetched later cannot ride on this warning.
+ */
+internal data class PendingReview(
+    val listId: String,
+    val name: String,
+    val snapshot: SpamList,
+    val contentHash: String,
+    val turn: Int,
+    val beforeCount: Int,
+    val beforeCovered: Long,
+    val rejectedCount: Int,
+    val etag: String?,
+    val lastModified: String?,
+    val tripped: SpamListError,
 )
 
 /** Outcome of [SpamListStore.beginAdd]: exactly one install path, never partial. */
@@ -108,6 +149,10 @@ internal class SpamListStore(
     private val _pendingAdd = MutableStateFlow<PendingAdd?>(null)
     val pendingAdd: StateFlow<PendingAdd?> = _pendingAdd.asStateFlow()
 
+    private val _pendingReview = MutableStateFlow<PendingReview?>(null)
+    /** A guarded refresh held for review: shown to the user before anything is installed. */
+    val pendingReview: StateFlow<PendingReview?> = _pendingReview.asStateFlow()
+
     private val _addError = MutableStateFlow<SpamListError?>(null)
     val addError: StateFlow<SpamListError?> = _addError.asStateFlow()
 
@@ -129,6 +174,9 @@ internal class SpamListStore(
     @Volatile
     private var numbers: Map<String, SpamList> = emptyMap()
 
+    /** ES-SMS23 read-only accessor (shared by main and proof source sets; owner-A single-writer hunk flagged). */
+    internal val loadedNumbers: Map<String, SpamList> get() = numbers
+
     private val loaded = CountDownLatch(1)
 
     /** Waits until [load] has finished, at most [timeoutMs]. */
@@ -142,15 +190,62 @@ internal class SpamListStore(
 
     @Synchronized
     private fun readSaved() {
-        val saved = runCatching { JSONArray(index().readText()) }.getOrNull() ?: return
+        val saved = runCatching { JSONArray(index().readText()) }.getOrNull()
+        if (saved == null) {
+            // ES958 repair: a corrupt index used to load as empty and the
+            // next save() then overwrote the only copy of every saved
+            // subscription. Preserve the bytes first (best effort) so
+            // the subscriptions stay recoverable from lists.json.corrupt.
+            preserveCorruptIndex()
+            return
+        }
         val lists = (0 until saved.length()).mapNotNull { runCatching { fromJson(saved.getJSONObject(it)) }.getOrNull() }
+        // Rows dropped as malformed would vanish from the index at the
+        // next save; keep the original bytes beside it the same way.
+        if (lists.size != saved.length()) preserveCorruptIndex()
+        val legacyStampable = mutableSetOf<String>()
         numbers = lists.mapNotNull { list ->
             val text = runCatching { copyOf(list.id).readText() }.getOrNull() ?: return@mapNotNull null
-            (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.let { list.id to it.list }
+            // ES958 repair review: three copy states. Stamped copies are
+            // trusted only under the scope they were stamped with. A
+            // legacy index (no stamp field at all, from before stamps
+            // existed) has its copy re-validated under the current scope
+            // — valid rows keep matching, out-of-scope rows never do —
+            // instead of dropping every existing subscription on upgrade.
+            // An explicitly invalidated copy is never trusted, whatever
+            // bytes are on disk.
+            val parsed = when {
+                list.copyInvalidated -> null
+                list.copyScope != null ->
+                    if (list.copyScope == list.scopeCountries) {
+                        (SpamListParser.parse(text, null) as? SpamListParse.Ok)?.list
+                    } else {
+                        null
+                    }
+                else -> (SpamListParser.parseValidated(text, list.scopeCountries, list.offer.countryCode)
+                    as? SpamListValidation.Accepted)?.valid?.also { valid ->
+                    // The stamp must certify the bytes on disk, not just
+                    // the in-memory subset: rewrite the copy with exactly
+                    // the validated rows first. If the rewrite fails, no
+                    // stamp — the next load simply re-validates.
+                    if (runCatching { replace(copyOf(list.id), valid.toText()) }.isSuccess) {
+                        legacyStampable += list.id
+                    }
+                }
+            }
+            parsed?.let { list.id to it }
         }.toMap()
         _lists.value = lists.map { list ->
             val copy = numbers[list.id]
-            list.copy(hasCopy = copy != null, coveredCount = copy?.coveredCount ?: list.coveredCount)
+            list.copy(
+                hasCopy = copy != null,
+                coveredCount = copy?.coveredCount ?: list.coveredCount,
+                // A legacy copy that just validated AND was rewritten
+                // earns its stamp now, so the next save persists it and
+                // later loads take the fast stamped path over bytes that
+                // actually match the stamp.
+                copyScope = if (list.id in legacyStampable) list.scopeCountries else list.copyScope,
+            )
         }
     }
 
@@ -175,6 +270,14 @@ internal class SpamListStore(
                 .put("termsAcceptedMs", it.termsAcceptedMs).put("block", it.block)
                 // A SIM handle names the SIM card, so it is left out of a readable file, as for the other rules.
                 .put("actions", actionsJson(it.actions.filterKeys { line -> includePrivate || !isSimHandle(line) }))
+                // ES958 repair: the declared geographic scope travels with
+                // the subscription; without it a list whose source has
+                // since left the catalog would restore worldwide.
+                .put("scopeCountries", it.scopeCountries.joinToString(","))
+                // A held list (scope never declared, source retired) exports
+                // its hold explicitly, so the next restore re-holds it
+                // instead of reading the empty scope as worldwide.
+                .apply { if (it.error == SpamListError.NEEDS_REVIEW) put("needsReview", true) }
                 .put("count", it.count).put("coveredCount", it.coveredCount)
         })
     }
@@ -211,6 +314,15 @@ internal class SpamListStore(
     fun restoreBackup(saved: JSONArray, withPrivate: Boolean): Boolean {
         if (loaded.count > 0) load()
         val before = _lists.value
+        // ES958 repair review: provenance for the post-restore SIM
+        // remap. A list's actions count as imported only when they
+        // actually came from the file: a plain restore of a list this
+        // phone already has keeps the phone's own actions (below), so
+        // those must never be remapped by the file's proof map. Lists
+        // restored from id-less legacy entries are imported too, even
+        // though restoredIds cannot name them.
+        val fromFileUrls = mutableSetOf<String>()
+        val fromFileLinesByUrl = mutableMapOf<String, Set<String>>()
         val restored = (0 until saved.length()).mapNotNull { i ->
             val o = saved.getJSONObject(i)
             val url = o.getString("url")
@@ -221,17 +333,50 @@ internal class SpamListStore(
             val accepted = o.optLong("termsAcceptedMs")
             val own = before.firstOrNull { it.offer.url == offer.url }
             val chosen = if (own != null && !withPrivate) own.actions else restoredActions(o, own?.actions.orEmpty())
+            val fromFile = own == null || withPrivate
+            if (fromFile) {
+                fromFileUrls += offer.url
+                // Per-row provenance: rows this phone kept locally inside
+                // restoredActions (its own SIM-off choices the file does
+                // not name) are not file rows and must never be remapped.
+                fromFileLinesByUrl[offer.url] = readActions(o).keys +
+                    if (o.optBoolean("offOnSim")) setOf(ScreeningActions.ALL_LINES) else emptySet()
+            }
+            // ES958 repair (scope): the current catalog is authoritative
+            // for curated sources — a file scope (empty, widened to "US"
+            // for a Chile list, anything) never replaces it. For other
+            // sources the file's declared scope wins when valid; absent
+            // or malformed scope (and an exported hold) restores held
+            // for re-review, never silently worldwide. An explicitly
+            // declared empty scope is a knowingly worldwide custom list.
+            val catalogOffer = SpamListCatalog.offers.firstOrNull { it.url == offer.url }
+            val declaredScope = parseDeclaredScope(o)
+            val needsReview = catalogOffer == null && (declaredScope == null || o.optBoolean("needsReview"))
+            val restoredScope = catalogOffer?.scopeCountries ?: declaredScope
             // This phone's own acceptance stays when the file has none.
-            own?.copy(actions = chosen, termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs)
+            own?.copy(
+                actions = chosen,
+                termsAcceptedMs = if (accepted > 0) accepted else own.termsAcceptedMs,
+                scopeCountries = if (fromFile) restoredScope ?: own.scopeCountries else own.scopeCountries,
+                error = if (fromFile && needsReview) {
+                    SpamListError.NEEDS_REVIEW
+                } else if (fromFile && restoredScope != null) {
+                    null
+                } else {
+                    own.error
+                },
+            )
                 ?: if (accepted <= 0) null else SubscribedSpamList(
                     UUID.randomUUID().toString(), offer, termsAcceptedMs = accepted,
                     actions = chosen.filterValues { withPrivate || it < CallAction.SILENT_NOTIFY },
                     count = o.optInt("count"), coveredCount = o.optLong("coveredCount"),
-                    scopeCountries = offer.scopeCountries, hasCopy = false,
+                    scopeCountries = restoredScope ?: emptySet(),
+                    error = if (needsReview) SpamListError.NEEDS_REVIEW else null,
+                    hasCopy = false,
                 )
         }
         val wanted = restored.distinctBy { it.offer.url }
-        val lists = if (withPrivate) {
+        val mergedLists = if (withPrivate) {
             wanted.take(MAX_LISTS)
         } else {
             // This phone's lists keep their places; only the room left goes to new ones.
@@ -241,6 +386,33 @@ internal class SpamListStore(
             val merged = wanted.filter { it.id in ownIds || it.id in addedIds }
             merged + before.filterNot { own -> merged.any { it.id == own.id } }
         }
+        // ES958 repair review: a downloaded copy was validated under the
+        // scope the list had when it downloaded. If this restore changes
+        // the scope, the old copy can hold numbers the new scope excludes
+        // (find/texts matching would keep hitting them, also after a
+        // restart). Invalidate those copies BEFORE saving the index, so
+        // a kill in between leaves the old index with no copy (safe:
+        // re-downloads under the old scope) rather than the new scope
+        // with a stale copy. Unchanged scope keeps its copy.
+        val scopeChangedIds = mergedLists.mapNotNull { after ->
+            before.firstOrNull { it.id == after.id }
+                ?.takeIf { it.scopeCountries != after.scopeCountries }?.id
+        }.toSet()
+        scopeChangedIds.forEach { invalidateCopy(it) }
+        // A held review snapshot was fetched under the old scope: it can
+        // never be confirmed onto the new one, so drop it with the copy.
+        if (_pendingReview.value?.listId in scopeChangedIds) _pendingReview.value = null
+        val lists = mergedLists.map { after ->
+            // Clear every trace of the invalidated download, not just
+            // hasCopy: retaining count/etag/lastModified would let the
+            // next refresh send a conditional request for the old copy
+            // and accept a 304 forever, leaving the list copy-less.
+            if (after.id in scopeChangedIds) {
+                after.copy(hasCopy = false, count = 0, coveredCount = 0, etag = null, lastModified = null, updatedMs = 0, skipped = 0, copyScope = null, copyInvalidated = true)
+            } else {
+                after
+            }
+        }
         try {
             save(lists)
         } catch (e: IOException) {
@@ -248,13 +420,84 @@ internal class SpamListStore(
         }
         val ids = lists.map { it.id }.toSet()
         before.filterNot { it.id in ids }.forEach { copyOf(it.id).delete() }
-        numbers = numbers.filterKeys { it in ids }
+        numbers = numbers.filterKeys { it in ids && it !in scopeChangedIds }
         val idsByUrl = lists.associate { it.offer.url to it.id }
         restoredIds = (0 until saved.length()).mapNotNull { i ->
             val o = saved.getJSONObject(i)
             idsByUrl[o.getString("url")]?.let { here -> o.optString("id").ifEmpty { null }?.to(here) }
         }.toMap()
+        restoredFromFileIds = lists.filter { it.offer.url in fromFileUrls }.map { it.id }.toSet()
+        restoredFileActionLines = lists.filter { it.offer.url in fromFileUrls }
+            .associate { it.id to (fromFileLinesByUrl[it.offer.url] ?: emptySet()) }
         return true
+    }
+
+    /**
+     * Per-list line keys the last restore actually took from the backup
+     * file (ES958 repair). Rows of an imported list that are absent
+     * here are this phone's own kept choices (e.g. a SIM-off the file
+     * did not name) and the SIM remap must leave them byte-identical.
+     */
+    @Volatile
+    var restoredFileActionLines: Map<String, Set<String>> = emptyMap()
+        private set
+
+    /**
+     * Ids of the lists whose actions the last restore actually took
+     * from the backup file (ES958 repair). A plain restore of a list
+     * this phone already has keeps the phone's own actions and is not
+     * in here; a list restored from an id-less legacy entry is, even
+     * though [restoredIds] cannot name it. The SIM remap after a
+     * restore touches exactly these lists.
+     */
+    @Volatile
+    var restoredFromFileIds: Set<String> = emptySet()
+        private set
+
+    /**
+     * ES958 repair: restored per-list actions name SIMs by the file
+     * phone's subscription integers (or handles). Rewrites every list's
+     * action keys through the same trusted identity proof the Texts
+     * alignment uses ([org.evensteven.phone.data.remapSimActionsMap]):
+     * proven rows keep or follow their SIM line, unproven rows drop to
+     * the list's all-lines choice instead of landing on whichever SIM
+     * now holds that integer here. False when nothing could be written.
+     */
+    @Synchronized
+    fun remapSimActionsAfterRestore(
+        trustedSame: Set<Int>,
+        subRemap: Map<Int, Int>,
+        hereHandles: Set<String>,
+        keepSimHandles: Boolean,
+        importedListIds: Set<String>,
+        fileLinesByList: Map<String, Set<String>> = emptyMap(),
+    ): Boolean {
+        if (importedListIds.isEmpty()) return true
+        if (loaded.count > 0) load()
+        val remapped = _lists.value.map { list ->
+            // Local-only lists (not restored from the file) keep their
+            // choices byte-identical: the file never carried them, so
+            // its proof map says nothing about them. Within an imported
+            // list, only rows the file carried are remapped; rows this
+            // phone kept locally (its own SIM-off the file did not
+            // name) also pass through untouched.
+            if (list.id !in importedListIds) {
+                list
+            } else {
+                val actions = org.evensteven.phone.data.remapSimActionsMap(
+                    list.actions, trustedSame, subRemap, hereHandles, keepSimHandles,
+                    onlyLines = fileLinesByList[list.id],
+                )
+                if (actions == list.actions) list else list.copy(actions = actions)
+            }
+        }
+        if (remapped == _lists.value) return true
+        return try {
+            save(remapped)
+            true
+        } catch (_: IOException) {
+            false
+        }
     }
 
     /**
@@ -426,6 +669,7 @@ internal class SpamListStore(
             lastModified = lastModified,
             scopeCountries = offer.scopeCountries,
             skipped = skipped,
+            copyScope = offer.scopeCountries,
         )
         // Copy first, then index: an IO failure leaves no phantom subscription.
         replace(copyOf(list.id), parsed.toText())
@@ -442,10 +686,15 @@ internal class SpamListStore(
 
     @Synchronized
     fun remove(id: String) {
+        val removedUrl = _lists.value.firstOrNull { it.id == id }?.offer?.url
         // Not removed unless the index could be written; [saveFailed] says so.
         runCatching { save(_lists.value.filterNot { it.id == id }) }.getOrElse { return }
         numbers = numbers - id
         copyOf(id).delete()
+        // A prompt still open for the removed list is dead: dismiss it cleanly
+        // so no dialog outlives the item it belongs to.
+        if (_pendingReview.value?.listId == id) _pendingReview.value = null
+        if (removedUrl != null && _pendingAdd.value?.offer?.url == removedUrl) _pendingAdd.value = null
     }
 
     fun setBlock(id: String, block: Boolean) {
@@ -463,52 +712,181 @@ internal class SpamListStore(
         _lists.value.fold(others) { all, list -> all.withRule(list.rule, list.actions) }
 
     /**
-     * [userAsked] is for a refresh the user started: the list may really have
-     * shrunk or grown, so both size guards are off. Unattended refreshes keep
-     * the old copy when the new one looks implausible.
+     * [userAsked] is for a refresh the user started from Settings: the size
+     * guards still apply, exactly as for an unattended refresh, so an
+     * implausible shrink or growth keeps the earlier copy and says why. What
+     * [userAsked] adds is the reviewed acceptance: the held download is shown
+     * to the user, and only their explicit acceptance of THIS download installs
+     * it. Unattended refreshes never install past the guards.
      */
     fun refresh(id: String, userAsked: Boolean = false) {
         val list = _lists.value.firstOrNull { it.id == id } ?: return
         // No download without the user's acceptance of the publisher's terms.
         if (list.termsAcceptedMs <= 0) return
-        val turn = refreshes.merge(id, 1, Int::plus)
+        // ES958 repair: a list restored from a backup that predates
+        // declared scopes, whose source is no longer in the catalog, has
+        // no reconstructable geographic scope. It stays un-downloaded
+        // until the user removes and re-adds it (the re-review), instead
+        // of silently downloading worldwide.
+        if (list.error == SpamListError.NEEDS_REVIEW) return
+        val turn = refreshes.merge(id, 1, Int::plus)!!
         fun superseded() = refreshes[id] != turn
         val response = try {
             // Without a readable copy a 304 answer would leave the list empty for good.
             fetchInTime(if (id in numbers) list else list.copy(etag = null, lastModified = null))
         } catch (e: TooLargeException) {
-            return failUnless(superseded(), id, SpamListError.TOO_LARGE)
+            return fetchFailed(id, superseded(), SpamListError.TOO_LARGE)
         } catch (e: IOException) {
-            return failUnless(superseded(), id, SpamListError.NETWORK)
+            return fetchFailed(id, superseded(), SpamListError.NETWORK)
         } catch (e: IllegalArgumentException) {
             // An address Java cannot connect to, such as a port above 65535.
-            return failUnless(superseded(), id, SpamListError.NETWORK)
+            return fetchFailed(id, superseded(), SpamListError.NETWORK)
         }
         synchronized(this) {
             if (superseded()) return
-            apply(list, response, userAsked)
+            // ES958 repair review: a restore during the fetch may have
+            // changed this list's scope. The body was fetched/validated
+            // under the captured scope, so installing it now would commit
+            // out-of-scope numbers under the new scope. Abort; the next
+            // refresh re-fetches under the current scope.
+            val current = _lists.value.firstOrNull { it.id == id }
+            if (current == null || current.scopeCountries != list.scopeCountries) return
+            apply(list, response, userAsked, turn)
         }
     }
 
-    private fun apply(list: SubscribedSpamList, response: SpamListResponse, userAsked: Boolean) {
+    /**
+     * A download that never arrived changes nothing: the refresh turn it took
+     * stays issued (turn IDs are never reused), a held review keeps binding its
+     * own refresh by identity, and the reviewed dialog stays actionable instead
+     * of rejecting every tap. The row still says why the refresh failed.
+     */
+    private fun fetchFailed(id: String, superseded: Boolean, error: SpamListError) {
+        if (!superseded) fail(id, error, keepReview = true)
+    }
+
+    private fun apply(list: SubscribedSpamList, response: SpamListResponse, userAsked: Boolean, turn: Int) {
         val id = list.id
+        // Same-body continuity (#958 repair): a refresh that fetched exactly the
+        // download already held for review changes nothing. The review stays held
+        // with its diff preserved and keeps authorizing this very download by
+        // identity. A different body proceeds: every path below invalidates the
+        // stale review, and a prior approval bound to the reviewed hash never
+        // authorizes a different download.
+        val held = _pendingReview.value
+        if (held?.listId == id && response.code == HttpURLConnection.HTTP_OK && response.body != null &&
+            held.contentHash == sha256(response.body)
+        ) {
+            return
+        }
         // RFC 9110 section 15.4.5: 304 means our stored copy is still current.
         if (response.code == HttpURLConnection.HTTP_NOT_MODIFIED && id in numbers) {
             update(id) { it.copy(updatedMs = nowMs(), error = null) }
+            dropStaleReview(id)
             return
         }
         val body = response.body
-        if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER)
+        if (response.code != HttpURLConnection.HTTP_OK || body == null) return fail(id, SpamListError.SERVER, keepReview = true)
         when (val result = SpamListParser.parseValidated(body.toString(Charsets.UTF_8), list.scopeCountries, list.offer.countryCode)) {
-            is SpamListValidation.Failed -> return fail(id, errorFor(result.problem))
+            is SpamListValidation.Failed -> return fail(id, errorFor(result.problem), body)
             is SpamListValidation.Accepted -> {
-                if (!userAsked && result.valid.size * 2 < list.count) return fail(id, SpamListError.SHRANK)
-                if (!userAsked && grew(list, result.valid)) return fail(id, SpamListError.GREW)
-                // A refresh installs the readable rows at once; the invalid
-                // ones are only counted for the settings note.
-                store(id, result.valid, response, result.rejectedCount)
+                val shrunk = result.valid.size * 2 < list.count
+                val exploded = grew(list, result.valid)
+                when {
+                    shrunk -> return keepLastGood(id, list, result, response, userAsked, turn, SpamListError.SHRANK)
+                    exploded -> return keepLastGood(id, list, result, response, userAsked, turn, SpamListError.GREW)
+                    else -> {
+                        // A refresh installs the readable rows at once; the invalid
+                        // ones are only counted for the settings note.
+                        dropStaleReview(id, response.body)
+                        store(id, result.valid, response.etag, response.lastModified, result.rejectedCount)
+                    }
+                }
             }
         }
+    }
+
+    /**
+     * A download for [id] overtook a held review: its warning is stale and cannot
+     * authorize anything. A download whose bytes are exactly the reviewed ones
+     * is the same download already held for review: continuity keeps it held
+     * and actionable instead of discarding the user's review.
+     */
+    private fun dropStaleReview(id: String, body: ByteArray? = null) {
+        val held = _pendingReview.value ?: return
+        if (held.listId != id) return
+        if (body != null && held.contentHash == sha256(body)) return
+        _pendingReview.value = null
+    }
+
+    /**
+     * The size guard kept the new download back: the earlier copy stays in use
+     * and the row says why, whether the user asked for the refresh or not —
+     * the same protection for a manual and an unattended refresh. A refresh
+     * the user started additionally holds the download for review: the reviewed
+     * warning shows THIS download, and only the user's explicit acceptance of
+     * this very download installs it. An unattended trip never leaves a
+     * reviewed warning from an older download alive.
+     */
+    private fun keepLastGood(
+        id: String,
+        list: SubscribedSpamList,
+        result: SpamListValidation.Accepted,
+        response: SpamListResponse,
+        userAsked: Boolean,
+        turn: Int,
+        error: SpamListError,
+    ) {
+        fail(id, error, response.body)
+        if (!userAsked) {
+            return
+        }
+        val body = response.body ?: return
+        _pendingReview.value = PendingReview(
+            listId = id,
+            name = list.offer.name,
+            snapshot = result.valid,
+            contentHash = sha256(body),
+            turn = turn,
+            beforeCount = list.count,
+            beforeCovered = list.coveredCount,
+            rejectedCount = result.rejectedCount,
+            etag = response.etag,
+            lastModified = response.lastModified,
+            tripped = error,
+        )
+    }
+
+    /**
+     * The user accepted the reviewed change: install exactly the reviewed
+     * download, nothing else. The acceptance binds THIS download — the very
+     * instance the warning showed, with its content hash — so a stale warning
+     * from another download, replaced or superseded, cannot authorize an
+     * install. A failed save installs nothing: false comes back, the review
+     * stays held for a retry and the failure is surfaced, never a silent
+     * success.
+     */
+    @Synchronized
+    fun confirmReview(expected: PendingReview): Boolean {
+        val held = _pendingReview.value ?: return false
+        if (held !== expected || held.contentHash != expected.contentHash) return false
+        if (_lists.value.none { it.id == held.listId }) {
+            _pendingReview.value = null
+            return false
+        }
+        if (!store(held.listId, held.snapshot, held.etag, held.lastModified, held.rejectedCount)) {
+            // Nothing was installed: the save failed. The review stays held so
+            // the user can retry the acceptance (re-prompt retry) and the
+            // failure is surfaced - never a silent success.
+            return false
+        }
+        _pendingReview.value = null
+        return true
+    }
+
+    /** The user declined the reviewed change: nothing is installed, the earlier copy stays. */
+    fun dismissReview() {
+        _pendingReview.value = null
     }
 
     /**
@@ -537,6 +915,22 @@ internal class SpamListStore(
     private fun catalogScope(url: String): Set<String> =
         SpamListCatalog.offers.firstOrNull { it.url == url }?.scopeCountries.orEmpty()
 
+    /**
+     * The scope a backup entry declares, or null when it declares none
+     * usable: absent, not a string, blank-but-not-empty, or containing
+     * a token that is not one ISO alpha-2 code. An empty string is a
+     * valid declaration of a worldwide custom list.
+     */
+    private fun parseDeclaredScope(o: JSONObject): Set<String>? {
+        if (!o.has("scopeCountries")) return null
+        val raw = o.opt("scopeCountries") as? String ?: return null
+        if (raw.isEmpty()) return emptySet()
+        if (raw.isBlank()) return null
+        val tokens = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (tokens.isEmpty() || tokens.any { !SCOPE_TOKEN.matches(it) }) return null
+        return tokens.toSet()
+    }
+
     private fun errorFor(failed: SpamListParse.Failed) = errorFor(failed.problem)
 
     private fun errorFor(problem: SpamListProblem) =
@@ -548,25 +942,27 @@ internal class SpamListStore(
         }
 
     @Synchronized
-    private fun store(id: String, parsed: SpamList, response: SpamListResponse, skipped: Int) {
+    private fun store(id: String, parsed: SpamList, etag: String?, lastModified: String?, skipped: Int): Boolean {
         // Removed while the download ran.
-        if (_lists.value.none { it.id == id }) return
+        if (_lists.value.none { it.id == id }) return false
         val old = numbers[id]
         try {
             replace(copyOf(id), parsed.toText())
         } catch (e: IOException) {
-            fail(id, SpamListError.SAVE_FAILED)
-            return
+            fail(id, SpamListError.SAVE_FAILED, keepReview = true)
+            return false
         }
         numbers = numbers + (id to parsed)
         val saved = update(id) {
             it.copy(
                 count = parsed.size, coveredCount = parsed.coveredCount, hasCopy = true, updatedMs = nowMs(), error = null,
-                etag = response.etag, lastModified = response.lastModified,
+                etag = etag, lastModified = lastModified,
                 skipped = skipped,
+                copyScope = it.scopeCountries,
+                copyInvalidated = false,
             )
         }
-        if (saved) return
+        if (saved) return true
         // The index still describes the old copy, so put that back.
         if (old == null) {
             numbers = numbers - id
@@ -575,15 +971,12 @@ internal class SpamListStore(
             numbers = numbers + (id to old)
             runCatching { replace(copyOf(id), old.toText()) }
         }
+        return false
     }
 
-    @Synchronized
-    private fun failUnless(superseded: Boolean, id: String, error: SpamListError) {
-        if (!superseded) fail(id, error)
-    }
-
-    private fun fail(id: String, error: SpamListError) {
+    private fun fail(id: String, error: SpamListError, body: ByteArray? = null, keepReview: Boolean = false) {
         update(id) { it.copy(error = error) }
+        if (!keepReview) dropStaleReview(id, body)
     }
 
     @Synchronized
@@ -611,6 +1004,22 @@ internal class SpamListStore(
         if (!fresh.renameTo(target)) throw IOException("cannot replace ${target.name}")
     }
 
+    /** Best-effort copy of a corrupt index beside it, before any save can replace it. */
+    private fun preserveCorruptIndex() {
+        runCatching { index().copyTo(File(dir, "lists.json.corrupt"), overwrite = true) }
+    }
+
+    /**
+     * Removes a downloaded copy for good. If deleting fails, the file is
+     * truncated instead, so a reload parses it as unreadable and cannot
+     * resurrect numbers the scope no longer allows. (If both fail — the
+     * copy path is a directory, say — the reload read fails the same way.)
+     */
+    private fun invalidateCopy(id: String) {
+        val file = copyOf(id)
+        if (!file.delete()) runCatching { file.outputStream().use { } }
+    }
+
     private fun index() = File(dir, "lists.json")
     private fun copyOf(id: String) = File(dir, "$id.txt")
 
@@ -621,6 +1030,8 @@ internal class SpamListStore(
         .put("block", l.block).put("actions", actionsJson(l.actions)).put("count", l.count).put("updatedMs", l.updatedMs)
         .putOpt("etag", l.etag).putOpt("lastModified", l.lastModified).putOpt("error", l.error?.name)
         .put("scopeCountries", l.scopeCountries.joinToString(","))
+        .putOpt("copyScope", l.copyScope?.joinToString(","))
+        .apply { if (l.copyInvalidated) put("copyInvalidated", true) }
         .put("skipped", l.skipped).put("coveredCount", l.coveredCount)
 
     private fun actionsJson(actions: Map<String, CallAction>) =
@@ -653,6 +1064,12 @@ internal class SpamListStore(
             error = SpamListError.entries.firstOrNull { it.name == text("error") },
             scopeCountries = text("scopeCountries")?.split(',')?.filter { it.isNotEmpty() }?.toSet()
                 ?: catalogScope(o.getString("url")),
+            copyScope = if (o.has("copyScope")) {
+                o.optString("copyScope").split(',').filter { it.isNotEmpty() }.toSet()
+            } else {
+                null
+            },
+            copyInvalidated = o.optBoolean("copyInvalidated", false),
             skipped = if (o.has("skipped")) o.getInt("skipped") else 0,
             // An older index has only the row count; the span stays unknown until a copy is read.
             coveredCount = o.optLong("coveredCount"),
@@ -666,6 +1083,10 @@ internal class SpamListStore(
         private const val DOWNLOAD_LIMIT_MS = 120_000L
         /** A refresh must gain more than this many numbers (and double) to look implausible. */
         private const val GREW_MIN_MORE = 1_000L
+
+        /** The download bytes the reviewed warning showed; the acceptance binds this hash. */
+        private fun sha256(bytes: ByteArray): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
         /** Not one of the suggested addresses, so the user typed it. */
         fun isPrivate(url: String) = SpamListCatalog.offers.none { it.url == url }

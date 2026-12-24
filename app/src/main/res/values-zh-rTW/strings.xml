@@ -356,6 +356,10 @@
     <string name="messages_delete_single">刪除訊息</string>
     <string name="messages_delete_conversation_title">刪除對話？</string>
     <string name="messages_delete_conversation_message">刪除與 %1$s 的對話？其所有訊息都將被刪除。此操作無法復原。</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="other">將刪除 %1$d 則訊息及其中的任何圖片。</item>
     </plurals>
@@ -427,6 +431,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">編輯最愛</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -621,14 +630,20 @@
     <string name="spam_list_error_download">上次下載失敗。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_large">清單過大。如有先前的副本，會繼續使用。</string>
     <string name="spam_list_error_unreadable">下載內容並非可讀取的號碼清單。如有先前的副本，會繼續使用。</string>
-    <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
-    <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。輕觸「立即更新」即可接受新清單。</string>
+    <string name="spam_list_error_needs_review">此清單需要檢查後才能下載。請移除並重新新增，以確認其涵蓋範圍。</string>
+    <string name="spam_list_error_shrank">新清單的大小不足原來的一半，因此仍使用先前的副本。請檢查並接受此變更。</string>
+    <string name="spam_list_error_grew">新清單比原來大得多，因此仍使用先前的副本。請檢查並接受此變更。</string>
     <string name="spam_list_error_unsupported">新清單中沒有受支援國家/地區（US, CA, CL, CO, PY）的號碼。如有先前的副本，仍繼續使用。</string>
     <string name="spam_list_error_save">無法在這支手機上儲存清單。請檢查可用儲存空間後再試一次。</string>
     <string name="screening_reason_spam_list">在騷擾號碼清單中</string>
     <string name="spam_warning">疑似騷擾來電：在清單 %1$s 中</string>
     <string name="spam_list_duplicate">此清單已新增。</string>
     <string name="spam_list_full">清單數量已達上限（%1$d）。請先移除一個再新增。</string>
+    <string name="spam_list_texts_label">簡訊</string>
+    <string name="spam_list_texts_off">關閉</string>
+    <string name="spam_list_texts_warn">警告</string>
+    <string name="spam_list_texts_move_to_blocked">移至已封鎖</string>
+    <string name="spam_list_texts_gate_off">簡訊選項需要開啟收到的簡訊篩選。</string>
     <string name="channel_spam_warnings">騷擾來電警告</string>
     <plurals name="spam_list_canadian">
         <item quantity="other">我們檢查時有 %1$d 個加拿大號碼</item>
@@ -639,7 +654,26 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">已略過 %1$d 行無法讀取的內容</item>
     </plurals>
+    <string name="scam_call_check_headline">疑似垃圾來電</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="other">%1$d 條社群報告</item>
+    </plurals>
+    <string name="scam_call_check_attribution">由 ScamCallCheck 提供</string>
+    <string name="scam_call_check_notification">疑似垃圾來電：ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">簡訊篩選</string>
     <string name="sms_screening_enable_title">篩選收到的簡訊</string>
     <string name="sms_screening_enable_subtitle">幫助決定哪些收到的簡訊會被送達。</string>
@@ -774,6 +808,7 @@
     <string name="restore_done_tailscale_signin">Tailscale：設定和登入已還原</string>
     <string name="restore_done_tailscale_settings">Tailscale：設定已還原。你可能需要重新登入。</string>
     <string name="restore_done_prefs">偏好設定已還原：%1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">騷擾號碼清單：%1$d，其中封鎖：%2$d</string>
     <string name="restore_done_spam_unblocked">本機新增的清單只會發出警告。可在騷擾號碼清單中開啟封鎖。</string>
     <string name="restore_done_no_passwords">此備份沒有密碼。請在每條線路上重新輸入。</string>
@@ -948,6 +983,17 @@
     <string name="exit_prompt_title">EvenSteven 意外停止</string>
     <string name="exit_prompt_body">一份簡短的報告有助於修正問題。傳送前您可以先閱讀。</string>
     <string name="exit_prompt_not_now">稍後再說</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">此下載包含 %1$d 個號碼，而清單原有 %2$d 個。</string>
+    <string name="spam_list_review_attest">輕觸「接受此變更」，即表示你確認已檢查此下載內容的變更；EvenSteven 會原樣安裝此下載內容。</string>
+    <string name="spam_list_review_accept">接受此變更</string>
     <string name="counterjoin_sent_k_of_m">已傳送 %1$d / %2$d</string>
     <string name="counterjoin_too_many_parts">分段數量過多</string>
     <string name="counterjoin_pacer_refused">傳送速率受限，已拒絕傳送</string>

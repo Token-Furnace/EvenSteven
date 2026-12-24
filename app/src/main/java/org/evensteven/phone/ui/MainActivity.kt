@@ -847,6 +847,9 @@ private fun EvenStevenMainScreen(
         val refresh = Runnable {
             contactsRefreshTick++
             app.callLogRepository.refreshAll()
+            // A contacts change can flip a protected-save screening identity:
+            // invalidate persisted Warn banners the same coalesced beat.
+            runCatching { app.settingsRepository.bumpWarnVersion() }
         }
         val observer = object : android.database.ContentObserver(handler) {
             override fun onChange(selfChange: Boolean, uri: android.net.Uri?) {
@@ -1705,6 +1708,20 @@ private fun EvenStevenMainScreen(
                     app.settingsRepository.current.screeningConfig.copy(
                         explicitDeny = deny,
                         explicitAllow = allow
+                    )
+                )
+            },
+            onSetConsentLookupAll = { action ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        actions = org.evensteven.phone.ui.settings.withAllLinesLookupChoice(app.settingsRepository.current.screeningActions, action)
+                    )
+                )
+            },
+            onSetConsentLookupLine = { line, action ->
+                app.settingsRepository.setScreeningConfig(
+                    app.settingsRepository.current.screeningConfig.copy(
+                        actions = org.evensteven.phone.ui.settings.withLineLookupChoice(app.settingsRepository.current.screeningActions, line, action)
                     )
                 )
             },

@@ -1,0 +1,259 @@
+package org.evensteven.phone.telecom
+
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.scamcallcheck.ScamCallCheckLookups
+import org.evensteven.phone.screening.CallAction
+import org.evensteven.phone.screening.CallRule
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.ScreeningActions
+import org.evensteven.phone.screening.ScreeningConfig
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckListener
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckLookup
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckTransport
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * ES958-RING: deterministic JVM timing pins for the SIM ScamCallCheck arm.
+ *
+ * Exercises the real SIM scheduling core [scheduleSimScamCheckLookup] (the seam used by
+ * [CellularCallManager.armSimScamCheckLookup], which is armed after snapshot publish) with a
+ * latch-gated capture executor / latch-gated synthetic transport. Proves:
+ *  - the SIM arm returns without awaiting while the scam lookup capture is still gated
+ *    (ring/publication path is not blocked by the lookup budget), and no suppression occurs;
+ *  - a FAILED scam lookup (identity/budget exception, or transport failure) is fail-open:
+ *    the arm does not throw and no suppression/side effect blocks the ring path.
+ *
+ * Synthetic only: fake transport (no network), made-up 555 numbers, no real contacts/telecom.
+ */
+class ScamCallCheckSimLookupTimingTest {
+
+    private val callId = "sim:scc-timing-1"
+    private val number = "18005550143"
+    private val lineKey = "sim:1"
+    private val memoKey = "$callId|$number"
+
+    private fun warnAll(): ScreeningConfig = ScreeningConfig(
+        enabled = true,
+        actions = ScreeningActions().with(ScreeningActions.ALL_LINES, CallRule.lookup("scamcallcheck"), CallAction.WARN),
+    )
+
+    private class Capture : ScamCallCheckListener {
+        val results = mutableListOf<ScamCallCheckLookup>()
+        val unavailable = AtomicInteger(0)
+        override fun onLookupResult(callId: String, lookup: ScamCallCheckLookup) { results.add(lookup) }
+        override fun onLookupUnavailable(callId: String) { unavailable.incrementAndGet() }
+    }
+
+    private class LatchingTransport(
+        private val release: CountDownLatch,
+    ) : ScamCallCheckTransport {
+        val fires = AtomicInteger(0)
+        override fun get(digits: String, onResponse: (Int, String?) -> Unit, recheck: () -> Boolean) {
+            fires.incrementAndGet()
+            release.await(5, TimeUnit.SECONDS)
+            if (!recheck()) {
+                onResponse(0, null)
+            } else {
+                onResponse(
+                    200,
+                    """{"phoneNumber":{"digits":"$digits","e164":"+$digits"},"risk":{"level":"suspicious"},"community":{"reportCount":2}}""",
+                )
+            }
+        }
+    }
+
+    private class ThrowingTransport : ScamCallCheckTransport {
+        val fires = AtomicInteger(0)
+        override fun get(digits: String, onResponse: (Int, String?) -> Unit, recheck: () -> Boolean) {
+            fires.incrementAndGet()
+            throw RuntimeException("synthetic transport failure")
+        }
+    }
+
+    private fun install(transport: ScamCallCheckTransport, owner: () -> ScreeningConfig, capture: Capture) {
+        ScamCallCheckLookups.testTransport = transport
+        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.ownerStore = owner
+        ScamCallCheckLookups.listener = capture
+    }
+
+    @After
+    fun tearDown() {
+        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.testTransport = null
+        ScamCallCheckLookups.ownerStore = null
+        ScamCallCheckLookups.listener = object : ScamCallCheckListener {
+            override fun onLookupResult(callId: String, lookup: ScamCallCheckLookup) = Unit
+            override fun onLookupUnavailable(callId: String) = Unit
+        }
+        ScamCallCheckLookups.endCall(callId)
+    }
+
+    private fun await(ms: Long, cond: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ms)
+        while (!cond()) {
+            if (System.nanoTime() >= deadline) throw AssertionError("timing timeout")
+            Thread.sleep(10)
+        }
+    }
+
+    private fun binding() = SimLineBindingSnapshot(handleId = "h1", digits = number, lineKey = lineKey)
+
+    @Test
+    fun `sim arm returns without awaiting while capture executor is gated - no suppression`() {
+        val capture = Capture()
+        val transportGate = CountDownLatch(1)
+        val transport = LatchingTransport(transportGate)
+        install(transport, { warnAll() }, capture)
+
+        val execGate = CountDownLatch(1)
+        val exec = Executors.newSingleThreadExecutor()
+        exec.execute { execGate.await(5, TimeUnit.SECONDS) }
+
+        val enteredResolve = AtomicBoolean(false)
+        val identityFutures = ConcurrentHashMap<String, CompletableFuture<CallerIdentity>>()
+        val captureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
+        var token = 0L
+
+        // Arm entry (same point refreshState reaches after snapshot publish).
+        scheduleSimScamCheckLookup(
+            id = callId,
+            sccNumber = number,
+            sccLineKey = lineKey,
+            sccConsented = true,
+            capturedHandleId = "h1",
+            presentation = CallerPresentation.ALLOWED,
+            homeCountry = "US",
+            afterEmergencyCall = false,
+            config = warnAll(),
+            executor = exec,
+            identityFutures = identityFutures,
+            captureGenerations = captureGenerations,
+            nextCaptureToken = { ++token },
+            memoKey = memoKey,
+            resolveIdentity = {
+                enteredResolve.set(true)
+                CallerIdentity.Unsaved
+            },
+            isStillRingingNow = { true },
+            currentBinding = { binding() },
+            consentStillForCurrentLine = { true },
+            stillRinging = { true },
+        )
+
+        // The arm returned immediately (no await/join) while the capture executor is still gated.
+        assertFalse("identity/budget capture must not have run while executor is gated", enteredResolve.get())
+        assertEquals("no scam transport GET before capture runs", 0, transport.fires.get())
+        assertTrue("no suppression/result while gated", capture.results.isEmpty())
+
+        // Release capture; the lookup proceeds and reaches the (still-gated) synthetic transport.
+        execGate.countDown()
+        await(2000) { transport.fires.get() > 0 }
+        assertTrue("capture ran after gate release", enteredResolve.get())
+        assertEquals("exactly one GET dispatched", 1, transport.fires.get())
+
+        transportGate.countDown()
+        await(2000) { capture.results.isNotEmpty() }
+        assertEquals(1, capture.results.size)
+
+        exec.shutdownNow()
+    }
+
+    @Test
+    fun `sim failed identity lookup is fail-open - arm returns and no suppression`() {
+        val capture = Capture()
+        val transport = ThrowingTransport()
+        install(transport, { warnAll() }, capture)
+
+        val exec = Executors.newSingleThreadExecutor()
+        val identityFutures = ConcurrentHashMap<String, CompletableFuture<CallerIdentity>>()
+        val captureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
+        var token = 0L
+        var threw = false
+        try {
+            scheduleSimScamCheckLookup(
+                id = callId,
+                sccNumber = number,
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedHandleId = "h1",
+                presentation = CallerPresentation.ALLOWED,
+                homeCountry = "US",
+                afterEmergencyCall = false,
+                config = warnAll(),
+                executor = exec,
+                identityFutures = identityFutures,
+                captureGenerations = captureGenerations,
+                nextCaptureToken = { ++token },
+                memoKey = memoKey,
+                resolveIdentity = { throw RuntimeException("synthetic identity failure") },
+                isStillRingingNow = { true },
+                currentBinding = { binding() },
+                consentStillForCurrentLine = { true },
+                stillRinging = { true },
+            )
+        } catch (t: Throwable) {
+            threw = true
+        }
+
+        assertFalse("arm must not throw on failed identity lookup (fail-open)", threw)
+        exec.shutdown()
+        exec.awaitTermination(2, TimeUnit.SECONDS)
+        Thread.sleep(200)
+        assertTrue("no verdict delivered on failed/invalid identity path", capture.results.isEmpty())
+    }
+
+    @Test
+    fun `sim failed transport is fail-open - no crash no suppression`() {
+        val capture = Capture()
+        val transport = ThrowingTransport()
+        install(transport, { warnAll() }, capture)
+
+        val exec = Executors.newSingleThreadExecutor()
+        val identityFutures = ConcurrentHashMap<String, CompletableFuture<CallerIdentity>>()
+        val captureGenerations = ConcurrentHashMap<String, Pair<String, Long>>()
+        var token = 0L
+        var threw = false
+        try {
+            scheduleSimScamCheckLookup(
+                id = callId,
+                sccNumber = number,
+                sccLineKey = lineKey,
+                sccConsented = true,
+                capturedHandleId = "h1",
+                presentation = CallerPresentation.ALLOWED,
+                homeCountry = "US",
+                afterEmergencyCall = false,
+                config = warnAll(),
+                executor = exec,
+                identityFutures = identityFutures,
+                captureGenerations = captureGenerations,
+                nextCaptureToken = { ++token },
+                memoKey = memoKey,
+                resolveIdentity = { CallerIdentity.Unsaved },
+                isStillRingingNow = { true },
+                currentBinding = { binding() },
+                consentStillForCurrentLine = { true },
+                stillRinging = { true },
+            )
+        } catch (t: Throwable) {
+            threw = true
+        }
+
+        assertFalse("arm must not throw (fail-open)", threw)
+        await(5000) { transport.fires.get() > 0 || capture.unavailable.get() > 0 }
+        assertTrue("transport was attempted", transport.fires.get() > 0)
+        assertTrue("no verdict on failed transport", capture.results.isEmpty())
+    }
+}

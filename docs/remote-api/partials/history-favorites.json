@@ -1332,7 +1332,10 @@
         "parity": "identical"
       },
       "conditions": "testTag recents_call_card_delete",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:OutlinedButton|onClick={onDelete()}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:OutlinedButton|onClick={onDelete()}`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:FilledTonalButton|onClick=viewTranscript`"
+      ]
     },
     {
       "id": "recents_call_card_action_circle",
@@ -1483,6 +1486,129 @@
       },
       "conditions": "Inside the notice dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:TextButton|onClick={legacyNoticeClosed=true}`"
+    },
+    {
+      "id": "recents_call_card_report_scamcallcheck",
+      "parent": "recents_call_card",
+      "kind": "button",
+      "role": "report_scamcallcheck",
+      "label": {
+        "text": "Report to ScamCallCheck",
+        "stringResource": "recents_call_card_report_scamcallcheck",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "Report to ScamCallCheck"
+      },
+      "states": [
+        "hidden for ineligible records: outgoing, anonymous/withheld, ambiguous, non-dialable (SIP URIs never collapse to digits), emergency",
+        "visible without any prior lookup result (no background lookup required)"
+      ],
+      "actions": [
+        "tap -> opens affordance dialog (recents_call_card_report_dialog); browser opens only after confirm",
+        "URL from trusted fixed template https://scamcallcheck.com/number/{canonical international digits}#report only, never response links.contribute",
+        "separate flow from local block action, own testTag"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:OutlinedButton|onClick={showReportDialog=true}`",
+      "dataSource": "UnifiedCallRecord direction/remoteNumber/transportType + shared classification facade ScamCallCheckNumbers (engine slice)",
+      "dataRef": "screening-core/src/main/kotlin/org/evensteven/phone/screening/CallerCountry.kt#`witnessedByExample`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_scamcallcheck",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet|call:OutlinedButton|onClick={showReportDialog=true}`"
+    },
+    {
+      "id": "recents_call_card_report_dialog",
+      "parent": "recents_call_card_report_scamcallcheck",
+      "kind": "dialog",
+      "role": "affordance_before_open",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "titleResource": "R.string.recents_call_card_report_scamcallcheck",
+        "affordanceResource": "R.string.report_scamcallcheck_affordance",
+        "handoffResource": "R.string.report_scamcallcheck_unavailable",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "destination scamcallcheck.com + digits-in-URL affordance, %1$s digits"
+      },
+      "states": [
+        "shown before any browser opens; cancel leaves the app",
+        "confirm opens the browser via ACTION_VIEW intent only, no embedded WebView"
+      ],
+      "actions": [
+        "confirm -> Intent(ACTION_VIEW) startActivity FLAG_ACTIVITY_NEW_TASK; failure toast report_scamcallcheck_unavailable",
+        "cancel -> dialog dismissed, nothing opened, nothing submitted"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CardActionCircle`",
+      "dataSource": "ScamCallCheck.reportUrl trusted fixed template",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheck.kt#`reportUrl`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_open|recents_call_card_report_cancel",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CardActionCircle`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CardActionCircle|mod:clickable|onClick=onClick`"
+      ]
+    },
+    {
+      "id": "recents_call_card_report_open",
+      "parent": "recents_call_card_report_dialog",
+      "kind": "button",
+      "role": "confirm_open_browser",
+      "label": {
+        "text": "Open report page",
+        "stringResource": "report_scamcallcheck_open",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "Open report page"
+      },
+      "states": [],
+      "actions": [
+        "tap -> ACTION_VIEW browser intent for the trusted template URL; hosted form opens, app never submits"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onOpen`",
+      "dataSource": "ScamCallCheck.reportUrl trusted fixed template",
+      "dataRef": "app/src/main/java/org/evensteven/phone/scamcheck/ScamCallCheck.kt#`reportUrl`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_open",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onOpen`"
+    },
+    {
+      "id": "recents_call_card_report_cancel",
+      "parent": "recents_call_card_report_dialog",
+      "kind": "button",
+      "role": "dismiss_without_open",
+      "label": {
+        "text": "Cancel",
+        "stringResource": "cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": "Cancel"
+      },
+      "states": [],
+      "actions": [
+        "tap -> dialog dismissed; no browser, nothing submitted"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "local dialog state",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "testTag recents_call_card_report_cancel",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onDismiss`"
     }
   ]
 }

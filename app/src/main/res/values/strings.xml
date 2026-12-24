@@ -545,6 +545,13 @@
     <string name="cause_label_reason_protocol">Reason protocol</string>
     <string name="cause_label_reason_cause">Reason cause</string>
     <string name="cause_label_reason_text">Reason text</string>
+    <!-- ES-PEI23 REPORT-ACTION: manual post-call report to ScamCallCheck in the
+         call-history details sheet. The affordance states the destination and
+         that the digits travel in the URL; the report form itself is hosted. -->
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <string name="caller_label_add_title">Add label</string>
     <string name="caller_label_edit_title">Edit label</string>
     <string name="caller_label_hint">Personal label</string>
@@ -676,15 +683,35 @@
     <string name="spam_list_error_download">The last download failed. Any earlier copy is still used.</string>
     <string name="spam_list_error_large">The list is too large. Any earlier copy is still used.</string>
     <string name="spam_list_error_unreadable">The download was not a readable number list. Any earlier copy is still used.</string>
-    <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Update now to accept it.</string>
-    <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Update now to accept it.</string>
+    <string name="spam_list_error_needs_review">This list needs review before it can download. Remove it and add it again to confirm its coverage.</string>
+    <string name="spam_list_error_shrank">The new list is less than half the size, so the earlier copy is still used. Review the change to accept it.</string>
+    <string name="spam_list_error_grew">The new list is much larger than the old one, so the earlier copy is still used. Review the change to accept it.</string>
     <string name="spam_list_error_unsupported">The new list has no numbers from a supported country (US, CA, CL, CO, PY). Any earlier copy is still used.</string>
     <string name="spam_list_error_save">This phone could not save the list. Check free storage and try again.</string>
+    <string name="spam_list_review_diff">This download holds %1$d numbers where the list had %2$d.</string>
+    <string name="spam_list_review_attest">By tapping Accept this change, you confirm you reviewed this download’s change; EvenSteven installs exactly this download.</string>
+    <string name="spam_list_review_accept">Accept this change</string>
     <string name="screening_reason_spam_list">on a spam list</string>
     <string name="spam_warning">Possible spam: on the list %1$s</string>
     <string name="spam_list_duplicate">This list is already added.</string>
     <string name="spam_list_full">List limit reached (%1$d). Remove one to add another.</string>
     <string name="channel_spam_warnings">Spam warnings</string>
+    <string name="spam_list_texts_label">Texts</string>
+    <string name="spam_list_texts_off">Off</string>
+    <string name="spam_list_texts_warn">Warn</string>
+    <string name="spam_list_texts_move_to_blocked">Move to blocked</string>
+    <string name="spam_list_texts_gate_off">Texts choices need incoming-text screening turned on.</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d Canadian number when we checked</item>
         <item quantity="other">%1$d Canadian numbers when we checked</item>
@@ -697,6 +724,26 @@
         <item quantity="one">%1$d unreadable row skipped</item>
         <item quantity="other">%1$d unreadable rows skipped</item>
     </plurals>
+    <string name="scam_call_check_headline">Potential spam</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="one">%1$d community report</item>
+        <item quantity="other">%1$d community reports</item>
+    </plurals>
+    <string name="scam_call_check_attribution">Powered by ScamCallCheck</string>
+    <string name="scam_call_check_notification">Potential spam: ScamCallCheck scamcallcheck.com</string>
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">SMS screening</string>
     <string name="sms_screening_enable_title">Screen incoming texts</string>
     <string name="sms_screening_enable_subtitle">Help decide which incoming text messages deliver.</string>
@@ -833,6 +880,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: settings and sign-in restored</string>
     <string name="restore_done_tailscale_settings">Tailscale: settings restored. You may need to sign in again.</string>
     <string name="restore_done_prefs">Preferences restored: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">Spam lists: %1$d, blocking: %2$d</string>
     <string name="restore_done_spam_unblocked">Lists new to this phone only warn. Turn on blocking for them under Spam number lists.</string>
     <string name="restore_done_no_passwords">This backup has no passwords. Enter them again on each line.</string>
@@ -991,6 +1039,7 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
     <string name="call_checking_security">Checking security…</string>
     <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
     <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>

@@ -384,6 +384,10 @@
     <string name="messages_delete_single">Удалить сообщение</string>
     <string name="messages_delete_conversation_title">Удалить разговор?</string>
     <string name="messages_delete_conversation_message">Удалить разговор с %1$s? Все его сообщения будут удалены. Это действие нельзя отменить.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">Будет удалено %1$d сообщение вместе с любым изображением в нём.</item>
         <item quantity="few">Будут удалены %1$d сообщения вместе с любыми изображениями в них.</item>
@@ -461,6 +465,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">Редактировать избранное</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -661,14 +670,20 @@
     <string name="spam_list_error_download">Последняя загрузка не удалась. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_large">Список слишком большой. Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_unreadable">Загруженный файл не является читаемым списком номеров. Прежняя копия, если она есть, по-прежнему используется.</string>
-    <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
-    <string name="spam_list_error_grew">Новый список намного больше прежнего, поэтому используется прежняя копия. Нажмите «Обновить сейчас», чтобы принять его.</string>
+    <string name="spam_list_error_needs_review">Этот список нужно проверить перед загрузкой. Удалите его и добавьте снова, чтобы подтвердить его охват.</string>
+    <string name="spam_list_error_shrank">Новый список меньше половины прежнего размера, поэтому используется прежняя копия. Просмотрите изменение, чтобы принять его.</string>
+    <string name="spam_list_error_grew">Новый список намного больше прежнего, поэтому используется прежняя копия. Просмотрите изменение, чтобы принять его.</string>
     <string name="spam_list_error_unsupported">В новом списке нет номеров из поддерживаемой страны (US, CA, CL, CO, PY). Прежняя копия, если она есть, по-прежнему используется.</string>
     <string name="spam_list_error_save">Не удалось сохранить список на этом телефоне. Проверьте свободное место и повторите попытку.</string>
     <string name="screening_reason_spam_list">в спам-списке</string>
     <string name="spam_warning">Возможный спам: в списке %1$s</string>
     <string name="spam_list_duplicate">Этот список уже добавлен.</string>
     <string name="spam_list_full">Достигнут лимит списков (%1$d). Удалите один, чтобы добавить другой.</string>
+    <string name="spam_list_texts_label">Тексты</string>
+    <string name="spam_list_texts_off">Выкл.</string>
+    <string name="spam_list_texts_warn">Предупреждать</string>
+    <string name="spam_list_texts_move_to_blocked">Переместить в заблокированные</string>
+    <string name="spam_list_texts_gate_off">Выбор текстов требует включённой фильтрации входящих SMS.</string>
     <string name="channel_spam_warnings">Предупреждения о спаме</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d канадский номер на момент нашей проверки</item>
@@ -688,7 +703,29 @@
         <item quantity="many">Пропущено нечитаемых строк: %1$d</item>
         <item quantity="other">Пропущено нечитаемых строк: %1$d</item>
     </plurals>
+    <string name="scam_call_check_headline">Возможный спам</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="one">%1$d отчёт сообщества</item>
+        <item quantity="few">%1$d отчёта сообщества</item>
+        <item quantity="many">%1$d отчётов сообщества</item>
+        <item quantity="other">%1$d отчёта сообщества</item>
+    </plurals>
+    <string name="scam_call_check_attribution">Работает на ScamCallCheck</string>
+    <string name="scam_call_check_notification">Возможный спам: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">Фильтрация SMS</string>
     <string name="sms_screening_enable_title">Фильтровать входящие SMS</string>
     <string name="sms_screening_enable_subtitle">Помогает решить, какие входящие текстовые сообщения будут доставлены.</string>
@@ -823,6 +860,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: настройки и вход восстановлены</string>
     <string name="restore_done_tailscale_settings">Tailscale: настройки восстановлены. Возможно, потребуется войти снова.</string>
     <string name="restore_done_prefs">Настройки восстановлены: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">Списки спама: %1$d, с блокировкой: %2$d</string>
     <string name="restore_done_spam_unblocked">Новые для этого телефона списки только предупреждают. Включите для них блокировку в списках спам-номеров.</string>
     <string name="restore_done_no_passwords">В этой копии нет паролей. Введите их снова для каждой линии.</string>
@@ -997,6 +1035,17 @@
     <string name="exit_prompt_title">EvenSteven неожиданно остановился</string>
     <string name="exit_prompt_body">Короткий отчёт поможет это исправить. Вы сможете прочитать его до отправки.</string>
     <string name="exit_prompt_not_now">Не сейчас</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">В этой загрузке %1$d номеров, тогда как в списке было %2$d.</string>
+    <string name="spam_list_review_attest">Нажимая «Принять это изменение», вы подтверждаете, что проверили изменение в этой загрузке; EvenSteven установит именно эту загрузку.</string>
+    <string name="spam_list_review_accept">Принять это изменение</string>
     <string name="counterjoin_sent_k_of_m">Отправлено %1$d из %2$d</string>
     <string name="counterjoin_too_many_parts">Сообщение слишком длинное — требуется больше 20 частей</string>
     <string name="counterjoin_pacer_refused">Отправка отклонена из-за ограничения темпа отправки</string>

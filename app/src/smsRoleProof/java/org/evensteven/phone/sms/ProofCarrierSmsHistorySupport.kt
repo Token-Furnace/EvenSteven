@@ -119,6 +119,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
 
     override fun deleteThread(context: Context, threadKey: String): Boolean {
         val done = CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).thread(threadKey)
+        if (done) {
+            org.evensteven.phone.sms.TextsWarnBannerStore.drop(context, threadKey)
+        }
         cache = null; blockedCache = null
         return done
     }
@@ -132,7 +135,19 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     }
 
     override fun deleteMessage(context: Context, messageId: String): Boolean {
-        val done = CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).message(messageId)
+        val store = AndroidCarrierTextStore(context.applicationContext)
+        val deleter = CarrierTextDelete(store)
+        val kind = messageId.substringBefore(':')
+        val id = messageId.substringAfter(':', "").substringBefore(':').toLongOrNull()
+        val before = when {
+            kind == "blocked" -> CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY
+            id == null -> null
+            else -> (store.rows(kind == "mms") ?: emptyMap())[id]
+        }
+        val done = deleter.message(messageId)
+        if (done && before != null) {
+            org.evensteven.phone.sms.TextsWarnBannerStore.drop(context, before)
+        }
         cache = null; blockedCache = null
         return done
     }

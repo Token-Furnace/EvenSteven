@@ -12,7 +12,10 @@ class SpamListShownErrorTest {
     @Test fun withoutACopyOnlyAFailedSaveIsShown() {
         for (error in SpamListError.entries) {
             val lost = list.copy(hasCopy = false, error = error)
-            if (error == SpamListError.SAVE_FAILED) assertEquals(error, shownError(lost)) else assertNull(shownError(lost))
+            // A held list (NEEDS_REVIEW) has no copy by construction and
+            // must still show its actionable remove-and-re-add message.
+            val shownWithoutCopy = error == SpamListError.SAVE_FAILED || error == SpamListError.NEEDS_REVIEW
+            if (shownWithoutCopy) assertEquals(error, shownError(lost)) else assertNull(shownError(lost))
             assertEquals(error, shownError(list.copy(hasCopy = true, error = error)))
         }
     }

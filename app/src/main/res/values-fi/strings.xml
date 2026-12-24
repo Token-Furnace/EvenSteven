@@ -361,6 +361,10 @@
     <string name="messages_delete_single">Poista viesti</string>
     <string name="messages_delete_conversation_title">Poista keskustelu?</string>
     <string name="messages_delete_conversation_message">Poista keskustelu käyttäjän %1$s kanssa? Kaikki sen viestit poistetaan. Tätä ei voi kumota.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">%1$d viesti poistetaan, mukaan lukien siinä oleva kuva.</item>
         <item quantity="other">Kaikki %1$d viestiä poistetaan kuvineen.</item>
@@ -434,6 +438,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">Muokkaa suosikkia</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -630,14 +639,20 @@
     <string name="spam_list_error_download">Viimeisin lataus epäonnistui. Mahdollista aiempaa kopiota käytetään edelleen.</string>
     <string name="spam_list_error_large">Lista on liian suuri. Mahdollista aiempaa kopiota käytetään edelleen.</string>
     <string name="spam_list_error_unreadable">Ladattu tiedosto ei ollut luettava numerolista. Mahdollista aiempaa kopiota käytetään edelleen.</string>
-    <string name="spam_list_error_shrank">Uusi lista on alle puolet aiemman koosta, joten aiempaa kopiota käytetään edelleen. Hyväksy uusi napauttamalla ”Päivitä nyt”.</string>
-    <string name="spam_list_error_grew">Uusi lista on paljon aiempaa suurempi, joten aiempaa kopiota käytetään edelleen. Hyväksy se napauttamalla ”Päivitä nyt”.</string>
+    <string name="spam_list_error_needs_review">Tämä lista tarkistetaan ennen kuin se voidaan ladata. Poista se ja lisää se uudelleen varmistaaksesi sen kattavuuden.</string>
+    <string name="spam_list_error_shrank">Uusi lista on alle puolet aiemman koosta, joten aiempaa kopiota käytetään edelleen. Tarkista muutos ja hyväksy se.</string>
+    <string name="spam_list_error_grew">Uusi lista on paljon aiempaa suurempi, joten aiempaa kopiota käytetään edelleen. Tarkista muutos ja hyväksy se.</string>
     <string name="spam_list_error_unsupported">Uudessa listassa ei ole tuetun maan (US, CA, CL, CO, PY) numeroita. Aiempaa kopiota käytetään edelleen, jos sellainen on.</string>
     <string name="spam_list_error_save">Luetteloa ei voitu tallentaa tähän puhelimeen. Tarkista vapaa tallennustila ja yritä uudelleen.</string>
     <string name="screening_reason_spam_list">roskapuhelulistalla</string>
     <string name="spam_warning">Mahdollinen roskapuhelu: listalla %1$s</string>
     <string name="spam_list_duplicate">Tämä lista on jo lisätty.</string>
     <string name="spam_list_full">Listojen enimmäismäärä täynnä (%1$d). Poista yksi lisätäksesi toisen.</string>
+    <string name="spam_list_texts_label">Tekstit</string>
+    <string name="spam_list_texts_off">Pois</string>
+    <string name="spam_list_texts_warn">Varoita</string>
+    <string name="spam_list_texts_move_to_blocked">Siirrä estettyihin</string>
+    <string name="spam_list_texts_gate_off">Tekstivalinta vaatii saapuvien tekstien suodatuksen päälle.</string>
     <string name="channel_spam_warnings">Roskapuheluvaroitukset</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d kanadalainen numero tarkistushetkellämme</item>
@@ -651,7 +666,27 @@
         <item quantity="one">Ohitettuja lukukelvottomia rivejä: %1$d</item>
         <item quantity="other">Ohitettuja lukukelvottomia rivejä: %1$d</item>
     </plurals>
+    <string name="scam_call_check_headline">Mahdollinen roskaposti</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="one">%1$d yhteisön ilmoitus</item>
+        <item quantity="other">%1$d yhteisön ilmoitusta</item>
+    </plurals>
+    <string name="scam_call_check_attribution">Palvelun tarjoaa ScamCallCheck</string>
+    <string name="scam_call_check_notification">Mahdollinen roskaposti: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">SMS-seulonta</string>
     <string name="sms_screening_enable_title">Seuloa saapuvat tekstit</string>
     <string name="sms_screening_enable_subtitle">Auttaa päättämään, mitkä saapuvat tekstiviestit toimitetaan.</string>
@@ -794,6 +829,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: asetukset ja kirjautuminen palautettu</string>
     <string name="restore_done_tailscale_settings">Tailscale: asetukset palautettu. Sinun on ehkä kirjauduttava uudelleen.</string>
     <string name="restore_done_prefs">Asetukset palautettu: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">Roskapuhelulistat: %1$d, joista estäviä: %2$d</string>
     <string name="restore_done_spam_unblocked">Tälle puhelimelle uudet listat vain varoittavat. Ota niiden esto käyttöön roskanumerolistoissa.</string>
     <string name="restore_done_no_passwords">Tässä varmuuskopiossa ei ole salasanoja. Syötä ne uudelleen jokaiselle linjalle.</string>
@@ -968,6 +1004,17 @@
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">Tämä lataus sisältää %1$d numeroa, kun taas aiemmassa listassa oli %2$d.</string>
+    <string name="spam_list_review_attest">Napauttamalla ”Hyväksy tämä muutos” vahvistat, että olet tarkistanut tämän latauksen muutoksen; EvenSteven asentaa tämän latauksen täsmälleen.</string>
+    <string name="spam_list_review_accept">Hyväksy tämä muutos</string>
     <string name="call_checking_security">Tarkistetaan suojausta…</string>
     <string name="unencrypted_call_title">SALAAMATON PUHELU</string>
     <string name="unencrypted_call_audio">Tämän puhelun ääntä ei ole salattu.</string>

@@ -10,6 +10,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.core.content.ContextCompat
@@ -408,7 +410,8 @@ fun MessageThreadSheet(
     onDismiss: () -> Unit,
     /** A text sent from another line is in that line's thread: show it there. */
     onSentInOtherThread: (threadKey: String) -> Unit = {},
-    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
+    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
+    onReport: ((url: String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
@@ -416,6 +419,11 @@ fun MessageThreadSheet(
     val pictureRevision by app.providerMessages.pictureRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
+    val warnVersion by app.settingsRepository.warnVersion.collectAsState()
+    val warnRevision by org.evensteven.phone.sms.TextsWarnBannerStore.revision.collectAsState()
+    val warnBanner = remember(warnRevision, warnVersion, conversation.threadKey) {
+        org.evensteven.phone.sms.TextsWarnBannerStore.banner(context, conversation.threadKey, warnVersion)
+    }
 
     // Carrier thread: no SIP registration; role + subscription are checked at send.
     val isCarrier = conversation.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS
@@ -559,6 +567,10 @@ fun MessageThreadSheet(
             messages.toMessageItems()
         }
     }
+    // ES-SMS23 SLICE D: manual report wiring. The caller may pass its own
+    // opener; default opens the device browser only (ACTION_VIEW intent with
+    // FLAG_ACTIVITY_NEW_TASK, nothing untrusted rendered in-app).
+    val reportOpener: (String) -> Unit = onReport ?: { url -> openScamCallCheckReport(context, url) }
 
     DisposableEffect(conversation.threadKey) {
         onDispose { shown.set(false) }
@@ -624,6 +636,7 @@ fun MessageThreadSheet(
                 ),
                 registrationKind = regState.toRegistrationKind(),
                 bannerText = if (online) null else offlineBanner,
+                warnBanner = warnBanner,
                 canCall = effectiveState.canCall && !isCarrier,
                 items = messageItems,
                 rearranging = joinStages.isNotEmpty(),
@@ -956,6 +969,7 @@ fun MessageThreadSheet(
             item = selected,
             originalPieces = remember(messages, selected.id) { messages.originalPiecesOf(selected) },
             showDelete = !isBlockedThread,
+            onReport = reportOpener,
             onCopy = { item ->
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
@@ -1008,6 +1022,31 @@ internal fun ConversationScrollToBottom(
             kotlinx.coroutines.delay(500) // pictures load after the first layout
             listState.scrollToItem(items.lastIndex, Int.MAX_VALUE / 2)
         }
+    }
+}
+
+/**
+ * ES-SMS23 SLICE D: opens the ScamCallCheck report page in the device browser
+ * only - ACTION_VIEW intent with FLAG_ACTIVITY_NEW_TASK, nothing untrusted
+ * rendered in-app. The URL is the shared helper's trusted
+ * fixed template carrying sender digits only; no message text or metadata is
+ * sent, no network call is made from the app (the user controls submission on
+ * the hosted form).
+ */
+private fun openScamCallCheckReport(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        Toast.makeText(
+            context,
+            context.getString(R.string.messages_report_scamcallcheck_unavailable),
+            Toast.LENGTH_LONG
+        ).show()
+        EvenStevenEvents.text(
+            kind = "toast",
+            text = context.getString(R.string.messages_report_scamcallcheck_unavailable)
+        )
     }
 }
 

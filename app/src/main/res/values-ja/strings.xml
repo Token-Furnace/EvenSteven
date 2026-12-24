@@ -356,6 +356,10 @@
     <string name="messages_delete_single">メッセージを削除</string>
     <string name="messages_delete_conversation_title">会話を削除しますか？</string>
     <string name="messages_delete_conversation_message">%1$s との会話を削除しますか？すべてのメッセージが削除されます。元に戻せません。</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="other">%1$d 件のメッセージが、含まれる写真とともに削除されます。</item>
     </plurals>
@@ -427,6 +431,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">お気に入りを編集</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -621,14 +630,20 @@
     <string name="spam_list_error_download">前回のダウンロードに失敗しました。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_large">リストが大きすぎます。以前のコピーがある場合は引き続き使用されます。</string>
     <string name="spam_list_error_unreadable">ダウンロードしたファイルは読み取り可能な番号リストではありませんでした。以前のコピーがある場合は引き続き使用されます。</string>
-    <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
-    <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。受け入れるには「今すぐ更新」をタップしてください。</string>
+    <string name="spam_list_error_needs_review">このリストは確認が済むまでダウンロードできません。リストを削除して追加し直し、対象範囲を確認してください。</string>
+    <string name="spam_list_error_shrank">新しいリストはサイズが半分未満のため、以前のコピーを引き続き使用しています。この変更を確認して同意してください。</string>
+    <string name="spam_list_error_grew">新しいリストは以前よりはるかに大きいため、以前のコピーを引き続き使用しています。この変更を確認して同意してください。</string>
     <string name="spam_list_error_unsupported">新しいリストには対応している国（US, CA, CL, CO, PY）の番号がありません。以前のコピーがあれば引き続き使用します。</string>
     <string name="spam_list_error_save">この端末にリストを保存できませんでした。空き容量を確認して、もう一度お試しください。</string>
     <string name="screening_reason_spam_list">迷惑電話リストの番号</string>
     <string name="spam_warning">迷惑電話の可能性: リスト「%1$s」に掲載</string>
     <string name="spam_list_duplicate">このリストは追加済みです。</string>
     <string name="spam_list_full">リスト数が上限（%1$d）に達しました。追加するにはいずれかを削除してください。</string>
+    <string name="spam_list_texts_label">テキスト</string>
+    <string name="spam_list_texts_off">オフ</string>
+    <string name="spam_list_texts_warn">警告</string>
+    <string name="spam_list_texts_move_to_blocked">ブロック済みに移動</string>
+    <string name="spam_list_texts_gate_off">テキストの選択には受信テキストの選別がオンになっている必要があります。</string>
     <string name="channel_spam_warnings">迷惑電話の警告</string>
     <plurals name="spam_list_canadian">
         <item quantity="other">確認時点でカナダの番号%1$d件</item>
@@ -639,7 +654,26 @@
     <plurals name="spam_list_skipped">
         <item quantity="other">読み取れない行を %1$d 行スキップしました</item>
     </plurals>
+    <string name="scam_call_check_headline">迷惑電話の可能性</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="other">%1$d 件のコミュニティ報告</item>
+    </plurals>
+    <string name="scam_call_check_attribution">Powered by ScamCallCheck</string>
+    <string name="scam_call_check_notification">迷惑電話の可能性: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">SMS選別</string>
     <string name="sms_screening_enable_title">受信テキストを選別</string>
     <string name="sms_screening_enable_subtitle">どの受信テキストメッセージを配信するかの判断に役立ちます。</string>
@@ -774,6 +808,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: 設定とサインインを復元しました</string>
     <string name="restore_done_tailscale_settings">Tailscale: 設定を復元しました。もう一度サインインが必要な場合があります。</string>
     <string name="restore_done_prefs">環境設定を復元しました: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">迷惑電話リスト: %1$d、ブロックするリスト: %2$d</string>
     <string name="restore_done_spam_unblocked">この端末に新しく追加されたリストは警告のみです。ブロックは迷惑番号リストでオンにしてください。</string>
     <string name="restore_done_no_passwords">このバックアップにはパスワードがありません。各回線で再入力してください。</string>
@@ -948,6 +983,17 @@
     <string name="exit_prompt_title">EvenSteven が予期せず停止しました</string>
     <string name="exit_prompt_body">短いレポートが修正に役立ちます。送信前に内容を確認できます。</string>
     <string name="exit_prompt_not_now">今はしない</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">このダウンロードには %1$d 件の番号がありますが、リストには %2$d 件ありました。</string>
+    <string name="spam_list_review_attest">「この変更に同意」をタップすると、このダウンロードの変更を確認したことになります。EvenStevenはこのダウンロードをそのままインストールします。</string>
+    <string name="spam_list_review_accept">この変更に同意</string>
     <string name="counterjoin_sent_k_of_m">%2$d 件中 %1$d 件を送信しました</string>
     <string name="counterjoin_too_many_parts">メッセージが長すぎます（20 個を超える分割が必要です）</string>
     <string name="counterjoin_pacer_refused">送信レート制限のため送信が拒否されました</string>

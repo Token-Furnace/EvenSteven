@@ -2315,6 +2315,151 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/EvenStevenApp.kt#`onCreate`"
     },
     {
+      "id": "messages_action_report_scamcallcheck",
+      "parent": "messages_action_dialog",
+      "kind": "menu_item",
+      "role": "Button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_report_scamcallcheck",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "received incoming messages only (isOutgoing=false)",
+        "included for Blocked folder messages even when showDelete=false",
+        "hidden for ineligible senders: outgoing, anonymous/withheld, ambiguous, non-dialable, emergency, hostile digits"
+      ],
+      "actions": [
+        "tap -> showReportConfirm = true, opens messages_report_confirm"
+      ],
+      "codePath": "Surface(...).clip(RoundedCornerShape(14.dp)).clickable { showReportConfirm = true } testTag messages_action_report_scamcallcheck",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog|mod:clickable|showReportConfirm=true`",
+      "dataSource": "scamCallCheckReportDigits(item, homeCountry) -> ScamCallCheck.reportUrl(digits)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`reportLineCountry`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 SLICE D manual report row for received incoming messages only, rendered under if (reportUrl != null && onReport != null) even when showDelete=false; the URL comes from the shared helper's trusted fixed template only and carries sender digits ONLY - never message text or metadata.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog`"
+    },
+    {
+      "id": "messages_report_confirm",
+      "parent": "messages_action_report_scamcallcheck",
+      "kind": "dialog",
+      "role": "alert dialog",
+      "label": {
+        "text": null,
+        "stringResource": null,
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "stringResourceTitle": "R.string.messages_report_scamcallcheck",
+        "stringResourceMessage": "R.string.messages_report_scamcallcheck_affordance"
+      },
+      "states": [
+        "shown_when_showReportConfirm"
+      ],
+      "actions": [],
+      "codePath": "AlertDialog(onDismissRequest = onDismiss)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ReportScamCallCheckDialog`",
+      "dataSource": "reportDigits / reportUrl remember(item, reportHome)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "ES-SMS23 SLICE D clear affordance before opening the report page: destination scamcallcheck.com + the number digits will be part of the web address (URL) shown to the site; confirm opens the device browser only - nothing untrusted rendered in-app; the user controls submission on the hosted form (never submitted from the app).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ReportScamCallCheckDialog`"
+    },
+    {
+      "id": "messages_report_open",
+      "parent": "messages_report_confirm",
+      "kind": "button",
+      "role": "confirm button (open browser)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_report_scamcallcheck_open",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "inside messages_report_confirm"
+      ],
+      "actions": [
+        "click -> onReport(reportUrl): ACTION_VIEW device browser only, then showReportConfirm = false and onDismiss()"
+      ],
+      "codePath": "TextButton(onClick = onOpen) testTag messages_report_open",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onOpen`",
+      "dataSource": "reportUrl",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageActionDialog`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "confirmButton of messages_report_confirm; openScamCallCheckReport opens the ScamCallCheck report page in the device browser only - ACTION_VIEW with FLAG_ACTIVITY_NEW_TASK, nothing untrusted rendered in-app.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onOpen`"
+    },
+    {
+      "id": "messages_report_cancel",
+      "parent": "messages_report_confirm",
+      "kind": "text_button",
+      "role": "dismiss button",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.cancel",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "inside messages_report_confirm"
+      ],
+      "actions": [
+        "click -> onDismiss closes the dialog without opening the browser"
+      ],
+      "codePath": "TextButton(onClick = onDismiss) testTag messages_report_cancel",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "showReportConfirm",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ReportScamCallCheckDialog`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "dismissButton of messages_report_confirm; onDismissRequest = onDismiss",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ReportScamCallCheckDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "messages_report_unavailable_toast",
+      "parent": "messages_report_open",
+      "kind": "toast",
+      "role": "Status",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_report_scamcallcheck_unavailable",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown_when_browser_start_fails"
+      ],
+      "actions": [],
+      "codePath": "Toast.makeText(context, context.getString(R.string.messages_report_scamcallcheck_unavailable), Toast.LENGTH_LONG)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`",
+      "dataSource": "runCatching { context.startActivity(intent) }.onFailure",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`",
+      "enginePaths": {
+        "baresip": "No engine call.",
+        "linphone": "No engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "openScamCallCheckReport failure path: LENGTH_LONG toast plus EvenStevenEvents toast event with the same string.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`"
+    },
+    {
       "id": "counterjoin_offer_dialog",
       "parent": "messages_tab",
       "kind": "dialog",

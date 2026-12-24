@@ -118,8 +118,13 @@ import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
 import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.ScreeningDecision
 import org.evensteven.phone.screening.SipCaller
+import org.evensteven.phone.screening.scamcallcheck.LineLookupConsent
+import org.evensteven.phone.screening.scamcallcheck.ScamCallCheckCaller
+import org.evensteven.phone.scamcallcheck.ScamCallCheckLineConsent
+import org.evensteven.phone.scamcallcheck.ScamCallCheckLookups
 import org.evensteven.phone.spamlist.spamListHits
 import org.evensteven.phone.spamlist.spamWarning
 import org.evensteven.phone.telecom.homeCountry
@@ -182,6 +187,7 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -360,6 +366,17 @@ class UnifiedCallCoordinator(
     // call-history row write so the row lands with its finished transcript.
     private val captionFinalizeFutures = ConcurrentHashMap<String, CompletableFuture<ClosedTranscript?>>()
 
+    // ES-PEI23 SIP-REPAIR: the SIP ScamCallCheck caller-identity capture runs
+    // OFF the Linphone callback thread on this single capture worker; the
+    // capture future is never joined on the callback/UI thread. A re-arm issues
+    // a NEW lifetime capture token so an older pending capture is superseded
+    // (discarded before any start, zero transmission). The map stores the
+    // CURRENT capture token per call key (TOKEN-FOLD: never reset, never reused
+    // per key).
+    private val sipSccCaptureExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "sip-scc-capture").apply { isDaemon = true }
+    }
+    private val sipSccCaptureGens = ConcurrentHashMap<String, Long>()
     // #834 slow phones: how each live call is captioned, and its saved audio.
     private val slowPhoneCalls = SlowPhoneCalls(
         choice = { settingsRepository.slowPhoneCaptions() },
@@ -481,6 +498,11 @@ class UnifiedCallCoordinator(
     val accountStatuses: StateFlow<Map<String, AccountStatus>> = _accountStatuses.asStateFlow()
 
     private val _sipActiveCall = MutableStateFlow<UnifiedCallInfo?>(null)
+    /**
+     * ES-PEI23 REVOCATION-FOLD: the carry each stored SIP verdict was resolved
+     * under, rechecked whenever the ringing verdict resurfaces on a rebuild.
+     */
+    private val sipScamCarries = mutableMapOf<String, org.evensteven.phone.model.ScamCallCheckCarry>()
     internal val sipActiveCall: UnifiedCallInfo? get() = _sipActiveCall.value
     // #59 fix-4 staging: second SIP leg on the same account (mirrors _sipActiveCall confinement).
     private val _sipSecondaryLeg = MutableStateFlow<UnifiedCallInfo?>(null)
@@ -659,8 +681,13 @@ class UnifiedCallCoordinator(
         _sipSecondaryLeg,
         ringingFrontCallId
     ) { cellSnap, sipCall, sipSecondary, ringingFront ->
+        // keep-both #1050 front-call retargeting and ES-PEI23 verdict liveness:
+        // the composer honors the flipped front id while both legs ring, and
+        // compose always receives the live-verdict SIP leg so a stale scam
+        // verdict can never surface (or survive a swap) on the wrong call.
+        val sipLive = sipCall?.let(::sipScamVerdictLive)
         val composed = UnifiedCallComposer.compose(
-            cellSnap.primary, cellSnap.secondary, sipCall,
+            cellSnap.primary, cellSnap.secondary, sipLive,
             ringingFrontCallId = ringingFront
         )
         // #59 fix-4: surface same-account second SIP leg via existing secondary channel when free.
@@ -4260,6 +4287,40 @@ class UnifiedCallCoordinator(
         showSipIncomingCallUi(callKey)
         val reported = sipTelecomHelper.reportIncomingSipCall(callKey, number, accountId, callInfo.remoteName)
         onSipLog("Incoming SIP (video=$hasVideoOffer, telecom=$reported)")
+        // ES-PEI23 SIP-REPAIR: fire-and-forget ScamCallCheck lookup for this
+        // ringing callId, deferred OFF the Linphone callback thread by
+        // [armSipScamCheckLookup]. publish/FGS/glyph/caption/incoming UI/
+        // Telecom report above are all emitted BEFORE the arm, so they never
+        // wait on budget or identity; the arm itself only captures the identity
+        // inputs, enqueues the deferred capture and returns immediately (the
+        // capture worker resolves LookupBudget.within / result.get off-thread;
+        // the capture future is never joined on the callback/UI thread).
+        val sccLineKey = if (accountId.isNotBlank()) RingAccountKeys.sip(accountId) else null
+        val sccConsented = ScamCallCheckLineConsent.forLine(
+            sccLineKey, settingsRepository.current.screeningConfig
+        ) == LineLookupConsent.ENABLED
+        runCatching {
+            armSipScamCheckLookup(
+                callKey = callKey,
+                number = number,
+                name = name,
+                sccLineKey = sccLineKey,
+                sccConsented = sccConsented,
+                capturedLine = if (accountId.isNotBlank()) CallLineId.Sip(accountId) else null,
+                capturedDigits = SipCaller.phoneNumber(number),
+                capturedHome = org.evensteven.phone.scamcallcheck.verifiedHomeCountry(appContext, null as Int?),
+                capturedAfterEmergency = settingsRepository.isAfterEmergencyCall(),
+                consentNow = {
+                    ScamCallCheckLineConsent.forLine(sccLineKey, settingsRepository.current.screeningConfig)
+                },
+                configNow = { settingsRepository.current.screeningConfig },
+                legActive = { _sipActiveCall.value },
+                legSecondary = { _sipSecondaryLeg.value },
+                resolveIdentity = { screeningIdentity(appContext, it) },
+                gens = sipSccCaptureGens,
+                executor = sipSccCaptureExecutor,
+            )
+        }
     }
 
     /**
@@ -4619,6 +4680,9 @@ class UnifiedCallCoordinator(
         // additive tombstone add itself is unchanged.
         val alreadyEnded = endedSipCallKeys.contains(callKey)
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
+        runCatching { org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(callKey) } // ES-PEI23 call-scoped expiry
+        if (callKey.isNotBlank()) sipSccCaptureGens.remove(callKey) // ES-PEI23 TOKEN-FOLD: the call instance's capture token dies with the call; tokens never reset/reused per key so removal+restart can never alias
+        sipScamCarries.remove(callKey) // ES-PEI23 REVOCATION-FOLD: the stored verdict's carry dies with the call
         // #834: stop this call's captions pipeline (bounded drain runs on its
         // drain threads, never here); the finished transcript goes with the
         // call-history row written below.
@@ -5351,6 +5415,51 @@ class UnifiedCallCoordinator(
         return false
     }
 
+    /**
+     * ES-PEI23: ScamCallCheck verdict for a ringing SIP callId. Applies only
+     * while that same callId is INCOMING (wrong call, answered, ended or late
+     * are discarded) and refreshes the incoming notification so the notice
+     * reaches lock screen while ringing.
+     */
+    internal fun applyScamCallCheckVerdict(callId: String, verdict: org.evensteven.phone.model.ScamCallCheckVerdict, carry: org.evensteven.phone.model.ScamCallCheckCarry): Boolean {
+        if (!org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.verifyCarry(callId, carry)) return false
+        val primary = _sipActiveCall.value
+        if (primary?.callId != callId || primary.phase != CallPhase.INCOMING) return false
+        val updated = primary.copy(scamVerdict = verdict)
+        sipScamCarries[callId] = carry
+        _sipActiveCall.value = updated
+        SipForegroundService.showIncomingCallNotification(appContext, updated)
+        return true
+    }
+
+    /**
+     * ES-PEI23 REVOCATION-FOLD snapshot re-apply recheck (SIP manager): the
+     * stored verdict resurfaces on a rebuild only while it still binds this
+     * call instance live - consent ENABLED fail-closed, lifetime token current,
+     * resolved line and consent line still the gate's, digits still this
+     * caller's canonical digits. Revoked/unclear consent, a superseding re-arm
+     * or a refined line/digits clears the verdict for this call instance: zero
+     * resurface, display state cleared (chip and notice), a re-enabled line
+     * never re-shows it (a new call lookups and displays once on its own).
+     */
+    private fun sipScamVerdictLive(info: UnifiedCallInfo): UnifiedCallInfo {
+        if (info.scamVerdict == null || info.phase != CallPhase.INCOMING) return info
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId
+        val lineKey = if (!accountId.isNullOrBlank()) RingAccountKeys.sip(accountId) else null
+        val carry = sipScamCarries[info.callId]
+        val still = carry != null && org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.reapplyVerdictStill(
+            info.callId,
+            carry,
+            lineKey,
+            org.evensteven.phone.screening.SipCaller.phoneNumber(info.remoteNumber),
+        )
+        if (still) return info
+        sipScamCarries.remove(info.callId)
+        val cleared = info.copy(scamVerdict = null)
+        runCatching { SipForegroundService.showIncomingCallNotification(appContext, cleared) }
+        return cleared
+    }
+
     private fun clearSipActiveCall(callKey: String) {
         // #754: the media watchdog only ever belongs to the primary call.
         if (mediaWatchdogKey == callKey) stopMediaWatchdog()
@@ -5769,4 +5878,176 @@ class UnifiedCallCoordinator(
         const val SIP_MESSAGE_CONFIRM_TIMEOUT_MS = 90_000L
         private const val COUNTER_JOIN_WAKE_MARGIN_MS = 5_000L
     }
+}
+
+// ES-PEI23 TOKEN-FOLD: true lifetime capture token source - monotonic global
+// sequence, never reset, never reused per key - so every capture carries its
+// own token and removal at call end + restart can never alias an ENDED call's
+// delayed capture with a NEW same-key/line/digits call instance's capture.
+private val sipSccCaptureTokenSeq = AtomicLong()
+
+/**
+ * ES-PEI23 SIP-REPAIR: fire-and-forget ScamCallCheck lookup arm for one
+ * incoming SIP call, deferred OFF the Linphone callback thread. Consent gate
+ * FIRST (the caller passes [sccConsented], resolved before anything else);
+ * lookup OFF/unknown/unreadable builds no LookupBudget and resolves no
+ * identityOf (zero wait, fail-closed inside start). When consented the arm
+ * captures the identity inputs, enqueues the deferred capture on [executor]
+ * and returns IMMEDIATELY: LookupBudget.within / result.get stay OFF the
+ * Linphone callback thread (the capture worker resolves the identity under
+ * the bounded budget off-thread; the capture future is never joined on the
+ * callback/UI thread, so a delayed contacts lookup cannot hold publish/glyph/
+ * ring or the callback return). The continuation gate rechecks ringing +
+ * current line/digits + consent + capture token before any start, and the
+ * facade fetch rechecks generation + consent + ringing + current line/digits
+ * + token immediately before the GET (byte-intact facade/engine pins), so
+ * answer/end/revoke during the deferred capture leave zero GET and no stale
+ * verdict. A re-arm issues a NEW lifetime capture token so an older pending
+ * capture is superseded (discarded before any start, zero transmission).
+ */
+internal fun armSipScamCheckLookup(
+    callKey: String,
+    number: String,
+    name: String,
+    sccLineKey: String?,
+    sccConsented: Boolean,
+    capturedLine: CallLineId?,
+    capturedDigits: String?,
+    capturedHome: String?,
+    capturedAfterEmergency: Boolean,
+    consentNow: () -> LineLookupConsent?,
+    configNow: () -> ScreeningConfig,
+    legActive: () -> UnifiedCallInfo?,
+    legSecondary: () -> UnifiedCallInfo?,
+    resolveIdentity: (String) -> CallerIdentity,
+    gens: ConcurrentHashMap<String, Long>,
+    executor: java.util.concurrent.ExecutorService,
+) {
+    if (sccConsented) {
+        // Deferred capture: enqueue identity resolution on the capture worker
+        // off the Linphone callback thread; this arm returns before the
+        // capture resolves (never joined here).
+        // ES-PEI23 TOKEN-FOLD: true lifetime capture token per capture - the
+        // monotonic global sequence never resets and is never reused per key,
+        // replacing the restart-at-1 capture generation: an ENDED call's delayed
+        // capture can never match a NEW same-key/line/digits call instance's
+        // capture token, so removal at call end + restart can never alias.
+        val captureToken = gens.compute(callKey) { _, _ -> sipSccCaptureTokenSeq.incrementAndGet() } ?: -1L
+        val future = CompletableFuture.supplyAsync(
+            {
+                val lookups = LookupBudget()
+                val sipCall = SipCaller.incomingCall(
+                    address = number,
+                    displayName = name,
+                    identityOf = { lookups.within(CallerIdentity.LookupError) { resolveIdentity(it) } },
+                    homeCountry = capturedHome,
+                    afterEmergencyCall = capturedAfterEmergency,
+                )
+                ScamCallCheckLookups.callerOf(sipCall, sipAddress = number)
+            },
+            executor,
+        )
+        future.whenCompleteAsync(
+            { caller, err ->
+                if (err != null || caller == null) return@whenCompleteAsync
+                // Continuation gate before any start: the call must still ring
+                // as the published leg with the CURRENT line+digits matching
+                // this callback-time capture, the CURRENT line's consent must
+                // still be ENABLED, and no re-arm may have superseded this
+                // capture (a re-arm issues a NEW lifetime token; the old
+                // capture's token is no longer current for that key).
+                val legNow = sipPublishedLegOf(callKey, legActive, legSecondary)
+                val stillNow = try {
+                    legNow != null && legNow.isIncoming && legNow.phase == CallPhase.INCOMING
+                } catch (t: Throwable) {
+                    false
+                }
+                val bindingStill = try {
+                    legNow != null &&
+                        legNow.lineId == capturedLine &&
+                        SipCaller.phoneNumber(legNow.remoteNumber) == capturedDigits
+                } catch (t: Throwable) {
+                    false
+                }
+                val consentStill = try {
+                    consentNow() == LineLookupConsent.ENABLED
+                } catch (t: Throwable) {
+                    false
+                }
+                // ES-PEI23 TOKEN-FOLD: completion requires token==current token
+                // for that key - the lifetime capture token is never reset and
+                // never reused per key, so an ENDED call's delayed capture can
+                // never match the NEW same-number call instance's capture
+                // (removal+restart can never alias); generation match stays
+                // bound by the engine generation CAS at fetch/delivery.
+                val tokenStill = gens[callKey] == captureToken
+                if (!stillNow || !bindingStill || !consentStill || !tokenStill) {
+                    return@whenCompleteAsync
+                }
+                runCatching {
+                    ScamCallCheckLookups.start(
+                        callKey,
+                        caller,
+                        configNow(),
+                        lineKey = sccLineKey,
+                        stillRinging = {
+                            val leg = legActive()?.takeIf { it.callId == callKey }
+                                ?: legSecondary()?.takeIf { it.callId == callKey }
+                            // Published-leg gate only: pre-publish (leg == null)
+                            // must not open a transmission path; the fetch
+                            // rechecks this immediately before the GET and
+                            // answered/ended legs fail it closed (zero GET, no
+                            // stale verdict). The CURRENT line+digits re-resolved
+                            // live must still match this callback-time capture,
+                            // so a mid-ring refined account/number supersedes.
+                            // TOKEN-FOLD fetch: token==current token for that
+                            // key AND generation match (engine beforeGet
+                            // generation CAS) both required before the GET.
+                            leg != null && leg.isIncoming && leg.phase == CallPhase.INCOMING &&
+                                leg.lineId == capturedLine &&
+                                SipCaller.phoneNumber(leg.remoteNumber) == capturedDigits &&
+                                gens[callKey] == captureToken
+                        },
+                        token = captureToken,
+                    )
+                }
+            },
+            executor,
+        )
+    } else {
+        // lookup OFF/unknown/unreadable: fail-closed dummy caller, no budget
+        // build, no identityOf, zero wait; start() re-gates consent and keeps
+        // the refinement-cancel + endCall cleanup (single gate site inside start).
+        val dummy = ScamCallCheckCaller(
+            number = SipCaller.phoneNumber(number),
+            identity = CallerIdentity.ContactsUnavailable,
+            sipAddress = number,
+        )
+        runCatching {
+            ScamCallCheckLookups.start(
+                callKey,
+                dummy,
+                configNow(),
+                lineKey = sccLineKey,
+                stillRinging = {
+                    val leg = legActive()?.takeIf { it.callId == callKey }
+                        ?: legSecondary()?.takeIf { it.callId == callKey }
+                    leg != null && leg.isIncoming && leg.phase == CallPhase.INCOMING &&
+                        leg.lineId == capturedLine &&
+                        SipCaller.phoneNumber(leg.remoteNumber) == capturedDigits
+                },
+            )
+        }
+    }
+}
+
+/** The published SIP leg for [callKey] through the live leg closures, primary then secondary. */
+internal fun sipPublishedLegOf(
+    callKey: String,
+    legActive: () -> UnifiedCallInfo?,
+    legSecondary: () -> UnifiedCallInfo?,
+): UnifiedCallInfo? {
+    val primary = legActive()?.takeIf { it.callId == callKey }
+    if (primary != null) return primary
+    return legSecondary()?.takeIf { it.callId == callKey }
 }

@@ -370,6 +370,10 @@
     <string name="messages_delete_single">מחק הודעה</string>
     <string name="messages_delete_conversation_title">למחוק את השיחה?</string>
     <string name="messages_delete_conversation_message">למחוק את השיחה עם %1$s? כל ההודעות שלה יימחקו. לא ניתן לבטל פעולה זו.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">הודעה אחת (%1$d) תימחק, יחד עם כל תמונה שבה.</item>
         <item quantity="two">שתי הודעות (%1$d) יימחקו, יחד עם כל תמונה שבהן.</item>
@@ -445,6 +449,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">ערוך מועדף</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -645,14 +654,20 @@
     <string name="spam_list_error_download">ההורדה האחרונה נכשלה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_large">הרשימה גדולה מדי. אם יש עותק קודם, הוא עדיין בשימוש.</string>
     <string name="spam_list_error_unreadable">הקובץ שהורד אינו רשימת מספרים קריאה. אם יש עותק קודם, הוא עדיין בשימוש.</string>
-    <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
-    <string name="spam_list_error_grew">הרשימה החדשה גדולה בהרבה מהקודמת, ולכן העותק הקודם עדיין בשימוש. יש להקיש על \"עדכון עכשיו\" כדי לקבל אותה.</string>
+    <string name="spam_list_error_needs_review">יש לבדוק את הרשימה הזו לפני שאפשר להוריד אותה. הסר אותה והוסף אותה שוב כדי לאשר את הכיסוי שלה.</string>
+    <string name="spam_list_error_shrank">הרשימה החדשה קטנה מחצי מהגודל הקודם, ולכן העותק הקודם עדיין בשימוש. בדקו את השינוי כדי לאשר אותו.</string>
+    <string name="spam_list_error_grew">הרשימה החדשה גדולה בהרבה מהקודמת, ולכן העותק הקודם עדיין בשימוש. בדקו את השינוי כדי לאשר אותו.</string>
     <string name="spam_list_error_unsupported">ברשימה החדשה אין מספרים ממדינה נתמכת (US, CA, CL, CO, PY). העותק הקודם, אם קיים, עדיין בשימוש.</string>
     <string name="spam_list_error_save">לא ניתן היה לשמור את הרשימה בטלפון הזה. בדקו את שטח האחסון הפנוי ונסו שוב.</string>
     <string name="screening_reason_spam_list">ברשימת ספאם</string>
     <string name="spam_warning">ייתכן ספאם: ברשימה %1$s</string>
     <string name="spam_list_duplicate">הרשימה הזו כבר נוספה.</string>
     <string name="spam_list_full">הגעת למספר הרשימות המרבי (%1$d). יש להסיר אחת כדי להוסיף אחרת.</string>
+    <string name="spam_list_texts_label">טקסטים</string>
+    <string name="spam_list_texts_off">כבוי</string>
+    <string name="spam_list_texts_warn">התראה</string>
+    <string name="spam_list_texts_move_to_blocked">העברה לחסומים</string>
+    <string name="spam_list_texts_gate_off">בחירת ההודעות דורשת סינון הודעות נכנסות מופעל.</string>
     <string name="channel_spam_warnings">אזהרות ספאם</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d מספר קנדי בעת הבדיקה שלנו</item>
@@ -672,7 +687,29 @@
         <item quantity="many">שורות לא קריאות שדולגו: %1$d</item>
         <item quantity="other">שורות לא קריאות שדולגו: %1$d</item>
     </plurals>
+    <string name="scam_call_check_headline">ספאם אפשרי</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="one">%1$d דוח קהילה</item>
+        <item quantity="two">%1$d שני דוחות קהילה</item>
+        <item quantity="many">%1$d דוחות קהילה</item>
+        <item quantity="other">%1$d דוח קהילה</item>
+    </plurals>
+    <string name="scam_call_check_attribution">מופעל על ידי ScamCallCheck</string>
+    <string name="scam_call_check_notification">ספאם אפשרי: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">סינון SMS</string>
     <string name="sms_screening_enable_title">סנן הודעות נכנסות</string>
     <string name="sms_screening_enable_subtitle">עוזר להחליט אילו הודעות טקסט נכנסות יסופקו.</string>
@@ -807,6 +844,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: ההגדרות והכניסה שוחזרו</string>
     <string name="restore_done_tailscale_settings">Tailscale: ההגדרות שוחזרו. ייתכן שתצטרך להיכנס שוב.</string>
     <string name="restore_done_prefs">ההעדפות שוחזרו: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">רשימות ספאם: %1$d, חוסמות: %2$d</string>
     <string name="restore_done_spam_unblocked">רשימות חדשות בטלפון הזה רק מזהירות. אפשר להפעיל להן חסימה ברשימות מספרי הספאם.</string>
     <string name="restore_done_no_passwords">בגיבוי הזה אין סיסמאות. הזן אותן שוב לכל קו.</string>
@@ -981,6 +1019,17 @@
     <string name="exit_prompt_title">EvenSteven נעצרה באופן בלתי צפוי</string>
     <string name="exit_prompt_body">דוח קצר עוזר לתקן את זה. אפשר לקרוא אותו לפני שמשהו נשלח.</string>
     <string name="exit_prompt_not_now">לא עכשיו</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">ההורדה הזו מכילה %1$d מספרים, בעוד שהרשימה הקודמת הייתה %2$d.</string>
+    <string name="spam_list_review_attest">בלחיצה על \"אשר את השינוי הזה\", אתה מאשר שבדקת את השינוי של ההורדה הזו; EvenSteven מתקין בדיוק את ההורדה הזו.</string>
+    <string name="spam_list_review_accept">אשר את השינוי הזה</string>
     <string name="counterjoin_sent_k_of_m">נשלחו %1$d מתוך %2$d</string>
     <string name="counterjoin_too_many_parts">ההודעה ארוכה מדי – נדרשים יותר מ-20 חלקים</string>
     <string name="counterjoin_pacer_refused">השליחה נדחתה עקב מגבלת קצב השליחה</string>

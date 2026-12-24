@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -40,9 +41,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +63,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.ContactMatch
 import org.evensteven.phone.model.DeviceContact
@@ -66,6 +72,8 @@ import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.scamcheck.ScamCallCheck
+import org.evensteven.phone.scamcallcheck.verifiedHomeCountryForLine
 import org.evensteven.phone.ui.contacts.ContactActionMapping
 import org.evensteven.phone.ui.contacts.ContactEditAction
 import java.text.SimpleDateFormat
@@ -102,6 +110,16 @@ fun RecentsCallCardSheet(
     val contactMatch = remember(record, contacts) { CallIdentityMatcher.contactFor(record, contacts) }
     val existingContact = (contactMatch as? ContactMatch.Unique)?.contact
     val contactName = existingContact?.name?.takeIf { it.isNotBlank() && it != record.remoteName }
+    // ES-PEI23 REPORT-ACTION: manual post-call report to ScamCallCheck. The URL
+    // comes from the trusted fixed template only; eligibility reuses the shared
+    // number-classification utils (engine slice facade ScamCallCheckNumbers).
+    // The country is the per-line verified one; cross-SIM uncertain never sends.
+    val reportHome = remember(context, record.lineId) { verifiedHomeCountryForLine(context, record.lineId) }
+    val reportDigits = remember(record, reportHome) { scamCallCheckReportDigits(record, reportHome) }
+    val reportUrl = remember(reportDigits) {
+        reportDigits?.let { runCatching { org.evensteven.phone.scamcheck.ScamCallCheck.reportUrl(it) }.getOrNull() }
+    }
+    var showReportDialog by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -288,6 +306,19 @@ fun RecentsCallCardSheet(
                 }
                 Spacer(Modifier.height(8.dp))
             }
+            // ES-PEI23 REPORT-ACTION: manual, user-initiated report; separate
+            // flow from the local block action above/below, own testTag. Hidden
+            // for ineligible records (outgoing, anonymous/withheld, ambiguous,
+            // non-dialable, emergency) via the shared classification utils.
+            if (reportUrl != null) {
+                OutlinedButton(
+                    onClick = { showReportDialog = true },
+                    modifier = Modifier.fillMaxWidth().testTag("recents_call_card_report_scamcallcheck")
+                ) {
+                    Text(stringResource(R.string.recents_call_card_report_scamcallcheck))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             OutlinedButton(
                 onClick = {
                     onDelete()
@@ -299,6 +330,62 @@ fun RecentsCallCardSheet(
                 Text(stringResource(R.string.delete))
             }
         }
+    }
+    if (showReportDialog && reportUrl != null && reportDigits != null) {
+        ReportScamCallCheckDialog(
+            digits = reportDigits,
+            url = reportUrl,
+            onOpen = { openScamCallCheckReport(context, reportUrl) },
+            onDismiss = { showReportDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ReportScamCallCheckDialog(
+    digits: String,
+    url: String,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.recents_call_card_report_scamcallcheck)) },
+        text = {
+            Text(
+                text = stringResource(R.string.report_scamcallcheck_affordance, digits)
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onOpen,
+                modifier = Modifier.testTag("recents_call_card_report_open")
+            ) {
+                Text(stringResource(R.string.report_scamcallcheck_open))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("recents_call_card_report_cancel")
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+/** Opens [url] in the device browser only: ACTION_VIEW intent, nothing rendered in-app. */
+private fun openScamCallCheckReport(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        Toast.makeText(
+            context,
+            context.getString(R.string.report_scamcallcheck_unavailable),
+            Toast.LENGTH_LONG
+        ).show()
     }
 }
 
@@ -399,3 +486,38 @@ private fun addEditContact(
         ).show()
     }
 }
+
+// ---------------------------------------------------------------------------
+// ES-PEI23 REPORT-ACTION: eligibility via the shared single-writer helper
+// ScamCallCheck (board-agreed names; template owned there, no duplicates here)
+// ---------------------------------------------------------------------------
+
+/**
+ * Canonical international digits eligible for the manual ScamCallCheck report,
+ * or null when the record must not offer the action (ES-PEI23 REPORT-ACTION).
+ * DISABLED classes via the shared helper [ScamCallCheck] (single-writer, engine
+ * slice): anonymous/withheld senders, ambiguous numbers, non-dialable numbers,
+ * emergency numbers. SIP URIs never collapse to digits; outgoing records are
+ * disabled. Saved/allowed classes stay offerable: manual user-initiated action.
+ */
+fun scamCallCheckReportDigits(record: UnifiedCallRecord, homeCountry: String?): String? {
+    if (record.direction != CallDirection.INCOMING) return null
+    val rawNumber = record.remoteNumber
+    // Raw guard on the untrimmed number first: leading/trailing controls
+    // (tab/newline/NUL) and other non-allowlisted characters must reject
+    // before trim or normalization can collapse them into digits.
+    if (ScamCallCheck.isNonDialable(rawNumber)) return null
+    val number = rawNumber.trim()
+    if (ScamCallCheck.isAnonymous(number)) return null
+    if (ScamCallCheck.isAmbiguous(number, homeCountry)) return null
+    val digits = ScamCallCheck.canonicalInternationalDigits(rawNumber, homeCountry) ?: return null
+    val rawDigits = number.filter { it in '0'..'9' }
+    if (ScamCallCheck.isEmergencyDigits(rawDigits) ||
+        ScamCallCheck.isEmergencyDigits(digits)
+    ) {
+        return null
+    }
+    return digits
+}
+
+/** Trusted template owner is the shared helper ScamCallCheck.reportUrl (single-writer); hostile digits throw there and never build a URL. */

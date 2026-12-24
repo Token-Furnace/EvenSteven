@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -43,11 +46,16 @@ import java.util.TimeZone
 import kotlin.concurrent.thread
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
+import org.evensteven.phone.data.TextsChoice
+import org.evensteven.phone.model.textsChoiceLabelRes
 import org.evensteven.phone.screening.CallerCountry
 import org.evensteven.phone.screening.CountryGroup
+import org.evensteven.phone.ui.sms.SmsRoleAction
+import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.phone.spamlist.AddOutcome
 import org.evensteven.phone.spamlist.OfferPlacement
 import org.evensteven.phone.spamlist.PendingAdd
+import org.evensteven.phone.spamlist.PendingReview
 import org.evensteven.phone.spamlist.SpamListCatalog
 import org.evensteven.phone.spamlist.SpamListError
 import org.evensteven.phone.spamlist.SpamListOffer
@@ -66,6 +74,7 @@ internal fun SpamListsSettings(canAdd: Boolean) {
     val store = EvenStevenApp.instance.spamLists
     val lists by store.lists.collectAsState()
     val pendingAdd by store.pendingAdd.collectAsState()
+    val pendingReview by store.pendingReview.collectAsState()
     val addError by store.addError.collectAsState()
     val adding by store.adding.collectAsState()
     val addRefusal by store.addRefusal.collectAsState()
@@ -80,12 +89,27 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         onDispose { stop() }
     }
     val homeCode = remember(context) { CallerCountry.callingCode(homeCountry(context)) }
+    val repo = EvenStevenApp.instance.settingsRepository
+    val settings by repo.settings.collectAsState()
+    val textsTick by repo.textsSignal.collectAsState()
+    val textsTickRead = remember(textsTick) { textsTick }
+    val roleAction = SmsRoleSupportHolder.actionFor(context)
+    // Master-gate cascade honesty (ES-SMS23 slice C): the Texts controls are
+    // live only while master SMS screening is on and the SMS role is held.
+    // Gate closed -> controls render disabled with the gate note, so they can
+    // never imply protection the gate does not provide; a stored choice is
+    // untouched either way and never removes the subscription.
+    val textsGate = settings.smsScreeningEnabled && roleAction == SmsRoleAction.ALREADY_HELD
+    // #961 keeps canAdd = call screening for the calls row honesty; the texts
+    // channel may still install lists while calls screening is off, so the
+    // add UI opens whenever calls screening is on OR the texts gate is held.
+    val installAllowed = canAdd || textsGate
     // A plain thread, so leaving Settings does not stop a download.
     fun background(work: () -> Unit) { thread(name = "spam-list-settings") { work() } }
     fun schedule() = SpamListRefreshJob.schedule(context, store.lists.value.isNotEmpty())
 
     // With screening off, saved lists stay visible so their downloads can be stopped.
-    if (!canAdd && lists.isEmpty()) return
+    if (!installAllowed && lists.isEmpty()) return
 
     SpamListsSection(
         lists = lists,
@@ -98,6 +122,11 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         addError = addError,
         adding = adding,
         addRefusal = addRefusal,
+        textsGate = textsGate,
+        textsChoiceOf = { repo.effectiveTextsChoiceFor(null, it) ?: TextsChoice.OFF },
+        onSetTextsChoice = { id, choice -> repo.setTextsChoice(id, choice) },
+        allLineDefault = repo.allLineDefault(),
+        onSetAllLineDefault = { choice -> repo.setAllLineDefault(choice) },
         onAccept = { offer ->
             background {
                 when (store.beginAdd(offer)) {
@@ -119,9 +148,20 @@ internal fun SpamListsSettings(canAdd: Boolean) {
         onRemove = { id ->
             background {
                 store.remove(id)
+                // ES958 repair: the list's Texts choices (list cell and
+                // per-SIM overrides) go with it, instead of orphaning
+                // keys a future list id could silently inherit.
+                EvenStevenApp.instance.settingsRepository.removeTextsChoicesForList(id)
                 schedule()
             }
         },
+        pendingReview = pendingReview,
+        // The reviewed warning holds THIS download; accepting installs exactly it.
+        // False means nothing was installed: the review stays held for a retry
+        // while the save failed (re-prompt retry), or the flows already closed an
+        // invalidated warning - the failure is surfaced, never a silent success.
+        onConfirmReview = { review -> background { store.confirmReview(review) } },
+        onDismissReview = { store.dismissReview() },
     )
 }
 
@@ -181,11 +221,20 @@ internal fun SpamListsSection(
     addRefusal: SpamListRefusal? = null,
     onConfirmAdd: (PendingAdd) -> Unit = {},
     onDismissAdd: () -> Unit = {},
+    pendingReview: PendingReview? = null,
+    onConfirmReview: (PendingReview) -> Unit = {},
+    onDismissReview: () -> Unit = {},
     canAdd: Boolean = true,
     canReadContacts: Boolean = true,
     saveFailed: Boolean = false,
+    textsGate: Boolean = true,
+    textsChoiceOf: (String) -> TextsChoice = { TextsChoice.OFF },
+    onSetTextsChoice: (String, TextsChoice) -> Unit = { _, _ -> },
+    allLineDefault: TextsChoice = TextsChoice.OFF,
+    onSetAllLineDefault: (TextsChoice) -> Unit = {},
 ) {
     var address by remember { mutableStateOf("") }
+    var perLineId by remember { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf<SpamListOffer?>(null) }
     var drillKey by rememberSaveable { mutableStateOf("root") }
     val drill: Drill = decodeDrill(drillKey)
@@ -225,9 +274,23 @@ internal fun SpamListsSection(
             Text(stringResource(R.string.spam_list_error_save), color = MaterialTheme.colorScheme.error)
         }
         lists.forEach { list ->
-            SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove)
+            SubscribedList(list, canAdd, canReadContacts, onSetBlock, onUpdateNow, onRemove, textsChoice = textsChoiceOf(list.id), onSetTextsChoice = onSetTextsChoice, textsGate = textsGate, onPerLine = { perLineId = it }, onResetTexts = { org.evensteven.phone.EvenStevenApp.instance.settingsRepository.resetListToInherited(it) })
         }
-        if (canAdd) {
+        // All-lines default Texts selector (ES-SMS23 repair): the fallback every
+        // list without its own cell inherits; gated by the same textsGate honesty.
+        AllLinesDefaultRow(
+            allLineDefault = allLineDefault,
+            enabled = textsGate,
+            onSetAllLineDefault = onSetAllLineDefault,
+        )
+        // #961 keeps canAdd = call screening for the calls row honesty; the texts
+        // channel may still install lists while calls screening is off, so the add
+        // UI opens whenever calls screening is on OR the texts gate is held.
+        val installAllowed = canAdd || textsGate
+        perLineId?.let { id ->
+            PerLineTextsDialog(listId = id, textsGate = textsGate, onDismiss = { perLineId = null })
+        }
+        if (installAllowed) {
             when (val level = resolved) {
                 Drill.Root -> grouped.forEach { continent ->
                     Row(
@@ -302,6 +365,13 @@ internal fun SpamListsSection(
             dismissRes = R.string.spam_list_dont_install,
             onConfirm = { onConfirmAdd(pending) },
             onDismiss = onDismissAdd,
+        )
+    }
+    pendingReview?.let { review ->
+        ReviewedChangeStep(
+            review = review,
+            onConfirm = { onConfirmReview(review) },
+            onDismiss = onDismissReview,
         )
     }
 }
@@ -404,6 +474,11 @@ private fun SubscribedList(
     onSetBlock: (String, Boolean) -> Unit,
     onUpdate: (String) -> Unit,
     onRemove: (String) -> Unit,
+    textsChoice: TextsChoice = TextsChoice.OFF,
+    onSetTextsChoice: (String, TextsChoice) -> Unit = { _, _ -> },
+    textsGate: Boolean = true,
+    onPerLine: (String) -> Unit = {},
+    onResetTexts: (String) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         SettingsSwitchRow(
@@ -425,6 +500,41 @@ private fun SubscribedList(
         if (list.coveredCount > list.count) {
             Note(stringResource(R.string.spam_list_ranges, NumberFormat.getIntegerInstance().format(list.coveredCount)))
         }
+        TextButton(
+            onClick = { onPerLine(list.id) },
+            enabled = textsGate,
+            modifier = Modifier.testTag("spam_list_texts_per_line"),
+        ) {
+            Text(stringResource(R.string.spam_list_texts_per_line))
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp).testTag("spam_list_texts_choice"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                stringResource(R.string.spam_list_texts_label),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            TextsChoice.entries.forEach { option ->
+                FilterChip(
+                    selected = textsChoice == option,
+                    onClick = { onSetTextsChoice(list.id, option) },
+                    enabled = textsGate,
+                    label = { Text(stringResource(textsChoiceLabelRes(option))) },
+                    modifier = Modifier.testTag("spam_list_texts_choice_${option.name.lowercase()}"),
+                )
+            }
+            TextButton(
+                onClick = { onResetTexts(list.id) },
+                enabled = textsGate,
+                modifier = Modifier.testTag("spam_list_texts_reset"),
+            ) {
+                Text(stringResource(R.string.spam_list_texts_reset))
+            }
+        }
+        if (!textsGate) Note(stringResource(R.string.spam_list_texts_gate_off))
         Note(list.offer.url)
         if (list.hasCopy && list.updatedMs > 0) {
             val checked = DateUtils.getRelativeTimeSpanString(list.updatedMs).toString()
@@ -443,7 +553,38 @@ private fun SubscribedList(
 
 /** Every other error text says an earlier copy is still used, which is untrue with no copy. */
 internal fun shownError(list: SubscribedSpamList): SpamListError? =
-    list.error?.takeIf { list.hasCopy || it == SpamListError.SAVE_FAILED }
+    // A held (NEEDS_REVIEW) list never has a copy by construction, so it
+    // must show without one — that is the only way the user learns to
+    // remove and re-add it.
+    list.error?.takeIf { list.hasCopy || it == SpamListError.SAVE_FAILED || it == SpamListError.NEEDS_REVIEW }
+/** All-lines default Texts selector: the inherited fallback for lists without their own cell (ES-SMS23 repair, writes sms_texts_all_default). */
+@Composable
+private fun AllLinesDefaultRow(
+    allLineDefault: TextsChoice,
+    enabled: Boolean,
+    onSetAllLineDefault: (TextsChoice) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp).testTag("spam_list_texts_all_default"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(R.string.spam_list_texts_label),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(end = 8.dp),
+        )
+        TextsChoice.entries.forEach { option ->
+            FilterChip(
+                selected = allLineDefault == option,
+                onClick = { onSetAllLineDefault(option) },
+                enabled = enabled,
+                label = { Text(stringResource(textsChoiceLabelRes(option))) },
+                modifier = Modifier.testTag("spam_list_texts_all_default_${option.name.lowercase()}"),
+            )
+        }
+    }
+}
 
 /** Nothing is installed after a failed add, so there is no earlier copy to mention. */
 @Composable
@@ -468,6 +609,9 @@ private fun errorText(error: SpamListError) = when (error) {
     SpamListError.GREW -> R.string.spam_list_error_grew
     SpamListError.UNSUPPORTED_COUNTRY -> R.string.spam_list_error_unsupported
     SpamListError.SAVE_FAILED -> R.string.spam_list_error_save
+    // Held for re-review (ES958): no copy is downloaded until the list
+    // is removed and re-added; the wording says exactly that.
+    SpamListError.NEEDS_REVIEW -> R.string.spam_list_error_needs_review
 }
 
 @Composable

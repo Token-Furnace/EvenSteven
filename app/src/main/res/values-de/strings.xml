@@ -361,6 +361,10 @@
     <string name="messages_delete_single">Nachricht löschen</string>
     <string name="messages_delete_conversation_title">Konversation löschen?</string>
     <string name="messages_delete_conversation_message">Die Konversation mit %1$s löschen? Alle Nachrichten werden gelöscht. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="messages_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="messages_report_scamcallcheck_open">Open report page</string>
+    <string name="messages_report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="messages_report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
     <plurals name="messages_delete_conversation_count">
         <item quantity="one">%1$d Nachricht wird gelöscht, einschließlich eines eventuell enthaltenen Bilds.</item>
         <item quantity="other">Alle %1$d Nachrichten werden gelöscht, einschließlich ihrer Bilder.</item>
@@ -434,6 +438,11 @@
     <string name="recents_call_card_result">Result</string>
     <string name="recents_call_card_time">Time</string>
     <string name="recents_call_card_duration">Duration</string>
+    <string name="recents_call_card_report_scamcallcheck">Report to ScamCallCheck</string>
+    <string name="report_scamcallcheck_open">Open report page</string>
+    <string name="report_scamcallcheck_affordance">Open scamcallcheck.com to report this number. The number %1$s will be part of the web address (URL) shown to the site. You control what you submit on the ScamCallCheck report form.</string>
+    <string name="report_scamcallcheck_unavailable">Could not open scamcallcheck.com</string>
+
     <string name="edit_favorite_title">Favorit bearbeiten</string>
 
     <!-- Battery Optimization & SIP Diagnostics -->
@@ -630,14 +639,20 @@
     <string name="spam_list_error_download">Der letzte Download ist fehlgeschlagen. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_large">Die Liste ist zu groß. Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_unreadable">Der Download war keine lesbare Nummernliste. Eine frühere Kopie wird weiterhin verwendet.</string>
-    <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
-    <string name="spam_list_error_grew">Die neue Liste ist viel größer als die alte, daher wird weiterhin die frühere Kopie verwendet. Tippe auf „Jetzt aktualisieren“, um sie zu übernehmen.</string>
+    <string name="spam_list_error_needs_review">Diese Liste muss überprüft werden, bevor sie heruntergeladen werden kann. Entferne sie und füge sie erneut hinzu, um ihre Abdeckung zu bestätigen.</string>
+    <string name="spam_list_error_shrank">Die neue Liste ist weniger als halb so groß, daher wird weiterhin die frühere Kopie verwendet. Prüfe die Änderung, um sie zu akzeptieren.</string>
+    <string name="spam_list_error_grew">Die neue Liste ist viel größer als die alte, daher wird weiterhin die frühere Kopie verwendet. Prüfe die Änderung, um sie zu akzeptieren.</string>
     <string name="spam_list_error_unsupported">Die neue Liste enthält keine Nummern aus einem unterstützten Land (US, CA, CL, CO, PY). Eine frühere Kopie wird weiterhin verwendet.</string>
     <string name="spam_list_error_save">Die Liste konnte auf diesem Telefon nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.</string>
     <string name="screening_reason_spam_list">auf einer Spam-Liste</string>
     <string name="spam_warning">Möglicher Spam: auf der Liste %1$s</string>
     <string name="spam_list_duplicate">Diese Liste ist bereits hinzugefügt.</string>
     <string name="spam_list_full">Höchstzahl an Listen erreicht (%1$d). Entfernen Sie eine, um eine andere hinzuzufügen.</string>
+    <string name="spam_list_texts_label">Texte</string>
+    <string name="spam_list_texts_off">Aus</string>
+    <string name="spam_list_texts_warn">Warnen</string>
+    <string name="spam_list_texts_move_to_blocked">In blockierte verschieben</string>
+    <string name="spam_list_texts_gate_off">Die Texts-Auswahl benötigt die Prüfung eingehender SMS.</string>
     <string name="channel_spam_warnings">Spam-Warnungen</string>
     <plurals name="spam_list_canadian">
         <item quantity="one">%1$d kanadische Nummer bei unserer Prüfung</item>
@@ -651,7 +666,27 @@
         <item quantity="one">Unlesbare Zeilen übersprungen: %1$d</item>
         <item quantity="other">Unlesbare Zeilen übersprungen: %1$d</item>
     </plurals>
+    <string name="scam_call_check_headline">Möglicher Spam</string>
+    <plurals name="scam_call_check_reports">
+        <item quantity="one">%1$d Community-Meldung</item>
+        <item quantity="other">%1$d Community-Meldungen</item>
+    </plurals>
+    <string name="scam_call_check_attribution">Bereitgestellt von ScamCallCheck</string>
+    <string name="scam_call_check_notification">Möglicher Spam: ScamCallCheck scamcallcheck.com</string>
 
+        <!-- consent wording interim plain, flagged pending product-lead/Shri ruling -->
+        <string name="consent_lookup_title">ScamCallCheck lookup</string>
+        <string name="consent_lookup_subtitle">The caller\'s number may be sent to ScamCallCheck scamcallcheck.com for a lookup on eligible incoming calls when you allow it.</string>
+        <string name="consent_lookup_terms">Data may be incomplete or wrong; do not rely on it as the sole basis for any decision.</string>
+        <string name="consent_all_lines">All lines</string>
+        <string name="consent_choice_off">Off</string>
+        <string name="consent_choice_warn">Warn</string>
+        <string name="consent_same_as_all">Same as all lines</string>
+        <string name="consent_set_per_line">Set per line</string>
+        <string name="consent_master_off_note">Caller lookups only run while call screening is on.</string>
+        <string name="consent_line_dialog_title">ScamCallCheck lookup for %1$s</string>
+            <string name="consent_line_prev">Previous line</string>
+            <string name="consent_line_next">Next line</string>
     <string name="sms_screening_section_title">SMS-Prüfung</string>
     <string name="sms_screening_enable_title">Eingehende SMS prüfen</string>
     <string name="sms_screening_enable_subtitle">Entscheiden, welche eingehenden Textnachrichten zugestellt werden.</string>
@@ -794,6 +829,7 @@
     <string name="restore_done_tailscale_signin">Tailscale: Einstellungen und Anmeldung wiederhergestellt</string>
     <string name="restore_done_tailscale_settings">Tailscale: Einstellungen wiederhergestellt. Du musst dich eventuell erneut anmelden.</string>
     <string name="restore_done_prefs">Einstellungen wiederhergestellt: %1$d</string>
+    <string name="restore_done_lookups_off">Online lookups are OFF after a restore.</string>
     <string name="restore_done_spam_lists">Spamlisten: %1$d, davon blockierend: %2$d</string>
     <string name="restore_done_spam_unblocked">Für dieses Telefon neue Listen warnen nur. Aktiviere das Blockieren unter „Spam-Nummernlisten“.</string>
     <string name="restore_done_no_passwords">Diese Sicherung enthält keine Passwörter. Gib sie für jede Leitung erneut ein.</string>
@@ -968,6 +1004,17 @@
     <string name="exit_prompt_title">EvenSteven wurde unerwartet beendet</string>
     <string name="exit_prompt_body">Ein kurzer Bericht hilft, das zu beheben. Du kannst ihn lesen, bevor etwas gesendet wird.</string>
     <string name="exit_prompt_not_now">Nicht jetzt</string>
+    <string name="spam_list_texts_per_line">Texts per line</string>
+    <string name="spam_list_texts_inherited">Inherited: %1$s</string>
+    <string name="spam_list_texts_revert">Revert to inherited</string>
+    <string name="spam_list_texts_line">Line %1$d</string>
+    <string name="spam_list_texts_apply_note">Changes apply immediately.</string>
+    <string name="spam_list_texts_close">Close</string>
+    <string name="spam_list_texts_no_lines">No SIM lines available.</string>
+    <string name="spam_list_texts_reset">Same as all lines</string>
+    <string name="spam_list_review_diff">Dieser Download enthält %1$d Nummern, während die Liste zuvor %2$d Nummern enthielt.</string>
+    <string name="spam_list_review_attest">Wenn du auf „Diese Änderung akzeptieren“ tippst, bestätigst du, dass du die Änderung dieses Downloads überprüft hast; EvenSteven installiert genau diesen Download.</string>
+    <string name="spam_list_review_accept">Diese Änderung akzeptieren</string>
     <string name="call_checking_security">Sicherheit wird geprüft…</string>
     <string name="unencrypted_call_title">UNVERSCHLÜSSELTER ANRUF</string>
     <string name="unencrypted_call_audio">Der Ton dieses Anrufs ist nicht verschlüsselt.</string>

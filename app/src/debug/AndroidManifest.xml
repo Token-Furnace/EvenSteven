@@ -80,6 +80,7 @@
             android:name=".lab.HeadsetSwitchReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+
     </application>
 
 </manifest>

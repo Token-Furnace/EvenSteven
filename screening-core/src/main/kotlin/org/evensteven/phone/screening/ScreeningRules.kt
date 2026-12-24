@@ -134,6 +134,8 @@ sealed interface ScreeningDecision {
     data class SilentReject(val reason: RejectReason) : ScreeningDecision
     data class Reject(val reason: RejectReason) : ScreeningDecision
     data object Abandon : ScreeningDecision
+    /** Texts Warn list action applied: deliver normally AND warn (notice app-side, exactly once). */
+    data class AllowWarn(val listName: String? = null) : ScreeningDecision
 }
 
 /** Which of the user's rules a call matches, before their actions are applied. */
@@ -317,12 +319,34 @@ object ScreeningRules {
      *     and nobody saves them as contacts
      * 11. unsaved/rejectUnknown → silent reject, then foreign prefix → reject
      * 12. otherwise → allow
+     * 13. texts spam-list action (ES-SMS23), only when every rule above
+     *     passed with AllowRing and [textsListAction] != null: the
+     *     MOVE_TO_BLOCKED action → Reject(RejectReason.SPAM_LIST); the Warn
+     *     action → keep AllowRing (delivered normally; the ONE warning
+     *     notice is app-side). Existing Reject/SilentReject decisions are
+     *     never weakened or changed by the list action, and every
+     *     protection above (emergency, withheld/unknown fail-open,
+     *     explicit allow, saved-contact identity, unattributable lookup)
+     *     wins over it.
+     *     Immunities ignore the list action entirely (as if null):
+     *       - nonphone sender, digits-only test: sender has no digits, or
+     *         sender is exactly 5 digits (shortcode);
+     *       - message body is OTP-like, exact regexes pinned in
+     *         [isOtpLikeBody] (word-then-digits or digits-then-word);
+     *       - emergency sender digits bypass first (rule 2 above, already
+     *         before every other rule).
+     *     List matching itself uses sender digits ONLY, never the message
+     *     body; the OTP-like detector reads the body but never exposes it.
      *
      * NANP matching reuses [canonicalNumber] (issue #36/#455): the
      * `.removePrefix("+")` calls below are no-ops with that impl and
      * keep the comparison in bare-digit space either way.
      */
-    fun decideSms(sms: IncomingSms, config: SmsScreeningConfig): ScreeningDecision {
+    fun decideSms(
+        sms: IncomingSms,
+        config: SmsScreeningConfig,
+        textsListAction: TextsListAction? = null,
+    ): ScreeningDecision {
         if (!config.enabled) return ScreeningDecision.AllowRing
 
         // Emergency senders bypass EVERY blocking rule, withheld included: an
@@ -419,6 +443,19 @@ object ScreeningRules {
             return ScreeningDecision.Reject(RejectReason.FOREIGN)
         }
 
+        // Texts spam-list action (ES-SMS23): every existing rule above passed
+        // with AllowRing. Ignored entirely (as if null) under the ES-SMS23
+        // immunities: nonphone sender, exactly-5-digit shortcode sender,
+        // OTP-like body; emergency sender digits already bypassed at rule 2.
+        if (textsListAction != null && !textsListActionIgnored(sms)) {
+            if (textsListAction == TextsListAction.MoveToBlocked) {
+                return ScreeningDecision.Reject(RejectReason.SPAM_LIST)
+            }
+            // Warn: delivered normally AND the ONE warning notice app-side;
+            // AllowWarn marks the actual positive warning decision so the
+            // notice fires only after every gate (protections stay AllowRing).
+            return ScreeningDecision.AllowWarn()
+        }
         return ScreeningDecision.AllowRing
     }
 
@@ -448,6 +485,43 @@ object ScreeningRules {
         }
         return false
     }
+
+    /**
+     * ES-SMS23 immunity gate: true when the texts spam-list action must be
+     * ignored entirely (as if null) for this SMS — nonphone sender or
+     * OTP-like body. Emergency sender digits already bypassed earlier (rule 2).
+     */
+    private fun textsListActionIgnored(sms: IncomingSms): Boolean =
+        senderNotPhone(sms.sender) || isOtpLikeBody(sms.body)
+
+    /**
+     * Nonphone sender, digits-only test (ES-SMS23 immunity): sender has no
+     * digits, or sender is exactly 5 digits (shortcode). Canonical
+     * international-digits semantics are deliberately NOT reused here.
+     */
+    private fun senderNotPhone(sender: String?): Boolean {
+        val digits = sender?.filter { it in '0'..'9' }.orEmpty()
+        return digits.isEmpty() || digits.length == 5
+    }
+
+    /**
+     * OTP-like message-body detector (pure, ES-SMS23 immunity): the list
+     * action is ignored when the body matches either pattern:
+     * code word, then up to three connector words (is/was/for/your/the/a/to/
+     * here/code/otp/pin/passcode/verification/verify, case-insensitive), then
+     * up to 24 punctuation separators, then a 4-8 digit run; or a 4-8 digit
+     * run, up to three connector words, up to 8 punctuation separators, then
+     * a code word. Separator widths preserve the protected 24 forward / 8
+     * reverse corpus while a 25-space-only gap stays negative.
+     * The body is read only here and never exposed by any result.
+     */
+    private fun isOtpLikeBody(body: String): Boolean =
+        OTP_WORD_THEN_DIGITS.containsMatchIn(body) || DIGITS_THEN_OTP_WORD.containsMatchIn(body)
+
+    private val OTP_WORD_THEN_DIGITS =
+        Regex("(?i)\\b(code|otp|pin|passcode|verification|verify)\\b(?:[\\s:.\\-]+(?:is|was|for|your|the|a|to|here|code|otp|pin|passcode|verification|verify)\\b){0,3}[\\s:.\\-]{0,24}\\d{4,8}\\b")
+    private val DIGITS_THEN_OTP_WORD =
+        Regex("(?i)\\b\\d{4,8}\\b(?:[\\s:.\\-]+(?:is|was|for|your|the|a|to|here|code|otp|pin|passcode|verification|verify)\\b){0,3}[\\s:.\\-]{0,8}(?:code|otp|pin|passcode|verification|verify)\\b")
 }
 
 /**

@@ -488,6 +488,7 @@ class SipForegroundService : Service() {
         }
 
         fun showIncomingCallNotification(context: Context, call: UnifiedCallInfo) {
+            val scamLine = org.evensteven.phone.scamcheck.ScamCallCheckSurface.notificationLine(context, call)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val canFsi = canUseFullScreenIntentCompat(context)
             val isKeyguardLocked =
@@ -576,7 +577,7 @@ class SipForegroundService : Service() {
                     .setSmallIcon(R.drawable.ic_launcher_foreground)
                     .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                     .setContentText(
-                        withScreeningNotice(
+                        scamLine ?: withScreeningNotice(
                             warning,
                             context.getString(
                                 R.string.incoming_call_sip_line_number,
@@ -618,7 +619,7 @@ class SipForegroundService : Service() {
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
                 .setContentTitle(call.remoteName.ifBlank { call.remoteNumber })
                 .setContentText(
-                    withScreeningNotice(
+                    scamLine ?: withScreeningNotice(
                         warning, context.getString(R.string.incoming_call_sip_line, call.lineLabel)
                     )
                 )
