@@ -89,6 +89,7 @@ SEAM_ALLOWED_IMPORTS = (
     "org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
     "org.evensteven.remotecontrol.EvenStevenEvent",
     "org.evensteven.remotecontrol.EvenStevenEventDispatcher",
+    "org.evensteven.remotecontrol.EvenStevenTextDeduper",
     "org.evensteven.phone.telecom.cellularActionUri",
 )
 SEAM_IFACES = (
@@ -154,6 +155,7 @@ MOVED = {
         "ContactCardPresentation",
     ),
     "contacts/ContactDirectoryState.kt": ("ContactDirectoryState",),
+    "incall/InCallEventSites.kt": ("InCallEventSites", "InCallTags"),
 }
 
 DECL_RE = re.compile(
