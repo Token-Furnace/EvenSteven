@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -528,7 +529,7 @@ internal fun SipEngineSection(
         val selected = (state.requested ?: state.active ?: defaultKind) == kind
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .selectable(
                     selected = selected,
                     enabled = available,
@@ -542,7 +543,7 @@ internal fun SipEngineSection(
                 selected = selected,
                 onClick = null,
                 enabled = available,
-                modifier = Modifier.testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
+                modifier = Modifier.padding(12.dp).testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
             )
             Column(Modifier.weight(1f)) {
                 Text(

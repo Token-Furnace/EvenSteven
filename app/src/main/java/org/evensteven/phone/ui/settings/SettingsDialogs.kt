@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -198,7 +199,7 @@ private fun EmergencyLinePickerSection(
     options.forEach { (value, label) ->
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .testTag(
                     if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option"
                     else "emergency_line_fail_option"
@@ -215,7 +216,7 @@ private fun EmergencyLinePickerSection(
             RadioButton(
                 selected = selected == value,
                 onClick = null,
-                modifier = Modifier.testTag(
+                modifier = Modifier.padding(12.dp).testTag(
                     if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option_radio"
                     else "emergency_line_fail_option_radio"
                 )

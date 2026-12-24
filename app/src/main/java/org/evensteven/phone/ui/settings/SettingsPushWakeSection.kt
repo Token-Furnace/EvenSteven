@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -194,7 +195,7 @@ internal fun PushWakeChoiceSection(
                     "$statusText • $detailText"
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .selectable(
                             selected = state.selected == choice,
                             role = Role.RadioButton,
@@ -202,7 +203,7 @@ internal fun PushWakeChoiceSection(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(selected = state.selected == choice, onClick = null)
+                    RadioButton(selected = state.selected == choice, onClick = null, modifier = Modifier.padding(12.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(

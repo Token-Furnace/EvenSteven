@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -142,7 +143,7 @@ internal fun RoutingSettingsSection(
     tapOptions.forEach { (behavior, labelRes) ->
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .selectable(
                     selected = state.listTapBehavior == behavior,
@@ -154,7 +155,7 @@ internal fun RoutingSettingsSection(
         ) {
             RadioButton(
                 selected = state.listTapBehavior == behavior,
-                onClick = null
+                onClick = null, modifier = Modifier.padding(12.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -179,7 +180,7 @@ internal fun RoutingSettingsSection(
     dialpadModes.forEach { (mode, labelRes) ->
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .selectable(
                     selected = state.dialpadCallButtonMode == mode,
@@ -191,7 +192,7 @@ internal fun RoutingSettingsSection(
         ) {
             RadioButton(
                 selected = state.dialpadCallButtonMode == mode,
-                onClick = null
+                onClick = null, modifier = Modifier.padding(12.dp)
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -804,7 +805,7 @@ private fun CaptionsEnginePickerDialog(
                     val engineLabelText = captionsEngineLabel(engine)
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxWidth().heightIn(min = 48.dp)
                             .selectable(
                                 selected = current == engine && (available || engine == CaptionsEngine.AUTO),
                                 enabled = available,
@@ -822,7 +823,7 @@ private fun CaptionsEnginePickerDialog(
                             selected = current == engine && (available || engine == CaptionsEngine.AUTO),
                             onClick = null,
                             enabled = available,
-                            modifier = Modifier.testTag(captionsEngineRadioTag(engine))
+                            modifier = Modifier.padding(12.dp).testTag(captionsEngineRadioTag(engine))
                         )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
