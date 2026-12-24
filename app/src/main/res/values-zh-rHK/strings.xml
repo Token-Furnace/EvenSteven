@@ -468,7 +468,7 @@
     <string name="quality_loss_out">您的部分聲音沒有傳到對方那裡。</string>
     <string name="quality_delay">你們之間的延遲很長。</string>
     <string name="quality_try_again">請掛斷後重新撥打。如果問題持續發生，請在 Wi-Fi 和流動數據之間切換。</string>
-    <string name="quality_try_mic">請確認麥克風沒有被遮住，或切換到擴音或耳機。</string>
+    <string name="quality_try_mic">請檢查麥克風存取權是否已開啟，以及是否有其他應用程式正在使用麥克風。</string>
     <string name="quality_try_video">請關閉視像後重新開啟。沒有視像時聲音仍可繼續。</string>
     <string name="quality_try_camera">請對方不要遮住鏡頭，或打開燈。</string>
     <string name="quality_try_network">請靠近 Wi-Fi 或使用其他網絡。關閉視像也有幫助。</string>

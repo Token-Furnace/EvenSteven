@@ -495,7 +495,7 @@
     <string name="quality_loss_out">Some of your sound does not reach them.</string>
     <string name="quality_delay">There is a long delay between you.</string>
     <string name="quality_try_again">Hang up and call again. If it keeps happening, switch between Wi-Fi and mobile data.</string>
-    <string name="quality_try_mic">Make sure nothing covers the microphone, or switch to the speaker or a headset.</string>
+    <string name="quality_try_mic">Check that microphone access is on and that no other app is using the microphone.</string>
     <string name="quality_try_video">Turn video off and on again. The sound can go on without it.</string>
     <string name="quality_try_camera">Ask them to uncover their camera or turn on a light.</string>
     <string name="quality_try_network">Move closer to your Wi-Fi or use another network. Turning video off also helps.</string>

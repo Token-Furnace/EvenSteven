@@ -477,7 +477,7 @@
     <string name="quality_loss_out">Osa äänestäsi ei mene perille toiselle osapuolelle.</string>
     <string name="quality_delay">Välillänne on pitkä viive.</string>
     <string name="quality_try_again">Lopeta puhelu ja soita uudelleen. Jos ongelma toistuu, vaihda Wi-Fin ja mobiilidatan välillä.</string>
-    <string name="quality_try_mic">Varmista, ettei mikään peitä mikrofonia, tai vaihda kaiuttimeen tai kuulokkeisiin.</string>
+    <string name="quality_try_mic">Tarkista, että mikrofonin käyttö on sallittu ja ettei mikään muu sovellus käytä mikrofonia.</string>
     <string name="quality_try_video">Poista video käytöstä ja ota se uudelleen käyttöön. Ääni voi jatkua ilman videota.</string>
     <string name="quality_try_camera">Pyydä toista osapuolta paljastamaan kamera tai sytyttämään valo.</string>
     <string name="quality_try_network">Siirry lähemmäs Wi-Fi-verkkoa tai käytä toista verkkoa. Myös videon poistaminen auttaa.</string>

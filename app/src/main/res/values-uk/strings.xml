@@ -495,7 +495,7 @@
     <string name="quality_loss_out">Частина вашого звуку не доходить до співрозмовника.</string>
     <string name="quality_delay">Між вами велика затримка.</string>
     <string name="quality_try_again">Завершіть дзвінок і зателефонуйте знову. Якщо це повторюється, перемкніться між Wi-Fi і мобільними даними.</string>
-    <string name="quality_try_mic">Перевірте, чи не закритий мікрофон, або перемкніться на динамік чи гарнітуру.</string>
+    <string name="quality_try_mic">Перевірте, чи ввімкнено доступ до мікрофона і чи не використовує його інша програма.</string>
     <string name="quality_try_video">Вимкніть і знову ввімкніть відео. Звук може тривати без нього.</string>
     <string name="quality_try_camera">Попросіть співрозмовника відкрити камеру або ввімкнути світло.</string>
     <string name="quality_try_network">Підійдіть ближче до Wi-Fi або скористайтеся іншою мережею. Вимкнення відео теж допомагає.</string>

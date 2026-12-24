@@ -477,7 +477,7 @@
     <string name="quality_loss_out">Parte del sonido de usted no le llega a la otra persona.</string>
     <string name="quality_delay">Hay un retraso largo entre ustedes.</string>
     <string name="quality_try_again">Cuelgue y vuelva a llamar. Si sigue pasando, cambie entre Wi-Fi y datos móviles.</string>
-    <string name="quality_try_mic">Compruebe que nada tape el micrófono, o cambie al altavoz o a unos auriculares.</string>
+    <string name="quality_try_mic">Compruebe que el acceso al micrófono esté activado y que ninguna otra app lo esté usando.</string>
     <string name="quality_try_video">Apague el vídeo y vuelva a encenderlo. El sonido puede seguir sin él.</string>
     <string name="quality_try_camera">Pídale que destape la cámara o encienda una luz.</string>
     <string name="quality_try_network">Acérquese a su Wi-Fi o use otra red. Apagar el vídeo también ayuda.</string>

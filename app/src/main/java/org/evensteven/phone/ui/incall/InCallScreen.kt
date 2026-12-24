@@ -502,7 +502,8 @@ internal fun PixelInCallScreen(
         ) {
             // Outside the scrolling part, so it can never leave the screen (#50).
             UnencryptedCallBanner(call.protection)
-            if (call.transportType == CallTransportType.SIP) {
+            // Not while the video question is open: the line would move its buttons under the finger.
+            if (call.transportType == CallTransportType.SIP && !call.incomingVideoOffer) {
                 CallProblemLine(callProblems.firstOrNull()) { showStatsDialog = true }
             }
             // A call must always be answerable and endable (#1083): the bottom

@@ -18,7 +18,7 @@ class CallQualityTrackerTest {
         late: Float = 0f,
         lossOut: Float = 0f,
         rttMs: Float = 40f,
-        micDb: Float? = -30f,
+        micSilenced: Boolean? = false,
         muted: Boolean = false,
         receiving: Boolean = true,
         picture: VideoHealthState = VideoHealthState.NOT_EXPECTED,
@@ -33,7 +33,7 @@ class CallQualityTrackerTest {
                 downloadKbps = 40f, uploadKbps = 40f, packetsRecv = packets, packetsSent = packets,
                 bytesRecv = 0, bytesSent = 0, lossRateRxPercent = lossIn, lossRateTxPercent = lossOut,
                 discardedPackets = 0, jitterMs = 0f, roundTripMs = rttMs,
-                lateRatePercent = late, micLevelDb = micDb, videoStream = video,
+                lateRatePercent = late, micSilenced = micSilenced, videoStream = video,
             ),
             picture, muted,
         )
@@ -92,16 +92,16 @@ class CallQualityTrackerTest {
 
     @Test
     fun `a dead microphone is found, a muted one is not`() {
-        repeat(10) { second(micDb = -120f, muted = true) }
+        repeat(10) { second(micSilenced = true, muted = true) }
         assertTrue(tracker.live().isEmpty())
-        repeat(5) { second(micDb = -120f) }
+        repeat(5) { second(micSilenced = true) }
         assertEquals(listOf(CallProblem.MICROPHONE_SILENT), tracker.live())
         assertEquals(QualityGrade.POOR, summary.theyHear)
     }
 
     @Test
-    fun `an engine without a level makes no microphone claim`() {
-        repeat(10) { second(micDb = null) }
+    fun `without word from Android there is no microphone claim`() {
+        repeat(10) { second(micSilenced = null) }
         assertTrue(tracker.live().isEmpty())
     }
 

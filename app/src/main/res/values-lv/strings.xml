@@ -486,7 +486,7 @@
     <string name="quality_loss_out">Daļa jūsu skaņas nesasniedz otru pusi.</string>
     <string name="quality_delay">Starp jums ir liela aizkave.</string>
     <string name="quality_try_again">Beidziet zvanu un zvaniet vēlreiz. Ja tas atkārtojas, pārslēdzieties starp Wi-Fi un mobilajiem datiem.</string>
-    <string name="quality_try_mic">Pārbaudiet, vai mikrofons nav aizsegts, vai pārslēdzieties uz skaļruni vai austiņām.</string>
+    <string name="quality_try_mic">Pārbaudiet, vai piekļuve mikrofonam ir ieslēgta un to neizmanto cita lietotne.</string>
     <string name="quality_try_video">Izslēdziet un atkal ieslēdziet video. Skaņa var turpināties bez tā.</string>
     <string name="quality_try_camera">Lūdziet otrai pusei atsegt kameru vai ieslēgt gaismu.</string>
     <string name="quality_try_network">Pārvietojieties tuvāk Wi-Fi vai izmantojiet citu tīklu. Palīdz arī video izslēgšana.</string>

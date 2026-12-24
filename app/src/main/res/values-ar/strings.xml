@@ -513,7 +513,7 @@
     <string name="quality_loss_out">جزء من صوتك لا يصل إلى الطرف الآخر.</string>
     <string name="quality_delay">هناك تأخير طويل بينكما.</string>
     <string name="quality_try_again">أنهِ المكالمة واتصل مرة أخرى. إذا تكرر ذلك، فبدّل بين Wi-Fi وبيانات الجوال.</string>
-    <string name="quality_try_mic">تأكد من عدم تغطية الميكروفون، أو انتقل إلى مكبر الصوت أو سماعة الرأس.</string>
+    <string name="quality_try_mic">تأكد من تفعيل الوصول إلى الميكروفون ومن عدم استخدام تطبيق آخر له.</string>
     <string name="quality_try_video">أوقف الفيديو ثم شغّله مرة أخرى. يمكن أن يستمر الصوت بدونه.</string>
     <string name="quality_try_camera">اطلب من الطرف الآخر كشف الكاميرا أو تشغيل ضوء.</string>
     <string name="quality_try_network">اقترب من شبكة Wi-Fi أو استخدم شبكة أخرى. إيقاف الفيديو يساعد أيضًا.</string>

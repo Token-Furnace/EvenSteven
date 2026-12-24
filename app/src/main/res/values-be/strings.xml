@@ -495,7 +495,7 @@
     <string name="quality_loss_out">Частка вашага гуку не даходзіць да суразмоўцы.</string>
     <string name="quality_delay">Паміж вамі вялікая затрымка.</string>
     <string name="quality_try_again">Завяршыце выклік і патэлефануйце зноў. Калі гэта паўтараецца, пераключыцеся паміж Wi-Fi і мабільнымі данымі.</string>
-    <string name="quality_try_mic">Праверце, ці не закрыты мікрафон, або пераключыцеся на дынамік ці гарнітуру.</string>
+    <string name="quality_try_mic">Праверце, ці ўключаны доступ да мікрафона і ці не выкарыстоўвае яго іншая праграма.</string>
     <string name="quality_try_video">Выключыце відэа і ўключыце зноў. Гук можа працягвацца без яго.</string>
     <string name="quality_try_camera">Папрасіце суразмоўцу адкрыць камеру або ўключыць святло.</string>
     <string name="quality_try_network">Падыдзіце бліжэй да Wi-Fi або скарыстайце іншую сетку. Выключэнне відэа таксама дапамагае.</string>

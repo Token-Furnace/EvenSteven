@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -1520,6 +1521,17 @@ class LinphoneEngine(
         return size ?: videoReceivedSizes[key]
     }
 
+    /**
+     * Not `Call.getRecordVolume()`: it stayed at -120 dB on the called side of a
+     * call whose other end clearly heard the microphone (24 December 2026).
+     */
+    private fun micSilencedByAndroid(): Boolean? = runCatching {
+        appContext.getSystemService(AudioManager::class.java).activeRecordingConfigurations
+            .filter { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
+            .takeIf { it.isNotEmpty() }
+            ?.all { it.isClientSilenced }
+    }.getOrNull()
+
     private fun videoStreamStats(key: String, call: Call, stats: CallStats): VideoStreamStats {
         val params = call.currentParams
         val sent = params?.sentVideoDefinition
@@ -2644,7 +2656,7 @@ class LinphoneEngine(
                 microphoneMuted = microphoneMuted,
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
                 lateRatePercent = (audio?.localLateRate ?: 0f).coerceAtLeast(0f),
-                micLevelDb = runCatching { call.recordVolume }.getOrNull(),
+                micSilenced = micSilencedByAndroid(),
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
             )
         }.getOrNull()

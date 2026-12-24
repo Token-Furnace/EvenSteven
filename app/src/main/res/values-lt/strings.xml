@@ -495,7 +495,7 @@
     <string name="quality_loss_out">Dalis jūsų garso nepasiekia kitos pusės.</string>
     <string name="quality_delay">Tarp jūsų yra didelė delsa.</string>
     <string name="quality_try_again">Baikite pokalbį ir skambinkite dar kartą. Jei tai kartojasi, perjunkite „Wi-Fi“ ir mobiliuosius duomenis.</string>
-    <string name="quality_try_mic">Patikrinkite, ar niekas neuždengia mikrofono, arba perjunkite į garsiakalbį ar ausines.</string>
+    <string name="quality_try_mic">Patikrinkite, ar įjungta prieiga prie mikrofono ir ar jo nenaudoja kita programa.</string>
     <string name="quality_try_video">Išjunkite ir vėl įjunkite vaizdą. Garsas gali tęstis ir be jo.</string>
     <string name="quality_try_camera">Paprašykite kitos pusės atidengti kamerą arba įjungti šviesą.</string>
     <string name="quality_try_network">Prieikite arčiau „Wi-Fi“ arba naudokite kitą tinklą. Padeda ir vaizdo išjungimas.</string>

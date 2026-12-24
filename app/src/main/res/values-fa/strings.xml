@@ -477,7 +477,7 @@
     <string name="quality_loss_out">بخشی از صدای شما به طرف مقابل نمی‌رسد.</string>
     <string name="quality_delay">بین شما تأخیر زیادی هست.</string>
     <string name="quality_try_again">قطع کنید و دوباره تماس بگیرید. اگر تکرار شد، بین Wi-Fi و داده تلفن همراه جابه‌جا شوید.</string>
-    <string name="quality_try_mic">مطمئن شوید چیزی روی میکروفون نیست، یا از بلندگو یا هدست استفاده کنید.</string>
+    <string name="quality_try_mic">بررسی کنید دسترسی به میکروفون روشن باشد و برنامه دیگری از آن استفاده نکند.</string>
     <string name="quality_try_video">ویدیو را خاموش و دوباره روشن کنید. صدا می‌تواند بدون آن ادامه یابد.</string>
     <string name="quality_try_camera">از طرف مقابل بخواهید جلوی دوربین را باز کند یا چراغی روشن کند.</string>
     <string name="quality_try_network">به Wi-Fi نزدیک‌تر شوید یا از شبکه دیگری استفاده کنید. خاموش کردن ویدیو هم کمک می‌کند.</string>

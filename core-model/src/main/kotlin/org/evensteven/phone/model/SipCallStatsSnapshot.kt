@@ -118,10 +118,11 @@ data class SipCallStatsSnapshot(
     val lateRatePercent: Float = 0f,
 
     /**
-     * Level of our own sound as the engine sends it, in dBm0. About -120 means
-     * nothing but zeros. Null when the engine does not measure it.
+     * True when Android gives this call only silence instead of the microphone:
+     * microphone access is switched off, or another app has it. Null when
+     * Android shows no recording for the call.
      */
-    val micLevelDb: Float? = null,
+    val micSilenced: Boolean? = null,
 
     /** Figures of the video stream; null without video. */
     val videoStream: VideoStreamStats? = null,

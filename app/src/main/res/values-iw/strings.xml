@@ -492,7 +492,7 @@
     <string name="quality_loss_out">חלק מהקול שלך לא מגיע לצד השני.</string>
     <string name="quality_delay">יש השהיה ארוכה ביניכם.</string>
     <string name="quality_try_again">יש לנתק ולהתקשר שוב. אם זה חוזר, כדאי לעבור בין Wi-Fi לנתונים סלולריים.</string>
-    <string name="quality_try_mic">יש לוודא ששום דבר לא מכסה את המיקרופון, או לעבור לרמקול או לאוזניות.</string>
+    <string name="quality_try_mic">יש לבדוק שהגישה למיקרופון מופעלת ושאף אפליקציה אחרת לא משתמשת בו.</string>
     <string name="quality_try_video">יש לכבות את הווידאו ולהפעיל אותו שוב. הקול יכול להמשיך בלעדיו.</string>
     <string name="quality_try_camera">כדאי לבקש מהצד השני לחשוף את המצלמה או להדליק אור.</string>
     <string name="quality_try_network">כדאי להתקרב ל-Wi-Fi או להשתמש ברשת אחרת. גם כיבוי הווידאו עוזר.</string>

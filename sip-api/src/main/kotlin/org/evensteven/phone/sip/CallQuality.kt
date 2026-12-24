@@ -10,7 +10,7 @@ enum class QualityGrade { GOOD, FAIR, POOR, UNKNOWN }
 enum class CallProblem {
     /** No sound packets arrive. */
     NO_SOUND_RECEIVED,
-    /** The microphone gives digital silence although the call is not muted. */
+    /** Android gives the call silence instead of the microphone, although it is not muted. */
     MICROPHONE_SILENT,
     /** Their picture was expected and never came. */
     NO_PICTURE,
@@ -156,8 +156,7 @@ class CallQualityTracker {
         if (silentNow > 0) silentTotal++
         longestSilent = maxOf(longestSilent, silentNow)
         lastPackets = stats.packetsRecv
-        val level = stats.micLevelDb
-        micSilentNow = if (!muted && level != null && level <= MIC_SILENT_DB) micSilentNow + 1 else 0
+        micSilentNow = if (!muted && stats.micSilenced == true) micSilentNow + 1 else 0
         if (micSilentNow >= SILENT_AFTER_S) micSilentSeen = true
 
         val lossIn = (stats.lossRateRxPercent + stats.lateRatePercent).coerceAtMost(100f)
@@ -287,7 +286,5 @@ class CallQualityTracker {
         const val LOSS_POOR = 8f
         const val RTT_FAIR = 200f
         const val RTT_POOR = 300f
-        /** The engine reports -120 dB for a signal of nothing but zeros. Real silence is noisier. */
-        const val MIC_SILENT_DB = -100f
     }
 }

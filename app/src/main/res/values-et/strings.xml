@@ -477,7 +477,7 @@
     <string name="quality_loss_out">Osa sinu helist ei jõua teise pooleni.</string>
     <string name="quality_delay">Teie vahel on pikk viivitus.</string>
     <string name="quality_try_again">Lõpeta kõne ja helista uuesti. Kui see kordub, vaheta Wi-Fi ja mobiilse andmeside vahel.</string>
-    <string name="quality_try_mic">Vaata, et miski ei kataks mikrofoni, või vali kõlar või peakomplekt.</string>
+    <string name="quality_try_mic">Vaata, et mikrofoni kasutamine oleks lubatud ja ükski teine rakendus seda ei kasutaks.</string>
     <string name="quality_try_video">Lülita video välja ja uuesti sisse. Heli saab ilma videota jätkuda.</string>
     <string name="quality_try_camera">Palu teisel poolel kaamera vabastada või tuli põlema panna.</string>
     <string name="quality_try_network">Liigu Wi-Fi-le lähemale või kasuta teist võrku. Aitab ka video väljalülitamine.</string>

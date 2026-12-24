@@ -468,7 +468,7 @@
     <string name="quality_loss_out">自分の音声の一部が相手に届いていません。</string>
     <string name="quality_delay">音声の遅れが大きくなっています。</string>
     <string name="quality_try_again">いったん切って、もう一度かけてください。続く場合は、Wi-Fi とモバイルデータを切り替えてください。</string>
-    <string name="quality_try_mic">マイクがふさがれていないか確認するか、スピーカーやヘッドセットに切り替えてください。</string>
+    <string name="quality_try_mic">マイクへのアクセスがオンになっていて、ほかのアプリがマイクを使っていないか確認してください。</string>
     <string name="quality_try_video">ビデオをオフにしてから、もう一度オンにしてください。ビデオがなくても音声は続けられます。</string>
     <string name="quality_try_camera">カメラをふさいでいないか確認するか、明かりをつけるよう相手に頼んでください。</string>
     <string name="quality_try_network">Wi-Fi に近づくか、別のネットワークを使ってください。ビデオをオフにするのも効果的です。</string>

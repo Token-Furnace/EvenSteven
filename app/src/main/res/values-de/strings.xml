@@ -477,7 +477,7 @@
     <string name="quality_loss_out">Ein Teil Ihres Tons kommt nicht bei der anderen Seite an.</string>
     <string name="quality_delay">Zwischen Ihnen gibt es eine lange Verzögerung.</string>
     <string name="quality_try_again">Legen Sie auf und rufen Sie erneut an. Wenn es wieder passiert, wechseln Sie zwischen WLAN und mobilen Daten.</string>
-    <string name="quality_try_mic">Achten Sie darauf, dass nichts das Mikrofon verdeckt, oder wechseln Sie zum Lautsprecher oder Headset.</string>
+    <string name="quality_try_mic">Prüfen Sie, ob der Mikrofonzugriff eingeschaltet ist und keine andere App das Mikrofon benutzt.</string>
     <string name="quality_try_video">Schalten Sie das Video aus und wieder ein. Der Ton kann ohne Video weiterlaufen.</string>
     <string name="quality_try_camera">Bitten Sie die andere Seite, die Kamera freizumachen oder Licht einzuschalten.</string>
     <string name="quality_try_network">Gehen Sie näher an Ihr WLAN oder nutzen Sie ein anderes Netz. Video ausschalten hilft auch.</string>
