@@ -357,6 +357,37 @@ class CaptionStore(
     }
 
     /**
+     * #1041: Finalize any open caption lines before a generation change,
+     * so words spoken just before hold are saved to the transcript.
+     * Must be called before [setGeneration] advances the generation,
+     * so that [onFinal]'s generation acceptance check passes (the key's
+     * callGeneration still equals the current generation at this point).
+     * After this runs, the generation may advance and any results carrying
+     * the old generation will be dropped by the stale-drop gate.
+     */
+    fun finalizeOpenPartials() = mutate {
+        for (dir in CaptionDirection.values()) {
+            partials[dir]?.let { partial ->
+                // Find the engine utterance id that maps to this partial's
+                // local monotonic id, so ensureUtteranceId resolves to the
+                // same local id and closedUtteranceIds tracking stays correct.
+                val engineUtteranceId = engineToUtteranceId.getValue(dir).entries
+                    .firstOrNull { it.value == partial.utteranceId }?.key
+                    ?: 0L
+                val key = CaptionKey(
+                    callGeneration = currentGeneration(),
+                    direction = pcmTapDirection(dir),
+                    engineUtteranceId = engineUtteranceId,
+                    revision = 0,
+                    capturedAtMs = partial.tMs,
+                )
+                onFinal(key, partial.text)
+            }
+        }
+        snapshotLocked()
+    }
+
+    /**
      * #834 durable sink contents for the call log: every accepted segment in
      * capture order (bounded), independent of the 100-line UI window.
      */
@@ -508,6 +539,13 @@ class CaptionStore(
         when (pcmDir) {
             PcmTapDirection.NEAR -> CaptionDirection.NEAR
             PcmTapDirection.FAR -> CaptionDirection.FAR
+        }
+
+    /** Reverse of [directionFromPcmTap]: storage direction back to the engine-facing tap direction. */
+    private fun pcmTapDirection(dir: CaptionDirection): PcmTapDirection =
+        when (dir) {
+            CaptionDirection.NEAR -> PcmTapDirection.NEAR
+            CaptionDirection.FAR -> PcmTapDirection.FAR
         }
 
     private fun clampTMs(capturedAtMs: Long): Long =

@@ -85,7 +85,7 @@ def collect(path: Path):
         raise FileNotFoundError(f"input path does not exist: {path}")
 
 
-def analyze(paths, abis, required_libs=()):
+def analyze(paths, abis, required_libs=(), forbidden_libs=()):
     result = {"abis_requested": sorted(abis), "libs": [], "errors": [], "input_error": False}
     graded_abis_found = set()
     for path in paths:
@@ -142,6 +142,20 @@ def analyze(paths, abis, required_libs=()):
     result["missing_required_libs"] = missing_required
     if missing_required:
         result["errors"].append(f"required libraries absent from inputs: {missing_required}")
+    entry_names = set()
+    for lib in result["libs"]:
+        display = lib["name"]
+        entry = display.split("!", 1)[-1] if "!" in display else display
+        if lib["abi"]:
+            entry_names.add(f"lib/{lib['abi']}/{Path(entry).name}")
+    forbidden_present = sorted(
+        verify16k.required_paths(abis or graded_abis_found, forbidden_libs)
+        & entry_names
+    ) if forbidden_libs else []
+    result["forbidden_libs"] = sorted(set(forbidden_libs))
+    result["forbidden_present"] = forbidden_present
+    if forbidden_present:
+        result["errors"].append(f"forbidden libraries present in inputs: {forbidden_present}")
     result["failing_libs"] = [l["name"] for l in result["libs"] if not l["lib_ok"]]
     result["all_ok"] = not result["errors"] and not result["failing_libs"]
     return result
@@ -153,15 +167,18 @@ def main(argv):
     ap.add_argument("--abi", default=None, help="comma-separated shipped 64-bit ABIs to grade")
     ap.add_argument("--require-lib", action="append", default=None, metavar="NAME",
                     help="require NAME for all selected ABIs or ABI/NAME for one (repeatable)")
+    ap.add_argument("--forbid-lib", action="append", default=None, metavar="NAME",
+                    help="forbid NAME for all selected ABIs or ABI/NAME for one (repeatable)")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv[1:])
     abis = {a.strip() for a in args.abi.split(",") if a.strip()} if args.abi else set()
     required_libs = tuple(args.require_lib or ())
+    forbidden_libs = tuple(args.forbid_lib or ())
     if args.abi is not None and (not abis or abis - GRADED_64):
         print(f"error: --abi only accepts 64-bit ABIs {sorted(GRADED_64)}, got {sorted(abis - GRADED_64)}", file=sys.stderr)
         return 2
     try:
-        result = analyze(args.paths, abis, required_libs)
+        result = analyze(args.paths, abis, required_libs, forbidden_libs)
     except (OSError, ValueError, zipfile.BadZipFile) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

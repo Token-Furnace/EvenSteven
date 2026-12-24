@@ -19,6 +19,8 @@ import check_core_messaging as core  # noqa: E402
 
 GATEWAY = "core-messaging/src/main/kotlin/org/evensteven/phone/messaging/VoipMessageGateway.kt"
 REPOSITORY = "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt"
+MESSAGES = "eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages"
+ENTITY = MESSAGES + "/VoipMessageRow.kt"
 
 
 def copy_tree(dest):
@@ -35,6 +37,7 @@ def copy_tree(dest):
         ROOT / "app/src/main/java/org/evensteven/phone/messaging",
         dest / "app/src/main/java/org/evensteven/phone/messaging",
     )
+    shutil.copytree(ROOT / MESSAGES, dest / MESSAGES)
     return dest
 
 
@@ -110,8 +113,8 @@ class CoreMessagingBoundary(unittest.TestCase):
 
     def test_storage_pin_fails(self):
         p = self.root / REPOSITORY
-        p.write_text(p.read_text().replace("DB_VERSION = 1", "DB_VERSION = 2"))
-        self.assert_problem("storage pin")
+        p.write_text(p.read_text() + "\nprivate class Old : SQLiteOpenHelper()\n")
+        self.assert_problem("legacy plaintext storage token")
 
     def test_missing_store_contract_fails(self):
         p = self.root / "core-messaging/src/main/kotlin/org/evensteven/phone/messaging/VoipMessageStore.kt"
@@ -129,31 +132,20 @@ class CoreMessagingBoundary(unittest.TestCase):
         self.assertTrue(": VoipMessageStore" in p.read_text(), "mutation must keep the pin in a comment")
         self.assert_problem("implement VoipMessageStore")
 
-    def test_version_pin_comment_evasion_fails(self):
-        p = self.root / REPOSITORY
-        p.write_text(p.read_text().replace("DB_VERSION = 1", "DB_VERSION = 2 // DB_VERSION = 1"))
-        self.assertTrue("DB_VERSION = 1" in p.read_text(), "mutation must keep the pin in a comment")
-        self.assert_problem("storage pin")
-
-    def test_index_creation_removal_fails(self):
-        p = self.root / REPOSITORY
-        p.write_text(
-            p.read_text().replace(
-                'db.execSQL("CREATE INDEX idx_voip_msg_thread_ts ON $TABLE_MESSAGES(thread_key, timestamp_ms)")\n',
-                "",
-            )
-        )
+    def test_index_removal_fails(self):
+        p = self.root / ENTITY
+        p.write_text(p.read_text().replace("idx_voip_msg_thread_ts", "idx_other"))
         self.assert_problem("schema pin")
 
-    def test_table_const_comment_evasion_fails(self):
-        p = self.root / REPOSITORY
+    def test_table_name_comment_evasion_fails(self):
+        p = self.root / ENTITY
         p.write_text(
             p.read_text().replace(
-                'private const val TABLE_MESSAGES = "voip_messages"',
-                'private const val TABLE_MESSAGES = "other" // TABLE_MESSAGES = "voip_messages"',
+                'tableName = "voip_messages"',
+                'tableName = "other" /* tableName = "voip_messages" */',
             )
         )
-        self.assertTrue('TABLE_MESSAGES = "voip_messages"' in p.read_text(), "mutation must keep the pin in a comment")
+        self.assertTrue('tableName = "voip_messages"' in p.read_text(), "mutation must keep the pin in a comment")
         self.assert_problem("schema pin")
 
 

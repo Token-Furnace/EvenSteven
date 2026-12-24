@@ -1,5 +1,15 @@
 package org.evensteven.phone.ui.messages
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,13 +38,32 @@ import org.evensteven.phone.R
  * and feeds the outcome back through the reducer.
  */
 @Composable
-fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSend: () -> Unit) {
+fun MessageComposer(
+    state: ThreadUiState,
+    onDraftChanged: (String) -> Unit,
+    onSend: () -> Unit,
+    onRemovePicture: () -> Unit = {},
+    gifStillNotice: String? = null
+) {
     state.visibleSendError?.let { error ->
         Text(
             text = error,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(bottom = 6.dp)
+        )
+    }
+
+    state.attachedPicture?.let { uri ->
+        AttachedPicture(uri, removable = !state.sendingPicture, onRemove = onRemovePicture)
+    }
+
+    gifStillNotice?.let { notice ->
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(bottom = 6.dp).testTag("messages_mms_gif_still_notice")
         )
     }
 
@@ -93,6 +122,38 @@ fun MessageComposer(state: ThreadUiState, onDraftChanged: (String) -> Unit, onSe
         }
     }
 }
+
+/** The picture waiting to be sent, with the way to take it off again (#974, #1106). One preview for every composer. */
+@Composable
+internal fun AttachedPicture(uri: String, removable: Boolean, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val image by produceState<ImageBitmap?>(null, uri) {
+        value = withContext(Dispatchers.IO) { decodeBoundedUri(context, Uri.parse(uri), maxSide = PREVIEW_PIXELS) }
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(bottom = 6.dp).testTag("messages_attached_picture")
+    ) {
+        val shown = image
+        if (shown != null) {
+            Image(
+                bitmap = shown,
+                contentDescription = stringResource(R.string.messages_mms_picture_attached),
+                modifier = Modifier.size(72.dp)
+            )
+        } else {
+            Text(stringResource(R.string.messages_mms_picture_attached))
+        }
+        TextButton(
+            onClick = onRemove,
+            enabled = removable,
+            modifier = Modifier.testTag("messages_remove_picture")
+        ) { Text(stringResource(R.string.messages_mms_remove_picture)) }
+    }
+}
+
+private const val PREVIEW_PIXELS = 256
 
 @Composable
 private fun composerCounterLineText(line: ComposerCounterLine): String = when (line.kind) {

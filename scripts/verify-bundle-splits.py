@@ -73,14 +73,15 @@ def graded_lib_basenames(names, abis=None):
     return {Path(name).name for name in names if _graded_entry_abi(name, allowed)}
 
 
-def aggregate(results, required_libs=()):
+def aggregate(results, required_libs=(), forbidden_libs=()):
     """Pure aggregation over per-APK results.
 
     Each result: {"name", "has_graded_libs", "ok", "graded_libs"} where
     graded_libs holds full entry paths (lib/<abi>/<name>.so) of libraries
     verify-16k-apk.py graded. Only has_graded_libs results contribute to
     (or can fail) the verdict, and only their graded_libs count towards
-    required_libs (NAME matches any ABI, ABI/NAME matches that ABI).
+    required_libs (NAME matches any ABI, ABI/NAME matches that ABI) and
+    forbidden_libs (same grammar; issue #23 AAR-less legs).
     """
     graded = [r for r in results if r["has_graded_libs"]]
     basenames, abi_names = set(), set()
@@ -93,6 +94,12 @@ def aggregate(results, required_libs=()):
     missing = sorted(
         req for req in set(required_libs)
         if req not in abi_names and ("/" in req or req not in basenames))
+    forbidden_paths = verify16k.required_paths(GRADED_ABIS, forbidden_libs) \
+        if forbidden_libs else set()
+    forbidden_present = sorted(
+        {entry for r in graded for entry in r.get("graded_libs", ())
+         if entry in forbidden_paths}
+    )
     failed = [r["name"] for r in graded if not r["ok"]]
     errors = []
     if not graded:
@@ -100,12 +107,16 @@ def aggregate(results, required_libs=()):
     errors.extend(f"graded APK failed: {name}" for name in failed)
     if missing:
         errors.append(f"required libraries absent from graded libs: {missing}")
+    if forbidden_present:
+        errors.append(f"forbidden libraries present in graded libs: {forbidden_present}")
     return {
         "verdict_ok": not errors,
         "graded_apks": len(graded),
         "skipped_apks": len(results) - len(graded),
         "failed_apks": failed,
         "missing_required_libs": missing,
+        "forbidden_libs": sorted(set(forbidden_libs)),
+        "forbidden_present": forbidden_present,
         "errors": errors,
     }
 
@@ -154,6 +165,8 @@ def build_inventory(results, verdict, bundletool=None, device_spec=None,
         "skipped_apks": verdict["skipped_apks"],
         "failed_apks": list(verdict["failed_apks"]),
         "missing_required_libs": list(verdict["missing_required_libs"]),
+        "forbidden_libs": list(verdict.get("forbidden_libs", ())),
+        "forbidden_present": list(verdict.get("forbidden_present", ())),
         "apks": apks,
     }
 
@@ -241,6 +254,8 @@ def main(argv) -> int:
                     help="comma-separated ABI filter, e.g. arm64-v8a,x86_64 (default: all graded)")
     ap.add_argument("--require-lib", action="append", default=None, metavar="NAME",
                     help="require NAME (or ABI/NAME) in the graded-libs union (repeatable)")
+    ap.add_argument("--forbid-lib", action="append", default=None, metavar="NAME",
+                    help="forbid NAME (or ABI/NAME) in the graded-libs union (repeatable)")
     ap.add_argument("--require-zipalign", action="store_true",
                     help="also require `zipalign -c -P 16 -v 4` to pass per graded APK")
     ap.add_argument("--zipalign", default=None, help="path to zipalign (default: $ZIPALIGN or PATH)")
@@ -258,11 +273,13 @@ def main(argv) -> int:
     args = ap.parse_args(argv[1:])
     abis = {a.strip() for a in args.abi.split(",") if a.strip()} if args.abi else set()
     required_libs = tuple(args.require_lib or ())
+    forbidden_libs = tuple(args.forbid_lib or ())
     if args.abi is not None and (not abis or abis - GRADED_ABIS):
         print(f"error: select 64-bit ABIs from {sorted(GRADED_ABIS)}", file=sys.stderr)
         return 2
-    try:  # fail on malformed requirement names before grading anything
+    try:  # fail on malformed requirement/forbid names before grading anything
         verify16k.required_paths(GRADED_ABIS, required_libs)
+        verify16k.required_paths(GRADED_ABIS, forbidden_libs)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -294,7 +311,7 @@ def main(argv) -> int:
     results, io_errors, lines = analyze_apks(args.apks, abis, zipalign_bin, args.require_zipalign)
     for line in lines:
         print(line)
-    verdict = aggregate(results, required_libs)
+    verdict = aggregate(results, required_libs, forbidden_libs)
     for e in verdict["errors"]:
         print(f"  ERROR: {e}")
     ok = verdict["verdict_ok"] and not io_errors

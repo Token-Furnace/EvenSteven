@@ -1,8 +1,14 @@
 package org.evensteven.phone.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -48,20 +54,22 @@ class MessagesThreadDeleteConfirmTest {
         var deleteCount = 0
         composeRule.setContent {
             MaterialTheme {
-                ThreadConversation(
-                    title = "Alice",
-                    headerSubtitle = "SIP • alice@pbx.local",
-                    registrationKind = RegistrationKind.REGISTERED,
-                    bannerText = null,
-                    canCall = false,
-                    items = emptyList(),
-                    listState = rememberLazyListState(),
-                    isOnline = true,
-                    onCall = {},
-                    onDeleteThread = { deleteCount++ },
-                    onLongPressMessage = {},
-                    onRetryMessage = {},
-                )
+                Column {
+                    ThreadConversation(
+                        title = "Alice",
+                        headerSubtitle = "SIP • alice@pbx.local",
+                        registrationKind = RegistrationKind.REGISTERED,
+                        bannerText = null,
+                        canCall = false,
+                        items = emptyList(),
+                        listState = rememberLazyListState(),
+                        isOnline = true,
+                        onCall = {},
+                        onDeleteThread = { deleteCount++ },
+                        onLongPressMessage = {},
+                        onRetryMessage = {},
+                    )
+                }
             }
         }
         val ctx = InstrumentationRegistry.getInstrumentation().targetContext
@@ -74,14 +82,14 @@ class MessagesThreadDeleteConfirmTest {
 
         // Cancel is the safe default: dialog closes, thread kept.
         composeRule.onNodeWithTag("messages_delete_conversation_cancel_button").performClick()
-        assertTrue(
-            "dialog must be gone after Cancel",
-            composeRule.onNodeWithText(message).fetchSemanticsNode() == null
-        )
+        composeRule.waitUntil("dialog must be gone after Cancel", 5_000) {
+            composeRule.onAllNodesWithText(message).fetchSemanticsNodes().isEmpty()
+        }
         assertEquals("Cancel must not delete", 0, deleteCount)
 
         // Explicit confirm deletes exactly this thread, once.
         composeRule.onNodeWithTag("messages_thread_header_delete_button").performClick()
+        waitUntilDeleteConfirmEnabled()
         composeRule.onNodeWithTag("messages_delete_conversation_confirm_button").performClick()
         assertEquals(1, deleteCount)
     }
@@ -94,6 +102,7 @@ class MessagesThreadDeleteConfirmTest {
                 ThreadList(
                     items = listOf(threadItem()),
                     listState = rememberLazyListState(),
+                    previousNewestKey = remember { mutableStateOf<String?>(null) },
                     hasEnabledSip = true,
                     onOpen = { _, _ -> },
                     onDeleteConversation = { deleted += it },
@@ -111,15 +120,32 @@ class MessagesThreadDeleteConfirmTest {
 
         // Cancel is the safe default: dialog closes, thread kept.
         composeRule.onNodeWithTag("messages_delete_conversation_cancel_button").performClick()
-        assertTrue(
-            "dialog must be gone after Cancel",
-            composeRule.onNodeWithText(message).fetchSemanticsNode() == null
-        )
+        composeRule.waitUntil("dialog must be gone after Cancel", 5_000) {
+            composeRule.onAllNodesWithText(message).fetchSemanticsNodes().isEmpty()
+        }
         assertTrue("Cancel must not delete", deleted.isEmpty())
 
         // Explicit confirm deletes exactly this thread, once.
         composeRule.onNodeWithTag("messages_thread_delete_button").performClick()
+        waitUntilDeleteConfirmEnabled()
         composeRule.onNodeWithTag("messages_delete_conversation_confirm_button").performClick()
         assertEquals(listOf("acc-1|alice@pbx.local"), deleted)
+    }
+
+    /**
+     * #1133/#1134: the shared dialog gates its Delete button until the
+     * count/role facts load (`enabled = facts != null`,
+     * MessagesConversation.kt confirmButton), so the tap must wait for the
+     * button instead of racing the dialog's first frame.
+     */
+    private fun waitUntilDeleteConfirmEnabled() {
+        composeRule.waitUntil(
+            "messages_delete_conversation_confirm_button must be enabled once the delete facts load",
+            5_000
+        ) {
+            composeRule.onAllNodes(hasTestTag("messages_delete_conversation_confirm_button") and isEnabled())
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
     }
 }

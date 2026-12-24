@@ -14,8 +14,9 @@ import org.junit.Test
  * Pure JVM tests for the composer counter: the [ThreadUiState] hint (which
  * passes `line = null`) and [composerCounterLines] for token and picture hints.
  *
- * C1 gives a token text over 160 bytes a 2048-byte limit (long token text),
- * so 161 bytes is not over limit; 2049 bytes is.
+ * #949: on a token-only line without a picture the direct port's limit is
+ * 160 characters (String.length), not bytes, so the hint claims no byte
+ * limit there; with a picture the 2048 limit applies.
  */
 class MessagesComposerCounterTest {
 
@@ -72,17 +73,19 @@ class MessagesComposerCounterTest {
     }
 
     @Test
-    fun tokenLineWith150CharsAndEmojiIsMultiPartAndUsesTheLongTokenLimit() {
+    fun tokenLineWith150CharsAndEmojiIsMultiPartAndClaimsNoByteLimit() {
         // 153 bytes, but UCS-2 and so more than one SMS part (3GPP TS 23.040, 9.2.3.24.1).
+        // #949: 151 characters (String.length), so the token port sends it;
+        // no byte limit is claimed on a token-only line without a picture.
         val draft = "a".repeat(149) + "😀"
         val hint = tokenHint(draft)
         assertEquals(150, hint.chars)
         assertEquals(153, hint.bytes)
-        assertEquals(2048, hint.limitBytes)
+        assertNull(hint.limitBytes)
         assertFalse(hint.overLimit)
         assertEquals(
             listOf(
-                ComposerCounterLine(ComposerCounterKind.BYTES, bytes = 153, limitBytes = 2048),
+                ComposerCounterLine(ComposerCounterKind.MULTIPLE_TEXTS, chars = 150, parts = 3),
                 ComposerCounterLine(ComposerCounterKind.SPECIAL_CHARACTERS)
             ),
             composerCounterLines(hint)
@@ -90,17 +93,17 @@ class MessagesComposerCounterTest {
     }
 
     @Test
-    fun tokenLineWith161BytesUsesTheLongTokenLimit() {
-        // C1: a token text over 160 bytes is a long token text with a 2048-byte
-        // limit, not an over-limit draft.
+    fun tokenLineOver160BytesButUnder160CharactersIsNotOverLimit() {
+        // #949: the port counts characters (String.length 159 here), not
+        // bytes, so 161 bytes is not an over-limit draft on a token line.
         val draft = "a".repeat(157) + "😀"
         val hint = tokenHint(draft)
         assertEquals(161, hint.bytes)
-        assertEquals(2048, hint.limitBytes)
+        assertNull(hint.limitBytes)
         assertFalse(hint.overLimit)
         assertEquals(
             listOf(
-                ComposerCounterLine(ComposerCounterKind.BYTES, bytes = 161, limitBytes = 2048),
+                ComposerCounterLine(ComposerCounterKind.MULTIPLE_TEXTS, chars = 158, parts = 3),
                 ComposerCounterLine(ComposerCounterKind.SPECIAL_CHARACTERS)
             ),
             composerCounterLines(hint)
@@ -111,7 +114,9 @@ class MessagesComposerCounterTest {
     fun tokenLineOver2048BytesIsOverLimit() {
         val hint = tokenHint("a".repeat(2049))
         assertEquals(2049, hint.bytes)
-        assertEquals(2048, hint.limitBytes)
+        // #949: without a picture the token-only hint has no byte limit;
+        // 2049 characters is over the port's 160-character limit anyway.
+        assertNull(hint.limitBytes)
         assertTrue(hint.overLimit)
         assertEquals(
             listOf(ComposerCounterLine(ComposerCounterKind.TOO_LONG)),
@@ -204,6 +209,26 @@ class MessagesComposerCounterTest {
         assertEquals(listOf(ComposerCounterKind.TOO_LONG), kinds(shown("a".repeat(161), tokenOnly)))
         // Not a phone number: goes by SIP, the token's limit does not apply.
         assertEquals(listOf(ComposerCounterKind.MULTIPLE_TEXTS), kinds(shown("a".repeat(161), tokenOnly, peer = "alice@example.com")))
+    }
+
+    @Test
+    fun tokenOnlyThreadHintMatchesThePortWithEmojiAndWithAPicture() {
+        // The port compares String.length: an emoji counts as two, so
+        // 158 letters + emoji is its 160 limit and 159 + emoji is over.
+        assertEquals(
+            listOf(ComposerCounterKind.MULTIPLE_TEXTS, ComposerCounterKind.SPECIAL_CHARACTERS),
+            kinds(shown("a".repeat(158) + "😀", tokenOnly))
+        )
+        assertEquals(listOf(ComposerCounterKind.TOO_LONG), kinds(shown("a".repeat(159) + "😀", tokenOnly)))
+        // With a picture both lengths go out: the picture line, not too long.
+        assertEquals(
+            listOf(ComposerCounterKind.PICTURE),
+            kinds(shown("a".repeat(159) + "😀", tokenOnly, hasPicture = true))
+        )
+        assertEquals(
+            listOf(ComposerCounterKind.PICTURE),
+            kinds(shown("a".repeat(161), tokenOnly, hasPicture = true))
+        )
     }
 
     @Test

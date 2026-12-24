@@ -49,6 +49,10 @@ data class UnifiedCallInfo(
     /** Spam list naming this caller, for the warning while it rings. */
     val spamListName: String? = null,
     val mediaEncryption: SipMediaEncryption = SipMediaEncryption.NONE,
+    /** SIP for this call runs over TLS (#50). False also means unknown. */
+    val signalingEncrypted: Boolean = false,
+    /** Merged calls only: how well the other leg is protected (#50). */
+    val mergedLegProtection: CallProtection? = null,
     val encryptionVerified: Boolean = false,
     val zrtpSasToken: String = "",
     val isVideoCall: Boolean = false,
@@ -61,6 +65,14 @@ data class UnifiedCallInfo(
      * request. Reuses [AudioRoute]; there is no parallel route enum.
      */
     val requestedAudioRoute: AudioRoute? = null,
+    /**
+     * #1160: true once the USER picked a route in this call (audio tile /
+     * chooser tap via the coordinator's public selectAudioRoute). Video
+     * upgrade paths must not override a user pick by forcing SPEAKER;
+     * system dispatches (video upgrade itself, preselect, auto BT moves)
+     * never set this. Per-call: a fresh call starts false.
+     */
+    val audioRouteChosenByUser: Boolean = false,
     /**
      * Playback route the engine classified as actually applied. Null means
      * unknown: no engine event has confirmed a route (never inferred from

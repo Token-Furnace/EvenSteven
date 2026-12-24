@@ -77,6 +77,15 @@ type RelayEventCallback interface {
 	OnRelayMediaFailed(key string, reason string)
 }
 
+// RelayDateFailureCallback receives the async relay-setup TLS certificate-date
+// verdict (#1209): the test connection runs off the Ensure* caller's thread, so
+// a wrong-date certificate surfaces here as the dedicated clock-skew refusal
+// reason (issue #598 semantics) instead of being swallowed until the next
+// synchronous probe. code is -2 expired / -3 not yet valid.
+type RelayDateFailureCallback interface {
+	OnRelaySetupDateFailure(key string, code int)
+}
+
 type androidIfaceDTO struct {
 	Name      string   `json:"name"`
 	Index     int      `json:"index"`
@@ -92,6 +101,7 @@ var (
 	ifaceMu            sync.RWMutex
 	cachedIfacesJSON   string
 	registerNetmonOnce sync.Once
+	dateFailureCb      RelayDateFailureCallback
 
 	server *tsnet.Server
 	// Closed when the current server's Start has returned.
@@ -537,6 +547,16 @@ func Logout() {
 // #625), or -1 if Tailscale is not running or relay creation fails
 // otherwise (fail-closed: callers must refuse registration).
 //
+// #1209: the caller (main thread) NEVER waits for network here. The TLS
+// test connection (certificate-date probe) runs off-thread; this call
+// returns the port immediately so registration proceeds without waiting
+// for the test. A wrong-date verdict still surfaces fail-closed: once
+// the async test completes it is cached on the relay, a later EnsureSipRelay
+// returns -2/-3 without waiting (no network), and RelayDateFailureCallback
+// fires so the app renders the dedicated clock-skew refusal (issue #598
+// semantics preserved). A test still in flight returns the port
+// tentatively; non-date test failures stay lazy exactly as before.
+//
 // For TLS transport the bridge terminates TLS: liblinphone speaks plaintext
 // to the loopback leg and the bridge dials the remote with verified TLS
 // (issue #377). caCertPath, when non-empty, is a PEM CA bundle used as the
@@ -560,41 +580,45 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	key := fmt.Sprintf("%s:%d:%s", strings.ToLower(strings.TrimSpace(remoteHost)), remotePort, t)
 
 	// Double-checked insertion, mirroring EnsureSocksRelay: capture
-	// the run/stop generations before creation (which now includes
-	// the startTlsTunnel eager probe dial, widening the race window)
-	// and re-check them under mu at insertion below.
+	// the run/stop generations before creation and re-check them under
+	// mu at insertion below. The TLS test connection (#1209) never runs
+	// on this thread: it is kicked off-thread, coalesced single-flight,
+	// and its completion is discarded when the captured generations moved
+	// (stop/start/StopAllRelays raced the test).
 	mu.Lock()
 	capturedRunGen, capturedStopGen := runGen, relayStopGen
 	if existing, ok := relays[key]; ok {
 		port := existing.localPort
 		mu.Unlock()
+		dateBad := false
+		var cachedCode int
 		if t == "TLS" {
-			// #598 residual reuse probe: creation-time eager probes
-			// (#625/#1054) classify cert-date failures at relay
-			// creation, but this fast path returned the existing port
-			// unconditionally — a certificate rotated expired on a
-			// live reused relay was swallowed per-connection forever.
-			// Probe the EXISTING instance's remote TLS leg exactly
-			// like the creation probe (probeSipTlsDateCode, parity
-			// cross-ref startTlsTunnel): a date failure (-2/-3) is
-			// returned instead of the port WITHOUT closing or
-			// deleting the relay — every subsequent Ensure re-probes
-			// consistently, and closing mid-call stays deferred
-			// aggression. Non-date probe failure returns the port;
-			// the lazy per-connection dial is unchanged. TCP/UDP
-			// have no TLS leg and keep the unconditional port return.
-			dateCode, _ := probeSipTlsDateCode(existing, context.Background())
-			mu.Lock()
-			if relays[key] != existing {
-				// StopAllRelays raced the probe: fail closed.
-				mu.Unlock()
-				return -1
-			}
-			port = existing.localPort
+			// #598 residual reuse test: creation-time probes classify
+			// cert-date failures at relay creation, but this fast path
+			// returns the existing port unconditionally — a certificate
+			// rotated expired on a live reused relay must still surface.
+			// The test connection runs OFF this thread (#1209): the
+			// verdict already cached by an earlier async test is read
+			// first so THIS call returns fail-closed without any network
+			// wait, exactly like the synchronous probe did; the async
+			// retest (coalesced while one is in flight) is kicked after,
+			// preserving retest-on-each-call off the caller's thread.
+			existing.dateMu.Lock()
+			done, code := existing.dateProbeDone, existing.dateCode
+			existing.dateMu.Unlock()
+			dateBad = done && (code == -2 || code == -3)
+			cachedCode = code
+			kickAsyncDateProbe(existing, capturedRunGen, capturedStopGen)
+		}
+		mu.Lock()
+		if relays[key] != existing {
+			// StopAllRelays raced the fast path: fail closed.
 			mu.Unlock()
-			if dateCode != -1 {
-				return dateCode
-			}
+			return -1
+		}
+		mu.Unlock()
+		if dateBad {
+			return cachedCode
 		}
 		return port
 	}
@@ -612,8 +636,10 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 	inst, err := startSipRelay(context.Background(), srv, GetTailscaleIP, strings.TrimSpace(remoteHost), remotePort, t, tlsRootCAs)
 	if err != nil {
 		emitLog("SIP relay error for " + key + ": " + err.Error())
-		// -2/-3 on a certificate-date failure (eager probe in
-		// startTlsTunnel), -1 otherwise — same contract as EnsureSocks*.
+		// Creation still fails closed on listen/setup errors; the TLS
+		// certificate-date test connection (#1209) is async and never
+		// reaches here — its verdict arrives via RelayDateFailureCallback
+		// and the cached code on later Ensure calls.
 		return relayTLSDateFailureCode(err)
 	}
 
@@ -628,27 +654,40 @@ func EnsureSipRelay(remoteHost string, remotePort int, transport string, caCertP
 		port := existing.localPort
 		mu.Unlock()
 		inst.close()
+		dateBad := false
+		var cachedCode int
 		if t == "TLS" {
-			// Reuse probe of the winner (same as the fast path above):
-			// a date-bad SIP leg surfaces -2/-3 instead of the port.
-			dateCode, _ := probeSipTlsDateCode(existing, context.Background())
-			mu.Lock()
-			if relays[key] != existing {
-				// StopAllRelays raced the probe: fail closed.
-				mu.Unlock()
-				return -1
-			}
-			port = existing.localPort
+			// Reuse test of the winner (same as the fast path above):
+			// cached verdict read first (fail-closed without waiting),
+			// async retest kicked after, off-thread and coalesced.
+			existing.dateMu.Lock()
+			done, code := existing.dateProbeDone, existing.dateCode
+			existing.dateMu.Unlock()
+			dateBad = done && (code == -2 || code == -3)
+			cachedCode = code
+			kickAsyncDateProbe(existing, capturedRunGen, capturedStopGen)
+		}
+		mu.Lock()
+		if relays[key] != existing {
+			// StopAllRelays raced the reuse test: fail closed.
 			mu.Unlock()
-			if dateCode != -1 {
-				return dateCode
-			}
+			return -1
+		}
+		mu.Unlock()
+		if dateBad {
+			return cachedCode
 		}
 		return port
 	}
 	relays[key] = inst
 	port := inst.localPort
 	mu.Unlock()
+
+	if t == "TLS" {
+		// #1209 creation test connection: off-thread, never on the caller's
+		// thread; wrong-date verdict cached + emitted when it completes.
+		kickAsyncDateProbe(inst, capturedRunGen, capturedStopGen)
+	}
 
 	emitLog(fmt.Sprintf("Tailnet SIP relay ready: 127.0.0.1:%d -> %s (%s)", port, remoteHost, t))
 	return port
@@ -763,6 +802,24 @@ func emitRelayMediaFailed(key, reason string) {
 	mu.Unlock()
 	if cb != nil {
 		cb.OnRelayMediaFailed(key, reason)
+	}
+}
+
+// SetRelayDateFailureCallback installs the callback notified when an async
+// relay-setup TLS certificate-date test connection (#1209) completes with a
+// wrong-date verdict. Passing nil clears it.
+func SetRelayDateFailureCallback(cb RelayDateFailureCallback) {
+	mu.Lock()
+	dateFailureCb = cb
+	mu.Unlock()
+}
+
+func emitRelayDateFailure(key string, code int) {
+	mu.Lock()
+	cb := dateFailureCb
+	mu.Unlock()
+	if cb != nil {
+		cb.OnRelaySetupDateFailure(key, code)
 	}
 }
 

@@ -50,6 +50,13 @@ enum class RemoteControlAuditOutcome {
 
     /** Request could not be parsed into the pipeline's request model. */
     REJECTED_MALFORMED,
+
+    /**
+     * Persisted handled-command store corrupt/unreadable at seed (#854 fail-closed):
+     * accepts refused for every envelope until the store is repaired and the process
+     * restarts; no command ran.
+     */
+    REJECTED_STORE_UNAVAILABLE,
 }
 
 /**

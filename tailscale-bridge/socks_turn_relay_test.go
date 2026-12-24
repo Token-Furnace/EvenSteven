@@ -2797,8 +2797,9 @@ func TestReplaceTurnAllocsOnClosedPairReleasesNewAllocs(t *testing.T) {
 // TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions pins the
 // cleanupLoop wiring (issue #53 watchdog): pruneIdlePairs reaps an
 // idle established pair only when the turnMode instance has no live
-// framed sessions; with a live session it is kept, and a non-turnMode
-// instance never reaps established pairs.
+// framed sessions; with a live session it is kept. A plain Tailscale
+// instance registers no sessions, so there idleness alone decides (#377):
+// a call whose BYE was lost must not hold its sockets forever.
 func TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions(t *testing.T) {
 	mkEstablishedIdle := func(callID string) *mediaRelayPair {
 		p := stubRelayPair(t, callID)
@@ -2832,14 +2833,12 @@ func TestCleanupPruneReapsEstablishedOnlyWithoutLiveSessions(t *testing.T) {
 		t.Fatal("held pair was closed")
 	}
 
-	// Non-turnMode instance: established pairs are never reaped by
-	// this path (plain instances do not register in s.sessions).
 	plain := &sipRelayInstance{key: "plain-test"}
 	plainPair := mkEstablishedIdle("plain-established")
 	plain.audioRelays = []*mediaRelayPair{plainPair}
 	plain.pruneIdlePairs()
-	if len(plain.audioRelays) != 1 || plain.audioRelays[0] != plainPair {
-		t.Fatalf("audioRelays = %v, want [plain-established] kept", plain.audioRelays)
+	if len(plain.audioRelays) != 0 || !plainPair.isClosed() {
+		t.Fatalf("audioRelays = %v, want the idle pair reaped and closed", plain.audioRelays)
 	}
 }
 

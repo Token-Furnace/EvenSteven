@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
@@ -142,10 +144,11 @@ internal fun RingSettingsDialog(
                 )
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth().heightIn(min = 48.dp)
                         .selectable(
                             selected = tone == RingTone.SystemDefault,
                             enabled = toneEnabled,
+                            role = Role.RadioButton,
                             onClick = { tone = RingTone.SystemDefault }
                         )
                         .padding(vertical = 2.dp),
@@ -154,8 +157,8 @@ internal fun RingSettingsDialog(
                     RadioButton(
                         selected = tone == RingTone.SystemDefault,
                         enabled = toneEnabled,
-                        onClick = { tone = RingTone.SystemDefault },
-                        modifier = Modifier.testTag("ring_tone_system")
+                        onClick = null,
+                        modifier = Modifier.padding(12.dp).testTag("ring_tone_system")
                     )
                     Text(
                         stringResource(R.string.ring_tone_system_default),
@@ -165,11 +168,12 @@ internal fun RingSettingsDialog(
                 preinstalled.forEach { item ->
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxWidth().heightIn(min = 48.dp)
                             .selectable(
                                 selected = tone is RingTone.Preinstalled &&
                                     (tone as RingTone.Preinstalled).uri == item.uri,
                                 enabled = toneEnabled,
+                                role = Role.RadioButton,
                                 onClick = { tone = RingTone.Preinstalled(item.uri) }
                             )
                             .padding(vertical = 2.dp),
@@ -179,8 +183,8 @@ internal fun RingSettingsDialog(
                             selected = tone is RingTone.Preinstalled &&
                                 (tone as RingTone.Preinstalled).uri == item.uri,
                             enabled = toneEnabled,
-                            onClick = { tone = RingTone.Preinstalled(item.uri) },
-                            modifier = Modifier.testTag("ring_tone_preinstalled")
+                            onClick = null,
+                            modifier = Modifier.padding(12.dp).testTag("ring_tone_preinstalled")
                         )
                         Text(item.title, style = MaterialTheme.typography.bodyMedium)
                     }

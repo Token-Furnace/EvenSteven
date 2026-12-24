@@ -162,12 +162,19 @@ class SipMuteSync599Test {
         val voip = section(
             connectionSource,
             "fun setMuted(muted: Boolean)",
-            "}"
+            "fun markDisconnected"
         )
         assertTrue(
             "VoipConnection.setMuted must push via the bound InCallService mute request",
-            voip.contains("inCallService?.setMuted(muted)")
+            voip.contains("service.setMuted(muted)")
         )
-        assertTrue("push must be callId-guarded", connectionSource.contains("if (sipCallId.isNullOrBlank()) return"))
+        assertTrue(
+            "push must be callId-guarded",
+            connectionSource.contains("if (sipCallId.isNullOrBlank()) {")
+        )
+        assertTrue(
+            "unbound push must fail loudly, never silently no-op (#1178)",
+            voip.contains("Log.w(TAG, \"setMuted refused: no InCallService bound\")")
+        )
     }
 }

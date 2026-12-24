@@ -131,7 +131,11 @@ internal object SeenStateMapper {
     /**
      * #532: coordinator end summary -> wire telemetry DTO. Unknowns stay
      * null so the DTO omits them; the summary carries no peer address, reason
-     * phrase or Server value to map.
+     * phrase or Server value to map. The structured acceptance-#2 fields
+     * pass through when the summary carries them and fall back to the honest
+     * coordinator-side derivation from the summary's own call facts (a
+     * summary built before the fields existed still yields them); absent
+     * facts stay null so the wire omits - never a fabricated value.
      */
     fun callEnd(summary: SipCallTransitions.CallEndSummary): SeenCallEnd =
         SeenCallEnd(
@@ -142,5 +146,9 @@ internal object SeenStateMapper {
             video = summary.video,
             endedAtMs = summary.endedAtMs,
             endedElapsedMs = summary.endedElapsedMs,
+            requestType = summary.requestType
+                ?: SipCallTransitions.seenEndRequestType(summary.code, summary.connected, summary.locallyEnded),
+            rejectedMedia = summary.rejectedMedia
+                ?: SipCallTransitions.seenEndRejectedMedia(summary.code, summary.video, summary.locallyEnded),
         )
 }

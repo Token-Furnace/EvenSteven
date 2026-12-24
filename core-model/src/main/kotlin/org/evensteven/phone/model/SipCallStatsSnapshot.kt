@@ -105,5 +105,23 @@ data class SipCallStatsSnapshot(
     val micEnabled: Boolean? = null,
 
     /** `Call.getMicrophoneMuted()`; null when the engine cannot report it. */
-    val microphoneMuted: Boolean? = null
+    val microphoneMuted: Boolean? = null,
+
+    /**
+     * The engine's own rating from 0 to 5, null when it has none yet. For
+     * diagnosis only: it mixes all streams and both directions, and knows
+     * nothing about codecs or frozen pictures.
+     */
+    val engineRating: Float? = null,
+
+    /** Figures of the video stream; null without video. */
+    val videoStream: VideoStreamStats? = null,
+
+    /**
+     * ms since engine last observed a far-end RTCP report (observation-based,
+     * see LinphoneStatsMapping.FarReportAgeTracker); null = none observed yet
+     * on this call; when null or stale the far-end sending-loss figure is
+     * unknown, never a measured 0. No address/identity.
+     */
+    val farReportAgeMs: Long? = null,
 )

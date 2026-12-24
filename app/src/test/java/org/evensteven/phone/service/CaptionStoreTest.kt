@@ -346,4 +346,68 @@ class CaptionStoreTest {
         assertTrue(store.isClosed())
         assertEquals(emptyMap<CaptionDirection, Any>(), store.snapshot().partials)
     }
+
+    // ==================================================================
+    // #1041: Open line at hold is saved
+    // ==================================================================
+    @Test
+    fun openLineAtHoldIsSaved() {
+        val generation = AtomicLong(2L)
+        val store = buildStore(generation = generation)
+        // Simulate an open partial that was built up before hold (on the current/old generation).
+        store.onPartial(key(generation = 2L), "hello before hold")
+        // Mimic the fix: finalize open lines before the generation advances.
+        store.finalizeOpenPartials()
+        // After finalization, the partial should be gone and a segment should exist.
+        val snap = store.snapshot()
+        assertTrue("partials must be cleared after finalizeOpenPartials", snap.partials.isEmpty())
+        // The text from the open partial should have been saved as a final segment.
+        val segments = snap.segments.filter { it.text == "hello before hold" }
+        assertTrue("open line text must be saved as a segment", segments.isNotEmpty())
+        // It must be a FINAL segment on the right direction, carrying the old generation's tMs.
+        assertEquals(1, segments.size)
+        assertEquals(CaptionKind.FINAL, segments.single().kind)
+        assertEquals(CaptionDirection.NEAR, segments.single().direction)
+    }
+
+    // ==================================================================
+    // #1041: Queued speech at hold is saved or marked as a gap
+    // ==================================================================
+    @Test
+    fun queuedSpeechAtHoldIsSavedOrMarkedAsGap() {
+        val generation = AtomicLong(2L)
+        val store = buildStore(generation = generation)
+        // Queued speech on both directions, still open (unfinalised) at hold (on the current/old generation).
+        store.onPartial(key(generation = 2L, direction = PcmTapDirection.NEAR), "near speech before hold")
+        store.onPartial(key(generation = 2L, direction = PcmTapDirection.FAR), "far speech before hold")
+        assertEquals(2, store.snapshot().partials.size)
+        // At hold, finalize open lines before the generation advances.
+        store.finalizeOpenPartials()
+        val snap = store.snapshot()
+        // No partial lingers after hold - all queued speech is saved or marked.
+        assertTrue("no partial lingers after hold", snap.partials.isEmpty())
+        // Both sides' speech is saved as final segments (nothing silently lost).
+        val texts = snap.segments.map { it.text }.toSet()
+        assertTrue("near queued speech saved", texts.contains("near speech before hold"))
+        assertTrue("far queued speech saved", texts.contains("far speech before hold"))
+        assertEquals(2, snap.segments.size)
+        assertTrue(snap.segments.all { it.kind == CaptionKind.FINAL })
+    }
+
+    // ==================================================================
+    // #1041: Late result from before hold never appears as live line after resume
+    // ==================================================================
+    @Test
+    fun lateResultFromBeforeHoldNeverAppearsAfterResume() {
+        val generation = AtomicLong(2L)
+        val store = buildStore(generation = generation)
+        // A final from the old generation should be dropped.
+        store.onFinal(key(generation = 1L), "late old-generation final")
+        assertTrue(store.snapshot().segments.isEmpty())
+        // A final from the current generation should be accepted.
+        store.onFinal(key(generation = 2L), "current")
+        assertEquals(1, store.snapshot().segments.size)
+        // The store should still be consistent: no stale results lingering.
+        assertTrue(store.snapshot().partials.isEmpty())
+    }
 }

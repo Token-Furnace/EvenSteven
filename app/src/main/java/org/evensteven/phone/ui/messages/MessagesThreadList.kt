@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.ui.KeepNewestRowVisible
 
 /** Empty state shown when there are no conversations. Rendering only: no model/SDK types. */
 @Composable
@@ -95,6 +97,7 @@ fun MessagesEmptyState(hasEnabledSip: Boolean, onComposeNew: () -> Unit) {
 fun ThreadList(
     items: List<ThreadListItemUi>,
     listState: LazyListState,
+    previousNewestKey: MutableState<String?>,
     hasEnabledSip: Boolean,
     onOpen: (Int, ThreadListItemUi) -> Unit,
     onDeleteConversation: (String) -> Unit,
@@ -111,6 +114,7 @@ fun ThreadList(
     // First occurrence keeps the bare threadKey (original key); duplicates get a
     // stable suffix so duplicate threads stay visible instead of crashing LazyColumn.
     val keys = remember(items) { stableMessageKeys(items.map { it.threadKey }) }
+    KeepNewestRowVisible(keys.firstOrNull(), listState, previousNewestKey)
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 92.dp),
@@ -129,6 +133,7 @@ fun ThreadList(
     pendingDelete?.let { pending ->
         DeleteConversationConfirmDialog(
             conversationTitle = pending.title,
+            threadKey = pending.threadKey,
             onConfirm = {
                 pendingDelete = null
                 onDeleteConversation(pending.threadKey)
@@ -197,7 +202,12 @@ private fun ThreadRow(item: ThreadListItemUi, onOpen: () -> Unit, onDelete: () -
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = item.preview.ifBlank { stringResource(R.string.messages_mms_picture_message) },
+                        text = item.preview.ifBlank {
+                            stringResource(
+                                if (item.previewIsCannotShow) R.string.messages_sip_cannot_show
+                                else R.string.messages_mms_picture_message
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (item.hasUnread) {
                             MaterialTheme.colorScheme.onSurface

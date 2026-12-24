@@ -232,10 +232,15 @@ class CaptionPipelineTest {
             feedTone(h.pipeline, PcmTapDirection.NEAR, 1600)
             waitUntil { h.pipeline.telemetry(PcmTapDirection.NEAR).consumedSamples >= 1600 }
             waitUntil { h.pipeline.snapshotCaptions().segments.isNotEmpty() }
-            val before = h.pipeline.snapshotCaptions().segments.size
+            // #1041: setGeneration is a boundary and finalizes any open partial
+            // (speech spoken before the boundary) into a FINAL segment, so the
+            // baseline must be taken AFTER the boundary call, not before it.
+            // The late old-generation final that follows is still dropped by the
+            // stale-generation gate and must add no segment.
             h.pipeline.setGeneration(99L)
+            val afterBoundary = h.pipeline.snapshotCaptions().segments.size
             h.store.onFinal(CaptionKey(1L, PcmTapDirection.NEAR, 12345L, 0, 0L), "late old-generation final")
-            assertEquals(before, h.pipeline.snapshotCaptions().segments.size)
+            assertEquals("late old-generation final must add no segment", afterBoundary, h.pipeline.snapshotCaptions().segments.size)
         } finally {
             close(h)
         }
@@ -255,9 +260,14 @@ class CaptionPipelineTest {
         try {
             feedTone(h.pipeline, PcmTapDirection.NEAR, 1600)
             waitUntil { h.pipeline.snapshotCaptions().segments.isNotEmpty() }
-            val segmentsBeforeOff = h.pipeline.snapshotCaptions().segments.size
             // OFF, in the coordinator's order: new generation, then the gate.
             h.pipeline.setGeneration(99L)
+            // #1041: the generation boundary is part of OFF and finalizes the
+            // pre-off open line into a FINAL segment before the gate closes, so
+            // the baseline is taken after setGeneration and before the gate and
+            // the post-off emissions: it includes that intentional pre-off
+            // final, and every post-off emission below must still add nothing.
+            val segmentsBeforeOff = h.pipeline.snapshotCaptions().segments.size
             h.pipeline.setCaptionsOn(false)
             Thread.sleep(50)
             val pushedAtOff = h.backend.pushed.get()

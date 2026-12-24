@@ -10,6 +10,13 @@ object SmsLength {
     const val TOKEN_SMS_BYTES = 160
     const val TOKEN_LONG_BYTES = 2048
 
+    /**
+     * The voip.ms direct port refuses a text over this many characters when
+     * it carries no picture. The port compares `String.length`, so an emoji
+     * counts as two and the unit is characters, not bytes (#949).
+     */
+    const val TOKEN_TEXT_CHARS = 160
+
     // ── on-air SMS limits (3GPP TS 23.040) ─────────────────────────
     const val SINGLE_GSM7 = 160
     const val PART_GSM7 = 153
@@ -114,14 +121,25 @@ object SmsLength {
     ): ComposerHint {
         val c = count(text)
         val cb = c.utf8Bytes
-        // 2048 bytes when the token request carries media_urls (a picture, or
-        // a long token text: over 160 bytes or more than one SMS part), otherwise
-        // the 160-byte token limit. A relay has the 2048-byte limit for every text.
+        // A token-only line without a picture is refused by the direct port
+        // over [TOKEN_TEXT_CHARS] characters (String.length), whatever its
+        // byte count or SMS part count, so this hint claims no byte limit
+        // there and flags over-limit by characters (#949). In every other
+        // provider case the byte limit applies: 2048 bytes when the request
+        // carries media_urls (a picture, or a long token text: over 160
+        // bytes or more than one SMS part), otherwise the 160-byte token
+        // limit. A relay has the 2048-byte limit for every text.
+        val tokenOnlyWithoutPicture = line?.token == true && !line.relay && !hasPicture
         val limitBytes = if (way == ProviderSendPolicy.Way.PROVIDER && line != null && (line.token || line.relay)) {
-            if (line.relay || hasPicture || cb > TOKEN_SMS_BYTES || c.parts > 1) TOKEN_LONG_BYTES else TOKEN_SMS_BYTES
+            if (tokenOnlyWithoutPicture) null
+            else if (line.relay || hasPicture || cb > TOKEN_SMS_BYTES || c.parts > 1) TOKEN_LONG_BYTES
+            else TOKEN_SMS_BYTES
         } else null
 
-        val overLimit = way == ProviderSendPolicy.Way.TOO_LARGE || (limitBytes != null && cb > limitBytes)
+        val overLimit = way == ProviderSendPolicy.Way.TOO_LARGE ||
+            (limitBytes != null && cb > limitBytes) ||
+            (tokenOnlyWithoutPicture && way == ProviderSendPolicy.Way.PROVIDER &&
+                text.length > TOKEN_TEXT_CHARS)
         val show = c.chars >= 120 || c.parts > 1 || overLimit
 
         return ComposerHint(

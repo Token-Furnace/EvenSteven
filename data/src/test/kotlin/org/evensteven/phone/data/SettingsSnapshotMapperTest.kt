@@ -26,6 +26,10 @@ class SettingsSnapshotMapperTest {
         assertEquals(ThemeMode.SYSTEM, settings.themeMode)
         assertTrue(settings.dynamicColor)
         assertTrue(settings.forceEmergencyViaSim)
+        assertNull(settings.emergencyNoSimLine)
+        assertNull(settings.emergencyLineFailLine)
+        assertTrue(settings.emergencyAllowUnencrypted)
+        assertTrue(settings.emergencyAllowPathSkip)
         assertEquals(ListTapBehavior.SMART_REMEMBER, settings.listTapBehavior)
         assertEquals(DialpadCallButtonMode.SELECTED_LINE, settings.dialpadCallButtonMode)
         assertEquals(DialpadSkin.MATERIAL_PILLS, settings.dialpadSkin)
@@ -154,6 +158,10 @@ class SettingsSnapshotMapperTest {
             // Strings like "true" must not be coerced to booleans.
             "dynamic_color" to "true",
             "force_emergency_via_sim" to 1,
+            "emergency_no_sim_line_key" to 123,
+            "emergency_line_fail_line_key" to true,
+            "emergency_allow_unencrypted" to "true",
+            "emergency_allow_path_skip" to 1,
             "list_tap_behavior" to 3,
             "dialpad_call_button_mode" to false,
             "dialpad_skin" to listOf("MATERIAL_PILLS"),
@@ -329,5 +337,38 @@ class SettingsSnapshotMapperTest {
             CaptionSpeed.UNKNOWN,
             SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTION_SPEED to "TURBO")).captionSpeed
         )
+    }
+
+    @Test
+    fun emergencyLineKeys_defaultsAndRoundTrip() {
+        // Default values when keys absent
+        val defaults = SettingsSnapshotMapper.map(emptyMap())
+        assertNull(defaults.emergencyNoSimLine)
+        assertNull(defaults.emergencyLineFailLine)
+        assertTrue(defaults.emergencyAllowUnencrypted)
+        assertTrue(defaults.emergencyAllowPathSkip)
+
+        // Round trip: stored SIP line ID
+        val sipLine = CallLineId.Sip("sip_emergency_1")
+        val stored = SettingsSnapshotMapper.map(
+            mapOf(
+                SettingsSnapshotMapper.KEY_EMERGENCY_NO_SIM_LINE to sipLine.storageKey,
+                SettingsSnapshotMapper.KEY_EMERGENCY_LINE_FAIL_LINE to sipLine.storageKey,
+                SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED to false,
+                SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP to false,
+            )
+        )
+        assertEquals(sipLine, stored.emergencyNoSimLine)
+        assertEquals(sipLine, stored.emergencyLineFailLine)
+        assertFalse(stored.emergencyAllowUnencrypted)
+        assertFalse(stored.emergencyAllowPathSkip)
+
+        // Blank strings should be null
+        val blanks = SettingsSnapshotMapper.map(
+            mapOf(
+                SettingsSnapshotMapper.KEY_EMERGENCY_NO_SIM_LINE to "  ",
+            )
+        )
+        assertNull(blanks.emergencyNoSimLine)
     }
 }

@@ -83,4 +83,23 @@ class LinphoneVideoUpgradeWatchTest {
         assertTrue(body.contains("videoFrameSeenKeys.add(key)"))
         assertTrue(body.contains("videoUpgradeWatch.onFrameDecoded(key)"))
     }
+
+    @Test
+    fun watchFailedRefusalReusesEndReasonTextLikeTheSettleVerdict() {
+        val failed = engine.substringAfter("LinphoneVideoUpgradeWatch.Verdict.FAILED -> {")
+            .substringBefore("LinphoneVideoUpgradeWatch.Verdict.NONE")
+        // Issue #532: the silent-peer watch-FAILED refusal must reuse
+        // endReasonText(call, ...) exactly like the settled StreamsRunning
+        // verdict, so a 488-class rejection carries code+phrase when
+        // errorInfo has them; the generic fallback stays when it does not.
+        assertTrue(
+            "watch-FAILED must pass endReasonText(call, \"video upgrade rejected\")",
+            failed.contains("refuseVideoUpgrade(key, call, endReasonText(call, \"video upgrade rejected\"))")
+        )
+        assertFalse(
+            "watch-FAILED must not hardcode the generic reason",
+            failed.contains("refuseVideoUpgrade(key, call, \"video upgrade rejected\")")
+        )
+        assertTrue("fallback text preserved", failed.contains("\"video upgrade rejected\""))
+    }
 }

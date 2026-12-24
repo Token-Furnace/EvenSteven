@@ -34,9 +34,9 @@
  * AudioStream field offsets, derived from the pinned SDK's own headers with a
  * host probe (app/src/main/cpp/tests/audio_stream_offsets_probe.c) and
  * independently cross-checked against the AAR's libmediastreamer2.so
- * disassembly (sizeof(AudioStream) == 768, ec == 360, volsend == 368,
- * volrecv == 376, sample_rate == 628, force_software_ec == 654,
- * MediaStream.factory == 224): linphone-sdk 5.4.129, LP64 only. Re-derive (and
+ * disassembly (sizeof(AudioStream) == 776, ec == 360, volsend == 368,
+ * volrecv == 376, sample_rate == 636, force_software_ec == 662,
+ * MediaStream.factory == 224): linphone-sdk 5.5.52, LP64 only. Re-derive (and
  * review every use) on an SDK bump. 32-bit ABIs have a different layout and
  * are not enabled.
  */
@@ -44,7 +44,7 @@
 #define TAP_AUDIO_STREAM_EC_OFFSET 360u
 #define TAP_AUDIO_STREAM_VOLSEND_OFFSET 368u
 #define TAP_AUDIO_STREAM_VOLRECV_OFFSET 376u
-#define TAP_AUDIO_STREAM_SAMPLE_RATE_OFFSET 628u
+#define TAP_AUDIO_STREAM_SAMPLE_RATE_OFFSET 636u
 #define TAP_MEDIA_STREAM_FACTORY_OFFSET 224u
 #define TAP_AUDIO_STREAM_EC_OFFSET_AVAILABLE 1
 #else

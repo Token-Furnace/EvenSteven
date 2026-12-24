@@ -13,10 +13,12 @@ Checks, per ABI:
   * Optionally required libraries (--require-lib, repeatable, basename):
     accept NAME for every selected ABI or ABI/NAME for one ABI.
     Duplicate ZIP entries for a graded lib name always fail closed.
+  * Optionally forbidden libraries (--forbid-lib, repeatable, same grammar;
+    issue #23 AAR-less legs): any matching library present fails closed.
 
 ELF32 libraries are reported but not graded (16 KiB applies to 64-bit ABIs).
 
-Usage: verify-16k-apk.py [--abi arm64-v8a,x86_64] [--require-lib NAME]... [--require-zipalign] [--json] APK
+Usage: verify-16k-apk.py [--abi arm64-v8a,x86_64] [--require-lib NAME]... [--forbid-lib NAME]... [--require-zipalign] [--json] APK
 Exit: 0 pass, 1 gate failure, 2 usage / I/O / no graded libraries for an ABI.
 
 """
@@ -159,7 +161,7 @@ def zip_data_offset(raw, header_offset: int) -> int:
     return header_offset + 30 + nlen + elen
 
 
-def analyze_apk(path: Path, abis: set, required_libs=()) -> dict:
+def analyze_apk(path: Path, abis: set, required_libs=(), forbidden_libs=()) -> dict:
     result = {"apk": str(path), "apk_sha256": None, "abis_requested": sorted(abis), "libs": []}
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -167,6 +169,7 @@ def analyze_apk(path: Path, abis: set, required_libs=()) -> dict:
             h.update(chunk)
     result["apk_sha256"] = h.hexdigest()
     present = set()
+    all_lib_names = set()
     with zipfile.ZipFile(path) as zf, path.open("rb") as raw:
         for info in zf.infolist():
             if not info.filename.endswith(".so") or not info.filename.startswith("lib/"):
@@ -176,6 +179,7 @@ def analyze_apk(path: Path, abis: set, required_libs=()) -> dict:
                 continue
             abi = parts[1]
             present.add(abi)
+            all_lib_names.add(info.filename)
             if abis and abi not in abis:
                 continue
             sha = hashlib.sha256()
@@ -217,6 +221,11 @@ def analyze_apk(path: Path, abis: set, required_libs=()) -> dict:
     result["duplicate_libs"] = duplicates
     result["required_libs"] = sorted(set(required_libs))
     result["missing_required_libs"] = missing_required
+    forbidden_present = sorted(
+        required_paths(abis or present, forbidden_libs) & all_lib_names
+    ) if forbidden_libs else []
+    result["forbidden_libs"] = sorted(set(forbidden_libs))
+    result["forbidden_present"] = forbidden_present
     result["errors"] = []
     if missing:
         result["errors"].append(f"requested ABI(s) absent from APK: {missing}")
@@ -229,6 +238,8 @@ def analyze_apk(path: Path, abis: set, required_libs=()) -> dict:
         result["errors"].append(f"duplicate ZIP entries in graded scope: {duplicates}")
     if missing_required:
         result["errors"].append(f"required libraries absent: {missing_required}")
+    if forbidden_present:
+        result["errors"].append(f"forbidden libraries present: {forbidden_present}")
     result["all_ok"] = not result["errors"] and not result["failing_libs"]
     return result
 
@@ -245,6 +256,8 @@ def main(argv) -> int:
                     help="comma-separated ABI filter, e.g. arm64-v8a,x86_64 (default: all present)")
     ap.add_argument("--require-lib", action="append", default=None, metavar="NAME",
                     help="require NAME for all selected ABIs or ABI/NAME for one (repeatable)")
+    ap.add_argument("--forbid-lib", action="append", default=None, metavar="NAME",
+                    help="forbid NAME for all selected ABIs or ABI/NAME for one (repeatable)")
     ap.add_argument("--require-zipalign", action="store_true",
                     help="also require `zipalign -c -P 16 -v 4` to pass")
     ap.add_argument("--zipalign", default=None, help="path to zipalign (default: $ZIPALIGN or PATH)")
@@ -252,8 +265,14 @@ def main(argv) -> int:
     args = ap.parse_args(argv[1:])
     abis = {a.strip() for a in args.abi.split(",") if a.strip()} if args.abi else set()
     required_libs = tuple(args.require_lib or ())
+    forbidden_libs = tuple(args.forbid_lib or ())
     if args.abi is not None and (not abis or abis - GRADED_ABIS):
         print(f"error: select 64-bit ABIs from {sorted(GRADED_ABIS)}", file=sys.stderr)
+        return 2
+    try:  # fail on malformed forbidden names before grading anything
+        required_paths(GRADED_ABIS, forbidden_libs)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
         return 2
     zipalign_bin = args.zipalign or __import__("os").environ.get("ZIPALIGN") or shutil.which("zipalign")
     if args.require_zipalign and not zipalign_bin:
@@ -261,7 +280,7 @@ def main(argv) -> int:
               "(set --zipalign or $ZIPALIGN)", file=sys.stderr)
         return 2
     try:
-        result = analyze_apk(args.apk, abis, required_libs)
+        result = analyze_apk(args.apk, abis, required_libs, forbidden_libs)
     except (OSError, ValueError, zipfile.BadZipFile) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

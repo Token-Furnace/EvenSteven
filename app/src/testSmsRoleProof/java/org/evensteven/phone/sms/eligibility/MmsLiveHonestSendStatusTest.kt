@@ -72,11 +72,11 @@ class MmsLiveHonestSendStatusTest {
     }
 
     @Test
-    fun rowsMarksUnconfirmedFailedMmsRowsAndKeepsCappedQuery() {
+    fun rowsMarksUnconfirmedFailedMmsRowsAndReadsEveryRowUncapped() {
         val rows = mmsLive.substringAfter("fun rows(")
         assertTrue(
-            "rows() must keep its capped query shape: _id DESC LIMIT 40",
-            rows.contains("\"_id DESC LIMIT 40\""),
+            "rows() must load every row since #1110, _id DESC without LIMIT",
+            rows.contains("\"_id DESC\"") && !rows.contains("LIMIT"),
         )
         assertTrue(
             "rows() must read resp_st so a persisted unconfirmed answer survives restart",

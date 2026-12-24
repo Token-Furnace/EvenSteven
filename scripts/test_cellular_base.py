@@ -7,6 +7,8 @@ from zipfile import ZipFile
 
 from check_base_modules import check
 
+import test_base_modules
+
 SCRIPT = Path(__file__).with_name("check_base_modules.py")
 BASE_ARM64 = "base/lib/arm64-v8a/libc++_shared.so"
 BASE_V7A = "base/lib/armeabi-v7a/libc++_shared.so"
@@ -19,7 +21,7 @@ class CellularBaseTests(unittest.TestCase):
         artifact = Path(directory.name) / ("app" + suffix)
         with ZipFile(artifact, "w") as archive:
             for path in paths:
-                archive.writestr(path, b"placeholder")
+                archive.writestr(path, test_base_modules.elf_bytes(path))
         return artifact
 
     def run_cli(self, *args):

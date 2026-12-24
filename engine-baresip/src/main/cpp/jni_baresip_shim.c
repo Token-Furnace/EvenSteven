@@ -126,6 +126,7 @@ struct call_entry {
     long long epoch;
     int ended;
     int seen_established;
+    int negotiated_enc;  /* last mode a MENC event confirmed; 0 = none */
     struct call_entry *next;
 };
 
@@ -330,6 +331,26 @@ static void emit_call_event(struct call_entry *ce, int kind, const char *s1,
         (*env)->ExceptionClear(env);
 }
 
+/*
+ * True when the peer's newest SDP keeps the audio but carries no SRTP key.
+ *
+ * RFC 4568 section 7.1.4 lets a session be modified by a new offer/answer
+ * exchange, and SRTP needs a valid "a=crypto" line in it (section 5.1.2).
+ * baresip reports SECURE when it finds one and nothing at all when it is
+ * gone, so the absence has to be looked for here. Audio port 0 means there
+ * is no audio stream to judge (RFC 3264 section 8.2).
+ *
+ * DTLS-SRTP needs no such check: its module does not offer plain RTP/AVP as
+ * an alternative, so libre itself refuses such a stream.
+ */
+static int remote_sdp_dropped_srtp(const struct call *call)
+{
+    struct sdp_media *m = stream_sdpmedia(audio_strm(call_audio(call)));
+    if (!m || sdp_media_rport(m) == 0)
+        return 0;
+    return !sdp_media_rattr_apply(m, "crypto", crypto_attr_is_usable, NULL);
+}
+
 /* ------------------------------------------------------------------ */
 /* baresip event handler                                               */
 /* ------------------------------------------------------------------ */
@@ -430,6 +451,10 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
     struct call_entry snap;
     int have_snap = 0;
     int enc_ordinal = 0;
+    int dropped_srtp = 0;
+    /* Read before taking g_lock: no baresip call is made under it. */
+    int no_srtp_key = ev == BEVENT_CALL_REMOTE_SDP && call &&
+                      remote_sdp_dropped_srtp(call);
     struct call *release_call = NULL;
     pthread_mutex_lock(&g_lock);
     struct call_entry *ce = call ? find_call_by_ptr_locked(call) : NULL;
@@ -452,6 +477,12 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         }
         if (ev == BEVENT_CALL_ESTABLISHED)
             ce->seen_established = 1;
+        if (ev == BEVENT_CALL_MENC)
+            ce->negotiated_enc = negotiated_mode_from_menc_text(text);
+        if (no_srtp_key && ce->negotiated_enc == 1 /* SRTP */) {
+            ce->negotiated_enc = 0;
+            dropped_srtp = 1;
+        }
     }
     pthread_mutex_unlock(&g_lock);
     if (!have_snap)
@@ -480,6 +511,12 @@ static void on_bevent(enum bevent_ev ev, struct bevent *event, void *arg)
         emit_call_event(&snap, 5, NULL, "", negotiated);
         break;
     }
+    case BEVENT_CALL_REMOTE_SDP:
+        /* #50: the call was encrypted and no longer is. The engine ends it
+         * when the user required encryption, else the screen warns. */
+        if (dropped_srtp)
+            emit_call_event(&snap, 5, NULL, NULL, 0);
+        break;
     case BEVENT_CALL_CLOSED:
         emit_call_event(&snap, 2, text && text[0] ? text : "closed", NULL, 0);
         break;

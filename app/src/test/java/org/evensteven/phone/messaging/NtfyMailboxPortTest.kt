@@ -543,7 +543,7 @@ class NtfyMailboxPortTest {
     }
 
     @Test
-    fun `an attachment that fails once stops the page before it and arrives with the next sync`() {
+    fun `an attachment that fails once does not hold back later texts in the page`() {
         for (failure in listOf("500 Internal Server Error", "503 Service Unavailable", "429 Too Many Requests", "401 Unauthorized", "403 Forbidden")) {
             val server = server()
             server.attachment = webhook(2L).toString().toByteArray()
@@ -558,18 +558,21 @@ class NtfyMailboxPortTest {
             val first = ProviderMessageSync(port, store).run()
             assertNull(first.unavailable)
             assertEquals("pictures of stored texts are still fetched", 1, store.mediaAsked)
+            // Later texts in the same page are delivered on the first fetch; the cursor stays
+            // before the held entry so the next poll re-fetches from it.
             assertEquals("n1", store.saved)
-            assertEquals(listOf("mailbox:1"), store.texts.keys.toList())
+            assertEquals(listOf("mailbox:1", "mailbox:3"), store.texts.keys.toList())
             assertEquals(1, port.skipCounts()["attachment_unreachable"])
 
             // Still failing: nothing moves, nothing is shown twice.
             assertTrue(ProviderMessageSync(port, store).run().added.isEmpty())
             assertEquals("n1", store.saved)
+            assertEquals(listOf("mailbox:1", "mailbox:3"), store.texts.keys.toList())
 
             server.attachmentStatus = "200 OK"
             // What waited is announced as new, not stored silently as read history.
-            assertEquals(listOf("mailbox:2", "mailbox:3"), ProviderMessageSync(port, store).run().added.map { it.providerId })
-            assertEquals(listOf("mailbox:1", "mailbox:2", "mailbox:3"), store.texts.keys.toList())
+            assertEquals(listOf("mailbox:2"), ProviderMessageSync(port, store).run().added.map { it.providerId })
+            assertEquals(listOf("mailbox:1", "mailbox:3", "mailbox:2"), store.texts.keys.toList())
             assertEquals("n3", store.saved)
             assertTrue(store.texts.values.none { it.unreadable })
         }
@@ -597,7 +600,20 @@ class NtfyMailboxPortTest {
         server.page = pageOf(attachmentLine(server, "n1", expires = now + 60), ntfyLine("n2", body = webhook(2L).toString()))
         var clock = now
         val port = NtfyMailboxPort(server.topicUrl, line, nowSeconds = { clock })
-        assertEquals(ProviderFetch.Page(emptyList(), emptyList(), ""), port.fetch(""))
+        // The held entry does not hold back later texts: n2 is delivered on the same fetch,
+        // and the cursor stays before the held entry so the next poll re-fetches from it.
+        val first = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox:2"), first.incoming.map { it.providerId })
+        assertEquals("", first.cursor)
+        assertFalse(first.more)
+
+        // Still failing: held again, nothing new.
+        clock = now + 100
+        val second = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox:2"), second.incoming.map { it.providerId })
+        assertEquals("", second.cursor)
+
+        // After the attachment must be gone, the held entry becomes unreadable and the cursor advances.
         clock = now + 60 + NtfyMailboxPort.ATTACHMENT_GRACE_SECONDS + 1
         val page = port.fetch("") as ProviderFetch.Page
         assertEquals(listOf(true, false), page.incoming.map { it.unreadable })

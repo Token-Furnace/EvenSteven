@@ -4,6 +4,7 @@ import android.util.Log
 import org.evensteven.remotecontrol.HandledCommandKind
 import org.evensteven.remotecontrol.HandledCommandRecord
 import org.evensteven.remotecontrol.HandledCommandStore
+import org.evensteven.remotecontrol.HandledCommandStoreUnavailableException
 import java.io.File
 import java.io.FileOutputStream
 
@@ -17,24 +18,57 @@ import java.io.FileOutputStream
  * provisioning, RemoteControlKeyStore.kt:20-21) with owner-only 0600-style
  * permissions where the platform File API allows; a crash mid-write can only
  * lose the tmp file, never corrupt the ledger (rename is atomic on the same
- * directory/filesystem). Load failures (corrupt/empty file) start EMPTY with a
- * log line and never throw, so startServer cannot crash on a bad ledger.
+ * directory/filesystem).
+ *
+ * Fail-closed load (#854): a MISSING or truly EMPTY (0-byte) ledger file is a
+ * legitimate boot state and loads as empty; anything the strict parser cannot
+ * prove intact (truncated JSON, whitespace-only text, unknown record fields,
+ * IO error other than a raced deletion) throws
+ * [org.evensteven.remotecontrol.HandledCommandStoreUnavailableException] instead
+ * of degrading to empty. The guard catches it at seed time and refuses accepts
+ * until the file is repaired and the process restarts, so startServer still
+ * never crashes on a bad ledger — it binds and refuses instead.
  */
 class RemoteControlHandledLedgerStore(private val filesDir: File) : HandledCommandStore {
 
     private val jsonFile: File = File(File(filesDir, DIR_NAME), JSON_FILE_NAME)
 
+    /** Host-side-unit-test-safe log: android.util.Log stubs throw off-device (#854). */
+    private fun logw(message: String) {
+        runCatching { Log.w(TAG, message) }
+    }
+
     override fun loadRecords(): List<HandledCommandRecord> {
+        // Absent file: legitimate boot, proceed empty (#854). A raced deletion
+        // between isFile and read is ENOENT: same legitimate-empty outcome.
         if (!jsonFile.isFile) return emptyList()
-        val text = runCatching { jsonFile.readText() }.getOrElse {
-            Log.w(TAG, "handled_ledger_read result=fail-start_empty file=${jsonFile.name}")
+        val text: String
+        try {
+            text = jsonFile.readText()
+        } catch (_: java.io.FileNotFoundException) {
             return emptyList()
+        } catch (e: Throwable) {
+            logw("handled_ledger_read result=fail-unavailable file=${jsonFile.name}")
+            throw HandledCommandStoreUnavailableException("handled ledger read failed", e)
         }
-        val parsed = runCatching { parseLedger(text) }.getOrElse {
-            Log.w(TAG, "handled_ledger_parse result=fail-start_empty file=${jsonFile.name}")
-            return emptyList()
+        // Truly empty (0-byte) file: legitimate boot state, proceed empty (#854).
+        if (text.isEmpty()) return emptyList()
+        // Whitespace-only text is NOT empty: the canonical empty ledger is
+        // {"records":[]}, so anything non-empty the strict parser cannot prove
+        // intact is corrupt and refuses instead of seeding a silent empty ledger.
+        if (text.isBlank()) {
+            logw("handled_ledger_parse result=fail-unavailable reason=whitespace_only file=${jsonFile.name}")
+            throw HandledCommandStoreUnavailableException("handled ledger file is whitespace-only")
         }
-        return parsed
+        try {
+            return parseLedger(text)
+        } catch (e: HandledCommandStoreUnavailableException) {
+            logw("handled_ledger_parse result=fail-unavailable file=${jsonFile.name}")
+            throw e
+        } catch (e: Throwable) {
+            logw("handled_ledger_parse result=fail-unavailable file=${jsonFile.name}")
+            throw HandledCommandStoreUnavailableException("handled ledger parse failed", e)
+        }
     }
 
     override fun saveRecords(records: List<HandledCommandRecord>) {
@@ -133,28 +167,36 @@ class RemoteControlHandledLedgerStore(private val filesDir: File) : HandledComma
 
     private fun parseLedger(text: String): List<HandledCommandRecord> {
         val s = LedgerScanner(text)
-        if (!s.expect('{')) return emptyList()
-        if (!s.expectKey("records")) return emptyList()
-        if (!s.expect(':')) return emptyList()
-        if (!s.expect('[')) return emptyList()
+        // Fail-closed (#854): every structural failure is CORRUPT and throws instead
+        // of degrading to an empty ledger; only a fully proven intact document
+        // (including the canonical empty ledger {"records":[]}) returns.
+        if (!s.expect('{')) throw parseFailed(s)
+        if (!s.expectKey("records")) throw parseFailed(s)
+        if (!s.expect(':')) throw parseFailed(s)
+        if (!s.expect('[')) throw parseFailed(s)
         val out = ArrayList<HandledCommandRecord>()
         s.skipWs()
         if (s.peek() == ']') {
             s.expect(']')
-            if (!s.expect('}')) return emptyList()
-            return if (s.atEnd()) out else emptyList()
+            if (!s.expect('}')) throw parseFailed(s)
+            if (!s.atEnd()) throw parseFailed(s)
+            return out // legitimately empty ledger, proven intact
         }
         while (true) {
-            val rec = parseRecord(s) ?: return emptyList()
+            val rec = parseRecord(s) ?: throw parseFailed(s)
             out += rec
             s.skipWs()
             if (s.expect(']')) {
-                if (!s.expect('}')) return emptyList()
-                return if (s.atEnd()) out else emptyList()
+                if (!s.expect('}')) throw parseFailed(s)
+                if (!s.atEnd()) throw parseFailed(s)
+                return out
             }
-            if (!s.expect(',')) return emptyList()
+            if (!s.expect(',')) throw parseFailed(s)
         }
     }
+
+    private fun parseFailed(s: LedgerScanner): HandledCommandStoreUnavailableException =
+        HandledCommandStoreUnavailableException("handled ledger parse failed at offset ${s.i}")
 
     private fun parseRecord(s: LedgerScanner): HandledCommandRecord? {
         if (!s.expect('{')) return null
@@ -165,8 +207,10 @@ class RemoteControlHandledLedgerStore(private val filesDir: File) : HandledComma
         var expires: Long? = null
         s.skipWs()
         if (s.peek() == '}') return null
+        val seenFields = HashSet<String>()
         while (true) {
             val key = s.parseKey() ?: return null
+            if (!seenFields.add(key)) return null // duplicate field: corrupt
             s.skipWs()
             if (!s.expect(':')) return null
             s.skipWs()

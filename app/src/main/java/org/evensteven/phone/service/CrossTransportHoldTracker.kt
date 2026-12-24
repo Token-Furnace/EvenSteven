@@ -50,6 +50,13 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
         SIP_HOLD_FOR_CELLULAR_DIAL,
 
         /**
+         * #1056 Swap, SIP+SIP: confirmed hold of the tracked SIP leg
+         * ([sipCallId]) -> resume the other SIP leg
+         * ([secondarySipCallId]). Expiry aborts silently (legs unchanged).
+         */
+        SIP_HOLD_THEN_SIP_RESUME,
+
+        /**
          * Outgoing SIP dial contingent on a cellular hold. Observed ON_HOLD
          * clears the contingency; expiry cancels the SIP dial and restores
          * the cellular baseline.
@@ -76,7 +83,7 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
         val cellularCallId: String? = null,
         val baselineCellularCallId: String? = null,
         val baselineSipCallId: String? = null,
-        val resumeSipCallId: String? = null
+        val secondarySipCallId: String? = null
     )
 
     private data class Pending(
@@ -86,7 +93,8 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
         val cellularCallId: String?,
         val baselineCellularCallId: String?,
         val baselineSipCallId: String?,
-        val resumeSipCallId: String?,
+        /** #1056: the other SIP leg to resume once [sipCallId] is held. */
+        val secondarySipCallId: String? = null,
         val startedAtMs: Long
     )
 
@@ -105,11 +113,11 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
         cellularCallId: String?,
         baselineCellularCallId: String? = null,
         baselineSipCallId: String? = null,
-        resumeSipCallId: String? = null
+        secondarySipCallId: String? = null
     ): Long {
         pending.firstOrNull {
             it.kind == kind && it.sipCallId == sipCallId && it.cellularCallId == cellularCallId &&
-                it.resumeSipCallId == resumeSipCallId
+                it.secondarySipCallId == secondarySipCallId
         }?.let { return it.token }
         val token = ++nextToken
         pending += Pending(
@@ -119,7 +127,7 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
             cellularCallId = cellularCallId,
             baselineCellularCallId = baselineCellularCallId,
             baselineSipCallId = baselineSipCallId,
-            resumeSipCallId = resumeSipCallId,
+            secondarySipCallId = secondarySipCallId,
             startedAtMs = elapsedMs()
         )
         return token
@@ -158,6 +166,16 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
                     if (hold) entry.resumeOtherSip() else null
                 Kind.SIP_HOLD_FOR_CELLULAR_DIAL ->
                     if (hold) null else entry.rollbackCellularDial()
+                // #1056: confirmed hold of the tracked leg resumes the
+                // other SIP leg (executor revalidates via setSipHold).
+                Kind.SIP_HOLD_THEN_SIP_RESUME ->
+                    if (hold) {
+                        entry.secondarySipCallId?.let { resumeId ->
+                            Action(ActionKind.RESUME_SIP, sipCallId = resumeId)
+                        }
+                    } else {
+                        null
+                    }
                 else -> null
             }
         }
@@ -251,7 +269,7 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
 
     /** The tracked SIP leg ended: drop its continuations without acting. */
     fun onSipCallEnded(sipCallId: String) {
-        pending.removeAll { it.sipCallId == sipCallId }
+        pending.removeAll { it.sipCallId == sipCallId || it.secondarySipCallId == sipCallId }
     }
 
     /**
@@ -275,8 +293,8 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
     }
 
     private fun Kind.isSipKeyed(): Boolean =
-        this == Kind.SIP_HOLD_THEN_CELLULAR_TOGGLE || this == Kind.SIP_HOLD_THEN_SIP_RESUME ||
-            this == Kind.SIP_HOLD_FOR_CELLULAR_DIAL
+        this == Kind.SIP_HOLD_THEN_CELLULAR_TOGGLE || this == Kind.SIP_HOLD_FOR_CELLULAR_DIAL ||
+            this == Kind.SIP_HOLD_THEN_SIP_RESUME
 
     private fun Kind.isCellularKeyed(): Boolean =
         this == Kind.CELLULAR_HOLD_THEN_SIP_RESUME || this == Kind.CELLULAR_HOLD_FOR_SIP_DIAL
@@ -290,7 +308,7 @@ internal class CrossTransportHoldTracker(private val elapsedMs: () -> Long) {
     private fun Pending.resumeOtherSip(): Action = Action(
         kind = ActionKind.RESUME_OTHER_SIP,
         sipCallId = sipCallId,
-        resumeSipCallId = resumeSipCallId
+        secondarySipCallId = secondarySipCallId
     )
 
     private fun Pending.rollbackCellularDial(): Action = Action(

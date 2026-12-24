@@ -1427,7 +1427,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKey|mod:combinedClickable|onClick=onTap,onLongClick=onLongPress~1`",
@@ -1474,7 +1474,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1515,7 +1515,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1556,7 +1556,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1597,7 +1597,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1638,7 +1638,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1679,7 +1679,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1720,7 +1720,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1761,7 +1761,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1801,7 +1801,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1842,7 +1842,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {
@@ -1882,7 +1882,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "!keyboardMode; combinedClickable host depends on skin",
+      "conditions": "!keyboardMode; combinedClickable at 115/141/171/198 depending on skin",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/dialpad/DialpadKeypad.kt#`DialpadKeypadRows`"
     },
     {

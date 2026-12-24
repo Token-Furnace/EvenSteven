@@ -123,6 +123,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         return done
     }
 
+    override fun canDelete(context: Context): Boolean = AndroidSmsRoleGate(context).isSmsRoleHeld()
+
+    override fun threadSize(context: Context, threadKey: String): Int? = when {
+        threadKey == CarrierSmsHistoryMapper.BLOCKED_THREAD_KEY -> blockedMessages(context).size
+        threadKey.startsWith("mms:") -> messages(context, threadKey).size
+        else -> CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).size(threadKey)
+    }
+
     override fun deleteMessage(context: Context, messageId: String): Boolean {
         val done = CarrierTextDelete(AndroidCarrierTextStore(context.applicationContext)).message(messageId)
         cache = null; blockedCache = null
@@ -356,12 +364,37 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         }
     }
 
-    override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): Boolean =
-        MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text).also { cache = null; blockedCache = null }
+    override fun sendPicture(context: Context, subscriptionId: Int, address: String, picture: android.net.Uri, text: String): VoipMessageSendResult {
+        val gate = AndroidSmsRoleGate(context)
+        if (!gate.isSmsRoleHeld()) {
+            // #1153: the closed role gate is the cause; the caller gets the
+            // category so the refusal names it instead of a generic failure.
+            return VoipMessageSendResult.Failed("sms_role_not_held")
+        }
+        val started = MmsLive.send(context.applicationContext, subscriptionId, MmsRules.recipients(address), picture, text)
+        cache = null; blockedCache = null
+        return if (started) {
+            VoipMessageSendResult.Dispatched(
+                "carrier-mms",
+                CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, address),
+            )
+        } else {
+            VoipMessageSendResult.Failed("picture_not_sent")
+        }
+    }
 
-    override fun retryPictureSend(context: Context, messageId: String): Boolean {
-        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull() ?: return false
-        return MmsLive.resend(context.applicationContext, row).also { cache = null; blockedCache = null }
+    override fun retryPictureSend(context: Context, messageId: String): VoipMessageSendResult {
+        val gate = AndroidSmsRoleGate(context)
+        if (!gate.isSmsRoleHeld()) {
+            // #1153 sibling: retrying a picture with the role lost must name
+            // the cause, not vanish into a bare false and a generic toast.
+            return VoipMessageSendResult.Failed("sms_role_not_held")
+        }
+        val row = messageId.removePrefix("mms:").substringBefore(':').toLongOrNull()
+            ?: return VoipMessageSendResult.Failed("picture_not_sent")
+        val started = MmsLive.resend(context.applicationContext, row)
+        cache = null; blockedCache = null
+        return if (started) VoipMessageSendResult.Dispatched("carrier-mms") else VoipMessageSendResult.Failed("picture_not_sent")
     }
 
     override fun retryPictureDownload(context: Context, messageId: String): Boolean {
@@ -498,52 +531,65 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         MmsLive.settleAbandoned(context)
         // App-start/history-load duty: retry pending picture downloads in background.
         Thread { runCatching { org.evensteven.phone.sms.eligibility.MmsLive.retryPending(context.applicationContext) } }.start()
-        val rows = runCatching {
-            val projection = arrayOf(
-                Telephony.Sms._ID,
-                Telephony.Sms.SUBSCRIPTION_ID,
-                Telephony.Sms.ADDRESS,
-                Telephony.Sms.BODY,
-                Telephony.Sms.DATE,
-                Telephony.Sms.TYPE,
-                Telephony.Sms.READ,
-                Telephony.Sms.STATUS,
-                Telephony.Sms.ERROR_CODE,
-            )
+        val projection = arrayOf(
+            Telephony.Sms._ID,
+            Telephony.Sms.SUBSCRIPTION_ID,
+            Telephony.Sms.ADDRESS,
+            Telephony.Sms.BODY,
+            Telephony.Sms.DATE,
+            Telephony.Sms.TYPE,
+            Telephony.Sms.READ,
+            Telephony.Sms.STATUS,
+            Telephony.Sms.ERROR_CODE,
+        )
+        fun smsRow(cursor: android.database.Cursor) = CarrierSmsHistoryMapper.CarrierSmsRow(
+            providerId = cursor.getLong(0),
+            subscriptionId = cursor.getInt(1),
+            address = cursor.getString(2).orEmpty(),
+            body = cursor.getString(3).orEmpty(),
+            dateMs = cursor.getLong(4),
+            type = cursor.getInt(5),
+            read = cursor.getInt(6) != 0,
+            delivered = !cursor.isNull(7) &&
+                cursor.getInt(7) == Telephony.Sms.STATUS_COMPLETE,
+            unconfirmed = cursor.getInt(8) == ERROR_UNCONFIRMED,
+        )
+        val smsRows = runCatching {
             context.contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
                 projection,
                 null,
                 null,
                 // #609 follow-up: _ID is the provider's insert order (persisted
-                // at insert); DESC primary keeps the arrival-newest rows inside
-                // the MAX_ROWS cap under clock jumps. Wall DATE stays
-                // display-only (rows carry dateMs for display).
+                // at insert); DESC primary keeps the rows arrival-newest inside
+                // any window under clock jumps. Wall DATE stays display-only
+                // (rows carry dateMs for display). #1110: the history load no
+                // longer caps at MAX_ROWS newest-first across all threads —
+                // every row loads, so no conversation (or older message inside
+                // one) can vanish behind the cap.
                 "${Telephony.Sms._ID} DESC",
             )?.use { cursor ->
                 val out = mutableListOf<CarrierSmsHistoryMapper.CarrierSmsRow>()
-                while (cursor.moveToNext() && out.size < MAX_ROWS) {
-                    out += CarrierSmsHistoryMapper.CarrierSmsRow(
-                        providerId = cursor.getLong(0),
-                        subscriptionId = cursor.getInt(1),
-                        address = cursor.getString(2).orEmpty(),
-                        body = cursor.getString(3).orEmpty(),
-                        dateMs = cursor.getLong(4),
-                        type = cursor.getInt(5),
-                        read = cursor.getInt(6) != 0,
-                        delivered = !cursor.isNull(7) &&
-                            cursor.getInt(7) == Telephony.Sms.STATUS_COMPLETE,
-                        unconfirmed = cursor.getInt(8) == ERROR_UNCONFIRMED,
-                    )
-                }
+                while (cursor.moveToNext()) out += smsRow(cursor)
                 out
             }.orEmpty()
         }.getOrDefault(emptyList())
-        return CarrierSmsHistoryMapper.mapHistory(rows + org.evensteven.phone.sms.eligibility.MmsLive.rows(context)).also { cache = it }
+        // #1110: the loads above are uncapped, so every thread's latest row
+        // (and every older row inside it) is already among [smsRows]/[mmsRows];
+        // the per-thread latest-row backfill #1127 added is superseded and gone.
+        val mmsRows = org.evensteven.phone.sms.eligibility.MmsLive.rows(context)
+        return CarrierSmsHistoryMapper.mapHistory(smsRows + mmsRows).also { cache = it }
     }
 
     private companion object {
         const val LOG_TAG = "EvenStevenCarrierSms"
+        // History cap lifted (#1110): the load reads every row in one _id DESC
+        // query instead of capping newest-first across threads, so no
+        // conversation (or older message inside one) can vanish behind the cap.
+        // Cost, deliberate: a whole-store full-row read at Messages open,
+        // bounded by store size (no silent 500->5000 raise); kept uncapped so
+        // history per thread is complete. The const stays because the
+        // SQL-mirror pin reads it.
         const val MAX_ROWS = 500
         const val MAX_BLOCKED_ROWS = 500
         const val ERROR_UNCONFIRMED = SmsReports.ERROR_UNCONFIRMED

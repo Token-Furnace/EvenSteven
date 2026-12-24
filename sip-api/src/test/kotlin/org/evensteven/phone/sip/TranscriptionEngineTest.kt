@@ -616,4 +616,74 @@ class TranscriptionEngineTest {
         engine.stop()
         assertEquals("idempotent", 1, stopped)
     }
+
+    @Test
+    fun aCallThatEndsDuringTheModelLoadStillReleasesTheModel() {
+        var stopped = 0
+        lateinit var engine: TranscriptionEngine
+        val backend = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability {
+                engine.stop()
+                return BackendAvailability(id, true, null)
+            }
+            override fun start() {}
+            override fun stop() {
+                stopped++
+            }
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        engine = engine(listOf(backend))
+        engine.prepare()
+        assertEquals(1, stopped)
+    }
+
+    @Test
+    fun stopDuringPrepareIsStoppedOnlyOnceOnRepeatedStop() {
+        var stopped = 0
+        lateinit var engine: TranscriptionEngine
+        val backend = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability {
+                engine.stop() // call ended while load was in flight
+                return BackendAvailability(id, true, null)
+            }
+            override fun start() {}
+            override fun stop() { stopped++ }
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        engine = engine(listOf(backend))
+        engine.prepare()
+        engine.stop() // repeated stop must not stop the already-dead prepared candidate again
+        assertEquals("prepare-after-stop must be released exactly once", 1, stopped)
+    }
+
+    @Test
+    fun startAfterStopDuringPrepareDoesNotBindStoppedCandidate() {
+        var stopped = 0
+        var started = 0
+        lateinit var engine: TranscriptionEngine
+        val backend = object : Transcriber {
+            override val id = TranscriptionBackendId.MOONSHINE
+            override fun isAvailable() = BackendAvailability(id, true, null)
+            override fun prepare(): BackendAvailability {
+                engine.stop() // call ended while load was in flight
+                return BackendAvailability(id, true, null)
+            }
+            override fun start() { started++ }
+            override fun stop() { stopped++ }
+            override fun pushPcm(chunk: PcmChunk) {}
+        }
+        engine = engine(listOf(backend))
+        engine.prepare()
+        assertEquals(1, stopped)
+
+        // A new call starts after the failed/stale prepare; must not bind the stopped instance.
+        engine.start()
+        assertEquals("stopped candidate must not be started", 0, started)
+        engine.stop()
+        assertEquals("no extra stop from a never-started dead candidate", 1, stopped)
+    }
 }

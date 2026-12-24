@@ -20,13 +20,17 @@ import org.evensteven.phone.model.VoipMessageTransport
  * - inbox rows are RECEIVED, sent-folder rows SENT, outbox QUEUED,
  *   failed FAILED (provider type constants mirror
  *   `android.provider.Telephony.Sms.MESSAGE_TYPE_*`);
- * - messages sort ascending by the provider's own monotonic insert key
- *   (Telephony.Sms._ID / MMS _id primary, SMS-before-MMS table-rank tie
- *   only when ids collide across tables) for thread display; the wall
- *   timestampMs stays display-only. Conversations expose last-message
- *   preview + unread count (inbox unread only) and sort newest first by
- *   each thread's latest-inserted monotonic key (wall lastTimestampMs
- *   display-only, clock-immune tie last);
+ * - messages sort ascending by a unified key built per table (#1104):
+ *   SMS _id and MMS _id are independent counters and must never be
+ *   compared across tables. Within each table, rows walk providerId
+ *   (that table's insert order, #609) carrying a monotonicized date —
+ *   the running maximum of dateMs — so a backward clock jump cannot
+ *   reorder a table's own rows, while the unified key
+ *   (monotonicized date, table rank, providerId) still interleaves
+ *   SMS and MMS rows by when they happened. The raw wall timestampMs
+ *   stays display-only. Conversations expose last-message preview +
+ *   unread count (inbox unread only) and sort newest first by each
+ *   thread's latest unified key;
  * - accountId is `carrier:<subscriptionId>` (never a SIP account id,
  *   so carrier threads can never collide with SIP threads), thread
  *   keys are `carrier:<subscriptionId>|<canonical digits>`, and
@@ -76,6 +80,13 @@ object CarrierSmsHistoryMapper {
     /** The people in one stored address; several = a group ("a;b"). */
     fun addressesOf(address: String): List<String> =
         address.split(';', ',').map(String::trim).filter(String::isNotEmpty)
+
+    /** Most people one group picture message (MMS) may carry (#1106). */
+    const val MAX_GROUP_MMS_RECIPIENTS = 10
+
+    /** The people one typed or stored address names, each once (canonical identity). */
+    fun distinctRecipients(address: String): List<String> =
+        addressesOf(address).distinctBy(::canonicalAddress)
 
     /** Identity of one person: digits, or the text itself for e-mail and name senders. */
     fun canonicalAddress(address: String): String =
@@ -130,26 +141,49 @@ object CarrierSmsHistoryMapper {
         isRead = row.type != MESSAGE_TYPE_INBOX || row.read,
     )
 
+    /** Unified cross-table ordering key for one row (see class doc). */
+    private data class OrderKey(val effectiveDateMs: Long, val tableRank: Int, val providerId: Long) : Comparable<OrderKey> {
+        override fun compareTo(other: OrderKey): Int =
+            compareValuesBy(this, other, OrderKey::effectiveDateMs, OrderKey::tableRank, OrderKey::providerId)
+    }
+
+    /**
+     * One row's unified key, by position in [rows]. Per table, walking
+     * providerId ascending (that table's insert order), the effective
+     * date is the running maximum of dateMs: a backward clock jump pins
+     * later-inserted rows to the newest date seen so far in their table,
+     * so #609's within-table order survives, while rows of the other
+     * table interleave by effective date (#1104) instead of by comparing
+     * two independent _id counters as one sequence.
+     */
+    private fun orderKeys(rows: List<CarrierSmsRow>): List<OrderKey> {
+        val keys = MutableList(rows.size) { OrderKey(Long.MIN_VALUE, 0, 0) }
+        rows.indices.groupBy { tableRank(rows[it]) }.values.forEach { indexes ->
+            var runningMax = Long.MIN_VALUE
+            indexes.sortedBy { rows[it].providerId }.forEach { i ->
+                runningMax = maxOf(runningMax, rows[i].dateMs)
+                keys[i] = OrderKey(runningMax, tableRank(rows[i]), rows[i].providerId)
+            }
+        }
+        return keys
+    }
+
     /**
      * Group [rows] into conversations + per-thread messages.
-     * Conversations sort newest-first by each thread's latest-inserted
-     * monotonic key (matching the SIP repository's DESC insertion order);
-     * each thread's messages sort ascending by insert key, so the last row
-     * is the latest-inserted one (wall timestamps display-only).
+     * Conversations sort newest-first by each thread's latest unified
+     * key; each thread's messages sort ascending by the same key, so
+     * the last row is the newest one for preview purposes (raw wall
+     * timestamps stay display-only).
      */
     fun mapHistory(
         rows: List<CarrierSmsRow>,
     ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
-        val rowsByThread = rows
-            .groupBy { carrierThreadKey(it.subscriptionId, it.address) }
-            .mapValues { (_, threadRows) ->
-                // #609 follow-up: providerId is the provider's insert order
-                // (Telephony.Sms._ID / MMS _id); ascending keeps oldest
-                // inserted first under clock jumps. SMS rows (externalId==null)
-                // rank 0 before MMS rows rank 1 only when ids collide across
-                // tables; wall dateMs stays display-only.
-                threadRows.sortedWith(compareBy({ it.providerId }, { tableRank(it) }))
-            }
+        val keys = orderKeys(rows)
+        val rowsByIndexThread = rows.indices.groupBy { carrierThreadKey(rows[it].subscriptionId, rows[it].address) }
+        val rowsByThread = rowsByIndexThread.mapValues { (_, indexes) ->
+            indexes.sortedBy { keys[it] }.map { rows[it] }
+        }
+        val lastKeyByThread = rowsByIndexThread.mapValues { (_, indexes) -> indexes.maxOf { keys[it] } }
         val byThread = rowsByThread.mapValues { (_, threadRows) ->
             threadRows.map(::toMessage)
         }
@@ -173,25 +207,40 @@ object CarrierSmsHistoryMapper {
                 lastMessageId = last.id,
             )
         }
-        // #609 follow-up: newest-first by each thread's latest-inserted
-        // monotonic key (max providerId per thread, same insert order as the
-        // thread sort, SMS-before-MMS table-rank tie only when max ids collide
-        // across tables); wall lastTimestampMs stays display-only. Ties that
-        // survive (same max key) fall to threadKey ascending: deterministic and
-        // clock-immune, never encounter order.
-        val threadMaxKey = rowsByThread.mapValues { (_, threadRows) ->
-            val lastRow = threadRows.last()
-            lastRow.providerId to tableRank(lastRow)
-        }
+        // Newest-first by each thread's latest unified key (the same key
+        // that picks the thread's last row, so preview and conversation
+        // order agree, #1104); wall lastTimestampMs stays display-only.
+        // Ties that survive (equal keys) fall to threadKey ascending:
+        // deterministic, never encounter order.
         val orderedConversations = conversations.sortedWith(
-            compareByDescending<VoipConversation> { c -> threadMaxKey.getValue(c.threadKey).first }
-                .thenByDescending<VoipConversation> { c -> threadMaxKey.getValue(c.threadKey).second }
+            compareByDescending<VoipConversation> { c -> lastKeyByThread.getValue(c.threadKey) }
                 .thenBy<VoipConversation> { c -> c.threadKey }
         )
         return orderedConversations to byThread
     }
 
-    /** SMS rows rank 0, picture-message (MMS) rows rank 1; ties ids across tables. */
+    /** One light provider row (id, SIM, address) used to find each thread's latest row. */
+    data class ThreadSkeletonRow(
+        val providerId: Long,
+        val subscriptionId: Int,
+        val address: String,
+    )
+
+    /**
+     * Latest provider id per thread from a light scan of every row
+     * (#1110). The history readers load every row now, so no windowed
+     * read needs this any more; the helper stays (pure, tested) for
+     * id-only scans that must pick one row per thread.
+     */
+    fun latestProviderIdPerThread(skeleton: List<ThreadSkeletonRow>): Map<String, Long> =
+        skeleton.groupBy { carrierThreadKey(it.subscriptionId, it.address) }
+            .mapValues { (_, threadRows) -> threadRows.maxOf { it.providerId } }
+
+    /** Provider ids to backfill: each missing thread's latest row, oldest thread first by id. */
+    fun missingLatestIds(latestPerThread: Map<String, Long>, presentThreadKeys: Set<String>): List<Long> =
+        latestPerThread.filterKeys { it !in presentThreadKeys }.values.sorted()
+
+    /** SMS rows rank 0, picture-message (MMS) rows rank 1; unified-key tiebreak only. */
     private fun tableRank(row: CarrierSmsRow): Int = if (row.externalId == null) 0 else 1
 
     private const val MAX_PREVIEW_CHARS = 100

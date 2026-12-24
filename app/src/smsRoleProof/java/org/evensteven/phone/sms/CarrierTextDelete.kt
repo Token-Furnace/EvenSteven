@@ -51,6 +51,13 @@ internal class CarrierTextDelete(private val store: CarrierTextStore) {
         return store.cleared(alerts, smsGone) && all
     }
 
+    /** SMS and MMS rows that [thread] would remove for a "carrier:" key; null when unreadable. */
+    fun size(threadKey: String): Int? {
+        val sms = store.rows(mms = false) ?: return null
+        val mms = store.rows(mms = true) ?: return null
+        return sms.values.count { it == threadKey } + mms.values.count { it == threadKey }
+    }
+
     fun message(messageId: String): Boolean {
         if (!store.roleHeld()) return false
         val kind = messageId.substringBefore(':')

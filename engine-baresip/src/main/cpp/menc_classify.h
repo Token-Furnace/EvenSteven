@@ -16,6 +16,7 @@
 #ifndef ES_MENC_CLASSIFY_H
 #define ES_MENC_CLASSIFY_H
 
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -44,6 +45,29 @@ static inline int negotiated_mode_from_menc_text(const char *text)
         strstr(prm, "SHA1"))
         return 1; /* SRTP crypto-suite prm (srtp.c) */
     return 0;
+}
+
+/*
+ * One "a=crypto" value: "<tag> <crypto-suite> inline:<key>" (RFC 4568
+ * section 9.1). Usable means a suite that baresip's srtp module supports and
+ * an inline key, the only key method that RFC defines. The signature is
+ * libre's sdp_attr_h, so sdp_media_rattr_apply stops at the first usable one.
+ */
+static inline bool crypto_attr_is_usable(const char *name, const char *value,
+                                         void *arg)
+{
+    static const char *const suites[] = {
+        " AES_CM_128_HMAC_SHA1_32 ", " AES_CM_128_HMAC_SHA1_80 ",
+        " AEAD_AES_128_GCM ", " AEAD_AES_256_GCM ",
+    };
+    (void)name;
+    (void)arg;
+    if (!value || !strstr(value, " inline:"))
+        return false;
+    for (size_t i = 0; i < sizeof(suites) / sizeof(suites[0]); i++)
+        if (strstr(value, suites[i]))
+            return true;
+    return false;
 }
 
 #endif /* ES_MENC_CLASSIFY_H */

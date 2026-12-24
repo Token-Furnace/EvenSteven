@@ -99,35 +99,8 @@ internal fun RecentsTab(
         }
     }
 
-    // Track previous newest key to detect when a new call is prepended (#837).
-    // Only scroll to top if the user is already at the very top (index 0, offset 0).
-    // The caller must keep previousNewestKey as long as listState: this tab leaves
-    // composition on a tab switch, while listState still anchors the old first row.
-    // A key remembered here would be lost, and a call that arrived on another tab
-    // would stay hidden above the visible part.
-    val newestKey = logs.firstOrNull()?.uniqueKey
-
-    // Captured during COMPOSITION (before LazyColumn re-layouts) so the list state
-    // reflects the pre-insert position. If the user is at top (index==0, offset==0)
-    // and a new call is prepended, we scroll. This fixes #837: keyed retention shifts
-    // firstVisibleItemIndex to 1 after layout, causing the old check to read false.
-    val shouldScrollDecision = remember(newestKey) {
-        recentsShouldScrollToTop(
-            previousNewestKey = previousNewestKey.value,
-            newestKey = newestKey,
-            firstVisibleItemIndex = listState.firstVisibleItemIndex,
-            firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset
-        )
-    }
-
-    LaunchedEffect(newestKey) {
-        if (newestKey != null && newestKey != previousNewestKey.value) {
-            previousNewestKey.value = newestKey
-            if (shouldScrollDecision) {
-                listState.animateScrollToItem(0)
-            }
-        }
-    }
+    // A new call stays visible for a user at the top (#837)
+    KeepNewestRowVisible(logs.firstOrNull()?.uniqueKey, listState, previousNewestKey)
 
     Column(Modifier.fillMaxSize()) {
         if (inSelectionMode) {

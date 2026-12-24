@@ -11,6 +11,7 @@ import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.model.SipLineDescriptor
+import org.evensteven.phone.model.SimServiceState
 
 class CallRouterTest {
 
@@ -629,5 +630,167 @@ class CallRouterTest {
         assertNull(CallLineId.fromStorageKey("sim:comp|"))
         assertNull(CallLineId.fromStorageKey("sip:"))
         assertNull(CallLineId.fromStorageKey("unknown:123"))
+    }
+
+    // =========================================================================
+    // 6. EMERGENCY NO-SIM ROUTING (emergencyNoSimLine policy)
+    // =========================================================================
+
+    private val noSimLines = AvailableLinesSnapshot(
+        sims = emptyList(),
+        sips = listOf(sip1Online, sip2Offline)
+    )
+
+    @Test
+    fun emergencyNoSimLine_noSims_pickedSipRegistered_sendsToSip() {
+        // No SIMs + picked SIP registered -> SipCall with bypassTelecomForEmergency=true
+        val result = CallRouter.route(
+            rawNumber = "911",
+            requestedLine = null,
+            lines = noSimLines,
+            policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = sip1Id),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Proceed)
+        val decision = (result as RouteResult.Proceed).decision as RouteDecision.PlaceSipCall
+        assertEquals(sip1Id.accountId, decision.accountId)
+        assertEquals("sip:911@192.168.1.10", decision.target)
+        assertTrue(decision.bypassTelecomForEmergency)
+    }
+
+    @Test
+    fun emergencyNoSimLine_allSimsOutOfService_pickedSipOnline_sendsToSip() {
+        // All SIMs OUT_OF_SERVICE + picked SIP -> SipCall
+        val lines = AvailableLinesSnapshot(
+            sims = listOf(
+                SimLineDescriptor(sim1Id, 0, "Carrier A", serviceState = SimServiceState.OUT_OF_SERVICE),
+                SimLineDescriptor(sim2Id, 1, "Carrier B", serviceState = SimServiceState.OUT_OF_SERVICE)
+            ),
+            sips = listOf(sip1Online)
+        )
+        val result = CallRouter.route(
+            rawNumber = "112",
+            requestedLine = null,
+            lines = lines,
+            policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = sip1Id),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Proceed)
+        val decision = (result as RouteResult.Proceed).decision as RouteDecision.PlaceSipCall
+        assertEquals(sip1Id.accountId, decision.accountId)
+    }
+
+    @Test
+    fun emergencyNoSimLine_oneUnknownSim_pickedSip_forceOn_stillUsesSim() {
+        // One UNKNOWN SIM + picked SIP + force on -> NOT sip (EmergencyCellular/Cellular per Rule1)
+        val lines = AvailableLinesSnapshot(
+            sims = listOf(
+                SimLineDescriptor(sim1Id, 0, "Carrier A", serviceState = SimServiceState.UNKNOWN)
+            ),
+            sips = listOf(sip1Online)
+        )
+        val result = CallRouter.route(
+            rawNumber = "911",
+            requestedLine = null,
+            lines = lines,
+            policy = RoutingPolicy(forceEmergencyViaSim = true, emergencyNoSimLine = sip1Id),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Proceed)
+        val decision = (result as RouteResult.Proceed).decision
+        // Force on takes precedence over emergencyNoSimLine because rule 1 comes after rule 0
+        assertTrue(decision is RouteDecision.PlaceCellularCall || decision is RouteDecision.PlaceEmergencyCellular)
+    }
+
+    @Test
+    fun emergencyNoSimLine_pickedSipOffline_rejectedSipAccountNotOnline() {
+        // Picked SIP offline (UNREGISTERED) -> Rejected SipAccountNotOnline
+        val lines = AvailableLinesSnapshot(
+            sims = emptyList(),
+            sips = listOf(sip2Offline) // sip2 is ERROR state
+        )
+        val result = CallRouter.route(
+            rawNumber = "112",
+            requestedLine = null,
+            lines = lines,
+            policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = sip2Id),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Rejected)
+        val err = (result as RouteResult.Rejected).error as RouteError.SipAccountNotOnline
+        assertEquals("Zadarma", err.accountLabel)
+    }
+
+    @Test
+    fun emergencyNoSimLine_pickedSipMissing_rejectedSipAccountNotFound() {
+        // Picked SIP missing -> Rejected SipAccountNotFound
+        val lines = AvailableLinesSnapshot(
+            sims = emptyList(),
+            sips = emptyList()
+        )
+        val result = CallRouter.route(
+            rawNumber = "911",
+            requestedLine = null,
+            lines = lines,
+            policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = CallLineId.Sip("missing_account")),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Rejected)
+        assertTrue((result as RouteResult.Rejected).error is RouteError.SipAccountNotFound)
+    }
+
+    @Test
+    fun emergencyNoSimLine_noPicked_noSims_emergencyCellularPreferredSimNull() {
+        // No picked + no SIMs -> EmergencyCellular(preferredSim=null) unchanged
+        val result = CallRouter.route(
+            rawNumber = "911",
+            requestedLine = null,
+            lines = noSimLines,
+            policy = RoutingPolicy(forceEmergencyViaSim = true, emergencyNoSimLine = null),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Proceed)
+        val decision = (result as RouteResult.Proceed).decision as RouteDecision.PlaceEmergencyCellular
+        assertNull(decision.preferredSim)
+        assertEquals("911", decision.number)
+    }
+
+    @Test
+    fun emergencyNoSimLine_forceOff_noCellular_pickedSip_sendsToSip() {
+        // Force off + no cellular + picked SIP -> SipCall
+        val lines = AvailableLinesSnapshot(
+            sims = emptyList(),
+            sips = listOf(sip1Online)
+        )
+        val result = CallRouter.route(
+            rawNumber = "112",
+            requestedLine = null,
+            lines = lines,
+            policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = sip1Id),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Proceed)
+        val decision = (result as RouteResult.Proceed).decision as RouteDecision.PlaceSipCall
+        assertEquals(sip1Id.accountId, decision.accountId)
+    }
+
+    @Test
+    fun emergencyNoSimLine_pickedSimUnusable_outOfService_rejectedSimUnavailable() {
+        // Picked SIM unusable (OUT_OF_SERVICE, only SIM) -> SimUnavailable
+        val lines = AvailableLinesSnapshot(
+            sims = listOf(
+                SimLineDescriptor(sim1Id, 0, "Carrier A", serviceState = SimServiceState.OUT_OF_SERVICE)
+            ),
+            sips = emptyList()
+        )
+        val result = CallRouter.route(
+            rawNumber = "911",
+            requestedLine = null,
+            lines = lines,
+            policy = RoutingPolicy(forceEmergencyViaSim = false, emergencyNoSimLine = sim1Id),
+            emergencyDetector = emergencyDetector
+        )
+        assertTrue(result is RouteResult.Rejected)
+        assertTrue((result as RouteResult.Rejected).error is RouteError.SimUnavailable)
     }
 }

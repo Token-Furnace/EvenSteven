@@ -102,8 +102,10 @@ data class SeenCallState(
  *
  * Only the numeric SIP code is kept from the engine's ended text: the reason
  * phrase is peer-controlled free text that can carry SIP headers, URIs or
- * credentials, so it is deliberately not part of this DTO (#595 R4 took the
- * same code-only decision for the in-call banner).
+ * credentials, so it is deliberately not part of this DTO (code fields only).
+ * The structured [SeenCallEnd.requestType]/[rejectedMedia] fields carry
+ * coordinator-side call facts for the known cases and stay omitted otherwise -
+ * never engine free text.
  */
 data class SeenCallEnd(
     /** Parsed SIP response code, when the engine's ended text carried one. */
@@ -120,6 +122,17 @@ data class SeenCallEnd(
     val endedAtMs: Long,
     /** Monotonic end time (elapsedRealtime). */
     val endedElapsedMs: Long,
+    /**
+     * Request type of the recorded end: "invite" (initial INVITE placement)
+     * or "reinvite" (mid-call media re-INVITE); null when unknown. Omitted
+     * rather than null-filled.
+     */
+    val requestType: String? = null,
+    /**
+     * Media types rejected with this end (SDP m-line media, e.g. ["video"]);
+     * null when unknown. Omitted rather than null-filled.
+     */
+    val rejectedMedia: List<String>? = null,
 ) {
     /**
      * Compact JSON object for `telemetry.call.lastEnd`. Unknown fields are
@@ -127,7 +140,7 @@ data class SeenCallEnd(
      * always known at end time.
      */
     fun toTelemetryJson(): String {
-        val members = ArrayList<String>(7)
+        val members = ArrayList<String>(9)
         code?.let { members += "\"code\":$it" }
         members += "\"locallyEnded\":$locallyEnded"
         connected?.let { members += "\"connected\":$it" }
@@ -135,6 +148,8 @@ data class SeenCallEnd(
         video?.let { members += "\"video\":$it" }
         members += "\"endedAtMs\":$endedAtMs"
         members += "\"endedElapsedMs\":$endedElapsedMs"
+        requestType?.let { members += "\"requestType\":\"$it\"" }
+        rejectedMedia?.let { members += "\"rejectedMedia\":[" + it.joinToString(",") { "\"$it\"" } + "]" }
         return members.joinToString(separator = ",", prefix = "{", postfix = "}")
     }
 }

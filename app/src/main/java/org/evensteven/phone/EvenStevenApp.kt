@@ -16,6 +16,7 @@ import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import org.evensteven.counterjoin.CounterJoinSplitSeamAdapter
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.MediaRelayGuard
@@ -45,6 +46,7 @@ import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
+import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -85,6 +87,8 @@ import java.util.ServiceLoader
 import org.evensteven.feature.FeatureManager
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.MapFeatureStateStore
+import org.evensteven.feature.TailnetBridge
+import org.evensteven.feature.TailnetBridgeProvider
 import org.evensteven.phone.feature.createAppFeatureManager
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ReportDraftStore
@@ -302,6 +306,30 @@ class EvenStevenApp : Application() {
             }
         }
         return factories
+    }
+
+    /**
+     * Issue #23: discover the bundled gomobile bridge through ServiceLoader,
+     * mirroring [discoverSipEngineFactories]. AAR-less builds register no
+     * provider and get a null factory (manager fails closed unavailable).
+     * Ambiguous registrations (0 is fine, >1 is not) never guess a bridge.
+     */
+    private fun discoverTailnetBridgeFactory(): (() -> TailnetBridge)? {
+        val providers = try {
+            ServiceLoader.load(
+                TailnetBridgeProvider::class.java,
+                javaClass.classLoader,
+            ).toList()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Tailnet bridge provider discovery failed: ${t.javaClass.simpleName}")
+            emptyList()
+        }
+        if (providers.size > 1) {
+            Log.e(TAG, "duplicate tailnet bridge providers (${providers.size}): refusing discovery")
+            return null
+        }
+        val provider = providers.singleOrNull() ?: return null
+        return { provider.create() }
     }
 
     /**
@@ -525,6 +553,7 @@ class EvenStevenApp : Application() {
             log = { line -> Log.i(TAG, line) },
         )
         glyphManager = NothingGlyphManager(this)
+        val tailnetBridgeFactory = discoverTailnetBridgeFactory()
         embeddedTailscaleManager = EmbeddedTailscaleManager(
             context = this,
             settingsRepository = settingsRepository,
@@ -560,7 +589,16 @@ class EvenStevenApp : Application() {
                 if (::callCoordinator.isInitialized) {
                     callCoordinator.onSocksTurnRelayMediaFailed(relayKey, reason)
                 }
-            }
+            },
+            onRelaySetupDateFailure = { relayKey, code ->
+                // #1209: async wrong-date verdict; re-run the account gate so
+                // the cached fail-closed code renders the clock-skew refusal.
+                if (::callCoordinator.isInitialized) {
+                    callCoordinator.syncSipAccounts(sipAccountRepository.getAccounts())
+                }
+            },
+            bridgeFactory = tailnetBridgeFactory,
+            bridgePresent = tailnetBridgeFactory != null
         )
         pushSettingsProvider = SettingsPushSettingsProvider(settingsRepository, sipAccountRepository)
         webPushKeyProvider = SipAccountWebPushKeyProvider(sipAccountRepository)
@@ -624,9 +662,19 @@ class EvenStevenApp : Application() {
              * a startup crash and never a silent reroute to another engine.
              */
             sipEngineFactories = discoverSipEngineFactories(),
+            counterJoinSplitSeam = CounterJoinSplitSeamAdapter(),
             nearAudioStore = { nearWriteUps.store },
             captionSpeeds = { captionSpeeds },
         )
+        // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
+        voipMessageRepository.pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }
+        // #950: texts spooled while the app died were stored by this start; nobody
+        // announced them, so wire the notice now and deliver what the start buffered.
+        voipMessageRepository.onHeldTextAnnounce = { text, kept ->
+            callCoordinator.announceIncomingMessage(text, unsaved = kept != SipTextKept.STORED)
+        }
+        voipMessageRepository.flushPendingHeldAnnounces()
+        voipMessageRepository.announcePendingAnnounces()
         // #834: measure before a call needs it, never in the call.
         CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
             captionSpeeds.checkByItself(

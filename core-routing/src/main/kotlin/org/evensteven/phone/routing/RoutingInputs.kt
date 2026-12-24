@@ -6,8 +6,9 @@ import org.evensteven.phone.model.resolveLegacy
 enum class RoutingRegistrationState { UNREGISTERED, REGISTERING, REGISTERED, ERROR }
 enum class RoutingListTapBehavior { SMART_REMEMBER, ALWAYS_SELECTED_LINE, ALWAYS_ASK }
 enum class RoutingTapKind { RECENT, FAVORITE, CONTACT }
+enum class RoutingSimServiceState { UNKNOWN, IN_SERVICE, OUT_OF_SERVICE, AIRPLANE_MODE, SIM_ABSENT }
 
-data class SimRoutingLine(val storageKey: String, val handleId: String)
+data class SimRoutingLine(val storageKey: String, val handleId: String, val serviceState: RoutingSimServiceState = RoutingSimServiceState.UNKNOWN)
 
 data class SipRoutingLine(
     val accountId: String,
@@ -40,6 +41,11 @@ data class RoutingSnapshot(val sims: List<SimRoutingLine>, val sips: List<SipRou
         return sims.singleOrNull { it.storageKey == resolved.storageKey }
     }
     fun findSip(accountId: String): SipRoutingLine? = sips.singleOrNull { it.accountId == accountId }
+
+    val hasUsableCellular: Boolean get() = sims.any { it.serviceState == RoutingSimServiceState.UNKNOWN || it.serviceState == RoutingSimServiceState.IN_SERVICE }
+
+    fun simUsable(state: RoutingSimServiceState): Boolean =
+        state == RoutingSimServiceState.UNKNOWN || state == RoutingSimServiceState.IN_SERVICE
 }
 
 sealed interface RoutingLineRef {
@@ -50,5 +56,6 @@ sealed interface RoutingLineRef {
 
 data class RoutingPolicyInput(
     val forceEmergencyViaSim: Boolean = true,
+    val emergencyNoSimLine: RoutingLineRef? = null,
     val listTapBehavior: RoutingListTapBehavior = RoutingListTapBehavior.SMART_REMEMBER
 )

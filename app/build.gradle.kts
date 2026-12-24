@@ -6,6 +6,11 @@ import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import com.android.build.api.variant.FilterConfiguration
 import java.io.FileInputStream
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.cert.CertificateFactory
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.Base64
 import java.util.Properties
 
 val enableAbiSplits = providers.gradleProperty("abiSplits")
@@ -138,10 +143,13 @@ if (smsProofShip && !smsRoleProof) {
     )
 }
 
-// Reporting-only in this slice: the AAR still ships in every build;
-// AAR exclusion wiring is a #23 follow-up.
+// Issue #23: -PwithoutEmbeddedTailscale=true builds an AAR-less variant:
+// the gomobile adapter source set and the tailscale-bridge AAR dependency
+// are absent, and the 16K gate does not require libgojni.so. The runtime
+// reporting mirror (WITHOUT_EMBEDDED_TAILSCALE BuildConfig) is unchanged.
 val withoutEmbeddedTailscale =
     providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
+val withEmbeddedTailscale = !withoutEmbeddedTailscale
 
 // Optional Google (FCM) push transport switch (#708): value semantics,
 // identical parsing in settings.gradle.kts (pinned by
@@ -402,6 +410,13 @@ android {
             } else {
                 java.srcDir("src/mlkitStub/java")
             }
+            if (withEmbeddedTailscale) {
+                // Issue #23: gomobile bridge adapter in its own tree, present
+                // only in AAR builds (same absent-not-excluded rule as above):
+                // an AAR-less build must never see gomobile types at all.
+                java.srcDir("src/withTailscale/java")
+                resources.srcDir("src/withTailscale/resources")
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -512,6 +527,11 @@ android {
             } else {
                 listOf("lib/x86/**", "lib/x86_64/**")
             }
+            // #1091: the CMake link stand-in for libmediastreamer2.so is named
+            // libmediastreamer2_linkstub.so so it can never shadow the real
+            // AAR library; AGP still stages it with the other CMake outputs,
+            // so exclude exactly that name from every ABI.
+            excludes += listOf("lib/*/libmediastreamer2_linkstub.so")
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -519,6 +539,7 @@ android {
             // same ServiceLoader file; merge the entries instead of failing
             // on (or silently keeping only one) duplicate resource paths.
             merges += "META-INF/services/org.evensteven.phone.sip.SipEngineFactoryProvider"
+            merges += "META-INF/services/org.evensteven.feature.TailnetBridgeProvider"
         }
     }
 }
@@ -586,6 +607,7 @@ val patchLinphoneAar = tasks.register<org.gradle.api.tasks.Exec>("patchLinphoneA
     inputs.files(linphoneUpstream)
     inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/build-linphone-aar.py"))
     inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/MediastreamerAndroidContext.java"))
+    inputs.file(rootProject.layout.projectDirectory.file("linphone-patch/BuildConfig.java"))
     inputs.file(androidJarForPatch)
     // The class bytes come from the daemon's javac; a different JDK is a
     // different input even when the AAR and the source are unchanged.
@@ -659,7 +681,6 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
-    implementation(files("libs/tailscale-bridge.aar"))
     if (moonshineEngine) {
         androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")
         // Issue #834: Moonshine Voice Android binding (MIT), vendored CPU-only
@@ -680,6 +701,9 @@ dependencies {
         // default/engineFree/F-Droid builds never resolve it.
         implementation(libs.mlkit.genai.speech.recognition)
         androidTestImplementation(libs.mlkit.genai.speech.recognition)
+    }
+    if (withEmbeddedTailscale) {
+        implementation(files("libs/tailscale-bridge.aar"))
     }
 
     testImplementation(libs.junit)
@@ -746,6 +770,7 @@ androidComponents.onVariants { variant ->
         val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
         inputs.property("abis", shippedAbis)
         inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
+        inputs.property("withoutEmbeddedTailscale", withoutEmbeddedTailscale)
         inputs.files(nativeInputs)
         inputs.files(checkerScript, verifierScript)
         inputs.files(variant.sources.jniLibs!!.all)
@@ -754,11 +779,28 @@ androidComponents.onVariants { variant ->
                 .map { it.asFile }.filter { it.exists() }
             val command = mutableListOf("python3", checkerScript.absolutePath)
             val shipped64 = shippedAbis.filter { it == "arm64-v8a" || it == "x86_64" }
-            command += listOf("--abi", shipped64.joinToString(","), "--require-lib", "libgojni.so")
+            command += listOf("--abi", shipped64.joinToString(","))
+            if (withEmbeddedTailscale) {
+                command += listOf("--require-lib", "libgojni.so")
+            } else {
+                command += listOf("--forbid-lib", "libgojni.so")
+            }
             // libsqlcipher.so is BASE in every variant (check_base_modules.py) — require it like libgojni.
             command += listOf("--require-lib", "libsqlcipher.so")
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
+            }
+            // Issue #5: every engine build ships liblinphone.so; engine-free
+            // drops Linphone by design, so require it only for engine builds.
+            // The ABI-qualified name keeps a lab-only x86_64 ABI from
+            // demanding an arm64 library.
+            if (!engineFree && "arm64-v8a" in shipped64) {
+                command += listOf("--require-lib", "arm64-v8a/liblinphone.so")
+            }
+            // G.729 plugin (linphone-patch/README.md). The F-Droid recipe deletes
+            // the prebuilt file and builds the codec into the SDK instead.
+            if (!engineFree && !fdroidWithoutAmr) {
+                shipped64.forEach { command += listOf("--require-lib", "$it/libmsbcg729.so") }
             }
             command += nativeInputs.files.map { it.absolutePath }
             command += jniLibDirs.map { it.absolutePath }
@@ -766,6 +808,50 @@ androidComponents.onVariants { variant ->
         }
     }
     variant.lifecycleTasks.registerPreBuild(verifyTask)
+}
+
+// ---------------------------------------------------------------------------
+// #1091 stand-in stub gate on the packaged native libraries (final APK).
+//
+// The preBuild gate above inspects *resolved inputs* before compilation, so a
+// stand-in .so that AGP picks up while packaging (the empty CMake
+// libmediastreamer2.so stand-in, 1616 bytes, shipped instead of the real
+// 7.8 MiB Linphone AAR library) is only visible afterwards. Every assemble
+// of the app module therefore re-runs scripts/check_base_modules.py over the
+// APKs it just produced; that check already fails the build on unexpected or
+// duplicate base libraries, and now also on a packaged .so that is a tiny
+// stand-in instead of the real library. Opt-in payload builds whose native
+// libraries the base allowlist does not cover yet (Moonshine, tap, baresip,
+// MLKit staging) skip the gate until their payloads are allowlisted.
+// ---------------------------------------------------------------------------
+val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
+    description = "Fail the build when a packaged native library is a stand-in stub (#1091)."
+    group = "verification"
+    val checkerScript = rootProject.file("scripts/check_base_modules.py")
+    inputs.files(checkerScript)
+    doFirst {
+        val skipPayload = moonshineEngine || linphoneTapNative || baresipNative || mlkitEngine
+        val apks = fileTree(buildDir.resolve("outputs/apk")) {
+            include("**/*.apk")
+            exclude("**/*androidTest*")
+            exclude("**/*x86-*", "**/*X86-*")
+        }.files.sorted()
+        if (skipPayload || apks.isEmpty()) {
+            commandLine("true")
+        } else {
+            commandLine(
+                mutableListOf("python3", checkerScript.absolutePath) +
+                    apks.map { it.absolutePath }
+            )
+        }
+    }
+}
+val phoneReleaseAssembles = arrayOf(
+    "assemble", "assembleRelease", "assembleDebug",
+    "assembleSmsRoleProofRelease", "assembleSmsRoleProofDebug",
+)
+tasks.matching { it.name in phoneReleaseAssembles }.configureEach {
+    finalizedBy(baseModulesCheck)
 }
 
 // ---------------------------------------------------------------------------
@@ -789,5 +875,93 @@ if (moonshineEngine && moonshineModelsDir != null) {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+// ---------------------------------------------------------------------------
+// #828: TLS client certificate for the private report intake. Optional: without
+// it the app has no Send button and never contacts the intake. It ends up in the
+// APK, where anyone can read it, so it is a filter, not proof of a genuine app.
+// Settings and effect on reproducible builds: docs/RELEASING.md, sections 9, 10.
+// ---------------------------------------------------------------------------
+fun reportClientFile(property: String, variable: String): File? =
+    providers.gradleProperty(property).orElse(providers.environmentVariable(variable)).orNull
+        ?.trim()?.takeIf { it.isNotEmpty() }?.let { path ->
+            val file = rootProject.file(path).canonicalFile
+            if (!file.isFile || !file.canRead()) {
+                throw GradleException("$property / $variable: cannot read the file $file")
+            }
+            if (file.startsWith(rootDir.canonicalFile)) {
+                throw GradleException("$property / $variable: keep the file outside the source tree: $file")
+            }
+            file
+        }
+
+val reportClientCert = reportClientFile("reportClientCertFile", "EVENSTEVEN_REPORT_CLIENT_CERT_FILE")
+val reportClientKey = reportClientFile("reportClientKeyFile", "EVENSTEVEN_REPORT_CLIENT_KEY_FILE")
+if ((reportClientCert == null) != (reportClientKey == null)) {
+    throw GradleException(
+        "The report client certificate needs both reportClientCertFile and reportClientKeyFile, or neither " +
+            "(docs/RELEASING.md, section 9)"
+    )
+}
+
+@org.gradle.work.DisableCachingByDefault(because = "The output holds a private key")
+abstract class GenerateReportClientCertificate : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val certificateFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val keyFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    /** The messages name the file, never its content. */
+    @TaskAction
+    fun generate() {
+        val certificatePem = block(certificateFile.get().asFile, "CERTIFICATE")
+        val keyPem = block(keyFile.get().asFile, "PRIVATE KEY")
+        val matches = try {
+            val publicKey = CertificateFactory.getInstance("X.509")
+                .generateCertificate(certificatePem.byteInputStream()).publicKey
+            val base64 = keyPem.lines().filterNot { it.startsWith("-----") }.joinToString("")
+            val privateKey = KeyFactory.getInstance(publicKey.algorithm)
+                .generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(base64)))
+            val algorithm = if (publicKey.algorithm == "EC") "SHA256withECDSA" else "SHA256withRSA"
+            val sample = "report".toByteArray()
+            val signature = Signature.getInstance(algorithm)
+                .run { initSign(privateKey); update(sample); sign() }
+            Signature.getInstance(algorithm)
+                .run { initVerify(publicKey); update(sample); verify(signature) }
+        } catch (e: Exception) {
+            throw GradleException("The report client certificate or its key is damaged or of an unknown kind (${e.javaClass.simpleName})")
+        }
+        if (!matches) throw GradleException("The report client key does not belong to the report client certificate")
+        outputDir.get().asFile.resolve("report-client.pem").writeText(certificatePem + keyPem)
+    }
+
+    /** Only the wanted block: files often carry comments or other blocks around it. */
+    private fun block(file: File, label: String): String {
+        val begin = "-----BEGIN $label-----"
+        val end = "-----END $label-----"
+        val text = file.readText()
+        if (begin !in text || end !in text.substringAfter(begin)) {
+            throw GradleException("$file has no '$begin' block (docs/RELEASING.md, section 9)")
+        }
+        val base64 = text.substringAfter(begin).substringBefore(end).lines().map { it.trim() }.filter { it.isNotEmpty() }
+        return (listOf(begin) + base64 + end).joinToString("\n", postfix = "\n")
+    }
+}
+
+if (reportClientCert != null && reportClientKey != null) {
+    val generate = tasks.register<GenerateReportClientCertificate>("generateReportClientCertificate") {
+        certificateFile.set(reportClientCert)
+        keyFile.set(reportClientKey)
+    }
+    androidComponents.onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(generate, GenerateReportClientCertificate::outputDir)
     }
 }

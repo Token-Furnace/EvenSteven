@@ -118,7 +118,7 @@ class SipSwapTest {
         kind = Kind.SIP_HOLD_THEN_SIP_RESUME,
         sipCallId = "a",
         cellularCallId = null,
-        resumeSipCallId = "b"
+        secondarySipCallId = "b"
     )
 
     @Test
@@ -128,7 +128,7 @@ class SipSwapTest {
         assertEquals(emptyList<Action>(), tracker.onSipHoldConfirmed("b", true))
         assertEquals(emptyList<Action>(), tracker.onCellularSnapshot(null, null))
         assertEquals(
-            listOf(Action(ActionKind.RESUME_OTHER_SIP, sipCallId = "a", resumeSipCallId = "b")),
+            listOf(Action(ActionKind.RESUME_OTHER_SIP, sipCallId = "a", secondarySipCallId = "b")),
             tracker.onSipHoldConfirmed("a", true)
         )
         assertEquals(emptyList<Action>(), tracker.onSipHoldConfirmed("a", true))

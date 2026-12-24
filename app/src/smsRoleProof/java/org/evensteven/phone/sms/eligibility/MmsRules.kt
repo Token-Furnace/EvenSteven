@@ -20,7 +20,11 @@ internal object MmsRules {
     private fun same(address: String) = CarrierSmsHistoryMapper.canonicalAddress(address)
 
     /** The people a stored or typed address names, each once. */
-    fun recipients(address: String): List<String> = CarrierSmsHistoryMapper.addressesOf(address).distinctBy(::same)
+    fun recipients(address: String): List<String> = CarrierSmsHistoryMapper.distinctRecipients(address)
+
+    /** True when [people] is a group a picture message can carry: 1..10 people (#1106). */
+    fun pictureRecipientsOk(people: List<String>): Boolean =
+        people.size in 1..CarrierSmsHistoryMapper.MAX_GROUP_MMS_RECIPIENTS
 
     /** A hidden or name-only sender cannot be written to. */
     fun canReceive(address: String): Boolean = '@' in address || address.any { it in '0'..'9' }

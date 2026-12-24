@@ -61,6 +61,20 @@ class PackagedClassesSmsProofTests(unittest.TestCase):
             self.assertEqual(entry["ceiling"], 0)
             self.assertFalse(entry["over"])
 
+    def test_base_mode_fails_on_libgojni_native(self):
+        # Issue #23: the tailscale-bridge family also counts the gomobile
+        # native payload name, so an AAR-less artifact check rejects any
+        # stray libgojni.so at the default ceiling 0.
+        with tempfile.TemporaryDirectory() as d:
+            artifact = write_artifact(d, "base.apk", [
+                ("classes.dex", b"placeholder"),
+                ("lib/arm64-v8a/libgojni.so", b""),
+            ])
+            result = guard.check(artifact)
+        self.assertEqual(result["families"]["tailscale-bridge"]["total"], 1)
+        self.assertTrue(result["families"]["tailscale-bridge"]["over"])
+        self.assertTrue(any("tailscale-bridge" in v for v in result["violations"]))
+
     def test_non_base_mode_preserves_behavior_for_new_roots(self):
         # Existing mode semantics: per-family ceilings are overrideable via
         # --ceiling (the only "mode" knob). Raising a family's ceiling is the

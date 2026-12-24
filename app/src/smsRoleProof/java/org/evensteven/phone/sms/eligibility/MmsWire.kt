@@ -47,7 +47,19 @@ internal object MmsWire {
     private val KNOWN = mapOf(0x02 to "text/html", 0x03 to "text/plain", 0x1D to "image/gif", 0x1E to "image/jpeg", 0x1F to "image/tiff",
         0x20 to "image/png", 0x21 to "image/vnd.wap.wbmp", 0x23 to "application/vnd.wap.multipart.mixed", 0x26 to "application/vnd.wap.multipart.alternative", 0x33 to "application/vnd.wap.multipart.related")
 
-    fun sendReq(tid: String, to: List<String>, text: String?, image: ByteArray?): ByteArray {
+    /**
+      * WSP short code of [type] with the 0x80 well-known-media high bit set,
+      * straight from [KNOWN]: image/gif 0x9D, image/jpeg 0x9E, image/tiff 0x9F,
+      * image/png 0xA0, image/vnd.wap.wbmp 0xA1. A type the table does not know
+      * falls back to image/jpeg (0x9E): the send path re-encodes anything it
+      * cannot carry as a JPEG still, so the bytes always match.
+      */
+    fun wireCode(type: String): Int = KNOWN.entries.firstOrNull { it.value == type }?.let { 0x80 or it.key } ?: 0x9E
+
+    /** Part filename of [type]: image/jpeg keeps image.jpg, others image.<ext> (image/gif -> image.gif). */
+    fun fileNameOf(type: String): String = if (type == "image/jpeg") "image.jpg" else "image." + type.substringAfterLast('/')
+
+    fun sendReq(tid: String, to: List<String>, text: String?, image: ByteArray?, imageType: String = "image/jpeg", imageName: String? = null): ByteArray {
         val o = ByteArrayOutputStream()
         fun b(vararg v: Int) = v.forEach(o::write)
         fun s(v: String) { o.write(v.toByteArray()); o.write(0) }
@@ -57,11 +69,12 @@ internal object MmsWire {
         b(0x8A, 0x80, 0x8F, 0x81, 0x86, 0x81, 0x90, 0x81, 0x84)
         val ct = ByteArrayOutputStream().apply { write(0xB3); write(0x89); write("application/smil\u0000".toByteArray()); write(0x8A); write("<smil>\u0000".toByteArray()) }
         len(o, ct.size()); o.write(ct.toByteArray())
+        val name = imageName ?: fileNameOf(imageType)
         val smil = "<smil><head><layout><root-layout/><region id=\"Image\" top=\"0\" left=\"0\" height=\"80%\" width=\"100%\" fit=\"meet\"/><region id=\"Text\" top=\"80%\" left=\"0\" height=\"20%\" width=\"100%\" fit=\"scroll\"/></layout></head><body><par dur=\"5000ms\">" +
-            (if (image != null) "<img src=\"image.jpg\" region=\"Image\"/>" else "") + (if (text != null) "<text src=\"text.txt\" region=\"Text\"/>" else "") + "</par></body></smil>"
+            (if (image != null) "<img src=\"$name\" region=\"Image\"/>" else "") + (if (text != null) "<text src=\"text.txt\" region=\"Text\"/>" else "") + "</par></body></smil>"
         val parts = buildList {
             add(part("application/smil\u0000".toByteArray(), "smil.xml", "<smil>", smil.toByteArray()))
-            if (image != null) add(part(byteArrayOf(0x9E.toByte()), "image.jpg", "<image>", image))
+            if (image != null) add(part(byteArrayOf(wireCode(imageType).toByte()), name, "<image>", image))
             if (text != null) add(part(byteArrayOf(0x83.toByte(), 0x81.toByte(), 0xEA.toByte()), "text.txt", "<text>", text.toByteArray()))
         }
         uintvar(o, parts.size); parts.forEach(o::write)

@@ -29,6 +29,7 @@ class RealInterfaceConformanceTest {
         "movePlayerOffBluetooth", // #831 first half of leaving Bluetooth; Baresip keeps the default (one step)
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
+        "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
     )
 
     private val callbacks = setOf(
@@ -65,12 +66,13 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe46Operations() {
+    fun realEngineSurfaceIsExactlyThe47Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
-        // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834) = 46.
-        assertEquals(46, operations.size)
+        // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
+        // + makeEmergencyCall = 47.
+        assertEquals(47, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 

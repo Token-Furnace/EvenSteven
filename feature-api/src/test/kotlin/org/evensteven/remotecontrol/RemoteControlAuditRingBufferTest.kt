@@ -185,7 +185,7 @@ class RemoteControlAuditRingBufferTest {
         val counts = buffer.countsByOutcome()
         assertEquals(RemoteControlAuditOutcome.entries.toList(), counts.keys.toList())
         assertEquals(
-            listOf(1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
+            listOf(1L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L),
             RemoteControlAuditOutcome.entries.map { counts[it] },
         )
         assertEquals(RemoteControlAuditOutcome.entries.size, counts.size)
@@ -742,7 +742,7 @@ class RemoteControlAuditRingBufferTest {
     }
 
     @Test
-    fun outcomes_are_exactly_the_nine_pipeline_classifications() {
+    fun outcomes_are_exactly_the_ten_pipeline_classifications() {
         assertEquals(
             listOf(
                 "ACCEPTED",
@@ -754,10 +754,12 @@ class RemoteControlAuditRingBufferTest {
                 "REJECTED_CONFLICT",
                 "REJECTED_EMERGENCY",
                 "REJECTED_MALFORMED",
+                // #854 fail-closed corrupt-store refusal added last.
+                "REJECTED_STORE_UNAVAILABLE",
             ),
             RemoteControlAuditOutcome.entries.map { it.name },
         )
-        assertEquals(9, RemoteControlAuditOutcome.entries.size)
+        assertEquals(10, RemoteControlAuditOutcome.entries.size)
     }
 
     // ------------------------------------------------------------------

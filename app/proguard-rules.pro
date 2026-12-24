@@ -3,10 +3,20 @@
 -dontwarn org.linphone.**
 -keep class org.evensteven.phone.telecom.** { *; }
 
+# Issue #987 repair R1: the backup texts part carries #950's `announced` column through
+# reflection (VoipMessageRow::class.java.getDeclaredField("announced") in MessagesHistoryBackup
+# and VoipMessageRepository). Release minify (isMinifyEnabled=true) would rename the field and
+# silently drop announce state post-#950 in release builds; unminified tests cannot catch it.
+-keep class org.evensteven.phone.eventlog.messages.VoipMessageRow { *; }
+
 # Issue #25: SIP engines are discovered via META-INF/services
 # (ServiceLoader), so provider classes are referenced only from resources.
 # Without this keep rule R8 would strip them from a release build.
 -keep class * implements org.evensteven.phone.sip.SipEngineFactoryProvider { *; }
+
+# Issue #23: the bundled bridge is discovered via META-INF/services
+# (ServiceLoader) in withTailscale builds; keep its provider like #25's.
+-keep class * implements org.evensteven.feature.TailnetBridgeProvider { *; }
 
 # Embedded userspace Tailscale (gomobile / tsnet) JNI bindings
 -keep class org.evensteven.tsbridge.** { *; }

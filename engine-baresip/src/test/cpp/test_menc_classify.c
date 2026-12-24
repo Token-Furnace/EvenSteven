@@ -27,6 +27,13 @@ int main(void)
     assert(negotiated_mode_from_menc_text("garbage") == 0);
     /* Bare prm without event prefix (defensive). */
     assert(negotiated_mode_from_menc_text("AEAD_AES_128_GCM") == 1);
+    /* #50: is there still an SRTP key in the peer's newest SDP? */
+    assert(crypto_attr_is_usable("crypto",
+        "1 AES_CM_128_HMAC_SHA1_80 inline:WVNfX19zZW1jdGwgKCkgewkyMjA7fQp9CnVubGVz", NULL));
+    assert(crypto_attr_is_usable("crypto", "2 AEAD_AES_256_GCM inline:abc|2^20", NULL));
+    assert(!crypto_attr_is_usable("crypto", "1 F8_128_HMAC_SHA1_80 inline:abc", NULL));
+    assert(!crypto_attr_is_usable("crypto", "1 AES_CM_128_HMAC_SHA1_80 uri:abc", NULL));
+    assert(!crypto_attr_is_usable("crypto", NULL, NULL));
     printf("test_menc_classify: PASS\n");
     return 0;
 }

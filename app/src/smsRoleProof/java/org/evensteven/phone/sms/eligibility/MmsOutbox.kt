@@ -15,8 +15,12 @@ internal class MmsOutbox(private val lock: Any, private val now: () -> Long, pri
         fun waiting(): List<Long>
         /** Move a definitely failed row back to "sending"; its SIM, or null when it may not be sent again. */
         fun claimFailed(row: Long): Int?
-        /** [onlyIfWaiting]: leave a row alone that already has its result. */
-        fun write(row: Long, box: Int, respSt: Int?, onlyIfWaiting: Boolean)
+        /**
+         * [onlyIfWaiting]: leave a row alone that already has its result.
+         * True when the row was actually written; false when the guard
+         * left it alone (its result arrived elsewhere).
+         */
+        fun write(row: Long, box: Int, respSt: Int?, onlyIfWaiting: Boolean): Boolean
     }
 
     private val started = mutableMapOf<Long, Long>()
@@ -49,14 +53,22 @@ internal class MmsOutbox(private val lock: Any, private val now: () -> Long, pri
      * Rows still "sending" whose result is lost (see [MmsRules.abandoned]): the
      * carrier may have them, so they become "not confirmed" and are never sent
      * again by us. A result that does arrive later still corrects the row.
+     * [onAbandoned] runs once per row actually settled as not confirmed, so
+     * the caller can tell the user (#1117) instead of leaving the change
+     * visible only inside the conversation.
      */
-    fun settleAbandoned(rows: Rows) {
+    fun settleAbandoned(rows: Rows, onAbandoned: (Long) -> Unit = {}) {
         synchronized(lock) {
             try {
                 MmsRules.abandoned(rows.waiting(), started, now()).forEach { row ->
                     log("SETTLE category=unconfirmed")
                     started.remove(row)
-                    rows.write(row, CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED, -1, onlyIfWaiting = true)
+                    // Only a row this pass actually settled as not confirmed
+                    // is reported: a row whose result arrived meanwhile (the
+                    // guarded write left it alone) gets no notice.
+                    if (rows.write(row, CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED, -1, onlyIfWaiting = true)) {
+                        onAbandoned(row)
+                    }
                 }
             } catch (e: Exception) { log("SETTLE category=${e.javaClass.simpleName}") }
         }

@@ -541,6 +541,28 @@ class SeenScreenJsonModelTest {
         )
     }
 
+    @Test
+    fun seenCallEndRendersStructuredFieldsAfterTheTimestampsWhenKnown() {
+        val end = SeenCallEnd(
+            code = 488,
+            locallyEnded = false,
+            connected = false,
+            incoming = false,
+            video = true,
+            endedAtMs = 1_700_000_000_000L,
+            endedElapsedMs = 123_456L,
+            requestType = "invite",
+            rejectedMedia = listOf("video"),
+        )
+        assertEquals(
+            "{\"code\":488,\"locallyEnded\":false,\"connected\":false," +
+                "\"incoming\":false,\"video\":true," +
+                "\"endedAtMs\":1700000000000,\"endedElapsedMs\":123456," +
+                "\"requestType\":\"invite\",\"rejectedMedia\":[\"video\"]}",
+            end.toTelemetryJson(),
+        )
+    }
+
     // ---------------------------------------------------------------
     // Golden documents (raw strings: backslash sequences are literal,
     // exactly the escape text the serializer must emit)

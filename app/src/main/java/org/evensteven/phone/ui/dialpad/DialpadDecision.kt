@@ -94,6 +94,14 @@ fun showDialpadEmergencyOverride(
     selectedSip: SipLineDescriptor?
 ): Boolean = isEmergencyNumber && forceEmergencyViaSim && selectedSip != null
 
+/** True iff isEmergency && !hasUsableCellular && noSimLineIsSip:
+ * the picked internet line (SIP) will be used for the emergency call. */
+fun emergencyWillUsePickedInternetLine(
+    isEmergency: Boolean,
+    hasUsableCellular: Boolean,
+    noSimLineIsSip: Boolean
+): Boolean = isEmergency && !hasUsableCellular && noSimLineIsSip
+
 /**
  * The resolved-SIP preview to show under the number, or null to show none.
  * Preserved exactly: the preview SIP (`selectedSip`, else the single enabled SIP)

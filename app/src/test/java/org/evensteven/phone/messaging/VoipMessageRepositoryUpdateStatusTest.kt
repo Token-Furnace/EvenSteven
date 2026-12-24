@@ -11,8 +11,8 @@ import org.junit.Test
  * when the row arrives, with a category log while held.
  *
  * Source pin (repo precedent: EngineSwitchSynchronizationTest) because
- * `VoipMessageRepository` is an Android SQLite adapter with no host-JVM
- * harness in this module.
+ * `VoipMessageRepository` is an Android adapter with no host-JVM harness in
+ * this module.
  */
 class VoipMessageRepositoryUpdateStatusTest {
 
@@ -21,17 +21,18 @@ class VoipMessageRepositoryUpdateStatusTest {
         File("app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt")
     ).first { it.exists() }.readText()
 
-    private fun updateStatusWindow(): String {
-        val start = source.indexOf("override fun updateStatus(")
-        assertTrue("missing updateStatus override", start >= 0)
-        val end = source.indexOf("override fun markThreadRead", start)
-        assertTrue("missing markThreadRead after updateStatus", end > start)
-        return source.substring(start, end)
+    /** The body of one function, bounded by the next top-level member. */
+    private fun functionWindow(signature: String, until: String): String {
+        val start = source.indexOf(signature)
+        assertTrue("missing $signature", start >= 0)
+        val end = source.indexOf(until, start + signature.length)
+        assertTrue("missing $until after $signature", end > start)
+        return source.substring(start + signature.length, end)
     }
 
     @Test
     fun lateMessageStateCallbackForUnknownIdIsHeldForTheInsert() {
-        val window = updateStatusWindow()
+        val window = functionWindow("override fun updateStatus(", "override fun markThreadRead")
         assertTrue(
             "a status for an untracked id must be held for the row insert",
             window.contains("pendingStatusUpdates.putIfAbsent(messageId, status to errorDetail)")
@@ -40,8 +41,7 @@ class VoipMessageRepositoryUpdateStatusTest {
             "the held update must log the unknown-message category",
             window.contains("category=unknown_message")
         )
-        val insert = source.substringAfter("private fun insertOrReplace(")
-            .substringBefore("private fun toContentValues(")
+        val insert = functionWindow("private fun insertOrReplace(", "companion object")
         assertTrue(
             "the row insert must consume the held status",
             insert.contains("pendingStatusUpdates.remove(msg.id)")
