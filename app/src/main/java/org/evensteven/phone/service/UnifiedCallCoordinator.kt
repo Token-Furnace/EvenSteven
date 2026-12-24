@@ -1004,7 +1004,7 @@ class UnifiedCallCoordinator(
         if (candidate.isEmpty() || !emergencyDetector.isEmergencyNumber(candidate)) return result
         // Remote refusal is first inside [placeCallInternal]; this guard keeps
         // a remote refusal from retrying or showing a fallback dialog.
-        if (RemoteControlDispatchContext.isRemoteDispatch()) return result
+        if (LabControl.isLabDispatch()) return result
         if (isEmergencyRetry) {
             publishEmergencyFallback(candidate, result.message, triedLabel)
             return result
