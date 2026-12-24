@@ -3349,7 +3349,21 @@ class UnifiedCallCoordinator(
         // screen may finish on hangup, the toast still reaches the user.
         Toast.makeText(appContext, lostText, Toast.LENGTH_LONG).show()
         recordPendingBye(info)
-        requestSipEnd(info.callId, DisconnectCause.ERROR, reasonText = lostText)
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId
+        val transportAlive =
+            accountId != null &&
+                _accountStatuses.value[accountId]?.state == RegistrationState.REGISTERED
+        if (transportAlive) {
+            requestSipEnd(info.callId, DisconnectCause.ERROR, reasonText = lostText)
+        } else {
+            // #1227: transport is dead (registration already lost). Terminating
+            // now releases the dialog locally and the BYE can never be resent
+            // (measured: stack Released ~60ms after terminate on a dead socket,
+            // far leg persisted). Finish locally now; the owed BYE goes out on
+            // re-registration (or at the tracker deadline) via retryPendingByes.
+            onSipLog("sip_bye_deferred_offline")
+            finishSipEndLocally(info.callId, DisconnectCause.ERROR, lostText)
+        }
     }
 
     private fun stopMediaWatchdog() {
@@ -3424,6 +3438,38 @@ class UnifiedCallCoordinator(
         sipProvisional.remove(callKey)
     }
 
+    /**
+     * Local (UI/Telecom) finish of a SIP end: ringback/glyph cleanup and
+     * markDisconnected. Extracted from [requestSipEnd] so the #1227
+     * media-loss path can finish locally now while deferring the engine
+     * hangup (BYE) until the transport is back (RFC 3261 section 15.1:
+     * a BYE sent into a dead socket is lost with the transaction).
+     */
+    private fun finishSipEndLocally(callId: String, cause: Int, reasonText: String?) {
+        // #55: ringback cleanup is cellular-idle-gated internally and
+        // safe for either leg; glyph stops only when no other leg rings.
+        stopCustomRingbackIfCellularIdle()
+        if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
+                callId, _sipActiveCall.value, _sipSecondaryLeg.value,
+                cellularCallManager.snapshot.value.primary
+            )) {
+            glyphManager.stop()
+        }
+        // Bound label/text to 120 chars (SipCallTransitions.boundedSipText)
+        // so markDisconnected never stores unbounded free text; blank
+        // collapses to null so the single-arg DisconnectCause path is
+        // unchanged when reasonText is null/blank.
+        val bounded = SipCallTransitions.boundedSipText(reasonText.orEmpty())
+        val boundedText = bounded.takeIf { it.isNotBlank() }
+        sipConnections.remove(callId)?.markDisconnected(
+            cause = cause,
+            label = boundedText,
+            description = boundedText,
+            reason = boundedText,
+        )
+        clearSipActiveCall(callId)
+    }
+
     private fun requestSipEnd(callId: String, cause: Int, reasonText: String? = null) {
         val owner = engine ?: return
         // #844: a decline/hangup of a ringing INVITE stops the ring at once;
@@ -3443,30 +3489,7 @@ class UnifiedCallCoordinator(
             send = {
                 if (cause == DisconnectCause.REJECTED) owner.decline(callId) else owner.hangup(callId)
             },
-            finish = {
-                // #55: ringback cleanup is cellular-idle-gated internally and
-                // safe for either leg; glyph stops only when no other leg rings.
-                stopCustomRingbackIfCellularIdle()
-                if (SipCallTransitions.shouldStopGlyphAfterCallEnds(
-                        callId, _sipActiveCall.value, _sipSecondaryLeg.value,
-                cellularCallManager.snapshot.value.primary
-                    )) {
-                    glyphManager.stop()
-                }
-                // Bound label/text to 120 chars (SipCallTransitions.boundedSipText)
-                // so markDisconnected never stores unbounded free text; blank
-                // collapses to null so the single-arg DisconnectCause path is
-                // unchanged when reasonText is null/blank.
-                val bounded = SipCallTransitions.boundedSipText(reasonText.orEmpty())
-                val boundedText = bounded.takeIf { it.isNotBlank() }
-                sipConnections.remove(callId)?.markDisconnected(
-                    cause = cause,
-                    label = boundedText,
-                    description = boundedText,
-                    reason = boundedText,
-                )
-                clearSipActiveCall(callId)
-            },
+            finish = { finishSipEndLocally(callId, cause, reasonText) },
             reasonText = reasonText,
         )
     }
@@ -4528,7 +4551,13 @@ class UnifiedCallCoordinator(
         scope.launch {
             delay(PendingByeTracker.WINDOW_MS)
             if (pendingByes.expire(SystemClock.elapsedRealtime()).contains(info.callId)) {
-                onSipLog("sip_bye_retry_expired")
+                val owner = engine
+                if (owner != null && owner.hasCall(info.callId)) {
+                    owner.hangup(info.callId)
+                    onSipLog("sip_bye_retry_expired_sent")
+                } else {
+                    onSipLog("sip_bye_retry_expired")
+                }
             }
         }
     }
