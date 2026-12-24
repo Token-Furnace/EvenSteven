@@ -127,13 +127,23 @@ object RemoteControlAppServer {
         }
         // #854: persisted handled-command ledger so a service restart refuses
         // cross-restart replays inside the TTL instead of re-executing once.
-        // Corrupt/unreadable ledger -> store starts empty + logs; guard falls
-        // back to in-memory ledgers, startServer never crashes on it.
+        // Corrupt/unreadable ledger -> store throws at seed, the guard latches
+        // refuse-accepts (wire INTERNAL, audit REJECTED_STORE_UNAVAILABLE) for
+        // every envelope until the file is repaired and the process restarts;
+        // startServer still never crashes on it: log, bind, guard refuses.
         val ledgerStore = RemoteControlHandledLedgerStore(filesDir)
         val guard = RemoteControlEnvelopeGuard(
             verifier = verifier,
             // ±60s skew per arch-core B2 amendment (guard code default is 30s).
             maxSkewMs = 60_000L,
+            // #854 TTL margin: nonce retention must exceed 2*maxSkewMs. Worst case the
+            // sender stamps ts = accept+60s (skew boundary inclusive <=), so a replay of
+            // that envelope stays skew-valid until now <= ts+60s = accept+120s while the
+            // ledger expires it at accept+nonceTtlMs with inclusive <= eviction. 150s
+            // keeps a 30s margin over that boundary race (expiry inclusive <= vs skew
+            // strict <); the persisted wall expiry inherits the same TTL via the seed
+            // clamp, and the guard default (120s at 30s skew) stays above its own floor.
+            nonceTtlMs = 150_000L,
             handledCommandStore = ledgerStore,
         )
         // The pipeline only invokes the handler after the guard accepts,
