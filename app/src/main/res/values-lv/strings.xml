@@ -307,6 +307,13 @@
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
     <string name="msg_err_too_large">Pārāk gara vai pārāk liela sūtīšanai šajā līnijā</string>
+    <string name="msg_err_store_unavailable">Ziņojums netika nosūtīts: ziņojumu krātuve nav pieejama</string>
+    <string name="msg_not_saved">Nav saglabāts: ziņojumu krātuve nav pieejama</string>
+    <string name="msg_store_closed">Jūsu ziņojumus nevar atvērt. Tie joprojām ir šajā tālrunī. Jauni ziņojumi netiek saglabāti.</string>
+    <string name="msg_store_old_pending">Vecākus ziņojumus vēl neizdevās ielādēt. Tie joprojām ir šajā tālrunī.</string>
+    <string name="msg_store_start_fresh">Sākt no jauna, paturēt veco failu</string>
+    <string name="msg_store_restart_hint">Ja atkārtota mēģināšana nepalīdz, restartējiet tālruni un mēģiniet vēlreiz.</string>
+    <string name="msg_store_fresh_warning">Lietotne sāks ar tukšu ziņu sarakstu. Vecās ziņas paliks šajā tālrunī atsevišķā failā, bet neviens tās nevarēs izlasīt, ja to atslēga tiešām ir zudusi.</string>
     <string name="msg_err_account_missing">Ziņa nav nosūtīta. SIP konts vairs neeksistē.\n%1$s</string>
     <string name="msg_err_account_disabled">Ziņa nav nosūtīta. SIP konts «%1$s» ir atspējots.\n%2$s</string>
     <string name="msg_err_account_offline">Ziņa nav nosūtīta. SIP konts «%1$s» ir bezsaistē.\n%2$s</string>
@@ -702,6 +709,7 @@
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Nezināms sūtītājs</string>
     <string name="messages_unreadable_body">Saņemta īsziņa, taču to neizdevās nolasīt. Iespējams, tā vēl ir redzama jūsu pakalpojumu sniedzēja vietnē.</string>
     <string name="messages_mms_picture_not_downloaded">Attēlu ziņojums nav lejupielādēts</string>

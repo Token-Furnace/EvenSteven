@@ -302,6 +302,13 @@
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
     <string name="msg_err_too_large">Zu lang oder zu groß zum Senden über diese Leitung</string>
+    <string name="msg_err_store_unavailable">Nachricht nicht gesendet: Nachrichtenspeicher ist nicht verfügbar</string>
+    <string name="msg_not_saved">Nicht gespeichert: Nachrichtenspeicher ist nicht verfügbar</string>
+    <string name="msg_store_closed">Deine Nachrichten können nicht geöffnet werden. Sie sind noch auf diesem Telefon. Neue Nachrichten werden nicht gespeichert.</string>
+    <string name="msg_store_old_pending">Ältere Nachrichten konnten noch nicht geladen werden. Sie sind noch auf diesem Telefon.</string>
+    <string name="msg_store_start_fresh">Neu beginnen, alte Datei behalten</string>
+    <string name="msg_store_restart_hint">Wenn „Erneut versuchen“ nicht hilft, starte das Telefon neu und versuche es noch einmal.</string>
+    <string name="msg_store_fresh_warning">Die App beginnt mit einer leeren Nachrichtenliste. Deine alten Nachrichten bleiben in einer eigenen Datei auf diesem Telefon, aber niemand kann sie lesen, wenn ihr Schlüssel wirklich verloren ist.</string>
     <string name="msg_err_account_missing">Nachricht nicht gesendet. Das SIP-Konto existiert nicht mehr.\n%1$s</string>
     <string name="msg_err_account_disabled">Nachricht nicht gesendet. SIP-Konto „%1$s“ ist deaktiviert.\n%2$s</string>
     <string name="msg_err_account_offline">Nachricht nicht gesendet. SIP-Konto „%1$s“ ist offline.\n%2$s</string>
@@ -690,6 +697,7 @@
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Unbekannter Absender</string>
     <string name="messages_unreadable_body">Eine Textnachricht ist eingegangen, konnte aber nicht gelesen werden. Vielleicht ist sie noch auf der Website deines Anbieters zu sehen.</string>
     <string name="messages_mms_picture_not_downloaded">Bildnachricht nicht heruntergeladen</string>

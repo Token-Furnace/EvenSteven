@@ -325,6 +325,13 @@
     <string name="msg_err_invalid_target">Введите корректный SIP URI или номер</string>
     <string name="msg_err_empty_body">Сообщение не может быть пустым</string>
     <string name="msg_err_too_large">Слишком длинное или большое для отправки по этой линии</string>
+    <string name="msg_err_store_unavailable">Сообщение не отправлено: хранилище сообщений недоступно</string>
+    <string name="msg_not_saved">Не сохранено: хранилище сообщений недоступно</string>
+    <string name="msg_store_closed">Не удаётся открыть ваши сообщения. Они всё ещё на этом телефоне. Новые сообщения не сохраняются.</string>
+    <string name="msg_store_old_pending">Старые сообщения пока не удалось загрузить. Они всё ещё на этом телефоне.</string>
+    <string name="msg_store_start_fresh">Начать заново, сохранить старый файл</string>
+    <string name="msg_store_restart_hint">Если повтор не помогает, перезагрузите телефон и попробуйте ещё раз.</string>
+    <string name="msg_store_fresh_warning">Приложение начнёт с пустого списка сообщений. Старые сообщения останутся на этом телефоне в отдельном файле, но никто не сможет их прочитать, если их ключ действительно утерян.</string>
     <string name="msg_err_account_missing">Сообщение не отправлено. SIP-аккаунт больше не существует.\n%1$s</string>
     <string name="msg_err_account_disabled">Сообщение не отправлено. SIP-аккаунт «%1$s» отключён.\n%2$s</string>
     <string name="msg_err_account_offline">Сообщение не отправлено. SIP-аккаунт «%1$s» не в сети.\n%2$s</string>
@@ -727,6 +734,7 @@
     <string name="messages_mms_picture_unavailable">Изображение недоступно</string>
     <string name="messages_mms_picture_message">Фотосообщение</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Неизвестный отправитель</string>
     <string name="messages_unreadable_body">Пришло текстовое сообщение, но его не удалось прочитать. Возможно, оно ещё есть на сайте вашего оператора.</string>
     <string name="messages_mms_picture_not_downloaded">Фото не загружено</string>

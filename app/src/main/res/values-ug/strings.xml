@@ -302,6 +302,13 @@
     <string name="msg_err_invalid_target">ئىناۋەتلىك SIP URI ياكى نومۇر كىرگۈزۈڭ</string>
     <string name="msg_err_empty_body">ئۇچۇر بوش بولسا بولمايدۇ</string>
     <string name="msg_err_too_large">بۇ لىنىيەدە ئەۋەتىشكە بەك ئۇزۇن ياكى بەك چوڭ</string>
+    <string name="msg_err_store_unavailable">ئۇچۇر يوللانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
+    <string name="msg_not_saved">ساقلانمىدى: ئۇچۇر ساقلىغۇچنى ئىشلەتكىلى بولمايدۇ</string>
+    <string name="msg_store_closed">ئۇچۇرلىرىڭىزنى ئاچقىلى بولمىدى. ئۇلار يەنىلا بۇ تېلېفوندا. يېڭى ئۇچۇرلار ساقلانمايدۇ.</string>
+    <string name="msg_store_old_pending">كونا ئۇچۇرلارنى تېخى يۈكلىگىلى بولمىدى. ئۇلار يەنىلا بۇ تېلېفوندا.</string>
+    <string name="msg_store_start_fresh">يېڭىدىن باشلاش، كونا ھۆججەتنى ساقلاش</string>
+    <string name="msg_store_restart_hint">قايتا سىناش كار قىلمىسا، تېلېفوننى قايتا قوزغىتىپ يەنە سىناڭ.</string>
+    <string name="msg_store_fresh_warning">ئەپ قۇرۇق ئۇچۇر تىزىملىكى بىلەن باشلىنىدۇ. كونا ئۇچۇرلىرىڭىز بۇ تېلېفوندا ئايرىم ھۆججەتتە ساقلىنىدۇ، لېكىن ئاچقۇچى راستتىنلا يوقالغان بولسا، ھېچكىم ئوقۇيالمايدۇ.</string>
     <string name="msg_err_account_missing">ئۇچۇر ئەۋەتىلمىدى. SIP ھېساباتى ئەمدى مەۋجۇت ئەمەس.\n%1$s</string>
     <string name="msg_err_account_disabled">ئۇچۇر ئەۋەتىلمىدى. SIP ھېساباتى «%1$s» تاقالغان.\n%2$s</string>
     <string name="msg_err_account_offline">ئۇچۇر ئەۋەتىلمىدى. SIP ھېساباتى «%1$s» توردا ئەمەس.\n%2$s</string>
@@ -690,6 +697,7 @@
     <string name="messages_mms_picture_unavailable">رەسىم بار ئەمەس</string>
     <string name="messages_mms_picture_message">رەسىم ئۇچۇرى</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">نامەلۇم ئەۋەتكۈچى</string>
     <string name="messages_unreadable_body">بىر تېكىست ئۇچۇر كەلدى، لېكىن ئوقۇغىلى بولمىدى. ئۇ مۇلازىمەت تەمىنلىگۈچىنىڭ تور بېكىتىدە بولۇشى مۇمكىن.</string>
     <string name="messages_mms_picture_not_downloaded">رەسىم ئۇچۇرى چۈشۈرۈلمىدى</string>

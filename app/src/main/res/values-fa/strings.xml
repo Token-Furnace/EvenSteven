@@ -302,6 +302,13 @@
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
     <string name="msg_err_too_large">برای ارسال از این خط بیش از حد طولانی یا بزرگ است</string>
+    <string name="msg_err_store_unavailable">پیام ارسال نشد: حافظه پیام‌ها در دسترس نیست</string>
+    <string name="msg_not_saved">ذخیره نشد: حافظه پیام‌ها در دسترس نیست</string>
+    <string name="msg_store_closed">پیام‌های شما باز نمی‌شوند. هنوز در این تلفن هستند. پیام‌های جدید ذخیره نمی‌شوند.</string>
+    <string name="msg_store_old_pending">پیام‌های قدیمی‌تر هنوز بارگیری نشده‌اند. هنوز در این تلفن هستند.</string>
+    <string name="msg_store_start_fresh">شروع تازه با نگه‌داشتن فایل قدیمی</string>
+    <string name="msg_store_restart_hint">اگر تلاش دوباره کمکی نکرد، تلفن را راه‌اندازی مجدد کنید و دوباره امتحان کنید.</string>
+    <string name="msg_store_fresh_warning">برنامه با فهرست پیام خالی شروع می‌شود. پیام‌های قدیمی شما در یک فایل جداگانه روی این تلفن می‌مانند، اما اگر کلید آن‌ها واقعاً از بین رفته باشد، هیچ‌کس نمی‌تواند آن‌ها را بخواند.</string>
     <string name="msg_err_account_missing">پیام ارسال نشد. حساب SIP دیگر وجود ندارد.\n%1$s</string>
     <string name="msg_err_account_disabled">پیام ارسال نشد. حساب SIP «%1$s» غیرفعال است.\n%2$s</string>
     <string name="msg_err_account_offline">پیام ارسال نشد. حساب SIP «%1$s» آنلاین نیست.\n%2$s</string>
@@ -690,6 +697,7 @@
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">فرستنده ناشناس</string>
     <string name="messages_unreadable_body">یک پیامک رسید اما خوانده نشد. شاید هنوز در وب‌سایت ارائه‌دهنده شما دیده شود.</string>
     <string name="messages_mms_picture_not_downloaded">پیام تصویری دانلود نشد</string>

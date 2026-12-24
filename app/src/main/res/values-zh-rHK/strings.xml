@@ -297,6 +297,13 @@
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
     <string name="msg_err_too_large">內容過長或過大，無法透過此線路傳送</string>
+    <string name="msg_err_store_unavailable">訊息未傳送：無法使用訊息儲存空間</string>
+    <string name="msg_not_saved">未儲存：無法使用訊息儲存空間</string>
+    <string name="msg_store_closed">無法開啟您的訊息。它們仍在此手機上。新訊息不會儲存。</string>
+    <string name="msg_store_old_pending">較舊的訊息尚未能載入。它們仍在此手機上。</string>
+    <string name="msg_store_start_fresh">重新開始並保留舊檔案</string>
+    <string name="msg_store_restart_hint">如果重試沒有作用，請重新啟動手機後再試一次。</string>
+    <string name="msg_store_fresh_warning">應用程式將從空白的訊息清單開始。您的舊訊息會以獨立檔案保留在此手機上，但如果其金鑰確實已遺失，任何人都無法讀取。</string>
     <string name="msg_err_account_missing">訊息未傳送。SIP 帳戶已不存在。\n%1$s</string>
     <string name="msg_err_account_disabled">訊息未傳送。SIP 帳戶「%1$s」已停用。\n%2$s</string>
     <string name="msg_err_account_offline">訊息未傳送。SIP 帳戶「%1$s」離線。\n%2$s</string>
@@ -678,6 +685,7 @@
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">未知寄件人</string>
     <string name="messages_unreadable_body">收到一則短訊，但無法讀取。您或可在服務供應商網站上查看。</string>
     <string name="messages_mms_picture_not_downloaded">圖片訊息未下載</string>

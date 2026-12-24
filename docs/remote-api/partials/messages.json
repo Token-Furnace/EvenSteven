@@ -483,7 +483,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesThreadList.kt#`ThreadRow|call:IconButton|onClick=onDelete`",
       "dataSource": "ThreadListItemUi.threadKey -> onDeleteConversation -> VoipMessageRepository.deleteThread",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`nextStatusUpdate`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`deleteThread`",
       "enginePaths": {
         "baresip": "No engine call; local repository delete only.",
         "linphone": "No engine call; local repository delete only.",
@@ -512,7 +512,7 @@
         "dismiss: close thread"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`MessageThreadSheet`",
       "dataSource": "Selected VoipConversation, its List<VoipMessage> from VoipMessageRepository.getMessagesForThread, SipAccount + AccountStatus",
       "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`updateStatus`",
       "enginePaths": {
@@ -686,7 +686,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`ThreadConversation|call:IconButton|onClick={showDeleteConfirm=true}`",
       "dataSource": "VoipMessageRepository.deleteThread(threadKey)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`nextStatusUpdate`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/messaging/VoipMessageRepository.kt#`deleteThread`",
       "enginePaths": {
         "baresip": "No engine call; local delete.",
         "linphone": "No engine call; local delete.",
@@ -768,7 +768,8 @@
         "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceCannotShow": "R.string.messages_sip_cannot_show"
+        "stringResourceCannotShow": "R.string.messages_sip_cannot_show",
+        "stringResourcePartLost": "R.string.messages_sip_part_lost"
       },
       "states": [
         "incoming_start_aligned",

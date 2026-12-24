@@ -400,7 +400,13 @@ private fun MessageBubble(
                     // of an empty bubble. Carrier picture rows keep their
                     // picture / unavailable / pending rows above.
                     Text(
-                        text = stringResource(R.string.messages_sip_cannot_show),
+                        // #1145 signature 1: an empty piece in the burst of a
+                        // cut long text says part of the text was lost; a
+                        // standalone text-less arrival keeps the generic text.
+                        text = stringResource(
+                            if (item.lostPartPlaceholder) R.string.messages_sip_part_lost
+                            else R.string.messages_sip_cannot_show,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (item.isOutgoing) {
                             MaterialTheme.colorScheme.onPrimaryContainer

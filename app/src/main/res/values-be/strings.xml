@@ -312,6 +312,13 @@
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
     <string name="msg_err_too_large">Занадта доўгае або вялікае для адпраўкі па гэтай лініі</string>
+    <string name="msg_err_store_unavailable">Паведамленне не адпраўлена: сховішча паведамленняў недаступнае</string>
+    <string name="msg_not_saved">Не захавана: сховішча паведамленняў недаступнае</string>
+    <string name="msg_store_closed">Не ўдаецца адкрыць вашы паведамленні. Яны ўсё яшчэ на гэтым тэлефоне. Новыя паведамленні не захоўваюцца.</string>
+    <string name="msg_store_old_pending">Старыя паведамленні пакуль не ўдалося загрузіць. Яны ўсё яшчэ на гэтым тэлефоне.</string>
+    <string name="msg_store_start_fresh">Пачаць нанова, захаваць стары файл</string>
+    <string name="msg_store_restart_hint">Калі паўтор не дапамагае, перазапусціце тэлефон і паспрабуйце зноў.</string>
+    <string name="msg_store_fresh_warning">Праграма пачне з пустым спісам паведамленняў. Старыя паведамленні застануцца на гэтым тэлефоне ў асобным файле, але ніхто не зможа іх прачытаць, калі іх ключ сапраўды страчаны.</string>
     <string name="msg_err_account_missing">Паведамленне не адпраўлена. SIP-акаўнт больш не існуе.\n%1$s</string>
     <string name="msg_err_account_disabled">Паведамленне не адпраўлена. SIP-акаўнт «%1$s» адключаны.\n%2$s</string>
     <string name="msg_err_account_offline">Паведамленне не адпраўлена. SIP-акаўнт «%1$s» не ў сетцы.\n%2$s</string>
@@ -714,6 +721,7 @@
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>
     <string name="messages_sip_cannot_show">A message arrived that EvenSteven cannot show</string>
+    <string name="messages_sip_part_lost">Part of this text was lost</string>
     <string name="messages_unreadable_sender">Невядомы адпраўнік</string>
     <string name="messages_unreadable_body">Прыйшло тэкставае паведамленне, але яго не ўдалося прачытаць. Магчыма, яно ёсць на сайце вашага аператара.</string>
     <string name="messages_mms_picture_not_downloaded">Фотапаведамленне не спампавана</string>
