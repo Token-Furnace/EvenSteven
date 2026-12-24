@@ -1444,6 +1444,14 @@ class UnifiedCallCoordinator(
                 // notification/lock-screen ACTION_ANSWER intents through
                 // CallActionReceiver/InCallActivity, automation).
                 telecomServiceUnmuted = false
+                // #1178-cell answer-cooldown: Telecom's answer-time mute(false)
+                // policy flip fires synchronously inside this dispatch, AFTER
+                // the clear above, and its service-wide true->false echo would
+                // re-arm the marker before the artefact re-deliveries consume
+                // it. Arm the cooldown so the flip's echo cannot bless the
+                // artefact (see onInCallServiceUnmuteEcho); the window settles
+                // on the answer's first primary-leg re-delivery.
+                AnswerFlipCooldown.arm()
                 cellularCallManager.answer(callId)
             }
             CallTransportType.SIP -> {
@@ -3385,6 +3393,13 @@ class UnifiedCallCoordinator(
     private var telecomServiceUnmuted: Boolean = false
 
     fun onInCallServiceUnmuteEcho() {
+        // #1178-cell answer-cooldown: while the cellular answer's platform-flip
+        // window is open this false echo is Telecom's answer-time mute(false)
+        // policy flip (or a genuine unmute racing it) — never an origin the
+        // answer's artefact re-deliveries may consume. The marker stays down
+        // for the window; after it closes (settled or expired) the echo marks
+        // the genuine transition exactly as before.
+        if (AnswerFlipCooldown.echoArtefact()) return
         telecomServiceUnmuted = true
     }
 
@@ -3480,6 +3495,12 @@ class UnifiedCallCoordinator(
     fun onSipTelecomMuteUpdated(callId: String, muted: Boolean) {
         val info = _sipActiveCall.value ?: return
         if (info.callId != callId) return
+        // #1178-cell answer-cooldown settles with the answer's own
+        // re-deliveries: close the window on the first primary-leg delivery
+        // after its flip echo has passed, so a genuine unmute after the answer
+        // window marks origin normally again. Pre-flip re-deliveries keep it
+        // open until the flip echo arrives.
+        if (AnswerFlipCooldown.settleReady()) AnswerFlipCooldown.settle()
         // #1178 consume the genuine-unmute origin flag on every primary-leg
         // delivery (equal echoes included) so it can never bless a later
         // artefact re-delivery.
