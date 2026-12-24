@@ -568,6 +568,122 @@ class EngineFreeBoundary(unittest.TestCase):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked")\n')
         self.assert_problem("jniLibs.srcDir outside the baresipNative guard")
 
+    # --- #25 audit false negatives (2026-12-20 triple-check) -----------------
+
+    def test_second_unguarded_baresip_dep_path_form_fails(self):
+        # project(path = ":engine-baresip") spelled the same module dependency
+        # the exact-form scan missed; a second unguarded dep passed 0 violations.
+        self.append(
+            "app/build.gradle.kts",
+            '\nimplementation(project(path = ":engine-baresip"))\n',
+        )
+        self.assert_problem(":engine-baresip dependency is not guarded")
+
+    def test_second_unguarded_linphone_dep_path_form_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nimplementation(project(path = ":engine-linphone"))\n',
+        )
+        self.assert_problem(":engine-linphone dependency is not guarded")
+
+    def test_unguarded_typesafe_baresip_accessor_fails(self):
+        self.append("app/build.gradle.kts", '\nimplementation(projects.engineBaresip)\n')
+        self.assert_problem(":engine-baresip dependency is not guarded")
+
+    def test_unguarded_typesafe_linphone_accessor_fails(self):
+        self.append("app/build.gradle.kts", '\nimplementation(projects.engineLinphone)\n')
+        self.assert_problem(":engine-linphone dependency is not guarded")
+
+    def test_unresolvable_project_call_fails(self):
+        self.append("app/build.gradle.kts", '\nimplementation(project(engineModulePath))\n')
+        self.assert_problem("cannot resolve to a literal path")
+
+    def test_direct_maven_linphone_coordinate_dep_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nimplementation("org.linphone:linphone-sdk-android:5.3.9")\n',
+        )
+        self.assert_problem("carries the Linphone SDK coordinate outside the engineFree guard")
+
+    def test_linphone_coordinate_inside_absence_guard_stays_green(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nif (!engineFree) {\n'
+            '    implementation("org.linphone:linphone-sdk-android:5.3.9")\n'
+            "}\n",
+        )
+        found = eng.problems(self.root)
+        self.assertFalse(
+            any("carries the Linphone SDK coordinate" in p for p in found), found
+        )
+
+    def test_unguarded_enginefull_resources_srcdir_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                '                java.srcDir("src/engineFull/java")\n'
+                '                resources.srcDir("src/engineFull/resources")\n'
+                "            }",
+                '                java.srcDir("src/engineFull/java")\n'
+                "            }\n"
+                '            resources.srcDir("src/engineFull/resources")',
+            )
+        )
+        self.assert_problem("src/engineFull/resources is not guarded")
+
+    def test_unguarded_enginefulltest_srcdir_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                '                java.srcDir("src/engineFullTest/java")\n'
+                "            }",
+                "            }\n"
+                '            java.srcDir("src/engineFullTest/java")',
+            )
+        )
+        self.assert_problem("src/engineFullTest/java is not guarded")
+
+    def test_unguarded_enginefree_manifest_overlay_fails(self):
+        p = self.root / "app/build.gradle.kts"
+        p.write_text(
+            p.read_text().replace(
+                '        variant.sources.manifests.addStaticManifestFile("src/engineFree/AndroidManifest.xml")\n'
+                "    }",
+                "    }\n"
+                '        variant.sources.manifests.addStaticManifestFile("src/engineFree/AndroidManifest.xml")',
+            )
+        )
+        self.assert_problem(
+            "src/engineFree/AndroidManifest.xml overlay is not registered inside the if (engineFree) guard"
+        )
+
+    def test_flipped_polarity_manifest_overlay_guard_fails(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nif (!engineFree) {\n'
+            '    variant.sources.manifests.addStaticManifestFile("src/engineFree/AndroidManifest.xml")\n'
+            "}\n",
+        )
+        self.assert_problem(
+            "src/engineFree/AndroidManifest.xml overlay is not registered inside the if (engineFree) guard"
+        )
+
+    def test_guarded_manifest_overlay_stays_green(self):
+        self.append(
+            "app/build.gradle.kts",
+            '\nif (engineFree) {\n'
+            '    variant.sources.manifests.addStaticManifestFile("src/engineFree/AndroidManifest.xml")\n'
+            "}\n",
+        )
+        found = eng.problems(self.root)
+        self.assertFalse(
+            any(
+                "src/engineFree/AndroidManifest.xml overlay is not registered" in p
+                for p in found
+            ),
+            found,
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

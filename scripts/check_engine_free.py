@@ -97,6 +97,21 @@ def _text(root, rel):
 
 ENGINE_FREE_ABSENCE = re.compile(r'!providers\.gradleProperty\("engineFree"\)\.isPresent')
 
+# Parity with check_engine_linphone.py: Gradle Kotlin DSL accepts both
+# project(":x") and project(path = ":x"); match by captured path so neither
+# form evades the guard checks, and flag project(...) calls the literal scan
+# cannot resolve (a variable holding ":engine-baresip" would escape entirely).
+PROJECT_DEP = re.compile(r"""project\(\s*(?:path\s*=\s*)?["'](:[^"']+)["']""")
+PROJECT_CALL = re.compile(r"\bproject\s*\(")
+# Type-safe project accessors (projects.engineBaresip) spell the same module
+# dependency; unguarded they ship the engine module into an engine-free build.
+TYPESAFE_BARESIP = re.compile(r"projects\s*\.\s*engineBaresip\b")
+TYPESAFE_LINPHONE = re.compile(r"projects\s*\.\s*engineLinphone\b")
+# The unpatched Linphone SDK coordinate is legitimate only in the non-consumed
+# linphoneUpstream holder (patchLinphoneAar's input), never as an app dep.
+LINPHONE_COORDINATE = re.compile(r"org\.linphone\s*:\s*linphone-sdk-android")
+UPSTREAM_CONFIG_DEP = re.compile(r"linphoneUpstream\s*\([^)]*\)")
+
 
 def _comment_spans(text):
     """(start, end) spans of // line and /* */ block comments (nesting aware)."""
@@ -449,18 +464,52 @@ def problems(root):
                 "(module-side :engine-linphone owns it)"
             )
         app_code = _strip_comments(app_build)
-        linphone_indexes = [m.start() for m in re.finditer(re.escape('project(":engine-linphone")'), app_code)]
+        # #25 mutation: a direct Maven linphone coordinate dependency evaded the
+        # catalog-alias check above. The unpatched SDK coordinate may live only
+        # in the non-consumed linphoneUpstream holder (patchLinphoneAar's
+        # input); every other occurrence must sit inside the engineFree-absence
+        # guard (parity check_engine_linphone.py).
+        coordinate_text = list(app_code)
+        for m in UPSTREAM_CONFIG_DEP.finditer(app_code):
+            for k in range(*m.span()):
+                coordinate_text[k] = " "
+        coordinate_text = "".join(coordinate_text)
+        for m in LINPHONE_COORDINATE.finditer(coordinate_text):
+            if not _inside_absence_guard(app_code, m.start()):
+                out.append(
+                    "app/build.gradle.kts carries the Linphone SDK coordinate "
+                    "outside the engineFree guard"
+                )
+        linphone_indexes = [m.start() for m in PROJECT_DEP.finditer(app_code)
+                            if m.group(1) == ":engine-linphone"]
         if not linphone_indexes:
             out.append('app/build.gradle.kts no longer declares project(":engine-linphone")')
         for index in linphone_indexes:
             if not _inside_absence_guard(app_code, index):
                 out.append(":engine-linphone dependency is not guarded by if (!engineFree)")
-        baresip_indexes = [m.start() for m in re.finditer(re.escape('project(":engine-baresip")'), app_code)]
+        baresip_indexes = [m.start() for m in PROJECT_DEP.finditer(app_code)
+                           if m.group(1) == ":engine-baresip"]
         if not baresip_indexes:
             out.append('app/build.gradle.kts no longer declares project(":engine-baresip")')
         for index in baresip_indexes:
             if not _inside_absence_guard(app_code, index):
                 out.append(":engine-baresip dependency is not guarded by if (!engineFree)")
+        # #25 mutation: project(path = ":engine-baresip") and a variable-held
+        # path must not escape the literal scan (parity check_engine_linphone).
+        for m in PROJECT_CALL.finditer(app_code):
+            if not PROJECT_DEP.match(app_code, m.start()):
+                out.append(
+                    "app/build.gradle.kts has a project(...) dependency the checker "
+                    "cannot resolve to a literal path"
+                )
+        for pattern, module in ((TYPESAFE_BARESIP, ":engine-baresip"),
+                                (TYPESAFE_LINPHONE, ":engine-linphone")):
+            for m in pattern.finditer(app_code):
+                if not _inside_absence_guard(app_code, m.start()):
+                    out.append(
+                        f"{module} dependency is not guarded by if (!engineFree) "
+                        f"(projects accessor)"
+                    )
         if "src/engineFull/java" not in app_build:
             out.append("app/build.gradle.kts does not add src/engineFull/java")
         else:
@@ -468,6 +517,20 @@ def problems(root):
             for index in src_indexes:
                 if not _inside_absence_guard(app_code, index):
                     out.append("src/engineFull/java is not guarded by if (!engineFree)")
+        # #25 mutation: the engineFull resources source set, the engineFullTest
+        # source set and the engineFree manifest overlay registration each
+        # passed unguarded; every declaration must sit inside its guard.
+        for needle in ("src/engineFull/resources", "src/engineFullTest/java"):
+            indexes = [m.start() for m in re.finditer(re.escape(needle), app_code)]
+            for index in indexes:
+                if not _inside_absence_guard(app_code, index):
+                    out.append(f"{needle} is not guarded by if (!engineFree)")
+        for m in re.finditer(re.escape("src/engineFree/AndroidManifest.xml"), app_code):
+            if not _inside_if_guard(app_code, m.start(), "engineFree", negated=False):
+                out.append(
+                    "src/engineFree/AndroidManifest.xml overlay is not registered "
+                    "inside the if (engineFree) guard"
+                )
         if "src/engineFree/AndroidManifest.xml" not in app_build:
             out.append("app/build.gradle.kts does not register the engineFree manifest overlay")
         if "merges +=" not in app_build or str(SERVICE_REL) not in app_build:
