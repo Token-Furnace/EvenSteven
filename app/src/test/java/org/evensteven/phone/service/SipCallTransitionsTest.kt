@@ -3652,4 +3652,95 @@ class SipCallTransitionsTest {
     fun callDirection_failedRoundTrip() {
         assertEquals(CallDirection.FAILED, CallDirection.valueOf("FAILED"))
     }
+
+    // ------------------------------------------------------------- #599 window
+
+    @Test
+    fun shouldApplyTelecomUnmute_verdictTable() {
+        val w = SipCallTransitions.TELECOM_UNMUTE_ARTEFACT_WINDOW_MS
+
+        // Genuine service transition + ack: applies even inside the window
+        // (pre-existing path, unchanged).
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = true,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = 10L
+            )
+        )
+        // Window passed + ack standing: applies (artefacts only fire at events).
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = false,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = w + 1
+            )
+        )
+        // Window passed + Telecom-originated mute (headset muted it): applies
+        // even unacked — the #599 SIP-only repro (no bound service, no ack).
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = w + 1
+            )
+        )
+        // No artefact event recorded yet (null stamp): window counts as passed.
+        assertTrue(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = null
+            )
+        )
+        // Inside the window: artefact re-delivery dropped even when acked or
+        // Telecom-originated (#1178 cases: hold/resume, second call, route).
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = false,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = 80L
+            )
+        )
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = 80L
+            )
+        )
+        // Boundary: exactly at the window edge still drops (strict >).
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = true,
+                genuineServiceTransition = false,
+                muteOriginTelecom = true,
+                msSinceArtefactEvent = w
+            )
+        )
+        // App-muted + unacked: dropped at any age (privacy fail-safe).
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = false,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = w + 60_000L
+            )
+        )
+        // Genuine transition WITHOUT ack: not enough on its own.
+        assertFalse(
+            SipCallTransitions.shouldApplyTelecomUnmute(
+                telecomAckedMuted = false,
+                genuineServiceTransition = true,
+                muteOriginTelecom = false,
+                msSinceArtefactEvent = 10L
+            )
+        )
+    }
 }
