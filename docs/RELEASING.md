@@ -235,6 +235,7 @@ GitHub never builds or signs the published APKs.
 
 ```sh
 git checkout --detach vX.Y.Z && git status --porcelain   # must be empty
+# With the two report certificate settings from section 9, or there is no Send button.
 gradle clean :app:assembleRelease -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
 # non-Play SMS asset, only when its ship gates pass AND its versionCode
 # offsets are fixed (section 1, "SMS asset"):
@@ -243,13 +244,14 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
 
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
       `armeabi-v7a`) and, for SMS, the name in SMS-NONPLAY-RELEASE.md.
-- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-zipalign <apk>`
+- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
       on the signed universal and arm64 APKs of the standard release
       (CI: "Build and verify captions release splits"). `-PmoonshineEngine`
       and `-PlinphoneTapNative` add live captions (issue #834); without
       both, captions cannot work in the published app.
 - [ ] The same command without the four `libmoonshine*`, `libonnxruntime`
-      and `libevensteven_tap` requirements for, when built, the non-Play
+      and `libevensteven_tap` requirements (engine-free: also without
+      `libevensteven_codecs` and `liblinphone.so`) for, when built, the non-Play
       SMS ship splits (CI: "Verify non-Play SMS ship splits (16 KiB)") and
       the engine-free release splits (CI: "Build and verify engine-free
       release splits"). Those builds do not carry captions.
@@ -374,7 +376,39 @@ happened in the release issue.
   is possible with APK Signature Scheme v3 lineage only while the old key
   is still available.
 
+### Client certificate for private problem reports (#828)
+
+The "Send" button in Report a problem exists only in builds that are given a
+TLS client certificate for the report intake. Two settings name PEM files
+outside the source tree:
+
+| Gradle property | Environment variable | File |
+|---|---|---|
+| `reportClientCertFile` | `EVENSTEVEN_REPORT_CLIENT_CERT_FILE` | one X.509 certificate |
+| `reportClientKeyFile` | `EVENSTEVEN_REPORT_CLIENT_KEY_FILE` | its private key, PKCS#8 (`BEGIN PRIVATE KEY`), no password |
+
+- Give both or neither. One alone, an unreadable file, a file inside the
+  source tree or a key that does not belong to the certificate stops the build.
+- Neither (CI, F-Droid, source and debug builds): the app offers only GitHub
+  and Share and never contacts the intake.
+- The build writes both into `app/build/` and packages them as the asset
+  `report-client.pem`. Run `gradle clean` afterwards on a shared machine, and
+  do not turn on a shared Gradle build cache for such a build.
+- Anyone can extract the certificate from the APK. It is a filter against
+  scanners, not proof of a genuine app, and must not open anything else.
+  Never use the signing key or any other key for it.
+- To replace it, let the intake accept the new and the old certificate until
+  the old releases are no longer used.
+
 ## 10. Reproducible builds and F-Droid
+
+- **The report certificate (section 9) affects reproducibility.** An APK built
+  with it contains one extra file, `assets/report-client.pem`, that nobody can
+  rebuild from source. Everything else is the same. So F-Droid's build cannot
+  match that APK and cannot ship our signature for it. F-Droid signing with its
+  own key is not affected; its builds have no Send button. To publish a
+  reproducible APK, build it without the certificate. CI also builds without it,
+  so compare a CI APK with the published one apart from that file.
 
 - CI builds the unsigned standard APK and AAB, a no-AMR F-Droid smoke APK,
   `SHA256SUMS`, a toolchain snapshot and the release-evidence manifest for

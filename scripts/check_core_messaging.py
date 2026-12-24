@@ -18,13 +18,15 @@ Checks:
      app/build.gradle.kts depends on it
   4. anti-resurrection: the moved gateway/mapper files are gone from app's
      messaging package and their declarations exist in :core-messaging
-  5. storage pin: VoipMessageRepository still pins DB name/version,
-     delegates threading to VoipMessageThreading and implements the
-     :core-messaging VoipMessageStore contract, keeping the voip_messages
-     schema (const TABLE_MESSAGES = "voip_messages" + CREATE TABLE +
-     CREATE INDEX idx_voip_msg_thread_ts). Pin checks match comment-stripped
-     Kotlin (strip_kotlin_comments) so // and /* */ comments cannot satisfy
-     them; the import scan and every other check stay on raw text as before.
+  5. storage pin: VoipMessageRepository still delegates threading to
+     VoipMessageThreading and implements the :core-messaging VoipMessageStore
+     contract, but persists through the encrypted Room/SQLCipher foundation in
+     :eventlog (#851 Store B): the plaintext SQLiteOpenHelper/ContentValues
+     adapter must stay gone, and the voip_messages schema (table name, thread
+     index) plus merged_conv_seq live in the eventlog entity/DAO files.
+     Pin checks match comment-stripped Kotlin (strip_kotlin_comments) so //
+     and /* */ comments cannot satisfy them; the import scan and every other
+     check stay on raw text as before.
 
 Usage: python3 scripts/check_core_messaging.py [ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -189,22 +191,25 @@ def problems(root):
     else:
         repo = repo_path.read_text(encoding="utf-8", errors="replace")
         repo_code = strip_kotlin_comments(repo)
-        if 'DB_NAME = "evensteven_voip_messages.db"' not in repo_code or "DB_VERSION = 1" not in repo_code:
-            out.append(f"{REPOSITORY}: storage pin changed (DB name/version must stay stable for reopen compat)")
         if "VoipMessageThreading." not in repo_code:
             out.append(f"{REPOSITORY}: threading policy no longer delegates to VoipMessageThreading (storage pin)")
         if ": VoipMessageStore" not in repo_code:
             out.append(f"{REPOSITORY}: adapter must implement VoipMessageStore (storage contract pin)")
-        schema_ok = (
-            'TABLE_MESSAGES = "voip_messages"' in repo_code
-            and "CREATE TABLE" in repo_code
-            and "CREATE INDEX idx_voip_msg_thread_ts" in repo_code
-        )
-        if not schema_ok:
-            out.append(
-                f"{REPOSITORY}: schema pin changed "
-                f"(CREATE TABLE voip_messages / index idx_voip_msg_thread_ts must stay)"
-            )
+        # #851 Store B: persistence moved onto the encrypted foundation in
+        # :eventlog. The legacy plaintext adapter must not come back.
+        if "VoipMessagesDatabase" not in repo_code or "VoipMessagesKeyManager" not in repo_code:
+            out.append(f"{REPOSITORY}: must persist through the encrypted :eventlog foundation (VoipMessagesDatabase/KeyManager)")
+        for legacy in ("SQLiteOpenHelper", "ContentValues", "writableDatabase"):
+            if legacy in repo_code:
+                out.append(f"{REPOSITORY}: legacy plaintext storage token {legacy!r} must stay deleted (#851 no back-compat)")
+        entity = root / "eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageRow.kt"
+        dao = root / "eventlog/src/main/kotlin/org/evensteven/phone/eventlog/messages/VoipMessageDao.kt"
+        entity_code = strip_kotlin_comments(entity.read_text(encoding="utf-8", errors="replace")) if entity.is_file() else ""
+        dao_code = strip_kotlin_comments(dao.read_text(encoding="utf-8", errors="replace")) if dao.is_file() else ""
+        if 'tableName = "voip_messages"' not in entity_code or "idx_voip_msg_thread_ts" not in entity_code:
+            out.append("eventlog messages entity: schema pin changed (voip_messages table / idx_voip_msg_thread_ts index must stay)")
+        if "merged_conv_seq" not in dao_code:
+            out.append("eventlog messages DAO: missing merged_conv_seq access (#609 merged ordering)")
 
     return out
 

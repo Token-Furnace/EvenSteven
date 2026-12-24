@@ -38,7 +38,8 @@ tree ships today:
 | Feature | Standard `:app` (full direct build) | F-Droid `:app` (recipe build) | Standalone `:shell` (cellular base, no engines) |
 |---|---|---|---|
 | Linphone engine | Bundled (Maven SDK) | Bundled, built from source by the recipe | None |
-| AMR codec | Required (`libmsamr.so` vendored) | Removed in recipe prebuild | None |
+| AMR codec | `libmsamr.so` vendored for arm64-v8a/armeabi-v7a, but SDK 5.4.129 does not register it, so AMR/AMR-WB are not offered | Removed in recipe prebuild | None |
+| G.729 codec | Required (`libmsbcg729.so`, from pinned bcg729 source) | Built into the source-built SDK | None |
 | Tailscale bridge | Bundled (local AAR) | Built from source in the recipe build | None |
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
@@ -52,9 +53,12 @@ Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 redirects its Maven repository to `mavenLocal()`, removes `libmsamr.so`,
 strips Firebase from the source Linphone tree, and builds the Tailscale
 bridge via `scripts/build-tailscale-bridge.sh`
-(`fdroid/org.evensteven.phone.yml`); AMR required in the standard variant
-and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
-required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
+(`fdroid/org.evensteven.phone.yml`); `libmsamr.so` is packaged (and
+required by the pre-build gate) in the standard variant but is not registered
+by SDK 5.4.129, so AMR/AMR-WB are not offered there; the F-Droid recipe
+removes it and sets `fdroidWithoutAmr`, and the settings filter hides AMR in
+that variant too, and `libgojni.so`/`liblinphone.so` are required in both
+(`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
 manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
 `:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver,
@@ -84,6 +88,20 @@ loading inside the module); both directions, the guarded wiring and the
 baresip opt-in native staging are documented in
 [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md), and the Linphone module's
 direction both ways in [docs/ENGINE-LINPHONE.md](docs/ENGINE-LINPHONE.md).
+
+The engine-free variant flips that direction. `-PengineFree` (presence, like
+`-PshellOnly`) excludes `:engine-linphone` and `:engine-baresip`
+(`settings.gradle.kts`, behind the engineFree-absence guard) plus the engine
+app sources (`src/engineFull*`, `src/engineFullTest`, added only
+`if (!engineFree)`), so an engine-free `:app` depends on `:feature-api` ports
+only; SIP surfaces report the localized unavailable error while cellular
+calling, the dial pad, contacts and settings keep working. Prerequisites, all
+merged: the variant itself
+[#549](https://github.com/WikiSteve/EvenSteven/pull/549), the boundary checker
+`scripts/check_engine_free.py`
+([#1184](https://github.com/WikiSteve/EvenSteven/pull/1184)), the packaged
+check `scripts/check_engine_free_apk.py` and its CI leg (this PR).
+
 The #13 feature-manager slices landed in
 [#167](https://github.com/WikiSteve/EvenSteven/pull/167),
 [#230](https://github.com/WikiSteve/EvenSteven/pull/230),
@@ -204,7 +222,15 @@ Please remove account details, phone numbers and private logs before filing issu
 ### Encrypted SIP Audio, Video & Messaging
 - **End-to-End & Media Encryption:** Per-account media encryption selector supporting **SRTP**, **DTLS-SRTP**, and **ZRTP (E2E)** with an optional *"Require encryption"* strict mode, live lock indicator in `InCallActivity`, interactive **ZRTP SAS 4-character verification dialog**, and **SIP over TLS**.
 - **SIP Video Calls (Direct & Over Tailscale):** Dedicated **Audio** and **Video** dialpad actions for SIP lines (with on-demand `CAMERA` permission), full-screen remote video + draggable/tappable local camera PiP preview, front/rear camera switching, incoming *"Answer with video"* option, mid-call audio-to-video re-INVITE upgrade/accept/decline, and Android 14/15-compliant dynamic `FOREGROUND_SERVICE_CAMERA` handling.
-- **Audio Codec Manager + AMR-NB / AMR-WB:** Reorder and toggle SIP speech codecs (`Opus`, `G.722`, `AMR-WB`, `AMR`, `PCMU`, `PCMA`, `Speex`, `GSM`, `iLBC`) with mandatory `PCMU`/`PCMA` fallback protection. Includes compiled `libmsamr.so` (`msamr` + `opencore-amr` + `vo-amrwbenc`) for `arm64-v8a` and `armeabi-v7a`.
+- **Audio Codec Manager:** Reorder and toggle the SIP speech codecs the
+  Linphone core actually registers (`Opus`, `G.722`, `G.729`, `GSM`, `PCMU`,
+  `PCMA`, `Speex` on shipped builds) with mandatory `PCMU`/`PCMA` fallback
+  protection. `libmsamr.so` (`msamr` + `opencore-amr` + `vo-amrwbenc`) is
+  vendored for `arm64-v8a`/`armeabi-v7a`, but SDK 5.4.129 does not register
+  it (there is no public plugin-load API), so AMR/AMR-WB are not offered;
+  the settings list is filtered per ABI/variant, and the AMR-enable block
+  stays dormant until a build registers the plugin. `G.729` comes from
+  `libmsbcg729.so` (see the variant matrix above).
 - **SIP MESSAGE (RFC 3428 / Asterisk & SIP-SMS):** Dedicated **Messages** tab backed by local SQLite, unified canonical `user@domain` threads, delivery status tracking, long-press Copy / Delete single message, and background notifications.
 
 ### Embedded Tailscale (`tsnet`), UnifiedPush / ntfy & System Tailscale Integration
@@ -285,6 +311,7 @@ gradle assembleRelease
 
 - Built with **Kotlin**, **Jetpack Compose (Material 3)**, **AndroidX**, and **Android Telecom**.
 - SIP/RTP/Video powered by **Linphone SDK (`liblinphone`, GPLv3)** + Belledonne **`msamr`** (`opencore-amr` & `vo-amrwbenc`, Apache 2.0 / GPLv2+).
+- G.729 by Belledonne **`bcg729`** (GPLv3).
 - Live captions (published builds, off by default) use **[Moonshine](https://github.com/moonshine-ai/moonshine)** speech-to-text, code and English streaming model (MIT, Copyright (c) 2025 Useful Sensors, Inc., dba Moonshine AI), on **ONNX Runtime** (MIT, Copyright (c) Microsoft Corporation). The library also contains Silero VAD (MIT) and data from pyannote speaker-diarization-community-1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to C++). Notices for these and the other third-party components we identified ship in APKs built with the engine: [`moonshine-engine.txt`](app/src/moonshineFull/assets/licenses/moonshine-engine.txt).
 - Embedded userspace mesh powered by **Tailscale `tsnet`** (BSD-3-Clause, `logtail` stripped).
 - Combines design and telephony ideas from open-source **Fossify Phone** and **LibreDial**.

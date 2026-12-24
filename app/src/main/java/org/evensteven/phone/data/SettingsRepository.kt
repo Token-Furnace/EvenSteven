@@ -31,7 +31,8 @@ import java.util.UUID
     val AppSettings.routingPolicy: RoutingPolicy
         get() = RoutingPolicy(
             forceEmergencyViaSim = forceEmergencyViaSim,
-            listTapBehavior = listTapBehavior
+            listTapBehavior = listTapBehavior,
+            emergencyNoSimLine = emergencyNoSimLine
         )
 
     val AppSettings.screeningConfig: ScreeningConfig
@@ -112,6 +113,26 @@ class SettingsRepository(context: Context) {
     fun setForceEmergencyViaSim(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_FORCE_EMERGENCY_SIM, SettingsValueEncoder.encodeBoolean(enabled)).apply()
         _settings.value = _settings.value.copy(forceEmergencyViaSim = enabled)
+    }
+
+    fun setEmergencyNoSimLine(lineId: CallLineId?) {
+        prefs.edit().putString(KEY_EMERGENCY_NO_SIM_LINE, SettingsValueEncoder.encodeEmergencyLineKey(lineId)).apply()
+        _settings.value = _settings.value.copy(emergencyNoSimLine = lineId)
+    }
+
+    fun setEmergencyLineFailLine(lineId: CallLineId?) {
+        prefs.edit().putString(KEY_EMERGENCY_LINE_FAIL_LINE, SettingsValueEncoder.encodeEmergencyLineKey(lineId)).apply()
+        _settings.value = _settings.value.copy(emergencyLineFailLine = lineId)
+    }
+
+    fun setEmergencyAllowUnencrypted(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EMERGENCY_ALLOW_UNENCRYPTED, SettingsValueEncoder.encodeBoolean(enabled)).apply()
+        _settings.value = _settings.value.copy(emergencyAllowUnencrypted = enabled)
+    }
+
+    fun setEmergencyAllowPathSkip(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_EMERGENCY_ALLOW_PATH_SKIP, SettingsValueEncoder.encodeBoolean(enabled)).apply()
+        _settings.value = _settings.value.copy(emergencyAllowPathSkip = enabled)
     }
 
     fun setListTapBehavior(behavior: ListTapBehavior) {
@@ -622,6 +643,10 @@ class SettingsRepository(context: Context) {
         private const val KEY_LAST_EMERGENCY_CALL_MS = "last_emergency_call_ms"
         private const val KEY_DYNAMIC_COLOR = SettingsSnapshotMapper.KEY_DYNAMIC_COLOR
         private const val KEY_FORCE_EMERGENCY_SIM = SettingsSnapshotMapper.KEY_FORCE_EMERGENCY_SIM
+        private const val KEY_EMERGENCY_NO_SIM_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_NO_SIM_LINE
+        private const val KEY_EMERGENCY_LINE_FAIL_LINE = SettingsSnapshotMapper.KEY_EMERGENCY_LINE_FAIL_LINE
+        private const val KEY_EMERGENCY_ALLOW_UNENCRYPTED = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_UNENCRYPTED
+        private const val KEY_EMERGENCY_ALLOW_PATH_SKIP = SettingsSnapshotMapper.KEY_EMERGENCY_ALLOW_PATH_SKIP
         private const val KEY_LIST_TAP_BEHAVIOR = SettingsSnapshotMapper.KEY_LIST_TAP_BEHAVIOR
         private const val KEY_DIALPAD_BUTTON_MODE = SettingsSnapshotMapper.KEY_DIALPAD_BUTTON_MODE
         private const val KEY_DIALPAD_SKIN = SettingsSnapshotMapper.KEY_DIALPAD_SKIN

@@ -14,14 +14,22 @@ import android.os.Looper
 import android.provider.Telephony
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
+import android.graphics.BitmapFactory
+import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import java.util.UUID
 import org.evensteven.phone.R
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.sms.CARRIER_SEND_UNKNOWN
 import org.evensteven.phone.sms.CarrierSmsHistoryHolder
+import org.evensteven.phone.sms.carrierFailureText
 import org.evensteven.phone.ui.MainActivity
 import org.evensteven.phone.sms.AndroidSmsRoleGate
 import org.evensteven.phone.sms.flightrecorder.FlightSmsRxRecorder
@@ -314,6 +322,69 @@ internal fun sendFromEntry(
     }
 }
 
+/**
+ * One picture (with optional words) requested from outside the app (#1106):
+ * the same stored path as the app's own Send, for 1..10 distinct people in
+ * ONE group message. [sendPicture] is called exactly once, with the whole
+ * de-duplicated recipient list; the carrier path below never splits it per
+ * person. Every end other than "handed to the network" is given to [show].
+ * Returns a category only; no recipient, body or picture is ever logged.
+ */
+internal fun sendPictureFromEntry(
+    recipient: String,
+    body: String,
+    pictureUri: String?,
+    sim: () -> EntrySim,
+    sendPicture: (Int, String, String, String) -> VoipMessageSendResult,
+    show: (Int, VoipMessageSendResult) -> Unit,
+): String {
+    val people = MmsRules.recipients(recipient)
+    if (pictureUri.isNullOrBlank() || !MmsRules.pictureRecipientsOk(people)) {
+        show(-1, VoipMessageSendResult.Failed("invalid_picture_send"))
+        return "invalid"
+    }
+    return when (val chosen = sim()) {
+        is EntrySim.None -> {
+            show(-1, VoipMessageSendResult.Failed(chosen.category))
+            chosen.category
+        }
+        is EntrySim.Use -> {
+            // A throw leaves open whether the picture went out.
+            val result = try {
+                sendPicture(chosen.subscriptionId, people.joinToString(";"), body, pictureUri)
+            } catch (_: RuntimeException) {
+                show(chosen.subscriptionId, VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true))
+                return CARRIER_SEND_UNKNOWN
+            }
+            if (result is VoipMessageSendResult.Dispatched) {
+                "dispatched"
+            } else {
+                // #1153: the refusal's category travels on (a lost role names
+                // itself) instead of being flattened to the generic code.
+                show(chosen.subscriptionId, result)
+                (result as? VoipMessageSendResult.Failed)?.reason ?: "failed"
+            }
+        }
+    }
+}
+
+/** Blocks until the picture is handed to the carrier stack; never call it on the main thread. */
+private fun sendPictureFromEntry(context: Context, recipient: String, body: String, pictureUri: String): String =
+    sendPictureFromEntry(
+        recipient, body, pictureUri,
+        sim = { entrySim(context, null) },
+        sendPicture = { sub, to, text, picture ->
+            CarrierSmsHistoryHolder.sendPicture(context, sub, to, Uri.parse(picture), text)
+        },
+        show = { sub, result ->
+            showEntryResult(
+                context, recipient,
+                body.ifBlank { context.getString(R.string.messages_mms_picture_attached) },
+                sub, result,
+            )
+        },
+    )
+
 /** Blocks for the carrier's sent report; never call it on the main thread. */
 private fun sendFromEntry(context: Context, recipient: String, body: String, requestedSim: Int? = null): String =
     sendFromEntry(
@@ -350,6 +421,12 @@ class ComposeEligibilityActivity : Activity() {
     private var dialog: AlertDialog? = null
     private var input: EditText? = null
     private var saved: ComposeSaved? = null
+    private var pictureUri: String? = null
+    private var previewImage: ImageView? = null
+    private var removePictureButton: Button? = null
+
+    /** This screen's own end-of-send watcher, so destroying it cannot unwatched a rebuilt screen's (#1106 review). */
+    private var endWatcher: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -362,14 +439,20 @@ class ComposeEligibilityActivity : Activity() {
             return
         }
         val body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-        saved = savedInstanceState?.getString(STATE_TEXT)?.let { ComposeSaved(it, savedInstanceState.getString(STATE_SEND)) }
+        saved = savedInstanceState?.getString(STATE_TEXT)?.let {
+            ComposeSaved(it, savedInstanceState.getString(STATE_SEND), savedInstanceState.getString(STATE_PICTURE))
+        }
         when (val step = composeStep(body.ifBlank { linkBody() }, saved, composeSends)) {
-            is ComposeStep.Edit -> edit(recipient, step.text)
-            is ComposeStep.Sending -> showSending(recipient, step.text, step.sendId)
+            is ComposeStep.Edit -> edit(recipient, step.text, step.pictureUri)
+            is ComposeStep.Sending -> showSending(recipient, step.text, step.sendId, step.pictureUri)
             is ComposeStep.Interrupted -> {
                 smsRoleLogger.logSafely("COMPOSE_SEND category=interrupted")
                 showEntryResult(
-                    applicationContext, recipient, step.text, -1,
+                    applicationContext, recipient,
+                    step.text.ifBlank {
+                        if (step.pictureUri != null) getString(R.string.messages_mms_picture_attached) else ""
+                    },
+                    -1,
                     VoipMessageSendResult.Failed(CARRIER_SEND_UNKNOWN, mayHaveLeft = true),
                 )
                 finish()
@@ -380,13 +463,15 @@ class ComposeEligibilityActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        val now = saved?.takeIf { it.sendId != null } ?: input?.let { ComposeSaved(it.text.toString(), null) } ?: return
+        val now = saved?.takeIf { it.sendId != null } ?: input?.let { ComposeSaved(it.text.toString(), null, pictureUri) } ?: return
         outState.putString(STATE_TEXT, now.text)
         outState.putString(STATE_SEND, now.sendId)
+        outState.putString(STATE_PICTURE, now.pictureUri)
     }
 
     override fun onDestroy() {
-        saved?.sendId?.let(composeSends::unwatch)
+        // Only this screen's own watcher: a rebuilt screen has registered its own by now (#1106 review).
+        saved?.sendId?.let { id -> endWatcher?.let { composeSends.unwatch(id, it) } }
         dialog?.dismiss()
         super.onDestroy()
     }
@@ -397,22 +482,109 @@ class ComposeEligibilityActivity : Activity() {
             ?.firstOrNull { it.startsWith("body=") }?.removePrefix("body=")?.let(Uri::decode).orEmpty()
 
     /** Any text here was chosen by another app or a web page: nothing is sent until the user presses Send. */
-    private fun edit(recipient: String, text: String) {
+    private fun edit(recipient: String, text: String, attachedPicture: String? = null, errorText: String? = null) {
+        dialog?.dismiss()
+        pictureUri = attachedPicture
         val field = EditText(this).apply {
             setHint(R.string.messages_input_hint)
             setText(text)
         }
         input = field
+        val preview = ImageView(this).apply {
+            contentDescription = getString(R.string.messages_mms_picture_attached)
+            visibility = if (attachedPicture != null) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        previewImage = preview
+        val remove = Button(this).apply {
+            setText(R.string.messages_mms_remove_picture)
+            visibility = if (attachedPicture != null) android.view.View.VISIBLE else android.view.View.GONE
+            setOnClickListener {
+                pictureUri = null
+                visibility = android.view.View.GONE
+                preview.visibility = android.view.View.GONE
+                preview.setImageBitmap(null)
+            }
+        }
+        removePictureButton = remove
+        val previewRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(preview)
+            addView(remove)
+        }
+        val addPicture = Button(this).apply {
+            setText(R.string.messages_mms_add_picture)
+            setOnClickListener { pickPicture() }
+        }
+        val error = TextView(this).apply {
+            this.text = errorText.orEmpty()
+            visibility = if (errorText != null) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(field)
+            addView(previewRow)
+            addView(addPicture)
+            addView(error)
+        }
+        if (attachedPicture != null) loadPreview(Uri.parse(attachedPicture))
         dialog = AlertDialog.Builder(this)
             .setTitle(recipient)
-            .setView(field)
-            .setPositiveButton(R.string.messages_send) { _, _ -> send(recipient, field.text.toString()) }
+            .setView(form)
+            .setPositiveButton(R.string.messages_send) { _, _ -> send(recipient, field.text.toString(), pictureUri) }
             .setNegativeButton(R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
     }
 
-    private fun send(recipient: String, body: String) {
+    private fun pickPicture() {
+        val contract = ActivityResultContracts.PickVisualMedia()
+        startActivityForResult(
+            contract.createIntent(this, PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)),
+            REQUEST_PICTURE,
+        )
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PICTURE) return
+        // Picking only attaches the picture; Send sends it (#1106).
+        val picked = ActivityResultContracts.PickVisualMedia().parseResult(resultCode, data)
+        if (picked != null) {
+            pictureUri = picked.toString()
+            previewImage?.visibility = android.view.View.VISIBLE
+            removePictureButton?.visibility = android.view.View.VISIBLE
+            loadPreview(picked)
+        }
+    }
+
+    /** Bounded thumbnail for the attached picture, off the main thread. */
+    private fun loadPreview(uri: Uri) {
+        val target = previewImage ?: return
+        Thread {
+            val bmp = runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    null
+                } else {
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > PREVIEW_PIXELS) sample *= 2
+                    contentResolver.openInputStream(uri)?.use {
+                        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                    }
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (pictureUri == uri.toString() && bmp != null) target.setImageBitmap(bmp)
+            }
+        }.start()
+    }
+
+    private fun send(recipient: String, body: String, attachedPicture: String?) {
+        if (attachedPicture != null) {
+            sendPicture(recipient, body, attachedPicture)
+            return
+        }
         val sendId = UUID.randomUUID().toString()
         // Known before the worker starts, so a rebuilt screen never offers Send again.
         composeSends.begin(sendId)
@@ -431,15 +603,57 @@ class ComposeEligibilityActivity : Activity() {
         showSending(recipient, body, sendId)
     }
 
+    private fun sendPicture(recipient: String, body: String, attachedPicture: String) {
+        if (!MmsRules.pictureRecipientsOk(MmsRules.recipients(recipient))) {
+            // Never silent and never started: the user sees why and keeps picture and words.
+            edit(recipient, body, attachedPicture, getString(R.string.messages_new_picture_too_many_recipients))
+            return
+        }
+        val sendId = UUID.randomUUID().toString()
+        // Known before the worker starts, so a rebuilt screen never offers Send again.
+        composeSends.begin(sendId)
+        saved = ComposeSaved(body, sendId, attachedPicture)
+        val app = applicationContext
+        val notSent = getString(R.string.messages_mms_picture_not_sent)
+        Thread {
+            try {
+                val category = sendPictureFromEntry(app, recipient, body, attachedPicture)
+                smsRoleLogger.logSafely("COMPOSE_SEND category=$category")
+                // Process-wide on purpose: the screen that ends this send may be a rebuilt one (#1106 review).
+                if (category != "dispatched") {
+                    // #1153: a role-absent refusal names the cause and the fix on
+                    // the screen, never the generic not-sent words alone.
+                    composeSends.fail(sendId, sendFailureScreenText(this, category, notSent))
+                }
+            } finally {
+                composeSends.end(sendId)
+            }
+        }.start()
+        showSending(recipient, body, sendId, attachedPicture)
+    }
+
     /** No Send button here. Closing it does not stop the send; a failure is still announced. */
-    private fun showSending(recipient: String, body: String, sendId: String) {
+    private fun showSending(recipient: String, body: String, sendId: String, attachedPicture: String? = null) {
         dialog = AlertDialog.Builder(this)
             .setTitle(recipient)
             .setMessage(getString(R.string.msg_status_sending) + ": " + body)
             .setNegativeButton(R.string.close) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
-        composeSends.watch(sendId) { runOnUiThread { finish() } }
+        val watcher: () -> Unit = {
+            runOnUiThread {
+                val failure = if (attachedPicture != null) composeSends.takeFailure(sendId) else null
+                if (failure != null && !isFinishing) {
+                    // The picture did not go out: offer the same words and picture again.
+                    saved = ComposeSaved(body, null, attachedPicture)
+                    edit(recipient, body, attachedPicture, failure)
+                } else {
+                    finish()
+                }
+            }
+        }
+        endWatcher = watcher
+        composeSends.watch(sendId, watcher)
     }
 
     private fun openApp() {
@@ -450,10 +664,27 @@ class ComposeEligibilityActivity : Activity() {
     private companion object {
         const val STATE_TEXT = "compose_text"
         const val STATE_SEND = "compose_send"
+        const val STATE_PICTURE = "compose_picture"
+        const val REQUEST_PICTURE = 1106
+        const val PREVIEW_PIXELS = 256
 
         /** Lives as long as the process, like the send threads it describes. */
         val composeSends = ComposeSends()
     }
+}
+
+/**
+ * Screen words for a refused send whose category names a lost role (#1153):
+ * the cause and the fix in plain words, never the generic not-sent words
+ * alone. Every other category keeps [fallback] unchanged.
+ */
+private fun sendFailureScreenText(context: Context, category: String, fallback: String): String = when (category) {
+    "phone_role_not_held", "role_lost", "sms_role_not_held" -> carrierFailureText(
+        VoipMessageSendResult.Failed(category),
+        context.getString(org.evensteven.phone.R.string.msg_status_failed),
+        context.getString(org.evensteven.phone.R.string.msg_status_not_confirmed),
+    )
+    else -> fallback
 }
 
 /**
@@ -479,7 +710,16 @@ private fun entrySim(context: Context, requested: Int?): EntrySim {
     )
     return when (decision) {
         is SmsSubscriptionEligibilityDecision.UniqueEligible -> EntrySim.Use(decision.candidate.subscriptionId)
-        SmsSubscriptionEligibilityDecision.NoneEligible -> EntrySim.None("no_subscription")
+        SmsSubscriptionEligibilityDecision.NoneEligible -> EntrySim.None(
+            if (org.evensteven.phone.telecom.DefaultDialerHelper.phoneRoleBlocksSimAccess(context)) {
+                // #1153: every SIM was dropped as metadata-unreadable because
+                // EvenSteven is not the default phone app; name the cause and
+                // the fix instead of a bare "no subscription".
+                "phone_role_not_held"
+            } else {
+                "no_subscription"
+            },
+        )
         is SmsSubscriptionEligibilityDecision.AmbiguousRequiresChoice -> EntrySim.None("ambiguous_requires_choice")
         is SmsSubscriptionEligibilityDecision.SelectionStale -> EntrySim.None("selection_stale")
         is SmsSubscriptionEligibilityDecision.NotReady -> EntrySim.None("not_ready")

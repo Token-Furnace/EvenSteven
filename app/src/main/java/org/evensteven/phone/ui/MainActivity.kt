@@ -136,6 +136,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
@@ -165,6 +166,7 @@ import org.evensteven.phone.model.LineTransportKind
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.routing.CallRouter
 import org.evensteven.phone.routing.ListTapDecision
 import org.evensteven.phone.routing.SipTarget
 import org.evensteven.phone.routing.TapSource
@@ -190,6 +192,9 @@ import org.evensteven.phone.ui.messages.MessageThreadSheet
 import org.evensteven.phone.ui.messages.PrefsComposerSimLossStore
 import org.evensteven.phone.ui.messages.MessagesTab
 import org.evensteven.phone.ui.messages.NewSipMessageDialog
+import org.evensteven.phone.ui.messages.WithMessageStoreNotice
+import org.evensteven.phone.ui.messages.SmsRoleLostNotice
+import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -245,6 +250,11 @@ class MainActivity : ComponentActivity() {
     override fun onUserInteraction() {
         super.onUserInteraction()
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.USER_INTERACTION)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        SipForegroundService.onAppVisible(this)
     }
 
     // #833: while this screen is up it shows a failed call itself.
@@ -340,6 +350,8 @@ private fun EvenStevenMainScreen(
     var carrierConversations by remember { mutableStateOf<List<org.evensteven.phone.model.VoipConversation>>(emptyList()) }
     var blockedCarrierMessages by remember { mutableStateOf<List<org.evensteven.phone.model.VoipMessage>>(emptyList()) }
     var carrierVersion by remember { mutableIntStateOf(0) }
+    // A picture from the new-message dialog is read off-main, then leaves on the main scope (#1106).
+    val newMessagePictureScope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(selectedTab, carrierVersion) {
         if (selectedTab == MainTab.MESSAGES.index &&
             org.evensteven.phone.sms.CarrierSmsHistoryHolder.available()
@@ -488,6 +500,25 @@ private fun EvenStevenMainScreen(
         mutableStateOf(SmsRoleSupportHolder.actionFor(context))
     }
     var dismissDefaultBanner by remember { mutableStateOf(false) }
+    // #1103 ongoing leg: the lost-SMS-role notice is dismissible, but a
+    // restored role clears the dismiss so the next loss re-shows it.
+    var smsRoleLostNoticeDismissed by remember { mutableStateOf(false) }
+
+    // #1103 ongoing leg: SIM/phone accounts exist on this device, so SIM texts
+    // would be shown while the SMS role is held; re-derived when the role or the
+    // provider version moves.
+    var accountsTick by remember { mutableIntStateOf(0) }
+    val accountsExist = remember(smsRoleAction, carrierVersion, accountsTick) {
+        if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.UNAVAILABLE) false
+        else simOrPhoneAccountsExist(context)
+    }
+    // #1103: a restored SMS role clears the notice dismiss, so the notice is
+    // persistent across role losses instead of dismissable once forever.
+    LaunchedEffect(smsRoleAction) {
+        if (smsRoleAction == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD) {
+            smsRoleLostNoticeDismissed = false
+        }
+    }
 
     // Hoisted scroll states preserve smooth scroll position across tab switches
     val favoritesGridState = rememberLazyGridState()
@@ -496,6 +527,7 @@ private fun EvenStevenMainScreen(
     val recentsPreviousNewestKey = remember { mutableStateOf<String?>(null) }
     val contactsListState = rememberLazyListState()
     val messagesListState = rememberLazyListState()
+    val messagesPreviousNewestKey = remember { mutableStateOf<String?>(null) }
 
     var hasContactsPermission by remember {
         mutableStateOf(hasPermission(context, Manifest.permission.READ_CONTACTS))
@@ -627,6 +659,7 @@ private fun EvenStevenMainScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
         smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+        accountsTick++
     }
 
     // Camera permission is requested on demand when the user places a SIP video call
@@ -642,6 +675,39 @@ private fun EvenStevenMainScreen(
             // #970: after two denials Android answers without a dialog, so a
             // silent return leaves the Video button looking dead.
             Toast.makeText(context, R.string.in_call_camera_permission_denied, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // #1105: the microphone is a first-need permission, asked when a call is
+    // placed without it — never at startup, so opening any screen (a
+    // conversation included) cannot prompt. A denied ask still places the
+    // call mic-less, exactly like a denied startup ask behaved before.
+    var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        val action = pendingMicAction
+        pendingMicAction = null
+        // #1105: granted or denied, the pending dial still runs — a denied mic
+        // ask must not block placing the call, so permanent denial keeps calls
+        // placable exactly as a denied startup ask was before.
+        action?.invoke()
+    }
+
+    // #1105: every outgoing placement asks for the microphone first when it is
+    // missing; emergency dials skip the ask so a prompt never delays them.
+    val placeWithMicFirstNeed: (String, () -> Unit) -> Unit = { number, dial ->
+        if (MainPermissionDecisions.needsMicrophonePermissionForCall(
+                hasMic = hasPermission(context, Manifest.permission.RECORD_AUDIO),
+                emergencyDial = CallRouter.reachesEmergencyNumber(number) {
+                    app.callCoordinator.emergencyDetector.isEmergencyNumber(it)
+                }
+            )
+        ) {
+            pendingMicAction = dial
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            dial()
         }
     }
 
@@ -677,16 +743,19 @@ private fun EvenStevenMainScreen(
                     }
                 }
             }
-            if (MainPermissionDecisions.needsCameraPermissionForCall(
-                    withVideo = withVideo,
-                    hasCamera = hasPermission(context, Manifest.permission.CAMERA)
-                )
-            ) {
-                pendingCameraAction = place
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-            } else {
-                place()
+            val dialWithCamera = {
+                if (MainPermissionDecisions.needsCameraPermissionForCall(
+                        withVideo = withVideo,
+                        hasCamera = hasPermission(context, Manifest.permission.CAMERA)
+                    )
+                ) {
+                    pendingCameraAction = place
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    place()
+                }
             }
+            placeWithMicFirstNeed(number, dialWithCamera)
         }
 
     // #750: refresh SIM/service availability when the dialpad opens so the
@@ -700,6 +769,7 @@ private fun EvenStevenMainScreen(
             applyNav(snapshotNav().applyIncomingEvent(incomingEvent))
             if (incomingEvent.openMessageThreadKey.isNotBlank()) {
                 app.voipMessageRepository.markThreadRead(incomingEvent.openMessageThreadKey)
+                SipForegroundService.cancelIncomingMessageNotification(context, incomingEvent.openMessageThreadKey)
             }
             onConsumeIncomingEvent()
         }
@@ -737,6 +807,7 @@ private fun EvenStevenMainScreen(
                 screeningRoleAction =
                     decideScreeningRoleAction(DefaultDialerHelper.callScreeningRoleState(context))
                 smsRoleAction = SmsRoleSupportHolder.actionFor(context)
+                accountsTick++
                 refreshContactsPermission()
                 hasPhonePermission = hasPermission(context, Manifest.permission.READ_PHONE_STATE)
                 app.simRepository.refreshSims()
@@ -877,7 +948,9 @@ private fun EvenStevenMainScreen(
         { source ->
             when (val decision = app.callCoordinator.resolveListTap(source)) {
                 is ListTapDecision.DialWithLine -> {
-                    app.callCoordinator.placeCall(source.number, decision.lineId, source.displayName)
+                    placeWithMicFirstNeed(source.number) {
+                        app.callCoordinator.placeCall(source.number, decision.lineId, source.displayName)
+                    }
                 }
                 ListTapDecision.AskUser -> {
                     pendingLinePick = PendingLinePick(source.number, source.displayName)
@@ -1432,29 +1505,29 @@ private fun EvenStevenMainScreen(
                     }
                 )
 
-                MainTab.MESSAGES -> MessagesTab(
+                MainTab.MESSAGES -> Column {
+                    SmsRoleLostNotice(
+                        action = smsRoleAction,
+                        accountsExist = accountsExist,
+                        dismissed = smsRoleLostNoticeDismissed,
+                        onDismiss = { smsRoleLostNoticeDismissed = true },
+                        onRequestSmsRole = requestSmsRole,
+                    )
+                    WithMessageStoreNotice(app.voipMessageRepository) { MessagesTab(
                     conversations = filteredConversations,
                     listState = messagesListState,
+                    previousNewestKey = messagesPreviousNewestKey,
                     sipAccounts = sipAccounts,
                     sipStatuses = sipStatuses,
                     onOpenConversation = { conv ->
                         applyNav(snapshotNav().openMessageThread(conv.threadKey))
-                        if (conv.transport == org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
-                            Thread {
-                                org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                                    .markRead(app, conv.threadKey)
-                                android.os.Handler(android.os.Looper.getMainLooper())
-                                    .post { carrierVersion++ }
-                            }.start()
-                        } else {
-                            app.voipMessageRepository.markThreadRead(conv.threadKey)
-                        }
                     },
                     onDeleteConversation = { key ->
                         val conv = conversations.firstOrNull { it.threadKey == key }
                         if (conv?.transport != org.evensteven.phone.model.VoipMessageTransport.CARRIER_SMS) {
                             applyNav(snapshotNav().onConversationDeleted(key))
                             app.deleteMessageThread(key)
+                            SipForegroundService.cancelIncomingMessageNotification(context, key)
                         } else {
                             deleteCarrierTexts(
                                 app,
@@ -1466,7 +1539,8 @@ private fun EvenStevenMainScreen(
                         }
                     },
                     onComposeNew = { showNewMessageDialog = true }
-                )
+                ) }
+                }
             }
         }
     }
@@ -1477,6 +1551,7 @@ private fun EvenStevenMainScreen(
             lines = availableLines,
             selectedLineId = settings.selectedLineId,
             forceEmergencyViaSim = settings.forceEmergencyViaSim,
+            emergencyNoSimLine = settings.emergencyNoSimLine,
             listTapBehavior = settings.listTapBehavior,
             callButtonMode = settings.dialpadCallButtonMode,
             skin = settings.dialpadSkin,
@@ -1700,6 +1775,10 @@ private fun EvenStevenMainScreen(
                 app.callCoordinator.reconnectAllSip()
             },
             onSetForceEmergencyViaSim = { app.settingsRepository.setForceEmergencyViaSim(it) },
+            onSetEmergencyNoSimLine = { app.settingsRepository.setEmergencyNoSimLine(it) },
+            onSetEmergencyLineFailLine = { app.settingsRepository.setEmergencyLineFailLine(it) },
+            onSetEmergencyAllowUnencrypted = { app.settingsRepository.setEmergencyAllowUnencrypted(it) },
+            onSetEmergencyAllowPathSkip = { app.settingsRepository.setEmergencyAllowPathSkip(it) },
             onSetListTapBehavior = { app.settingsRepository.setListTapBehavior(it) },
             onSetDialpadCallButtonMode = { app.settingsRepository.setDialpadCallButtonMode(it) },
             onSetDialpadSkin = { app.settingsRepository.setDialpadSkin(it) },
@@ -1763,7 +1842,9 @@ private fun EvenStevenMainScreen(
             },
             onCallViaLine = { chosenLine ->
                 selectContact(null)
-                app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+                placeWithMicFirstNeed(contact.number) {
+                    app.callCoordinator.placeCall(contact.number, chosenLine, contact.name)
+                }
             },
             onOpenInDialpad = {
                 selectContact(null)
@@ -1921,12 +2002,16 @@ private fun EvenStevenMainScreen(
                 onCallPeer = { accountId, target, displayName ->
                     applyNav(snapshotNav().closeMessageThread())
                     composerStore.clear(threadKey)
-                    app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
+                    placeWithMicFirstNeed(target) {
+                        app.callCoordinator.placeCall(target, CallLineId.Sip(accountId), displayName)
+                    }
                 },
                 onDeleteMessage = { msgId ->
                     if (!isCarrier) {
-                        app.voipMessageRepository.deleteMessage(msgId)
-                        app.providerMessages.forget(listOf(msgId))
+                        // A joined bubble id names its piece rows; delete them all.
+                        val ids = org.evensteven.phone.ui.messages.resolveDeleteMessageIds(msgId)
+                        ids.forEach { app.voipMessageRepository.deleteMessage(it) }
+                        app.providerMessages.forget(ids)
                     } else {
                         deleteCarrierTexts(app, onDone = { carrierVersion++ }) {
                             org.evensteven.phone.sms.CarrierSmsHistoryHolder.deleteMessage(app, msgId)
@@ -1938,6 +2023,7 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().closeMessageThread())
                         composerStore.clear(threadKey)
                         app.deleteMessageThread(threadKey)
+                        SipForegroundService.cancelIncomingMessageNotification(context, threadKey)
                     } else {
                         deleteCarrierTexts(
                             app,
@@ -1953,6 +2039,22 @@ private fun EvenStevenMainScreen(
                 },
                 onActiveThreadChanged = { openKey ->
                     app.callCoordinator.activeMessageThreadKey = openKey
+                    // On screen (opened, or back from Home or the lock screen, #1155): read.
+                    if (openKey != null && isCarrier) {
+                        Thread {
+                            org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(app, openKey)
+                            android.os.Handler(android.os.Looper.getMainLooper())
+                                .post { carrierVersion++ }
+                        }.start()
+                        // #1159: the carrier thread is read, so its notice is done
+                        // with and must not linger in the shade. postCarrierAlert
+                        // filed it under (threadKey, threadKey.hashCode()).
+                        val nm = app.getSystemService(android.app.NotificationManager::class.java)
+                        nm?.cancel(openKey, openKey.hashCode())
+                    } else if (openKey != null) {
+                        app.voipMessageRepository.markThreadRead(openKey)
+                        SipForegroundService.cancelIncomingMessageNotification(app, openKey)
+                    }
                 },
                 onDismiss = {
                     applyNav(snapshotNav().closeMessageThread())
@@ -1989,13 +2091,67 @@ private fun EvenStevenMainScreen(
                     emptyList()
                 }
             },
-            onSend = { accountId, target, body, onResult ->
+            pictureLineReady = { accountId ->
+                accountId.startsWith("carrier:") || app.providerMessages.isReady(accountId)
+            },
+            onSend = { accountId, target, body, pictureUri, onResult ->
                 if (accountId.startsWith("carrier:")) {
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
                     sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
-                        val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
-                            .send(app, subId, target, body)
-                        sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                        if (pictureUri != null) {
+                            // #1150: an oversize animated GIF must not leave silently as a still JPEG.
+                            val textBytes = body.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+                            val gifBlocked = runCatching {
+                                org.evensteven.phone.ui.messages.GifStillNotice.stillOnlyNow(app, pictureUri, textBytes, subId)
+                            }.getOrElse { false }
+                            if (gifBlocked) {
+                                VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_gif_still_notice))
+                            } else {
+                                // One group MMS for every recipient, picture and words together (#1106):
+                                // one call, with the de-duplicated recipient list as one address.
+                                val people = org.evensteven.phone.data.CarrierSmsHistoryMapper
+                                    .distinctRecipients(target).joinToString(";")
+                                val pictureResult = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                    .sendPicture(app, subId, people, Uri.parse(pictureUri), body)
+                                if (pictureResult is VoipMessageSendResult.Dispatched) {
+                                    VoipMessageSendResult.Dispatched(
+                                        "carrier-mms",
+                                        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subId, target),
+                                    )
+                                } else {
+                                    // #1153: the holder's category travels on (a lost
+                                    // role names itself) instead of a generic code.
+                                    pictureResult
+                                }
+                            }
+                        } else {
+                            val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
+                                .send(app, subId, target, body)
+                            sent ?: VoipMessageSendResult.Failed("sms_unavailable")
+                        }
+                    }
+                } else if (pictureUri != null) {
+                    // SIP line: the conversation sheet's rule — a picture leaves only through
+                    // the line's provider service, read off the main thread (#1106).
+                    // NonCancellable, as in the conversation sheet: disposing the dialog
+                    // mid-send must neither drop the picture nor lose its outcome (#1106 review).
+                    newMessagePictureScope.launch(
+                        kotlinx.coroutines.NonCancellable,
+                        start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED,
+                    ) {
+                        val picture = withContext(Dispatchers.IO) {
+                            org.evensteven.phone.ui.messages.readPictureForSending(app, Uri.parse(pictureUri))
+                        }
+                        val result = if (picture == null) {
+                            VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_picture_not_sent))
+                        } else {
+                            app.callCoordinator.sendPictures(accountId, target, body, "", listOf(picture))
+                        }
+                        // A dialog closed meanwhile cannot show the failure: say it on a toast.
+                        if (!onResult(result) && result is VoipMessageSendResult.Failed) {
+                            android.widget.Toast.makeText(app, result.reason, android.widget.Toast.LENGTH_LONG).show()
+                            org.evensteven.phone.diagnostics.EvenStevenEvents.text(kind = "toast", text = result.reason)
+                        }
                     }
                 } else {
                     onResult(app.callCoordinator.sendSipMessage(accountId, target, body))

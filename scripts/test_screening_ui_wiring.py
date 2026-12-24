@@ -23,7 +23,7 @@ UI_FILES = {
     "SettingsNetworkSections.kt": NETWORK,
     "SettingsScreeningSections.kt": SCREENING_UI,
 }
-BASE = "1a34cee"  # stacked #36 base this UI branch builds on
+BASE = "6c497828d"  # re-pinned 2026-12-24: manifest since 1a34cee evolved via landed PRs (#844 ringing meta, #834 NearWriteUpJobService + taskAffinity, #957/#1097/#1131 FGS specialUse/microphone types, #1096 CALL_PHONE permission, #1019 fullUser); guard tracks changes from this pin forward, screening shape still hermetically checked below
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 DISCLAIMER = (
     r"Screens SIP calls, and cellular calls that Android passes to EvenSteven.\n"
@@ -208,10 +208,6 @@ class ScreeningUiWiring(unittest.TestCase):
         """Serialize a manifest with push-owned declarations and the #643
         InCallActivity rotation attrs (configChanges/screenOrientation) removed."""
         root = ET.fromstring(text)
-        for node in root.findall("uses-permission"):
-            # Unused permission, dropped for Play (docs/PLAY-BUNDLE.md).
-            if node.get(ANDROID + "name", "").endswith(".FOREGROUND_SERVICE_MICROPHONE"):
-                root.remove(node)
         for app in root.findall("application"):
             for tag in ("receiver", "service"):
                 for node in list(app.findall(tag)):

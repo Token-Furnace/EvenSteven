@@ -104,6 +104,13 @@ class TranscriptionEngine(
         java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
+     * Backends stopped because their load finished after [stop]. They must not
+     * be bound by a later [start] and must not be stopped again by [stop].
+     */
+    private val deadAfterPrepare: MutableSet<Transcriber> =
+        java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
      * Backends that proved unavailable after being bound; stopped at call end,
      * never synchronously from the drain thread that reported them.
      */
@@ -242,7 +249,26 @@ class TranscriptionEngine(
                     "prepare crashed category=" + err.javaClass.simpleName,
                 )
             }
-            prepared.add(candidate)
+            // The call ended during the load: [stop] has already run and did not
+            // see this backend. It sets [stopped] before it reads [prepared], so
+            // one of the two always releases the model. Remove and mark the
+            // candidate under the same lock that start()/decideLocked() use so a
+            // later start cannot bind a backend that is being stopped here.
+            val stopNow = synchronized(lock) {
+                val shouldStop = stopped
+                if (shouldStop) {
+                    prepared.remove(candidate)
+                    val canStop = candidate !== active && candidate !== binding
+                    if (canStop) deadAfterPrepare.add(candidate)
+                    canStop
+                } else {
+                    // A fresh successful prepare makes this candidate usable again.
+                    deadAfterPrepare.remove(candidate)
+                    prepared.add(candidate)
+                    false
+                }
+            }
+            if (stopNow) safe { candidate.stop() }
             verdict
         }
 
@@ -250,6 +276,7 @@ class TranscriptionEngine(
     fun stop() {
         val current: Transcriber?
         val toStop: List<Transcriber>
+        val preparedToStop: List<Transcriber>
         val retained: Map<PcmTapDirection, Long>
         val gapBackend: TranscriptionBackendId?
         synchronized(lock) {
@@ -269,6 +296,8 @@ class TranscriptionEngine(
             excluded.clear()
             deferredIds.clear()
             reported.clear()
+            preparedToStop = prepared.filter { it !in deadAfterPrepare }.toList()
+            prepared.clear()
         }
         // Audio kept for a backend that never decoded it is surfaced, never
         // silently discarded: one gap per direction with the real span.
@@ -280,8 +309,7 @@ class TranscriptionEngine(
         (listOfNotNull(current) + toStop).forEach { safe { it.stop() } }
         // Release backends that were prepared but never started (idempotent
         // stop is part of the Transcriber contract).
-        for (candidate in prepared) safe { candidate.stop() }
-        prepared.clear()
+        for (candidate in preparedToStop) safe { candidate.stop() }
     }
 
     /**
@@ -367,6 +395,7 @@ class TranscriptionEngine(
         var pendingSeen = false
         for (candidate in orderedCandidates()) {
             if (candidate.id in excluded) continue
+            if (candidate in deadAfterPrepare) continue
             val verdict = availabilityForLocked(candidate, probe) ?: continue
             if (verdict.pending) {
                 pendingSeen = true
