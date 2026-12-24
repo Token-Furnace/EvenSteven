@@ -46,6 +46,7 @@ import org.evensteven.phone.messaging.LinePorts
 import org.evensteven.phone.messaging.ProviderMediaStore
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.RelayMessagePort
+import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
@@ -658,6 +659,12 @@ class EvenStevenApp : Application() {
             nearAudioStore = { nearWriteUps.store },
             captionSpeeds = { captionSpeeds },
         )
+        // #950: texts spooled while the app died were stored by this start; nobody
+        // announced them, so wire the notice now and deliver what the start buffered.
+        voipMessageRepository.onHeldTextAnnounce = { text, kept ->
+            callCoordinator.announceIncomingMessage(text, unsaved = kept != SipTextKept.STORED)
+        }
+        voipMessageRepository.flushPendingHeldAnnounces()
         // #834: measure before a call needs it, never in the call.
         CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
             captionSpeeds.checkByItself(
