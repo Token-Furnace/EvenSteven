@@ -46,8 +46,10 @@ manifest content, app/src/main/kotlin resurrection):
       package, comment-stripped) carry no EvenStevenApp reference; the provider
       seam impls are injected at the composition root. Hosts keep
       EvenStevenApp.instance (composition-root ownership) and are exempt:
-      MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt;
-      messages/MessagesTab.kt stays an out-of-scope blocker this slice.
+      MainActivity.kt, incall/InCallActivity.kt, CallIntentActivity.kt,
+      EmergencyFallbackActivity.kt (main-side emergency host);
+      messages/MessagesTab.kt and messages/MessagesConversation.kt stay
+      out-of-scope blockers this slice.
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -155,6 +157,17 @@ ALLOWED_HOSTS = (
     "/org/evensteven/phone/ui/MainActivity.kt",
     "/org/evensteven/phone/ui/incall/InCallActivity.kt",
     "/org/evensteven/phone/ui/CallIntentActivity.kt",
+    # main-side emergency activity host (rebase base 1d2113cef chain) keeps
+    # EvenStevenApp.instance.callCoordinator as composition-root ownership.
+    "/org/evensteven/phone/ui/EmergencyFallbackActivity.kt",
+)
+
+# #20 slice 6 check 14 out-of-scope blockers this slice: main-side screens that
+# keep direct EvenStevenApp uses outside the settings-family cut. Path-exact
+# suffixes so same-named files elsewhere stay scanned.
+OUT_OF_SCOPE_SCREENS = (
+    "/messages/MessagesTab.kt",
+    "/messages/MessagesConversation.kt",
 )
 
 MOVED = {
@@ -443,7 +456,8 @@ def problems(root):
             continue
         for p in sorted(appui.rglob("*.kt")):
             rel = str(p.relative_to(root))
-            if any(rel.endswith(s) for s in ALLOWED_HOSTS) or rel.endswith("/messages/MessagesTab.kt"):
+            if (any(rel.endswith(s) for s in ALLOWED_HOSTS)
+                    or any(rel.endswith(s) for s in OUT_OF_SCOPE_SCREENS)):
                 continue
             text = p.read_text(encoding="utf-8", errors="replace")
             stripped = _strip_block_comments(text)
