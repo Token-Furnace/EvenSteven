@@ -186,6 +186,15 @@ class LinphoneEngine(
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
+    // #1314: call key -> account id, pinned at creation so a mid-call account
+    // teardown can be recognized per line (see syncAccounts guard).
+    private val callAccountIds = HashMap<String, String>()
+    // #1314: accounts whose remove/re-add (or removal) was postponed because a
+    // call was running on the line; applied when the call has ended.
+    private val postponedResync = HashSet<String>()
+    private val postponedRemoval = HashSet<String>()
+    private var postponedList: List<SipAccount>? = null
+    private var lastWantedEnabledIds: Set<String> = emptySet()
     // #834: native PCM tap. The bridge exists only while the tap is enabled
     // AND the native library is packaged; per-call sinks attach when the
     // captions pipeline starts. Default off: no bridge, no name change.
@@ -862,14 +871,76 @@ class LinphoneEngine(
 
     // ---------------------------------------------------------------- Accounts
 
+    /**
+     * #1314 fix shape: with a call running on a line, its account is never
+     * removed - the change is postponed until the call has ended (healthy line)
+     * or applied in place (really broken line, recovery owed mid-call).
+     * RFC 3261 section 14.2 UAS Behavior: "A UAS that receives a second INVITE
+     * before it sends the final response to a first INVITE with a lower CSeq
+     * sequence number on the same dialog MUST return a 500 (Server Internal
+     * Error) response to the second INVITE and MUST include a Retry-After
+     * header field with a randomly chosen value of between 0 and 10 seconds."
+     * RFC 3261 section 15: "the callee's UA MUST NOT send a BYE on a confirmed
+     * dialog until it has received an ACK for its 2xx response or until the
+     * server transaction times out."
+     */
+    private fun liveCallKeysForAccount(id: String): List<String> =
+        calls.keys.filter { k -> k !in endedKeys && callAccountIds[k] == id }
+
+    private fun registrationReallyBroken(id: String): Boolean {
+        val acc = accounts[id] ?: return false
+        return runCatching { acc.state }.getOrNull() in REALLY_BROKEN_REG_STATES
+    }
+
+    private fun postponeAccountChange(id: String, list: List<SipAccount>) {
+        postponedResync.add(id)
+        postponedList = list
+    }
+
+    private var postponedToken = 0
+
+    private fun applyPostponed() {
+        if (closedFlag) {
+            postponedResync.clear()
+            postponedRemoval.clear()
+            postponedList = null
+            return
+        }
+        val snapshot = postponedList
+        val resyncIds = postponedResync.filter { liveCallKeysForAccount(it).isEmpty() }.toSet()
+        if (resyncIds.isNotEmpty() && snapshot != null) {
+            postponedResync.removeAll(resyncIds)
+            postponedList = null
+            val token = postponedToken
+            mainHandler.post {
+                if (!closedFlag && postponedToken == token) syncAccounts(snapshot)
+            }
+        }
+        val removalIds = postponedRemoval.filter { id ->
+            liveCallKeysForAccount(id).isEmpty() && accounts.containsKey(id) &&
+                id !in lastWantedEnabledIds
+        }.toSet()
+        if (removalIds.isNotEmpty()) {
+            postponedRemoval.removeAll(removalIds)
+            removalIds.forEach { removeAccount(it) }
+        }
+    }
+
     override fun syncAccounts(list: List<SipAccount>) {
         // #46 residual: a terminally closed instance refuses work (the
         // coordinator may retain this zombie as current when shutdown's
         // stop() failed; ops must not act on the stopped core).
         if (closedFlag) return
+        postponedToken++
         val wanted = list.filter { it.enabled }.associateBy { it.id }
+        lastWantedEnabledIds = wanted.keys
 
-        (accounts.keys - wanted.keys).toList().forEach { removeAccount(it) }
+        // #1314 fix shape: a line dropped from the wanted set while a call is
+        // running on it is not removed - postponed until the call has ended.
+        val orphaned = (accounts.keys - wanted.keys).toList()
+        val orphanedLive = orphaned.filter { liveCallKeysForAccount(it).isNotEmpty() }
+        orphanedLive.forEach { postponedRemoval.add(it) }
+        (orphaned - orphanedLive).forEach { removeAccount(it) }
 
         wanted.values.forEach { acc ->
             // Descriptor gate first: a refused or IPv6-literal route never
@@ -898,6 +969,18 @@ class LinphoneEngine(
             )
             when (verdict) {
                 is LinphoneAccountGate.Refused -> {
+                    val liveHere = liveCallKeysForAccount(acc.id)
+                    if (liveHere.isNotEmpty() && accounts.containsKey(acc.id)) {
+                        // #1314 fix shape: with a call running the refused line's
+                        // teardown is postponed until the call has ended; the
+                        // refusal verdict still publishes now.
+                        postponeAccountChange(acc.id, list)
+                        listener.onRegistrationChanged(
+                            AccountStatus(acc.id, verdict.state, verdict.detail)
+                        )
+                        verdict.log?.let { log(it) }
+                        return@forEach
+                    }
                     removeAccount(acc.id)
                     listener.onRegistrationChanged(
                         AccountStatus(acc.id, verdict.state, verdict.detail)
@@ -918,6 +1001,31 @@ class LinphoneEngine(
                     if (registrationFields[acc.id] == verdict.registrationFields &&
                         accounts.containsKey(acc.id)
                     ) return@forEach
+                    val liveHere = liveCallKeysForAccount(acc.id)
+                    if (liveHere.isNotEmpty() && accounts.containsKey(acc.id)) {
+                        when (accountChangeUnderCall(liveCallOnAccount = true, reallyBroken = registrationReallyBroken(acc.id))) {
+                            CallTimeAccountChange.InPlaceUpdate -> {
+                                // Really broken line under a live call: recovery
+                                // is owed even mid-call, so the changed fields
+                                // are applied in place - no remove/re-add teardown.
+                                applyAccountInPlace(
+                                    acc = verdict.effectiveAccount,
+                                    fields = verdict.registrationFields,
+                                    embeddedRelayPort = verdict.relayPort,
+                                    contactUriParams = verdict.contactParams,
+                                    routeSpec = verdict.routeSpec,
+                                    viaSocks = verdict.routeSpec.proxy != null,
+                                    socksTurnBinding = socksTurnBinding,
+                                )
+                            }
+                            else -> {
+                                // Healthy line under a live call: postpone the
+                                // remove/re-add until the call has ended.
+                                postponeAccountChange(acc.id, list)
+                            }
+                        }
+                        return@forEach
+                    }
                     removeAccount(acc.id)
                     addAccount(
                         acc = verdict.effectiveAccount,
@@ -1001,8 +1109,20 @@ class LinphoneEngine(
             runCatching { core.enterForeground() }
         }
         runCatching { core.isNetworkReachable = true }
+        // #1314 recovery-filter seam: while an in-dialog call update (re-INVITE)
+        // is unanswered, a line that is still trying (Progress: the first
+        // trigger's REGISTER in flight; Refreshing: a refresh in flight) is not
+        // broken - re-running transport recovery on it closes the connection the
+        // re-INVITE waits on (rebindRelays closes bridge legs). Really broken
+        // lines (Failed/Cleared) stay in needRecovery and recover mid-call.
+        val updateOpen = calls.entries.any { (k, call) ->
+            k !in endedKeys && runCatching { call.state }.getOrNull() in CALL_UPDATE_OPEN_STATES
+        }
         val needRecovery = accounts.entries
-            .filter { (_, acc) -> acc.state != LinRegState.Ok }
+            .filter { (_, acc) ->
+                val st = runCatching { acc.state }.getOrNull()
+                networkRecoveryOwed(st, updateOpen)
+            }
             .map { it.key }
         if (needRecovery.isNotEmpty()) {
             log("Network available — refreshing ${needRecovery.size} SIP account(s)")
@@ -1208,93 +1328,8 @@ class LinphoneEngine(
         // Relay branch keeps the loopback server address; routeSpec was still
         // computed (and gated above) for validation and tlsServerName. No
         // per-account server-name override exists in these params yet (#52).
-        val serverUri = if (embeddedRelayPort != null && embeddedRelayPort > 0) {
-            // Loopback leg is plaintext even for TLS accounts (issue #377):
-            // the bridge terminates TLS there, re-encrypts with verified
-            // TLS to the remote, and runs SDP/RTP media relaying on the
-            // decrypted stream (blind TLS tunneling left c=127.0.0.1 and
-            // RX=0). Plaintext never leaves the device process.
-            val relayTransport = when (routeSpec.transport) {
-                SipTransport.TCP -> "tcp"
-                SipTransport.TLS -> "tcp"
-                SipTransport.UDP -> "udp"
-            }
-            "sip:127.0.0.1:$embeddedRelayPort;transport=$relayTransport"
-        } else {
-            serverUriOf(routeSpec)
-        }
-        // Identity and auth realm from the descriptor (issue #51), never the
-        // raw stored domain: a scheme prefix, embedded port or bracketed
-        // IPv6 domain must not leak into the identity URI or auth domain.
-        val identity = factory.createAddress(linphoneIdentityUri(user, routeSpec))
-        val server = factory.createAddress(serverUri)
-        if (identity == null || server == null) {
-            listener.onRegistrationChanged(
-                AccountStatus(acc.id, RegistrationState.ERROR, "Invalid SIP address")
-            )
-            log("invalid identity/server address")
-            return
-        }
-        // Issue #516: From display name is the per-account Caller ID name,
-        // NOT the line label. Empty = no display name (carrier/CNAM decides).
-        val callerIdName = sanitizeCallerIdName(acc.callerIdName)
-        if (callerIdName.isNotBlank()) {
-            identity.setDisplayName(callerIdName)
-        }
-
-        core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }
-        val authUser = acc.authUsername.trim().ifBlank { null }
-        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, routeSpec.identityHost)
-        core.addAuthInfo(authInfo)
-
-        val params = core.createAccountParams()
-        params.identityAddress = identity
-        params.serverAddress = server
-        params.isRegisterEnabled = true
-        params.expires = acc.registerExpirySec.coerceIn(60, 120)
-        val droppedOrClampedFields = SignalingRoute.droppedOrClampedFields(acc, SipEngineKind.LINPHONE)
-        if (droppedOrClampedFields.isNotEmpty()) {
-            val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
-            log("account route fields not applied by this engine: $fieldNames")
-        }
-        params.setPushNotificationAllowed(false)
-        params.isOutboundProxyEnabled = true
-        if (contactUriParams.isNotBlank()) {
-            params.contactUriParameters = contactUriParams
-        }
-
-        val viaSocksTurn = socksTurnBinding != null
-        // SOCKS(+TURN)-bound accounts are not tailnet accounts even if a host
-        // looks tailnet-shaped: per-account path binding.
-        val isTailnet = !viaSocks && (routeSpec.requiresRelay ||
-            isTailscaleAddress(routeSpec.routeHostBare) ||
-            isTailscaleAddress(routeSpec.identityHost))
-        when (SocksTurnRelayPolicy.natMode(viaSocksTurn, isTailnet, isLocalAddress(routeSpec.identityHost))) {
-            SocksTurnRelayPolicy.MediaNatMode.PLUGIN_RELAY_NO_STUN_ICE -> {
-                // Plugin-relayed SOCKS+TURN account: explicitly disable STUN and
-                // ICE (no stun.zadarma.com); the Go plugin owns TURN relaying on
-                // 127.0.0.1:<loopbackPort>. Never touches Core-global forced ICE.
-                val natPolicy = core.createNatPolicy()
-                natPolicy.stunServer = null
-                natPolicy.setStunEnabled(false)
-                natPolicy.setIceEnabled(false)
-                params.natPolicy = natPolicy
-                log("SOCKS+TURN plugin active — STUN/ICE disabled")
-            }
-            SocksTurnRelayPolicy.MediaNatMode.DIRECT_WITH_STUN -> {
-                val natPolicy = core.createNatPolicy()
-                natPolicy.stunServer = "stun.zadarma.com"
-                natPolicy.setStunEnabled(true)
-                natPolicy.setIceEnabled(false)
-                params.natPolicy = natPolicy
-            }
-            SocksTurnRelayPolicy.MediaNatMode.LOCAL_OR_TAILNET_DIRECT -> {
-                if (isTailnet) {
-                    log("Tailscale mesh active — direct RTP (STUN disabled)")
-                }
-            }
-        }
-
+        val params = buildAccountParams(acc, embeddedRelayPort, contactUriParams, routeSpec, viaSocks, socksTurnBinding)
+            ?: return
         val linAccount = core.createAccount(params)
         core.addAccount(linAccount)
 
@@ -1323,7 +1358,7 @@ class LinphoneEngine(
         } ?: ""
         if (embeddedRelayPort != null && embeddedRelayPort > 0) {
             val via = when {
-                viaSocksTurn -> "REGISTER via SOCKS+TURN plugin (loopback)"
+                socksTurnBinding != null -> "REGISTER via SOCKS+TURN plugin (loopback)"
                 viaSocks -> "REGISTER via SOCKS plugin (loopback)"
                 else -> "REGISTER via tsnet (relay)"
             }
@@ -1332,6 +1367,134 @@ class LinphoneEngine(
             log("REGISTER queued" + proxyAttribution)
         }
         listener.onRegistrationChanged(AccountStatus(acc.id, RegistrationState.REGISTERING))
+    }
+
+    /**
+     * #1314: builds the liblinphone account params + auth info exactly as
+     * [addAccount] would, without creating or adding an Account - reused by
+     * [applyAccountInPlace] so a really broken line under a live call gets its
+     * changed fields without the remove/re-add teardown. Mirrors addAccount.
+     */
+    private fun buildAccountParams(
+        acc: SipAccount,
+        embeddedRelayPort: Int?,
+        contactUriParams: String,
+        routeSpec: SignalingRoute.Spec,
+        viaSocks: Boolean,
+        socksTurnBinding: SocksTurnBinding?,
+    ): org.linphone.core.AccountParams? {
+        val user = acc.cleanUser
+        val serverUri = if (embeddedRelayPort != null && embeddedRelayPort > 0) {
+            val relayTransport = when (routeSpec.transport) {
+                SipTransport.TCP -> "tcp"
+                SipTransport.TLS -> "tcp"
+                SipTransport.UDP -> "udp"
+            }
+            "sip:127.0.0.1:$embeddedRelayPort;transport=$relayTransport"
+        } else {
+            serverUriOf(routeSpec)
+        }
+        val identity = factory.createAddress(linphoneIdentityUri(user, routeSpec))
+        val server = factory.createAddress(serverUri)
+        if (identity == null || server == null) {
+            listener.onRegistrationChanged(
+                AccountStatus(acc.id, RegistrationState.ERROR, "Invalid SIP address")
+            )
+            log("invalid identity/server address")
+            return null
+        }
+        val callerIdName = sanitizeCallerIdName(acc.callerIdName)
+        if (callerIdName.isNotBlank()) {
+            identity.setDisplayName(callerIdName)
+        }
+        core.findAuthInfo(null, user, routeSpec.identityHost)?.let { core.removeAuthInfo(it) }
+        val authUser = acc.authUsername.trim().ifBlank { null }
+        val authInfo = factory.createAuthInfo(user, authUser, acc.password, null, null, routeSpec.identityHost)
+        core.addAuthInfo(authInfo)
+        val params = core.createAccountParams()
+        params.identityAddress = identity
+        params.serverAddress = server
+        params.isRegisterEnabled = true
+        params.expires = acc.registerExpirySec.coerceIn(60, 120)
+        val droppedOrClampedFields = SignalingRoute.droppedOrClampedFields(acc, SipEngineKind.LINPHONE)
+        if (droppedOrClampedFields.isNotEmpty()) {
+            val fieldNames = droppedOrClampedFields.sorted().joinToString(",")
+            log("account route fields not applied by this engine: $fieldNames")
+        }
+        params.setPushNotificationAllowed(false)
+        params.isOutboundProxyEnabled = true
+        if (contactUriParams.isNotBlank()) {
+            params.contactUriParameters = contactUriParams
+        }
+        val viaSocksTurn = socksTurnBinding != null
+        val isTailnet = !viaSocks && (routeSpec.requiresRelay ||
+            isTailscaleAddress(routeSpec.routeHostBare) ||
+            isTailscaleAddress(routeSpec.identityHost))
+        when (SocksTurnRelayPolicy.natMode(viaSocksTurn, isTailnet, isLocalAddress(routeSpec.identityHost))) {
+            SocksTurnRelayPolicy.MediaNatMode.PLUGIN_RELAY_NO_STUN_ICE -> {
+                val natPolicy = core.createNatPolicy()
+                natPolicy.stunServer = null
+                natPolicy.setStunEnabled(false)
+                natPolicy.setIceEnabled(false)
+                params.natPolicy = natPolicy
+                log("SOCKS+TURN plugin active — STUN/ICE disabled")
+            }
+            SocksTurnRelayPolicy.MediaNatMode.DIRECT_WITH_STUN -> {
+                val natPolicy = core.createNatPolicy()
+                natPolicy.stunServer = "stun.zadarma.com"
+                natPolicy.setStunEnabled(true)
+                natPolicy.setIceEnabled(false)
+                params.natPolicy = natPolicy
+            }
+            SocksTurnRelayPolicy.MediaNatMode.LOCAL_OR_TAILNET_DIRECT -> {
+                if (isTailnet) {
+                    log("Tailscale mesh active — direct RTP (STUN disabled)")
+                }
+            }
+        }
+        return params
+    }
+
+    /**
+     * #1314: applies a really broken line's changed registration fields in
+     * place - same params/auth/maps as [addAccount] but on the existing
+     * liblinphone Account, no removeAccount teardown while a call runs, so
+     * recovery owed mid-call still re-registers with the new fields
+     * (fix shape: with a call running, do NOT remove the account).
+     */
+    private fun applyAccountInPlace(
+        acc: SipAccount,
+        fields: List<Any>,
+        embeddedRelayPort: Int?,
+        contactUriParams: String,
+        routeSpec: SignalingRoute.Spec,
+        viaSocks: Boolean,
+        socksTurnBinding: SocksTurnBinding?,
+    ) {
+        val linAccount = accounts[acc.id] ?: return
+        val params = buildAccountParams(acc, embeddedRelayPort, contactUriParams, routeSpec, viaSocks, socksTurnBinding)
+            ?: return
+        val applied = runCatching { linAccount.params = params }.isSuccess
+        if (!applied) {
+            log("in-place account update failed")
+            return
+        }
+        accountMeta[acc.id] = acc
+        diagnostics?.accountApplied("linphone", acc)
+        registrationFields[acc.id] = fields
+        registrationEvidence.remove(acc.id)
+        if (embeddedRelayPort != null && embeddedRelayPort > 0) {
+            relayedAccountIds.add(acc.id)
+        } else {
+            relayedAccountIds.remove(acc.id)
+        }
+        if (socksTurnBinding != null) {
+            socksTurnBindings[acc.id] = socksTurnBinding
+        } else {
+            socksTurnBindings.remove(acc.id)
+        }
+        listener.onRegistrationChanged(AccountStatus(acc.id, RegistrationState.REGISTERING))
+        runCatching { linAccount.refreshRegister() }
     }
 
     private fun removeAccount(id: String) {
@@ -1913,6 +2076,7 @@ class LinphoneEngine(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
+                callAccountIds[key] = accountId
                 resetMicForNewCall(key)
                 attachCallListener(key, it)
                 requiredMode?.let { required -> requiredByKey[key] = required }
@@ -1937,6 +2101,7 @@ class LinphoneEngine(
             detachCallListener(key)
             calls.remove(key)
             callSocksTurnBindingByKey.remove(key)
+            callAccountIds.remove(key)
             requiredByKey.remove(key)
             relayRequiredByKey.remove(key)
             relayFirstNonRelayAtMsByKey.remove(key)
@@ -4410,6 +4575,7 @@ class LinphoneEngine(
                 val pinnedEncryption =
                     pinnedMeta?.mediaEncryption ?: SipMediaEncryption.NONE
                 incomingPins[key] = accountId to pinnedEncryption
+                callAccountIds[key] = accountId
                 pinnedMeta?.let { meta ->
                     EncryptionGuard.requiredEncryption(
                         meta.mediaEncryption, meta.mediaEncryptionMandatory,
@@ -4700,6 +4866,7 @@ class LinphoneEngine(
         if (!endedKeys.add(key)) return
         detachCallListener(key)
         callSocksTurnBindingByKey.remove(key)
+        callAccountIds.remove(key)
         requiredByKey.remove(key)
         relayRequiredByKey.remove(key)
         relayFirstNonRelayAtMsByKey.remove(key)
@@ -4730,6 +4897,8 @@ class LinphoneEngine(
         }
         log("SIP ended")
         listener.onCallEnded(key, reason)
+        // #1314: a call ended - apply account changes postponed while it ran.
+        applyPostponed()
     }
 
     private fun keyOf(call: Call): String? = storedKeyOf(call)?.takeUnless { it in endedKeys }
@@ -5346,3 +5515,60 @@ internal fun secretFingerprint(secret: String): String {
 }
 
 private const val HEX_DIGITS = "0123456789abcdef"
+
+// #1314: registration conclusions that mean the line is really broken and
+// recovery is owed even while a call runs (Failed/Cleared); still-trying
+// states (Progress/Refreshing) are not broken.
+private val REALLY_BROKEN_REG_STATES = setOf(
+    LinRegState.Failed,
+    LinRegState.Cleared,
+)
+
+// #1314: call states that mean an in-dialog INVITE/UPDATE transaction is open
+// on this dialog (our re-INVITE in flight, a local hold/resume transition, or a
+// remote update awaiting our final response).
+private val CALL_UPDATE_OPEN_STATES = setOf(
+    Call.State.Updating,
+    Call.State.EarlyUpdating,
+    Call.State.Pausing,
+    Call.State.Resuming,
+    Call.State.UpdatedByRemote,
+    Call.State.EarlyUpdatedByRemote,
+)
+
+// #1314: registration states that mean "still trying", never "broken":
+// Progress (REGISTER in flight) and Refreshing (refresh in flight). Excluded
+// from network-return recovery only while a call update is unanswered;
+// Failed/Cleared stay really broken and recover.
+private val REG_STILL_TRYING_STATES = setOf(
+    LinRegState.Progress,
+    LinRegState.Refreshing,
+)
+
+/**
+ * #1314 recovery-filter seam (pure, table-testable): a line is owed network-
+ * return recovery unless it is Ok; while an in-dialog call update is unanswered
+ * a still-trying line (Progress/Refreshing) is NOT broken and must not be
+ * reconnected. Really broken (Failed/Cleared) recover even mid-call; null
+ * (state unreadable) stays owed, as before.
+ */
+internal fun networkRecoveryOwed(state: LinRegState?, updateOpen: Boolean): Boolean {
+    if (state == null) return true
+    if (state == LinRegState.Ok) return false
+    if (updateOpen && state in REG_STILL_TRYING_STATES) return false
+    return true
+}
+
+/**
+ * #1314 fix-shape decision (pure, table-testable): with a call running the
+ * account is never removed - really broken lines update in place, healthy
+ * lines postpone the remove/re-add until the call has ended; without a live
+ * call the remove/re-add teardown stands as before.
+ */
+internal enum class CallTimeAccountChange { RemoveAndReadd, InPlaceUpdate, PostponeUntilCallEnd }
+
+internal fun accountChangeUnderCall(liveCallOnAccount: Boolean, reallyBroken: Boolean): CallTimeAccountChange = when {
+    !liveCallOnAccount -> CallTimeAccountChange.RemoveAndReadd
+    reallyBroken -> CallTimeAccountChange.InPlaceUpdate
+    else -> CallTimeAccountChange.PostponeUntilCallEnd
+}

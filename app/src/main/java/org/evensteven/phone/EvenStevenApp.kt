@@ -116,6 +116,8 @@ class EvenStevenApp : Application() {
     private val captionSpeedThread = Executors.newSingleThreadExecutor { work ->
         thread(start = false, isDaemon = true, name = "caption-speed", priority = Thread.MIN_PRIORITY) { work.run() }
     }
+    // #1314: last onNetworkRecovered refresh, dedupe window per network return.
+    private var lastNetworkRecoveredRefreshAtMs = 0L
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
     lateinit var providerMessages: ProviderMessageService
@@ -590,8 +592,17 @@ class EvenStevenApp : Application() {
                         it.enabled && (it.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(it.domain))
                     }
                 ) {
-                    callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
-                    callCoordinator.refreshSipRegistrations()
+                    // #1314 dedupe gate: one refresh per network return - a
+                    // second trigger inside the coalesce window (the paired
+                    // network_change/app_refresh bursts after one network
+                    // return) must not reconnect a freshly registered line a
+                    // second time while its re-INVITE is unanswered.
+                    val now = System.currentTimeMillis()
+                    if (now - lastNetworkRecoveredRefreshAtMs >= NETWORK_RECOVERY_COALESCE_MS) {
+                        lastNetworkRecoveredRefreshAtMs = now
+                        callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
+                        callCoordinator.refreshSipRegistrations()
+                    }
                 }
             },
             onSocksTurnRebound = { relayKey ->
@@ -840,3 +851,8 @@ class EvenStevenApp : Application() {
         var debugScope: CoroutineScope? = null
     }
 }
+
+// #1314: consecutive onNetworkRecovered refreshes inside this window coalesce
+// into one refresh per network return (the paired network_change/app_refresh
+// bursts after one network return).
+private const val NETWORK_RECOVERY_COALESCE_MS = 2500L
