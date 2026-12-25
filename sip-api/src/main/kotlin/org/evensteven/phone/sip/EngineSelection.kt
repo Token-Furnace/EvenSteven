@@ -90,6 +90,27 @@ object EngineSelection {
     }
 
     /**
+     * #1300: fallback target when a persisted BARESIP choice cannot be
+     * constructed in this build (native library not staged or not
+     * loadable, so BARESIP is unavailable or its factory failed). Only
+     * a saved BARESIP falls back, only to the absent default, and only
+     * when that default is actually available — the line then registers
+     * on the bundled engine (with a visible notice at the call site)
+     * instead of staying silently offline. Every other unavailable or
+     * failed selection keeps the no-fallback handling.
+     */
+    fun fallbackKindAfterUnavailable(
+        savedKind: SipEngineKind?,
+        available: Set<SipEngineKind>,
+        absentDefault: SipEngineKind?,
+    ): SipEngineKind? =
+        if (savedKind == SipEngineKind.BARESIP && absentDefault != null && absentDefault in available) {
+            absentDefault
+        } else {
+            null
+        }
+
+    /**
      * Decide whether a running engine may switch to the requested selection.
      *
      * Pure/category-only: reuses [resolve] and never surfaces the raw stored

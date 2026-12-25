@@ -143,6 +143,7 @@ import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.DtmfPolicy
 import org.evensteven.phone.sip.EncryptionGuard
 import org.evensteven.phone.sip.EngineBinding
+import org.evensteven.phone.sip.EngineChoiceParser
 import org.evensteven.phone.sip.EngineSelection
 import org.evensteven.phone.sip.IncomingAccountSnapshot
 import org.evensteven.phone.sip.MediaHealthMonitor
@@ -2140,7 +2141,11 @@ class UnifiedCallCoordinator(
         // invoking anything. An unavailable/absent selection constructs
         // nothing, surfaces the localized unavailable message, and never
         // falls back to another engine. A failed construction likewise
-        // starts no other engine and registers no account on one.
+        // starts no other engine and registers no account on one. One
+        // deliberate exception (#1300): a saved BARESIP choice this build
+        // cannot construct (native library not staged / not loadable)
+        // falls back to the bundled default engine with a visible notice,
+        // so the line registers instead of staying silently offline.
         val availableEngines = engineFactoryRegistry.availableKinds
         val rawChoice = settingsRepository.current.sipEngineChoiceRaw
         // Issue #46 fix D wiring: bind listener to this specific engine instance.
@@ -2151,29 +2156,55 @@ class UnifiedCallCoordinator(
         // before any subsequent main-thread callback dispatch.
         var createdInstance: SipEngine? = null
         val binding = EngineBinding(this) { val c = createdInstance; c != null && engine === c }
-        return when (val created = engineFactoryRegistry.createSelected(
+        fun applyCreated(created: SipEngineFactoryRegistry.CreateResult.Created): SipEngine {
+            val instance = created.engine
+            createdInstance = instance
+            instance.setPcmTapEnabled(captionsTapWanted())
+            engine = instance
+            _activeEngineKind.value = created.kind
+            engineInitError = null
+            _sipEngineError.value = null
+            engineLogToken = EngineSelection.logToken(created.kind)
+            lastUnavailableSelectionKey = null
+            lastEngineSwitchDecisionKey = null
+            onSipLog("engine=${engineLogToken}")
+            val savedCodecs = settingsRepository.current.audioCodecPreferences
+            if (savedCodecs.isNotEmpty()) {
+                instance.applyAudioCodecPreferences(savedCodecs)
+            }
+            return instance
+        }
+        fun tryBaresipFallback(): SipEngine? {
+            EngineSelection.fallbackKindAfterUnavailable(
+                savedKind = EngineChoiceParser.parse(rawChoice),
+                available = availableEngines,
+                absentDefault = EngineSelection.currentKind,
+            ) ?: return null
+            return when (val fb = engineFactoryRegistry.createSelected(
+                rawPresent = false,
+                raw = null,
+                listener = binding,
+            )) {
+                is SipEngineFactoryRegistry.CreateResult.Created -> {
+                    val instance = applyCreated(fb)
+                    surfaceBaresipFallbackNotice()
+                    instance
+                }
+                else -> null
+            }
+        }
+        val initial = engineFactoryRegistry.createSelected(
             rawPresent = rawChoice != null,
             raw = rawChoice,
             listener = binding,
-        )) {
-            is SipEngineFactoryRegistry.CreateResult.Created -> {
-                val instance = created.engine
-                createdInstance = instance
-                instance.setPcmTapEnabled(captionsTapWanted())
-                engine = instance
-                _activeEngineKind.value = created.kind
-                engineInitError = null
-                _sipEngineError.value = null
-                engineLogToken = EngineSelection.logToken(created.kind)
-                lastUnavailableSelectionKey = null
-                lastEngineSwitchDecisionKey = null
-                onSipLog("engine=${engineLogToken}")
-                val savedCodecs = settingsRepository.current.audioCodecPreferences
-                if (savedCodecs.isNotEmpty()) {
-                    instance.applyAudioCodecPreferences(savedCodecs)
-                }
-                instance
-            }
+        )
+        if (initial is SipEngineFactoryRegistry.CreateResult.Unavailable ||
+            initial is SipEngineFactoryRegistry.CreateResult.Failed
+        ) {
+            tryBaresipFallback()?.let { return it }
+        }
+        return when (val created = initial) {
+            is SipEngineFactoryRegistry.CreateResult.Created -> applyCreated(created)
             is SipEngineFactoryRegistry.CreateResult.Unavailable -> {
                 val key = Triple(rawChoice != null, rawChoice, availableEngines)
                 if (key != lastUnavailableSelectionKey) {
@@ -2200,6 +2231,14 @@ class UnifiedCallCoordinator(
                 null
             }
         }
+    }
+
+    /** #1300: visible notice after the saved-BARESIP -> default fallback in ensureEngine. */
+    private fun surfaceBaresipFallbackNotice() {
+        val msg = appContext.getString(R.string.sip_engine_baresip_fallback_notice)
+        engineInitError = null
+        _sipEngineError.value = msg
+        onSipLog("engine fallback: baresip unavailable, using linphone")
     }
 
     /**

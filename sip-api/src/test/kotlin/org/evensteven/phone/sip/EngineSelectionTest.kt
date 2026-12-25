@@ -327,6 +327,51 @@ class EngineSelectionTest {
     }
 
     @Test
+    fun fallbackKindAfterUnavailable_baresipSavedFallsBackOnlyToAvailableDefault() {
+        // #1300: saved BARESIP + library not in this build -> bundled
+        // default (Linphone), so the line registers instead of dying.
+        assertEquals(
+            SipEngineKind.LINPHONE,
+            EngineSelection.fallbackKindAfterUnavailable(
+                savedKind = SipEngineKind.BARESIP,
+                available = setOf(SipEngineKind.LINPHONE),
+                absentDefault = SipEngineKind.LINPHONE,
+            )
+        )
+        // No fallback when the default itself is unavailable/absent.
+        assertNull(
+            EngineSelection.fallbackKindAfterUnavailable(
+                savedKind = SipEngineKind.BARESIP,
+                available = setOf(SipEngineKind.BARESIP),
+                absentDefault = SipEngineKind.LINPHONE,
+            )
+        )
+        assertNull(
+            EngineSelection.fallbackKindAfterUnavailable(
+                savedKind = SipEngineKind.BARESIP,
+                available = setOf(SipEngineKind.LINPHONE),
+                absentDefault = null,
+            )
+        )
+        // Never for other saved kinds or an absent/garbage choice: the
+        // #47 no-fallback handling stays for every other selection.
+        assertNull(
+            EngineSelection.fallbackKindAfterUnavailable(
+                savedKind = SipEngineKind.LINPHONE,
+                available = setOf(SipEngineKind.LINPHONE),
+                absentDefault = SipEngineKind.LINPHONE,
+            )
+        )
+        assertNull(
+            EngineSelection.fallbackKindAfterUnavailable(
+                savedKind = null,
+                available = setOf(SipEngineKind.LINPHONE),
+                absentDefault = SipEngineKind.LINPHONE,
+            )
+        )
+    }
+
+    @Test
     fun decideSwitchPresentBlankIsUnavailable() {
         for (active in listOf(false, true)) {
             assertEquals(

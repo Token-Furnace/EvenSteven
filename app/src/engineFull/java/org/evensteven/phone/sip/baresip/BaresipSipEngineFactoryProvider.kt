@@ -18,6 +18,9 @@ class BaresipSipEngineFactoryProvider : SipEngineFactoryProvider {
 
     override val kind: SipEngineKind = SipEngineKind.BARESIP
 
+    /** #1300: constructible only when the staged native library loads. */
+    override fun isConstructible(): Boolean = NativeBaresipPort.libraryLoadable()
+
     override fun create(context: SipEngineFactoryContext): SipEngine =
         BaresipSipEngine(
             // Tap decorator outermost: it owns the PCM pull drain and
