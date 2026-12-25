@@ -895,8 +895,9 @@
     <string name="captions_consent_title">Turn on live captions?</string>
     <string name="captions_consent_body">What you and the other person say on SIP calls is turned into text on this phone and kept with the call until you delete the call. The other person is not told. Tell them, and ask first where the law requires it.\n\nThe text is not sent to anyone. If you turn on remote control, a paired device can read it.</string>
     <string name="captions_consent_confirm">Turn on</string>
-    <string name="captions_no_engine">No live captions: the speech engine is not ready. Check Caption engine in Settings.</string>
-    <string name="captions_download_size">One-time download of %1$d MB from moonshine.ai. English only.</string>
+    <string name="captions_no_engine">No live captions: the speech engine is not ready. Check Live captions in Settings.</string>
+    <string name="captions_in_use_by_held_call">No captions on this call: the call on hold is using them.</string>
+    <string name="captions_none_this_call">No captions on this call.</string>
     <string name="captions_download_progress">Downloading speech model: %1$d%% of %2$d MB</string>
     <string name="captions_download_failed_network">Download stopped: no connection. Try again to continue where it stopped.</string>
     <string name="captions_download_failed_space">Not enough free storage for the speech model.</string>
@@ -911,9 +912,6 @@
     <string name="captions_npu_why">Why captions are not available</string>
     <string name="captions_old_model_title">The old speech model is no longer used.</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">Caption engine</string>
-    <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
-    <string name="captions_engine_auto">Automatic</string>
     <string name="captions_engine_unavailable">Not available in this build</string>
     <string name="captions_paused_cant_keep_up" translatable="false">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Captions hidden while locked</string>
@@ -933,14 +931,7 @@
     <string name="transcript_this_call">This call</string>
     <string name="transcript_engine_fallback_line">Engine: %1$s (requested %2$s unavailable)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit not available in this build</string>
-    <string name="captions_engine_none_available">No caption engine available in this build</string>
-    <string name="captions_engine_auto_resolved">Automatic: %1$s</string>
     <string name="captions_engine_download_model">Download model</string>
-    <string name="captions_engine_download_needed">One-time on-device model download</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -984,10 +975,6 @@
     <string name="slow_captions_change">You can change this in Settings.</string>
     <string name="slow_captions_setting_title">If this phone is too slow for both sides</string>
     <string name="slow_captions_ask">Ask me during a call</string>
-    <string name="caption_speed_fast">This phone can caption both sides</string>
-    <string name="caption_speed_slow">This phone can caption one side at a time</string>
-    <string name="caption_speed_unknown">Caption speed: not checked yet</string>
-    <string name="caption_speed_check_again">Check again</string>
     <string name="transcript_near_pending">Your side is still being written up</string>
     <string name="transcript_near_failed">Your side could not be written up</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

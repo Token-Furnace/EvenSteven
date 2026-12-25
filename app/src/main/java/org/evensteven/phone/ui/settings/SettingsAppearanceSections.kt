@@ -54,30 +54,19 @@ import kotlinx.coroutines.withContext
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.shell.ui.R as ShellR
-import org.evensteven.phone.data.CaptionsEngineAvailability
-import org.evensteven.phone.data.CaptionsEngineFacts
-import org.evensteven.phone.data.CaptionsEngineVerdict
-import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
-import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import org.evensteven.phone.service.LiveCaptionsSupport
-import org.evensteven.phone.service.MlKitModeAvailability
-import org.evensteven.phone.service.npuEngineBundled
 import org.evensteven.phone.service.npucaption.NpuCaptionConsent
 import org.evensteven.phone.service.npucaption.NpuCaptionModel
 import org.evensteven.phone.service.npucaption.NpuModelPack
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.evensteven.phone.service.npucaption.NpuModelProvisioner
-import org.evensteven.phone.service.mlKitModeAvailability
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
-import org.evensteven.phone.service.moonshineModelPresent
 
 /**
  * Strict call-routing block. Inputs are only the four values this block renders;
@@ -262,15 +251,9 @@ internal fun AppearanceSettingsSection(
     onSetRecordingConsentEnabled: (Boolean) -> Unit,
     captionsEnabled: Boolean = false,
     simLabels: List<String> = emptyList(), // #834: shown as "not available" under captions
-    captionsEngine: CaptionsEngine = CaptionsEngine.AUTO,
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
-    captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
     slowPhoneCaptions: SlowPhoneCaptions = SlowPhoneCaptions.ASK,
-    onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
-    onCheckCaptionSpeed: (() -> Unit)? = null,
-    engineFree: Boolean = BuildConfig.ENGINE_FREE,
-    mlkitEngine: Boolean = BuildConfig.MLKIT_ENGINE,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {},
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
@@ -279,7 +262,6 @@ internal fun AppearanceSettingsSection(
     onShowReportProblem: () -> Unit = {},
     showSipLogs: Boolean,
     onToggleSipLogs: () -> Unit,
-    moonshineFlag: MoonshineBundledFlag,
     /**
      * #834 NPU gate: live captions only on phones with a supported NPU.
      * A non-null [captionsSupported] lambda (tests) is a known verdict;
@@ -289,21 +271,13 @@ internal fun AppearanceSettingsSection(
     captionsSupported: (() -> Boolean)? = null,
     npuBlock: (@Composable () -> Unit)? = null,
     captionsSupportState: StateFlow<LiveCaptionsSupport.State> = LiveCaptionsSupport.state,
-    /** #834: with the NPU engine in the build, Moonshine and the picker are not offered. */
-    npuEngine: Boolean = npuEngineBundled(),
     npuPack: NpuModelPack = NpuModelPacks.selected()
 ) {
-    var showCaptionsEnginePicker by remember { mutableStateOf(false) }
-
     val context = LocalContext.current
     val liveSupportState by captionsSupportState.collectAsState()
     val captionsSupportedNow =
         captionsSupported?.invoke() ?: (liveSupportState == LiveCaptionsSupport.State.SUPPORTED)
-    var mlkitRuntime by remember { mutableStateOf<MlKitModeAvailability?>(null) }
-    var moonshineRuntimePresent by remember { mutableStateOf<Boolean?>(null) }
     var showCaptionsConsent by remember { mutableStateOf(false) }
-    var downloadFromPicker by remember { mutableStateOf(false) }
-    val modelDownload by MoonshineModelProvisioner.state.collectAsState()
     val npuDownload by NpuModelProvisioner.state.collectAsState()
     val npuRemovals by NpuModelProvisioner.removals.collectAsState()
     val settingsScope = rememberCoroutineScope()
@@ -311,18 +285,18 @@ internal fun AppearanceSettingsSection(
     var npuLicenceText by remember { mutableStateOf("") }
     var npuStaged by remember { mutableStateOf(false) }
     var npuAcceptanceRecorded by remember { mutableStateOf(false) }
+    var npuAgreed by remember { mutableStateOf(false) }
     // Off the main thread: staged files and the acceptance record are disk reads.
     LaunchedEffect(captionsSupportedNow, npuDownload, npuRemovals) {
-        if (npuEngine) {
-            // Ready means loadable: staged files plus acceptance when
-            // the licence needs it (NpuCaptionModel.mayLoad).
-            npuStaged = withContext(Dispatchers.IO) {
-                NpuCaptionModel.mayLoad(context, npuPack)
-            }
-            npuAcceptanceRecorded = !npuPack.licence.needsAcceptance || withContext(Dispatchers.IO) {
-                NpuCaptionModel.acceptanceRecorded(context, npuPack)
-            }
+        // Ready means loadable: staged files plus acceptance when
+        // the licence needs it (NpuCaptionModel.mayLoad).
+        npuStaged = withContext(Dispatchers.IO) {
+            NpuCaptionModel.mayLoad(context, npuPack)
         }
+        npuAgreed = withContext(Dispatchers.IO) {
+            NpuCaptionModel.acceptanceRecorded(context, npuPack)
+        }
+        npuAcceptanceRecorded = !npuPack.licence.needsAcceptance || npuAgreed
     }
     LaunchedEffect(showNpuLicence) {
         if (showNpuLicence && npuLicenceText.isEmpty()) {
@@ -331,29 +305,14 @@ internal fun AppearanceSettingsSection(
             }
         }
     }
-    val npuDownloadNeeded = npuEngine && !npuStaged
-    // The model can arrive or be deleted while settings is open.
-    LaunchedEffect(modelDownload is MoonshineModelProvisioner.State.Running) {
-        moonshineRuntimePresent = withContext(Dispatchers.IO) { moonshineModelPresent(context) }
-    }
-    LaunchedEffect(showCaptionsEnginePicker) {
-        if (showCaptionsEnginePicker) {
-            // Honest device facts only while the picker is open. checkStatus is
-            // a blocking SDK call: the IO dispatcher, never the UI thread.
-            if (mlkitEngine) mlkitRuntime = withContext(Dispatchers.IO) { mlKitModeAvailability() }
+    val npuDownloadNeeded = !npuStaged
+    val askForNpuDownload = {
+        if (npuPack.licence.needsAcceptance && !npuAcceptanceRecorded) {
+            showNpuLicence = true
+        } else {
+            showCaptionsConsent = true
         }
     }
-    val engineFacts =
-        captionsEngineFacts(engineFree, mlkitEngine, mlkitRuntime, moonshineRuntimePresent, moonshineFlag)
-    // Captions cannot run yet and Moonshine only misses its model.
-    // In an NPU-engine build Moonshine is never the missing model.
-    val captionsNeedDownload = !npuEngine && when (captionsEngine) {
-        CaptionsEngine.AUTO ->
-            CaptionsEngineAvailability.resolveAuto(engineFacts) == CaptionsEngine.AUTO
-        else -> captionsEngine == CaptionsEngine.MOONSHINE
-    } && CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, engineFacts) ==
-        CaptionsEngineVerdict.NeedsProvisioning
-
     Spacer(Modifier.height(14.dp))
     HorizontalDivider()
     Spacer(Modifier.height(14.dp))
@@ -528,85 +487,31 @@ internal fun AppearanceSettingsSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag("settings_captions_experimental")
         )
-        if (npuEngine) {
-            NpuCaptionDownloadStatus(
-                state = npuDownload,
-                onCancel = { NpuModelProvisioner.cancel() },
-                onRetry = {
-                    if (npuPack.licence.needsAcceptance && !npuAcceptanceRecorded) {
-                        showNpuLicence = true
-                    } else {
-                        NpuModelProvisioner.start(context, npuPack.id)
-                    }
-                },
-            )
-            if (npuDownloadNeeded && npuDownload is NpuModelProvisioner.State.Idle) {
-                TextButton(
-                    onClick = {
-                        if (npuPack.licence.needsAcceptance && !npuAcceptanceRecorded) {
-                            showNpuLicence = true
-                        } else {
-                            showCaptionsConsent = true
-                        }
-                    },
-                    modifier = Modifier.testTag("settings_npu_download_model"),
-                ) { Text(stringResource(R.string.captions_engine_download_model)) }
-            }
-        } else {
-            CaptionsDownloadStatus(
-                state = modelDownload,
-                onCancel = MoonshineModelProvisioner::cancel,
-                onRetry = { MoonshineModelProvisioner.start(context) },
-            )
+        NpuCaptionDownloadStatus(
+            state = npuDownload,
+            onCancel = { NpuModelProvisioner.cancel() },
+            onRetry = {
+                if (NpuCaptionConsent.mayResume(captionsEnabled, npuAgreed)) {
+                    NpuModelProvisioner.start(context, npuPack.id)
+                } else {
+                    askForNpuDownload()
+                }
+            },
+        )
+        if (npuDownloadNeeded && npuDownload is NpuModelProvisioner.State.Idle) {
+            TextButton(
+                onClick = askForNpuDownload,
+                modifier = Modifier.testTag("settings_npu_download_model"),
+            ) { Text(stringResource(R.string.captions_engine_download_model)) }
         }
         CaptionsSimLineRows(simLabels)
         // The old Moonshine model stays removable on every phone that has it.
         CaptionsOldMoonshineModelRow()
         if (captionsEnabled) {
-            SlowPhoneCaptionsSettings(
-                speed = captionSpeed,
-                choice = slowPhoneCaptions,
-                onChoose = onSetSlowPhoneCaptions,
-                onCheckAgain = onCheckCaptionSpeed,
-            )
+            SlowPhoneCaptionsSettings(choice = slowPhoneCaptions, onChoose = onSetSlowPhoneCaptions)
         }
     } else {
         CaptionsUnavailableSettings()
-    }
-
-    // #834: the old engine picker is not offered in an NPU-engine build.
-    if (captionsSupportedNow && !npuEngine) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showCaptionsEnginePicker = true }
-                .testTag("settings_captions_engine_row")
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.captions_engine_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = stringResource(R.string.captions_engine_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                // #834 honesty (DESIGN-C 4.2): the row itself reports the real
-                // state - resolved AUTO target or why the choice is unavailable -
-                // instead of silently showing a selectable-looking engine.
-                captionsEngineStatusText(captionsEngine, engineFacts)?.let { status ->
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
     }
 
     npuBlock?.invoke()
@@ -678,33 +583,24 @@ internal fun AppearanceSettingsSection(
 
     if (captionsSupportedNow && showCaptionsConsent) {
         CaptionsConsentDialog(
-            downloadNeeded = if (npuEngine) false else (captionsNeedDownload || downloadFromPicker),
-            npuPack = if (npuEngine && npuDownloadNeeded) npuPack else null,
+            npuPack = npuPack.takeIf { npuDownloadNeeded },
             onConfirm = {
                 onSetCaptionsEnabled(true)
-                if (npuEngine) {
-                    // Agreement (licence screen when needed, this dialog
-                    // otherwise) is recorded first, then the download -
-                    // off the main thread, never before the confirm.
-                    if (npuDownloadNeeded) {
-                        settingsScope.launch(Dispatchers.IO) {
-                            NpuCaptionConsent.agreeAndDownload(context, npuPack)
-                        }
+                // Agreement (licence screen when needed, this dialog
+                // otherwise) is recorded first, then the download -
+                // off the main thread, never before the confirm.
+                if (npuDownloadNeeded) {
+                    settingsScope.launch(Dispatchers.IO) {
+                        NpuCaptionConsent.agreeAndDownload(context, npuPack)
                     }
-                } else if (captionsNeedDownload || downloadFromPicker) {
-                    MoonshineModelProvisioner.start(context)
                 }
                 showCaptionsConsent = false
-                downloadFromPicker = false
             },
-            onDismiss = {
-                showCaptionsConsent = false
-                downloadFromPicker = false
-            },
+            onDismiss = { showCaptionsConsent = false },
         )
     }
 
-    if (captionsSupportedNow && npuEngine && showNpuLicence) {
+    if (captionsSupportedNow && showNpuLicence) {
         NpuLicenceScreen(
             pack = npuPack,
             licenceText = npuLicenceText,
@@ -716,34 +612,6 @@ internal fun AppearanceSettingsSection(
                 showCaptionsConsent = true
             },
             onNoThanks = { showNpuLicence = false },
-        )
-    }
-
-    if (captionsSupportedNow && !npuEngine && showCaptionsEnginePicker) {
-        CaptionsEnginePickerDialog(
-            current = captionsEngine,
-            facts = engineFacts,
-            onSelect = { engine ->
-                onSetCaptionsEngine(engine)
-                showCaptionsEnginePicker = false
-            },
-            onDismiss = { showCaptionsEnginePicker = false },
-            onProvisionEngine = { engine ->
-                if (engine == CaptionsEngine.MOONSHINE) {
-                    // Captions may be on from a build without an engine, so the
-                    // model never arrives without the consent dialog.
-                    downloadFromPicker = true
-                    showCaptionsConsent = true
-                    showCaptionsEnginePicker = false
-                }
-            },
-            onDeleteModel = {
-                MoonshineModelProvisioner.delete(context)
-                moonshineRuntimePresent = false
-                showCaptionsEnginePicker = false
-            },
-            modelDeletable = MoonshineModelProvisioner.modelDir(context).isDirectory &&
-                modelDownload !is MoonshineModelProvisioner.State.Running,
         )
     }
 }
@@ -886,226 +754,3 @@ internal fun RecordingsSettingsSection(
         )
     }
 }
-
-/**
- * Captions engine picker (#834, DESIGN-C 4.2). Lists AUTO, MOONSHINE,
- * MLKIT_BASIC and MLKIT_ADVANCED; entries this build cannot run are disabled
- * and say why, engine-free builds never offer ML Kit except a persisted value
- * (shown disabled as "ML Kit not available in this build"), and only an
- * engine that can actually run is ever marked selected. Selecting an
- * available entry reports it through [onSelect]; [onDismiss] closes without
- * changing anything.
- */
-@Composable
-private fun CaptionsEnginePickerDialog(
-    current: CaptionsEngine,
-    facts: CaptionsEngineFacts,
-    onSelect: (CaptionsEngine) -> Unit,
-    onDismiss: () -> Unit,
-    onProvisionEngine: ((CaptionsEngine) -> Unit)? = null,
-    onDeleteModel: () -> Unit = {},
-    modelDeletable: Boolean = false,
-) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {},
-        title = { Text(stringResource(R.string.captions_engine_title)) },
-        text = {
-            Column {
-                CaptionsEngine.entries.forEach { engine ->
-                    val mlKit =
-                        engine == CaptionsEngine.MLKIT_BASIC || engine == CaptionsEngine.MLKIT_ADVANCED
-                    // engine-free builds carry no Google deps: ML Kit is never
-                    // offered, except the persisted value itself, shown
-                    // disabled so a stored choice is never silently hidden.
-                    if (facts.engineFree && mlKit && current != engine) return@forEach
-                    val verdict = CaptionsEngineAvailability.verdict(engine, facts)
-                    val available = verdict is CaptionsEngineVerdict.Available
-                    val needsProvisioning = verdict is CaptionsEngineVerdict.NeedsProvisioning
-                    val engineLabelText = captionsEngineLabel(engine)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(
-                                selected = current == engine && (available || engine == CaptionsEngine.AUTO),
-                                enabled = available,
-                                role = Role.RadioButton,
-                                onClick = { onSelect(engine) }
-                            )
-                            .testTag(captionsEngineRowTag(engine))
-                            .semantics { contentDescription = engineLabelText }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            // Honest selection: an engine that cannot run is
-                            // never marked selected (DESIGN-C 4.2).
-                            selected = current == engine && (available || engine == CaptionsEngine.AUTO),
-                            onClick = null,
-                            enabled = available,
-                            modifier = Modifier.padding(12.dp).testTag(captionsEngineRadioTag(engine))
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = engineLabelText,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium
-                            )
-                            when (verdict) {
-                                is CaptionsEngineVerdict.Unavailable -> Text(
-                                    text = if (mlKit && facts.engineFree) {
-                                        stringResource(R.string.captions_engine_mlkit_unavailable)
-                                    } else {
-                                        stringResource(R.string.captions_engine_unavailable)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                CaptionsEngineVerdict.NeedsProvisioning -> {
-                                    Text(
-                                        text = if (engine == CaptionsEngine.MOONSHINE) {
-                                            stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB)
-                                        } else {
-                                            stringResource(R.string.captions_engine_download_needed)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    // Provisioning lives in settings only, never mid-call.
-                                    TextButton(
-                                        onClick = { onProvisionEngine?.invoke(engine) },
-                                        enabled = onProvisionEngine != null,
-                                        modifier = Modifier.testTag("settings_captions_download_model")
-                                    ) {
-                                        Text(stringResource(R.string.captions_engine_download_model))
-                                    }
-                                    // A cancelled download leaves files behind too.
-                                    if (engine == CaptionsEngine.MOONSHINE && modelDeletable) {
-                                        DeleteCaptionsModelButton(onDeleteModel)
-                                    }
-                                }
-                                CaptionsEngineVerdict.Available ->
-                                    if (engine == CaptionsEngine.MOONSHINE && modelDeletable) {
-                                        DeleteCaptionsModelButton(onDeleteModel)
-                                    }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("settings_captions_picker_cancel")
-            ) {
-                Text(stringResource(R.string.cancel))
-            }
-        }
-    )
-}
-
-/** User-facing engine name; proper nouns stay identical in every locale. */
-@Composable
-private fun captionsEngineLabel(engine: CaptionsEngine): String = when (engine) {
-    CaptionsEngine.AUTO -> stringResource(R.string.captions_engine_auto)
-    CaptionsEngine.MOONSHINE -> stringResource(R.string.captions_engine_moonshine)
-    CaptionsEngine.MLKIT_BASIC -> stringResource(R.string.captions_engine_mlkit_basic)
-    CaptionsEngine.MLKIT_ADVANCED -> stringResource(R.string.captions_engine_mlkit_advanced)
-}
-
-private fun captionsEngineRowTag(engine: CaptionsEngine): String = when (engine) {
-    CaptionsEngine.AUTO -> "settings_captions_row_auto"
-    CaptionsEngine.MOONSHINE -> "settings_captions_row_moonshine"
-    CaptionsEngine.MLKIT_BASIC -> "settings_captions_row_mlkit_basic"
-    CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_row_mlkit_advanced"
-}
-
-private fun captionsEngineRadioTag(engine: CaptionsEngine): String = when (engine) {
-    CaptionsEngine.AUTO -> "settings_captions_radio_auto"
-    CaptionsEngine.MOONSHINE -> "settings_captions_radio_moonshine"
-    CaptionsEngine.MLKIT_BASIC -> "settings_captions_radio_mlkit_basic"
-    CaptionsEngine.MLKIT_ADVANCED -> "settings_captions_radio_mlkit_advanced"
-}
-
-/**
- * One-line engine status for the settings row (#834): the resolved AUTO target
- * or the reason the current choice cannot run. Null when the current choice is
- * available and needs no explanation.
- */
-@Composable
-private fun captionsEngineStatusText(
-    current: CaptionsEngine,
-    facts: CaptionsEngineFacts,
-): String? {
-    val resolved =
-        if (current == CaptionsEngine.AUTO) {
-            CaptionsEngineAvailability.resolveAuto(facts)
-        } else {
-            current
-        }
-    if (resolved == CaptionsEngine.AUTO) {
-        // Nothing can run now. A missing model is something the user can fix.
-        val moonshine = CaptionsEngineAvailability.verdict(CaptionsEngine.MOONSHINE, facts)
-        return if (moonshine == CaptionsEngineVerdict.NeedsProvisioning) {
-            stringResource(R.string.captions_engine_download_needed)
-        } else {
-            stringResource(R.string.captions_engine_none_available)
-        }
-    }
-    return when (
-        CaptionsEngineAvailability.verdict(resolved, facts)
-    ) {
-        is CaptionsEngineVerdict.Unavailable ->
-            if (current == CaptionsEngine.AUTO) {
-                stringResource(R.string.captions_engine_none_available)
-            } else if (current.isMlKit() && facts.engineFree) {
-                stringResource(R.string.captions_engine_mlkit_unavailable)
-            } else {
-                stringResource(R.string.captions_engine_unavailable)
-            }
-        CaptionsEngineVerdict.NeedsProvisioning ->
-            stringResource(R.string.captions_engine_download_needed)
-        CaptionsEngineVerdict.Available ->
-            if (current == CaptionsEngine.AUTO) {
-                // #984: AUTO never reads "Automatic: Automatic". A bare AUTO
-                // resolution shows the plain label; only a concrete engine
-                // keeps the "Automatic: <engine>" prefix.
-                if (resolved == CaptionsEngine.AUTO) {
-                    stringResource(R.string.captions_engine_auto)
-                } else {
-                    stringResource(R.string.captions_engine_auto_resolved, captionsEngineLabel(resolved))
-                }
-            } else {
-                null
-            }
-    }
-}
-
-/**
- * Build facts plus whatever device facts the picker probe returned. Null
- * runtime values fall back to the legacy build-flag view (unchanged UI until
- * the probe answers).
- */
-private fun captionsEngineFacts(
-    engineFree: Boolean,
-    mlkitEngine: Boolean,
-    mlkitRuntime: MlKitModeAvailability?,
-    moonshineRuntimePresent: Boolean?,
-    moonshineFlag: MoonshineBundledFlag,
-): CaptionsEngineFacts {
-    val legacy = CaptionsEngineAvailability.facts(
-        engineFree = engineFree,
-        moonshineBundled = moonshineFlag.moonshineEngineBundled(),
-        mlkitBundled = mlkitEngine,
-    )
-    return legacy.copy(
-        moonshineModelPresent = moonshineRuntimePresent ?: legacy.moonshineModelPresent,
-        mlkitAdvancedStatus = mlkitRuntime?.advanced ?: legacy.mlkitAdvancedStatus,
-        mlkitBasicStatus = mlkitRuntime?.basic ?: legacy.mlkitBasicStatus,
-    )
-}
-
-private fun CaptionsEngine.isMlKit(): Boolean =
-    this == CaptionsEngine.MLKIT_BASIC || this == CaptionsEngine.MLKIT_ADVANCED

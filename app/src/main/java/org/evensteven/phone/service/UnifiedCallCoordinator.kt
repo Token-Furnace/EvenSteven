@@ -95,7 +95,6 @@ import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LocalHoldState
 import org.evensteven.phone.model.RegistrationState
@@ -112,6 +111,7 @@ import org.evensteven.phone.model.resolveLegacy
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.registrationStateLabelRes
 import org.evensteven.phone.model.LiveCaptions
+import org.evensteven.phone.model.NoCaptionsReason
 import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ui.ring.RingPolicy
@@ -153,7 +153,6 @@ import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.SipEngine
 import org.evensteven.phone.sip.SipEngineFactoryRegistry
 import org.evensteven.phone.sip.SipEngineKind
-import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.UnavailableReason
@@ -287,7 +286,6 @@ class UnifiedCallCoordinator(
     sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap(),
     /** #747: splits long texts for a plain SIP line; null keeps the single MESSAGE. */
     private val counterJoinSplitSeam: CounterJoinSplitSeam? = null,
-    private val captionSpeeds: () -> CaptionSpeeds? = { null },
     /** #834 NPU gate: live captions only on phones with a supported NPU. */
     private val captionsSupported: () -> Boolean = LiveCaptionsSupport::supported,
 ) : VoipEngineListener {
@@ -371,6 +369,11 @@ class UnifiedCallCoordinator(
         choice = { settingsRepository.slowPhoneCaptions() },
     )
     val captionPlans: StateFlow<Map<String, CaptionPlan>> get() = slowPhoneCalls.plans
+
+    private val callsWithoutCaptions = CallsWithoutCaptions()
+    val noCaptionsReasons: StateFlow<Map<String, NoCaptionsReason>> get() = callsWithoutCaptions.reasons
+
+    private fun captioningCalls(): Set<String> = captionPipelines.filterValues { it.isCaptioning }.keys
 
     // NPU-transcript spike debug WAV sink above the port; inert unless the dev
     // toggle is on (no file I/O while disabled). Kept as a separate debug-WAV
@@ -2889,7 +2892,7 @@ class UnifiedCallCoordinator(
             }
             // #834: preload the caption model at dial time - the earliest legal
             // point for an outgoing call. Ringing (180) may never arrive before
-            // the answer, and the Moonshine load takes seconds; starting it
+            // the answer, and the model load takes seconds; starting it
             // only at connect is what ate the first ~13 s of the call.
             prepareCaptionPipeline(id)
 
@@ -4956,7 +4959,7 @@ class UnifiedCallCoordinator(
             if (secondary?.callId == callKey) _sipSecondaryLeg.value = flagged else _sipActiveCall.value = flagged
         }
         // #834: preload the caption model while the call is still ringing
-        // (Moonshine load is 2.9-6.8 s measured - never start it mid-speech).
+        // (the load takes seconds - never start it mid-speech).
         prepareCaptionPipeline(callKey)
     }
 
@@ -5996,7 +5999,7 @@ class UnifiedCallCoordinator(
     }
 
     // #834 captions: one pipeline per call, created when captions (product) or
-    // the debug WAV tap is enabled and prepared at ringing (the Moonshine model
+    // the debug WAV tap is enabled and prepared at ringing (the model
     // load takes seconds - it must never start mid-speech), started on
     // connect, stopped at call end. Nothing is created on the default-off path.
     private fun ensureCaptionPipeline(callKey: String): CaptionPipeline? {
@@ -6018,34 +6021,15 @@ class UnifiedCallCoordinator(
         // repository then attaches the transcript to the call-history row.
         val finalized = CompletableFuture<ClosedTranscript?>()
         captionFinalizeFutures[callKey] = finalized
-        val speed = captionSpeed()
-        slowPhoneCalls.begin(callKey, speed)
+        slowPhoneCalls.begin(callKey)
         val pipeline = CaptionPipeline(
             callKey = callKey,
             connectElapsedMs = SystemClock.elapsedRealtime(),
             initialGeneration = generation,
-            // Spike stub backends stay for the legacy fallback order. Each
-            // engine catalog is empty in builds without its property (stub
-            // twin): Moonshine adds its PUSH backend with -PmoonshineEngine,
-            // ML Kit adds one PULL backend per mode with -PmlkitEngine.
-            backendFactory = { backendContext ->
-                captionBackends(backendContext.sink) +
-                    // #834: an NPU-engine build runs no CPU speech engine
-                    // for live captions - ML Kit stays out there too.
-                    if (npuEngineBundled()) {
-                        emptyList()
-                    } else {
-                        mlKitBackends(
-                            context = appContext,
-                            sink = backendContext.sink,
-                            listener = backendContext.listener,
-                            generation = backendContext.generation,
-                            supported = captionsSupported,
-                        )
-                    }
-            },
-            requested = requestedCaptionBackend(),
+            backendFactory = { backendContext -> captionBackends(backendContext.sink) },
+            requested = null,
             onLiveCaptions = { live ->
+                if (live.decoding) callsWithoutCaptions.onCaptions(callKey)
                 val isPrimaryCall = _sipActiveCall.value?.callId == callKey
                 // #834 K19: the switch is read at event time, not captured, so
                 // a mid-call change applies to this pipeline immediately.
@@ -6064,8 +6048,10 @@ class UnifiedCallCoordinator(
                 when (reason) {
                     is UnavailableReason.Backend ->
                         Log.d(TAG, "captions unavailable engine=${reason.backend.name} reason=${reason.reason}")
-                    UnavailableReason.AllBackends ->
+                    UnavailableReason.AllBackends -> {
                         Log.d(TAG, "captions unavailable engine=NONE reason=all_backends")
+                        callsWithoutCaptions.onNoEngine(callKey, captioningCalls())
+                    }
                 }
             },
             onGap = { gap -> Log.d(TAG, "captions gap direction=${gap.direction} reason=${gap.reason}") },
@@ -6085,24 +6071,17 @@ class UnifiedCallCoordinator(
                 captionGeneration.incrementAndGet()
                 finalized.complete(transcript)
             },
-            initialPlan = CaptionPlan.of(speed, settingsRepository.slowPhoneCaptions()),
+            initialPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, settingsRepository.slowPhoneCaptions()),
             onFallingBehind = { scope.launch(Dispatchers.Main) { onCaptionsFellBehind(callKey) } },
         )
         captionPipelines[callKey] = pipeline
         return pipeline
     }
 
-    private fun captionSpeed(): CaptionSpeed =
-        if (settingsRepository.captionsEngine() in CaptionSpeeds.ENGINES) {
-            captionSpeeds()?.speed() ?: CaptionSpeed.UNKNOWN
-        } else {
-            CaptionSpeed.UNKNOWN
-        }
-
     /** Main thread. */
     private fun onCaptionsFellBehind(callKey: String) {
         if (captionPipelines[callKey] == null) return
-        if (slowPhoneCalls.onFellBehind(callKey)) captionSpeeds()?.fellBehind()
+        slowPhoneCalls.onFellBehind(callKey)
         applyCaptionPlan(callKey)
     }
 
@@ -6118,20 +6097,11 @@ class UnifiedCallCoordinator(
 
 
     /**
-     * Candidate caption backends. The spike stubs stay as the legacy floor;
-     * the real engines are appended by their own opt-in catalogs, so a build
-     * without them behaves exactly as before (the stub catalog is empty).
-     * Without a supported NPU no speech engine may run: the list stays empty.
+     * The `:npu` speech service is the only engine (#834): empty without a
+     * supported NPU, and in engine-free and F-Droid builds.
      */
-    private fun captionBackends(sink: CaptionSink): List<Transcriber> {
-        if (!captionsSupported()) return emptyList()
-        // #834: with the NPU engine in the build, Moonshine is not
-        // offered at all - the :npu service is the only live engine.
-        if (npuEngineBundled()) return nemotronBackends(appContext, sink)
-        return listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
-            moonshineBackends(appContext, sink) +
-            nemotronBackends(appContext, sink)
-    }
+    private fun captionBackends(sink: CaptionSink): List<Transcriber> =
+        if (captionsSupported()) nemotronBackends(appContext, sink) else emptyList()
 
     /** Preloads the caption model on a background thread while the call rings. */
     private fun prepareCaptionPipeline(callKey: String) {
@@ -6148,8 +6118,6 @@ class UnifiedCallCoordinator(
         // #834 K5: the pipeline was created at ringing for prepare(); the
         // caption clock origin is CONNECT, so re-anchor before the first frame.
         pipeline.reanchorConnect(SystemClock.elapsedRealtime())
-        // A push can start the app with the call: the stored speed may have loaded since the ringing.
-        if (captionSpeed() == CaptionSpeed.SLOW && slowPhoneCalls.onSlow(callKey)) applyCaptionPlan(callKey)
         val debugWav = settingsRepository.isTranscriptTapEnabled()
         if (debugWav) transcriptTap.tapStarted(callKey)
         pipeline.start()
@@ -6172,12 +6140,8 @@ class UnifiedCallCoordinator(
      */
     private fun stopCaptionPipeline(callKey: String): CompletableFuture<ClosedTranscript?>? {
         val pipeline = captionPipelines.remove(callKey)
-        if (slowPhoneCalls.bothLive(callKey)) {
-            captionFinalizeFutures[callKey]?.thenAccept {
-                if (SlowPhoneCalls.showsKeptUp(it)) captionSpeeds()?.keptUp()
-            }
-        }
         slowPhoneCalls.end(callKey)
+        callsWithoutCaptions.onEnded(callKey, captioningCalls())
         if (pipeline != null) {
             // Detach the engine first so no frame arrives after the stop
             // request; the pipeline's bounded drain still runs on its own
@@ -6261,23 +6225,6 @@ class UnifiedCallCoordinator(
             }
         }
     }
-
-    /**
-     * Explicit settings engine choice mapped to a backend id; AUTO keeps the
-     * engine's own resolution order (null). No real ASR engine is bundled in
-     * the foundation slice, so a concrete choice resolves honestly
-     * unavailable instead of being silently replaced.
-     */
-    private fun requestedCaptionBackend(): TranscriptionBackendId? =
-        // #834: in an NPU-engine build a stored Moonshine/ML Kit choice
-        // cannot be honoured (those engines are not offered) - AUTO
-        // resolution picks the one NPU backend instead.
-        if (npuEngineBundled()) null else when (settingsRepository.captionsEngine()) {
-            CaptionsEngine.AUTO -> null
-            CaptionsEngine.MOONSHINE -> TranscriptionBackendId.MOONSHINE
-            CaptionsEngine.MLKIT_BASIC -> TranscriptionBackendId.MLKIT_BASIC
-            CaptionsEngine.MLKIT_ADVANCED -> TranscriptionBackendId.MLKIT_ADVANCED
-        }
 
     /**
      * Caches the sanitized terminal reason for the coming ENDED event. The

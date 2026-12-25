@@ -49,15 +49,16 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.LiveCaptions
 import org.evensteven.phone.model.NearCaptions
+import org.evensteven.phone.model.NoCaptionsReason
 
 /**
  * #834 (DESIGN-C 2.2-2.5): the in-call captions region.
  *
  * A self-contained composable inserted into the in-call deck; a new caption
  * word recomposes only this region. [captions] is the coordinator-owned
- * [LiveCaptions] snapshot for the primary call; null means captions are OFF
+ * [LiveCaptions] snapshot for the primary call. Null means captions are OFF
  * for this call and the region composes nothing at all (no placeholder, no
- * accessibility node).
+ * accessibility node), unless [noCaptions] has a reason to show.
  *
  * Privacy: the keyguard mask is a UI input observed here, not coordinator
  * state - while locked the region renders only
@@ -77,11 +78,13 @@ internal fun InCallCaptions(
     /** What happens to the user's own side in this call. */
     near: NearCaptions = NearCaptions.LIVE,
     listMaxHeight: Dp = 120.dp,
+    /** Why this call has no captions (#1302). */
+    noCaptions: NoCaptionsReason? = null,
 ) {
-    if (captions == null) return
+    if (captions == null && noCaptions == null) return
     val observedLocked = rememberKeyguardLocked()
     val locked = lockedOverride ?: observedLocked
-    val ui = InCallCaptionsLogic.reduce(captions, locked)
+    val ui = InCallCaptionsLogic.reduce(captions, locked, noCaptions)
     CaptionRegion(ui = ui, near = near, modifier = modifier, listMaxHeight = listMaxHeight)
 }
 
@@ -172,7 +175,13 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
             if (ui.unavailable) {
                 // Not "paused": nothing is going to resume in this call.
                 Text(
-                    text = stringResource(R.string.captions_no_engine),
+                    text = stringResource(
+                        when (ui.noCaptions) {
+                            NoCaptionsReason.USED_BY_HELD_CALL -> R.string.captions_in_use_by_held_call
+                            NoCaptionsReason.NONE_THIS_CALL -> R.string.captions_none_this_call
+                            NoCaptionsReason.NO_ENGINE, null -> R.string.captions_no_engine
+                        }
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier

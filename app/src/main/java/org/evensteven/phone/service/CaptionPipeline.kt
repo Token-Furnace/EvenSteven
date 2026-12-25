@@ -5,7 +5,6 @@ import org.evensteven.phone.data.TranscriptSanitizer
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LiveCaptions
@@ -381,6 +380,9 @@ class CaptionPipeline(
     /** True while the drain threads are alive. */
     val isRunning: Boolean get() = running.get()
 
+    /** On hold too: the call then keeps the speech process. */
+    val isCaptioning: Boolean get() = running.get() && captionsOn.get()
+
     /**
      * Preloads the candidate backends without starting the drain threads
      * (model load happens here). Safe to call before [start]; never throws.
@@ -733,7 +735,7 @@ class CaptionPipeline(
         }
         val meta = TranscriptMeta(
             // Settings value at call start (AUTO when no explicit engine).
-            requested = requested?.name ?: CaptionsEngine.AUTO.name,
+            requested = requested?.name ?: "AUTO",
             actual = actualId?.name,
             fallbackReason = fallbackReason,
             evidence = evidence,

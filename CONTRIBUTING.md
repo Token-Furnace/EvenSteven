@@ -20,8 +20,12 @@ Before opening a pull request that touches call routing or telephony:
 
 ## Local Verification
 ```bash
+bash scripts/build-sherpa-qnn.sh   # once: makes the live caption engine in app/npu-captions
 gradle testDebugUnitTest assembleDebug
 ```
+The app build stops with an error when `app/npu-captions` is missing or out of date. The script
+needs `git`, `cmake` and the Android NDK. To build without it, pass `-PengineFree`: that build has
+no live captions and no SIP calls.
 
 ## Branches and pull requests
 Short-lived branch workflow: one pull request into `main` per change, the
