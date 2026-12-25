@@ -16,6 +16,7 @@ object DefaultDialerHelper {
 
     fun isDefaultDialer(context: Context): Boolean {
         return runCatching {
+            // minSdk 30 (#1357): RoleManager exists on every supported device.
             val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
             roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
         }.getOrDefault(false)
@@ -69,17 +70,17 @@ object DefaultDialerHelper {
      * returns and on every resume (there is no public role-holder broadcast).
      *
      * This is separate from the dialer role: reading it never changes the
-     * Phone, SMS or default-dialer defaults.
+     * Phone, SMS or default-dialer defaults. The role model is API 29+, and
+     * the app floor is 30 (#1357), so it is always supported.
      */
     fun callScreeningRoleState(context: Context): ScreeningRoleState {
         return runCatching {
             val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
             ScreeningRoleState(
-                supported = true,
                 roleAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true,
                 roleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true,
             )
-        }.getOrDefault(ScreeningRoleState(supported = true, roleAvailable = false, roleHeld = false))
+        }.getOrDefault(ScreeningRoleState(roleAvailable = false, roleHeld = false))
     }
 
     /**
