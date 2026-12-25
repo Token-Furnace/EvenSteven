@@ -4290,9 +4290,13 @@ class UnifiedCallCoordinator(
         SipForegroundService.updateStatusNotification(appContext)
     }
 
+    // Badge value overwritten by the interrupted badge, restored on clear (#754 pt3).
+    private var badgeBeforeInterrupt: String? = null
+
     /** #754: show the connection-lost words while media is interrupted. */
     private fun showMediaInterruptedBadge(info: UnifiedCallInfo) {
         val lostText = appContext.getString(R.string.in_call_connection_lost)
+        if (badgeBeforeInterrupt == null) badgeBeforeInterrupt = info.detailBadge
         updateSipCallById(info.callId) { current ->
             SipCallTransitions.mediaInterrupted(current, info.callId, lostText)
         }
@@ -4300,8 +4304,10 @@ class UnifiedCallCoordinator(
 
     private fun clearMediaInterruptedBadge(info: UnifiedCallInfo) {
         val lostText = appContext.getString(R.string.in_call_connection_lost)
+        val restore = badgeBeforeInterrupt
+        badgeBeforeInterrupt = null
         updateSipCallById(info.callId) { current ->
-            if (current.detailBadge == lostText) current.copy(detailBadge = "") else current
+            if (current.detailBadge == lostText) current.copy(detailBadge = restore.orEmpty()) else current
         }
     }
 
