@@ -50,16 +50,16 @@ class InCallWaitingCardLockedScreenTest {
         assertTrue("manifest showOnLockScreen", activityBlock.contains("android:showOnLockScreen=\"true\""))
         assertTrue("manifest showWhenLocked", activityBlock.contains("android:showWhenLocked=\"true\""))
         assertTrue("manifest turnScreenOn", activityBlock.contains("android:turnScreenOn=\"true\""))
-        // Runtime backstop for < O_MR1 and the keep-screen-on flag.
+        // Runtime backstop and the keep-screen-on flag.
         val onCreate = activity.substringAfter("override fun onCreate(savedInstanceState: Bundle?) {")
             .substringBefore("setContent {")
         assertTrue("configureLockScreenFlags must run in onCreate before the UI is built", onCreate.contains("configureLockScreenFlags()"))
         val flags = activity.substringAfter("private fun configureLockScreenFlags() {").substringBefore("\n    }")
-        assertTrue("O_MR1+ runtime show-when-locked", flags.contains("setShowWhenLocked(true)"))
-        assertTrue("O_MR1+ turn screen on", flags.contains("setTurnScreenOn(true)"))
-        assertTrue("pre-O_MR1 window flags", flags.contains("FLAG_SHOW_WHEN_LOCKED or"))
-        assertTrue("pre-O_MR1 turn screen on flag", flags.contains("FLAG_TURN_SCREEN_ON"))
-        assertTrue("screen stays on in both branches", flags.contains("FLAG_KEEP_SCREEN_ON"))
+        assertTrue("runtime show-when-locked", flags.contains("setShowWhenLocked(true)"))
+        assertTrue("turn screen on", flags.contains("setTurnScreenOn(true)"))
+        assertTrue("screen stays on", flags.contains("FLAG_KEEP_SCREEN_ON"))
+        assertFalse("the deprecated pre-O_MR1 window-flag branch must be gone (minSdk 33 floor)",
+            flags.contains("FLAG_SHOW_WHEN_LOCKED"))
         assertFalse("the locked-screen visibility must never be cleared", activity.contains("setShowWhenLocked(false)"))
     }
 
