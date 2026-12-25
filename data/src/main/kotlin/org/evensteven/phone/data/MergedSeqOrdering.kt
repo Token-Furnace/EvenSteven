@@ -88,134 +88,41 @@ object MergedSeqOrdering {
     )
 
     // ------------------------------------------------------------------
-    // #1321 merged-call-seq rule: within one source seq rises with
-    // source_id; broken tables renumber once, per source by source_id,
-    // the sources merged by time with a never-backwards per-source time.
+    // #1328 merged-call-seq rule: ONE-TIME repair renumbers every listed
+    // call by its wall time (newest first, tie source_id); afterwards new
+    // calls keep #609 arrival order. Exception (#1334): a new row older
+    // than one day than the phone clock NOW did not just arrive — place it
+    // by time (renumber again by time when that happens). After a clock
+    // jump new calls are close to now, so they stay on top.
     // ------------------------------------------------------------------
 
-    private fun bySourceId(a: MergedSeqKey, b: MergedSeqKey): Int {
-        val an = a.sourceId.toLongOrNull()
-        val bn = b.sourceId.toLongOrNull()
-        return when {
-            an != null && bn != null -> an.compareTo(bn)
-            else -> a.sourceId.compareTo(b.sourceId)
-        }
-    }
+    /** More than this age vs the phone clock NOW: a new row did not just arrive. */
+    const val OLD_ARRIVAL_WINDOW_MS = 86_400_000L // one day
 
     /**
-     * #1321 detector part 1: some source's persisted seqs do not rise with
-     * source_id among the encountered rows (old calls listed for the first
-     * time past a raised cap, or an already wrong database). Rows outside
-     * the encounter are invisible and are left until they surface.
+     * #1328 one-time renumber plan: every listed call renumbered by its
+     * wall time, newest first, tie source_id descending (then source, so
+     * the order is total). Numbers start ABOVE the highest seq ever used
+     * ([highWater] = max of the table's MAX(seq) and sqlite_sequence, and
+     * above every row left untouched) handed out top-first, so seq DESC
+     * reproduces the time order exactly, the row-by-row UPDATE can never
+     * collide with a seq another row still has (seq INTEGER PRIMARY KEY)
+     * and no number is ever reused. Rows outside the encounter are
+     * invisible and keep their seqs until they surface.
      */
-    fun mergedCallSeqSeqNotRising(
-        seqs: Map<MergedSeqKey, Long>,
-        encounterKeys: List<MergedSeqKey>,
-    ): Boolean {
-        val bySource = encounterKeys.groupBy { it.source }
-        for ((source, keys) in bySource) {
-            val rows = keys.distinct().sortedWith(Comparator { a, b -> bySourceId(a, b) })
-                .mapNotNull { key -> seqs[key]?.let { seq -> key to seq } }
-            if (rows.size < 2) continue
-            var previous = rows.first().second
-            for ((key, seq) in rows.drop(1)) {
-                if (seq <= previous) return true
-                previous = seq
-            }
-        }
-        return false
-    }
-
-    /**
-     * #1321 detector part 2 (cross-source): a newly listed old row (a new
-     * key that is not its source's newest arrival) sits above a row whose
-     * never-backwards per-source time is newer, i.e. the sources are not
-     * merged by time. Genuine new arrivals (source-newest) keep #609's
-     * arrival order and are exempt.
-     */
-    fun mergedCallSeqTimeViolated(
+    fun renumberByWallTimePlan(
         seqs: Map<MergedSeqKey, Long>,
         encounter: List<Pair<MergedSeqKey, Long>>,
-        monotone: Map<MergedSeqKey, Long>,
-        newKeys: Set<MergedSeqKey>,
-    ): Boolean {
-        val walls = encounter.toMap()
-        val withSeq = encounter.filter { (key, _) -> seqs.containsKey(key) && monotone.containsKey(key) }
-        if (withSeq.isEmpty()) return false
-        val display = withSeq.sortedWith(
-            compareByDescending<Pair<MergedSeqKey, Long>> { (key, _) -> seqs.getValue(key) }
-                .thenByDescending { (_, wall) -> wall },
-        )
-        val suffixMax = LongArray(display.size + 1) { Long.MIN_VALUE }
-        for (i in display.indices.reversed()) {
-            val t = monotone.getValue(display[i].first)
-            suffixMax[i] = maxOf(suffixMax[i + 1], t)
-        }
-        for ((index, pair) in display.withIndex()) {
-            val key = pair.first
-            if (key !in newKeys) continue
-            if (sourceNewest(key, encounter.map { it.first })) continue
-            val t = monotone.getValue(key)
-            if (t < suffixMax[index + 1]) return true
-        }
-        return false
-    }
-
-    /** True when [key] carries the newest source_id of its source in [keys]. */
-    private fun sourceNewest(key: MergedSeqKey, keys: List<MergedSeqKey>): Boolean {
-        val same = keys.filter { it.source == key.source }
-        val numeric = same.mapNotNull { it.sourceId.toLongOrNull() }
-        val own = key.sourceId.toLongOrNull() ?: return false
-        return numeric.all { it <= own }
-    }
-
-    /**
-     * #1321 renumber plan for the encountered rows of a broken table: per
-     * source by source_id ascending walk a never-backwards wall time
-     * (running max, so a clock jump cannot reorder new calls), then merge
-     * the sources by that time (newest first, source_id descending inside
-     * a source) and hand out seqs that rise with source_id per source.
-     * Returns empty when nothing is broken; otherwise the new seq of every
-     * encountered row that has one.
-     *
-     * [highWater] is the highest seq ever used in the table (max of the
-     * table's MAX(seq) and sqlite_sequence): the plan starts every new
-     * number ABOVE it, so no number another row still has is handed out
-     * (seq is INTEGER PRIMARY KEY) and no number is ever reused.
-     */
-    fun mergedCallSeqRepair(
-        seqs: Map<MergedSeqKey, Long>,
-        encounter: List<Pair<MergedSeqKey, Long>>,
-        newKeys: Set<MergedSeqKey> = emptySet(),
         highWater: Long = 0L,
     ): Map<MergedSeqKey, Long> {
-        val keys = encounter.map { it.first }
         val walls = encounter.toMap()
-        val sources = keys.map { it.source }.distinct()
-        // Per-source never-backwards time: running max walking source_id up.
-        val monotone = mutableMapOf<MergedSeqKey, Long>()
-        for (source in sources) {
-            val rows = keys.filter { it.source == source }.distinct()
-                .sortedWith(Comparator { a, b -> bySourceId(a, b) })
-            var running = Long.MIN_VALUE
-            for (key in rows) {
-                val wall = walls[key] ?: continue
-                if (wall > running) running = wall
-                monotone[key] = running
-            }
-        }
-        val broken = mergedCallSeqSeqNotRising(seqs, keys) ||
-            mergedCallSeqTimeViolated(seqs, encounter, monotone, newKeys)
-        if (!broken) return emptyMap()
-        val renumberable = keys.distinct().filter { it in seqs }
+        val renumberable = encounter.map { it.first }.distinct().filter { it in seqs }
         if (renumberable.isEmpty()) return emptyMap()
-        val untouchedMax = seqs.filterKeys { it !in renumberable.toSet() }.values.maxOrNull() ?: 0L
-        // Start ABOVE the highest seq ever used (and above every row left
-        // untouched), so the row-by-row UPDATE can never collide with a seq
-        // another row still has and no number is reused.
+        val renumbered = renumberable.toSet()
+        val untouchedMax = seqs.filterKeys { it !in renumbered }.values.maxOrNull() ?: 0L
         val base = maxOf(untouchedMax, highWater)
         val ordered = renumberable.sortedWith(
-            compareByDescending<MergedSeqKey> { monotone[it] ?: Long.MIN_VALUE }
+            compareByDescending<MergedSeqKey> { walls[it] ?: Long.MIN_VALUE }
                 .thenByDescending { it.sourceId.toLongOrNull() ?: 0L }
                 .thenBy { it.source },
         )
@@ -225,6 +132,24 @@ object MergedSeqOrdering {
             plan[key] = base + (count - index)
         }
         return plan
+    }
+
+    /**
+     * #1328 exception: true when a newly listed row (a key first seen this
+     * publication) carries a wall time more than one day older than the
+     * phone clock NOW, so it did not just arrive (#1334 restored old calls,
+     * cap-raise old listings, call-log access granted later). Such rows
+     * place by time: the caller renumbers again by time when this fires.
+     * After a clock jump new calls are close to now and stay on top.
+     */
+    fun hasOldArrival(
+        newKeys: Set<MergedSeqKey>,
+        encounter: List<Pair<MergedSeqKey, Long>>,
+        nowMs: Long,
+    ): Boolean {
+        val walls = encounter.toMap()
+        val cutoff = nowMs - OLD_ARRIVAL_WINDOW_MS
+        return newKeys.any { key -> (walls[key] ?: Long.MAX_VALUE) < cutoff }
     }
 }
 

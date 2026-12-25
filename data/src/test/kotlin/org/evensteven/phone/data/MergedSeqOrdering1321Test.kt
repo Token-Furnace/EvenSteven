@@ -1,129 +1,81 @@
 package org.evensteven.phone.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #1321 merged-call-seq regression tests, planner order:
- * within one source seq rises with source_id; a broken table (old calls
- * listed for the first time past the raised cap, or an already wrong
- * database) renumbers once in ONE transaction per source by source_id,
- * sources merged by time with a never-backwards per-source time.
+ * #1328 one-time renumber-by-wall-time rule, pure-function tests:
+ * every listed call renumbers by wall time (newest first, tie source_id
+ * descending), numbers above the highest seq ever used, untouched rows keep
+ * their seqs; the #1334 old-arrival exception fires only for a new row more
+ * than one day older than the phone clock NOW.
  */
 class MergedSeqOrdering1321Test {
 
     private fun key(source: String, id: Long) = MergedSeqKey(source, id.toString())
 
-    /** One refresh publication exactly as the SQLite adapter performs it. */
-    private fun refresh(
-        existing: Map<MergedSeqKey, Long>,
-        encounter: List<Pair<MergedSeqKey, Long>>,
-    ): Map<MergedSeqKey, Long> {
-        // Adapter: newly seen pairs insert in reverse-encounter (tail-first)
-        // order, AUTOINCREMENT hands out seqs, known pairs never update.
-        val seqs = MergedSeqOrdering.assign(existing, encounter.map { it.first })
-        val newKeys = encounter.map { it.first }.filter { it !in existing.keys }.toSet()
-        val repair = MergedSeqOrdering.mergedCallSeqRepair(seqs, encounter, newKeys)
-        if (repair.isEmpty()) return seqs
-        return seqs + repair
-    }
-
-    private fun display(
-        encounter: List<Pair<MergedSeqKey, Long>>,
-        seqs: Map<MergedSeqKey, Long>,
-    ): List<MergedSeqKey> = MergedSeqOrdering.sortByMergedSeq(
-        encounter, seqs, { it.first }, { it.second },
-    ).map { it.first }
-
-    // ------------------------------------------------------------------
-    // 1. FAILING case: cap raise lists old Android calls for the first time
-    // ------------------------------------------------------------------
-
     @Test
-    fun capRaiseOldAndroidCallsComeLastTodayCallsStayFirst() {
-        // 328 Android calls: ids 1..128 are old (2024..2025), 129..328 today.
-        val cellular = (1L..328L).map { id ->
-            val wall = if (id <= 128) 1_500_000_000_000L + id else 1_700_999_000_000L + id
-            key("cellular", id) to wall
-        }
-        // Some SIP calls today, listed before the cellular block in encounter.
-        val sipToday = listOf(
-            key("sip", 41L) to 1_700_999_999_000L,
-            key("sip", 40L) to 1_700_999_998_000L,
-        )
-        // First publication with the old cap: only the newest 200 Android calls,
-        // read newest-first exactly as the repository does.
-        val cap200 = cellular.takeLast(200).reversed()
-        var existing = emptyMap<MergedSeqKey, Long>()
-        existing = refresh(existing, sipToday + cap200)
-
-        // The limit is raised: the whole Android log is listed, the 128 older
-        // ones are new keys for the first time.
-        val raised = cellular.reversed()
-        val after = refresh(existing, sipToday + raised)
-        val order = display(sipToday + raised, after)
-
-        // The 128 older ones come LAST; today's calls stay first.
-        val oldBlock = order.takeLast(128)
-        assertEquals((128L downTo 1L).map { key("cellular", it) }, oldBlock)
-        val today = order.dropLast(128)
-        assertEquals(sipToday.map { it.first } + (328L downTo 129L).map { key("cellular", it) }, today)
-    }
-
-    // ------------------------------------------------------------------
-    // 2. Already wrong database repairs itself on refresh
-    // ------------------------------------------------------------------
-
-    @Test
-    fun wrongDatabaseRepairsItselfOnRefresh() {
+    fun planOrdersNewestWallFirstTieSourceIdDescending() {
+        val today = 1_770_000_000_000L
         val encounter = listOf(
-            key("sip", 2L) to 1_700_999_000L,
-            key("sip", 1L) to 1_700_888_000L,
-            key("cellular", 7L) to 1_700_777_000L,
-            key("cellular", 3L) to 1_700_666_000L,
+            key("cellular", 5L) to today,
+            key("cellular", 9L) to today,      // same wall: higher source_id first
+            key("sip", 2L) to today + 1_000L,  // newest wall first
+            key("cellular", 1L) to today - 1_000L,
         )
-        // Seeded wrong numbers: cellular seqs reversed within the source.
-        val wrong = mapOf(
-            key("sip", 1L) to 10L,
-            key("sip", 2L) to 40L,
-            key("cellular", 3L) to 90L,
-            key("cellular", 7L) to 20L,
-        )
-        val after = refresh(wrong, encounter)
-        val order = display(encounter, after)
-        // Within one source seq rises with source_id: cellular 7 above 3,
-        // sip 2 above 1; sources merged by time.
+        val seqs = encounter.associate { (k, _) -> k to 10L }
+        val plan = MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter)
+        val bySeq = plan.entries.sortedByDescending { it.value }.map { it.key }
         assertEquals(
-            listOf(key("sip", 2L), key("sip", 1L), key("cellular", 7L), key("cellular", 3L)),
-            order,
+            listOf(key("sip", 2L), key("cellular", 9L), key("cellular", 5L), key("cellular", 1L)),
+            bySeq,
         )
     }
 
-    // ------------------------------------------------------------------
-    // 3. Renumber idempotent: second run changes nothing
-    // ------------------------------------------------------------------
+    @Test
+    fun planNumbersStartAboveHighWaterAndStayDistinct() {
+        val encounter = listOf(key("cellular", 1L) to 100L, key("sip", 2L) to 200L)
+        val seqs = encounter.associate { (k, _) -> k to 5L }
+        val highWater = 500L
+        val plan = MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter, highWater)
+        assertEquals(2, plan.size)
+        plan.values.forEach { assertTrue("every number above the highest ever used", it > highWater) }
+        assertEquals(plan.values.toSet().size, plan.size)
+    }
 
     @Test
-    fun renumberSecondRunChangesNothing() {
-        val encounter = listOf(
-            key("sip", 2L) to 1_700_999_000L,
-            key("sip", 1L) to 1_700_888_000L,
-            key("cellular", 7L) to 1_700_777_000L,
+    fun planLeavesUntouchedRowsTheirSeqs() {
+        val encounter = listOf(key("cellular", 1L) to 300L)
+        val invisible = key("sip", 99L) to 7L
+        val seqs = mapOf(key("cellular", 1L) to 5L, invisible.first to 7L)
+        val plan = MergedSeqOrdering.renumberByWallTimePlan(seqs, encounter)
+        assertEquals(setOf(key("cellular", 1L)), plan.keys)
+        assertEquals(7L, seqs[invisible.first])
+    }
+
+    @Test
+    fun planEmptyWhenNothingListedHasSeqRow() {
+        val encounter = listOf(key("cellular", 1L) to 300L)
+        val plan = MergedSeqOrdering.renumberByWallTimePlan(emptyMap(), encounter)
+        assertTrue(plan.isEmpty())
+    }
+
+    @Test
+    fun oldArrivalFiresOnlyBeyondOneDayVsClockNow() {
+        val nowMs = 1_770_000_000_000L
+        val fresh = key("sip", 1L) to nowMs - 86_399_000L // 23h59m: just arrived
+        val old = key("sip", 2L) to nowMs - 86_400_001L // one day + 1ms: did not
+        val encounter = listOf(fresh, old)
+        assertFalse(
+            "within one day keeps arrival order",
+            MergedSeqOrdering.hasOldArrival(setOf(fresh.first), encounter, nowMs),
         )
-        val wrong = mapOf(
-            key("sip", 1L) to 50L,
-            key("sip", 2L) to 10L,
-            key("cellular", 7L) to 99L,
+        assertTrue(
+            "more than one day older than clock NOW did not just arrive",
+            MergedSeqOrdering.hasOldArrival(setOf(old.first), encounter, nowMs),
         )
-        val first = refresh(wrong, encounter)
-        val keys = encounter.map { it.first }.toSet()
-        val before = first.filterKeys { it in keys }
-        val second = refresh(first, encounter)
-        val after = second.filterKeys { it in keys }
-        assertEquals(before, after)
-        assertEquals(
-            listOf(key("sip", 2L), key("sip", 1L), key("cellular", 7L)),
-            display(encounter, after),
-        )
+        assertFalse(MergedSeqOrdering.hasOldArrival(emptySet(), encounter, nowMs))
     }
 }
