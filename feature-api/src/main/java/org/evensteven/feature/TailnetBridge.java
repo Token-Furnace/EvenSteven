@@ -95,6 +95,7 @@ public interface TailnetBridge {
         return -1L;
     }
     default void rebindSocksTurnRelays() {}
+    default boolean keptLegsHealthy() { return true; }
     default void setRelayEventListener(RelayEventListener listener) {}
     /**
      * #1209: installs the listener for async relay-setup TLS certificate-date

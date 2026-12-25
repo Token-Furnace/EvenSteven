@@ -263,6 +263,7 @@ class EvenStevenApp : Application() {
         fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
         smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
+        monOff = TunnelNetworkGate.tunnelOnly(sipAccountRepository.getAccounts()),
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
     )
@@ -587,14 +588,19 @@ class EvenStevenApp : Application() {
                 ) {
                     val accounts = sipAccountRepository.getAccounts()
                     // #1241: tunnel-only phones must not refresh on a healthy
-                    // network switch (G1: zero new REGISTER); mixed phones keep
-                    // today's refresh byte-for-byte (G5).
+                    // network switch (G1: zero new REGISTER); a failed kept-leg
+                    // check still refreshes via the existing path (F failure
+                    // branch). Mixed phones keep today's refresh byte-for-byte.
                     if (TunnelNetworkGate.tunnelOnly(accounts)) {
-                        callCoordinator.onSipLog("Network switched while Tailscale active — tunnel lines untouched")
+                        if (embeddedTailscaleManager.keptLegsHealthy()) {
+                            callCoordinator.onSipLog("Network switched while Tailscale active — tunnel lines untouched")
+                        } else {
+                            callCoordinator.onSipLog("Network switched while Tailscale active — kept leg failed, refreshing SIP registrations")
+                            callCoordinator.refreshSipRegistrations()
+                        }
                     } else {
                         callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
                         callCoordinator.refreshSipRegistrations()
-                        callCoordinator.recoverDirectCallMedia()
                     }
                 }
             },
@@ -750,7 +756,8 @@ class EvenStevenApp : Application() {
                     else "Tailscale VPN disconnected"
                 )
                 val accs = sipAccountRepository.getAccounts()
-                if (accs.any { it.enabled } && !TunnelNetworkGate.tunnelOnly(accs)) {
+                val tunnelOnly = TunnelNetworkGate.tunnelOnly(accs)
+                if (accs.any { it.enabled } && (!tunnelOnly || !embeddedTailscaleManager.keptLegsHealthy())) {
                     callCoordinator.refreshSipRegistrations()
                 }
             }

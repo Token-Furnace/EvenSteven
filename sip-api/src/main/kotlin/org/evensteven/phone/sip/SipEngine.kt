@@ -219,12 +219,6 @@ interface SipEngine {
      * the previous set (guard upstream).
      */
     fun onDnsServers(dns: List<String>) {}
-    /**
-     * #1241: media recovery for direct/SOCKS calls after a network change
-     * (core.setMediaNetworkReachable false->true re-INVITEs with a new address
-     * and closes no connection). Default no-op.
-     */
-    fun recoverDirectCallMedia() {}
     fun onAppForeground()
     fun onNetworkAvailable()
     fun onPushWake()

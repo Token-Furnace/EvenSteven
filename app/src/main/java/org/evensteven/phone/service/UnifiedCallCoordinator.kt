@@ -2577,11 +2577,6 @@ class UnifiedCallCoordinator(
         eng.onDnsServers(dns)
     }
 
-    fun recoverDirectCallMedia() {
-        val eng = engine ?: return
-        eng.recoverDirectCallMedia()
-    }
-
     fun onAppForeground() {
         providerMessages?.requestSync()
         engine?.onAppForeground()

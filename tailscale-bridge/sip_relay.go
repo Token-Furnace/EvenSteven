@@ -1078,6 +1078,15 @@ type sipRelayInstance struct {
 	// instance close() can tear down sessions that were never adopted
 	// (guarded by mu).
 	inboundSessions []*inboundFramedSession
+	// orphanSessions tracks orphaned (#1241) inboundFramedSessions: engine conn
+	// gone, remote leg kept listening. Guarded by mu; cap orphanMaxPerInstance.
+	orphanSessions []*inboundFramedSession
+	// currentAuthed is the engine loopback conn that passed the token gate most
+	// recently; orphan deliveries go to it (single-current-conn rule).
+	currentAuthed net.Conn
+	orphanWriteMu sync.Mutex
+	dupDelivered  map[string]bool
+	dupLogged     map[string]bool
 	// Route-hiding state (#53 Slice B): per-dialog upstream Contact /
 	// Record-Route sets and REGISTER 200 OK Service-Route URIs, hidden
 	// from the local engine and restored on outbound frames. Guarded by mu.
@@ -1113,6 +1122,18 @@ const maxTrackedRouteDialogs = 64
 // lives for days and the server sends OPTIONS all the time. INVITEs go last,
 // so that OPTIONS never push out a call that is still up.
 const maxAdoptEntries = 1024
+
+// #1241 orphan bounds. The orphaned remote leg is kept listening at most
+// orphanHoldTTL; frames held while no current engine conn exists are bounded
+// by orphanHoldMaxFrames frames and orphanHoldMaxBytes bytes; exceeding either
+// closes the orphan fail-closed. At most orphanMaxPerInstance orphaned legs.
+const (
+	orphanHoldMaxFrames  = 128
+	orphanHoldMaxBytes   = 512 << 10
+	orphanMaxPerInstance = 1
+)
+
+var orphanHoldTTL = 30 * time.Second
 
 type adoptEntry struct {
 	branch, callID string
@@ -1288,6 +1309,24 @@ type inboundFramedSession struct {
 	clientWriteMu sync.Mutex
 	remoteWriteMu sync.Mutex
 	closeOnce     sync.Once
+
+	// #1241 orphan state. orphaned means the engine's loopback conn ended but
+	// the remote leg is kept listening (RFC 3261 section 18.1.1 connection
+	// reuse RECOMMENDED, section 18.2.2 responses MUST use the existing
+	// connection if still open; RFC 5626 section 4.2.2 same-flow refresh /
+	// SHOULD NOT tear down on recoverable error, section 5.3.1 forward over
+	// the identified flow) until the call ends or the orphan TTL expires.
+	orphaned        bool
+	orphanTimer     *time.Timer
+	remoteDead      bool
+	crlfPending     bool
+	crlfAnswered    chan struct{}
+	crlfResult      chan bool
+	orphanHold      [][]byte
+	orphanHoldBytes int
+	orphanCall      bool // answered call active on this orphaned leg
+	byeSeen         bool
+	byeFinalSeen    bool
 }
 
 func newInboundFramedSession(clientConn, remoteConn net.Conn) *inboundFramedSession {
@@ -1344,6 +1383,289 @@ func (sess *inboundFramedSession) detachClient(c net.Conn) {
 	sess.mu.Unlock()
 }
 
+// orphanedFlag reports the orphaned state under the session lock.
+func (sess *inboundFramedSession) orphanedFlag() bool {
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	return sess.orphaned
+}
+
+// orphanInboundSession marks sess orphaned after its engine conn ended while
+// the remote leg is healthy: the leg keeps listening (RFC 3261 section 18.1.1
+// connection reuse RECOMMENDED, section 18.2.2 responses MUST use the existing
+// connection to the source of the original request if still open; RFC 5626
+// section 4.2.2 refresh on the same flow / SHOULD NOT tear down on recoverable
+// error, section 5.3.1 forward over the identified flow) instead of closing.
+// Returns false when the session closes as today (remote dead/errored, SOCKS
+// leg, or the per-instance orphan cap is reached).
+func (s *sipRelayInstance) orphanInboundSession(sess *inboundFramedSession) bool {
+	if s.socksMode {
+		return false
+	}
+	sess.mu.Lock()
+	remoteDead := sess.remoteDead
+	sess.mu.Unlock()
+	if remoteDead || sess.isClosed() {
+		return false
+	}
+	s.mu.Lock()
+	if len(s.orphanSessions) >= orphanMaxPerInstance {
+		s.mu.Unlock()
+		return false
+	}
+	s.orphanSessions = append(s.orphanSessions, sess)
+	s.mu.Unlock()
+	sess.mu.Lock()
+	if sess.closed || sess.orphaned {
+		sess.mu.Unlock()
+		s.removeOrphan(sess)
+		return false
+	}
+	sess.orphaned = true
+	clients := []net.Conn{sess.initialClient}
+	for c := range sess.adopted {
+		clients = append(clients, c)
+		delete(sess.adopted, c)
+	}
+	if sess.adopted != nil && len(sess.adopted) == 0 {
+		sess.adopted = nil
+	}
+	sess.activeClient = nil
+	if sess.orphanTimer != nil {
+		sess.orphanTimer.Stop()
+	}
+	sess.orphanTimer = time.AfterFunc(orphanHoldTTL, func() { s.dropOrphan(sess, "ttl") })
+	sess.mu.Unlock()
+	for _, c := range clients {
+		if c != nil {
+			_ = c.Close()
+		}
+	}
+	s.clearCurrentAuthed(sess.initialClient)
+	emitLog("SIP relay orphan-marked remote=" + remoteAddrString(sess.remoteConn) + " reason=client-eof")
+	return true
+}
+
+// noteInboundCallEnd flags BYE/CANCEL requests arriving on an orphaned leg.
+func (sess *inboundFramedSession) noteInboundCallEnd(b []byte) {
+	headers, _, sep := splitSipMessage(b)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse {
+		return
+	}
+	if meta.method != "BYE" && meta.method != "CANCEL" {
+		return
+	}
+	sess.mu.Lock()
+	if sess.orphaned {
+		sess.byeSeen = true
+	}
+	sess.mu.Unlock()
+}
+
+func (s *sipRelayInstance) removeOrphan(sess *inboundFramedSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.orphanSessions[:0]
+	for _, cur := range s.orphanSessions {
+		if cur != sess {
+			kept = append(kept, cur)
+		}
+	}
+	s.orphanSessions = kept
+	if len(s.orphanSessions) == 0 {
+		s.dupDelivered = nil
+		s.dupLogged = nil
+	}
+}
+
+// dropOrphan closes an orphaned leg with a reason tag.
+func (s *sipRelayInstance) dropOrphan(sess *inboundFramedSession, reason string) {
+	sess.mu.Lock()
+	if !sess.orphaned {
+		sess.mu.Unlock()
+		s.removeOrphan(sess)
+		return
+	}
+	sess.orphaned = false
+	if sess.orphanTimer != nil {
+		sess.orphanTimer.Stop()
+		sess.orphanTimer = nil
+	}
+	sess.mu.Unlock()
+	s.removeOrphan(sess)
+	emitLog("SIP relay orphan-closed remote=" + remoteAddrString(sess.remoteConn) + " reason=" + reason)
+	sess.close()
+}
+
+// setCurrentAuthed records the engine conn that passed the token gate and
+// flushes any orphan-held frames to it (single-current-conn rule).
+func (s *sipRelayInstance) setCurrentAuthed(conn net.Conn) {
+	s.mu.Lock()
+	s.currentAuthed = conn
+	orphans := append([]*inboundFramedSession(nil), s.orphanSessions...)
+	s.mu.Unlock()
+	for _, sess := range orphans {
+		s.flushOrphanHolds(sess, conn)
+	}
+}
+
+func (s *sipRelayInstance) clearCurrentAuthed(conn net.Conn) {
+	s.mu.Lock()
+	if s.currentAuthed == conn {
+		s.currentAuthed = nil
+	}
+	s.mu.Unlock()
+}
+
+// flushOrphanHolds delivers held orphan frames to conn in received order.
+func (s *sipRelayInstance) flushOrphanHolds(sess *inboundFramedSession, conn net.Conn) {
+	for {
+		sess.mu.Lock()
+		if len(sess.orphanHold) == 0 {
+			sess.mu.Unlock()
+			return
+		}
+		batch := sess.orphanHold
+		sess.orphanHold = nil
+		sess.orphanHoldBytes = 0
+		sess.mu.Unlock()
+		s.orphanWriteMu.Lock()
+		for _, f := range batch {
+			if _, err := conn.Write(f); err != nil {
+				s.orphanWriteMu.Unlock()
+				return
+			}
+			s.dupNoteRequest(f)
+			emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=held")
+		}
+		s.orphanWriteMu.Unlock()
+	}
+}
+
+// orphanDeliverable classifies a frame arriving on an orphaned leg: requests
+// deliver; responses deliver only when they belong to an adopted call/dialog
+// registered on this leg. Responses to transactions of the dead engine conn
+// (e.g. the old REGISTER 200) are dropped.
+func (s *sipRelayInstance) orphanDeliverable(sess *inboundFramedSession, frame []byte) bool {
+	headers, _, sep := splitSipMessage(frame)
+	if sep == "" {
+		return false
+	}
+	meta := parseSipMeta(headers)
+	if !meta.isResponse {
+		return true
+	}
+	branch := topViaBranch(headers)
+	callID := meta.callID
+	if callID == "" {
+		return false
+	}
+	s.adoptMu.Lock()
+	byCall := s.adoptByCallID[callID]
+	byBranch := s.adoptByBranch[branch]
+	s.adoptMu.Unlock()
+	if byCall == adoptableSession(sess) {
+		return true
+	}
+	if branch != "" && byBranch == adoptableSession(sess) {
+		return true
+	}
+	return false
+}
+
+// orphanDeliverOrHold delivers one classified orphan frame to the instance's
+// current authed conn, or holds it bounded until one appears.
+func (s *sipRelayInstance) orphanDeliverOrHold(sess *inboundFramedSession, frame []byte, raw []byte) bool {
+	s.mu.Lock()
+	cur := s.currentAuthed
+	s.mu.Unlock()
+	if cur != nil {
+		s.orphanWriteMu.Lock()
+		_, err := cur.Write(frame)
+		s.orphanWriteMu.Unlock()
+		if err == nil {
+			emitLog("SIP relay orphan-delivered remote=" + remoteAddrString(sess.remoteConn) + " reason=current")
+			s.dupNoteRequest(raw)
+			return true
+		}
+		s.clearCurrentAuthed(cur)
+	}
+	sess.mu.Lock()
+	if len(sess.orphanHold) >= orphanHoldMaxFrames || sess.orphanHoldBytes+len(frame) > orphanHoldMaxBytes {
+		sess.mu.Unlock()
+		s.dropOrphan(sess, "overflow")
+		return false
+	}
+	sess.orphanHold = append(sess.orphanHold, frame)
+	sess.orphanHoldBytes += len(frame)
+	sess.mu.Unlock()
+	return true
+}
+
+// dupRequestKey identifies a request for cross-leg duplicate suppression:
+// method + Via branch + Call-ID (method part of the key, so a CANCEL reusing
+// the INVITE branch is a different request and still delivered).
+func (s *sipRelayInstance) dupRequestKey(frame []byte) string {
+	headers, _, sep := splitSipMessage(frame)
+	if sep == "" {
+		return ""
+	}
+	meta := parseSipMeta(headers)
+	if meta.isResponse {
+		return ""
+	}
+	branch := topViaBranch(headers)
+	if branch == "" && meta.callID == "" {
+		return ""
+	}
+	return meta.method + "|" + branch + "|" + meta.callID
+}
+
+// dupSuppress checks the ring-once dedupe: an identical request already
+// delivered from either leg of this relay instance is not delivered again.
+func (s *sipRelayInstance) dupSuppress(frame []byte) bool {
+	key := s.dupRequestKey(frame)
+	if key == "" {
+		return false
+	}
+	s.mu.Lock()
+	active := len(s.orphanSessions) > 0
+	seen := s.dupDelivered[key]
+	s.mu.Unlock()
+	if !active || !seen {
+		return false
+	}
+	s.mu.Lock()
+	if !s.dupLogged[key] {
+		s.dupLogged[key] = true
+		s.mu.Unlock()
+		emitLog("SIP relay duplicate-request-suppressed key=" + key)
+	} else {
+		s.mu.Unlock()
+	}
+	return true
+}
+
+// dupNoteRequest records a delivered request while any orphan exists.
+func (s *sipRelayInstance) dupNoteRequest(frame []byte) {
+	key := s.dupRequestKey(frame)
+	if key == "" {
+		return
+	}
+	s.mu.Lock()
+	if len(s.orphanSessions) > 0 {
+		if s.dupDelivered == nil {
+			s.dupDelivered = make(map[string]bool)
+		}
+		s.dupDelivered[key] = true
+	}
+	s.mu.Unlock()
+}
+
 func (sess *inboundFramedSession) writeClient(b []byte) error {
 	sess.clientWriteMu.Lock()
 	defer sess.clientWriteMu.Unlock()
@@ -1369,13 +1691,52 @@ func (sess *inboundFramedSession) writeRemote(b []byte) error {
 		return net.ErrClosed
 	}
 	_, err := remote.Write(b)
+	if err == nil {
+		sess.noteCallEndFrame(b)
+	}
 	return err
+}
+
+// noteCallEndFrame tracks the pragmatic call-end rule on an answered orphaned
+// leg: the orphan closes once a BYE (or CANCEL) for the answered dialog
+// completes (request seen and its final response observed).
+func (sess *inboundFramedSession) noteCallEndFrame(b []byte) {
+	headers, _, sep := splitSipMessage(b)
+	if sep == "" {
+		return
+	}
+	meta := parseSipMeta(headers)
+	sess.mu.Lock()
+	if !sess.orphaned {
+		sess.mu.Unlock()
+		return
+	}
+	if !meta.isResponse && (meta.method == "BYE" || meta.method == "CANCEL") {
+		sess.byeSeen = true
+	} else if meta.isResponse && meta.statusCode >= 200 && meta.cseqMethod == "BYE" {
+		sess.byeFinalSeen = true
+	} else if meta.isResponse && meta.statusCode >= 200 && meta.cseqMethod == "CANCEL" {
+		sess.byeFinalSeen = true
+	} else if meta.isResponse && meta.statusCode >= 200 && meta.cseqMethod == "INVITE" {
+		sess.orphanCall = true
+	}
+	closeIt := sess.orphanCall && sess.byeSeen && sess.byeFinalSeen
+	owner := sess.owner
+	sess.mu.Unlock()
+	if closeIt && owner != nil {
+		owner.dropOrphan(sess, "call-end")
+	}
 }
 
 func (sess *inboundFramedSession) close() {
 	sess.closeOnce.Do(func() {
 		sess.mu.Lock()
 		sess.closed = true
+		sess.orphaned = false
+		if sess.orphanTimer != nil {
+			sess.orphanTimer.Stop()
+			sess.orphanTimer = nil
+		}
 		remote := sess.remoteConn
 		clients := []net.Conn{sess.initialClient}
 		for c := range sess.adopted {
@@ -1384,6 +1745,7 @@ func (sess *inboundFramedSession) close() {
 		sess.mu.Unlock()
 		if sess.owner != nil {
 			sess.owner.unregisterInboundAdoption(sess)
+			sess.owner.removeOrphan(sess)
 		}
 		if remote != nil {
 			_ = remote.Close()
@@ -2854,7 +3216,9 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				frame, err = readSipTcpFrame(clientReader)
 				if err != nil {
 					if sess.activeClientConn() == initialClient {
-						sess.close()
+						if !s.orphanInboundSession(sess) {
+							sess.close()
+						}
 					}
 					return
 				}
@@ -2873,6 +3237,7 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 						return
 					}
 					connAuthed = true
+					s.setCurrentAuthed(initialClient)
 				}
 				frame = stripRelayToken(frame, tok)
 			}
@@ -2890,6 +3255,19 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				refuseUnrelayedMedia(refusal, failReason, sess.writeClient)
 				continue
 			}
+			if adopted := s.lookupAdoptedSession(frame); adopted != nil && adopted != adoptableSession(sess) {
+				// An answer or in-dialog frame on this conn belongs to a
+				// request delivered on another leg (e.g. the orphaned leg):
+				// route it by adoption to that leg's remote, never blindly
+				// to this conn's fresh remote.
+				if ifs, ok := adopted.(*inboundFramedSession); ok {
+					if err := ifs.writeRemote(rewritten); err != nil {
+						sess.close()
+						return
+					}
+					continue
+				}
+			}
 			if err := sess.writeRemote(rewritten); err != nil {
 				sess.close()
 				return
@@ -2904,6 +3282,17 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 		for {
 			frame, err := readSipTcpFrame(reader)
 			if err != nil {
+				sess.mu.Lock()
+				sess.remoteDead = true
+				orphaned := sess.orphaned
+				sess.mu.Unlock()
+				if orphaned {
+					reason := "remote-error"
+					if errors.Is(err, io.EOF) {
+						reason = "remote-eof"
+					}
+					emitLog("SIP relay orphan-closed remote=" + remoteAddrString(sess.remoteConn) + " reason=" + reason)
+				}
 				sess.close()
 				return
 			}
@@ -2921,14 +3310,47 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				}
 				continue
 			}
+			// #1241 F check: a far-end CRLF answering our ping is consumed
+			// here (the relay never answers CRLF itself).
+			if len(frame) <= 2 && (string(frame) == "\r\n" || string(frame) == "\n") {
+				sess.mu.Lock()
+				if sess.crlfPending {
+					ch := sess.crlfAnswered
+					sess.crlfPending = false
+					sess.mu.Unlock()
+					if ch != nil {
+						select {
+						case ch <- struct{}{}:
+						default:
+						}
+					}
+					continue
+				}
+				sess.mu.Unlock()
+			}
 			// Register before delivery so an answer racing in on
 			// a new loopback connection finds this session.
+			if s.dupSuppress(frame) {
+				continue
+			}
 			s.registerInboundAdoption(sess, frame)
 			rewritten := s.processInboundSip(frame)
+			if sess.orphanedFlag() {
+				if !s.orphanDeliverable(sess, frame) {
+					emitLog("SIP relay orphan-dropped-response remote=" + remoteAddrString(sess.remoteConn))
+					continue
+				}
+				sess.noteInboundCallEnd(frame)
+				if !s.orphanDeliverOrHold(sess, rewritten, frame) {
+					return
+				}
+				continue
+			}
 			if err := sess.writeClient(rewritten); err != nil {
 				sess.close()
 				return
 			}
+			s.dupNoteRequest(frame)
 		}
 	}()
 
@@ -4919,6 +5341,8 @@ func (s *sipRelayInstance) close() {
 	s.sessions = nil
 	inbound := s.inboundSessions
 	s.inboundSessions = nil
+	orphans := s.orphanSessions
+	s.orphanSessions = nil
 	ln := s.tcpListen
 	s.mu.Unlock()
 	if ln != nil {
@@ -4950,6 +5374,15 @@ func (s *sipRelayInstance) close() {
 		sess.close()
 	}
 	for _, sess := range inbound {
+		sess.close()
+	}
+	for _, sess := range orphans {
+		sess.mu.Lock()
+		still := sess.orphaned
+		sess.mu.Unlock()
+		if still {
+			emitLog("SIP relay orphan-closed remote=" + remoteAddrString(sess.remoteConn) + " reason=stop")
+		}
 		sess.close()
 	}
 	for _, p := range audio {

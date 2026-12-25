@@ -166,6 +166,11 @@ func NotifyNetworkChanged() {
 			nm.InjectEvent()
 		}
 	}
+	// #1241 F overlay: right after a network change, send something small
+	// through the tunnel on every kept line immediately (not behind any
+	// debounce) so outer-address caches learn the phone moved.
+	kickKeptLegPings()
+	kickUdpWake()
 }
 
 func registerAndroidInterfaceGetter() {
@@ -1382,6 +1387,181 @@ func RebindRelays() {
 			}
 		}
 	}
+}
+
+// KeptLegsHealthy evaluates the #1241 F kept-connection check kicked at the
+// NotifyNetworkChanged point (kickKeptLegPings sends the far-end CRLF ping
+// immediately). Answered legs are untouched; unanswered legs take the failure
+// branch (orphan-listen + fresh registration traffic). Returns false when any
+// non-in-call leg failed.
+func KeptLegsHealthy() bool {
+	mu.Lock()
+	list := make([]*sipRelayInstance, 0, len(relays))
+	for _, r := range relays {
+		list = append(list, r)
+	}
+	mu.Unlock()
+	healthy := true
+	for _, r := range list {
+		if r.socksMode {
+			continue
+		}
+		if r.transport != "TCP" && r.transport != "TLS" {
+			continue
+		}
+		r.mu.Lock()
+		sessions := append([]*inboundFramedSession(nil), r.inboundSessions...)
+		r.mu.Unlock()
+		for _, sess := range sessions {
+			if sess.isClosed() || sess.remoteConn == nil {
+				continue
+			}
+			res := r.crlfEvaluate(sess)
+			if r.hasEstablishedPair() {
+				// In-call guard: check-only, log already done; never orphan.
+				continue
+			}
+			if !res {
+				healthy = false
+				r.failOrphanListen(sess)
+			}
+		}
+	}
+	return healthy
+}
+
+// crlfEvaluate waits (bounded) for the kicked ping's result channel.
+func (r *sipRelayInstance) crlfEvaluate(sess *inboundFramedSession) bool {
+	sess.mu.Lock()
+	ch := sess.crlfResult
+	sess.mu.Unlock()
+	if ch == nil {
+		return true
+	}
+	select {
+	case res := <-ch:
+		return res
+	case <-time.After(2 * time.Second):
+		emitLog("SIP relay kept-leg check TIMEOUT remote=" + remoteAddrString(sess.remoteConn))
+		return false
+	}
+}
+
+// kickKeptLegPings sends the far-end CRLF ping on every kept plain-TCP/TLS leg
+// immediately at the network-change point (overlay: outer-address caches learn
+// the phone moved; the 2s window is only the answer wait for the decision).
+func kickKeptLegPings() {
+	mu.Lock()
+	list := make([]*sipRelayInstance, 0, len(relays))
+	for _, r := range relays {
+		list = append(list, r)
+	}
+	mu.Unlock()
+	for _, r := range list {
+		if r.socksMode {
+			continue
+		}
+		if r.transport != "TCP" && r.transport != "TLS" {
+			continue
+		}
+		r.mu.Lock()
+		sessions := append([]*inboundFramedSession(nil), r.inboundSessions...)
+		r.mu.Unlock()
+		for _, sess := range sessions {
+			if sess.isClosed() || sess.remoteConn == nil {
+				continue
+			}
+			checkOnly := r.hasEstablishedPair()
+			go func(sess *inboundFramedSession, checkOnly bool) {
+				ok := r.crlfPingLeg(sess, checkOnly)
+				sess.mu.Lock()
+				if sess.crlfResult == nil {
+					sess.crlfResult = make(chan bool, 1)
+				}
+				sess.crlfResult <- ok
+				sess.mu.Unlock()
+			}(sess, checkOnly)
+		}
+	}
+}
+
+// crlfPingLeg sends one far-end CRLF ping and awaits the answer within 2s.
+// A send error is retried once after 500ms; a second failure is INCONCLUSIVE
+// (treated healthy, not fail) unless the ping was sent and went unanswered.
+func (r *sipRelayInstance) crlfPingLeg(sess *inboundFramedSession, checkOnly bool) bool {
+	ch := make(chan struct{}, 1)
+	sess.mu.Lock()
+	sess.crlfPending = true
+	sess.crlfAnswered = ch
+	sess.mu.Unlock()
+	defer func() {
+		sess.mu.Lock()
+		sess.crlfPending = false
+		sess.crlfAnswered = nil
+		sess.mu.Unlock()
+	}()
+	sendOK := func() bool {
+		if err := sess.writeRemote([]byte("\r\n")); err != nil {
+			return false
+		}
+		return true
+	}
+	if !sendOK() {
+		time.Sleep(500 * time.Millisecond)
+		if !sendOK() {
+			emitLog("SIP relay kept-leg check INCONCLUSIVE remote=" + remoteAddrString(sess.remoteConn))
+			return true
+		}
+	}
+	select {
+	case <-ch:
+		emitLog("SIP relay kept-leg check PASS remote=" + remoteAddrString(sess.remoteConn))
+		return true
+	case <-time.After(2 * time.Second):
+		emitLog("SIP relay kept-leg check FAIL remote=" + remoteAddrString(sess.remoteConn) + " checkOnly=" + fmt.Sprintf("%t", checkOnly))
+		return false
+	}
+}
+
+// kickUdpWake sends one small keepalive-style packet through each kept UDP
+// tunnel socket at change time (double-CRLF bytes; the relay never fabricates
+// SIP requests). No socket reopen (C rule intact).
+func kickUdpWake() {
+	mu.Lock()
+	list := make([]*sipRelayInstance, 0, len(relays))
+	for _, r := range relays {
+		list = append(list, r)
+	}
+	mu.Unlock()
+	for _, r := range list {
+		if r.transport != "UDP" {
+			continue
+		}
+		r.mu.Lock()
+		tail := r.udpTail
+		host, port := r.remoteHost, r.remotePort
+		r.mu.Unlock()
+		if tail == nil {
+			continue
+		}
+		remoteAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(host, strconv.Itoa(port)))
+		if err != nil {
+			continue
+		}
+		// Keepalive-style double-CRLF bytes; the relay never fabricates SIP
+		// requests. Write errors are ignored: no socket reopen (C rule).
+		_, _ = tail.WriteTo([]byte("\r\n\r\n"), remoteAddr)
+	}
+}
+
+// failOrphanListen marks an unanswered kept leg ORPHANED-LISTEN (failure
+// branch): the old leg keeps reading with bounded hold, deliveries go to the
+// engine's current loopback conn; registration traffic dials fresh as today.
+func (r *sipRelayInstance) failOrphanListen(sess *inboundFramedSession) {
+	if r.socksMode {
+		return
+	}
+	r.orphanInboundSession(sess)
 }
 
 func GetState() string {

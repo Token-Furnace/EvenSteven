@@ -849,6 +849,9 @@ class EmbeddedTailscaleManager(
         }.getOrDefault("").takeIf { it.isNotBlank() }
     }
 
+    /** #1241 F: kept-connection check result for tunnel legs. */
+    fun keptLegsHealthy(): Boolean = runCatching { nativeBridge.keptLegsHealthy() }.getOrDefault(true)
+
     /** Issue #491: relay auth token for a SOCKS+TURN relay. See [sipRelayToken]. */
     fun socksTurnRelayToken(
         proxyHost: String, proxyPort: Int, proxyUser: String, proxyTls: Boolean,
