@@ -727,14 +727,40 @@ private fun screenIncomingSms(
  * inherited per-list cell else all-line default). Unknown subscription
  * or unresolvable line -> null action, NO filtering match at all (fail-open,
  * deliver normally). Lists not yet loaded -> no match (fail-open, documented).
- * Matching collects (listName, choice) for choice != OFF lists containing the
- * sender; strongestTextsAction + chooseListName pick ONE action and ONE warn
- * list name. Every failure fails open to null (deliver normally).
+ * Membership is live SMS membership ([smsMember]: ROLE_SMS held + incoming
+ * subscription in SubscriptionManager's active list), never the cached voice
+ * bindings. Matching collects (listName, choice) for choice != OFF lists
+ * containing the sender; strongestTextsAction + chooseListName pick ONE
+ * action and ONE warn list name. Every failure fails open to null (deliver
+ * normally).
  */
 internal data class TextsScan(
     val action: org.evensteven.phone.screening.TextsListAction?,
     val warnListName: String?,
 )
+
+/**
+ * Live SMS membership for Texts-channel filtering: ROLE_SMS held and
+ * [subscriptionId] in SubscriptionManager's live active list. Voice/SIM
+ * bindings are a call-routing cache and never gate Texts. Any failure,
+ * missing service, empty list or role loss -> false (fail-open: caller
+ * returns no filtering match).
+ */
+internal fun smsMember(context: Context, subscriptionId: Int): Boolean = runCatching {
+    val roleHeld = AndroidSmsRoleGate(context).isSmsRoleHeld()
+    val active = context.getSystemService(SubscriptionManager::class.java)
+        ?.activeSubscriptionInfoList?.map { it.subscriptionId }?.toSet()
+    smsMemberOf(roleHeld, active, subscriptionId)
+}.getOrDefault(false)
+
+internal fun smsMemberOf(
+    roleHeld: Boolean,
+    activeSubscriptionIds: Set<Int>?,
+    subscriptionId: Int,
+): Boolean = roleHeld &&
+    subscriptionId >= 0 &&
+    subscriptionId != SubscriptionManager.DEFAULT_SUBSCRIPTION_ID &&
+    activeSubscriptionIds?.contains(subscriptionId) == true
 
 internal fun textsScan(
     context: Context,
@@ -760,12 +786,10 @@ internal fun textsScan(
         smsRoleLogger.logSafely("TEXTS_SCAN category=delivery_not_active_member")
         return@runCatching TextsScan(null, null)
     }
-    val bindings = runCatching {
-        EvenStevenApp.instance.simRepository.inventory.value.bindings
-    }.getOrDefault(emptyList())
-    smsRoleLogger.logSafely("TEXTS_SCAN category=binding_member ok=${!bindings.none { it.subscriptionId == subscriptionId }}")
-    if (bindings.none { it.subscriptionId == subscriptionId }) {
-        smsRoleLogger.logSafely("TEXTS_SCAN category=binding_miss")
+    // Live SMS membership replaces the cached voice/SIM line gate: ROLE_SMS
+    // held and the live active subscription above; fail-open otherwise.
+    if (!smsMember(context, subscriptionId)) {
+        smsRoleLogger.logSafely("TEXTS_SCAN category=role_member_miss")
         return@runCatching TextsScan(null, null)
     }
 

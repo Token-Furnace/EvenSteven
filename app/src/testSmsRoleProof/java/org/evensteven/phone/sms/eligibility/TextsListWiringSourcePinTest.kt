@@ -1,6 +1,17 @@
 package org.evensteven.phone.sms.eligibility
 
 import java.io.File
+import org.evensteven.phone.screening.CallerIdentity
+import org.evensteven.phone.screening.CallerPresentation
+import org.evensteven.phone.screening.IncomingSms
+import org.evensteven.phone.screening.RejectReason
+import org.evensteven.phone.screening.RoleSnapshot
+import org.evensteven.phone.screening.RoleSnapshotSource
+import org.evensteven.phone.screening.ScreeningOutcome
+import org.evensteven.phone.screening.SmsScreeningConfig
+import org.evensteven.phone.screening.SmsScreeningCoordinator
+import org.evensteven.phone.screening.TextsListAction
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,9 +91,60 @@ class TextsListWiringSourcePinTest {
         val source = readSource()
         val scan = source.substringAfter("internal fun textsScan(")
             .substringBefore("private fun textsChoiceFrom(")
-        assertTrue(scan.contains("DEFAULT_SUBSCRIPTION_ID"))
+        assertTrue(scan.contains("smsMember(context, subscriptionId)"))
         assertTrue(scan.contains("TextsScan(null, null)"))
-        assertTrue(scan.contains("bindings.none"))
+        assertFalse("voice/SIM bindings must not gate Texts membership", scan.contains("bindings"))
+        assertFalse("simRepository must not gate Texts membership", scan.contains("simRepository"))
+    }
+
+    @Test
+    fun smsMemberUsesRoleAndLiveActiveSubscriptionNotVoiceBindings() {
+        val source = readSource()
+        val member = source.substringAfter("internal fun smsMember(")
+            .substringBefore("internal fun smsMemberOf(")
+        assertTrue(member.contains("isSmsRoleHeld()"))
+        assertTrue(member.contains("activeSubscriptionInfoList"))
+        assertFalse("voice bindings must not gate live SMS membership", member.contains("bindings"))
+        assertFalse("simRepository must not gate live SMS membership", member.contains("simRepository"))
+    }
+
+    @Test
+    fun liveSmsSubscriptionWithEmptyVoiceBindingsAndMoveListStillActsOnListedSender() {
+        // Regression (#1180): a live active SMS subscription with ROLE_SMS
+        // held is a member even when the cached voice/SIM inventory is
+        // empty or stale; a MOVE_TO_BLOCKED list still rejects the sender.
+        val source = readSource()
+        val scan = source.substringAfter("internal fun textsScan(")
+            .substringBefore("private fun textsChoiceFrom(")
+        assertFalse("textsScan must not require a voice binding", scan.contains("bindings"))
+        assertTrue("textsScan decides membership from smsMember", scan.contains("smsMember(context, subscriptionId)"))
+        assertTrue(smsMemberOf(roleHeld = true, activeSubscriptionIds = setOf(7), subscriptionId = 7))
+        assertFalse(smsMemberOf(roleHeld = true, activeSubscriptionIds = emptySet(), subscriptionId = 7))
+        assertFalse(smsMemberOf(roleHeld = true, activeSubscriptionIds = null, subscriptionId = 7))
+        assertFalse(smsMemberOf(roleHeld = false, activeSubscriptionIds = setOf(7), subscriptionId = 7))
+        assertFalse(smsMemberOf(roleHeld = true, activeSubscriptionIds = setOf(7), subscriptionId = -1))
+        val snapshots = RoleSnapshotSource { nowMs ->
+            RoleSnapshot(
+                takenAtMs = nowMs,
+                sdkInt = 35,
+                roleAvailable = true,
+                roleHeld = true,
+                ownComponentEligible = true,
+                screeningPermissionGranted = true,
+                smsRoleHeld = true,
+            )
+        }
+        val coordinator = SmsScreeningCoordinator(
+            snapshots,
+            { SmsScreeningConfig(enabled = true) },
+            { 0L },
+            budgetMs = 500L,
+        )
+        val outcome = coordinator.onIncomingSms(
+            IncomingSms("+12045550199", CallerPresentation.ALLOWED, CallerIdentity.Unsaved, "hello"),
+            TextsListAction.MoveToBlocked,
+        )
+        assertEquals(ScreeningOutcome.Reject(RejectReason.SPAM_LIST), outcome)
     }
 
     @Test
