@@ -70,13 +70,14 @@ class LiveCaptionsGateTest {
         val app = ctx()
         val repository = repo(app, supported = false)
 
+        val prefsBefore = settings(app).getAll()
         repository.setCaptionsEnabled(true)
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        // Nothing was ever stored: an unsupported phone's default-off choice is
-        // never persisted (release variant, engine bundled, no stored choice),
-        // and setTrue on unsupported writes nothing, so the key stays absent.
-        assertFalse(settings(app).contains("captions_enabled"))
+        // setTrue on unsupported writes nothing: the prefs are unchanged
+        // whichever default the build carries (debug lab default persists
+        // false once; release default-off never persisted, key absent).
+        assertEquals(prefsBefore, settings(app).getAll())
 
         repository.setCaptionsEnabled(false)
         assertFalse(repository.settings.value.captionsEnabled)
