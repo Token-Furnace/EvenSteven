@@ -7,7 +7,7 @@ then per field BE32 byte-length + UTF-8 bytes:
 [requestId, timestampMs, nonce, keyId, action, targetNumber|"", payload].
 Signature: Ed25519 (RFC 8032), standard base64.
 
-Vectors live in feature-api/src/test/resources/remotecontrol/kat-vectors.json
+Vectors live in feature-remotecontrol/src/test/resources/remotecontrol/kat-vectors.json
 and are consumed identically by the Kotlin guard test
 (RemoteControlKatTest). This verifier is pure stdlib (RFC 8032 ref math)
 so CI needs no third-party crypto package. Test key is RFC 8032 TEST 1
@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VECTORS = ROOT / "feature-api/src/test/resources/remotecontrol/kat-vectors.json"
+VECTORS = ROOT / "feature-remotecontrol/src/test/resources/remotecontrol/kat-vectors.json"
 
 # --- minimal RFC 8032 verify (ref math, hashlib only) ---
 _q = 2**255 - 19

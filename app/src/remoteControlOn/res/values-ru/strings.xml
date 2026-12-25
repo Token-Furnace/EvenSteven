@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
+    <string name="remote_control_caption_consent_note">Если вы включите дистанционное управление, сопряжённое устройство сможет его прочитать.</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">Управление через %1$s</string>
+    <string name="remote_control_banner_tap_to_end">Нажмите, чтобы завершить сеанс</string>
+    <string name="remote_control_banner_cd">Дистанционное управление активно. Нажмите, чтобы завершить сеанс.</string>
+    <string name="remote_control_settings_title">Дистанционное управление</string>
+    <string name="remote_control_settings_subtitle">Когда включено, сопряжённый контроллер может читать и управлять этим приложением. Сеансы завершаются после 5 минут простоя. Отключение завершает любой активный сеанс.</string>
+    <string name="remote_control_paired_keys">Сопряжённые ключи контроллера: %1$d</string>
+</resources>

@@ -1,10 +1,14 @@
 # Remote-control API catalog (#489 slice A)
 
 Everything you can see and do in the EvenSteven UI, as data, for the
-authenticated JSON remote-control API (arch-core B2 envelope v2 as
+authenticated JSON remote-control API. **Availability: debug/lab builds
+only.** Release artifacts (Play, F-Droid, direct download, smsRoleProof
+release) contain no remote-control server, session manager, key store,
+switch or banner; see [../REMOTE-CONTROL.md](../REMOTE-CONTROL.md) for
+build/pair/verify instructions. (arch-core B2 envelope v2 as
 amended by the 2026-12-18 signing decision: length-prefixed framing,
 guard canonical Ed25519 signing — see kat-vectors.json in
-feature-api test resources — requestId idempotency, emergency numbers
+feature-remotecontrol test resources — requestId idempotency, emergency numbers
 hard-blocked, no redaction over an authenticated session).
 
 | file | what |

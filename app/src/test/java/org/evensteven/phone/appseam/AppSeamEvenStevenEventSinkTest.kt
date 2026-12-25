@@ -1,8 +1,8 @@
 package org.evensteven.phone.appseam
 
 import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventSink
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventSink
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
