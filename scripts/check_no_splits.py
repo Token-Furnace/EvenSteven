@@ -91,7 +91,6 @@ REMOVE_IN_1299 = {
     "withoutEmbeddedTailscale": "PR2 removes switch+CI legs; entry drops with property",
     "fdroidWithoutAmr": "PR2 removes switch+recipe leg; entry drops with property",
     "baresipNative": "PR2 removes switch+packaging+CI+docs; engine source/Settings entry stay (media popup #1300)",
-    "npuCaptions": "captions from #1281 per owner brief REMOVE-IN-#1299 list; captions clean-up PR removes; entry drops with property",
 }
 
 # ---------------------------------------------------------------------------
@@ -102,13 +101,6 @@ TEMPORARY = {
     "smsRoleProof": "play-build owned proof flavor switch",
     "smsProofShip": "play-build owned ship switch (requires smsRoleProof)",
     "smsRoleScope": "play-build owned flavor dimension",
-    "linphoneTapNative": "#834 opt-in Linphone PCM tap native payload",
-    "moonshineEngine": "#834 Moonshine captions engine opt-in",
-    "moonshineEmulatorAbi": "#834 Moonshine emulator x86_64 lab leg",
-    "moonshineModelsDir": "#834 Moonshine model staging dir for lab builds",
-    "mlkitEngine": "captions helper removes with captions engines (PR ~08:30Z 25 Dec); entry drops when property gone",
-    "nemotronSherpaAar": "captions NPU lab fail-fast guard kept until code removal (K23 comment app/build.gradle.kts:158-165, #1281); entry drops when guard gone",
-    "nemotronNpuLibs": "captions NPU lab fail-fast guard kept until code removal (K23 comment app/build.gradle.kts:158-165, #1281); entry drops when guard gone",
 }
 
 ALL_SECTIONS = (ALLOWED, REMOVE_IN_1299, TEMPORARY)

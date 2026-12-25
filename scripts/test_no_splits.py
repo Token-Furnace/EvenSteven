@@ -72,7 +72,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - run: gradle :app:assembleRelease -PabiSplits=true -PmoonshineEngine --no-daemon
+      - run: gradle :app:assembleRelease -PabiSplits=true --no-daemon
 """)
         write(root / "fdroid" / "org.evensteven.phone.yml", "Builds: []\n")
 
@@ -191,10 +191,15 @@ jobs:
     def test_temporary_entry_unused_fails(self):
         p = self.root / "settings.gradle.kts"
         text = p.read_text(encoding="utf-8")
-        p.write_text(text.replace('providers.gradleProperty("mlkitEngine")',
+        p.write_text(text.replace('providers.gradleProperty("smsProofShip")',
                                   'providers.gradleProperty("zzzRemoved")'),
                      encoding="utf-8")
-        self.assert_problem("mlkitEngine")
+        q = self.root / "app" / "build.gradle.kts"
+        text = q.read_text(encoding="utf-8")
+        q.write_text(text.replace('providers.gradleProperty("smsProofShip")',
+                                  'providers.gradleProperty("zzzRemoved")'),
+                     encoding="utf-8")
+        self.assert_problem("smsProofShip")
 
 
 if __name__ == "__main__":
