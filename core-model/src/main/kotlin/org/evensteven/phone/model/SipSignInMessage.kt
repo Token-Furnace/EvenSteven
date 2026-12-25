@@ -103,7 +103,7 @@ object SipSignInMessageFactory {
 
         if (code != null && code in 400..699) {
             val phraseSafe = phrase
-            if (phrase.equals("io error", ignoreCase = true)) {
+            if (phrase.equals("io error", ignoreCase = true) || phrase.equals("timeout", ignoreCase = true)) {
                 // Transport-shaped words, not a refusal: the server never answered.
                 return SipSignInMessage(
                     kind = SipSignInKind.NO_ANSWER,

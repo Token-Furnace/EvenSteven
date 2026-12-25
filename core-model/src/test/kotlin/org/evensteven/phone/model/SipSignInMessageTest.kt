@@ -147,6 +147,20 @@ class SipSignInMessageTest {
     }
 
     @Test
+    fun timeoutPhrase_isNoAnswer_notServerRefusal() {
+        // Linphone synthesizes 408 "timeout" when the server never answers a
+        // REGISTER; that is no-answer, not the server refusing (observed on
+        // emu5500 against a silent stand-in server, 25 Dec).
+        val m = refused(code = 408, phrase = "timeout", detail = "SIP 408 timeout")
+        assertEquals(SipSignInKind.NO_ANSWER, m?.kind)
+        assertEquals("SIP 408 timeout", m?.technicalDetail)
+        assertNull(m?.meaningCode)
+        // The standard reason phrase a server actually sends stays a refusal.
+        val real = refused(code = 408, phrase = "Request Timeout", detail = "SIP 408 Request Timeout")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, real?.kind)
+    }
+
+    @Test
     fun ioErrorPhrase_isNoAnswerWithDetailMinusSuffix() {
         val m = refused(code = 503, phrase = "io error", detail = "SIP 503 io error")
         assertEquals(SipSignInKind.NO_ANSWER, m?.kind)
