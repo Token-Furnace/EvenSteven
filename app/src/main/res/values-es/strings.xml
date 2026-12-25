@@ -369,6 +369,7 @@
     <string name="msg_status_sending">Enviando</string>
     <string name="msg_status_sent">Enviado</string>
     <string name="msg_status_delivered">Entregado</string>
+    <string name="msg_status_rejected">Rechazado</string>
     <string name="msg_status_failed">Fallido</string>
     <string name="msg_status_not_confirmed">Sin confirmar</string>
     <string name="notif_carrier_reply">Responder</string>

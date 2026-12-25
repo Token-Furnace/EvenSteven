@@ -378,6 +378,7 @@
     <string name="msg_status_sending">שולח</string>
     <string name="msg_status_sent">נשלח</string>
     <string name="msg_status_delivered">נמסר</string>
+    <string name="msg_status_rejected">נדחה</string>
     <string name="msg_status_failed">נכשל</string>
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>

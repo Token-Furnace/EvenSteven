@@ -392,6 +392,7 @@
     <string name="msg_status_sending">Отправка</string>
     <string name="msg_status_sent">Отправлено</string>
     <string name="msg_status_delivered">Доставлено</string>
+    <string name="msg_status_rejected">Отклонён</string>
     <string name="msg_status_failed">Не удалось</string>
     <string name="msg_status_not_confirmed">Не подтверждено</string>
     <string name="notif_carrier_reply">Ответить</string>

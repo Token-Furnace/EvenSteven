@@ -374,6 +374,7 @@
     <string name="msg_status_sending">Sūta</string>
     <string name="msg_status_sent">Nosūtīts</string>
     <string name="msg_status_delivered">Piegādāts</string>
+    <string name="msg_status_rejected">Noraidīts</string>
     <string name="msg_status_failed">Neizdevās</string>
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
     <string name="notif_carrier_reply">Atbildēt</string>

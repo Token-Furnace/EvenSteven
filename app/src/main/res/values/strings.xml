@@ -392,6 +392,7 @@
     <string name="msg_status_sent">Sent</string>
     <string name="msg_status_delivered">Delivered</string>
     <string name="msg_status_failed">Failed</string>
+    <string name="msg_status_rejected">Rejected</string>
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>

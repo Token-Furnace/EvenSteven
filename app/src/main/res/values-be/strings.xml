@@ -379,6 +379,7 @@
     <string name="msg_status_sending">Адпраўка</string>
     <string name="msg_status_sent">Адпраўлена</string>
     <string name="msg_status_delivered">Дастаўлена</string>
+    <string name="msg_status_rejected">Адхілена</string>
     <string name="msg_status_failed">Не ўдалося</string>
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
