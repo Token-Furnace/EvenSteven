@@ -34,6 +34,7 @@
     <string name="remove">Quitar</string>
     <string name="favorites_empty">Añade números frecuentes o extensiones PBX\npara llamar con un toque</string>
     <string name="recents_empty">El historial está vacío</string>
+    <string name="recents_truncated_footer">Solo se muestran las %1$s llamadas más recientes — las llamadas antiguas siguen guardadas</string>
     <string name="clear_sip_logs">Limpiar SIP</string>
     <string name="add_to_favorites">Añadir a favoritos</string>
     <string name="call">Llamar</string>

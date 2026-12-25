@@ -38,6 +38,7 @@
     <string name="remove">Удалить</string>
     <string name="favorites_empty">Добавьте частые номера или добавочные АТС\nдля вызова в одно касание</string>
     <string name="recents_empty">История вызовов пуста</string>
+    <string name="recents_truncated_footer">Показаны только самые новые %1$s вызовов — более старые вызовы по-прежнему сохранены</string>
     <string name="clear_sip_logs">Очистить SIP</string>
     <string name="add_to_favorites">В избранное</string>
     <string name="call">Позвонить</string>

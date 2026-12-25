@@ -106,6 +106,18 @@ class UnifiedCallLogRepository(
     private val _callLogs = MutableStateFlow<List<UnifiedCallRecord>>(emptyList())
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
 
+    /**
+     * #1296: true when a history source hit its cap in the last refresh, so
+     * Recents can say that older calls are not shown. Published with
+     * [callLogs]; a failed local SIP read keeps the previous value (same
+     * retain rule as the rows themselves).
+     */
+    private val _callLogsTruncated = MutableStateFlow(false)
+    val callLogsTruncated: StateFlow<Boolean> = _callLogsTruncated.asStateFlow()
+
+    /** #1296: the cap the Recents truncation footer interpolates. */
+    val recentsHistoryCap: Int get() = RECENTS_HISTORY_CAP
+
     /** #834: call ids that have a persisted transcript (Recents surface). */
     private val _transcriptCallIds = MutableStateFlow<Set<Long>>(emptySet())
     val transcriptCallIds: StateFlow<Set<Long>> = _transcriptCallIds.asStateFlow()
@@ -201,9 +213,12 @@ class UnifiedCallLogRepository(
                         compareByDescending<UnifiedCallRecord> { it.localDbId ?: 0L }
                             .thenByDescending(UnifiedCallRecord::timestampMs)
                     )
-                    ?.take(300)
                     // Without call-log access these rows are published as they are.
                     ?.let { withBlockReasons(it, readScreenedCalls()) }
+                // #1296: a source that read exactly its cap stopped at it, so
+                // older rows of that source are not in this publication.
+                val sipTruncated = sipLogs?.let { hitRecentsCap(it.size, RECENTS_HISTORY_CAP) }
+                var cellularTruncated = false
                 val merged = if (sipLogs == null) {
                     emptyList()
                 } else {
@@ -211,10 +226,14 @@ class UnifiedCallLogRepository(
                     // and wall reorders under clock jumps, so sort by the
                     // persisted unified seq (failure: empty map, wall-only
                     // for this publication).
-                    val encounter = withBlockReasons(sipLogs + readSystemCellularLogs(gen), readScreenedCalls())
+                    val cellularRows = readSystemCellularLogs(gen)
+                    // #1296: the Android source read exactly its cap, so older
+                    // system rows are not in this publication either.
+                    cellularTruncated = hitRecentsCap(cellularRows.size, RECENTS_HISTORY_CAP)
+                    val encounter = withBlockReasons(sipLogs + cellularRows, readScreenedCalls())
                     val seqs = runCatching { assignMergedCallSeqs(encounter) }
                         .getOrDefault(emptyMap())
-                    sortMergedCallRecords(encounter, seqs).take(300)
+                    sortMergedCallRecords(encounter, seqs)
                 }
                 // Personal labels are local data, so they are applied to both the
                 // resolved and the raw publication paths: contacts permission gates
@@ -239,6 +258,12 @@ class UnifiedCallLogRepository(
                         ) == PackageManager.PERMISSION_GRANTED,
                         resolveName = { applyContactName(it, contactLookup) }
                     )
+                    // #1296: publish the truncation hint with the rows. A failed
+                    // local SIP read keeps the previous flag, exactly like the
+                    // rows it would have replaced.
+                    if (sipLogs != null) {
+                        _callLogsTruncated.value = sipTruncated == true || cellularTruncated
+                    }
                 }
             }
             refreshFavorites()
@@ -886,12 +911,12 @@ class UnifiedCallLogRepository(
             readableDatabase.rawQuery(
                 "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause " +
                     // #609 follow-up: id (AUTOINCREMENT, persisted at insert) is
-                    // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
-                    // clock jump must not let wall-newest-200 drop just-arrived
+                    // PRIMARY so the LIMIT-2000 cap is arrival-newest: a backward
+                    // clock jump must not let wall-newest-2000 drop just-arrived
                     // older-stamped rows. timestamp_ms stays display-only
                     // secondary; with id unique it never reorders (equal-wall
                     // rows are already id DESC).
-                    "FROM sip_call_logs ORDER BY id DESC, timestamp_ms DESC LIMIT 200",
+                    "FROM sip_call_logs ORDER BY id DESC, timestamp_ms DESC LIMIT $RECENTS_HISTORY_CAP",
                 null
             ).use { cursor ->
                 while (cursor.moveToNext()) {
@@ -965,9 +990,9 @@ class UnifiedCallLogRepository(
         runCatching {
             // #609 follow-up: _ID (the platform's insert order, persisted at
             // insert; device/provider-internal, not contractual across
-            // backup/restore or vendor resets) is PRIMARY so the count<200 cap
+            // backup/restore or vendor resets) is PRIMARY so the count<2000 cap
             // is arrival-newest: a backward clock jump must not let
-            // wall-newest-200 drop just-arrived older-DATE rows. DATE stays
+            // wall-newest-2000 drop just-arrived older-DATE rows. DATE stays
             // display-only secondary.
             appContext.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
@@ -977,7 +1002,7 @@ class UnifiedCallLogRepository(
                 "${CallLog.Calls._ID} DESC, ${CallLog.Calls.DATE} DESC"
             )?.use { cursor ->
                 var count = 0
-                while (gen == refreshGeneration.get() && count < 200 && cursor.moveToNext()) {
+                while (gen == refreshGeneration.get() && count < RECENTS_HISTORY_CAP && cursor.moveToNext()) {
                     val sysId = cursor.getLong(0)
                     val number = cursor.getString(1).orEmpty()
                     val cachedName = cursor.getString(2).orEmpty()
@@ -1385,6 +1410,9 @@ class UnifiedCallLogRepository(
     companion object {
         private const val MAX_SCREENED_CALLS = 500
 
+        /** #1296: how many newest rows Recents keeps per history source. */
+        private const val RECENTS_HISTORY_CAP = 2000
+
         /** One call can change several log columns in a row; one refresh is enough. */
         private const val CALL_LOG_CHANGE_DELAY_MS = 180L
 
@@ -1399,6 +1427,13 @@ class UnifiedCallLogRepository(
 
 /** Deaths within a minute before connect are blamed on the stopped call. */
 private const val DEATH_WINDOW_MS = 60_000L
+
+/**
+ * #1296 truncated-hint decision: one source read exactly [cap] rows, so it
+ * stopped at its cap and older rows of that source are not published. Below
+ * the cap nothing was hidden, so the hint stays off.
+ */
+internal fun hitRecentsCap(rowsRead: Int, cap: Int): Boolean = rowsRead == cap
 
 /** #851 Telemetry 2: one surviving in-flight trace row. */
 internal data class TraceRow(
