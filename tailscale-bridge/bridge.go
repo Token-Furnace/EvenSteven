@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tailscale.com/ipn"
@@ -131,6 +132,10 @@ var (
 	curDetail    = ""
 	relays       = make(map[string]*sipRelayInstance)
 )
+
+// #1241: set true when tsnet transitions into RUNNING from another state (the
+// tunnel itself was rebuilt); gates UDP socket reopening in RebindRelays.
+var tunnelRebuilt atomic.Bool
 
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
 // and injects a netmon link-change event when interfaces change so MagicSock/DERP rebind cleanly.
@@ -1368,7 +1373,13 @@ func RebindRelays() {
 	mu.Unlock()
 	for _, r := range list {
 		if r.transport == "UDP" {
-			r.rebindTailUdp()
+			// #1241: reopen the UDP socket only when the tunnel itself was
+			// rebuilt (tsnet transitioned into RUNNING after STARTING/ERROR);
+			// a working tunnel line must keep its source port on a plain
+			// network switch. NotifyNetworkChanged() above stays unconditional.
+			if tunnelRebuilt.CompareAndSwap(true, false) {
+				r.rebindTailUdp()
+			}
 		}
 	}
 }
@@ -1397,7 +1408,13 @@ func setStateIfGen(myGen uint64, state, ip, loginURL, detail string) {
 		mu.Unlock()
 		return
 	}
+	prev := curState
 	curState = state
+	if state == "RUNNING" && prev != "RUNNING" {
+		// #1241 tunnel-rebuilt signal: tsnet came back to RUNNING after being
+		// STARTING/ERROR/STOPPED — only then may UDP sockets reopen.
+		tunnelRebuilt.Store(true)
+	}
 	if ip != "" || state != "RUNNING" {
 		curIP = ip
 	}
