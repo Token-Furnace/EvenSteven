@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import org.evensteven.counterjoin.CounterJoinSplitSeamAdapter
+import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.SignalingProxyType
 import org.evensteven.phone.model.SipAccount
 import org.evensteven.phone.sip.MediaRelayGuard
@@ -249,6 +250,16 @@ class EvenStevenApp : Application() {
         },
         embeddedTailscaleRunningProvider = {
             embeddedTailscaleManager.status.value.isRunning
+        },
+        // #827: a SIM call that merely rings must own the communication device
+        // for its ring; engines gate their dead-comm Bluetooth re-apply on this.
+        cellularCallRingingProvider = {
+            if (::callCoordinator.isInitialized) {
+                val phase = callCoordinator.cellularCallManager.snapshot.value.primary?.phase
+                phase == CallPhase.INCOMING || phase == CallPhase.RINGING
+            } else {
+                false
+            }
         },
         dataDir = filesDir,
         // Same root list for every engine (system + bundled Mozilla +

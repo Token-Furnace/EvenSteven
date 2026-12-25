@@ -29,6 +29,7 @@ class LinphoneSipEngineFactoryProvider : SipEngineFactoryProvider {
             onTransportRecovery = context.onTransportRecovery,
             pushContactParamsProvider = context.pushContactParamsProvider,
             embeddedTailscaleRunningProvider = context.embeddedTailscaleRunningProvider,
+            cellularCallRingingProvider = context.cellularCallRingingProvider,
             diagnostics = context.diagnostics,
             isTailscaleAddress = context.isTailscaleAddress,
             sipTrustRoots = context.sipTrustRoots,

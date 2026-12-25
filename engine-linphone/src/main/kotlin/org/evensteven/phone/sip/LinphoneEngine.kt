@@ -128,6 +128,15 @@ class LinphoneEngine(
     private val debugBuild: Boolean,
     private val fdroidWithoutAmr: Boolean,
     private val smsRoleProof: Boolean,
+    /**
+     * #827: whether a SIM call is merely ringing beside the SIP leg right now.
+     * While true the communication device belongs to the ringing SIM call; the
+     * dead-comm Bluetooth re-apply must not fight it (gate inside
+     * [scheduleBluetoothDeadCommReapply], re-checked inside its posted block).
+     * Default false keeps direct constructions unchanged; the app wires the
+     * live cellular-primary-phase read through SipEngineFactoryContext.
+     */
+    private val cellularCallRingingProvider: () -> Boolean = { false },
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -3785,6 +3794,17 @@ class LinphoneEngine(
         }
     }.getOrDefault(false)
 
+    /**
+     * #827: whether a SIM call is merely ringing beside the SIP leg right now
+     * (the app wires the cellular-primary-phase read). While true the
+     * communication device may belong to the ringing SIM call, so the engine
+     * must not auto-fight it with dead-comm Bluetooth re-applies. Unreadable
+     * reads false = today's behaviour (no ring protection, no user-action
+     * breakage).
+     */
+    private fun cellularCallRingingNow(): Boolean =
+        runCatching { cellularCallRingingProvider() }.getOrDefault(false)
+
     private fun bluetoothCycle(key: String?): BluetoothAudioRoutePolicy.Cycle =
         bluetoothCycleByKey[key ?: ""] ?: BluetoothAudioRoutePolicy.Cycle.NEVER
 
@@ -3819,8 +3839,11 @@ class LinphoneEngine(
      * world can change between callback and execution): live owned current
      * call identity, not ended, no shutdown, still ON_BLUETOOTH, no pending
      * Bluetooth retry for the key (that retry heals instead; cancelling it
-     * would lose reconnect recovery), comm device still not Bluetooth, and
-     * BLUETOOTH_CONNECT still granted. Bounded attempts per mismatch
+     * would lose reconnect recovery), comm device still not Bluetooth,
+     * BLUETOOTH_CONNECT still granted, and #827: no SIM call merely
+     * ringing beside the SIP leg (checked at callback time and rechecked
+     * inside the posted block, so a ring that starts or ends between the two
+     * is honoured both ways). Bounded attempts per mismatch
      * episode (BluetoothDeadCommReapplyBookkeeping, reset on a
      * comm-Bluetooth observation or leaving Bluetooth) bound
      * SCO-negotiation callback storms without the old one-shot hole.
@@ -3841,6 +3864,13 @@ class LinphoneEngine(
         val key = keyOf(call) ?: return
         if (key in endedKeys || calls[key] !== call) return
         if (bluetoothCycle(key) != BluetoothAudioRoutePolicy.Cycle.ON_BLUETOOTH) return
+        // #827: a SIM call that merely rings owns the communication device for
+        // its ring; the dead-comm re-apply must not fight it (re-checked inside
+        // the posted block below: the ring can start after this callback).
+        if (cellularCallRingingNow()) {
+            log("bluetooth comm device auto-reapply skipped: SIM call ringing")
+            return
+        }
         if (pendingBluetoothRetry?.first == key || bluetoothLinkWait.pendingKey == key) return
         if (!bluetoothConnectGrantedForReassert()) {
             log("bluetooth comm device auto-reapply skipped: BLUETOOTH_CONNECT not granted")
@@ -3865,6 +3895,9 @@ class LinphoneEngine(
                     )
                 ) return@post
                 if (!bluetoothConnectGrantedForReassert()) return@post
+                // #827 re-check: the world changed between callback and post;
+                // a SIM ring that started meanwhile must not be fought either.
+                if (cellularCallRingingNow()) return@post
                 bluetoothDeadCommReapplyBookkeeping.recordAttempt(key)
                 applyAudioRoute(key, AudioRoute.BLUETOOTH, mayRetry = false)
             } finally {

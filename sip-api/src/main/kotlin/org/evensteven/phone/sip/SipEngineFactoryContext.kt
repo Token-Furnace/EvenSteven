@@ -34,6 +34,15 @@ data class SipEngineFactoryContext(
     val pushContactParamsProvider: () -> String?,
     /** Whether the embedded tailnet node is running right now. */
     val embeddedTailscaleRunningProvider: () -> Boolean,
+    /**
+     * #827: whether a SIM call is merely ringing beside the SIP leg right now
+     * (cellular primary phase INCOMING/RINGING). While true the platform owns
+     * the communication device for the ringing SIM call; engines must not
+     * auto-fight it with dead-comm Bluetooth re-applies. Supplied explicitly by
+     * the app like every other field; an adapter that does not need the seam
+     * ignores it.
+     */
+    val cellularCallRingingProvider: () -> Boolean,
     /** App data directory native engines may read/write. */
     val dataDir: File,
     /** Materialize the shared SIP TLS trust bundle before native init. */

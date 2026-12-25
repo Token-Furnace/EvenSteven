@@ -56,6 +56,7 @@ class SipEngineFactoryProviderTest {
             onTransportRecovery = {},
             pushContactParamsProvider = { null },
             embeddedTailscaleRunningProvider = { false },
+            cellularCallRingingProvider = { false },
             dataDir = File("/tmp"),
             prepareTrustStore = {},
             applicationContext = Any(),
