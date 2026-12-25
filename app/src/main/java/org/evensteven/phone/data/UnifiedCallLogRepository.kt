@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -1191,6 +1192,20 @@ class UnifiedCallLogRepository(
      * ONE transaction below, and leaves nothing half-renumbered on abort.
      */
     private fun assignMergedCallSeqs(encounter: List<UnifiedCallRecord>): Map<MergedSeqKey, Long> {
+        try {
+            return assignMergedCallSeqsChecked(encounter)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A failed renumber must leave a trace: the refresh falls back to
+            // time order, and without this line the broken table would stay
+            // silently broken. Fixed text only: no numbers, no names.
+            Log.w(TAG, "merged call seq assignment failed; recents falls back to time order")
+            throw e
+        }
+    }
+
+    private fun assignMergedCallSeqsChecked(encounter: List<UnifiedCallRecord>): Map<MergedSeqKey, Long> {
         val encounterKeys = encounter.mapNotNull { it.mergedSeqKey() }
         val db = writableDatabase
         // Idempotent guard; schema v1 creates the table.
@@ -1216,6 +1231,19 @@ class UnifiedCallLogRepository(
             }
         }
         var seqs = readMergedCallSeqs()
+        // #1321 repair: highest seq ever used in this table — max of the
+        // table's own MAX(seq) and sqlite_sequence (deleted rows included) —
+        // so the renumber starts ABOVE it: no number another row still has is
+        // handed out (seq INTEGER PRIMARY KEY) and none is ever reused.
+        val tableMax = db.compileStatement(
+            "SELECT COALESCE(MAX(seq), 0) FROM merged_call_seq"
+        ).use { it.simpleQueryForLong() }
+        val sequenceMax = runCatching {
+            db.compileStatement(
+                "SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'merged_call_seq'"
+            ).use { it.simpleQueryForLong() }
+        }.getOrDefault(0L)
+        val highWater = maxOf(tableMax, sequenceMax)
         // #1321: repair a broken table once, in ONE transaction (rollback on
         // abort leaves no half-renumbered state). Empty plan = healthy.
         val repair = MergedSeqOrdering.mergedCallSeqRepair(
@@ -1224,6 +1252,7 @@ class UnifiedCallLogRepository(
                 row.mergedSeqKey()?.let { key -> key to row.timestampMs }
             },
             newKeys.toSet(),
+            highWater,
         )
         if (repair.isNotEmpty()) {
             db.beginTransaction()
@@ -1236,22 +1265,10 @@ class UnifiedCallLogRepository(
                         arrayOf(key.source, key.sourceId),
                     )
                 }
-                // AUTOINCREMENT keeps handing out seqs above every renumbered
-                // row and never reuses a value a pruned row already had.
-                val tableMax = db.compileStatement(
-                    "SELECT COALESCE(MAX(seq), 0) FROM merged_call_seq"
-                ).use { it.simpleQueryForLong() }
-                val sequenceMax = runCatching {
-                    db.compileStatement(
-                        "SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'merged_call_seq'"
-                    ).use { it.simpleQueryForLong() }
-                }.getOrDefault(0L)
-                val next: Long = if (tableMax >= sequenceMax) tableMax else sequenceMax
-                db.execSQL("DELETE FROM sqlite_sequence WHERE name = 'merged_call_seq'")
-                db.execSQL(
-                    "INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)",
-                    arrayOf<Any>("merged_call_seq", next),
-                )
+                // Every new number sits above the highest seq ever used, so
+                // AUTOINCREMENT follows on its own: the next handed-out seq is
+                // above every renumbered row and one is never re-issued; the
+                // AUTOINCREMENT bookkeeping is left untouched.
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -1420,6 +1437,8 @@ class UnifiedCallLogRepository(
     }
 
     companion object {
+        private const val TAG = "UnifiedCallLog"
+
         private const val MAX_SCREENED_CALLS = 500
 
         /** #1296: how many newest rows Recents keeps per history source. */

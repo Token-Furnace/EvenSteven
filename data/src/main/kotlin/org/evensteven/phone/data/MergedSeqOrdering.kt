@@ -177,11 +177,17 @@ object MergedSeqOrdering {
      * a source) and hand out seqs that rise with source_id per source.
      * Returns empty when nothing is broken; otherwise the new seq of every
      * encountered row that has one.
+     *
+     * [highWater] is the highest seq ever used in the table (max of the
+     * table's MAX(seq) and sqlite_sequence): the plan starts every new
+     * number ABOVE it, so no number another row still has is handed out
+     * (seq is INTEGER PRIMARY KEY) and no number is ever reused.
      */
     fun mergedCallSeqRepair(
         seqs: Map<MergedSeqKey, Long>,
         encounter: List<Pair<MergedSeqKey, Long>>,
         newKeys: Set<MergedSeqKey> = emptySet(),
+        highWater: Long = 0L,
     ): Map<MergedSeqKey, Long> {
         val keys = encounter.map { it.first }
         val walls = encounter.toMap()
@@ -203,7 +209,11 @@ object MergedSeqOrdering {
         if (!broken) return emptyMap()
         val renumberable = keys.distinct().filter { it in seqs }
         if (renumberable.isEmpty()) return emptyMap()
-        val keptMax = seqs.filterKeys { it !in renumberable.toSet() }.values.maxOrNull() ?: 0L
+        val untouchedMax = seqs.filterKeys { it !in renumberable.toSet() }.values.maxOrNull() ?: 0L
+        // Start ABOVE the highest seq ever used (and above every row left
+        // untouched), so the row-by-row UPDATE can never collide with a seq
+        // another row still has and no number is reused.
+        val base = maxOf(untouchedMax, highWater)
         val ordered = renumberable.sortedWith(
             compareByDescending<MergedSeqKey> { monotone[it] ?: Long.MIN_VALUE }
                 .thenByDescending { it.sourceId.toLongOrNull() ?: 0L }
@@ -212,7 +222,7 @@ object MergedSeqOrdering {
         val plan = mutableMapOf<MergedSeqKey, Long>()
         val count = ordered.size
         for ((index, key) in ordered.withIndex()) {
-            plan[key] = keptMax + (count - index)
+            plan[key] = base + (count - index)
         }
         return plan
     }
