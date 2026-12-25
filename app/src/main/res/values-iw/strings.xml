@@ -190,6 +190,8 @@
     <string name="appearance_section_title">מראה ושמע</string>
     <string name="dynamic_color_title">צבעים דינמיים Material You</string>
     <string name="dynamic_color_subtitle">שימוש בצבעי הטפט (Android 12+)</string>
+    <string name="dynamic_color_old_android_body">Colours from your wallpaper need Android 12 or newer.</string>
+    <string name="dynamic_color_why">Why wallpaper colours are not available</string>
 
     <string name="custom_ringback_title">צליל חיוג מותאם אישית</string>
     <string name="custom_ringback_subtitle">השמע קובץ שמע משלך בזמן החיוג</string>
@@ -877,6 +879,7 @@
     <string name="captions_unavailable_subtitle">לא זמין בטלפון זה</string>
     <string name="captions_npu_title">נדרשת NPU</string>
     <string name="captions_npu_body">כתוביות חיות דורשות טלפון עם NPU נתמכת, שבב המיועד לדיבור ולעבודת AI. לטלפון זה אין כזו ש־EvenSteven תומך בה עדיין, אז הכתוביות נשארות כבויות.</string>
+    <string name="captions_old_android_body">Live captions need Android 12 or newer and a phone with a supported AI chip.</string>
     <string name="captions_npu_why">למה כתוביות לא זמינות</string>
     <string name="captions_old_model_title">מודל הדיבור הישן כבר לא בשימוש.</string>
     <string name="captions_old_model_size">%1$d מ״ב</string>

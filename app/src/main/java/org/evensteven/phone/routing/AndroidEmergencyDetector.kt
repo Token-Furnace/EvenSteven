@@ -1,8 +1,6 @@
 package org.evensteven.phone.routing
 
 import android.content.Context
-import android.os.Build
-import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
 
 /**
@@ -19,12 +17,8 @@ class AndroidEmergencyDetector(context: Context) : EmergencyNumberDetector {
         if (clean.isEmpty()) return false
 
         val systemResult = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                telephonyManager?.isEmergencyNumber(clean) == true
-            } else {
-                @Suppress("DEPRECATION")
-                PhoneNumberUtils.isEmergencyNumber(clean)
-            }
+            // minSdk 33 (#851): TelephonyManager.isEmergencyNumber is API 29+.
+            telephonyManager?.isEmergencyNumber(clean) == true
         }.getOrDefault(false)
 
         if (systemResult) return true

@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.telephony.SmsManager
-import android.telephony.SubscriptionManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -265,14 +264,8 @@ class AndroidSmsSender(
 
         /** SmsManager for [subscriptionId], or null when it cannot be bound. */
         fun smsManagerFor(context: Context, subscriptionId: Int): SmsManager? = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
-            } else if (subscriptionId == SubscriptionManager.getDefaultSmsSubscriptionId()) {
-                @Suppress("DEPRECATION")
-                SmsManager.getDefault()
-            } else {
-                null
-            }
+            // Available since API 22, so any SIM can send, not only the default one for texts.
+            SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
         }.getOrNull()
     }
 }
