@@ -2996,6 +2996,240 @@
       },
       "conditions": "held_text_dialog is shown",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/HeldTextDialog.kt#`HeldTextDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "held_not_saved_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_not_saved",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_receive_failed_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_receive_failed",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_role_lost_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_role_lost",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_role_lost_title_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice title",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_role_lost_title",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_storage_full_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_sms_storage_full",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_sim_full_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "notice text",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sim_full_notice",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "dataSource": "reason",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "held text dialog is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/AndroidSmsDeliveryRuntime.kt#`postCarrierStorageFailureAlert`"
+    },
+    {
+      "id": "held_error_name_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "small line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.held_error_name",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "dataSource": "code",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "rejected notice is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`"
+    },
+    {
+      "id": "held_android_code_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "small line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_android_code",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "dataSource": "code",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "rejected notice is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`"
+    },
+    {
+      "id": "held_more_info_text",
+      "parent": "held_text_dialog",
+      "kind": "text",
+      "role": "action label",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.notif_more_info",
+        "alternativeStringResources": [],
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "dataSource": "code",
+      "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`",
+      "enginePaths": {
+        "baresip": "shared UI (engine-agnostic)",
+        "linphone": "shared UI (engine-agnostic)",
+        "parity": "identical"
+      },
+      "conditions": "rejected notice is shown",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsReceptionAlert.kt#`notify`"
     }
   ]
 }
