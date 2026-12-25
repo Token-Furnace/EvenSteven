@@ -2132,13 +2132,15 @@ class UnifiedCallCoordinator(
                     val unavailableKey = Triple(rawChoice != null, rawChoice, availableEngines)
                     if (unavailableKey != lastUnavailableSelectionKey) {
                         lastUnavailableSelectionKey = unavailableKey
-                        if (wasBaresipFallbackActive) {
+                        if (wasBaresipFallbackActive && EngineSelection.savedChoiceIsBaresip(rawChoice)) {
                             // #1300: keep the fallback notice, not the
                             // generic unavailable error, while saved
-                            // BARESIP falls back (re-entry latch).
+                            // BARESIP still says BARESIP (re-entry latch).
                             _sipEngineError.value = baresipFallbackNotice ?: appContext.getString(R.string.sip_engine_baresip_fallback_notice)
                         } else {
                             surfaceEngineUnavailable()
+                            wasBaresipFallbackActive = false
+                            baresipFallbackNotice = null
                         }
                     }
                 } else {
@@ -2174,13 +2176,15 @@ class UnifiedCallCoordinator(
                 lastEngineSwitchDecisionKey = null
                 // Requested kind is the running one: no pending error.
                 lastUnavailableSelectionKey = null
-                if (wasBaresipFallbackActive) {
+                if (wasBaresipFallbackActive && EngineSelection.savedChoiceIsBaresip(rawChoice)) {
                     // #1300: the fallback notice must survive re-entries
                     // while the saved choice still says BARESIP: do not
                     // overwrite it with the generic unavailable error.
                     _sipEngineError.value = baresipFallbackNotice ?: appContext.getString(R.string.sip_engine_baresip_fallback_notice)
                 } else {
                     _sipEngineError.value = null
+                    wasBaresipFallbackActive = false
+                    baresipFallbackNotice = null
                 }
                 return existing
             }
@@ -2282,7 +2286,11 @@ class UnifiedCallCoordinator(
                 // localized unavailable message (parity with the Unavailable
                 // branch), not only a throwable simple-name in logs/account
                 // status. The sanitized category stays in the log line;
-                // no other factory is called and nothing falls back.
+                // no other factory is called and nothing falls back —
+                // except the single saved-BARESIP fallback (#1300), which
+                // tryBaresipFallback above already handled; reaching this
+                // branch means even that failed, so the generic message
+                // stands.
                 surfaceEngineUnavailable()
                 engineInitReason = created.errorCategory
                 onSipLog("Engine init error: ${created.errorCategory}")

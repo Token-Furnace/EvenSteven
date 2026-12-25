@@ -141,12 +141,14 @@ class EngineSwitchSynchronizationTest {
     // Issue #47: a FAILED engine construction must surface the localized
     // unavailable message exactly like the Unavailable branch (previously
     // only the throwable simple-name reached logs/account status), and
-    // must never fall through to constructing another engine.
+    // must never fall through to constructing another engine — except the
+    // single saved-BARESIP fallback (#1300), which fires before this
+    // branch and already handled the replacement.
     @Test
     fun failedEngineConstructionSurfacesLocalizedUnavailableMessage() {
         val failedBranch = source.indexOf("CreateResult.Failed ->")
         assertTrue("missing Failed branch", failedBranch >= 0)
-        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 600))
+        val window = source.substring(failedBranch, minOf(source.length, failedBranch + 900))
         assertTrue(
             "Failed branch must surface through the shared sanitized helper",
             window.contains("surfaceEngineUnavailable()"),
