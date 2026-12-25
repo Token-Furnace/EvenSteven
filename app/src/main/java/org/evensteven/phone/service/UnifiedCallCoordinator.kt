@@ -117,7 +117,7 @@ import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ui.ring.RingPolicy
 import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ui.ring.RingTransport
-import org.evensteven.phone.rcseam.RcDispatch
+import org.evensteven.phone.remote.RemoteControlDispatchContext
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
@@ -170,7 +170,7 @@ import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
-import org.evensteven.phone.rcseam.EvenStevenEventDispatcher
+import org.evensteven.remotecontrol.EvenStevenEventDispatcher
 import java.io.File
 import org.evensteven.counterjoin.Analysis
 import org.evensteven.counterjoin.CjStatus
@@ -1049,7 +1049,7 @@ class UnifiedCallCoordinator(
         if (candidate.isEmpty() || !emergencyDetector.isEmergencyNumber(candidate)) return result
         // Remote refusal is first inside [placeCallInternal]; this guard keeps
         // a remote refusal from retrying or showing a fallback dialog.
-        if (RcDispatch.isRemoteDispatch()) return result
+        if (RemoteControlDispatchContext.isRemoteDispatch()) return result
         if (isEmergencyRetry) {
             publishEmergencyFallback(candidate, result.message, triedLabel)
             return result
@@ -1090,7 +1090,7 @@ class UnifiedCallCoordinator(
         // dials (context false) keep the existing emergency routing below.
         if (shouldRefuseRemoteEmergency(
                 number = rawNumber,
-                remoteOriginated = RcDispatch.isRemoteDispatch(),
+                remoteOriginated = RemoteControlDispatchContext.isRemoteDispatch(),
                 isEmergency = { emergencyDetector.isEmergencyNumber(it) }
             )
         ) {

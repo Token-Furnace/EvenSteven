@@ -39,6 +39,8 @@ import org.evensteven.smsprovider.InboundMmsHeaders
 import org.evensteven.smsprovider.InboundMmsDescriptorParser
 import org.evensteven.smsprovider.InboundMmsParseResult
 import org.evensteven.smsprovider.SmsRoleGate
+import org.evensteven.smsprovider.SmsSubscriptionCandidate
+import org.evensteven.smsprovider.SmsSubscriptionEligibility
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 
 /** This flavor proves entry shape only. No result authorizes handling a payload. */
@@ -819,8 +821,7 @@ private fun sendFailureScreenText(context: Context, category: String, fallback: 
 /**
  * SIM for a text from outside: [requested] by the caller, else the line
  * selected in the app, else the only eligible one (#41 uniqueness policy).
- * Candidates come from active subscriptions, so texting works without the
- * default phone role / call inventory. Never another SIM and never SIP.
+ * Never another SIM and never SIP.
  */
 private fun entrySim(context: Context, requested: Int?): EntrySim {
     when (AndroidSmsRoleGate(context).checkHeld("entry_send", smsRoleLogger)) {
@@ -830,14 +831,25 @@ private fun entrySim(context: Context, requested: Int?): EntrySim {
     }
     val app = context.applicationContext as? org.evensteven.phone.EvenStevenApp
         ?: return EntrySim.None("no_app")
-    val decision = org.evensteven.phone.sms.decideTextSim(
-        context = context,
-        simInventory = app.simRepository.inventory.value,
-        selectedLineId = app.settingsRepository.current.selectedLineId,
-        requested = requested,
-        roleReadyNow = true,
-    )
-    return when (decision) {
+    // enabled/smsCapable come from the LIVE active subscription set: a
+    // disabled SIM must never pass, and a lookup failure fails closed.
+    val activeSubIds = runCatching {
+        SubscriptionManager.from(context).activeSubscriptionInfoList
+            ?.map { it.subscriptionId }?.toSet()
+    }.getOrNull().orEmpty()
+    val bindings = app.simRepository.inventory.value.bindings
+    val candidates = bindings.mapNotNull { binding ->
+        binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
+            SmsSubscriptionCandidate(
+                subId, binding.descriptor.slotIndex,
+                smsCapable = subId in activeSubIds, enabled = subId in activeSubIds,
+            )
+        }
+    }.distinctBy { it.subscriptionId }
+    val selected = requested ?: bindings
+        .firstOrNull { it.descriptor.id == app.settingsRepository.current.selectedLineId }
+        ?.subscriptionId?.takeIf { it >= 0 }
+    return when (val decision = SmsSubscriptionEligibility.decide(candidates, selected, roleReadyNow = true)) {
         is SmsSubscriptionEligibilityDecision.UniqueEligible -> EntrySim.Use(decision.candidate.subscriptionId)
         SmsSubscriptionEligibilityDecision.NoneEligible -> EntrySim.None(
             if (org.evensteven.phone.telecom.DefaultDialerHelper.phoneRoleBlocksSimAccess(context)) {

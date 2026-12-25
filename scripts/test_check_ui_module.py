@@ -406,7 +406,7 @@ class UiModuleBoundary(unittest.TestCase):
             f"{UI_HOME}/seam/RemoteControlSessionSeam.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\n"
-            "import org.evensteven.phone.rcseam.RcIndicatorState",
+            "import org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
         )
         self.assertEqual(uimod.problems(self.root), [])
 

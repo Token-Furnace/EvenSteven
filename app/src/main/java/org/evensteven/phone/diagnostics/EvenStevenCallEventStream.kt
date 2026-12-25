@@ -14,22 +14,17 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.UnifiedCallInfo
-import org.evensteven.phone.rcseam.EvenStevenStats
-import org.evensteven.phone.rcseam.EvenStevenFpsSignal
-import org.evensteven.phone.rcseam.EvenStevenRunningAgain
-import org.evensteven.phone.rcseam.EvenStevenNoFrame
-import org.evensteven.phone.rcseam.EvenStevenFirstFrame
-import org.evensteven.phone.rcseam.EvenStevenEvent
-import org.evensteven.phone.rcseam.EvenStevenEventDispatcher
-import org.evensteven.phone.rcseam.EvenStevenFrameSignal
-import org.evensteven.phone.rcseam.EvenStevenFrameStream
-import org.evensteven.phone.rcseam.EvenStevenFrameWatchdog
+import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.remotecontrol.EvenStevenEventDispatcher
+import org.evensteven.remotecontrol.EvenStevenFrameSignal
+import org.evensteven.remotecontrol.EvenStevenFrameStream
+import org.evensteven.remotecontrol.EvenStevenFrameWatchdog
 
 /**
  * #489 T3: live-call figures stream + runtime call-mode switch.
  *
  * One 500 ms loop in the coordinator's existing Main scope drives two cadences:
- *  - [EvenStevenStats] every 1 s while a SIP call is in a non-idle phase
+ *  - [EvenStevenEvent.Stats] every 1 s while a SIP call is in a non-idle phase
  *    (figures from the existing `getCallStats` path; a field the engine cannot
  *    report stays null, never a fabricated zero);
  *  - [EvenStevenFrameWatchdog.tick] every 500 ms, only while video is active,
@@ -83,7 +78,7 @@ internal data class EvenStevenStatsContext(
 )
 
 /**
- * Pure [SipCallStatsSnapshot] -> [EvenStevenStats] mapping, extracted so
+ * Pure [SipCallStatsSnapshot] -> [EvenStevenEvent.Stats] mapping, extracted so
  * the JVM unit tests can pin null preservation without Android.
  *
  * Rules:
@@ -99,7 +94,7 @@ internal object EvenStevenCallStatsMapper {
     fun map(
         snapshot: SipCallStatsSnapshot?,
         context: EvenStevenStatsContext,
-    ): EvenStevenStats = EvenStevenStats(
+    ): EvenStevenEvent.Stats = EvenStevenEvent.Stats(
         tMono = 0L,
         tWall = 0L,
         screen = EvenStevenCallEventStream.SCREEN,
@@ -340,13 +335,13 @@ internal class EvenStevenCallEventStream(
 
     private fun emitFrame(signal: EvenStevenFrameSignal) {
         when (signal) {
-            is EvenStevenFirstFrame ->
+            is EvenStevenFrameSignal.FirstFrame ->
                 dispatcher.frame(signal.stream, KIND_FIRST_FRAME, screen = SCREEN)
-            is EvenStevenNoFrame ->
+            is EvenStevenFrameSignal.NoFrame ->
                 dispatcher.frame(signal.stream, KIND_NO_FRAME, sinceMs = signal.sinceMs, screen = SCREEN)
-            is EvenStevenRunningAgain ->
+            is EvenStevenFrameSignal.RunningAgain ->
                 dispatcher.frame(signal.stream, KIND_RUNNING_AGAIN, screen = SCREEN)
-            is EvenStevenFpsSignal ->
+            is EvenStevenFrameSignal.Fps ->
                 dispatcher.frame(signal.stream, KIND_FPS, fps = signal.fps, screen = SCREEN)
         }
     }

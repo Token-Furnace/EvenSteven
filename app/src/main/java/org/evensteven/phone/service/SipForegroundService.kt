@@ -38,9 +38,9 @@ import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.R
-import org.evensteven.phone.rcseam.RcServer
-import org.evensteven.phone.rcseam.RcKeys
-import org.evensteven.phone.rcseam.RcStubHandler
+import org.evensteven.phone.remote.RemoteControlAppServer
+import org.evensteven.phone.remote.RemoteControlKeyLoader
+import org.evensteven.phone.remote.RemoteControlStubHandler
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.RegistrationState
@@ -179,11 +179,11 @@ class SipForegroundService : Service() {
         app.embeddedTailscaleManager.startIfEnabled()
         app.pushLifecycle.startOrUpdate()
         // #489 W1+W5+W6: loopback remote-control transport lives with
-        // this service. W6 glue (RcIntegration) supplies the
+        // this service. W6 glue (RemoteControlIntegration) supplies the
         // real W2/W3 registry handler, W4 session-manager-backed hooks,
         // and the W5 tailnet relay watch (tailnetManager). The
         // per-request gate still re-reads hooks on every request.
-        org.evensteven.phone.rcseam.RcIntegration.startServer(this)
+        org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
         scope.launch {
             app.sipAccountRepository.accounts.collectLatest { accounts ->
                 // Pre-unlock CE reads can spuriously emit empty: never sync
@@ -197,8 +197,8 @@ class SipForegroundService : Service() {
                 val directPushEnabled = app.pushLifecycle.keepsServiceAlive()
                 // #489: an enabled remote-control session also keeps the
                 // service (and its loopback transport) alive.
-                val remoteEnabled = RcServer.isEnabledNow() ||
-                    RcKeys.isEnabled(applicationContext.filesDir)
+                val remoteEnabled = RemoteControlAppServer.isEnabledNow() ||
+                    RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)
                 // Pre-unlock the CE stores are unreadable and the accounts
                 // flow can spuriously emit empty: never stopSelf on that
                 // evidence (issue #2 coldboot) — wait for unlock, when the
@@ -221,9 +221,9 @@ class SipForegroundService : Service() {
         // the service is recreated, so the next API leg finds a dead
         // listener. startServer is idempotent while running; the marker
         // (removed only by the settings kill switch) is the intent signal.
-        if (RcKeys.isEnabled(applicationContext.filesDir)) {
+        if (RemoteControlKeyLoader.isEnabled(applicationContext.filesDir)) {
             runCatching {
-                org.evensteven.phone.rcseam.RcIntegration.startServer(this)
+                org.evensteven.phone.remote.RemoteControlIntegration.startServer(this)
             }
         }
         return START_STICKY
@@ -243,7 +243,7 @@ class SipForegroundService : Service() {
         val cfg = app.settingsRepository.current
         val shouldStayAlive = app.sipAccountRepository.getAccounts().any { it.enabled } ||
             cfg.embeddedTailscaleEnabled ||
-            RcServer.isEnabledNow() ||
+            RemoteControlAppServer.isEnabledNow() ||
             app.pushLifecycle.keepsServiceAlive()
         if (shouldStayAlive) {
             start(applicationContext)
@@ -265,7 +265,7 @@ class SipForegroundService : Service() {
         // #489 B2 amendment: remote-control server stops BEFORE the
         // embedded tailnet (below), so no tsnet-proxied connection can
         // reach a live listener after the node goes down.
-        RcServer.stop()
+        RemoteControlAppServer.stop()
         unregisterNetworkRecoveryCallback()
         releaseWifiLock()
         EvenStevenApp.instance.pushLifecycle.stop()

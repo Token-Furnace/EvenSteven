@@ -5,9 +5,8 @@ import org.evensteven.phone.model.*
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmTapDirection
-import org.evensteven.phone.rcseam.EvenStevenCaption
-import org.evensteven.phone.rcseam.EvenStevenEvent
-import org.evensteven.phone.rcseam.EvenStevenEventSanitizer
+import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.remotecontrol.EvenStevenEventSanitizer
 
 /**
  * Coordinator-owned caption state machine: engine events -> UI storage model.
@@ -42,7 +41,7 @@ class CaptionStore(
     connectElapsedMs: Long,
     private val currentGeneration: () -> Long,
     private val onUpdate: (LiveCaptions) -> Unit = {},
-    private val onCaptionEvent: (EvenStevenCaption) -> Unit = {},
+    private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
 ) : CaptionSink {
 
     private val lock = Any()
@@ -174,7 +173,7 @@ class CaptionStore(
         lastTMs[dir] = tMs
         emitCaptionLocked(
             captionEvent(
-                kind = EvenStevenCaption.KIND_PARTIAL,
+                kind = EvenStevenEvent.Caption.KIND_PARTIAL,
                 direction = dir,
                 utteranceId = localUtteranceId,
                 text = text,
@@ -221,7 +220,7 @@ class CaptionStore(
 
         emitCaptionLocked(
             captionEvent(
-                kind = EvenStevenCaption.KIND_FINAL,
+                kind = EvenStevenEvent.Caption.KIND_FINAL,
                 direction = dir,
                 utteranceId = localUtteranceId,
                 text = text,
@@ -284,9 +283,9 @@ class CaptionStore(
         emitCaptionLocked(
             captionEvent(
                 kind = if (stalled) {
-                    EvenStevenCaption.KIND_ENGINE_STALLED
+                    EvenStevenEvent.Caption.KIND_ENGINE_STALLED
                 } else {
-                    EvenStevenCaption.KIND_GAP
+                    EvenStevenEvent.Caption.KIND_GAP
                 },
                 direction = dir,
                 startMs = tMs,
@@ -306,7 +305,7 @@ class CaptionStore(
             // Decoder pause / no engine are engine-health facts on the same stream.
             emitCaptionLocked(
                 captionEvent(
-                    kind = EvenStevenCaption.KIND_ENGINE_STALLED,
+                    kind = EvenStevenEvent.Caption.KIND_ENGINE_STALLED,
                     direction = null,
                     reason = when (state) {
                         CaptionsState.UNAVAILABLE -> REASON_ENGINE_UNAVAILABLE
@@ -445,15 +444,15 @@ class CaptionStore(
         reason: String? = null,
         droppedMs: Long? = null,
         gapCount: Int? = null,
-    ): EvenStevenCaption = EvenStevenCaption(
+    ): EvenStevenEvent.Caption = EvenStevenEvent.Caption(
         tMono = 0L,
         tWall = 0L,
         screen = SCREEN,
         call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
         kind = kind,
         side = when (direction) {
-            CaptionDirection.NEAR -> EvenStevenCaption.SIDE_NEAR
-            CaptionDirection.FAR -> EvenStevenCaption.SIDE_FAR
+            CaptionDirection.NEAR -> EvenStevenEvent.Caption.SIDE_NEAR
+            CaptionDirection.FAR -> EvenStevenEvent.Caption.SIDE_FAR
             null -> null
         },
         utteranceId = utteranceId,
@@ -466,7 +465,7 @@ class CaptionStore(
     )
 
     /** Runs the event callback under the lock: canonical order, no re-entry. */
-    private fun emitCaptionLocked(event: EvenStevenCaption) {
+    private fun emitCaptionLocked(event: EvenStevenEvent.Caption) {
         onCaptionEvent(event)
     }
 

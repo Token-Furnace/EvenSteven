@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
  * part owns the allowlist).
  */
 interface RemoteControlSessionSeam {
-    val indicatorState: StateFlow<org.evensteven.phone.rcseam.RcIndicatorState>
+    val indicatorState: StateFlow<org.evensteven.remotecontrol.RemoteControlSessionIndicatorState>
     fun enable()
     fun stopAll()
 }

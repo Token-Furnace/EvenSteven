@@ -143,8 +143,8 @@ import org.evensteven.phone.model.callPhaseLabelRes
 import org.evensteven.phone.ui.CappedFontScale
 import org.evensteven.phone.model.labelKey
 import org.evensteven.phone.model.screeningNotice
-import org.evensteven.phone.rcseam.RcHostRegister
-import org.evensteven.phone.rcseam.EvenStevenTextDeduper
+import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.remotecontrol.EvenStevenTextDeduper
 
 @Composable
 internal fun PixelInCallScreen(
@@ -254,7 +254,7 @@ internal fun PixelInCallScreen(
     val eventDeduper = remember { EvenStevenTextDeduper() }
     // #489 W2: top-of-stack seen host with this screen's dialog state;
     // InCallActivity registers the base host underneath.
-    RcHostRegister(
+    RegisterRemoteControlHost(
         activityName = "org.evensteven.phone.ui.incall.InCallActivity",
         activeTab = { null },
         openDialogs = {

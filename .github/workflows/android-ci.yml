@@ -322,15 +322,16 @@ jobs:
 
       - name: "Build and verify the Google Play bundle (docs/PLAY-BUNDLE.md)"
         run: |
-          gradle :app:bundleSmsRoleProofRelease -PplayShip=true -PsmsRoleProof=true -PsmsProofShip=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
+          gradle :app:bundleRelease -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
+          gradle :app:testReleaseUnitTest --no-daemon --console=plain
           python3 scripts/check_play_manifest.py --mode sms \
-            app/build/intermediates/merged_manifest/smsRoleProofRelease/processSmsRoleProofReleaseMainManifest/AndroidManifest.xml
+            app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
           BUNDLETOOL_VERSION=1.18.3
           BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
           curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool-play.jar" \
             "https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
           echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool-play.jar" | sha256sum -c -
-          AAB="$(find app/build/outputs/bundle/smsRoleProofRelease -name '*.aab')"
+          AAB="$(find app/build/outputs/bundle/release -name '*.aab')"
           java -jar "$RUNNER_TEMP/bundletool-play.jar" dump manifest --bundle="$AAB" --xpath=/manifest/@android:versionCode | grep -E '^[0-9]+0$'
           keytool -genkeypair -keystore "$RUNNER_TEMP/ci-play.keystore" \
             -alias ci-test -keyalg RSA -keysize 2048 -validity 30 \

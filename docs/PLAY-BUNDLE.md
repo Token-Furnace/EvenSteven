@@ -5,24 +5,34 @@ screening, SIP calling and texting, and live captions, starting with the first
 closed test. This replaces the earlier decision to keep SMS out of the Play
 build. All other builds keep their old contents.
 
+The Play bundle is the normal release build from main, bundled: no special
+flavor, no Play-only switches. Every capability the release build carries
+(SIM texting once #1299 lands, captions) is in the bundle by being in the
+release build.
+
 ## Build
 
 ```sh
-gradle :app:bundleSmsRoleProofRelease -PplayShip=true -PsmsRoleProof=true -PsmsProofShip=true \
-  -PmoonshineEngine -PlinphoneTapNative
+gradle :app:bundleRelease -PmoonshineEngine -PlinphoneTapNative
 ```
 
-A missing flag stops the build, and so does `-PabiSplits`: Gradle cannot build a
-bundle with APK splits. Play splits the bundle by ABI itself. The version code is `B*10`
-([RELEASING.md](RELEASING.md) section 1), with `B` at least 15: the first
-bundle is 150, above every lab build on the test phones. Play never accepts a code twice, so
-raise `B` between uploads.
+`-PabiSplits` must not be combined with the bundle: Gradle refuses a bundle
+with APK splits, and Play splits the bundle by ABI itself. The version code is
+`B*10` (docs/RELEASING.md section 1), with `B` at least 15: the first bundle
+is 150, above every lab build on the test phones. Play never accepts a code
+twice, so raise `B` between uploads.
 
 ## Checks
 
 `scripts/check_play_manifest.py --mode sms` compares the merged manifest with
 the exact permission list and the exact SMS entry points.
 Without `--mode` it still refuses every SMS permission and entry point.
+
+CI builds the bundle, runs the release unit tests on that same build, checks
+the merged manifest, dumps the version code, rebuilds arm64 splits from the
+bundle with a throwaway keystore and verifies their 16 KB alignment and the
+required libraries (job "Build and verify the Google Play bundle" in
+.github/workflows/android-ci.yml).
 
 ## Before uploading
 

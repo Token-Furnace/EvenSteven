@@ -166,7 +166,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest")
     parser.add_argument("--mode", choices=("standard", "sms"), default="standard",
-                        help="sms: the Play bundle (-PplayShip=true). standard: no SMS")
+                        help="sms: the Play bundle with SMS (docs/PLAY-BUNDLE.md). standard: no SMS")
     args = parser.parse_args()
     check(ET.parse(args.manifest).getroot(), args.mode)
     print(f"Verified {args.mode} release package, SDK floor, debug flags, call screening "

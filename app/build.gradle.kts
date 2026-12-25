@@ -133,24 +133,13 @@ if (moonshineEngine && moonshineModelsDir != null) {
     }
 }
 
-// SMS ship builds (docs/SMS-NONPLAY-RELEASE.md): enables the smsRoleProof
-// *release* variant. A build that sets neither property has no carrier SMS.
+// Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
+// enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
+// The Play build never sets either property, so it stays SMS-free by construction.
 val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"
 if (smsProofShip && !smsRoleProof) {
     throw org.gradle.api.GradleException(
         "-PsmsProofShip=true requires -PsmsRoleProof=true (see docs/SMS-NONPLAY-RELEASE.md)"
-    )
-}
-
-// Google Play bundle (docs/PLAY-BUNDLE.md, owner decision 2026-12-23): dialer,
-// SIM texting and captions in one build. Needs the Play Console SMS and Call Log
-// declaration. Unset (every other build): nothing changes.
-val playShip = providers.gradleProperty("playShip").orNull == "true"
-if (playShip && !(smsProofShip && moonshineEngine && linphoneTapNative && !enableAbiSplits)) {
-    throw org.gradle.api.GradleException(
-        "-PplayShip=true needs -PsmsRoleProof=true -PsmsProofShip=true -PmoonshineEngine " +
-            "-PlinphoneTapNative, and no -PabiSplits: Gradle cannot build a bundle with APK " +
-            "splits (see docs/PLAY-BUNDLE.md)"
     )
 }
 
@@ -398,17 +387,6 @@ android {
                 // must stay .so-free (AGENTS.md, #44 dep-guard).
                 jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
             }
-            // #remote-removal Play gate: the app-side remote-control package
-            // (org.evensteven.phone.remote) compiles only outside the Play
-            // bundle. Play (-PplayShip=true) compiles the no-op seam stubs in
-            // src/remoteControlStub instead, so entry-point call sites become
-            // no-ops while lab/debug builds keep the real implementation
-            // byte-identical (SeamAliases typealiases).
-            if (playShip) {
-                java.srcDir("src/remoteControlStub/java")
-            } else {
-                java.srcDir("src/remoteControlFull/java")
-            }
             // Issue #834: exactly one Moonshine catalog is on the source path.
             // Full: real PUSH backend (imports ai.moonshine.*, AAR present).
             // Stub: same function, empty list, no AAR import - so the default
@@ -528,7 +506,7 @@ android {
                 // AGP concatenates defaultConfig.versionNameSuffix (the
                 // commit suffix above) THEN this flavor suffix, giving
                 // 1.1.9-dev+g<sha>.<time>-smsproof (badging-verified).
-                versionNameSuffix = if (playShip) "" else "-smsproof"
+                versionNameSuffix = "-smsproof"
             }
         }
     }
@@ -566,16 +544,20 @@ android {
     }
 }
 
-if (enableAbiSplits || playShip) {
+// The Google Play bundle is the normal release build, bundled without APK
+// splits (docs/PLAY-BUNDLE.md): AGP refuses a bundle together with
+// -PabiSplits, so the bundle sets the split code B*10 itself here.
+val playBundle = !engineFree &&
+    gradle.startParameter.taskNames.any { it.endsWith(":app:bundleRelease") }
+
+if (enableAbiSplits || playBundle) {
     val abiCodes = mapOf(
         "armeabi-v7a" to 1,
         "arm64-v8a" to 2
     ) + if (moonshineEngine && moonshineEmulatorAbi) mapOf("x86_64" to 4) else emptyMap()
     androidComponents {
         onVariants { variant ->
-            // Test phones already run lab builds up to 127, so a Play bundle starts
-            // at B = 15 (v1.2.0) even while main still carries a lower B.
-            val baseCode = (android.defaultConfig.versionCode ?: 12).let { if (playShip) maxOf(it, 15) else it }
+            val baseCode = (android.defaultConfig.versionCode ?: 12).let { if (playBundle) maxOf(it, 15) else it }
             variant.outputs.forEach { output ->
                 val abiFilter = output.filters
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
@@ -585,8 +567,7 @@ if (enableAbiSplits || playShip) {
                 // any SMS artifact must upgrade any standard artifact of the
                 // same version on a phone (one-app rule), so ship codes are
                 // B*10+5/+6/+7 instead of the standard B*10+0/+1/+2.
-                // Play bundles use B*10 (docs/RELEASING.md §1).
-                val shipOffset = if (smsProofShip && !playShip) 5 else 0
+                val shipOffset = if (smsProofShip && !playBundle) 5 else 0
                 output.versionCode.set(baseCode * 10 + abiOffset + shipOffset)
             }
         }

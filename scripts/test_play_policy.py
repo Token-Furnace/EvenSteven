@@ -66,8 +66,9 @@ class PlayPolicy(unittest.TestCase):
             self.assertIn(dep, gradle)
             self.assertIn("if (smsRoleProof)", gradle[:gradle.index(dep)])
         # Proof variants are debug-only unless the explicit non-Play ship
-        # property is set (docs/SMS-NONPLAY-RELEASE.md): a build that
-        # sets neither property cannot produce any SMS variant. Shipping requires the proof property (fail-fast).
+        # property is set (docs/SMS-NONPLAY-RELEASE.md): the Play build
+        # sets neither property, so it still cannot produce any SMS
+        # variant. Shipping requires the proof property (fail-fast).
         self.assertRegex(
             gradle,
             r'if \(smsRoleProof && !smsProofShip && variant\.buildType != "debug"\) \{\s*variant\.enable = false')
@@ -86,14 +87,6 @@ class PlayPolicy(unittest.TestCase):
         self.assertNotIn("SMS_DELIVER", manifest_text)
         self.assertNotIn("WAP_PUSH_DELIVER", manifest_text)
         self.assertNotIn("RESPOND_VIA_MESSAGE", manifest_text)
-
-    def test_play_bundle_is_explicit(self):
-        # Owner decision 2026-12-23 (docs/PLAY-BUNDLE.md): the Play bundle has
-        # SIM texting, but only with -PplayShip=true and both SMS properties.
-        gradle = (APP / "build.gradle.kts").read_text()
-        self.assertIn('val playShip = providers.gradleProperty("playShip").orNull == "true"', gradle)
-        self.assertIn(
-            'if (playShip && !(smsProofShip && moonshineEngine && linphoneTapNative && !enableAbiSplits))', gradle)
 
     def test_disguised_sms_access_is_caught(self):
         for disguised in (

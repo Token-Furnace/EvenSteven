@@ -2268,9 +2268,9 @@
         "tap -> onTapToEnd() ends the remote-control session"
       ],
       "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar",
-      "codeRef": "app/src/remoteControlFull/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
       "dataSource": "RemoteControlSessionManager.state (indicatorRequired, activeSessionCount, activeTransports)",
-      "dataRef": "app/src/remoteControlFull/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",

@@ -210,7 +210,7 @@ import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
-import org.evensteven.phone.rcseam.RcHostRegister
+import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.rejectingOnAllLines
@@ -644,8 +644,8 @@ private fun EvenStevenMainScreen(
 
     // #489 W2: register this composition as the remote-control seen host.
     // Tab/dialog lambdas are re-read at capture time (rememberUpdatedState
-    // in RcHostRegister), so no re-registration on state change.
-    RcHostRegister(
+    // in RegisterRemoteControlHost), so no re-registration on state change.
+    RegisterRemoteControlHost(
         activityName = "org.evensteven.phone.ui.MainActivity",
         activeTab = { MainTab.fromIndex(selectedTab).name.lowercase() },
         openDialogs = {
@@ -889,7 +889,7 @@ private fun EvenStevenMainScreen(
             // arms the service — its onCreate hosts the loopback server.
             // Started from foreground activity context (FGS allowed);
             // the Application.onCreate attempt alone can be denied.
-            org.evensteven.phone.rcseam.RcKeys.isEnabled(context.filesDir)
+            org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(context.filesDir)
         ) {
             SipForegroundService.start(context)
         }
@@ -1151,7 +1151,7 @@ private fun EvenStevenMainScreen(
             ) {
                 // #489 W4: REMOTE CONTROL banner — first child so it is above
                 // search/banners; renders nothing unless a session is active.
-                org.evensteven.phone.rcseam.RcIndicatorBanner(
+                org.evensteven.phone.remote.RemoteControlIndicatorBanner(
                     state = remoteControlState,
                     onTapToEnd = { app.remoteControlSessionManager.stopAll() }
                 )
@@ -2192,10 +2192,12 @@ private fun EvenStevenMainScreen(
                     org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==
                     org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD
                 ) {
-                    org.evensteven.phone.sms.textSimLines(app, simInventory).map { line ->
+                    simInventory.bindings.mapNotNull { binding ->
+                        val subId = binding.subscriptionId?.takeIf { it >= 0 }
+                            ?: return@mapNotNull null
                         org.evensteven.phone.ui.messages.AccountOptionUi(
-                            id = "carrier:${line.subscriptionId}",
-                            label = line.descriptor.effectiveLabel,
+                            id = "carrier:$subId",
+                            label = binding.descriptor.effectiveLabel,
                             registrationKind = org.evensteven.phone.ui.messages.RegistrationKind.REGISTERED,
                             isSelected = false,
                         )

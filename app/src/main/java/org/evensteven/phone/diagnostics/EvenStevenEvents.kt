@@ -2,14 +2,12 @@ package org.evensteven.phone.diagnostics
 
 import android.os.SystemClock
 import android.util.Log
-import org.evensteven.phone.rcseam.EvenStevenEventPage
-import org.evensteven.phone.rcseam.EvenStevenCaption
-import org.evensteven.phone.rcseam.EvenStevenEvent
-import org.evensteven.phone.rcseam.EvenStevenEventDispatcher
-import org.evensteven.phone.rcseam.EvenStevenEventJson
-import org.evensteven.phone.rcseam.EvenStevenEventRingBuffer
-import org.evensteven.phone.rcseam.EvenStevenEventSanitizer
-import org.evensteven.phone.rcseam.EvenStevenEventSink
+import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.remotecontrol.EvenStevenEventDispatcher
+import org.evensteven.remotecontrol.EvenStevenEventJson
+import org.evensteven.remotecontrol.EvenStevenEventRingBuffer
+import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import org.evensteven.remotecontrol.EvenStevenEventSink
 
 /**
  * EvenSteven live-call event stream (issue #489, Steve priority; #624 HOLD rework).
@@ -126,7 +124,7 @@ object EvenStevenEvents {
      * emission; the caller (CaptionPipeline) already enforces "captions on for
      * this call". The ring keeps the full event; the logcat line is redacted.
      */
-    fun caption(event: EvenStevenCaption): EvenStevenEvent? =
+    fun caption(event: EvenStevenEvent.Caption): EvenStevenEvent? =
         if (gateProvider()) dispatcher.emit(event) else null
 
     /**
@@ -140,9 +138,9 @@ object EvenStevenEvents {
         after: Long,
         max: Int,
         waitMs: Long,
-    ): EvenStevenEventPage =
+    ): EvenStevenEventRingBuffer.EventPage =
         if (!isGateEnabled()) {
-            EvenStevenEventPage(after, after, 0L, emptyList())
+            EvenStevenEventRingBuffer.EventPage(after, after, 0L, emptyList())
         } else {
             ring.poll(after, max, waitMs)
         }
