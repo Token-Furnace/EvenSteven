@@ -4853,7 +4853,7 @@
         "tap -> setVoipMsToken(account.id, null); storedToken = null"
       ],
       "codePath": "TextButton(onClick = { remove }) testTag voipms_token_remove",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={app.sipAccountRepository.setVoip}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={sipAccounts.setVoipMsToken(accou}`",
       "dataSource": "storedToken; sipAccountRepository",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow`",
       "enginePaths": {
@@ -4862,7 +4862,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "token set",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={app.sipAccountRepository.setVoip}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={sipAccounts.setVoipMsToken(accou}`"
     },
     {
       "id": "voipms_token_reveal_button",
