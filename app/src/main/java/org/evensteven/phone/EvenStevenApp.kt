@@ -434,7 +434,7 @@ class EvenStevenApp : Application() {
             IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        settingsRepository = SettingsRepository(this)
+        settingsRepository = SettingsRepository(this, transcriptTapAllowed = BuildConfig.DEBUG)
         // #844: per-account ring settings (each SIP account / SIM), read by
         // the incoming-ring controller and the settings sheet.
         ringSettingsRepository = RingSettingsRepository(this)

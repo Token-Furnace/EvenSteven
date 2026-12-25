@@ -62,6 +62,10 @@ class SettingsRepository(
     context: Context,
     /** #834 NPU gate: live captions only on phones with a supported NPU. */
     private val captionsSupported: () -> Boolean = LiveCaptionsSupport::supported,
+    // The test recorder writes both sides of a call as plain audio files. A
+    // release build ignores its switch, also one saved by an earlier lab build.
+    // Off unless the caller allows it; EvenStevenApp does so in lab builds only.
+    private val transcriptTapAllowed: Boolean = false,
 ) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -88,6 +92,7 @@ class SettingsRepository(
         // codec; AppSettings defaults stay fail-open until a writer lands.
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
         val snapshot = base.copy(
+            transcriptTapEnabled = transcriptTapAllowed && base.transcriptTapEnabled,
             screeningEnabled = screening.enabled,
             screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
@@ -442,6 +447,7 @@ class SettingsRepository(
     }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
+        if (!transcriptTapAllowed) return
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
         _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
     }
