@@ -3129,6 +3129,27 @@ class UnifiedCallCoordinator(
         // Same ordering guard as toggleSipVideo above.
         if (videoToggles.isCurrent(info.callId, seq)) {
             _sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)
+            // #1211: an accepted remote upgrade claims the peer's picture
+            // optimistically; the engine report stays authoritative once it
+            // arrives (never downgrade it, only fill the pre-settle false).
+            // Decline/denied keep exactly the previous behaviour.
+            if (result.canAccept) {
+                _sipActiveCall.value = SipCallTransitions.acceptRemotePicture(
+                    _sipActiveCall.value, info.callId, result.info.remoteVideoEnabled
+                ) ?: _sipActiveCall.value
+                // #1211: the settled video chip may lag the accept (params
+                // settle without a re-fired video-state callback on the
+                // answering side), so apply it straight from stats when the
+                // engine already negotiated it. Skipped when a synchronous
+                // rejection invalidated the attempt (guard above). #754: never
+                // overwrite a shown media-interrupted badge with the chip.
+                val chip = engine?.getCallStats(info.callId)?.let { SipCallTransitions.settledVideoChip(it) }
+                if (chip != null && !mediaInterruptedBadge.isShownFor(info.callId)) {
+                    updateSipCallById(info.callId) { current ->
+                        SipCallTransitions.applySettledVideoChip(current, info.callId, chip)
+                    }
+                }
+            }
             if (result.shouldUpgradeToSpeaker) {
                 selectSipAudioRoute(AudioRoute.SPEAKER)
             }
@@ -3222,6 +3243,20 @@ class UnifiedCallCoordinator(
         onSipLog(debugFigureLine)
         if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
         checkCallQuality(nowMs, snapshot)
+        // #1211: the settled video chip may never re-fire on the answering
+        // side, so re-apply it from stats while the remote picture is claimed
+        // but the badge still lacks the negotiated video codec. Remote off
+        // (peer refused/stopped) keeps the engine's audio-only badge. #754:
+        // while a media-interrupted badge is shown it wins — the codec label
+        // comes back via the badge slot restore on recovery, not per tick.
+        if (info.remoteVideoEnabled && !mediaInterruptedBadge.isShownFor(callKey)) {
+            val chipNow = snapshot?.let { SipCallTransitions.settledVideoChip(it) }
+            if (chipNow != null) {
+                updateSipCallById(callKey) { current ->
+                    SipCallTransitions.applySettledVideoChip(current, callKey, chipNow)
+                }
+            }
+        }
         if (state != mediaLastState) {
             when (state) {
                 MediaHealthState.MEDIA_INTERRUPTED -> {
