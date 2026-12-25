@@ -280,6 +280,26 @@ interface SipEngine {
     fun hasCall(key: String): Boolean
 
     /**
+     * #1330 marker (sip-net settle ask on #1330, agreed by silence): true while
+     * [key]'s call owes its hang-up - its end was deferred because the
+     * transport could not be proven alive (offline End, media-loss defer), and
+     * the BYE is owed until the line registers again (#1330 spec item 5). Such
+     * a call must hang up first: it is never repaired or resumed meanwhile.
+     * Default off: engines without deferred-end debt report false, so baresip
+     * and the fakes are unchanged.
+     */
+    fun owesHangup(key: String): Boolean = false
+
+    /**
+     * #1330 push seam (sip-net settle ask on #1330, agreed by silence): record
+     * ([owed]=true) or discharge ([owed]=false) the deferred-end debt for
+     * [key]'s call. The coordinator calls true when it records the debt for the
+     * deferred end (PendingByeTracker.record site) and false when discharged
+     * (confirmDone / dialog gone). Default no-op.
+     */
+    fun noteOwedHangup(key: String, owed: Boolean) {}
+
+    /**
      * Issue #55: true only when [key] is a live, not-yet-answered incoming
      * call in this engine right now (not ended, not answered elsewhere, not
      * merely a stale entry awaiting `Released`). The coordinator consults

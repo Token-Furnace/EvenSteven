@@ -229,6 +229,10 @@ class LinphoneEngine(
     // #1314 fix (4): emergency call keys (placed through makeEmergencyCall) - their
     // repair update never waits behind the settle window or the retry queue.
     private val emergencyByKey = HashSet<String>()
+    // #1330 marker storage (sip-net settle ask on #1330, agreed by silence): the
+    // deferred-end debt keys pushed by the coordinator through noteOwedHangup;
+    // exists ONCE - the contract query owesHangup reads exactly this set.
+    private val owedHangupKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
@@ -1080,8 +1084,13 @@ class LinphoneEngine(
     private fun checkRepair() {
         if (!repairArmed || closedFlag) return
         val now = SystemClock.elapsedRealtime()
+        // #1330 spec item 5: a call that owes its hang-up (deferred offline end,
+        // BYE owed until the line registers again) is skipped here - it must
+        // hang up first, never repaired or resumed by this sender.
         val eligible = calls.entries
-            .filter { (key, _) -> key !in endedKeys && key !in repairSentKeys }
+            .filter { (key, _) ->
+                key !in endedKeys && key !in repairSentKeys && !owesHangup(key)
+            }
             .mapNotNull { (key, call) ->
                 val st = runCatching { call.state }.getOrNull() ?: return@mapNotNull null
                 if (st in REPAIRABLE_CALL_STATES) key else null
@@ -3228,6 +3237,13 @@ class LinphoneEngine(
     }
 
     override fun hasCall(key: String): Boolean = calls.containsKey(key)
+
+    // #1330 marker: the contract query reads the storage pushed by the coordinator.
+    override fun owesHangup(key: String): Boolean = key in owedHangupKeys
+
+    override fun noteOwedHangup(key: String, owed: Boolean) {
+        if (owed) owedHangupKeys.add(key) else owedHangupKeys.remove(key)
+    }
 
     /**
      * Issue #55 live gate: the call must still exist in the engine, still be

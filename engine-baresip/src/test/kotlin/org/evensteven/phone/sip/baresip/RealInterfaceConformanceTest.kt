@@ -17,7 +17,8 @@ class RealInterfaceConformanceTest {
         "refreshRegistrations", "onAppForeground", "onNetworkAvailable", "onPushWake",
         "removeAll", "shutdown", "makeCall", "answer", "setVideoWindows", "setVideoEnabled",
         "respondToRemoteVideoUpgrade", "switchCamera", "canSwitchCamera", "verifyZrtpSas",
-        "decline", "hangup", "hasCall", "reconcileEnd", "getCallStats", "setMute", "setHold", "canHold", "sendDtmf",
+        "decline", "hangup", "hasCall", "owesHangup", "noteOwedHangup", // #1330 marker (query + push seam, default-off)
+        "reconcileEnd", "getCallStats", "setMute", "setHold", "canHold", "sendDtmf",
         "setAudioRoute", "availableRoutes", "availableCaptureRoutes", "currentRoute",
         "canRecordCall", "startRecording", "stopRecording",
         "mergeIntoConference", "removeParticipant", "canConference", // #59 capability
@@ -68,18 +69,26 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe48Operations() {
+    fun realEngineSurfaceIsExactlyThe50Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47, + refreshGate (#1314) = 48.
+        // + makeEmergencyCall = 47, + refreshGate (#1314) = 48, + owesHangup/noteOwedHangup (#1330) = 50.
         // refreshGate is the only new public operation: #1314's callUpdateOpen and
         // hasReallyBrokenRegistrations stay private Linphone-engine internals behind
         // the gate, so the engine-neutral interface exposes just the gate contract
         // (false only while an in-dialog call update is unanswered and no line is
         // really broken); Baresip keeps the default true and never blocks a refresh.
-        assertEquals(48, operations.size)
+        // #1330 marker (sip-net settle ask on #1330, agreed by silence): sip-core's
+        // proposal has the 'owes a hang-up' marker on the SipEngine contract so it
+        // exists ONCE - query owesHangup(key) default false, push seam
+        // noteOwedHangup(key, owed) default no-op; PR #1325 checkRepair consumes the
+        // query and excludes owesHangup(key) keys from the repair pass (they must
+        // hang up first, never repaired or resumed). Both default-off so baresip
+        // and the fakes keep today's behaviour; LinphoneEngine implements the
+        // storage once behind the two overrides.
+        assertEquals(50, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
