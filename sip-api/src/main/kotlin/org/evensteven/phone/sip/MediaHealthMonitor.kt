@@ -115,6 +115,16 @@ enum class MediaHealthState {
  *   transient network stall and a SIP re-INVITE media pause.
  * - [DEFAULT_CONFIRM_LOSS_AFTER_MS] = 18 s: the recovery window is 6 s, and
  *   18 s + 1 s sampling + hangup stays inside BASICS B6's 30 s.
+ * - [DEFAULT_CONFIRM_RTP_ONLY_AFTER_MS] = 30 s (#1227 follow-up, measured
+ *   2026-12-24): RTCP arriving alone must not keep an answered, not-held
+ *   call alive forever — a bridging PBX keeps sending its own RTCP on the
+ *   surviving leg after the far app dies (measured 67 s of RTCP-only samples
+ *   after a peer crash, call ended at 85 s instead of ~18 s). RTP absence
+ *   therefore confirms at 30 s even while RTCP continues, but only once
+ *   the peer has sent RTP at some point: a peer that never sent media
+ *   (sendonly announcement) is not judged by this clock. A muted peer
+ *   still sends silence RTP, so its clock does not age. RFC 3550 section
+ *   6.4: RTCP reports are control traffic about the RTP session, not media.
  * - [DEFAULT_START_GRACE_MS] = 5 s: media after "connected" still needs ICE /
  *   DTLS-SRTP / ACK before the first packet can arrive.
  */
@@ -122,10 +132,14 @@ class MediaHealthMonitor(
     private val interruptAfterMs: Long = DEFAULT_INTERRUPT_AFTER_MS,
     private val confirmLossAfterMs: Long = DEFAULT_CONFIRM_LOSS_AFTER_MS,
     private val startGraceMs: Long = DEFAULT_START_GRACE_MS,
+    private val confirmRtpOnlyAfterMs: Long = DEFAULT_CONFIRM_RTP_ONLY_AFTER_MS,
 ) {
     init {
         require(confirmLossAfterMs > interruptAfterMs) {
             "the confirmation window must be longer than the interruption window"
+        }
+        require(confirmRtpOnlyAfterMs > interruptAfterMs) {
+            "the RTP-only confirmation window must be longer than the interruption window"
         }
     }
 
@@ -133,6 +147,8 @@ class MediaHealthMonitor(
     private var paused = false
     private var monitoringSinceMs = 0L
     private var lastActivityMs: Long? = null
+    private var lastRtpActivityMs: Long? = null
+    private var peerEverSentRtp = false
     private var baseline: MediaActivitySample? = null
     private var state = MediaHealthState.NOT_MONITORING
     private var previousSentPackets: Long? = null
@@ -188,6 +204,8 @@ class MediaHealthMonitor(
         paused = false
         monitoringSinceMs = nowMs
         lastActivityMs = null
+        lastRtpActivityMs = null
+        peerEverSentRtp = false
         baseline = null
         previousSentPackets = null
         lastDebugFigure = null
@@ -209,6 +227,8 @@ class MediaHealthMonitor(
         paused = false
         monitoringSinceMs = nowMs
         lastActivityMs = null
+        lastRtpActivityMs = null
+        peerEverSentRtp = false
         baseline = null
         previousSentPackets = null
         lastDebugFigure = null
@@ -223,6 +243,8 @@ class MediaHealthMonitor(
         previousSentPackets = null
         lastDebugFigure = null
         lastActivityMs = null
+        lastRtpActivityMs = null
+        peerEverSentRtp = false
         state = MediaHealthState.NOT_MONITORING
     }
 
@@ -243,32 +265,47 @@ class MediaHealthMonitor(
         }
         val previous = baseline
         baseline = sample
-        val active = if (previous == null) {
-            // First sample: existing counters mean RX already happened; a
-            // counter reset (lower value) is a fresh stream, not a dead one.
-            sample.rxPackets > 0L || sample.rxBytes > 0L || sample.rtcpActive
+        // RTP activity only: received counters advanced (a decrease is a
+        // fresh stream after restart, also activity). RTCP alone is NOT
+        // RTP activity (#1227 follow-up): a bridging PBX keeps sending its
+        // own RTCP on the surviving leg after the far app dies, which
+        // masked a peer crash for 85 s on 2026-12-24 (measured).
+        val rtpAdvanced = if (previous == null) {
+            sample.rxPackets > 0L || sample.rxBytes > 0L
         } else {
-            sample.rxPackets > previous.rxPackets || sample.rxBytes > previous.rxBytes ||
-                sample.rxPackets < previous.rxPackets || sample.rxBytes < previous.rxBytes ||
-                sample.rtcpActive
+            sample.rxPackets != previous.rxPackets || sample.rxBytes != previous.rxBytes
         }
-        if (active) {
+        if (rtpAdvanced) {
+            peerEverSentRtp = true
+            lastRtpActivityMs = nowMs
             lastActivityMs = nowMs
             state = if (state == MediaHealthState.MEDIA_INTERRUPTED) {
-                // A packet after an interruption: possible recovery, decided
-                // by the next sample. The loss clock restarts here - a peer
-                // that still sends anything is not a BASICS B6 far-end death.
+                // RTP after an interruption: possible recovery, decided by
+                // the next sample. The loss clocks restart here.
                 MediaHealthState.RECOVERY_IN_PROGRESS
             } else {
                 MediaHealthState.ESTABLISHED
             }
             return state
         }
-        val clockStartMs = lastActivityMs ?: (monitoringSinceMs + startGraceMs)
-        val elapsedMs = nowMs - clockStartMs
+        if (sample.rtcpActive) {
+            // Control traffic only: refreshes the any-activity clock (a peer
+            // that never sent RTP — sendonly announcement — stays alive on
+            // RTCP alone) but never the RTP clock.
+            lastActivityMs = nowMs
+        }
+        val clockStartMs = monitoringSinceMs + startGraceMs
+        val anyElapsedMs = nowMs - (lastActivityMs ?: clockStartMs)
+        val rtpElapsedMs = if (peerEverSentRtp) {
+            nowMs - (lastRtpActivityMs ?: clockStartMs)
+        } else {
+            0L
+        }
         state = when {
-            elapsedMs >= confirmLossAfterMs -> MediaHealthState.CONFIRMED_CONNECTION_LOSS
-            elapsedMs >= interruptAfterMs -> MediaHealthState.MEDIA_INTERRUPTED
+            anyElapsedMs >= confirmLossAfterMs -> MediaHealthState.CONFIRMED_CONNECTION_LOSS
+            rtpElapsedMs >= confirmRtpOnlyAfterMs -> MediaHealthState.CONFIRMED_CONNECTION_LOSS
+            anyElapsedMs >= interruptAfterMs || rtpElapsedMs >= interruptAfterMs ->
+                MediaHealthState.MEDIA_INTERRUPTED
             else -> MediaHealthState.ESTABLISHED
         }
         return state
@@ -278,6 +315,7 @@ class MediaHealthMonitor(
         const val DEFAULT_INTERRUPT_AFTER_MS: Long = 12_000L
         const val DEFAULT_CONFIRM_LOSS_AFTER_MS: Long = 18_000L
         const val DEFAULT_START_GRACE_MS: Long = 5_000L
+        const val DEFAULT_CONFIRM_RTP_ONLY_AFTER_MS: Long = 30_000L
         /** Coordinator sampling cadence; also the detection granularity. */
         const val SAMPLE_INTERVAL_MS: Long = 1_000L
     }

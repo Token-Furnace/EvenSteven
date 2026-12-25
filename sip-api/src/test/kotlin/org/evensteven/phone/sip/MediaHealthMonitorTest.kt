@@ -148,16 +148,35 @@ class MediaHealthMonitorTest {
     }
 
     @Test
-    fun rtcpAloneKeepsItEstablished() {
+    fun rtcpAloneInterruptsThenConfirmsAtRtpBound() {
+        // #1227 follow-up (replaces rtcpAloneKeepsItEstablished): RTCP alone
+        // no longer keeps an answered call alive indefinitely. Measured
+        // 2026-12-24: PBX RTCP masked a peer crash for 67 s.
         val m = monitor()
         m.start(0L)
         m.onSample(0L, sample(packets = 7, rtcp = true))
-        // RTP frozen but RTCP still arriving: must not confirm a loss.
         var now = 0L
-        repeat(60) {
+        repeat(11) {
             now += 1_000L
             assertEquals(MediaHealthState.ESTABLISHED, m.onSample(now, sample(packets = 7, rtcp = true)))
         }
+        repeat(18) {
+            now += 1_000L
+            assertEquals(MediaHealthState.MEDIA_INTERRUPTED, m.onSample(now, sample(packets = 7, rtcp = true)))
+        }
+        now += 1_000L
+        assertEquals(MediaHealthState.CONFIRMED_CONNECTION_LOSS, m.onSample(now, sample(packets = 7, rtcp = true)))
+    }
+
+    @Test
+    fun rtpResumesAfterRtcpOnlyInterruption() {
+        val m = monitor()
+        m.start(0L)
+        m.onSample(0L, sample(packets = 7, rtcp = true))
+        repeat(12) { now -> m.onSample((now + 1) * 1_000L, sample(packets = 7, rtcp = true)) }
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, m.onSample(13_000L, sample(packets = 7, rtcp = true)))
+        assertEquals(MediaHealthState.RECOVERY_IN_PROGRESS, m.onSample(14_000L, sample(packets = 8, rtcp = true)))
+        assertEquals(MediaHealthState.ESTABLISHED, m.onSample(15_000L, sample(packets = 9, rtcp = true)))
     }
 
     @Test
@@ -248,11 +267,11 @@ class MediaHealthMonitorTest {
     fun rtcpFromTheFarSideCountsAsLiveness() {
         val m = monitor()
         m.start(0L)
-        // Known limitation, pinned: RTCP keeps a call alive even with zero RTP.
-        // If a middlebox answers RTCP for a dead far end, this policy cannot
-        // tell the source; PBX-side RTP timeout is the complementary defense.
+        // Peer that never sent RTP (sendonly announcement): the RTP-absence
+        // clock never arms, so RTCP alone keeps the call established even
+        // past the RTP-only bound (#1227 follow-up guard).
         var now = 0L
-        repeat(30) {
+        repeat(45) {
             now += 1_000L
             assertEquals(MediaHealthState.ESTABLISHED, m.onSample(now, sample(rtcp = true)))
         }
