@@ -173,7 +173,7 @@ class SendAttemptDurableTest {
         val store = FakeStore()
         store.queue("r1")
         ProviderMessageSync(port, store, log).run()
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertFalse(log.started("r1"))
 
         store.statuses["r1"] = VoipMessageStatus.SENDING // what a tap on "retry" does

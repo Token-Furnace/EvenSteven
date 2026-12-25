@@ -235,11 +235,11 @@ class ProviderMessageSyncTest {
     }
 
     @Test
-    fun `a refused send records its fixed-category reason as failed`() {
+    fun `a refused send records its fixed-category reason as rejected`() {
         store.queue("r1")
         port.outcome = ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "fixed-category-reason")
         sync.run()
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertEquals("fixed-category-reason", store.errors["r1"])
     }
 
@@ -258,7 +258,7 @@ class ProviderMessageSyncTest {
         port.outcome = ProviderSendOutcome.Answered(ProviderStatus.PENDING)
         port.pages += ProviderFetch.Page(emptyList(), listOf(ProviderStatusChange("r1", ProviderStatus.REFUSED)), "c1")
         sync.run()
-        assertEquals(VoipMessageStatus.FAILED, store.status("r1"))
+        assertEquals(VoipMessageStatus.REJECTED, store.status("r1"))
         assertEquals("", store.errors["r1"])
     }
 
