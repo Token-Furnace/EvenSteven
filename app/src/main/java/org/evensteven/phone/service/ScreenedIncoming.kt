@@ -33,6 +33,8 @@ internal fun sipIncomingStep(
             SipIncomingStep.Publish(decision.note)
         }
     ScreeningDecision.AllowRing, ScreeningDecision.Abandon -> SipIncomingStep.Publish(null)
+    // Texts-only Warn decision: calls never produce it; delivery stays normal.
+    is ScreeningDecision.AllowWarn -> SipIncomingStep.Publish(null)
 }
 
 internal val ScreeningDecision.note: ScreeningNote?

@@ -37,6 +37,8 @@ sealed interface ScreeningOutcome {
 
     data class SilentReject(val reason: RejectReason) : ScreeningOutcome
     data class Reject(val reason: RejectReason) : ScreeningOutcome
+    /** Texts Warn list action: delivered normally AND one warning notice app-side, exactly once after every gate. */
+    data class AllowWithWarn(val listName: String? = null) : ScreeningOutcome
 }
 
 /** Why the call was refused or silenced, or null when it rings. */
@@ -45,6 +47,7 @@ val ScreeningOutcome.blockReason: RejectReason?
         is ScreeningOutcome.SilentReject -> reason
         is ScreeningOutcome.Reject -> reason
         is ScreeningOutcome.Apply -> reason.takeIf { action.isSilent }
+        is ScreeningOutcome.AllowWithWarn -> null
         ScreeningOutcome.Allow, ScreeningOutcome.NoResponse -> null
     }
 
@@ -112,6 +115,8 @@ class ScreeningCoordinator(
             is ScreeningDecision.Apply -> ScreeningOutcome.Apply(decision.action, decision.reason)
             is ScreeningDecision.SilentReject -> ScreeningOutcome.SilentReject(decision.reason)
             is ScreeningDecision.Reject -> ScreeningOutcome.Reject(decision.reason)
+            // Texts-only Warn decision: calls never produce it; keep delivery as AllowWithWarn carries it.
+            is ScreeningDecision.AllowWarn -> ScreeningOutcome.AllowWithWarn(decision.listName)
             ScreeningDecision.Abandon -> ScreeningOutcome.NoResponse
         }
     }
