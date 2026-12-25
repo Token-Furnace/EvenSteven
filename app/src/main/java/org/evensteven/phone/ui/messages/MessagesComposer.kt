@@ -42,7 +42,8 @@ fun MessageComposer(
     state: ThreadUiState,
     onDraftChanged: (String) -> Unit,
     onSend: () -> Unit,
-    onRemovePicture: () -> Unit = {}
+    onRemovePicture: () -> Unit = {},
+    gifStillNotice: String? = null
 ) {
     state.visibleSendError?.let { error ->
         Text(
@@ -55,6 +56,15 @@ fun MessageComposer(
 
     state.attachedPicture?.let { uri ->
         AttachedPicture(uri, removable = !state.sendingPicture, onRemove = onRemovePicture)
+    }
+
+    gifStillNotice?.let { notice ->
+        Text(
+            text = notice,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(bottom = 6.dp).testTag("messages_mms_gif_still_notice")
+        )
     }
 
     Row(

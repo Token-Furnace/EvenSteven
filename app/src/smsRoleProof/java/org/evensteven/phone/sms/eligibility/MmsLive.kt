@@ -60,7 +60,13 @@ internal object MmsLive {
      * cannot start is reported by the caller.
      */
     fun send(c: Context, sub: Int, to: List<String>, image: Uri?, text: String?): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld() || sub < 0 || to.isEmpty()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            // #1153 honesty: the closed role gate is the cause, logged by
+            // category instead of vanishing into a bare false.
+            log("SEND category=sms_role_not_held")
+            return false
+        }
+        if (sub < 0 || to.isEmpty()) return false
         val words = text?.takeIf(String::isNotBlank)
         val wordsPart = words?.let { MmsWire.Part("text/plain", "text.txt", it, it.toByteArray()) }
         if (image == null && wordsPart == null) return false
@@ -74,15 +80,29 @@ internal object MmsLive {
         val cap = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
         // Text and headers share the limit with the picture.
         val room = cap - 20_000 - (wordsPart?.data?.size ?: 0)
-        val jpeg = image?.let { shrink(c, it, room) ?: run { log("SEND category=unreadable_picture"); return false } }
+        // What the picker says the picture is; the shrink decides what the bytes really are.
+        val declared = image?.let { c.contentResolver.getType(it).orEmpty() } ?: ""
+        // A picked video leaves byte-identical as its own MMS part, never
+        // re-encoded: what the carrier limit cannot carry is refused before
+        // any row or PDU exists (#1151). The room is the picture path's own.
+        val shrunk = if (image != null && declared.startsWith("video/")) {
+            val stream = runCatching { c.contentResolver.openInputStream(image) }.getOrNull()
+            if (stream == null) { log("SEND category=unreadable_picture"); return false }
+            val bytes = runCatching { stream.use { MmsWire.readBounded(it, room) } }.getOrNull()
+            if (bytes == null) { log("SEND category=video_too_large"); return false }
+            Shrunk(bytes, declared)
+        } else {
+            image?.let { shrink(c, it, room, declared) ?: run { log("SEND category=unreadable_picture"); return false } }
+        }
+        val picture = shrunk?.let { MmsWire.Part(it.type, MmsWire.fileNameOf(it.type), null, it.bytes) }
         val row = synchronized(rowLock) {
             store(c, sub, Telephony.Mms.MESSAGE_BOX_OUTBOX, 128, tid, null, null, to,
-                listOfNotNull(jpeg?.let { MmsWire.Part("image/jpeg", "image.jpg", null, it) }, wordsPart))
+                listOfNotNull(picture, wordsPart))
                 .also { if (it >= 0) outbox.started(it) }
         }
         // Without a row a later failure would have nowhere to show.
         if (row < 0) return false
-        return transmit(c, manager, sub, row, tid, to, words, jpeg)
+        return transmit(c, manager, sub, row, tid, to, words, picture)
     }
 
     private fun newTid() = "T" + System.currentTimeMillis().toString(16) + UUID.randomUUID().toString().take(4)
@@ -106,15 +126,26 @@ internal object MmsLive {
     }
 
     /** Hand one stored row to the platform; every failure leaves the row FAILED. */
-    private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, jpeg: ByteArray?): Boolean {
+    private fun transmit(c: Context, manager: SmsManager, sub: Int, row: Long, tid: String, to: List<String>, text: String?, picture: MmsWire.Part?): Boolean {
         if (!sendSmsOpAllowed(c)) {
             log("SEND category=send_sms_op_ignored")
             settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
             return false
         }
+        // A retried video is re-checked against the carrier limit it must fit
+        // today: over-limit means no PDU leaves (#1151), same refusal as pick.
+        if (picture?.type?.startsWith("video/") == true) {
+            val capNow = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
+            val roomNow = capNow - 20_000 - (text?.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0)
+            if (picture.data.size > roomNow) {
+                log("RESEND category=video_too_large")
+                settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+                return false
+            }
+        }
         val f = file(c)
         return runCatching {
-            f.writeBytes(MmsWire.sendReq(tid, to, text, jpeg))
+            f.writeBytes(MmsWire.sendReq(tid, to, text, picture?.data, picture?.type ?: "image/jpeg", picture?.name))
             log("SEND category=start bytes=${f.length()} to=${to.size}")
             manager.sendMultimediaMessage(c, uri(c, f), null, null, pending(c, "SENT", f, row, sub)); true
         }.getOrElse { log("SEND category=${it.javaClass.simpleName}"); f.delete(); settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED); false }
@@ -127,17 +158,27 @@ internal object MmsLive {
      * refused. False, never an exception, when the message store fails.
      */
     fun resend(c: Context, row: Long): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            log("RESEND category=sms_role_not_held")
+            return false
+        }
         val tid = newTid()
         val sub = outbox.claim(sentRows(c, tid), row) ?: return false
         val manager = runCatching { AndroidSmsSender.smsManagerFor(c, sub) }.getOrNull()
         val to = addresses(c, row).filter { it.second == 151 }.map { it.first }
-        var words: String? = null; var picture: ByteArray? = null
+        var words: String? = null; var picture: MmsWire.Part? = null
         val readable = runCatching {
-            c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$row", null, "seq")!!.use { p ->
-                while (p.moveToNext()) when (p.getString(1)) {
-                    "text/plain" -> words = p.getString(2)
-                    "image/jpeg" -> picture = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
+            c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text", "name"), "mid=$row", null, "seq")!!.use { p ->
+                while (p.moveToNext()) {
+                    val ctRow = p.getString(1)
+                    when {
+                        ctRow == "text/plain" -> words = p.getString(2)
+                        ctRow == "image/jpeg" || ctRow == "image/gif" || ctRow.orEmpty().startsWith("video/") -> {
+                            val ct = ctRow
+                            val bytes = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
+                            picture = MmsWire.Part(ct, p.getString(3)?.takeIf(String::isNotBlank) ?: MmsWire.fileNameOf(ct), null, bytes)
+                        }
+                    }
                 }
             }
         }.onFailure { log("RESEND category=${it.javaClass.simpleName}") }.isSuccess
@@ -174,11 +215,19 @@ internal object MmsLive {
         log("NOTIFY category=${if (unconfirmed) "unconfirmed" else "failed"}")
     }
 
-    private fun shrink(c: Context, u: Uri, cap: Int): ByteArray? = runCatching {
+    private class Shrunk(val bytes: ByteArray, val type: String)
+
+    private fun shrink(c: Context, u: Uri, cap: Int, declared: String): Shrunk? = runCatching {
         fun open() = c.contentResolver.openInputStream(u)!!
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; open().use { BitmapFactory.decodeStream(it, null, o) }
         // A small enough JPEG goes out byte-identical; the read stops at the cap.
-        if (o.outMimeType == "image/jpeg" && cap > 0) open().use { MmsWire.readBounded(it, cap) }?.let { return it }
+        if (o.outMimeType == "image/jpeg" && cap > 0) open().use { MmsWire.readBounded(it, cap) }?.let { return Shrunk(it, "image/jpeg") }
+        // A GIF the carrier limit can carry goes out byte-identical as image/gif
+        // (#1150): re-encoding it would keep only its first still frame, as JPEG.
+        // The picker's declared type must not disagree with what the bounds
+        // decode found, so a mislabelled pick cannot slip through as GIF.
+        if (o.outMimeType == "image/gif" && cap > 0 && declared.takeIf { it.isNotBlank() }?.let { it == "image/gif" } ?: true)
+            open().use { MmsWire.readBounded(it, cap) }?.let { return Shrunk(it, "image/gif") }
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
         // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
@@ -193,10 +242,11 @@ internal object MmsLive {
             open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = MmsRules.sampleSize(o.outWidth, o.outHeight) }) }!!
         }
         val long = maxOf(bmp.width, bmp.height)
-        MmsRules.fit(cap, long) { edge ->
+        val still = MmsRules.fit(cap, long) { edge ->
             val at = if (long <= edge) bmp else Bitmap.createScaledBitmap(bmp, maxOf(1, bmp.width * edge / long), maxOf(1, bmp.height * edge / long), true)
             ({ q -> ByteArrayOutputStream().also { at.compress(Bitmap.CompressFormat.JPEG, q, it) }.toByteArray() })
-        }
+        } ?: return null
+        Shrunk(still, "image/jpeg")
     }.onFailure { log("SHRINK category=${it.javaClass.simpleName}") }.getOrNull()
 
     fun arrived(c: Context, i: Intent) {
@@ -292,18 +342,18 @@ internal object MmsLive {
     private val contactWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     /** Same saved-senders-only rule as texts (#39); the stored row stays unread either way. */
-    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String) {
+    private fun alert(c: Context, sub: Int, from: String, people: List<String>, body: String, failureNotice: Boolean = false) {
         val contact = if (c.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) ContactResult.AccessRevoked
             else AndroidContactLookup(c.contentResolver, contactWorker).lookup(from)
         if (!decideInboundAlert(smsAlertModeFor(c), contact.toSenderContactOutcome())) return log("ALERT category=suppressed")
-        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body)
+        postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
     }
 
     /** Owner-visible failure alert for a pending (m_type=130) download row. */
     private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
         if (row in quiet) return
         val from = people(c, row).from ?: MmsRules.UNKNOWN_SENDER
-        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed))
+        alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed), failureNotice = true)
     }
 
     private fun retryKnown(c: Context, tid: String) {
@@ -323,7 +373,10 @@ internal object MmsLive {
 
     /** Retry one pending download row by provider id (tap on the bubble). Tap bypasses the attempt throttle; in-flight downloads are still refused. */
     fun retryRow(c: Context, row: Long, force: Boolean = true): Boolean {
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) return false
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            log("RETRY_ROW category=sms_role_not_held")
+            return false
+        }
         var started = false
         runCatching {
             c.contentResolver.query(ContentUris.withAppendedId(MMS, row), arrayOf("sub_id", "ct_l", "m_type"), null, null, null)?.use { q ->
@@ -565,68 +618,34 @@ internal object MmsLive {
     }
 
     /**
-     * Latest MMS row id per conversation thread (#1110), from a light
-     * (_id, thread_id) scan plus participant lookup only for each
-     * thread's newest row. The full-row reader caps at the newest 40
-     * rows, so a picture conversation older than that used to vanish
-     * from the list; the history reader passes these ids to [rows] so
-     * every thread's latest row is always loaded.
+     * Rows for Messages; id is mms:<row>:<picture part, video part or 0>. Every row
+     * loads (#1110): the newest-40 cap is gone, so no conversation (or an
+     * older message inside one) can vanish behind it. Cost, deliberate:
+     * whole-store read at Messages open: every MMS row now also runs
+     * people() (addr query) plus a part query — O(rows) provider queries and
+     * full in-memory materialization instead of the old ~40-row bound —
+     * accepted deliberately so no conversation or history vanishes; no
+     * silent cap raise.
      */
-    fun latestPerThreadIds(c: Context): Map<String, Long> = runCatching {
-        val firstByProviderThread = linkedMapOf<Long, Long>()
-        c.contentResolver.query(MMS, arrayOf("_id", "thread_id"), "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')", null, "_id DESC")?.use { q ->
-            while (q.moveToNext()) firstByProviderThread.putIfAbsent(q.getLong(1), q.getLong(0))
-        }
-        val numbers = mutableMapOf<Int, List<String>>()
-        val latest = mutableMapOf<String, Long>()
-        firstByProviderThread.values.forEach { id ->
-            c.contentResolver.query(ContentUris.withAppendedId(MMS, id), arrayOf("sub_id", "msg_box"), null, null, null)?.use { q ->
-                if (!q.moveToFirst()) return@forEach
-                val sub = q.getInt(0); val box = q.getInt(1)
-                val who = people(c, id); val several = who.to.size + who.cc.size > 1
-                val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
-                val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
-                val peers = peers(who, from, own)
-                if (peers.isEmpty()) return@forEach
-                val key = CarrierSmsHistoryMapper.carrierThreadKey(sub, peers.joinToString(";") { shown(c, it) })
-                val known = latest[key]
-                if (known == null || id > known) latest[key] = id
-            }
-        }
-        latest
-    }.getOrElse { log("LATEST category=${it.javaClass.simpleName}"); emptyMap() }
-
-    /**
-     * Rows for Messages; id is mms:<row>:<picture part or 0>. The newest
-     * 40 rows always load; [includeIds] adds specific rows (each
-     * thread's latest, #1110) so no conversation vanishes behind the cap.
-     */
-    fun rows(c: Context, includeIds: Set<Long> = emptySet()): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
-        // #609 follow-up: _id insert-order PRIMARY DESC keeps the newest
-        // inserted rows inside the LIMIT-40 merge cap under clock jumps; wall
-        // date stays display-only (rows carry dateMs for display).
+    fun rows(c: Context): List<CarrierSmsHistoryMapper.CarrierSmsRow> = runCatching {
+        // #609 follow-up: _id insert-order PRIMARY DESC keeps rows
+        // arrival-newest under clock jumps; wall date stays display-only
+        // (rows carry dateMs for display). #1110: uncapped, every row loads.
         val base = "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')"
-        val (selection, sortOrder) = if (includeIds.isEmpty()) {
-            base to "_id DESC LIMIT 40"
-        } else {
-            val newest = c.contentResolver.query(MMS, arrayOf("_id"), base, null, "_id DESC LIMIT 40")?.use { q -> buildList { while (q.moveToNext()) add(q.getLong(0)) } }.orEmpty()
-            val wanted = (newest + includeIds).distinct()
-            "$base AND _id IN (${wanted.joinToString(",")})" to "_id DESC"
-        }
-        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), selection, null, sortOrder)?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
+        c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
             while (q.moveToNext()) {
-                val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L
+                val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L; var videoPic = 0L
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
                 val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                 val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
                 val peers = peers(who, from, own)
-                c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0) else if (t == "text/plain") text += p.getString(2).orEmpty() } }
+                c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0); if (t.startsWith("video/") && videoPic == 0L) videoPic = p.getLong(0); if (t == "text/plain") text += p.getString(2).orEmpty() } }
                 // In a group the bubble must say who wrote it.
                 if (from != null && peers.size > 1) text = "${shown(c, from)}: $text"
                 // Shown as one-to-one because we cannot tell which recipient we are: say so.
                 if (from != null && MmsRules.groupUnresolved(who.to, who.cc, own)) text = listOf(text, c.getString(R.string.messages_mms_group_reply_sender_only)).filter(String::isNotBlank).joinToString("\n\n")
                 if (q.getInt(4) == 130) text = c.getString(R.string.messages_mms_picture_not_downloaded)
-                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:$pic"
+                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
                 val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
                 if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }

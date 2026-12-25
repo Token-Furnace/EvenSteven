@@ -179,7 +179,7 @@ class NtfyMailboxPortTest {
     }
 
     @Test
-    fun `forged posts of every class are skipped while a genuine one is delivered and cursor passes all`() {
+    fun `forged posts are skipped or shown unreadable while a genuine one is delivered and cursor passes all`() {
         val forged = mutableListOf<String>()
 
         val wrongEvent = webhook()
@@ -216,7 +216,19 @@ class NtfyMailboxPortTest {
         server.page = pageOf(*lines.toTypedArray())
         val port = NtfyMailboxPort(server.topicUrl, line)
         val page = port.fetch("") as ProviderFetch.Page
-        assertEquals(listOf("mailbox:1160000099"), page.incoming.map { it.providerId })
+        // #1142: posts that look like texts for this line but cannot be read
+        // (bad id, no sender, wrong shape, not JSON, a non-JSON ntfy line)
+        // are shown as unreadable rows; wrong-event and other-number posts
+        // stay skipped silently. The genuine text is delivered as before.
+        assertEquals(
+            listOf(true, false, true, true, true, true, true),
+            page.incoming.map { it.unreadable },
+        )
+        assertEquals("mailbox:1160000099", page.incoming[1].providerId)
+        assertEquals(
+            listOf("mailbox-unreadable:f3", "mailbox-unreadable:f4", "mailbox-unreadable:f5", "mailbox-unreadable:f6", "mailbox-unreadable:f7"),
+            page.incoming.drop(2).map { it.providerId },
+        )
         assertEquals("f${forged.size}", page.cursor)
         assertEquals(forged.size + 1, port.skipCounts().values.sum())
         assertEquals(1, port.skipCounts()["rejected_wrong_event"])
@@ -226,6 +238,19 @@ class NtfyMailboxPortTest {
         assertEquals(1, port.skipCounts()["rejected_wrong_shape"])
         assertEquals(1, port.skipCounts()["line_not_json"])
         assertEquals(2, port.skipCounts()["rejected_not_json"])
+    }
+
+    @Test
+    fun `a message event without a text field is shown unreadable, not skipped`() {
+        // #1142: a renamed field in the server format must not make texts vanish.
+        val server = server()
+        server.page = pageOf(ntfyLine("n1"), ntfyLine("n2", body = webhook(2L).toString()))
+        val port = NtfyMailboxPort(server.topicUrl, line)
+        val page = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox-unreadable:n1", "mailbox:2"), page.incoming.map { it.providerId })
+        assertEquals(listOf(true, false), page.incoming.map { it.unreadable })
+        assertEquals("n2", page.cursor)
+        assertEquals(1, port.skipCounts()["message_missing"])
     }
 
     @Test
@@ -543,7 +568,7 @@ class NtfyMailboxPortTest {
     }
 
     @Test
-    fun `an attachment that fails once stops the page before it and arrives with the next sync`() {
+    fun `an attachment that fails once does not hold back later texts in the page`() {
         for (failure in listOf("500 Internal Server Error", "503 Service Unavailable", "429 Too Many Requests", "401 Unauthorized", "403 Forbidden")) {
             val server = server()
             server.attachment = webhook(2L).toString().toByteArray()
@@ -558,18 +583,21 @@ class NtfyMailboxPortTest {
             val first = ProviderMessageSync(port, store).run()
             assertNull(first.unavailable)
             assertEquals("pictures of stored texts are still fetched", 1, store.mediaAsked)
+            // Later texts in the same page are delivered on the first fetch; the cursor stays
+            // before the held entry so the next poll re-fetches from it.
             assertEquals("n1", store.saved)
-            assertEquals(listOf("mailbox:1"), store.texts.keys.toList())
+            assertEquals(listOf("mailbox:1", "mailbox:3"), store.texts.keys.toList())
             assertEquals(1, port.skipCounts()["attachment_unreachable"])
 
             // Still failing: nothing moves, nothing is shown twice.
             assertTrue(ProviderMessageSync(port, store).run().added.isEmpty())
             assertEquals("n1", store.saved)
+            assertEquals(listOf("mailbox:1", "mailbox:3"), store.texts.keys.toList())
 
             server.attachmentStatus = "200 OK"
             // What waited is announced as new, not stored silently as read history.
-            assertEquals(listOf("mailbox:2", "mailbox:3"), ProviderMessageSync(port, store).run().added.map { it.providerId })
-            assertEquals(listOf("mailbox:1", "mailbox:2", "mailbox:3"), store.texts.keys.toList())
+            assertEquals(listOf("mailbox:2"), ProviderMessageSync(port, store).run().added.map { it.providerId })
+            assertEquals(listOf("mailbox:1", "mailbox:3", "mailbox:2"), store.texts.keys.toList())
             assertEquals("n3", store.saved)
             assertTrue(store.texts.values.none { it.unreadable })
         }
@@ -597,7 +625,20 @@ class NtfyMailboxPortTest {
         server.page = pageOf(attachmentLine(server, "n1", expires = now + 60), ntfyLine("n2", body = webhook(2L).toString()))
         var clock = now
         val port = NtfyMailboxPort(server.topicUrl, line, nowSeconds = { clock })
-        assertEquals(ProviderFetch.Page(emptyList(), emptyList(), ""), port.fetch(""))
+        // The held entry does not hold back later texts: n2 is delivered on the same fetch,
+        // and the cursor stays before the held entry so the next poll re-fetches from it.
+        val first = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox:2"), first.incoming.map { it.providerId })
+        assertEquals("", first.cursor)
+        assertFalse(first.more)
+
+        // Still failing: held again, nothing new.
+        clock = now + 100
+        val second = port.fetch("") as ProviderFetch.Page
+        assertEquals(listOf("mailbox:2"), second.incoming.map { it.providerId })
+        assertEquals("", second.cursor)
+
+        // After the attachment must be gone, the held entry becomes unreadable and the cursor advances.
         clock = now + 60 + NtfyMailboxPort.ATTACHMENT_GRACE_SECONDS + 1
         val page = port.fetch("") as ProviderFetch.Page
         assertEquals(listOf(true, false), page.incoming.map { it.unreadable })

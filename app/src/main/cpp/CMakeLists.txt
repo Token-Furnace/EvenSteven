@@ -9,6 +9,9 @@
 # SDK entry points are resolved with dlopen/dlsym at runtime (tap_jni.c), so
 # load order is controlled by the Kotlin bridge and an engine-free process can
 # never pull Linphone in through this .so.
+#
+# #819: video_feedback.c is now in evensteven_codecs (always built when engine is present).
+# The video key-frame feedback JNI exports live in codecs, not tap. See LinphoneTapNative.kt.
 
 cmake_minimum_required(VERSION 3.22.1)
 
@@ -51,6 +54,9 @@ endif()
 target_link_libraries(evensteven_tap PRIVATE log)
 endif()
 
+# #819: video_feedback.c is now in evensteven_codecs (always built when engine is present).
+# The video key-frame feedback JNI exports live in codecs, not tap. See LinphoneTapNative.kt.
+
 # #834: opens Linphone's video codecs by name, hardware only (codec_guard.c).
 # It must be the root of the lookup group that contains libmediastreamer2.so,
 # so it needs a DT_NEEDED entry for it. The real library comes from the AAR and
@@ -84,7 +90,7 @@ if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
         VERBATIM)
 endif()
 
-add_library(evensteven_codecs SHARED codec_guard.c)
+add_library(evensteven_codecs SHARED codec_guard.c video_feedback.c)
 add_dependencies(evensteven_codecs ms2_standin)
 target_compile_options(evensteven_codecs PRIVATE -Wall -Wextra -Werror -fvisibility=hidden)
 if(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
@@ -92,5 +98,10 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
         -Wl,-z,max-page-size=16384
         -Wl,-z,common-page-size=16384)
 endif()
+# #819: video_feedback.c includes tap_internal.h which needs pcm_tap_ring.h from engine-baresip.
+# The video key-frame feedback JNI exports live in codecs, not tap. See LinphoneTapNative.kt.
+target_include_directories(evensteven_codecs PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../engine-baresip/src/main/cpp)
 target_link_libraries(evensteven_codecs PRIVATE
     -Wl,--no-as-needed ${MS2_STANDIN} -Wl,--as-needed log dl)

@@ -29,7 +29,7 @@ GATE_FILES = (
     "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
     "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt",
     "app/src/debug/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt",
-    "app/src/main/java/org/evensteven/phone/diagnostics/InCallEventSites.kt",
+    "ui/src/main/java/org/evensteven/phone/ui/incall/InCallEventSites.kt",
     "feature-api/src/main/kotlin/org/evensteven/events/EvenStevenEventRingBuffer.kt",
 )
 

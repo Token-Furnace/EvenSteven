@@ -40,6 +40,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
+import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentationDecision
 import org.evensteven.phone.model.callerPresentationLabelRes
@@ -111,7 +112,7 @@ class CellularCallManager(
     // reported here as a CauseChain (primitives only, never raw text). The
     // coordinator publishes it to the shared lastCallFailure slot and logs a
     // category-only line. Defaulted so existing constructions keep compiling.
-    private val onCellularCallFailure: (CauseChain) -> Unit = {},
+    private val onCellularCallFailure: (CauseChain, FailedCallTarget?) -> Unit = { _, _ -> },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -462,8 +463,20 @@ class CellularCallManager(
                 "preciseCause=${preciseDisconnectCause(cause) ?: "null"} " +
                 "imsCode=${imsCodeOf(cause) ?: "null"}"
         )
-        onCellularCallFailure(chain)
+        onCellularCallFailure(chain, failedCallTarget(call, details))
         return true
+    }
+
+    /** #833: the number and SIM that "Call again" repeats; null for a conference. */
+    private fun failedCallTarget(call: Call, details: android.telecom.Call.Details): FailedCallTarget? {
+        if (details.hasProperty(Call.Details.PROPERTY_CONFERENCE)) return null
+        // No name here: Telecom looks the contact up again for the new call.
+        return FailedCallTarget.of(
+            number = extractNumber(call),
+            lineId = details.accountHandle?.let(::simLineId),
+            displayName = "",
+            withVideo = false,
+        )
     }
 
     /**
@@ -698,6 +711,31 @@ class CellularCallManager(
         onCallLogDirty()
     }
 
+    /**
+     * #1178: Telecom's mute-state echo on the bound InCallService (API 34+
+     * InCallService.onMuteStateChanged, which this manager's service now
+     * overrides). Mirrors onAudioStateChanged: stale bindings are dropped
+     * loudly. Telecom muted=true is the ack of our mute push (SIP ack
+     * registry); Telecom muted=false while the service-wide state actually
+     * transitioned true -> false is the genuine-unmute origin marker for the
+     * SIP forward gate (#1178 artefact rule) — false re-deliveries without a
+     * transition are artefacts. Cellular mute display keeps flowing through
+     * onAudioStateChanged unchanged.
+     */
+    fun onMuteStateChanged(service: InCallService, muted: Boolean) {
+        if (!binding.owns(service)) {
+            droppedBindingCallbacks++
+            Log.w(TAG, "onMuteStateChanged dropped: stale-binding (dropped=$droppedBindingCallbacks)")
+            return
+        }
+        if (muted) EvenStevenApp.instance.callCoordinator.onInCallServiceMuteEcho()
+        // #1178 genuine-unmute origin marker: InCallService.onMuteStateChanged
+        // fires when the service-wide mute state changes, so this false echo is
+        // Telecom flipping muted true -> false (headset/system unmute); plain
+        // re-deliveries without a change do not arrive here.
+        else EvenStevenApp.instance.callCoordinator.onInCallServiceUnmuteEcho()
+    }
+
     @Suppress("DEPRECATION")
     fun onAudioStateChanged(service: InCallService, audioState: CallAudioState) {
         if (!binding.owns(service)) {
@@ -709,11 +747,21 @@ class CellularCallManager(
         // button) is a user toggle for the session latch, same as the UI
         // toggle in toggleMute(). Route-only callbacks don't flip, and
         // echoes of our own setMuted match the value toggleMute already set.
+        val prevMuted = isMuted
         if (audioState.isMuted != isMuted) userMuteToggledInSession = true
         isMuted = audioState.isMuted
+        // #1178 genuine-unmute origin marker off the deprecated snapshot too
+        // (covers platforms/callbacks where InCallService.onMuteStateChanged
+        // never fires): the service-wide muted state actually flipped true ->
+        // false here. Route-only re-deliveries keep isMuted equal and set
+        // nothing, so a Bluetooth route change can never bless an unmute.
+        if (prevMuted && !audioState.isMuted) {
+            EvenStevenApp.instance.callCoordinator.onInCallServiceUnmuteEcho()
+        }
         currentAudioRoute = mapRoute(audioState.route)
         availableAudioRoutes = supportedRoutes(audioState.supportedRouteMask)
-            .ifEmpty { setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER) }
+            // #1165 parity: never fabricate EARPIECE from an empty mask.
+            .ifEmpty { setOf(AudioRoute.SPEAKER) }
         logAudioStateTransition(audioState)
         logAudioAssertCandidate(audioState)
         refreshState()

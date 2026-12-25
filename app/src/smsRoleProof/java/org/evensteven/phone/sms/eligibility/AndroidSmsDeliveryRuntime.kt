@@ -371,7 +371,14 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
     postCarrierAlert(context, it.key.subscriptionId, it.key.sender, it.displayName, it.body)
 }
 
-internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: String, displayName: String?, body: String): Boolean {
+internal fun postCarrierAlert(
+    context: Context,
+    subscriptionId: Int,
+    sender: String,
+    displayName: String?,
+    body: String,
+    failureNotice: Boolean = false,
+): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -394,6 +401,24 @@ internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: Str
     val threadKey = org.evensteven.phone.data.CarrierSmsHistoryMapper
         .carrierThreadKey(subscriptionId, sender)
     val notifId = threadKey.hashCode()
+
+    // #1159: a SIM text for the conversation that is on screen is read, not
+    // announced. The coordinator's key is null while the activity is stopped
+    // (#1155), so a text arriving behind Home or the lock screen still posts
+    // its notice and stays unread; anything else (another thread, no activity)
+    // falls through to the normal notification below. Failure notices (an MMS
+    // download that never arrived) always post: they are not a text the user
+    // can already see in the thread.
+    val activeThreadKey = runCatching {
+        (context.applicationContext as? org.evensteven.phone.EvenStevenApp)
+            ?.callCoordinator?.activeMessageThreadKey
+    }.getOrNull()
+    if (!failureNotice && activeThreadKey == threadKey) {
+        runCatching {
+            org.evensteven.phone.sms.CarrierSmsHistoryHolder.markRead(context, threadKey)
+        }
+        return false
+    }
 
     val openIntent = android.content.Intent(
         context,
@@ -441,6 +466,78 @@ internal fun postCarrierAlert(context: Context, subscriptionId: Int, sender: Str
         .addAction(replyAction)
         .build()
     manager.notify(threadKey, notifId, notification)
+    return true
+}
+
+/**
+ * A text arrived that the strict inbound decoder refused (#1141): never
+ * silent. Android's own decoder is tried as a fallback for sender and
+ * text (it reads formats the strict adapter refuses, e.g. "3gpp2"); the
+ * notice shows what it could read and says plainly when it could not.
+ * Body text stays in the notification only, never logged. False when it
+ * could not be shown (no permission, notifications off, role not held —
+ * the role-loss notice covers that path).
+ */
+internal fun postRefusedSmsAlert(context: Context, intent: android.content.Intent): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) return false
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!manager.areNotificationsEnabled()) return false
+    if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    if (manager.getNotificationChannel(channel)?.importance ==
+        NotificationManager.IMPORTANCE_NONE
+    ) return false
+
+    val decoded = runCatching {
+        android.provider.Telephony.Sms.Intents.getMessagesFromIntent(intent)
+    }.getOrNull().orEmpty()
+    val sender = decoded.firstOrNull()?.originatingAddress?.takeIf(String::isNotBlank)
+    val body = decoded.joinToString("") { it.messageBody.orEmpty() }
+
+    // Open the sender's thread only when the subscription is known; a wrong
+    // subscription would deep-link to a thread that does not exist.
+    val subscriptionId = runCatching { intent.getIntExtra("subscription", -1) }.getOrDefault(-1)
+    val threadKey = if (sender != null && subscriptionId >= 0) {
+        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender)
+    } else {
+        null
+    }
+    val notifTag = threadKey ?: "sms_refused"
+    val notifId = threadKey?.hashCode() ?: ("sms_refused" + body.hashCode()).hashCode()
+    val openIntent = android.content.Intent(
+        context,
+        org.evensteven.phone.ui.MainActivity::class.java,
+    ).apply {
+        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+            android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (threadKey != null) {
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        }
+    }
+    val openPending = android.app.PendingIntent.getActivity(
+        context, notifId, openIntent,
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = Notification.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle(sender ?: context.getString(R.string.tab_messages))
+        .setContentText(context.getString(R.string.notif_refused_sms))
+        .setContentIntent(openPending)
+        .setAutoCancel(true)
+        .setOnlyAlertOnce(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .apply {
+            if (body.isNotBlank()) setStyle(Notification.BigTextStyle().bigText(body.take(400)))
+        }
+        .build()
+    manager.notify(notifTag, notifId, notification)
     return true
 }
 
@@ -532,6 +629,17 @@ internal fun carrierSendProblem(
     (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
         ?.reason == "sms_role_not_held" ->
         context.getString(R.string.notif_sms_role_not_held_not_sent, text)
+    // The entry gate reports the lost SMS role under its own category; same
+    // plain words (#1153).
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "role_lost" ->
+        context.getString(R.string.notif_sms_role_not_held_not_sent, text)
+    // #1153: without the phone role every SIM is invisible (unreadable
+    // phone-account metadata), so the refusal names the cause and the fix
+    // instead of a bare "Not sent".
+    (result as? org.evensteven.phone.messaging.VoipMessageSendResult.Failed)
+        ?.reason == "phone_role_not_held" ->
+        "Not sent (EvenSteven is not the default phone app, so it cannot see the SIM; set EvenSteven as default phone app): " + text
     else -> context.getString(R.string.notif_carrier_not_sent, text)
 }
 

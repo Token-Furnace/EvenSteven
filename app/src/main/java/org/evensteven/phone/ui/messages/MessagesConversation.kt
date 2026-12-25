@@ -13,6 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import android.content.Context
 import androidx.compose.foundation.layout.ColumnScope
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -96,6 +99,8 @@ fun ColumnScope.ThreadConversation(
     bannerText: String?,
     canCall: Boolean,
     items: List<MessageItemUi>,
+    /** Pieces of a long text are becoming one bubble: bubbles move and grow instead of jumping (#747). */
+    rearranging: Boolean = false,
     listState: LazyListState,
     isOnline: Boolean,
     onCall: () -> Unit,
@@ -197,6 +202,8 @@ fun ColumnScope.ThreadConversation(
         items(items, key = { it.stableKey }) { msg ->
             MessageBubble(
                 item = msg,
+                modifier = if (rearranging) Modifier.animateItem() else Modifier,
+                growing = rearranging,
                 isOnline = isOnline,
                 onLongPress = { onLongPressMessage(msg) },
                 onRetry = { onRetryMessage(msg) },
@@ -322,6 +329,17 @@ private fun deleteFacts(context: Context, threadKey: String): DeleteFacts? = run
     }
 }.getOrNull()
 
+/** Plain localized sentence for internal provider category codes; stored sentences pass through (#1145 signature 4). */
+@Composable
+private fun providerDetailText(item: MessageItemUi, detail: String): String = when (item.visibleErrorDetailKind) {
+    ProviderDetailKind.SEND_ERROR -> stringResource(R.string.msg_err_send_error)
+    ProviderDetailKind.NO_SOURCE -> stringResource(R.string.msg_err_no_source)
+    ProviderDetailKind.RELAY_REFUSED -> stringResource(R.string.msg_err_relay_refused)
+    ProviderDetailKind.RELAY_AUTH_REFUSED -> stringResource(R.string.msg_err_relay_auth)
+    ProviderDetailKind.PICTURE_NOT_READY -> stringResource(R.string.msg_err_picture_not_ready)
+    ProviderDetailKind.RAW -> detail
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -329,12 +347,14 @@ private fun MessageBubble(
     isOnline: Boolean,
     onLongPress: () -> Unit,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    growing: Boolean = false,
     onTap: () -> Unit = {},
     pictures: List<ProviderMediaStore.Item> = emptyList()
 ) {
     val view = LocalView.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = if (item.isOutgoing) Arrangement.End else Arrangement.Start
     ) {
         Surface(
@@ -348,6 +368,7 @@ private fun MessageBubble(
                 .testTag("message_bubble")
                 .widthIn(max = 280.dp)
                 .clip(RoundedCornerShape(16.dp))
+                .then(if (growing) Modifier.animateContentSize() else Modifier)
                 .combinedClickable(
                     onClick = onTap,
                     onLongClick = {
@@ -368,24 +389,40 @@ private fun MessageBubble(
                         value = decoded
                         decodeAttempted = true
                     }
-                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending")) {
-                        PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                    val partInfoRes by androidx.compose.runtime.produceState<Pair<String?, Boolean>?>(null, part) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val ct = partInfo(ctx, part).first
+                            ct to true
+                        }
+                    }
+                    val partCt = partInfoRes?.first
+                    val partInfoSettled = partInfoRes?.second == true
+                    val videoPart = partCt?.startsWith("video/") == true
+                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending") && partInfoSettled) {
+                        if (videoPart) {
+                            VideoAttachmentRow(part, partCt ?: "video/*", Modifier.testTag("message_video_attachment"))
+                        } else {
+                            PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                        }
                     } else {
                         picture?.let { bmp ->
                             androidx.compose.foundation.Image(
                                 bitmap = bmp,
                                 contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
                                 Modifier
-                                    .testTag("message_picture")
+                                    .testTag(if (videoPart) "message_video_thumbnail" else "message_picture")
                                     .widthIn(max = 240.dp)
-                                    .clickable { viewerPart = part },
+                                    .clickable { if (videoPart) openVideoPart(ctx, part, partCt ?: "video/*") else viewerPart = part },
                             )
                         }
                     }
                     viewerPart?.let { CarrierPictureViewerDialog(it) { viewerPart = null } }
                 }
                 ProviderPictures(pictures)
-                if (item.body.isNotBlank()) Text(
+                // #747 whitespace-faithful bubbles: render the body verbatim
+                // whenever it holds any character (blank stays blank); never
+                // drop whitespace-only payloads by a blank check.
+                if (item.body.isNotEmpty()) Text(
                     text = item.body,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (item.isOutgoing) {
@@ -462,7 +499,7 @@ private fun MessageBubble(
                                 )
                                 item.visibleErrorDetail?.let { detail ->
                                     Text(
-                                        text = detail,
+                                        text = providerDetailText(item, detail),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         // Wraps: the whole reason stays readable. The weight
@@ -496,7 +533,7 @@ private fun MessageBubble(
                                 // retry is offered for UNKNOWN.
                                 item.visibleErrorDetail?.let { detail ->
                                     Text(
-                                        text = detail,
+                                        text = providerDetailText(item, detail),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.weight(1f, fill = false)
@@ -522,8 +559,10 @@ fun MessageActionDialog(
     onCopy: (MessageItemUi) -> Unit,
     onDelete: (MessageItemUi) -> Unit,
     showDelete: Boolean = true,
+    originalPieces: List<MessageItemUi> = emptyList(),
     onDismiss: () -> Unit
 ) {
+    var showPieces by remember(item.id) { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -535,7 +574,26 @@ fun MessageActionDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (originalPieces.isNotEmpty() && !showPieces) {
+                    TextButton(
+                        onClick = { showPieces = true },
+                        modifier = Modifier.testTag("message_show_original_parts")
+                    ) { Text(stringResource(R.string.counterjoin_show_parts)) }
+                }
+                if (showPieces) originalPieces.forEach { piece ->
+                    Column(Modifier.fillMaxWidth().testTag("message_original_part")) {
+                        Text(piece.body, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            formatMessageTime(piece.timestampMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,

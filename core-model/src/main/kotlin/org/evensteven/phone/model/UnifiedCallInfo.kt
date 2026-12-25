@@ -66,6 +66,14 @@ data class UnifiedCallInfo(
      */
     val requestedAudioRoute: AudioRoute? = null,
     /**
+     * #1160: true once the USER picked a route in this call (audio tile /
+     * chooser tap via the coordinator's public selectAudioRoute). Video
+     * upgrade paths must not override a user pick by forcing SPEAKER;
+     * system dispatches (video upgrade itself, preselect, auto BT moves)
+     * never set this. Per-call: a fresh call starts false.
+     */
+    val audioRouteChosenByUser: Boolean = false,
+    /**
      * Playback route the engine classified as actually applied. Null means
      * unknown: no engine event has confirmed a route (never inferred from
      * the request).
@@ -113,7 +121,15 @@ data class UnifiedCallInfo(
      */
     val videoFailureDetail: SipFailureText? = null,
     /** What call screening decided about this incoming call; null when it rings as usual. */
-    val screening: ScreeningNote? = null
+    val screening: ScreeningNote? = null,
+    /**
+     * Additive and defaulted, last for positional compatibility: far-end media
+     * flows before the answer (early media - ringback or an announcement while
+     * the call still rings). Once true, the negotiated early-media encryption
+     * replaces CHECKING: plain shows the red UNENCRYPTED banner, protected
+     * shows nothing; CHECKING stays only for the pre-media window.
+     */
+    val earlyMediaFlowing: Boolean = false
 ) {
     /**
      * Display only. The two sources stay independent: [localHold] is our

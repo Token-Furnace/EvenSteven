@@ -12,6 +12,7 @@ data class IdStatus(
     @ColumnInfo(name = "id") val id: String,
     @ColumnInfo(name = "status") val status: String,
     @ColumnInfo(name = "timestamp_ms") val timestampMs: Long,
+    @ColumnInfo(name = "error_detail") val errorDetail: String,
 )
 
 /** An address and the thread its texts are in, read by the account-domain thread migration. */
@@ -57,6 +58,10 @@ interface VoipMessageDao {
      */
     @Upsert
     fun upsert(row: VoipMessageRow)
+
+    /** Issue #987 backup: every stored text oldest insertion first. */
+    @Query("SELECT * FROM voip_messages ORDER BY rowid ASC")
+    fun allByRowid(): List<VoipMessageRow>
 
     @Query("SELECT * FROM voip_messages WHERE id = :id LIMIT 1")
     fun byId(id: String): VoipMessageRow?
@@ -127,8 +132,19 @@ interface VoipMessageDao {
     @Query("SELECT COUNT(*) FROM voip_messages")
     fun count(): Long
 
+    /** #950: incoming SIP texts stored but never announced (crash between store and announce), oldest first. */
+    @Query(
+        "SELECT * FROM voip_messages WHERE direction = 'INCOMING' AND transport = 'SIP_SIMPLE' " +
+            "AND announced = 0 ORDER BY rowid ASC LIMIT :limit"
+    )
+    fun unannouncedIncomingSip(limit: Int): List<VoipMessageRow>
+
+    /** #950: the announce intent is spent; the startup sweep and the live intake both mark it. */
+    @Query("UPDATE voip_messages SET announced = 1 WHERE id = :id")
+    fun markAnnounced(id: String): Int
+
     /** QUEUED/SENDING rows of one transport at process start (reconcile). */
-    @Query("SELECT id, status, timestamp_ms FROM voip_messages WHERE transport = :transport AND status IN (:statuses)")
+    @Query("SELECT id, status, timestamp_ms, error_detail FROM voip_messages WHERE transport = :transport AND status IN (:statuses)")
     fun rowsWithStatus(transport: String, statuses: List<String>): List<IdStatus>
 
     /** Each address and thread once, not every text: this runs in Application.onCreate. */

@@ -39,6 +39,9 @@ manifest content, app/src/main/kotlin resurrection):
  12. seam import allowlist: org.evensteven.* imports outside
      {org.evensteven.phone.model, org.evensteven.phone.ui} pass only when
      the exact fully-qualified symbol is seam-allowlisted
+  13. screen-event-sink seam: migrated screens (app ui package, comment-stripped)
+      carry no direct EvenStevenEvents reference; emission goes through the
+      injected EvenStevenEventSinkSeam (#20 slice 4)
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
@@ -81,8 +84,12 @@ ENGINE_MARKERS = ("linphone", "baresip", "LinphoneEngine", "BaresipEngine")
 SEAM_PROJECTS = (":core-model", ":feature-api", ":telecom-sim")
 # Exact fully-qualified symbols :ui seam files may import outside
 # {phone.model, phone.ui} (check 12) — SeamNotificationTarget imports
-# telecom-sim's cellularActionUri.
+# telecom-sim's cellularActionUri; EvenStevenEventSinkSeam and the
+# moved InCallEventSites import the :feature-api events package.
 SEAM_ALLOWED_IMPORTS = (
+    "org.evensteven.events.EvenStevenEvent",
+    "org.evensteven.events.EvenStevenEventDispatcher",
+    "org.evensteven.events.EvenStevenTextDeduper",
     "org.evensteven.phone.telecom.cellularActionUri",
 )
 SEAM_IFACES = (
@@ -91,6 +98,7 @@ SEAM_IFACES = (
     "MoonshineBundledFlag",
     "CallActionKeys",
     "NotificationTargetSeam",
+    "EvenStevenEventSinkSeam",
 )
 # Pure decls moved into :ui alongside the seams (ring/sms/call placement/
 # notification target); funs (customToneLabel, notificationTarget,
@@ -145,6 +153,7 @@ MOVED = {
         "ContactCardPresentation",
     ),
     "contacts/ContactDirectoryState.kt": ("ContactDirectoryState",),
+    "incall/InCallEventSites.kt": ("InCallEventSites", "InCallTags"),
 }
 
 DECL_RE = re.compile(
@@ -373,6 +382,28 @@ def problems(root):
                     seam_resurrect.append(
                         f"{rel}: moved declaration {name!r} resurrected app-side")
     out += seam_resurrect[:20]
+
+    # 13 screen-event-sink seam (#20 slice 4): the migrated screens emit only
+    # through the injected EvenStevenEventSinkSeam; a direct EvenStevenEvents
+    # reference (import, fully-qualified or simple name, comment-stripped so
+    # KDoc stays exempt) resurrects the app-only diagnostics coupling that
+    # blocks the :ui screen moves. App-side callers outside the ui screens
+    # keep direct calls and are not scanned.
+    events_refs = []
+    events_token = re.compile(r"(?<!\w)EvenStevenEvents(?!\w)")
+    for appui in (root / APP_UI_JAVA, root / APP_UI_KOTLIN):
+        if not appui.is_dir():
+            continue
+        for p in sorted(appui.rglob("*.kt")):
+            text = p.read_text(encoding="utf-8", errors="replace")
+            rel = str(p.relative_to(root))
+            stripped = _strip_block_comments(text)
+            for n, line in enumerate(stripped.splitlines(), 1):
+                code = _strip_line_comment(line)
+                if events_token.search(code):
+                    events_refs.append(
+                        f"{rel}:{n}: direct EvenStevenEvents reference in migrated screen: {line.strip()[:120]}")
+    out += events_refs[:20]
     return out
 
 

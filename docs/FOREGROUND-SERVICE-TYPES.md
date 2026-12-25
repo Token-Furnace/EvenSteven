@@ -57,10 +57,10 @@ current behaviour.
 | State | Entry point | Notification | API 34+ mask | Pre-34 | Fallback |
 |---|---|---|---|---|---|
 | Registration / idle (service start) | `onCreate` | `STATUS_NOTIFICATION_ID` | `specialUse` | type `0` (allowlisted) | failure → `fgs_start_failed` log + `stopSelf()` (no did-not-start crash, no type retry) |
-| Ongoing active call (incl. active audio) | `showOngoingCallNotification` | `ONGOING_FOREGROUND_NOTIFICATION_ID` | `phoneCall`, `\|camera` iff video call **and** `CAMERA` permission granted, `\|microphone` iff `RECORD_AUDIO` granted | the same mask | microphone refused → `microphone_type_refused` log + same mask without `microphone`; other failure → `fgs_start_failed` log + plain notification (no FGS promotion) |
+| Ongoing active call (incl. active audio) | `showOngoingCallNotification` | `ONGOING_FOREGROUND_NOTIFICATION_ID` | `phoneCall`, `\|camera` iff video call **and** `CAMERA` permission granted, `\|microphone` iff `RECORD_AUDIO` granted | the same mask | microphone refused → `microphone_type_refused` log + same mask without `microphone`; camera refused likewise → `camera_type_refused` log + same mask without `camera`; other failure → `fgs_start_failed` log + plain notification (no FGS promotion) |
 | Recording while on a call | (none — no service call) | unchanged ongoing-call notification | unchanged: the call already carries `microphone` | same | — |
 | Incoming ringing | `showIncomingCallNotification` | incoming-call notification | no `startForeground` call — posts on the already-running service; `FgsTypePolicy` `RINGING` mask is `null` (no-op) | same | — |
-| Call ended → idle restore | `clearCallNotification` | `STATUS_NOTIFICATION_ID` | `specialUse` | type `0` (allowlisted) | `fgs_start_failed` log only; status notification not restored |
+| Call ended → idle restore | `clearCallNotification` | `STATUS_NOTIFICATION_ID` | `specialUse` | type `0` (allowlisted) | `fgs_start_failed` log only; status notification not restored, but the call banner (id 1004) is cancelled and the stuck type is logged |
 | Teardown | `onDestroy`, `onTaskRemoved`, `stopSelf()` paths | none posted | no `startForeground` call; `onDestroy` stops the #489 remote-control loopback server first (debug/lab builds only; release builds have none, see docs/REMOTE-CONTROL.md), then push/Tailscale/SIP and cancels the scope, `onTaskRemoved` keeps the service alive (re-`start()`) only while an account/Tailscale/push feature is enabled or remote control is enabled | — | — |
 
 API gates in code are `Build.VERSION.SDK_INT >=
@@ -80,15 +80,20 @@ relies on them for its typed paths.
   for exactly one mask and passes that mask to `startForeground`. If
   that call fails, no code path retries with a different mask — neither
   the former `onCreate` `dataSync` fallback nor the former
-  phoneCall-only retry after a camera-mask failure exists any more.
-- **One exception: microphone.** Android 14+ throws a
+  phoneCall-only retry after a camera-mask failure exists any more; the
+  only mask change after a failure is dropping a refused while-in-use
+  bit (next bullet).
+- **Refused while-in-use types: microphone and camera.** Android 14+ throws a
   `SecurityException` for the `microphone` type when the app is off
-  screen, for example a call answered with the screen off. Losing the
-  call's service would be worse, so the service logs
-  `microphone_type_refused state=<state> mask=<decimal>` and asserts the
-  same mask without that bit. `onAppVisible` (called when the main or the
-  call screen resumes, also while dialing) asks for the full mask again.
-  If the running service already has the microphone type, a refused
+  screen, for example a call answered with the screen off, and likewise
+  for `camera` on a video call off screen. Losing the call's service
+  would be worse, so the service logs `microphone_type_refused state=<state>
+  mask=<decimal>` (or `camera_type_refused` for the camera bit) and asserts
+  the same mask without that bit. `onAppVisible` (called when the main or
+  the call screen resumes, also while dialing) asks for the full mask again
+  — including the camera bit on a video call once `CAMERA` is re-granted,
+  so a re-granted permission takes effect without waiting for a marker
+  update. If the running service already has the refused type, a refused
   update changes only the notification and keeps the type.
 - **Structured failure log.** A failed intended mask logs one line,
   `fgs_start_failed state=<state> mask=<decimal> cause=<ExceptionSimpleName>`,
@@ -98,8 +103,11 @@ relies on them for its typed paths.
 - **Degrade, don't switch.** Registration failure stops the service
   (`stopSelf()`, avoiding a did-not-start crash); ongoing-call failure
   falls back to the plain call notification for that update; idle
-  restore failure only logs and leaves the status notification
-  unrestored.
+  restore failure logs, cancels the call banner (id 1004) so it cannot
+  outlive the call, records the stuck type, and leaves the status
+  notification unrestored. Demotion from foreground is stopForeground-free:
+  the system removes the notification when the service stops while
+  foreground, and no `stopForeground` call exists.
 - **Camera permission absent is not a failure.** For a video call
   without the `CAMERA` permission the policy excludes the `camera` bit
   upfront, and the service logs the info line
@@ -109,7 +117,8 @@ relies on them for its typed paths.
   `startForeground` stores the asserted mask in `activeFgsType` and
   logs one line, `fgs_type state=<state> mask=<decimal>`, which is the
   greppable logcat complement to `dumpsys` (which shows e.g.
-  `types=0x4` at idle).
+  `types=0x40000000` at idle on API 34+ — the `specialUse` mask; the
+  allowlisted pre-34 idle sites pass literal `0`, so `types=0` there).
 - **Denied service starts.** The `start()` wrapper now returns
   `Boolean` (true iff `startForegroundService` dispatched without an
   exception) and logs `fgs_start_denied state=service_start` itself on
@@ -134,7 +143,8 @@ relies on them for its typed paths.
   time and decided by `FgsTypePolicy`. A missing `CAMERA` permission
   excludes the bit upfront (with a `camera_type_not_asserted` info
   line); an actual `startForeground` failure is recorded and falls
-  back to a plain notification for that update, with no mask retry.
+  back to a plain notification for that update, with no mask retry
+  except the refused while-in-use bits (see Failure semantics).
   `RECORD_AUDIO` is checked at the same time and gates the `microphone`
   bit.
 - **Recording:** starting/stopping a call recording makes no
@@ -153,9 +163,10 @@ relies on them for its typed paths.
   `fgs_start_denied state=incoming` on false). The full-screen path
   is gated by `canUseFullScreenIntentCompat`.
 - **Idle restore:** same `specialUse` type as registration; the ongoing
-  notification is cancelled only after the status start succeeds. If no
-  service instance is live, the ongoing notification is cancelled and
-  no `startForeground` is attempted at all.
+  notification is cancelled after the status start succeeds, and on a
+  failed restore as cleanup so the call banner cannot outlive the call
+  (the stuck type is logged). If no service instance is live, the ongoing
+  notification is cancelled and no `startForeground` is attempted at all.
 - **Teardown:** `onDestroy` stops the #489 remote-control loopback
   server first, then push/Tailscale/SIP and cancels the scope without
   posting anything; `onTaskRemoved` re-starts the service

@@ -1,7 +1,9 @@
 package org.evensteven.phone.network
 
 import org.evensteven.feature.TailnetBridge
+import org.evensteven.tsbridge.RelayDateFailureCallback
 import org.evensteven.tsbridge.RelayEventCallback
+import org.evensteven.tsbridge.RelayReadyCallback
 import org.evensteven.tsbridge.StatusCallback
 import org.evensteven.tsbridge.Tsbridge
 
@@ -67,6 +69,30 @@ internal class BundledTailnetBridge : TailnetBridge {
 
             override fun onRelayMediaFailed(key: String?, reason: String?) {
                 listener.onRelayMediaFailed(key.orEmpty(), reason.orEmpty())
+            }
+        })
+    }
+
+    override fun installRelayDateFailureListener(listener: TailnetBridge.RelayDateFailureListener?) {
+        if (listener == null) {
+            Tsbridge.setRelayDateFailureCallback(null)
+            return
+        }
+        Tsbridge.setRelayDateFailureCallback(object : RelayDateFailureCallback {
+            override fun onRelaySetupDateFailure(key: String?, code: Long) {
+                listener.onRelaySetupDateFailure(key.orEmpty(), code.toInt())
+            }
+        })
+    }
+
+    override fun installRelayReadyListener(listener: TailnetBridge.RelayReadyListener?) {
+        if (listener == null) {
+            Tsbridge.setRelayReadyCallback(null)
+            return
+        }
+        Tsbridge.setRelayReadyCallback(object : RelayReadyCallback {
+            override fun onRelayReady(key: String?) {
+                listener.onRelayReady(key.orEmpty())
             }
         })
     }
