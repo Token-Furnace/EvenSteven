@@ -658,6 +658,7 @@ internal fun TailscaleSettingsCard(
                 if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isBlank()) {
                     Button(
                         onClick = onAskNewSignInAddress,
+                        modifier = Modifier.testTag("tailscale_ask_signin_button"),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(stringResource(R.string.ts_embedded_ask_new_signin))
