@@ -24,6 +24,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SimCard
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -535,24 +538,25 @@ internal fun SipEngineSection(
     // absent default). Mirror its availability gate so a row reads as selected
     // exactly when that default would actually be constructed.
     val defaultKind = sipEngineDefaultKind(state.available.toSet())
-    // #1300: in a build without the Baresip native library the Baresip row
-    // stays visible and tappable, but tapping it only explains (owner
-    // popup text) — the selection never changes. Other unavailable kinds
-    // keep the disabled row.
+    // #1300 final decision: in a build without the Baresip native library
+    // the Baresip row stays visible but greyed out (not selectable), with
+    // the contributor subtitle; tapping the disabled row opens the
+    // contributor popup (Help bring Baresip to EvenSteven, #1346 issue link)
+    // so the choice is explained without ever changing the engine.
     var showBaresipUnavailableDialog by remember { mutableStateOf(false) }
     SipEngineKind.entries.forEach { kind ->
         val available = kind in state.available
-        val tappableForPopup = kind == SipEngineKind.BARESIP && !available
+        val greyedPopup = kind == SipEngineKind.BARESIP && !available
         val selected = (state.requested ?: state.active ?: defaultKind) == kind
         Row(
             modifier = Modifier
                 .fillMaxWidth().heightIn(min = 48.dp)
                 .selectable(
                     selected = selected,
-                    enabled = available || tappableForPopup,
+                    enabled = available || greyedPopup,
                     role = Role.RadioButton,
                     onClick = {
-                        if (tappableForPopup) {
+                        if (greyedPopup) {
                             showBaresipUnavailableDialog = true
                         } else {
                             onSelect(kind)
@@ -565,7 +569,7 @@ internal fun SipEngineSection(
             RadioButton(
                 selected = selected,
                 onClick = null,
-                enabled = available || tappableForPopup,
+                enabled = available,
                 modifier = Modifier.padding(12.dp).testTag(if (kind == SipEngineKind.LINPHONE) "sip_engine_radio_linphone" else "sip_engine_radio_baresip")
             )
             Column(Modifier.weight(1f)) {
@@ -574,9 +578,15 @@ internal fun SipEngineSection(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium
                 )
-                if (!available) {
+                if (!available && kind != SipEngineKind.BARESIP) {
                     Text(
                         text = stringResource(R.string.sip_engine_unavailable_option),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (!available && kind == SipEngineKind.BARESIP) {
+                    Text(
+                        text = stringResource(R.string.sip_engine_baresip_unavailable_option),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -587,9 +597,15 @@ internal fun SipEngineSection(
     if (showBaresipUnavailableDialog) {
         AlertDialog(
             onDismissRequest = { showBaresipUnavailableDialog = false },
+            title = { Text(stringResource(R.string.sip_engine_baresip_unavailable_title)) },
             confirmButton = {
                 TextButton(onClick = { showBaresipUnavailableDialog = false }) {
-                    Text(stringResource(R.string.close))
+                    Text(stringResource(R.string.sip_engine_baresip_unavailable_close))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { context.openBaresipIssue() }) {
+                    Text(stringResource(R.string.sip_engine_baresip_unavailable_github))
                 }
             },
             text = { Text(stringResource(R.string.sip_engine_baresip_unavailable_message)) }
@@ -610,5 +626,16 @@ internal fun SipEngineSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error
         )
+    }
+}
+
+/** #1300: opens the newcomer-friendly Baresip contributor issue (#1346). */
+fun Context.openBaresipIssue() {
+    runCatching {
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://github.com/Token-Furnace/EvenSteven/issues/1346")
+        ).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
+        startActivity(intent)
     }
 }
