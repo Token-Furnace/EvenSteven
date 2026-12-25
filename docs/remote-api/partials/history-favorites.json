@@ -549,13 +549,13 @@
         "text": null,
         "stringResource": null,
         "contentDescriptionResource": null,
-        "contentDescriptionText": "{title}, {direction word}, {result word}, {time word} (blank segments dropped)",
+        "contentDescriptionText": "{title}, {direction word}, {result word}, {time word}, {personal label} (blank segments dropped; label spoken once, never repeated when equal to the title)",
         "timeResource": "R.string.recents_time_just_now | R.string.recents_time_minutes | R.string.recents_time_hours | R.string.recents_time_days | R.string.recents_time_weeks",
         "resultResource": "R.string.recents_result_answered | R.string.recents_result_missed",
         "directionResource": "R.string.phase_incoming | R.string.history_outgoing | R.string.history_missed | R.string.history_declined | R.string.history_blocked | R.string.history_elsewhere | R.string.history_voicemail | R.string.history_unknown"
       },
       "states": [
-        "merged semantics on the row host: TalkBack reads one combined description for indicator icon, time and line indicator"
+        "merged semantics on the row host: TalkBack reads one combined description for indicator icon, time, line indicator and personal label (#1293)"
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
@@ -1624,7 +1624,7 @@
         "testTag caller_label_remove"
       ],
       "actions": [
-        "tap -> onRemove -> setLabel(number, blank) deletes the row"
+        "tap -> onRemove -> setLabel(number, blank) deletes the label"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onRemove`",

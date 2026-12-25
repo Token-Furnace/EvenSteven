@@ -412,24 +412,25 @@ private fun RecentRowItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    // #1293: personal label, drawn in the row without crowding
-                    // the #846 one-press layout (ellipsis drops it first).
-                    if (personalLabel != null) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = personalLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                     if (lineIndicator) {
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = rec.lineLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    // #1293: personal label last in the subtitle row so a long
+                    // label ellipsizes against the margin, never starving the
+                    // time word or the line badge measured before it.
+                    if (personalLabel != null) {
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = personalLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

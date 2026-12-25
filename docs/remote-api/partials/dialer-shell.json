@@ -2155,34 +2155,6 @@
       ]
     },
     {
-      "id": "recent_row_content_description",
-      "parent": "main_tab_recents",
-      "kind": "other",
-      "role": "None",
-      "label": {
-        "text": null,
-        "stringResource": null,
-        "contentDescriptionResource": null,
-        "contentDescriptionText": null
-      },
-      "states": [
-        "title_and_subtitle",
-        "source_word_appended_when_missing"
-      ],
-      "actions": [],
-      "codePath": "recentRowContentDescription(title, subtitle, sourceLabelWord) → TalkBack description",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt#`recentRowContentDescription`",
-      "dataSource": "row title, visible subtitle, source label word",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt#`recentRowContentDescription`",
-      "enginePaths": {
-        "baresip": "none",
-        "linphone": "none",
-        "parity": "engine-neutral"
-      },
-      "conditions": "Assistive tech on a Recents row",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentRowPresentation.kt#`recentRowContentDescription`"
-    },
-    {
       "id": "remote_control_indicator",
       "parent": "main_shell",
       "kind": "banner",

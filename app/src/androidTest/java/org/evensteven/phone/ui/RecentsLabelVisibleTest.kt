@@ -124,4 +124,36 @@ class RecentsLabelVisibleTest {
         composeRule.waitForIdle()
         assertEquals("Depot gate", saved)
     }
+
+    @Test
+    fun labelDialogRemoveAndCancelBehave() {
+        var removed = 0
+        var dismissed = 0
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsCallCardSheet(
+                    record = labeledRecord(),
+                    contacts = emptyList(),
+                    onCallBack = {},
+                    onStar = {},
+                    blocked = null,
+                    onSetBlocked = {},
+                    onDelete = {},
+                    onDismiss = { dismissed++ },
+                    onSetLabel = { label -> if (label.isEmpty()) removed++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recents_call_card_label_action").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("caller_label_remove").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, removed)
+        composeRule.onNodeWithTag("recents_call_card_label_action").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("caller_label_cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissed)
+    }
 }
