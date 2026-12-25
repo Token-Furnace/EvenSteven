@@ -111,6 +111,17 @@ object EngineSelection {
         }
 
     /**
+     * #1300: whether the persisted raw choice names BARESIP. Lives here so
+     * app main code never branches on [SipEngineKind] tokens (engine-free
+     * build constraint): callers compare kinds only through this pure seam.
+     */
+    fun savedChoiceIsBaresip(rawChoice: String?): Boolean =
+        parseSavedKind(rawChoice) == SipEngineKind.BARESIP
+
+    /** Parsed saved choice (null when absent/unknown); pure seam for app main. */
+    fun parseSavedKind(rawChoice: String?): SipEngineKind? = EngineChoiceParser.parse(rawChoice)
+
+    /**
      * Decide whether a running engine may switch to the requested selection.
      *
      * Pure/category-only: reuses [resolve] and never surfaces the raw stored

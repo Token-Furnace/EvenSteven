@@ -2162,7 +2162,7 @@ class UnifiedCallCoordinator(
         // so the line registers instead of staying silently offline.
         val availableEngines = engineFactoryRegistry.availableKinds
         val rawChoice = settingsRepository.current.sipEngineChoiceRaw
-        if (EngineChoiceParser.parse(rawChoice) != SipEngineKind.BARESIP) {
+        if (!EngineSelection.savedChoiceIsBaresip(rawChoice)) {
             // #1300: fallback latch belongs only to a saved BARESIP
             // choice; anything else (or none) clears it so the real
             // unavailable error can surface again.
@@ -2199,7 +2199,7 @@ class UnifiedCallCoordinator(
         }
         fun tryBaresipFallback(): SipEngine? {
             EngineSelection.fallbackKindAfterUnavailable(
-                savedKind = EngineChoiceParser.parse(rawChoice),
+                savedKind = EngineSelection.parseSavedKind(rawChoice),
                 available = availableEngines,
                 absentDefault = EngineSelection.currentKind,
             ) ?: return null
