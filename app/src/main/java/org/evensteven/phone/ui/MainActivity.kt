@@ -1943,6 +1943,7 @@ private fun EvenStevenMainScreen(
             contact = contact,
             lines = availableLines,
             recentHistory = callLogs,
+            emergencyDetector = app.callCoordinator.emergencyDetector,
             onCallDefault = {
                 selectContact(null)
                 handleListTap(TapSource.Contact(contact.number, contact.name))
@@ -1993,6 +1994,8 @@ private fun EvenStevenMainScreen(
         RecentsCallCardSheet(
             record = rec,
             contacts = deviceContacts,
+            availableLines = availableLines,
+            isEmergencyNumber = { number -> app.callCoordinator.emergencyDetector.isEmergencyNumber(number) },
             onCallBack = {
                 selectedCallForCard = null
                 handleListTap(
