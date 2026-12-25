@@ -412,6 +412,9 @@ internal sealed class ShareEntry {
 
 internal const val SHARE_ACTION_SEND = "android.intent.action.SEND"
 
+/** Our own FileProvider authority prefix (packageName + .mmspdu family); own authorities are refused in shares. */
+internal const val SHARE_OWN_AUTHORITY = "org.evensteven.phone"
+
 /** #1152: bounded copy cap at share entry, the pick path's MAX_PICK_BYTES (16 MiB, MessagePictures.kt:47). */
 internal const val SHARE_COPY_MAX_BYTES = 16 * 1024 * 1024
 
@@ -421,12 +424,36 @@ internal fun shareEntryOf(action: String?, type: String?, streamUri: String?, ca
     val words = caption?.takeIf { it.isNotBlank() }
     return when {
         !streamUri.isNullOrBlank() -> when (mime) {
-            "image/jpeg", "image/gif" -> ShareEntry.Picture(streamUri, words)
+            "image/jpeg", "image/gif" -> if (shareUriAllowed(streamUri, SHARE_OWN_AUTHORITY)) {
+                ShareEntry.Picture(streamUri, words)
+            } else {
+                ShareEntry.Refused
+            }
             else -> ShareEntry.Refused
         }
         mime == "text/plain" || mime.isEmpty() -> ShareEntry.Text(words)
         else -> ShareEntry.Refused
     }
+}
+
+/**
+ * #1299 review gate: a share opens ANY Uri another app passes in EXTRA_STREAM
+ * with our own rights. Accept only scheme content (case-insensitive), and
+ * refuse authorities that belong to our package (applicationId and
+ * applicationId.*) so a hostile app cannot attach one of our private files
+ * through file:///data/... or our own content authorities; everything else is
+ * refused the same way (unsupported attachment notice upstream). Pure, so it
+ * is table-testable.
+ */
+internal fun shareUriAllowed(uri: String, ownAuthorityPrefix: String): Boolean {
+    val parsed = Uri.parse(uri) ?: return false
+    val scheme = parsed.scheme?.lowercase() ?: return false
+    if (scheme != "content") return false
+    val authority = parsed.authority.orEmpty()
+    if (authority.isEmpty()) return false
+    val own = ownAuthorityPrefix.lowercase()
+    if (authority.lowercase() == own || authority.lowercase().startsWith("$own.")) return false
+    return true
 }
 
 private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {

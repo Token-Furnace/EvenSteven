@@ -1,5 +1,11 @@
 # Non-Play SMS build — packaging plan (owner decision 2026-12-18)
 
+> **SUPERSEDED by #1299 (2026-12-25):** carrier SIM texting is part of the
+> NORMAL app now, one main, no flavor/switch. The Play build includes SIM
+> texting; the `smsRoleProof` flavor, `-PsmsRoleProof=true` /
+> `-PsmsProofShip=true` properties and the `+5/+6/+7` ship offsets are gone.
+> Keep this file only as history of the non-Play-first plan.
+
 Carrier SMS/MMS ships **first in a non-Play build** (GitHub / F-Droid
 channels) at full default-SMS-app quality. The Play build stays SMS-free
 and may only gain an SMS/Call-Log declaration after the non-Play build

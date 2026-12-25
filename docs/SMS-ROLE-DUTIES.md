@@ -7,6 +7,11 @@
 > `feature-api` is consumed by the proof flavour's snapshot gate only
 > (§5); nothing in the release build consumes it.
 
+> **SUPERSEDED by #1299 (2026-12-25):** carrier SIM texting is part of the
+> normal app now; the release build declares the role-eligible SMS
+> permissions/components and the proof flavour is gone. §1's "release
+> disabled status quo" rows are historical; the duties rows still apply.
+
 > **Historical (noted 2026-12-22).** The "as-is" columns below describe the
 > first proof. The `smsRoleProof` build now requests the role, sends SIM texts,
 > stores and shows MMS, and sends "Reply with a text" replies. For what ships,
