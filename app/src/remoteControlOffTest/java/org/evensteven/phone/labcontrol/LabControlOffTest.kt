@@ -1,6 +1,7 @@
 package org.evensteven.phone.labcontrol
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.File
@@ -53,5 +54,19 @@ class LabControlOffTest {
         File(markerDir, "enabled").writeBytes(byteArrayOf(101, 110, 97, 98, 108, 101, 100, 10))
         assertFalse(LabControl.isEnabled(dir))
         assertFalse(LabControl.isLabDispatch())
+    }
+
+    @Test
+    fun startServerDoesNothingWhileSwitchOff() {
+        // Even with a leftover marker present, the switch-off stand-in
+        // never starts a listener: off must mean closed.
+        assertFalse(LabControl.startServer(null as android.content.Context))
+    }
+
+    @Test
+    fun captionConsentNoteIsNullWhenSwitchOff() {
+        // The plain build never shows the paired-device note below the
+        // captions consent.
+        assertNull(LabControl.captionConsentNote(null as android.content.Context))
     }
 }
