@@ -1833,7 +1833,8 @@ private fun EvenStevenMainScreen(
                 // Issue #591: a refused write (unreadable store) leaves the
                 // stored lines untouched; tell the user instead of silently
                 // syncing/starting SIP as if the save had happened.
-                if (!app.sipAccountRepository.saveAccount(acc)) {
+                val saved = app.sipAccountRepository.saveAccount(acc)
+                if (!saved) {
                     Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
                 } else {
                     if (acc.enabled) SipForegroundService.start(context)
@@ -1842,6 +1843,7 @@ private fun EvenStevenMainScreen(
                     app.providerMessages.invalidatePort(acc.id)
                     app.providerMessages.sourceChanged(acc.id)
                 }
+                saved
             },
             onDeleteSipAccount = { accId ->
                 if (!app.sipAccountRepository.deleteAccount(accId)) {
