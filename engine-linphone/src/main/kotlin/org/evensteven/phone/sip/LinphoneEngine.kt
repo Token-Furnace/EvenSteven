@@ -2187,6 +2187,8 @@ class LinphoneEngine(
                     pendingVideoUpgradeKeys += key
                     upgradeSent = true
                     log("Accepted pending remote video upgrade")
+                    // #595: the no-picture check runs for every request.
+                    watchVideoUpgrade(key, call)
                 } else {
                     log("Video upgrade send failed rc=$acceptRc")
                     if (enabled && key in connectedKeys) {
@@ -2199,7 +2201,12 @@ class LinphoneEngine(
                     if (updateRc == 0) {
                         pendingVideoUpgradeKeys += key
                         upgradeSent = true
-                        if (!remoteVideoAlreadyOn) watchVideoUpgrade(key, call)
+                        // #595: the no-picture check runs for EVERY request,
+                        // also when the remote params already say video (a PBX
+                        // answers sendrecv before the person answers) and on a
+                        // second request in the same call. The watch is
+                        // idempotent per call: a new toggle cancels and re-arms.
+                        watchVideoUpgrade(key, call)
                     } else {
                         log("Video upgrade send failed rc=$updateRc")
                         // #642: a failed send must not leave the camera
@@ -2580,6 +2587,9 @@ class LinphoneEngine(
                         // Asked again each tick: a request made before the
                         // video stream exists is not remembered by it.
                         runCatching { call.requestNotifyNextVideoFrameDecoded() }
+                        // #595: show that we are still waiting for the peer's
+                        // video (a person may be answering).
+                        log("sip_video_upgrade_waiting key=$key")
                         mainHandler.postDelayed(this, LinphoneVideoUpgradeWatch.TICK_MS)
                     }
                     LinphoneVideoUpgradeWatch.Verdict.LANDED -> {
@@ -2594,6 +2604,11 @@ class LinphoneEngine(
                             // 488-class rejection carries code+phrase when
                             // errorInfo has them; the generic fallback stays when
                             // it does not. No other watch semantics change.
+                            // #595: the phone server may already have answered
+                            // this request with video on before the person
+                            // answered; take the video offer back so a late
+                            // accepter is not left on a black screen.
+                            takeVideoOfferBack(key, call)
                             refuseVideoUpgrade(key, call, endReasonText(call, "video upgrade rejected"))
                         }
                     }
@@ -2608,6 +2623,23 @@ class LinphoneEngine(
     private fun cancelVideoUpgradeWatch(key: String) {
         videoUpgradeWatch.cancel(key)
         videoUpgradeWatchRunnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    /**
+     * #595: the request was answered with video but no picture came. Send an
+     * update without video, so the other side does not sit on a black screen
+     * when it accepts late. Silent when the call cannot update.
+     */
+    private fun takeVideoOfferBack(key: String, call: Call) {
+        runCatching {
+            val params = core.createCallParams(call) ?: return@runCatching
+            requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+            params.isVideoEnabled = false
+            params.videoDirection = MediaDirection.Inactive
+            call.isCameraEnabled = false
+            val rc = call.update(params)
+            log(if (rc == 0) "Video offer taken back" else "Video offer take-back failed rc=$rc")
+        }
     }
 
     /** A refused upgrade: camera off, video state off, then exactly one notice. */

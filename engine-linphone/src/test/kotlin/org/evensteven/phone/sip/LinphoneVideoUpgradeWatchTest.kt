@@ -71,7 +71,11 @@ class LinphoneVideoUpgradeWatchTest {
     @Test
     fun engineNotifiesAWatchedRefusalOnlyWhileTheVerdictIsStillPending() {
         assertTrue(engine.contains("if (pendingVideoUpgradeKeys.remove(key)) {\n"))
-        assertTrue(engine.contains("if (!remoteVideoAlreadyOn) watchVideoUpgrade(key, call)"))
+        // #595: the no-picture check runs for every request; the old
+        // remoteVideoAlreadyOn gate skipped it when the PBX had already
+        // answered sendrecv before the person answered.
+        assertFalse(engine.contains("if (!remoteVideoAlreadyOn) watchVideoUpgrade(key, call)"))
+        assertTrue(engine.contains("watchVideoUpgrade(key, call)"))
         assertTrue(engine.substringAfter("private fun finishCall(").contains("cancelVideoUpgradeWatch(key)"))
     }
 

@@ -49,6 +49,7 @@ internal class LinphoneVideoUpgradeWatch(private val graceTicks: Int = GRACE_TIC
 
     companion object {
         const val TICK_MS = 1_000L
-        const val GRACE_TICKS = 12
+        /** #595: a person may still be answering; ~30 s, not 13 s. */
+        const val GRACE_TICKS = 30
     }
 }
