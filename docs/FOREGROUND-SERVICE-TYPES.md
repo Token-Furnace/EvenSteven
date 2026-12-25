@@ -135,8 +135,9 @@ relies on them for its typed paths.
   returns whether the dispatch succeeded; if `startForegroundService`
   itself is refused `onCreate` never runs, and the wrapper plus the
   boot/incoming callers log `fgs_start_denied` (see above).
-- **Ongoing call:** attempted only when `SDK_INT >= S` (API 31) and a
-  service instance is live (`activeInstance != null`); otherwise no
+- **Ongoing call:** attempted only when a service instance is live
+  (`activeInstance != null`; minSdk 33, so no `SDK_INT >= S` gate exists
+  any more); otherwise no
   `startForeground` is attempted and a plain notification is posted.
   For the `camera` bit only — runtime `CAMERA` permission granted
   *and* the call is a video call; both are checked at notification

@@ -212,8 +212,9 @@ internal fun RoutingSettingsSection(
 }
 
 /**
- * Appearance & audio block. [showDynamicColor] is the caller's SDK gate
- * (Build.VERSION_CODES.S+) so this composable stays platform-free.
+ * Appearance & audio block. Dynamic color is always available at the API 33
+ * floor (#851), so its switch is always shown; this composable stays
+ * platform-free.
  *
  * Theme choice is shared with the shell: [ThemeMode] is the shell-settings
  * enum persisted by ShellPreferences, and labels come from shell-ui strings
@@ -225,7 +226,6 @@ internal data class AppearanceSectionState(
     val themeMode: ThemeMode,
     val dialpadSkin: DialpadSkin,
     val dynamicColor: Boolean,
-    val showDynamicColor: Boolean,
     val customRingbackEnabled: Boolean,
     val customRingbackHasPath: Boolean,
     val customRingbackName: String?,
@@ -377,16 +377,14 @@ internal fun AppearanceSettingsSection(
         }
     }
 
-    if (state.showDynamicColor) {
-        Spacer(Modifier.height(6.dp))
-        SettingsSwitchRow(
-            title = stringResource(R.string.dynamic_color_title),
-            subtitle = stringResource(R.string.dynamic_color_subtitle),
-            checked = state.dynamicColor,
-            onCheckedChange = onSetDynamicColor,
-            testTag = "settings_dynamic_color_switch"
-        )
-    }
+    Spacer(Modifier.height(6.dp))
+    SettingsSwitchRow(
+        title = stringResource(R.string.dynamic_color_title),
+        subtitle = stringResource(R.string.dynamic_color_subtitle),
+        checked = state.dynamicColor,
+        onCheckedChange = onSetDynamicColor,
+        testTag = "settings_dynamic_color_switch"
+    )
 
     Spacer(Modifier.height(8.dp))
 
