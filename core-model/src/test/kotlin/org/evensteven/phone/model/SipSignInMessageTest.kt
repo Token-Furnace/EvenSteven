@@ -161,6 +161,24 @@ class SipSignInMessageTest {
     }
 
     @Test
+    fun ioErrorWithNoInternet_isNoInternet_notNoAnswer() {
+        // Airplane-mode emulator: Linphone synthesizes "SIP 503 io error"
+        // but the phone simply has no internet — that is the cause.
+        val m = refused(
+            code = 503, phrase = "io error", detail = "SIP 503 io error",
+            hasInternet = false, internetDetail = "wifi",
+        )
+        assertEquals(SipSignInKind.NO_INTERNET, m?.kind)
+        assertEquals("wifi", m?.technicalDetail)
+        val t = refused(
+            code = 408, phrase = "timeout", detail = "SIP 408 timeout",
+            hasInternet = false, internetDetail = null,
+        )
+        assertEquals(SipSignInKind.NO_INTERNET, t?.kind)
+        assertEquals("SIP 408 timeout", t?.technicalDetail)
+    }
+
+    @Test
     fun ioErrorPhrase_isNoAnswerWithDetailMinusSuffix() {
         val m = refused(code = 503, phrase = "io error", detail = "SIP 503 io error")
         assertEquals(SipSignInKind.NO_ANSWER, m?.kind)

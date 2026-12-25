@@ -104,12 +104,22 @@ object SipSignInMessageFactory {
         if (code != null && code in 400..699) {
             val phraseSafe = phrase
             if (phrase.equals("io error", ignoreCase = true) || phrase.equals("timeout", ignoreCase = true)) {
-                // Transport-shaped words, not a refusal: the server never answered.
+                // Transport-shaped words, not a refusal: the server never
+                // answered — and when the phone has no internet, that is
+                // the cause (#864 "No internet" row, observed on emu5500
+                // in airplane mode: Linphone synthesizes this shape).
+                val noInternet = input.hasInternet == false
+                val technical = if (noInternet) {
+                    (input.internetDetail?.takeIf { it.isNotBlank() } ?: detailStripped)
+                        .takeIf { !secretShaped(it) }
+                } else {
+                    detailStripped.takeIf { !secretShaped(detailStripped) }
+                }
                 return SipSignInMessage(
-                    kind = SipSignInKind.NO_ANSWER,
+                    kind = if (noInternet) SipSignInKind.NO_INTERNET else SipSignInKind.NO_ANSWER,
                     sipCode = code,
                     serverPhrase = null,
-                    technicalDetail = detailStripped.takeIf { !secretShaped(detailStripped) },
+                    technicalDetail = technical,
                     meaningCode = null,
                 )
             }
