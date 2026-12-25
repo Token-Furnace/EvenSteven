@@ -1,7 +1,7 @@
 package org.evensteven.phone.service.nemotron
 
 /**
- * Per-call retry policy for the lab NPU captions service (#834), NPU only.
+ * Per-call retry policy for the NPU captions service (#834), NPU only.
  *
  * There is no CPU fallback: the first failure of a call (binder death, an
  * engine error event, no answer while audio waits, a sustained high load, or

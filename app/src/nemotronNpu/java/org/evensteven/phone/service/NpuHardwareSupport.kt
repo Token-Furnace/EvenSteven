@@ -5,7 +5,7 @@ import org.evensteven.phone.service.npu.DeviceNpuCaptionsCheck
 import org.evensteven.phone.service.npu.NpuCaptionsCheck
 
 /**
- * Lab NPU build (`-PnemotronNpuLibs`, #834): this build carries the NPU
+ * NPU captions build (`-PnpuCaptions`, #834): this build carries the NPU
  * engine, so [LiveCaptionsSupport] may become supported once the
  * hardware check passes. The check itself runs through the binder to
  * the `:npu` process ([DeviceNpuCaptionsCheck.hardwareResult]) - this

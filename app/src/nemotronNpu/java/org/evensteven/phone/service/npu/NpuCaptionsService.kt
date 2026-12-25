@@ -16,7 +16,7 @@ import org.evensteven.phone.service.npucaption.NpuCaptionModel
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 
 /**
- * The bound service of the lab NPU captions service (#834). It lives in
+ * The bound service of the NPU captions service (#834). It lives in
  * this app's own `:npu` process, is not exported and needs no
  * permission; the binder handler only routes messages into the
  * engine's bounded queue and answers the handshake. Nothing here

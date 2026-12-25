@@ -650,7 +650,7 @@ def problems(root):
         if "merges +=" not in app_build or str(SERVICE_REL) not in app_build:
             out.append("app/build.gradle.kts does not merge the provider service files")
         for m in re.finditer(r"jniLibs\.srcDir\(", app_code):
-            # #834: the lab NPU build stages its four pinned libraries from
+            # #834: the NPU captions build stages its four pinned libraries from
             # generated/nemotronNpuJni behind if (nemotronNpu) - the same
             # opt-in shape as the baresip payload, never in a base build.
             if not (_inside_baresip_native_guard(app_code, m.start())
@@ -755,10 +755,11 @@ def problems(root):
                 out.append(f"app/build.gradle.kts does not reject {label}")
         if re.search(r"compileOnly\s*\(\s*(libs\.moonshine|\"ai\.moonshine)", app_build):
             out.append("app/build.gradle.kts smuggles Moonshine through compileOnly")
-        # #834 NPU lab gating: exactly one Nemotron catalog (the NPU service
-        # tree behind -PnemotronNpuLibs, else the empty stub - never a CPU
-        # catalog), the pinned QNN sherpa AAR only behind that flag, and
-        # the flag rejected with engineFree / F-Droid / Moonshine.
+        # #834 NPU captions gating: exactly one Nemotron catalog (the NPU service
+        # tree behind -PnpuCaptions, else the empty stub - never a CPU
+        # catalog), the pinned QNN sherpa AAR only behind that switch, the
+        # switch rejected with engineFree / F-Droid / Moonshine, release tasks
+        # allowed with it, and the two lab flags of the unfinished feature gone.
         for needle, guard in (
             ('"src/nemotronNpu/java"', "if (nemotronNpu)"),
             ('"src/nemotronStub/java"', "else"),
@@ -772,7 +773,7 @@ def problems(root):
                     out.append(f"{needle} is not behind the {guard} source-set split")
         sherpa_indexes = [
             m.start()
-            for m in re.finditer(re.escape("nemotronSherpaAar!!"), app_build)
+            for m in re.finditer(re.escape("sherpaQnnAar!!"), app_build)
         ]
         if not sherpa_indexes:
             out.append("app/build.gradle.kts no longer declares the pinned sherpa AAR for the NPU build")
@@ -781,11 +782,15 @@ def problems(root):
             if "if (nemotronNpu)" not in window:
                 out.append("the pinned sherpa AAR is not guarded by if (nemotronNpu)")
         if "nemotronNpu && (engineFree" not in app_build:
-            out.append("app/build.gradle.kts does not reject -PnemotronNpuLibs with -PengineFree")
-        if "nemotronNpu && gradle.startParameter.taskNames" not in app_build:
-            out.append("app/build.gradle.kts does not refuse -PnemotronNpuLibs for release tasks")
-        if re.search(r"compileOnly\s*\(\s*files\(nemotronSherpaAar", app_build):
+            out.append("app/build.gradle.kts does not reject -PnpuCaptions with -PengineFree")
+        if "nemotronNpu && gradle.startParameter.taskNames" in app_build:
+            out.append("app/build.gradle.kts still refuses release tasks with -PnpuCaptions")
+        if re.search(r"nemotronNpu\s*&&\s*variant\.buildType\s*==\s*\"release\"", app_build):
+            out.append("app/build.gradle.kts disables release variants with -PnpuCaptions")
+        if re.search(r"compileOnly\s*\(\s*files\(sherpaQnnAar", app_build):
             out.append("app/build.gradle.kts smuggles the sherpa AAR through compileOnly")
+        if "providers.gradleProperty(\"nemotronSherpaAar\")" not in app_build:
+            out.append("app/build.gradle.kts no longer rejects the removed -PnemotronSherpaAar")
 
     module_build = _text(root, MODULE_BUILD)
     if module_build is None:

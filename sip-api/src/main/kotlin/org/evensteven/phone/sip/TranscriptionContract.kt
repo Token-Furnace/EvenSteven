@@ -23,7 +23,7 @@ enum class TranscriptionBackendId {
     MLKIT_BASIC,
     MLKIT_ADVANCED,
 
-    // Lab NPU engine (#834), in no published build (-PnemotronNpuLibs only).
+    // NPU engine (#834), only in -PnpuCaptions builds.
     NEMOTRON,
 }
 

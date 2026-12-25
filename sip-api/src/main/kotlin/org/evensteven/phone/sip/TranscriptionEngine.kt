@@ -7,7 +7,7 @@ package org.evensteven.phone.sip
  * that backend is considered and its unavailability is reported, never worked
  * around. With [requested] == null (AUTO) the product order applies -
  * [TranscriptionBackendId.MLKIT_ADVANCED] -> [TranscriptionBackendId.MLKIT_BASIC]
- * -> [TranscriptionBackendId.NEMOTRON] (lab builds only)
+ * -> [TranscriptionBackendId.NEMOTRON] (-PnpuCaptions builds only)
  * -> [TranscriptionBackendId.MOONSHINE] - followed by the legacy spike order
  * ([TranscriptionBackendId.LITERT] -> [TranscriptionBackendId.ORT_QNN] ->
  * [TranscriptionBackendId.WHISPER_CPP]); the spike chain is not v1 product
@@ -597,7 +597,7 @@ class TranscriptionEngine(
 
     /**
      * AUTO order (#834): product engines in preference order, then the legacy
-     * spike chain. ADVANCED before BASIC before the lab NPU backend before
+     * spike chain. ADVANCED before BASIC before the NPU backend before
      * MOONSHINE per the captions design; the spike stubs keep their
      * historical relative order.
      */

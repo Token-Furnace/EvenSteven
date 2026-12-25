@@ -12,8 +12,8 @@ import java.util.concurrent.CountDownLatch
  * values) instead of blocking until the probe deadline. Releasing only
  * [connected] was the bug where a death mid-handshake still blocked.
  *
- * NPU-only file: it lives in the lab source set compiled with
- * -PnemotronNpuLibs, same as [NpuSession].
+ * NPU-only file: it lives in the NPU source set compiled with
+ * -PnpuCaptions, same as [NpuSession].
  */
 internal class HandshakeLatches {
     private val connectedLatch = CountDownLatch(1)

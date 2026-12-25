@@ -411,7 +411,7 @@ class EvenStevenApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Issue #834 (lab): the :npu process hosts only the NPU captions
+        // Issue #834: the :npu process hosts only the NPU captions
         // service (src/nemotronNpu). Return before anything else here is
         // started: no SIP engines, push, notifications, repositories or
         // databases, no phone-account registration, no caption probing.
@@ -827,7 +827,7 @@ class EvenStevenApp : Application() {
     /** True when this process is the app's main process (single-writer guard). */
     private fun isMainProcess(): Boolean = currentProcessName() == packageName
 
-    /** True in the lab NPU captions process (#834, `-PnemotronNpuLibs` builds only). */
+    /** True in the NPU captions process (#834, `-PnpuCaptions` builds only). */
     private fun isNpuProcess(): Boolean = currentProcessName() == "$packageName:npu"
 
     companion object {

@@ -15,25 +15,26 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **16** hosts:
+  `scripts/test_data_flow_inventory.py`). That finds **18** hosts:
   `creativecommons.org` (licence page of one suggested spam list; opens in the
   browser when the user taps it, the app sends nothing there),
   `curl.se`, `developer.android.com` (documentation links in a code comment,
   never contacted), `download.moonshine.ai` (caption model, §2), `github.com`
-  (also the NPU caption model, §2, redirected to `release-assets.githubusercontent.com`), `listahu.org`, `raw.githubusercontent.com` (both only
-  for spam lists the user adds, #958), `huggingface.co`, `www.apache.org` (both only
-  links inside shipped licence texts, never contacted, #834), `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
-  `reports.aitokenfurnace.com` (§2),
-  `schemas.android.com`, `voip.ms`, `www.aitokenfurnace.com` (public
+  (also the NPU caption model, §2, redirected to `release-assets.githubusercontent.com`), `huggingface.co` (licence notice of the Nemotron model, never contacted), `listahu.org`, `raw.githubusercontent.com` (both only
+  for spam lists the user adds, #958), `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
+  `repo1.maven.org` (developer build-script download of the pinned QNN runtime AAR, never by the app), `reports.aitokenfurnace.com` (§2),
+  `schemas.android.com`, `softwarecenter.qualcomm.com` (developer build-script Qualcomm header download, never by the app), `voip.ms`, `www.apache.org` (Apache licence text of the shipped sherpa notice, never contacted), `www.aitokenfurnace.com` (public
   privacy policy + contact form, owner decision 2026-12-18). (The `https://host[:port]` format literal moved to
   `:feature-push` with `PushModels.kt` in #19 slice 2, outside this scan
   scope; see the §2 `host` row. `unifiedpush.org` moved with
   `RaiseToForegroundService.kt` to `:feature-push-android` in #19 slice 2,
   also outside the `app/src/main` scan scope; see the §2 row.)
   `scripts/*.sh` contributes
-  **1** host, `github.com`, only inside developer build-script clone URLs
+  `github.com`, only inside developer build-script clone URLs
   (`scripts/build-baresip.sh:65-67`, fetched by `clone_pinned` at build time,
-  never by the app at runtime). A supplemental crude scan that also reads binary `.so` files
+  never by the app at runtime), plus the pinned-artifact downloads of
+  `scripts/build-sherpa-qnn.sh` (`repo1.maven.org`, `softwarecenter.qualcomm.com`,
+  fetched at build time by the release wiring, never by the app). A supplemental crude scan that also reads binary `.so` files
   finds one more string, `android.googlesource.com`, in
   `libmsamr.so`; it is listed in §2 as a non-source-text finding, not a
   contacted endpoint.

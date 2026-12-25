@@ -4,7 +4,7 @@ import org.evensteven.phone.service.npucaption.NpuChips
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 
 /**
- * Chips that have a compiled model for the lab NPU service (#834).
+ * Chips that have a compiled model for the NPU captions service (#834).
  *
  * Derived from the pack table (part C): a chip row from [NpuChips], the
  * pack it points at from [NpuModelPacks], and that pack's directory and
