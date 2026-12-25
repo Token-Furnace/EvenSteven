@@ -884,7 +884,7 @@
     <string name="captions_consent_body">То, что говорите вы и собеседник во время звонков SIP, преобразуется в текст на этом телефоне и хранится вместе со звонком, пока вы не удалите звонок. Собеседника об этом не уведомляют. Скажите ему, а там, где этого требует закон, сначала спросите разрешения.\n\nТекст никому не отправляется.</string>
     <string name="captions_consent_confirm">Включить</string>
     <string name="captions_no_engine">Живых субтитров нет: речевой движок не готов. Проверьте «Живые субтитры» в настройках.</string>
-    <string name="captions_in_use_by_held_call">В этом вызове нет субтитров: их использует вызов на удержании.</string>
+    <string name="captions_in_use_by_held_call">В этом вызове нет субтитров, пока другой вызов на удержании.</string>
     <string name="captions_none_this_call">В этом вызове нет субтитров.</string>
     <string name="captions_download_progress">Загрузка речевой модели: %1$d%% из %2$d MB</string>
     <string name="captions_download_failed_network">Загрузка остановлена: нет соединения. Повторите попытку, чтобы продолжить с того места, где она остановилась.</string>

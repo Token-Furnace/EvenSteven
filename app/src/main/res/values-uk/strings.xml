@@ -871,7 +871,7 @@
     <string name="captions_consent_body">Те, що кажете ви та співрозмовник під час викликів SIP, перетворюється на текст на цьому телефоні й зберігається разом із викликом, доки ви не видалите виклик. Співрозмовника про це не повідомляють. Скажіть йому, а там, де цього вимагає закон, спершу запитайте дозволу.\n\nТекст нікому не надсилається.</string>
     <string name="captions_consent_confirm">Увімкнути</string>
     <string name="captions_no_engine">Живих субтитрів немає: мовленнєвий рушій не готовий. Перевірте «Живі субтитри» у налаштуваннях.</string>
-    <string name="captions_in_use_by_held_call">У цьому виклику немає субтитрів: їх використовує виклик на утриманні.</string>
+    <string name="captions_in_use_by_held_call">У цьому виклику немає субтитрів, поки інший виклик на утриманні.</string>
     <string name="captions_none_this_call">У цьому виклику немає субтитрів.</string>
     <string name="captions_download_progress">Завантаження мовленнєвої моделі: %1$d%% з %2$d MB</string>
     <string name="captions_download_failed_network">Завантаження зупинено: немає з’єднання. Спробуйте ще раз, щоб продовжити з того місця, де воно зупинилося.</string>

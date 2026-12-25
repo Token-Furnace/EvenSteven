@@ -855,7 +855,7 @@
     <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi.</string>
     <string name="captions_consent_confirm">Lülita sisse</string>
     <string name="captions_no_engine">Reaalajas subtiitreid pole: kõnemootor pole valmis. Kontrolli seadetes valikut „Reaalajas subtiitrid“.</string>
-    <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid: neid kasutab ootel kõne.</string>
+    <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid, kui teine kõne on ootel.</string>
     <string name="captions_none_this_call">Sellel kõnel pole subtiitreid.</string>
     <string name="captions_download_progress">Kõnemudeli allalaadimine: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">Allalaadimine peatus: ühendus puudub. Proovi uuesti, et jätkata sealt, kus pooleli jäi.</string>

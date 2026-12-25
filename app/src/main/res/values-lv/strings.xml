@@ -859,7 +859,7 @@
     <string name="captions_consent_body">Tas, ko jūs un sarunu biedrs sakāt SIP zvanos, šajā tālrunī tiek pārvērsts tekstā un glabāts kopā ar zvanu, līdz izdzēšat zvanu. Sarunu biedram par to netiek paziņots. Pasakiet viņam un, ja to prasa likums, vispirms pajautājiet atļauju.\n\nTeksts nevienam netiek nosūtīts.</string>
     <string name="captions_consent_confirm">Ieslēgt</string>
     <string name="captions_no_engine">Tiešraides subtitru nav: runas dzinējs nav gatavs. Pārbaudiet iestatījumos „Tiešraides subtitri”.</string>
-    <string name="captions_in_use_by_held_call">Šajā zvanā subtitru nav: tos izmanto aizturētais zvans.</string>
+    <string name="captions_in_use_by_held_call">Šajā zvanā subtitru nav, kamēr cits zvans ir aizturēts.</string>
     <string name="captions_none_this_call">Šajā zvanā subtitru nav.</string>
     <string name="captions_download_progress">Notiek runas modeļa lejupielāde: %1$d%% no %2$d MB</string>
     <string name="captions_download_failed_network">Lejupielāde apstājās: nav savienojuma. Mēģiniet vēlreiz, lai turpinātu no vietas, kur tā apstājās.</string>
