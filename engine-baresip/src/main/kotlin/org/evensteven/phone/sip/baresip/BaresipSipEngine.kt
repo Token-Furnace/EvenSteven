@@ -1828,9 +1828,17 @@ class BaresipSipEngine(
                         event.accountId,
                         RegistrationState.ERROR,
                         TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                        answered = false,
                     )
                 } else {
-                    AccountStatus(event.accountId, event.state, event.detail)
+                    // #1227: answered=true only for a server-answered
+                    // REGISTERED; sending-time REGISTERING stays false.
+                    AccountStatus(
+                        event.accountId,
+                        event.state,
+                        event.detail,
+                        answered = event.state == RegistrationState.REGISTERED,
+                    )
                 }
                 listener.onRegistrationChanged(status)
             }

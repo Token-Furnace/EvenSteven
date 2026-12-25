@@ -108,7 +108,14 @@ data class SipAccount(
 data class AccountStatus(
     val accountId: String,
     val state: RegistrationState = RegistrationState.UNREGISTERED,
-    val detail: String = ""
+    val detail: String = "",
+    /**
+     * #1227: true only when the server answered this registration OK
+     * (Linphone LinRegState.Ok; baresip its Ok-equivalent). Refreshing /
+     * send-time REGISTERED stays false so the coordinator never treats a
+     * send-time status as a server answer.
+     */
+    val answered: Boolean = false
 )
 
 /**

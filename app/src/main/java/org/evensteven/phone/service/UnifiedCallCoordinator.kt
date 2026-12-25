@@ -3373,9 +3373,11 @@ class UnifiedCallCoordinator(
             // REGISTER answer after this moment proves it and sends the owed
             // BYE at once (see onRegistrationChanged proof path).
             accountId?.let { acct ->
-                engine?.refreshRegistrations()
+                // Stamps BEFORE the send: a quick synchronous callback must
+                // not be missed (#1227 review pt ordering).
                 refreshProofRequestedAtMs[acct] = SystemClock.elapsedRealtime()
                 refreshProofPending[acct] = true
+                engine?.refreshRegistrations()
             }
             // #1227 pt2: stop capture/egress at once. The dialog survives in
             // the stack until the deferred BYE, so pause the engine call
@@ -4622,17 +4624,19 @@ class UnifiedCallCoordinator(
         // a refresh also reports REGISTERED and must not flush the debt early.
         // (The #755 branch's onRegistrationAnswered is the sharper signal once
         // it lands; the tracker's single-shot due-clear keeps that switch safe.)
-        if (status.state == RegistrationState.REGISTERED && previousState != RegistrationState.REGISTERED) {
+        if (status.state == RegistrationState.REGISTERED && previousState != RegistrationState.REGISTERED &&
+            status.answered
+        ) {
             lastRegisteredTransitionMs[status.accountId] = SystemClock.elapsedRealtime()
             // #1227 F4: engine callbacks arrive off-Main; the retry runs on
             // the coordinator scope, never inline on this thread.
             scope.launch { retryPendingByes(status.accountId) }
         }
-        // #1227 pt2: any REGISTER answer received after a refresh request
-        // (refresh included) proves the signalling path alive; send the
-        // owed BYE at once instead of waiting for an INTO transition.
+        // #1227 pt2: any server-answered REGISTER received after a refresh
+        // request (refresh included) proves the signalling path alive; send
+        // the owed BYE at once instead of waiting for an INTO transition.
         val proofPending = refreshProofPending[status.accountId] == true
-        if (proofPending && status.state == RegistrationState.REGISTERED) {
+        if (proofPending && status.state == RegistrationState.REGISTERED && status.answered) {
             val requestedAt = refreshProofRequestedAtMs[status.accountId] ?: 0L
             if (SystemClock.elapsedRealtime() >= requestedAt) {
                 refreshProofPending.remove(status.accountId)
