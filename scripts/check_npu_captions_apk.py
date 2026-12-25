@@ -33,8 +33,12 @@ LIBQNN_PINS = {
     "libQnnHtpV79Stub.so": "21ea3c0d52646332c2312129a90014ed3e6255d198a0109e9c991dd4bacaecf7",
 }
 SHERPA_LIB = "libsherpa-onnx-jni.so"
+# The library inside the sherpa-qnn.aar that app/build.gradle.kts pins
+# (sherpaQnnAarSha); Gradle packs it unchanged. A new AAR needs a new value.
+SHERPA_PIN = "23f01fe07bf22a64ab97da94b6f4b64d71ccb6dbec93faee1269c01d6059e2f9"
 ARM64 = "arm64-v8a"
-NPU_LIB_NAMES = set(LIBQNN_PINS) | {SHERPA_LIB}  # default payload names
+# Any library of these families is NPU payload, also one nobody pinned.
+NPU_PREFIXES = ("libqnn", "libsherpa")
 # Payload families an APK must never carry alongside or instead of the NPU
 # engine (CPU engines and the CPU ONNX runtime).
 FORBIDDEN_PREFIXES = ("libmoonshine", "libonnxruntime")
@@ -87,7 +91,7 @@ def load_pins(path):
 
 def check_apk(path, expect_on, pins=None):
     """Return the violation lines for one APK; raise InputError on bad input."""
-    pins = dict(LIBQNN_PINS) if pins is None else pins
+    pins = {**LIBQNN_PINS, SHERPA_LIB: SHERPA_PIN} if pins is None else pins
     npu_names = set(pins) | {SHERPA_LIB}
     path = Path(path)
     if not path.exists():
@@ -115,9 +119,9 @@ def check_apk(path, expect_on, pins=None):
                 placed = lib_abi(name)
                 if placed is not None:
                     abi, libname = placed
-                    if libname in npu_names:
+                    if libname in npu_names or base_lower.startswith(NPU_PREFIXES):
                         npu_entries[name] = data
-                elif any(token in base_lower for token in ("libqnn", SHERPA_LIB.lower())):
+                elif any(token in base_lower for token in NPU_PREFIXES):
                     # NPU payload outside lib/<abi>/<name>.so shape: nowhere else
                     violations.append(
                         f"{path}: NPU payload outside lib/<abi>/ {name}")
@@ -147,13 +151,15 @@ def check_apk(path, expect_on, pins=None):
                 violations.append(
                     f"{path}: {entry} sha256 {got} != pinned {pin}")
         entry = f"lib/{ARM64}/{SHERPA_LIB}"
-        if entry not in npu_entries:
+        if SHERPA_LIB not in pins and entry not in npu_entries:
             violations.append(f"{path}: missing {entry}")
         for name in npu_entries:
             placed = lib_abi(name)
             if placed is None or placed[0] != ARM64:
                 violations.append(
                     f"{path}: NPU payload outside {ARM64}: {name}")
+            elif placed[1] not in npu_names:
+                violations.append(f"{path}: NPU payload nobody pinned: {name}")
     else:
         for entry in npu_entries:
             violations.append(f"{path}: NPU payload packaged without the switch {entry}")
@@ -169,7 +175,7 @@ def main(argv=None):
              "off: it must be absent")
     parser.add_argument(
         "--pins", type=Path, default=None,
-        help="pins file (name sha256 per line) replacing the built-in libQnn pins")
+        help="pins file (name sha256 per line) replacing the built-in pins")
     parser.add_argument("apks", nargs="+", type=Path, help="built APK(s) to inspect")
     args = parser.parse_args(argv)
 

@@ -128,6 +128,20 @@ class NpuCaptionsApkCheck(unittest.TestCase):
         apk = make_apk(self.tmp, "sherpahash.apk", entries)
         self.assert_violation(apk, "libsherpa-onnx-jni.so sha256")
 
+    def test_default_pins_cover_the_speech_library(self):
+        apk = make_apk(self.tmp, "defaultpins.apk", on_entries())
+        result = self.run_check(apk, "--expect", "on")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("libsherpa-onnx-jni.so sha256", result.stdout + result.stderr)
+
+    def test_library_nobody_pinned_fails_on_and_off(self):
+        for name in ("libQnnHtpV68Stub.so", "libsherpa-other.so"):
+            entries = on_entries()
+            entries[f"lib/arm64-v8a/{name}"] = b"extra"
+            self.assert_violation(make_apk(self.tmp, "extra-on.apk", entries), name)
+            plain = {"AndroidManifest.xml": b"<manifest/>", f"lib/arm64-v8a/{name}": b"extra"}
+            self.assert_violation(make_apk(self.tmp, "extra-off.apk", plain), name, on=False)
+
     # -- on: placement ---------------------------------------------------------
 
     def test_missing_libqnn_fails(self):
