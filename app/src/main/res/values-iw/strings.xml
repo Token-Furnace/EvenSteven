@@ -866,7 +866,7 @@
     <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד.</string>
     <string name="captions_consent_confirm">הפעלה</string>
     <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"כתוביות בזמן אמת\" בהגדרות.</string>
-    <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו: השיחה שבהמתנה משתמשת בהן.</string>
+    <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו בזמן ששיחה אחרת בהמתנה.</string>
     <string name="captions_none_this_call">אין כתוביות בשיחה הזו.</string>
     <string name="captions_download_progress">מוריד מודל דיבור: %1$d%% מתוך %2$d MB</string>
     <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. נסו שוב כדי להמשיך מהמקום שבו נעצרה.</string>

@@ -23,8 +23,7 @@ class NothingGlyphManager(private val context: Context) {
     private var glyphManager: Any? = null
 
     val isNothingDevice: Boolean
-        get() = Build.MANUFACTURER.equals("Nothing", ignoreCase = true) ||
-            Build.BRAND.equals("Nothing", ignoreCase = true)
+        get() = NothingDeviceRule.isNothingDevice(Build.MANUFACTURER, Build.BRAND)
 
     fun startIncomingRing(enabled: Boolean) {
         if (!enabled) return

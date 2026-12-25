@@ -877,7 +877,7 @@
     <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца.</string>
     <string name="captions_consent_confirm">Уключыць</string>
     <string name="captions_no_engine">Жывых субцітраў няма: рухавік распазнавання маўлення не гатовы. Праверце «Жывыя субцітры» у наладах.</string>
-    <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў: іх выкарыстоўвае выклік на ўтрыманні.</string>
+    <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў, пакуль іншы выклік на ўтрыманні.</string>
     <string name="captions_none_this_call">У гэтым выкліку няма субцітраў.</string>
     <string name="captions_download_progress">Спампоўка маўленчай мадэлі: %1$d%% з %2$d MB</string>
     <string name="captions_download_failed_network">Спампоўка спынілася: няма злучэння. Паспрабуйце яшчэ раз, каб працягнуць з таго месца, дзе яна спынілася.</string>

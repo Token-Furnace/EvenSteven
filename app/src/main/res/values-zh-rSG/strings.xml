@@ -833,7 +833,7 @@
     <string name="captions_consent_body">在 SIP 通话中，您和对方所说的话会在本手机上转为文字，并随通话保存，直到您删除该通话。对方不会收到通知。请告知对方，在法律有要求的地方，请先征得同意。\n\n文字不会发送给任何人。</string>
     <string name="captions_consent_confirm">开启</string>
     <string name="captions_no_engine">无法显示实时字幕：语音引擎尚未就绪。请在设置中检查“实时字幕”。</string>
-    <string name="captions_in_use_by_held_call">此通话没有字幕：保持中的通话正在使用字幕。</string>
+    <string name="captions_in_use_by_held_call">此通话没有字幕，而另一个通话正在保持中。</string>
     <string name="captions_none_this_call">此通话没有字幕。</string>
     <string name="captions_download_progress">正在下载语音模型：%1$d%%，共 %2$d MB</string>
     <string name="captions_download_failed_network">下载已停止：没有网络连接。请重试，从停止处继续下载。</string>
