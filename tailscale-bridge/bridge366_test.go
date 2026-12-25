@@ -62,12 +62,22 @@ func TestQuarantineUnreadableNodeState_nonStringValueMovedAside(t *testing.T) {
 	}
 }
 
-func TestQuarantineUnreadableNodeState_emptyFileStays(t *testing.T) {
+func TestQuarantineUnreadableNodeState_emptyFileQuarantined(t *testing.T) {
 	dir := t.TempDir()
 	writeState(t, dir, nodeStateFileName, "")
 	quarantineUnreadableNodeState(dir)
-	if _, err := os.Stat(filepath.Join(dir, nodeStateFileName)); err != nil {
-		t.Fatalf("empty state file must stay (FileStore treats it as missing): %v", err)
+	if _, err := os.Stat(filepath.Join(dir, nodeStateFileName)); !os.IsNotExist(err) {
+		t.Fatalf("empty state file must be quarantined (store.New fails on empty JSON at tailscale.com v1.106.3): %v", err)
+	}
+	files := stateFiles(dir)
+	aside := 0
+	for name := range files {
+		if len(name) > len(nodeStateFileName)+len(".corrupt-") && name[:len(nodeStateFileName)] == nodeStateFileName {
+			aside++
+		}
+	}
+	if aside != 1 {
+		t.Fatalf("want exactly one .corrupt-* aside for the empty file, got %d in %v", aside, files)
 	}
 }
 
