@@ -1,5 +1,7 @@
 package org.evensteven.phone.appseam
 
+import kotlinx.coroutines.CancellationException
+
 import android.content.Context
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.data.backup.RestoreSummary
@@ -48,7 +50,13 @@ object AppSeamBackup : BackupSeam {
         runCatching { SeamBackupInspection(manager.inspectRestore(file, passphrase).tailscaleNodeState) }
 
     override suspend fun restore(file: ByteArray, passphrase: CharArray?): Result<SeamRestoreSummary> =
-        runCatching { mirrorRestoreSummary(manager.restore(file, passphrase)) }
+        try {
+            Result.success(mirrorRestoreSummary(manager.restore(file, passphrase)))
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
 
     override fun restartServices(context: Context, restartTailscale: Boolean) {
         SettingsBackupManager.restartServices(context, EvenStevenApp.instance, restartTailscale)
