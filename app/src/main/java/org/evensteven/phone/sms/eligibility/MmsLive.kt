@@ -282,8 +282,12 @@ internal object MmsLive {
             return log("PUSH category=unparsed type=${d.getOrNull(1)?.toInt()?.and(255)} ${e.message}")
         }
         val row = synchronized(rowLock) {
-            // Same transaction AND same place: a reused id with a new location is a new message.
-            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND tr_id=? AND ct_l=?", arrayOf(n.transactionId, n.location), null)?.use { it.count } ?: 0
+            // Same content location on the arriving SIM already carries the
+            // message: a re-announcement under a new transaction id at the same
+            // place on the same SIM is the same message, not a new one (PR #1098
+            // finding 3c). Scoped to the arriving subscription so another SIM
+            // reusing tr_id+ct_l is not dropped (finding 3a).
+            val known = c.contentResolver.query(MMS, arrayOf("_id"), "m_type IN (130,132) AND sub_id=? AND ct_l=?", arrayOf(sub.toString(), n.location), null)?.use { it.count } ?: 0
             log("PUSH category=notice sub=$sub from=${n.from != null} known=$known")
             if (known > 0) {
                 FlightSmsRxRecorder.emit(org.evensteven.flightrecorder.MmsRxCode.EXIT_KNOWN_RETRY, f = mapOf("transaction_id" to n.transactionId, "known" to known))
@@ -538,7 +542,7 @@ internal object MmsLive {
                 log("FETCH category=${if (deleted) "deleted" else if (repeated) "repeated" else "received"} parts=${r.parts.map { it.type }} bytes=${r.parts.sumOf { it.data.size }} to=${r.to.size} cc=${r.cc.size} stored=${stored >= 0}")
                 // Only ack + alert once stored: a retrieved ack tells the MMSC the
                 // content location is consumed, so acking a failed store loses the message.
-                if (stored < 0) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
+                if (stored < 0 && row >= 0 && AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("FETCH category=store_failed"); notifyDownloadFailed(c, row, sub); return }
                 val words = r.parts.mapNotNull { it.text }.joinToString("\n")
                 if (owed) alert(c, sub, from, people, words.ifBlank { c.getString(R.string.messages_mms_picture_message) })
                 if (tid != null) {
