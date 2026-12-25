@@ -16,10 +16,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure mapper tests for issue #37 step 1: Recents rows must distinguish a
- * contact-verified name and a system-cached name from a bare number, the
- * source label wins subtitle space over the appended number, and the
- * TalkBack description always carries the source word when labeled.
+ * Pure mapper tests for issue #37 step 1 / #1293 cleanup: Recents rows must
+ * distinguish a contact-verified name and a system-cached name from a bare
+ * number; the personal label is annotation-only, spoken once by TalkBack,
+ * and the removed subtitle-builder matrix is gone (#1293).
  */
 class RecentRowPresentationTest {
 
