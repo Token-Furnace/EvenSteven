@@ -1,6 +1,7 @@
 package org.evensteven.phone.service
 
 import java.io.File
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,9 +54,17 @@ class MicReopenWiringTest {
     fun invokedReopenReappliesUserMuteAfterwards() {
         val seam = coordinator.substringAfter("fun reopenMicCaptureOnGrant").substringBefore("fun micReopenReset")
         val reopenAt = seam.indexOf("eng.reopenMicCapture(callId)")
-        val muteAt = seam.indexOf("eng?.setMute(muted)")
+        // #1249 interop re-point: the reopen's mute re-apply rides the
+        // coordinator's single applySipMute path (one mute path), never a direct
+        // eng.setMute — the old pin named the bypassed direct call.
+        val muteAt = seam.indexOf("applySipMute(muted")
         assertTrue("reopen must precede the mute re-apply", reopenAt >= 0 && muteAt > reopenAt)
         assertTrue("mute re-apply only after Invoked", seam.contains("result is MicReopenResult.Invoked"))
+        assertTrue(
+            "mute re-apply funnels through applySipMute one mute path",
+            seam.contains("applySipMute(muted, reapplyEngineEvenWhenEqual = true)")
+        )
+        assertFalse("no direct engine mute re-apply inside the reopen seam", seam.contains("eng?.setMute(muted)"))
     }
 
     @Test

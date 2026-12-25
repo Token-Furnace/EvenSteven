@@ -3917,7 +3917,26 @@ class UnifiedCallCoordinator(
      * Telecom is already the source of that state.
      */
     private fun applySipMute(muted: Boolean) {
+        applySipMute(muted, reapplyEngineEvenWhenEqual = false)
+    }
+
+    private fun applySipMute(muted: Boolean, reapplyEngineEvenWhenEqual: Boolean) {
         val info = _sipActiveCall.value ?: return
+        // #1249 interop reopen re-apply: equal by nature (the call's mute state
+        // did not change), so applySipMute's equal no-op must not skip the reopen's
+        // engine re-drive — the capture re-init may reset the engine's mute
+        // bookkeeping, and a muted user would be heard again. The discipline that
+        // must survive a reopen re-apply still fires idempotently here (latch arm
+        // while a SIM call rings, D2 slot-copy sync); a transition arms/stamps/
+        // syncs in the body below.
+        if (reapplyEngineEvenWhenEqual && info.isMuted == muted) {
+            if (muted && cellularCallManager.simCallRingingOrUnanswered()) {
+                mutedSinceRingSipCallIds = mutedSinceRingSipCallIds + info.callId
+            }
+            syncSipSlotMuteCopies(muted)
+            engine?.setMute(muted)
+            return
+        }
         val updated = SipCallTransitions.setMute(info, muted) ?: return
         _sipActiveCall.value = updated
         // #1178 genuine unmute applied off a muted call: our Telecom mute=true
@@ -4012,7 +4031,15 @@ class UnifiedCallCoordinator(
         micReopenedByCall[callId] = result
         if (result is MicReopenResult.Invoked) {
             val muted = _sipActiveCall.value?.isMuted ?: false
-            runCatching { eng?.setMute(muted) }
+            // #1249 interop (one mute path): the reopened microphone's mute
+            // re-apply funnels through applySipMute so #1294's stamp/latch/sync
+            // discipline owns it — the old direct eng.setMute(muted) bypassed the
+            // muted-since-ring latch arm, the single-site unmute stamp, the D2
+            // slot-copy sync and the Telecom-ack reset. The re-apply is equal by
+            // nature (the call's mute state did not change), so the equal no-op
+            // would skip the engine re-drive the reopen needs: the reopen flag
+            // re-drives the engine through this same single mute site.
+            runCatching { applySipMute(muted, reapplyEngineEvenWhenEqual = true) }
         }
         onSipLog("mic_reopen call=$callId result=${result.javaClass.simpleName}")
         return result
