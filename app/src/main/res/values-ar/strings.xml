@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">صوت فقط - مكوّن الفيديو في هذا الهاتف غير متاح</string>
     <string name="in_call_video_no_shared_codec">صوت فقط - لا توجد صيغة فيديو مشتركة صالحة بين الهاتفين</string>
     <string name="in_call_connection_lost">انقطع الاتصال</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="mic_missing_notice_title">Microphone off</string>

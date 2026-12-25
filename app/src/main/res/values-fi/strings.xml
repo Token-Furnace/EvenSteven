@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Vain ääni - tämän puhelimen videolaitteisto ei ole käytettävissä</string>
     <string name="in_call_video_no_shared_codec">Vain ääni - puhelimilla ei ole yhteistä käyttökelpoista videomuotoa</string>
     <string name="in_call_connection_lost">Yhteys katkesi</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
     <string name="mic_missing_notice_title">Microphone off</string>

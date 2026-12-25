@@ -434,6 +434,7 @@
     <string name="in_call_video_no_hardware">Audio only - this phone\'s video hardware is not available</string>
     <string name="in_call_video_no_shared_codec">Audio only - the two phones share no usable video format</string>
     <string name="in_call_connection_lost">Connection lost</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <!-- #1221 mic-missing notice: PROPOSED wording, awaiting Shri's final text decision -->

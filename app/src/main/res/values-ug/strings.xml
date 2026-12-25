@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">پەقەت ئاۋاز - بۇ تېلېفوننىڭ سىن قاتتىق دېتالىنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="in_call_video_no_shared_codec">پەقەت ئاۋاز - ئىككى تېلېفوندا ئورتاق ئىشلەتكىلى بولىدىغان سىن فورماتى يوق</string>
     <string name="in_call_connection_lost">ئۇلىنىش ئۈزۈلدى</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="mic_missing_notice_title">Microphone off</string>
