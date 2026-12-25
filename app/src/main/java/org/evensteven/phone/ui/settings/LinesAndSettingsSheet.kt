@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import org.evensteven.phone.report.StoppedCall
 import org.evensteven.phone.telecom.homeCountry
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.annotation.SuppressLint
@@ -218,7 +219,8 @@ fun LinesAndSettingsSheet(
     remoteControlKeySeam: RemoteControlKeySeam,
     spamListsSeam: SpamListsSeam,
     backupSeam: BackupSeam,
-    moonshineFlag: MoonshineBundledFlag
+    moonshineFlag: MoonshineBundledFlag,
+    stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -930,7 +932,7 @@ fun LinesAndSettingsSheet(
     }
 
     if (showReportProblem) {
-        ReportProblemDialog(onDismiss = { showReportProblem = false })
+        ReportProblemDialog(stoppedCallsProvider = stoppedCallsProvider, onDismiss = { showReportProblem = false })
     }
 }
 

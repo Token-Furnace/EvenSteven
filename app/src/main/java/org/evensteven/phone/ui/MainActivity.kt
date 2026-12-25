@@ -1934,6 +1934,7 @@ private fun EvenStevenMainScreen(
             providerMessagesSeam = AppSeamProviderMessages,
             settingsSeam = AppSeamSettings,
             ringSettingsSeam = AppSeamRingSettings,
+            stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() },
             pushUiSeam = AppSeamPushUi,
             callCoordinatorSeam = AppSeamCallCoordinator,
             remoteControlKeySeam = AppSeamRemoteControlKey,
@@ -2414,6 +2415,7 @@ private fun CrashPromptHost() {
         typed.SaveableStateProvider("report") {
             ReportProblemDialog(
                 startWithReview = true,
+                stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() },
                 onDismiss = {
                     showReportProblem = false
                     typed.removeState("report")
