@@ -69,7 +69,7 @@ BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.bare
 MLKIT_IMPORT = re.compile(r"(?m)^\s*import\s+com\.google\.mlkit\.")
 MOONSHINE_IMPORT = re.compile(r"(?m)^\s*import\s+ai\.moonshine\.")
 # #834: the one line that decides which builds have captions.
-NPU_CAPTIONS_LINE = "val npuCaptions = !engineFree && !fdroidWithoutAmr"
+NPU_CAPTIONS_LINE = "val npuCaptions = !engineFree && !fdroid"
 SYSTEM_LOAD_CALL = "System.load("
 ENGINE_KIND_TOKENS = (
     "SipEngineKind.BARESIP",
@@ -456,47 +456,6 @@ def _smuggle_lines(root, rel_dir):
     return out
 
 
-def _inside_baresip_native_guard(text, index):
-    """True when index sits inside an `if (.. baresipNative ..) {` block."""
-    guard = re.compile(r"if\s*\([^)]*\bbaresipNative\b[^)]*\)\s*\{")
-    saw_guard = False
-    for m in guard.finditer(text):
-        if m.start() >= index:
-            continue
-        saw_guard = True
-        depth = 1
-        closed = False
-        for ch in text[m.end():index]:
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    closed = True
-                    break
-        if not closed and depth >= 1:
-            return True
-    single = re.compile(r"if\s*\([^)]*\bbaresipNative\b[^)]*\)\s*(?!\{)")
-    for m in single.finditer(text):
-        if m.start() >= index:
-            continue
-        semi = text.find(";", m.end())
-        if semi == -1 or index < semi:
-            if "{" not in text[m.end():index]:
-                return True
-    if saw_guard:
-        return False
-    window_start = max(0, index - 400)
-    j = text.rfind("baresipNative", window_start, index)
-    if j >= 0:
-        seg = text[j:index]
-        net = seg.count("{") - seg.count("}")
-        if net > 0:
-            return True
-    return False
-
-
-
 def _token_lines(text, token, import_re):
     """Line numbers (1-based) whose text contains token, skipping import lines
     and comment-only lines (a KDoc mention is not a code reference)."""
@@ -648,16 +607,16 @@ def problems(root):
             out.append("app/build.gradle.kts does not register the engineFree manifest overlay")
         if "merges +=" not in app_build or str(SERVICE_REL) not in app_build:
             out.append("app/build.gradle.kts does not merge the provider service files")
+        # #1299: the opt-in baresip payload staging (jniLibs.srcDir) went with
+        # its switch; no staging may reappear in the app build file.
         for m in re.finditer(r"jniLibs\.srcDir\(", app_code):
             # #834: the NPU captions build stages its four pinned libraries from
-            # generated/npuCaptionsJni behind if (npuCaptions) - the same
-            # opt-in shape as the baresip payload, never in a base build.
-            if not (_inside_baresip_native_guard(app_code, m.start())
-                    or _inside_if_guard(app_code, m.start(), "npuCaptions", negated=False)):
+            # generated/npuCaptionsJni behind if (npuCaptions) - never in a base build.
+            if not _inside_if_guard(app_code, m.start(), "npuCaptions", negated=False):
                 line_no = app_code.count("\n", 0, m.start()) + 1
                 out.append(
                     f"app/build.gradle.kts:{line_no}: "
-                    "jniLibs.srcDir outside the baresipNative/npuCaptions guard"
+                    "jniLibs.srcDir staging reappeared outside the npuCaptions guard (#1299)"
                 )
         # #834: the app's only native CMake module (codec guard, PCM tap) must
         # never be configured for an engine-free build.
@@ -674,17 +633,7 @@ def problems(root):
                     out.append(
                         f"app/build.gradle.kts:{n}: packaging pickFirst mentions libbaresip"
                     )
-        # Exact positive condition text + a throw in the body: an engine-free
-        # build must still reject the baresip engine.
-        for pattern, label in (
-            (
-                r"if\s*\(\s*engineFree\s*&&\s*baresipNative\s*\)",
-                "-PbaresipNative with -PengineFree",
-            ),
-        ):
-            m = re.search(pattern, app_build)
-            if m is None or "GradleException" not in app_build[m.end():m.end() + 400]:
-                out.append(f"app/build.gradle.kts does not reject {label}")
+
         # #834 captions gating: one line decides which builds have captions
         # (all but engine-free and F-Droid). Those two compile the empty stub
         # and never get the Qualcomm files or the sherpa AAR.

@@ -25,32 +25,21 @@ plugins {
 }
 
 // The F-Droid source-only recipe removes the vendored AMR plugin.
-val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
+val fdroid = providers.gradleProperty("fdroid").orNull == "true"
 
 // Issue #25: engine-free build. Presence (like -PshellOnly) selects the
 // variant: no SIP engine module, no Linphone SDK, no engine adapter sources.
 // The default build never sets it and stays behavior-identical.
 val engineFree = providers.gradleProperty("engineFree").isPresent
 
-// Issue #44: opt-in staging of the pinned libbaresip payload for baresip-capable
-// lab/proof builds. The default and Play base stay .so-free (AGENTS.md
-// modularity; scripts/check_base_modules.py whitelist untouched), and an
-// engine-free build never reads it.
-val baresipNative = providers.gradleProperty("baresipNative").isPresent
-
 // #834, #1299: live captions are in every build. Two builds do without them:
 // engine-free has no call audio, and F-Droid takes no prebuilt closed-source
 // files. The captions run on the phone's NPU only (src/nemotronNpu, process
 // :npu); there is no CPU engine. The model is not packaged: see NpuModelFiles.
-val npuCaptions = !engineFree && !fdroidWithoutAmr
+val npuCaptions = !engineFree && !fdroid
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
-if (engineFree && baresipNative) {
-    throw org.gradle.api.GradleException(
-        "-PbaresipNative is incompatible with -PengineFree: an engine-free build has no baresip"
-    )
-}
 // The caption engine is not in git. scripts/build-sherpa-qnn.sh fills this one
 // folder: the sherpa AAR built for the NPU, libs/ with four Qualcomm runtime
 // libraries, and Qualcomm's notice, which must travel with them. Every file has
@@ -133,13 +122,7 @@ if (smsProofShip && !smsRoleProof) {
     )
 }
 
-// Issue #23: -PwithoutEmbeddedTailscale=true builds an AAR-less variant:
-// the gomobile adapter source set and the tailscale-bridge AAR dependency
-// are absent, and the 16K gate does not require libgojni.so. The runtime
-// reporting mirror (WITHOUT_EMBEDDED_TAILSCALE BuildConfig) is unchanged.
-val withoutEmbeddedTailscale =
-    providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
-val withEmbeddedTailscale = !withoutEmbeddedTailscale
+
 
 // Remote-control switch (#489, owner decision 2026-12-25 "one single main"):
 // -PremoteControl=true builds the lab remote-control feature (real
@@ -151,7 +134,7 @@ val withEmbeddedTailscale = !withoutEmbeddedTailscale
 // the source path, chosen here at configuration time (absent-not-excluded
 // moonshine idiom below); this is a build-time property, not a runtime
 // boolean. Lab builds pass -PremoteControl=true (es-ship flag). Parsing
-// mirrors -PgooglePush: absent/=false = OFF, bare/=true (any case) = ON,
+// mirrors absent/=false = OFF, bare/=true (any case) = ON,
 // anything else is rejected.
 val remoteControlRaw = providers.gradleProperty("remoteControl").orNull
 val remoteControl = when {
@@ -171,35 +154,6 @@ if (remoteControl && smsProofShip) {
     throw org.gradle.api.GradleException(
         "-PremoteControl=true is incompatible with -PsmsProofShip=true: " +
             "a remote-control build must not be a ship candidate"
-    )
-}
-if (remoteControl && !withEmbeddedTailscale) {
-    // The switch-on tailnet relay extension resolves org.evensteven.tsbridge
-    // from the bridge AAR, which AAR-less builds (#23) never put on the
-    // classpath. Fail closed instead of a broken switch-on compile.
-    throw org.gradle.api.GradleException(
-        "-PremoteControl=true is incompatible with -PwithoutEmbeddedTailscale=true: " +
-            "the switch-on tailnet relay needs the bridge AAR"
-    )
-}
-
-// Optional Google (FCM) push transport switch (#708): value semantics,
-// identical parsing in settings.gradle.kts (pinned by
-// scripts/test_feature_flags.py). Absent or =false = OFF, so the
-// free/default build has no com.google.firebase / com.google.android.gms
-// artifact (scripts/check_dep_guard.py proves it); bare -PgooglePush
-// (empty value) and =true = ON (any case, ignoreCase = true; documented
-// bare opt-in preserved); =false = OFF same as absent; any other value
-// is rejected. settings.gradle.kts additionally rejects the
-// fdroidWithoutAmr=true + Google-ON combination before configuring.
-val googlePushRaw = providers.gradleProperty("googlePush").orNull
-val googlePush = when {
-    googlePushRaw == null -> false
-    googlePushRaw.isEmpty() -> true
-    googlePushRaw.equals("true", ignoreCase = true) -> true
-    googlePushRaw.equals("false", ignoreCase = true) -> false
-    else -> throw org.gradle.api.GradleException(
-        "Invalid -PgooglePush value '$googlePushRaw': use bare -PgooglePush, -PgooglePush=true or -PgooglePush=false"
     )
 }
 
@@ -296,14 +250,13 @@ android {
             versionNameSuffix = buildCommitSuffix
         }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
-        // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
+        // Gradle vals above, so -Pfdroid=true / -PsmsRoleProof=true
         // builds differ at runtime, not only at build time. Boolean fields.
-        buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
+        buildConfigField("boolean", "FDROID", fdroid.toString())
         // Issue #25: runtime capability mirror of -PengineFree (presence).
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
-        buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
-        buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
+
         // Mirrors -PversionSuffix=off so tests can skip suffix-carry
         // assertions on opt-out (exact-match release/F-Droid) builds.
         buildConfigField("boolean", "VERSION_SUFFIX_ENABLED", versionSuffixEnabled.toString())
@@ -403,14 +356,6 @@ android {
                 java.srcDir("src/engineFull/java")
                 resources.srcDir("src/engineFull/resources")
             }
-            if (!engineFree && baresipNative) {
-                // Issue #44: scripts/build-baresip.sh output (gitignored,
-                // never committed - .gitignore:19) is otherwise consumed by
-                // nothing: :engine-baresip is a java-library, so AGP never
-                // sees its jniLibs. Opt-in only: the default base APK/AAB
-                // must stay .so-free (AGENTS.md, #44 dep-guard).
-                jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
-            }
             // Issue #834: exactly one NemotronBackends catalog is on the
             // source path: the :npu service client and engine, with the four
             // Qualcomm libraries for arm64-v8a only, or the empty stub.
@@ -422,13 +367,11 @@ android {
             } else {
                 java.srcDir("src/nemotronStub/java")
             }
-            if (withEmbeddedTailscale) {
-                // Issue #23: gomobile bridge adapter in its own tree, present
-                // only in AAR builds (same absent-not-excluded rule as above):
-                // an AAR-less build must never see gomobile types at all.
-                java.srcDir("src/withTailscale/java")
-                resources.srcDir("src/withTailscale/resources")
-            }
+            // Issue #23: gomobile bridge adapter in its own tree. The bridge
+            // library is always built now, so its sources are always on the
+            // path (no AAR-less variant exists anymore).
+            java.srcDir("src/withTailscale/java")
+            resources.srcDir("src/withTailscale/resources")
             // Remote control (#489): exactly one LabControl tree is on the
             // source path, chosen by -PremoteControl at configuration time.
             // On: real seam + remote sources/strings (any build type).
@@ -651,14 +594,6 @@ dependencies {
     implementation(project(":core-messaging"))
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
-    if (googlePush) {
-        // Optional Google push transport: the module is in the build only
-        // when the switch is ON (bare/empty or =true; settings.gradle.kts),
-        // and this line is only evaluated then, so the free build (absent
-        // or =false) can never resolve it. Invalid values are rejected at
-        // configuration before this block runs.
-        implementation(project(":feature-push-google"))
-    }
     implementation(project(":data"))
     // #851 event-log foundation: encrypted Room/SQLCipher storage shared by
     // every lane. Foundation only in this slice - no producer is wired yet.
@@ -716,22 +651,21 @@ dependencies {
     // `remotecontrol` Go tag); without that file a switch-on build falls
     // back to the standard one and only the tailnet leg of remote control
     // is missing (docs/REMOTE-CONTROL.md). Switch-off builds always get the
-    // standard one, without the listener. Absent entirely in AAR-less
-    // builds (#23, withEmbeddedTailscale).
-    if (withEmbeddedTailscale) {
-        if (remoteControl) {
-            implementation(files(
-                if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
-                else "libs/tailscale-bridge.aar"
-            ))
-        } else {
-            implementation(files("libs/tailscale-bridge.aar"))
-        }
+    // standard one, without the listener. The bridge library is always
+    // built now (no AAR-less variant exists anymore).
+    if (remoteControl) {
+        implementation(files(
+            if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
+            else "libs/tailscale-bridge.aar"
+        ))
+    } else {
+        implementation(files("libs/tailscale-bridge.aar"))
     }
     if (npuCaptions && npuCaptionsProblem == null) {
         // Issue #834: the sherpa-onnx AAR built for the NPU, hash checked above.
         implementation(files(sherpaQnnAar))
     }
+
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
     testImplementation("org.json:json:20240303")
@@ -800,8 +734,7 @@ androidComponents.onVariants { variant ->
         val checkerScript = rootProject.file("scripts/check-16k-native-inputs.py")
         val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
         inputs.property("abis", shippedAbis)
-        inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
-        inputs.property("withoutEmbeddedTailscale", withoutEmbeddedTailscale)
+        inputs.property("fdroid", fdroid)
         inputs.files(nativeInputs)
         inputs.files(checkerScript, verifierScript)
         inputs.files(variant.sources.jniLibs!!.all)
@@ -811,14 +744,12 @@ androidComponents.onVariants { variant ->
             val command = mutableListOf("python3", checkerScript.absolutePath)
             val shipped64 = shippedAbis.filter { it == "arm64-v8a" || it == "x86_64" }
             command += listOf("--abi", shipped64.joinToString(","))
-            if (withEmbeddedTailscale) {
-                command += listOf("--require-lib", "libgojni.so")
-            } else {
-                command += listOf("--forbid-lib", "libgojni.so")
-            }
+            // The bridge library is always built, so libgojni.so is always
+            // required (no AAR-less variant exists anymore).
+            command += listOf("--require-lib", "libgojni.so")
             // libsqlcipher.so is BASE in every variant (check_base_modules.py) — require it like libgojni.
             command += listOf("--require-lib", "libsqlcipher.so")
-            if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
+            if (!fdroid && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
             }
             // Issue #5: every engine build ships liblinphone.so; engine-free
@@ -830,7 +761,7 @@ androidComponents.onVariants { variant ->
             }
             // G.729 plugin (linphone-patch/README.md). The F-Droid recipe deletes
             // the prebuilt file and builds the codec into the SDK instead.
-            if (!engineFree && !fdroidWithoutAmr) {
+            if (!engineFree && !fdroid) {
                 shipped64.forEach { command += listOf("--require-lib", "$it/libmsbcg729.so") }
             }
             command += nativeInputs.files.map { it.absolutePath }
@@ -851,8 +782,7 @@ androidComponents.onVariants { variant ->
 // of the app module therefore re-runs scripts/check_base_modules.py over the
 // APKs it just produced; that check already fails the build on unexpected or
 // duplicate base libraries, and now also on a packaged .so that is a tiny
-// stand-in instead of the real library. Opt-in payload builds whose native
-// libraries the base allowlist does not cover yet (baresip) skip the gate until their payloads are allowlisted.
+// stand-in instead of the real library.
 // ---------------------------------------------------------------------------
 val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
     description = "Fail the build when a packaged native library is a stand-in stub (#1091)."
@@ -860,13 +790,12 @@ val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
     val checkerScript = rootProject.file("scripts/check_base_modules.py")
     inputs.files(checkerScript)
     doFirst {
-        val skipPayload = baresipNative
         val apks = fileTree(buildDir.resolve("outputs/apk")) {
             include("**/*.apk")
             exclude("**/*androidTest*")
             exclude("**/*x86-*", "**/*X86-*")
         }.files.sorted()
-        if (skipPayload || apks.isEmpty()) {
+        if (apks.isEmpty()) {
             commandLine("true")
         } else {
             commandLine(

@@ -176,18 +176,21 @@ jobs:
         self.assert_problem("remoteControl")
 
     def test_remove_entry_present_passes_and_unused_fails(self):
-        # googlePush is used in the baseline; removing its use without
-        # removing the REMOVE_IN_1299 entry must fail (unused entry).
-        p = self.root / "settings.gradle.kts"
-        text = p.read_text(encoding="utf-8")
-        self.assertIn("googlePush", text)
-        p.write_text(text.replace('providers.gradleProperty("googlePush")',
-                                  'providers.gradleProperty("zzzRemoved")'),
-                     encoding="utf-8")
-        wf = self.root / ".github" / "workflows" / "ci.yml"
-        wf.write_text(wf.read_text(encoding="utf-8").replace("-PgooglePush", "-PzzzRemoved"),
-                      encoding="utf-8")
-        self.assert_problem("googlePush")
+        # PR2 dropped its REMOVE_IN_1299 entries with their switches; the
+        # unused-entry rule still binds the section, probed with a fixture
+        # entry: present+used passes, removing its use without the entry
+        # must fail (unused entry).
+        with mock.patch.dict(ns.REMOVE_IN_1299, {"tmpRemoveSwitch": "test only"}):
+            p = self.root / "settings.gradle.kts"
+            p.write_text(p.read_text(encoding="utf-8") +
+                         '\nval r = providers.gradleProperty("tmpRemoveSwitch").orNull\n',
+                         encoding="utf-8")
+            self.assert_clean()
+            text = p.read_text(encoding="utf-8").replace(
+                'providers.gradleProperty("tmpRemoveSwitch")',
+                'providers.gradleProperty("zzzRemoved")')
+            p.write_text(text, encoding="utf-8")
+            self.assert_problem("tmpRemoveSwitch")
 
     def test_temporary_entry_unused_fails(self):
         with mock.patch.dict(ns.TEMPORARY, {"tmpFixtureSwitch": "test only"}):

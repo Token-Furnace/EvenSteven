@@ -32,7 +32,7 @@ Guard families (parity with scripts/check_engine_free.py docstring):
      false positives on legit EvenSteven service files (baresip provider,
      smsRoleProof providers) that an engine-free build may legitimately keep.
   3. libmsamr.so must NOT fail by default: -PengineFree does not drop the AMR
-     codec (codec-less base is a separate owner decision, -PfdroidWithoutAmr).
+     codec (codec-less base is a separate owner decision, -Pfdroid).
      No msamr rule exists in this checker, so an AMR payload passes silently.
   4. --forbid-gojni additionally fails on lib/*/libgojni.so: absent-mode
      (post-#23) engine-free APKs carry no gojni. OFF by default because @main

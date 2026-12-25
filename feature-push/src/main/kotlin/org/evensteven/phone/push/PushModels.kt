@@ -11,7 +11,8 @@ enum class PushMode {
 
 /**
  * How incoming calls wake the phone, chosen by the user in settings.
- * [GOOGLE] is only offered in builds that include Google push.
+ * [GOOGLE] is never offered: this tree has no Google push transport
+ * (zero-GMS), so the choice stays UNAVAILABLE.
  */
 enum class PushWakeChoice {
     ALWAYS_ON,

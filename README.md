@@ -66,7 +66,7 @@ bridge via `scripts/build-tailscale-bridge.sh`
 (`fdroid/org.evensteven.phone.yml`); `libmsamr.so` is packaged (and
 required by the pre-build gate) in the standard variant but is not registered
 by SDK 5.4.129, so AMR/AMR-WB are not offered there; the F-Droid recipe
-removes it and sets `fdroidWithoutAmr`, and the settings filter hides AMR in
+removes it and sets `fdroid`, and the settings filter hides AMR in
 that variant too, and `libgojni.so`/`liblinphone.so` are required in both
 (`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
@@ -80,9 +80,7 @@ services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
 `-PshellOnly` drops `:app`, `:feature-api`, `:screening-core`, `:data`,
 `:sip-api`, `:telecom-sim`, `:feature-push-android`, `:engine-baresip` and
-`:sms-*` in `settings.gradle.kts` (`:feature-push-google` likewise, when the
-`-PgooglePush` switch is ON: bare/empty or `=true`, any case; absent or
-`=false` = OFF).
+`:sms-*` in `settings.gradle.kts`.
 
 Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 `:app` -> `:feature-api` directly); the `:sms-*` modules also declare
@@ -94,8 +92,8 @@ Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 registered fail-closed in `engineFull`, the Linphone provider in the
 `:engine-linphone` module), and `:engine-baresip` -> `:core-model`,
 `:sip-api`, `:core-routing` (pure JVM: no Android, Linphone SDK or native
-loading inside the module); both directions, the guarded wiring and the
-baresip opt-in native staging are documented in
+loading inside the module); both directions and the guarded wiring are
+documented in
 [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md), and the Linphone module's
 direction both ways in [docs/ENGINE-LINPHONE.md](docs/ENGINE-LINPHONE.md).
 
@@ -163,7 +161,7 @@ The #15 slices landed in
 [#410](https://github.com/WikiSteve/EvenSteven/pull/410).
 Bundled-vs-omitted capability reporting is implemented at runtime
 through `BundledFeatures` (#137/#275): the Gradle flags
-(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
+(`fdroid`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
 build contains, and the feature manager reports that build-time presence
 without downloading modules — real on-demand delivery remains #23.
 `-PengineFree` (presence, like `-PshellOnly`) drops `:engine-baresip`, the
@@ -191,7 +189,7 @@ Solid lines show the current implementation. Dashed lines show planned integrati
 | Milestone | What counts as done |
 |---|---|
 | [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt). |
-| Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is build-staged (pinned baresip 4.14.0, #419), so an absent engine choice keeps Linphone as the default today; selecting BARESIP without the staged native library fails closed at initialize (account status `RegistrationState.ERROR`, "initialize failed: -4301") instead of falling back to Linphone; the localized engine-unavailable error is shown only when no BARESIP factory is bundled (engineFree builds). Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
+| Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is not build-staged (pinned baresip 4.14.0, #419), so an absent engine choice keeps Linphone as the default today; selecting BARESIP fails closed at initialize (account status `RegistrationState.ERROR`, "initialize failed: -4301") instead of falling back to Linphone; the localized engine-unavailable error is shown only when no BARESIP factory is bundled (engineFree builds). Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
 | Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
 | Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
 

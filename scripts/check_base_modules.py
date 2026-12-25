@@ -172,7 +172,7 @@ def _inspect_standin(name, abi, data):
                 f"(stand-in stub instead of the real library?)")
 
 
-def check(path, require_cellular_base=False, allow_embedded=True):
+def check(path, require_cellular_base=False):
     prefix = "base/" if path.suffix == ".aab" else ""
     seen = set()
     offenders = []
@@ -182,7 +182,9 @@ def check(path, require_cellular_base=False, allow_embedded=True):
             if not name.startswith(prefix) or not name.lower().endswith(".so"):
                 continue
             parts = name[len(prefix):].split("/")
-            allowed = BASE | SIP | CAPTIONS | (EMBEDDED if allow_embedded else set())
+            # The Tailscale bridge library is always built, so libgojni.so is
+            # always allowlisted (no AAR-less variant exists anymore).
+            allowed = BASE | SIP | CAPTIONS | EMBEDDED
             if parts[1:2] == ["arm64-v8a"]:
                 allowed = allowed | CAPTIONS_ARM64
             if (len(parts) != 3 or parts[0] != "lib" or parts[1] not in ABIS
@@ -209,15 +211,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--require-cellular-base", action="store_true",
                         help="Reject legacy SIP and embedded networking libraries in the base")
-    parser.add_argument("--forbid-embedded", action="store_true",
-                        help="Reject embedded networking libraries (libgojni.so) as unexpected (issue #23 AAR-less legs)")
     parser.add_argument("artifacts", nargs="+", type=Path)
     args = parser.parse_intermixed_args()
     failed = False
     for artifact in args.artifacts:
         try:
-            count = check(artifact, args.require_cellular_base,
-                          allow_embedded=not args.forbid_embedded)
+            count = check(artifact, args.require_cellular_base)
             print(artifact, count, "base libraries")
         except ValueError as exc:
             print(f"{artifact}: {exc}", file=sys.stderr)

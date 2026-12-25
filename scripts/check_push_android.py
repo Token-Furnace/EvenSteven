@@ -32,12 +32,10 @@ Source checks (always, against ROOT):
      (org.evensteven.phone.push.*) and :core-model types
      (org.evensteven.phone.model.*) stay allowed.
    7. exported-component confinement (#19 slice 4): every component in the
-      push module manifests (feature-push-android, feature-push-google)
-      declares explicit android:exported, and no component exported=true may
-      sit outside the allowlist {UnifiedPushReceiver,
-      RaiseToForegroundService} (exact names) -- the Google module's own
-      EvenStevenFirebaseMessagingService is the only other push-owned
-      component allowed to be exported.
+      push module manifest (feature-push-android) declares explicit
+      android:exported, and no component exported=true may sit outside the
+      allowlist {UnifiedPushReceiver, RaiseToForegroundService} (exact
+      names).
    8. app push package anti-resurrection (#19 slice 4): under
       app/src/main/java/org/evensteven/phone/push/ only PushAppAdapters.kt
       may exist; resurrected push implementation files FAIL.
@@ -98,11 +96,6 @@ NAMESPACE = "org.evensteven.phone.push"
 RECEIVER = NAMESPACE + ".UnifiedPushReceiver"
 SERVICE = NAMESPACE + ".RaiseToForegroundService"
 FIREBASE_SERVICE = "org.linphone.core.tools.firebase.FirebaseMessaging"
-# The Google module's own FCM receive service (#670 checker fix): it
-# legitimately merges into the app manifest in the -PgooglePush variant from
-# its owner module, so the merged check must not flag it; every other
-# FirebaseMessaging service must still fail.
-OWNER_FCM_SERVICE = "org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService"
 REGISTER_ACTION = "org.unifiedpush.android.distributor.REGISTER"
 TAILSCALE_PACKAGE = "com.tailscale.ipn"
 RECEIVER_ACTIONS = {
@@ -125,9 +118,8 @@ PROJECT_DEP = re.compile(
 # Push-owned module manifests (#19 slice 4 exported-component confinement).
 PUSH_MODULE_MANIFESTS = (
     "feature-push-android/src/main/AndroidManifest.xml",
-    "feature-push-google/src/main/AndroidManifest.xml",
 )
-ALLOWED_EXPORTED = {RECEIVER, SERVICE, OWNER_FCM_SERVICE}
+ALLOWED_EXPORTED = {RECEIVER, SERVICE}
 # Implementation push types that only :feature-push-android may own; app core
 # paths must never import them (#19 slice 4).
 IMPLEMENTATION_PUSH_TYPES = (
@@ -475,9 +467,8 @@ def _check_ownership(root):
                 if node.get(ANDROID + "name") == FIREBASE_SERVICE]
     if len(firebase) != 1 or firebase[0].get("{http://schemas.android.com/tools}node") != "remove":
         out.append(f"{APP_MANIFEST}: Firebase service removal entry must stay in app")
-    # Google slice exact-set equivalent: no FCM messaging service may be
-    # declared outside the module that owns it (the Linphone removal entry
-    # itself excepted), in either build variant.
+    # No FCM messaging service may be declared in the app manifest (the
+    # Linphone removal entry itself excepted), in either build variant.
     TOOLS_NODE = "{http://schemas.android.com/tools}node"
     fcm = [node for node in _components(app, "service")
            if "FirebaseMessaging" in (node.get(ANDROID + "name") or "")
@@ -517,8 +508,7 @@ def _exported_confinement(root):
                     out.append(
                         f"{rel}: exported component {name!r} outside the "
                         "push allowlist {UnifiedPushReceiver, "
-                        "RaiseToForegroundService, "
-                        "EvenStevenFirebaseMessagingService} (#19 slice 4)"
+                        "RaiseToForegroundService} (#19 slice 4)"
                     )
     return out
 
@@ -788,8 +778,7 @@ def merged_problems(merged_manifest):
     if firebase:
         out.append(f"merged manifest: {FIREBASE_SERVICE} must stay removed")
     fcm_merged = [n for n in _components(app, "service")
-                  if "FirebaseMessaging" in (n.get(ANDROID + "name") or "")
-                  and n.get(ANDROID + "name") != OWNER_FCM_SERVICE]
+                  if "FirebaseMessaging" in (n.get(ANDROID + "name") or "")]
     if fcm_merged:
         out.append(
             "merged manifest: FCM messaging service must not merge: "

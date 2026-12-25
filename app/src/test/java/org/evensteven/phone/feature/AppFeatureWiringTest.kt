@@ -18,7 +18,7 @@ class AppFeatureWiringTest {
     @Test
     fun bundledAvailabilityMatchesBuildFlags() {
         val standard = BundledFeatureAvailabilitySource(
-            fdroidWithoutAmr = false, smsRoleProof = false
+            fdroid = false, smsRoleProof = false
         )
         val amr = standard.snapshot(OptionalFeature.AMR_CODEC)
         assertTrue(amr.artifactPresent)
@@ -30,7 +30,7 @@ class AppFeatureWiringTest {
         )
 
         val fdroid = BundledFeatureAvailabilitySource(
-            fdroidWithoutAmr = true, smsRoleProof = true
+            fdroid = true, smsRoleProof = true
         )
         assertEquals(
             AvailabilityDetail.NOT_BUNDLED,

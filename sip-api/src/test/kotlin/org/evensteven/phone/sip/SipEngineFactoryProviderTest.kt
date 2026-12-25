@@ -60,7 +60,7 @@ class SipEngineFactoryProviderTest {
             prepareTrustStore = {},
             applicationContext = Any(),
             debugBuild = false,
-            fdroidWithoutAmr = false,
+            fdroid = false,
             smsRoleProof = false,
             isTailscaleAddress = { false },
             sipTrustRoots = { "" },

@@ -17,8 +17,8 @@ package org.evensteven.phone.model
 data class AudioCodecBuildProfile(
     /** Runtime ABI, e.g. "arm64-v8a"; null when it cannot be determined. */
     val abi: String?,
-    /** `-PfdroidWithoutAmr=true`: the AMR plugin is omitted by contract. */
-    val fdroidWithoutAmr: Boolean,
+    /** `-Pfdroid=true`: the AMR plugin is omitted by contract. */
+    val fdroid: Boolean,
 ) {
     companion object {
         const val ARM64_V8A = "arm64-v8a"
@@ -42,7 +42,7 @@ data class AudioCodecBuildProfile(
  *   `Core.audioPayloadTypes`);
  * - AMR-NB/AMR-WB must additionally be buildable in this ABI/variant (the
  *   vendored plugin exists only for arm64-v8a/armeabi-v7a, and
- *   fdroidWithoutAmr omits it by contract);
+ *   fdroid omits it by contract);
  * - G.722/GSM/iLBC are not packaged as plugins in any shipped variant, but
  *   they may be registered statically by a future SDK. They are therefore
  *   not hidden here; when present and disabled, [enableRegisteredButDisabled]
@@ -64,13 +64,13 @@ object AudioCodecOffering {
         isG722(mimeType) || isGsm(mimeType) || isIlbc(mimeType)
 
     /**
-     * True when the build profile must not offer AMR at all: fdroidWithoutAmr
+     * True when the build profile must not offer AMR at all: fdroid
      * omits the plugin, an unknown ABI cannot be shown to carry it, and every
      * ABI but arm64-v8a/armeabi-v7a lacks the vendored libmsamr.so.
      * Fail-closed for the optional codec; PCMU/PCMA are untouched.
      */
     fun hidesAmr(profile: AudioCodecBuildProfile): Boolean =
-        profile.fdroidWithoutAmr ||
+        profile.fdroid ||
             profile.abi == null ||
             profile.abi !in AudioCodecBuildProfile.AMR_PLUGIN_ABIS
 

@@ -33,7 +33,7 @@ class LinphoneSipEngineFactoryProvider : SipEngineFactoryProvider {
             isTailscaleAddress = context.isTailscaleAddress,
             sipTrustRoots = context.sipTrustRoots,
             debugBuild = context.debugBuild,
-            fdroidWithoutAmr = context.fdroidWithoutAmr,
+            fdroid = context.fdroid,
             smsRoleProof = context.smsRoleProof,
         )
 }

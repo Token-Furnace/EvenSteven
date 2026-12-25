@@ -122,7 +122,7 @@ class MutationTests(Case):
         # #834: Qualcomm runtime files never ship in the F-Droid build.
         self.mutate(
             "app/build.gradle.kts",
-            "val npuCaptions = !engineFree && !fdroidWithoutAmr",
+            "val npuCaptions = !engineFree && !fdroid",
             "val npuCaptions = !engineFree",
         )
         self.fails("fdroid_builds_have_no_npu_captions")
@@ -139,8 +139,8 @@ class MutationTests(Case):
         p = self.root / "fdroid/org.evensteven.phone.yml"
         t = p.read_text()
         t = t.replace("- rm -f src/main/jniLibs/*/libmsamr.so\n", "").replace(
-            "echo fdroidWithoutAmr=true >> ../gradle.properties",
-            "echo fdroidWithoutAmr=true >> ../gradle.properties\n      - rm -f src/main/jniLibs/*/libmsamr.so",
+            "echo fdroid=true >> ../gradle.properties",
+            "echo fdroid=true >> ../gradle.properties\n      - rm -f src/main/jniLibs/*/libmsamr.so",
         )
         p.write_text(t)
         self.fails("amr_removal_before_property")
@@ -156,7 +156,7 @@ class MutationTests(Case):
     def test_property_name_typo_in_gradle(self):
         self.mutate(
             "app/build.gradle.kts",
-            'gradleProperty("fdroidWithoutAmr")',
+            'gradleProperty("fdroid")',
             'gradleProperty("fdroidWithoutAMR")',
         )
         self.fails("gradle_reads_fdroid_property")
@@ -164,8 +164,8 @@ class MutationTests(Case):
     def test_property_set_false(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",
-            "fdroidWithoutAmr=true",
-            "fdroidWithoutAmr=false",
+            "fdroid=true",
+            "fdroid=false",
         )
         self.fails("fdroid_property_set_in_prebuild")
 
@@ -238,7 +238,7 @@ class MutationTests(Case):
         self.fails("ci_enginefree_requires_no_linphone")
 
     def test_ci_fdroid_step_property_dropped(self):
-        self.mutate(".github/workflows/android-ci.yml", "-PfdroidWithoutAmr=true", "")
+        self.mutate(".github/workflows/android-ci.yml", "-Pfdroid=true", "")
         self.fails("ci_fdroid_step_sets_property")
 
     def test_updatecheckdata_regex_broken(self):
@@ -310,42 +310,6 @@ class MutationTests(Case):
             "true",
         )
         self.fails("recipe_builds_tailscale")
-
-    def test_recipe_tailscale_aarless_mode_passes(self):
-        self.mutate(
-            "fdroid/org.evensteven.phone.yml",
-            "bash ../scripts/build-tailscale-bridge.sh",
-            "echo withoutEmbeddedTailscale=true >> ../gradle.properties",
-        )
-        r = validate(self.root, tailscale="aarless")
-        self.assertEqual(r["tailscale_mode"], "aarless", r)
-        for name in ("recipe_tailscale_mode_consistent",
-                     "recipe_tailscale_mode_matches",
-                     "recipe_builds_tailscale", "srclibs_pinned"):
-            self.assertTrue(
-                any(c["check"] == name and c["ok"] for c in r["checks"]),
-                (name, r["checks"]),
-            )
-        # Auto-detect agrees.
-        self.assertEqual(validate(self.root)["tailscale_mode"], "aarless")
-
-    def test_recipe_tailscale_both_present_fails_consistency(self):
-        self.mutate(
-            "fdroid/org.evensteven.phone.yml",
-            "bash ../scripts/build-tailscale-bridge.sh",
-            "bash ../scripts/build-tailscale-bridge.sh && "
-            "echo withoutEmbeddedTailscale=true >> ../gradle.properties",
-        )
-        self.fails("recipe_tailscale_mode_consistent")
-
-    def test_recipe_tailscale_explicit_mismatch_fails(self):
-        # Real (bundled) recipe validated as aarless must fail the match.
-        r = validate(self.root, tailscale="aarless")
-        self.assertTrue(
-            any(c["check"] == "recipe_tailscale_mode_matches" and not c["ok"]
-                for c in r["checks"]),
-            r["checks"],
-        )
 
     def test_gradle_gms_exclude_missing(self):
         self.mutate(

@@ -16,13 +16,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Issue #23 tailscale selector: bundled|aarless per distribution leg.
-  # Default bundled preserves today's behavior exactly; arch-core flips
-  # one value to cut that leg's gomobile AAR (see CI23DESIGN).
-  TS_STANDARD: bundled
-  TS_FDROID: bundled
-
 concurrency:
   group: android-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -383,7 +376,7 @@ jobs:
         # fails. -Xmx4g: matches the project default in gradle.properties.
         # lintRelease runs on the release variant even though this job is
         # debug-focused; its reports are uploaded below.
-        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleDebug :app:assembleDebugAndroidTest lintRelease --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleDebug :app:assembleDebugAndroidTest lintRelease --no-daemon --console=plain
 
       - name: Retain lint reports
         if: always()
@@ -428,7 +421,7 @@ jobs:
       - name: Switch-off debug APK carries no remote control
         # Default (property off): even the debug build must be clean.
         run: |
-          gradle :app:assembleDebug --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          gradle :app:assembleDebug --no-daemon --console=plain
           test -f app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk
 
@@ -487,7 +480,7 @@ jobs:
         # fails (IncrementalSplitterRunnable flakes hid it until now).
         # -Xmx4g: matches the project default in gradle.properties (the
         # minified release build needs it).
-        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleRelease bundleRelease --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+        run: gradle --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleRelease bundleRelease --no-daemon --console=plain
 
       - name: Verify arm64 bundle splits (16 KiB)
         # Generate the arm64 device-selected .apks from the bundle built
@@ -534,10 +527,9 @@ jobs:
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
           code=0
-          if [ "$TS_STANDARD" = aarless ]; then GOJNI_MODE="--forbid-lib"; else GOJNI_MODE="--require-lib"; fi
           python3 scripts/verify-bundle-splits.py --require-zipalign \
             --zipalign "$ZIPALIGN" \
-            --require-lib arm64-v8a/libmsamr.so $GOJNI_MODE arm64-v8a/libgojni.so \
+            --require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so \
             --require-lib arm64-v8a/libsqlcipher.so --require-lib arm64-v8a/liblinphone.so \
             "$RUNNER_TEMP/arm64.apks" > "$RUNNER_TEMP/bundle-splits.txt" 2>&1 || code=$?
           cat "$RUNNER_TEMP/bundle-splits.txt"
@@ -565,18 +557,9 @@ jobs:
 
       - name: Check the base native dependency inventory
         run: |
-          if [ "$TS_STANDARD" = aarless ]; then
-            python3 scripts/check_base_modules.py --forbid-embedded \
-              app/build/outputs/bundle/release/app-release.aab \
-              app/build/outputs/apk/release/app-release-unsigned.apk
-            python3 scripts/check_packaged_classes.py --ceiling tailscale-bridge=0 \
-              app/build/outputs/apk/release/app-release-unsigned.apk \
-              app/build/outputs/bundle/release/app-release.aab
-          else
-            python3 scripts/check_base_modules.py \
-              app/build/outputs/bundle/release/app-release.aab \
-              app/build/outputs/apk/release/app-release-unsigned.apk
-          fi
+          python3 scripts/check_base_modules.py \
+            app/build/outputs/bundle/release/app-release.aab \
+            app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Verify no remote control in release artifacts (switch-off only)
         # Release jobs never pass -PremoteControl, and this guard runs on
@@ -601,7 +584,7 @@ jobs:
 
       - name: Preserve the standard release before changing native inputs
         run: |
-          WITHOUT_EMBEDDED_TAILSCALE=$([ "$TS_STANDARD" = aarless ] && echo true || echo false) bash scripts/check-distribution.sh app/build/outputs/apk/release/app-release-unsigned.apk standard
+          bash scripts/check-distribution.sh app/build/outputs/apk/release/app-release-unsigned.apk standard
           mkdir dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk dist/
           cp app/build/outputs/bundle/release/app-release.aab dist/app-release-unsigned.aab
@@ -782,7 +765,7 @@ jobs:
 
       - name: Build debug SMS proof variant and run its unit tests
         run: |
-          gradle :app:assembleSmsRoleProofDebug :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          gradle :app:assembleSmsRoleProofDebug :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain
 
       - name: Check smsRoleProof merged manifest push components (#19 slice 4)
         # The flavor build above already happens in CI; this asserts the same
@@ -808,7 +791,7 @@ jobs:
             echo "expected configuration failure: -PsmsProofShip=true requires -PsmsRoleProof=true" >&2
             exit 1
           fi
-          gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
           ls app/build/outputs/apk/smsRoleProof/release/
 
       - name: Verify non-Play SMS ship splits (16 KiB, tags/dispatch only)
@@ -918,10 +901,10 @@ jobs:
         run: |
           rm -f app/src/main/jniLibs/*/libmsamr.so
           rm -f app/src/main/jniLibs/*/libmsbcg729.so
-          gradle :app:verifyRelease16kNativeInputs :app:assembleRelease -PfdroidWithoutAmr=true --no-daemon --console=plain $( [ "$TS_FDROID" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          gradle :app:verifyRelease16kNativeInputs :app:assembleRelease -Pfdroid=true --no-daemon --console=plain
           mkdir -p fdroid-dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk fdroid-dist/no-amr-smoke-unsigned.apk
-          WITHOUT_EMBEDDED_TAILSCALE=$([ "$TS_FDROID" = aarless ] && echo true || echo false) bash scripts/check-distribution.sh fdroid-dist/no-amr-smoke-unsigned.apk fdroid
+          bash scripts/check-distribution.sh fdroid-dist/no-amr-smoke-unsigned.apk fdroid
           python3 scripts/check_npu_captions_apk.py --expect off fdroid-dist/no-amr-smoke-unsigned.apk
 
       - name: Upload F-Droid no-AMR smoke APK (for assemble-dist)
@@ -973,8 +956,7 @@ jobs:
           gradle -I .github/ci/json.init.gradle -I .github/ci/sms-jdbc.init.gradle \
             testDebugUnitTest :core-model:test :data:test :eventlog:testDebugUnitTest :screening-core:test :core-routing:test :sms-persistence:test \
             :sms-provider:test :sms-inbound:test :feature-api:test :ui:testDebugUnitTest \
-            :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test :engine-baresip:test :engine-linphone:test --no-daemon --console=plain \
-            $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+            :core-messaging:test :telecom-sim:test :sip-api:test :feature-push:test :engine-baresip:test :engine-linphone:test --no-daemon --console=plain
 
       - name: Upload Android unit test results
         if: always() && steps.unit.outcome != 'skipped'
@@ -1264,9 +1246,8 @@ jobs:
         run: |
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
-          if [ "$TS_STANDARD" = aarless ]; then GOJNI_MODE="--forbid-lib"; else GOJNI_MODE="--require-lib"; fi
           python3 scripts/verify-16k-apk.py --abi arm64-v8a \
-            $GOJNI_MODE libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
+            --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
             --require-zipalign release-apk/app-release-unsigned.apk
 
       - name: Reject stand-in stub native libraries in the release APK (#1091)
@@ -1317,11 +1298,10 @@ jobs:
             --key-pass=pass:ci-test-only
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
-          if [ "$TS_STANDARD" = aarless ]; then GOJNI_MODE="--forbid-lib"; else GOJNI_MODE="--require-lib"; fi
           python3 scripts/verify-bundle-splits.py --require-zipalign \
             --zipalign "$ZIPALIGN" \
             --require-lib arm64-v8a/libmsamr.so \
-            $GOJNI_MODE arm64-v8a/libgojni.so \
+            --require-lib arm64-v8a/libgojni.so \
             --require-lib arm64-v8a/libsqlcipher.so \
             --require-lib arm64-v8a/liblinphone.so \
             --bundle dist/app-release-unsigned.aab \

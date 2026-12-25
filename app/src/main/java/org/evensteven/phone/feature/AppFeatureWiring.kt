@@ -71,7 +71,7 @@ class SharedPreferencesFeatureStateStore(context: Context) : FeatureStateStore {
  * restores READY on faith during reconciliation.
  */
 class BundledFeatureAvailabilitySource(
-    private val fdroidWithoutAmr: Boolean,
+    private val fdroid: Boolean,
     private val smsRoleProof: Boolean,
     private val embeddedTailscaleBundled: Boolean = true,
 ) : FeatureAvailabilitySource {
@@ -79,7 +79,7 @@ class BundledFeatureAvailabilitySource(
     override fun snapshot(feature: OptionalFeature): FeatureAvailability {
         val bundled = BundledFeatures.isBundled(
             feature,
-            fdroidWithoutAmr = fdroidWithoutAmr,
+            fdroid = fdroid,
             smsRoleProof = smsRoleProof,
             embeddedTailscaleBundled = embeddedTailscaleBundled,
         )
@@ -182,7 +182,7 @@ class SingleThreadSerialExecutor : SerialExecutor {
 /** Builds the app's [FeatureManager] with the bundled-feature adapters. */
 fun createAppFeatureManager(
     context: Context,
-    fdroidWithoutAmr: Boolean,
+    fdroid: Boolean,
     smsRoleProof: Boolean,
     embeddedTailscaleBundled: Boolean = true,
     listener: FeatureListener? = null,
@@ -191,14 +191,14 @@ fun createAppFeatureManager(
     features = OptionalFeature.entries,
     store = store ?: SharedPreferencesFeatureStateStore(context),
     availability = BundledFeatureAvailabilitySource(
-        fdroidWithoutAmr = fdroidWithoutAmr,
+        fdroid = fdroid,
         smsRoleProof = smsRoleProof,
         embeddedTailscaleBundled = embeddedTailscaleBundled,
     ),
     installer = BundledFeatureInstaller(),
     starter = BundledFeatureStarter(
         BundledFeatures.bundledFeatures(
-            fdroidWithoutAmr = fdroidWithoutAmr,
+            fdroid = fdroid,
             smsRoleProof = smsRoleProof,
             embeddedTailscaleBundled = embeddedTailscaleBundled,
         )

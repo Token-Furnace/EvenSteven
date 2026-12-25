@@ -92,9 +92,9 @@ class TestCheckDistributionDex(unittest.TestCase):
                 zf.writestr(name, data)
         return path
 
-    def _run(self, variant, dex_entries, gojni=True, env_extra=None):
+    def _run(self, variant, dex_entries, gojni=True):
         apk = self._apk(variant, dex_entries, gojni=gojni)
-        env = {**self.env, **(env_extra or {})}
+        env = self.env
         return subprocess.run(
             ["bash", str(SCRIPT), str(apk), variant],
             cwd=ROOT, env=env, capture_output=True, text=True, timeout=60,
@@ -118,28 +118,19 @@ class TestCheckDistributionDex(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn(MISSING_TSBRIDGE_MSG, r.stderr)
 
-    def test_aarless_standard_without_gojni_or_tsbridge_passes(self):
-        r = self._run("standard", {"classes.dex": CLEAN_CLASS}, gojni=False,
-                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "true"})
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_aarless_rejects_gojni_present(self):
-        r = self._run("standard", {"classes.dex": CLEAN_CLASS}, gojni=True,
-                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "true"})
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("Unexpected libgojni.so in AAR-less build", r.stderr)
-
-    def test_aarless_rejects_tsbridge_dex(self):
-        r = self._run("fdroid", {"classes.dex": CLEAN_CLASS + TSBRIDGE},
-                      gojni=False,
-                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "true"})
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("Unexpected embedded Tailscale bridge", r.stderr)
-
-    def test_aarless_invalid_env_value_exit2(self):
+    def test_standard_without_gojni_rejected(self):
+        # Bundled-only: the bridge library is always required, so an APK
+        # without libgojni.so must fail (no AAR-less variant exists anymore).
         r = self._run("standard", {"classes.dex": CLEAN_CLASS + TSBRIDGE},
-                      env_extra={"WITHOUT_EMBEDDED_TAILSCALE": "yes"})
-        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                      gojni=False)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("libgojni.so", r.stderr)
+
+    def test_fdroid_without_gojni_rejected(self):
+        r = self._run("fdroid", {"classes.dex": CLEAN_CLASS + TSBRIDGE},
+                      gojni=False)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("libgojni.so", r.stderr)
 
     def test_tsbridge_only_in_secondary_dex_passes(self):
         # tsbridge only in classes2.dex -> pass (secondary dex scanned).
