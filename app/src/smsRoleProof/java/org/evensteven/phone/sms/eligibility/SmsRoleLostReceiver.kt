@@ -13,15 +13,14 @@ import org.evensteven.phone.ui.MainActivity
 
 /**
  * Pure role-change decision for [SmsRoleLostReceiver], reachable from a
- * plain JVM unit test (no Robolectric in this repo).
+ * plain JVM unit test (no Robolectric in this repo). One wording for both
+ * cases (Shri, via coordinator): whether or not another app now holds the
+ * role, the notice only claims that new SIM texts will not show here.
  */
 internal object SmsRoleLostLogic {
     enum class Action {
-        /** Role lost and another app now holds it: "arrive in the other app" is true. */
-        POST_WITH_SUCCESSOR,
-
-        /** Role lost with no successor: say plainly that SIM texts are not shown. */
-        POST_NO_SUCCESSOR,
+        /** Role lost: post the one role-lost notice. */
+        POST,
 
         /** Role (back) held: remove the notice. */
         CANCEL,
@@ -30,11 +29,10 @@ internal object SmsRoleLostLogic {
         IGNORE,
     }
 
-    fun decide(action: String?, isDefault: Boolean, successorPackage: String?): Action = when {
+    fun decide(action: String?, isDefault: Boolean): Action = when {
         action != Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED -> Action.IGNORE
         isDefault -> Action.CANCEL
-        successorPackage.isNullOrBlank() -> Action.POST_NO_SUCCESSOR
-        else -> Action.POST_WITH_SUCCESSOR
+        else -> Action.POST
     }
 }
 
@@ -42,8 +40,7 @@ internal object SmsRoleLostLogic {
  * Tells the user when EvenSteven stops being the default SMS app.
  *
  * ACTION_DEFAULT_SMS_PACKAGE_CHANGED is delivered by the platform to both the
- * old and the new default app (extra EXTRA_IS_DEFAULT_SMS_APP, and
- * EXTRA_PACKAGE_NAME naming the successor when there is one). When the role
+ * old and the new default app (extra EXTRA_IS_DEFAULT_SMS_APP). When the role
  * is lost we post one quiet notification that opens the app; when the role
  * comes back we remove it. The app's own stored texts keep their honest state;
  * this only informs the user. A failing notice never crashes the receiver.
@@ -53,22 +50,18 @@ internal object SmsRoleLostLogic {
 class SmsRoleLostReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val isDefault = intent.getBooleanExtra(Telephony.Sms.Intents.EXTRA_IS_DEFAULT_SMS_APP, false)
-        val successor = runCatching {
-            intent.getStringExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME)
-        }.getOrNull()
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        when (SmsRoleLostLogic.decide(intent.action, isDefault, successor)) {
+        when (SmsRoleLostLogic.decide(intent.action, isDefault)) {
             SmsRoleLostLogic.Action.IGNORE -> return
             SmsRoleLostLogic.Action.CANCEL -> {
                 runCatching { manager.cancel(NOTIFICATION_TAG, NOTIFICATION_ID) }
                 return
             }
-            SmsRoleLostLogic.Action.POST_WITH_SUCCESSOR -> post(context, manager, successorText = true)
-            SmsRoleLostLogic.Action.POST_NO_SUCCESSOR -> post(context, manager, successorText = false)
+            SmsRoleLostLogic.Action.POST -> post(context, manager)
         }
     }
 
-    private fun post(context: Context, manager: NotificationManager, successorText: Boolean) {
+    private fun post(context: Context, manager: NotificationManager) {
         runCatching {
             val channel = CHANNEL_ID
             manager.createNotificationChannel(
@@ -84,13 +77,8 @@ class SmsRoleLostReceiver : BroadcastReceiver() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            // With a successor the coordinator wording is true. Without one,
-            // "arrive in the other app" would be false, so reuse main's
-            // in-app banner strings, which are true either way.
-            val title = if (successorText) context.getString(R.string.app_name)
-                else context.getString(R.string.sms_role_lost_notice_title)
-            val body = if (successorText) context.getString(R.string.notif_sms_role_lost)
-                else context.getString(R.string.sms_role_lost_notice_body)
+            val title = context.getString(R.string.notif_sms_role_lost_title)
+            val body = context.getString(R.string.notif_sms_role_lost)
             val notification = Notification.Builder(context, channel)
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setContentTitle(title)
