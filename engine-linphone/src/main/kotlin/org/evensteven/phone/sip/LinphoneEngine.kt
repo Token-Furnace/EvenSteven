@@ -4281,6 +4281,18 @@ class LinphoneEngine(
         if (honest != classes) {
             log("audio route reported unavailable: communication device mismatch")
         }
+        // #831/#1278: an honest CONFIRMED Bluetooth report (SDK devices
+        // match AND Android's comm device agrees) is the really-routed
+        // signal — release this call's playback hold here, event-driven,
+        // instead of waiting out the poller's settle. S25 measured the
+        // matched-CONFIRMED line >=390 ms after the earpiece closed in
+        // 45/45 calls; the poller (settle/limit/lost) remains as backstop.
+        if (appliedIsBluetooth &&
+            honest.playback == AudioRoute.BLUETOOTH &&
+            honest.capture == AudioRoute.BLUETOOTH
+        ) {
+            releaseLocalPlayback(callKey, "route confirmed")
+        }
         listener.onAudioRouteReported(callKey, honest.requested, honest.playback, honest.capture)
     }
 
