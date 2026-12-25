@@ -270,6 +270,7 @@
     <string name="sip_video_support_message">Tere, %1$s tugi, palun lubage SIP-videokõned minu kontol. Kui videot pakutakse, vastavad teie serverid %2$s. Aitäh.</string>
     <string name="sip_video_open_portal">Avage %1$s kliendiportaalis tugipilet ja kleepige see sõnum.</string>
     <string name="ts_embedded_sign_in">Logi sisse</string>
+    <string name="ts_embedded_ask_new_signin">Küsi uut sisselogimise aadressi</string>
     <string name="ts_embedded_login_explainer">Tailneti sisselogimiseks ava brauser või kopeeri allolev link. Seadme hostinimi ja juhtimis-URL määratakse seadetes.</string>
     <string name="ts_embedded_copy">Kopeeri</string>
     <string name="ts_embedded_configure">Seadista</string>

@@ -270,6 +270,7 @@
     <string name="sip_video_support_message">سلام پشتیبانی %1$s، لطفاً تماس ویدیویی SIP را در حساب من فعال کنید. هنگام پیشنهاد ویدیو، سرورهای شما %2$s پاسخ می‌دهند. متشکرم.</string>
     <string name="sip_video_open_portal">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این پیام را بچسبانید.</string>
     <string name="ts_embedded_sign_in">ورود</string>
+    <string name="ts_embedded_ask_new_signin">درخواست آدرس ورود جدید</string>
     <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
     <string name="ts_embedded_copy">کپی</string>
     <string name="ts_embedded_configure">پیکربندی</string>

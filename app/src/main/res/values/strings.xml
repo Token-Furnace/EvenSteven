@@ -285,6 +285,7 @@
     <string name="sip_video_support_message">Hello %1$s support, please enable SIP video calling on my account. When video is offered, your servers answer %2$s. Thank you.</string>
     <string name="sip_video_open_portal">Open a support ticket in your %1$s customer portal and paste this message.</string>
     <string name="ts_embedded_sign_in">Sign in</string>
+    <string name="ts_embedded_ask_new_signin">Ask for a new sign-in address</string>
     <string name="ts_embedded_login_explainer">To sign in to your Tailnet, open the browser or copy the link below. Device hostname and control URL are set in Configure.</string>
     <string name="ts_embedded_copy">Copy</string>
     <string name="ts_embedded_configure">Configure</string>

@@ -266,6 +266,7 @@
     <string name="sip_video_support_message">您好，%1$s 客服，請為我的帳戶啟用 SIP 視訊通話。當提出視訊時，您的伺服器會回覆 %2$s。謝謝。</string>
     <string name="sip_video_open_portal">在 %1$s 客戶入口網站中開啟支援工單並貼上此訊息。</string>
     <string name="ts_embedded_sign_in">登入</string>
+    <string name="ts_embedded_ask_new_signin">要求新的登入地址</string>
     <string name="ts_embedded_login_explainer">要登入您的 Tailnet，請開啟瀏覽器或複製下方連結。裝置主機名稱和控制 URL 在設定中指定。</string>
     <string name="ts_embedded_copy">複製</string>
     <string name="ts_embedded_configure">設定</string>
