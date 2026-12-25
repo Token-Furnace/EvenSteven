@@ -60,7 +60,11 @@ object SipMessageOutcomePolicy {
                 VoipMessageStatus.QUEUED,
                 VoipMessageStatus.SENDING,
                 VoipMessageStatus.UNKNOWN -> Update(VoipMessageStatus.REJECTED, outcome.detail)
-                // A provider refusal is definitive: a settled rejection is never
+                // A settled rejection keeps its words: a later wordful report onto a
+                // blank REJECTED promotes the provider's words; a wordless duplicate
+                // stays null so stored words are never erased (#757).
+                VoipMessageStatus.REJECTED -> if (outcome.detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, outcome.detail) else null
+                // A provider refusal is definitive: other settled states are never
                 // rewritten by a later or out-of-order report, and never turns SENT.
                 else -> null
             }
@@ -84,6 +88,8 @@ object SipMessageOutcomePolicy {
             VoipMessageStatus.QUEUED, VoipMessageStatus.SENDING -> Update(next, detail)
             VoipMessageStatus.UNKNOWN ->
                 if (next == VoipMessageStatus.SENT || next == VoipMessageStatus.FAILED) Update(next, detail) else null
+            // A settled blank REJECTED pieces row still takes the provider's words (#757).
+            VoipMessageStatus.REJECTED -> if (next == VoipMessageStatus.REJECTED && detail.isNotBlank()) Update(VoipMessageStatus.REJECTED, detail) else null
             else -> null
         }
 
