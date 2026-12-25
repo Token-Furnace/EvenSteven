@@ -547,9 +547,10 @@ android {
 // The Google Play bundle is the normal release build, bundled without APK
 // splits (docs/PLAY-BUNDLE.md): AGP refuses a bundle together with
 // -PabiSplits, so the bundle sets the split code B*10 itself here.
-val playBundle = !engineFree && gradle.startParameter.taskNames.any {
-    it.substringAfterLast(':') == "bundleRelease"
-}
+val playTasks = gradle.startParameter.taskNames
+val playBundle = !engineFree &&
+    playTasks.any { it.substringAfterLast(':') == "bundleRelease" } &&
+    !playTasks.any { it.substringAfterLast(':').startsWith("assemble") }
 
 if (enableAbiSplits || playBundle) {
     val abiCodes = mapOf(
