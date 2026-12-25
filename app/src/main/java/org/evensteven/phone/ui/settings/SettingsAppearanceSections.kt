@@ -305,13 +305,14 @@ internal fun AppearanceSettingsSection(
     var downloadFromPicker by remember { mutableStateOf(false) }
     val modelDownload by MoonshineModelProvisioner.state.collectAsState()
     val npuDownload by NpuModelProvisioner.state.collectAsState()
+    val npuRemovals by NpuModelProvisioner.removals.collectAsState()
     val settingsScope = rememberCoroutineScope()
     var showNpuLicence by remember { mutableStateOf(false) }
     var npuLicenceText by remember { mutableStateOf("") }
     var npuStaged by remember { mutableStateOf(false) }
     var npuAcceptanceRecorded by remember { mutableStateOf(false) }
     // Off the main thread: staged files and the acceptance record are disk reads.
-    LaunchedEffect(captionsSupportedNow, npuDownload) {
+    LaunchedEffect(captionsSupportedNow, npuDownload, npuRemovals) {
         if (npuEngine) {
             // Ready means loadable: staged files plus acceptance when
             // the licence needs it (NpuCaptionModel.mayLoad).

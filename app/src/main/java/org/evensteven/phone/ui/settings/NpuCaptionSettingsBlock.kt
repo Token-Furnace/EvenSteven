@@ -130,6 +130,7 @@ internal fun NpuCaptionSettingsSection() {
     val unselected = NpuModelPacks.unselected()
     val scope = rememberCoroutineScope()
     val downloadState by NpuModelProvisioner.state.collectAsState()
+    val removals by NpuModelProvisioner.removals.collectAsState()
 
     var staged by remember { mutableStateOf(false) }
     var installedMb by remember { mutableStateOf(0) }
@@ -139,7 +140,7 @@ internal fun NpuCaptionSettingsSection() {
     var showSummary by rememberSaveable { mutableStateOf(false) }
     var licenceText by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(downloadState) {
+    LaunchedEffect(downloadState, removals) {
         val dir = NpuCaptionModel.modelDir(context, pack)
         staged = withContext(Dispatchers.IO) { NpuModelDownloader.staged(dir, pack) }
         if (staged) {

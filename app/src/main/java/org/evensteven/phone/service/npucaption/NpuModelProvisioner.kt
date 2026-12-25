@@ -8,6 +8,7 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * The one NPU caption model download of this process (#834). [start] refuses to
@@ -27,6 +28,14 @@ object NpuModelProvisioner {
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
+
+    private val _removals = MutableStateFlow(0)
+
+    /**
+     * Goes up after each removal. [state] alone does not tell: a model that was
+     * already installed when the app started is removed from Idle to Idle.
+     */
+    val removals: StateFlow<Int> = _removals
 
     private val running = AtomicBoolean(false)
 
@@ -110,6 +119,7 @@ object NpuModelProvisioner {
         if (current is State.Running && current.packId == pack.id) _state.value = State.Idle
         if (current is State.Failed && current.packId == pack.id) _state.value = State.Idle
         if (current is State.Ready) _state.value = State.Idle
+        _removals.update { it + 1 }
         return true
     }
 
