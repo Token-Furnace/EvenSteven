@@ -105,6 +105,13 @@
     <string name="call_failure_more_info">更多信息</string>
     <string name="call_failure_network_said">网络回应：%1$s</string>
     <string name="call_failure_android_said">Android 回应：%1$s</string>
+    <string name="call_failure_server_said">服务器回应：%1$s</string>
+    <string name="video_call_not_connected">视频通话未接通</string>
+    <string name="video_call_not_connected_server_said">视频通话未接通。服务器回应：“%1$s”</string>
+    <string name="call_failure_server">服务器</string>
+    <string name="call_failure_connection">连接</string>
+    <string name="connection_wifi">WLAN</string>
+    <string name="connection_mobile_data">移动数据</string>
     <string name="call_again">再次呼叫</string>
     <string name="route_err_remote_emergency">远程控制无法拨打紧急电话。请在本设备上拨打。</string>
     <string name="dialpad_line_offline">%1$s 已离线</string>

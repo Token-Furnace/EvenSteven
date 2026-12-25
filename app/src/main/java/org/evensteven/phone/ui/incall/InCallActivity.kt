@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import org.evensteven.phone.ui.withRefusedVideo
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.ui.rememberPermissionOrAppInfo
 import androidx.activity.enableEdgeToEdge
@@ -590,7 +591,10 @@ class InCallActivity : ComponentActivity() {
                 }
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
-                        message = callFailureLine(org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))),
+                        message = callFailureLine(
+                            org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))
+                                .withRefusedVideo(this@InCallActivity, chain, app.callCoordinator.placedWithVideo(chain), short = true)
+                        ),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },
                         kind = "failure"
                     )

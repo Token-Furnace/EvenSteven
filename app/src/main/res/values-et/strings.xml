@@ -105,6 +105,13 @@
     <string name="call_failure_more_info">Lisateave</string>
     <string name="call_failure_network_said">Võrk teatas: %1$s</string>
     <string name="call_failure_android_said">Android teatas: %1$s</string>
+    <string name="call_failure_server_said">Server teatas: %1$s</string>
+    <string name="video_call_not_connected">Videokõnet ei ühendatud</string>
+    <string name="video_call_not_connected_server_said">Videokõnet ei ühendatud. Server teatas: \"%1$s\"</string>
+    <string name="call_failure_server">Server</string>
+    <string name="call_failure_connection">Ühendus</string>
+    <string name="connection_wifi">WiFi</string>
+    <string name="connection_mobile_data">Mobiilne andmeside</string>
     <string name="call_again">Helista uuesti</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
     <string name="dialpad_line_offline">%1$s pole võrgus</string>

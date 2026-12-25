@@ -78,6 +78,7 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
@@ -905,6 +906,35 @@ class UnifiedCallCoordinator(
     @Volatile
     private var failedCallTarget: Pair<CauseChain, FailedCallTarget>? = null
 
+    /** True when [failure] is of a call placed with video (#833). */
+    fun placedWithVideo(failure: CauseChain): Boolean =
+        failedCallTarget?.takeIf { it.first === failure }?.second?.withVideo == true
+
+    /** What the app knew when the newest failure happened, paired with that failure ("More info"). */
+    @Volatile
+    private var failedCallFacts: Pair<CauseChain, FailedCallFacts>? = null
+
+    /** The app's own facts about [failure]; empty when there are none (#833 "More info"). */
+    fun failedCallFactsOf(failure: CauseChain): FailedCallFacts =
+        failedCallFacts?.takeIf { it.first === failure }?.second ?: FailedCallFacts()
+
+    /** Must never stop the message itself: a fact that can't be read is left out. */
+    private fun failedCallFactsFor(line: CallLineId?): FailedCallFacts {
+        val account = (line as? CallLineId.Sip)?.let { sipAccountRepository.getAccount(it.accountId) }
+        return FailedCallFacts(
+            line = runCatching { labelForLine(line) }.getOrNull()?.takeIf { it.isNotBlank() },
+            server = account?.let { "${it.domain}:${it.port}" },
+            connection = when {
+                account != null -> listOfNotNull(internetTypeNow(appContext), account.transport.label).joinToString(" · ")
+                // Without the SIM's own id it would be a guess about the other SIM.
+                line != null -> runCatching {
+                    simRepository.refreshSims().bindings.firstOrNull { it.descriptor.id == line }?.subscriptionId
+                }.getOrNull()?.let { mobileNetworkTypeNow(appContext, it) }
+                else -> null
+            },
+        )
+    }
+
     /** The call to repeat for [failure], or null when "Call again" must not be offered (#833). */
     fun callAgainTarget(failure: CauseChain): FailedCallTarget? =
         failedCallTarget?.takeIf { it.first === failure }?.second
@@ -920,7 +950,10 @@ class UnifiedCallCoordinator(
     /** Every ended call may report here; only a failure reaches the slot (#833). */
     fun reportCallFailure(chain: CauseChain, target: FailedCallTarget? = null) {
         // Set first, so the message never shows before its own target is known.
-        if (isFailureClass(chain)) failedCallTarget = target?.let { chain to it }
+        if (isFailureClass(chain)) {
+            failedCallTarget = target?.let { chain to it }
+            failedCallFacts = chain to failedCallFactsFor(target?.lineId)
+        }
         _lastCallFailure.update { pending -> pendingFailureAfter(pending, chain) }
     }
 

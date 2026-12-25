@@ -105,6 +105,13 @@
     <string name="call_failure_more_info">تېخىمۇ كۆپ ئۇچۇر</string>
     <string name="call_failure_network_said">تور جاۋابى: %1$s</string>
     <string name="call_failure_android_said">Android جاۋابى: %1$s</string>
+    <string name="call_failure_server_said">مۇلازىمېتىر جاۋابى: %1$s</string>
+    <string name="video_call_not_connected">سىنلىق تېلېفون ئۇلانمىدى</string>
+    <string name="video_call_not_connected_server_said">سىنلىق تېلېفون ئۇلانمىدى. مۇلازىمېتىر جاۋابى: \"%1$s\"</string>
+    <string name="call_failure_server">مۇلازىمېتىر</string>
+    <string name="call_failure_connection">ئۇلىنىش</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">كۆچمە سانلىق مەلۇمات</string>
     <string name="call_again">قايتا تېلېفون قىلىش</string>
     <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
     <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>

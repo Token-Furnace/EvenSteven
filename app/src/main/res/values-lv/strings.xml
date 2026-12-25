@@ -105,6 +105,13 @@
     <string name="call_failure_more_info">Plašāka informācija</string>
     <string name="call_failure_network_said">Tīkls ziņoja: %1$s</string>
     <string name="call_failure_android_said">Android ziņoja: %1$s</string>
+    <string name="call_failure_server_said">Serveris ziņoja: %1$s</string>
+    <string name="video_call_not_connected">Videozvans nav savienots</string>
+    <string name="video_call_not_connected_server_said">Videozvans nav savienots. Serveris ziņoja: \"%1$s\"</string>
+    <string name="call_failure_server">Serveris</string>
+    <string name="call_failure_connection">Savienojums</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Mobilie dati</string>
     <string name="call_again">Zvanīt vēlreiz</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>

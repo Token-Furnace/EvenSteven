@@ -105,6 +105,13 @@
     <string name="call_failure_more_info">Más información</string>
     <string name="call_failure_network_said">La red dijo: %1$s</string>
     <string name="call_failure_android_said">Android dijo: %1$s</string>
+    <string name="call_failure_server_said">El servidor dijo: %1$s</string>
+    <string name="video_call_not_connected">Videollamada no conectada</string>
+    <string name="video_call_not_connected_server_said">Videollamada no conectada. El servidor dijo: \"%1$s\"</string>
+    <string name="call_failure_server">Servidor</string>
+    <string name="call_failure_connection">Conexión</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Datos móviles</string>
     <string name="call_again">Llamar de nuevo</string>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
     <string name="dialpad_line_offline">%1$s no está en línea</string>
