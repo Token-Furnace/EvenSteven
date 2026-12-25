@@ -77,7 +77,7 @@ internal class PendingByeTracker {
      */
     @Synchronized
     fun deferRetry(callId: String, nowMs: Long): Boolean {
-        val entry = removed[callId] ?: return false
+        val entry = removed[callId] ?: pending[callId] ?: return false
         entry.failures += 1
         entry.nextAttemptMs = nowMs
         pending[callId] = entry
