@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.util.Log
@@ -35,6 +34,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +54,6 @@ import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
-import org.evensteven.phone.diagnostics.InCallEventSites
-import org.evensteven.phone.diagnostics.InCallTags
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
@@ -94,7 +93,8 @@ class InCallActivity : ComponentActivity() {
         // release builds keep them unchanged.
         if (!org.evensteven.phone.BuildConfig.DEBUG) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-            if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+            // setRecentsScreenshotEnabled is API 33, exactly the #851 floor.
+            setRecentsScreenshotEnabled(false)
         }
         enableEdgeToEdge()
         configureLockScreenFlags()
@@ -162,6 +162,9 @@ class InCallActivity : ComponentActivity() {
 
             val primary = callState.primaryCall
             val currentPrimary by rememberUpdatedState(primary)
+            // #827: the SIM call waiting beside a live SIP primary; its
+            // Answer/Reject must target the live secondary, re-read at tap time.
+            val currentSecondary by rememberUpdatedState(callState.secondaryCall)
             // Keyed by call id: replacing the primary call clears the buffer,
             // while activity recreation restores it via rememberSaveable.
             var dtmfText by rememberSaveable(primary?.callId) { mutableStateOf("") }
@@ -252,13 +255,28 @@ class InCallActivity : ComponentActivity() {
             }
 
             LaunchedEffect(primary) {
-                if (primary == null) {
-                    if (org.evensteven.phone.BuildConfig.DEBUG) {
-                        Log.i("EvenStevenCallUi", "finishing: primaryCall became null")
-                    }
-                    app.callCoordinator.setSipVideoWindows(null, null)
-                    releaseProximityLock()
+                // #840: a null primaryCall alone never means the call is over -
+                // the outgoing dial/connect path can compose an empty state over
+                // a leg that is still engine-live (quiet-leg displacement, engine
+                // shutdown reentrancy, connect-slot races). Finishing here would
+                // kill the in-call UI for the whole call (nothing relaunches it
+                // on connect) and orphan the leg until an outside hangup. Only
+                // finish when no live leg or pending dial remains anywhere; a
+                // transient null over live legs waits for them to clear (or the
+                // primary to come back) instead of tearing the surface down.
+                if (primary == null && !app.callCoordinator.hasLiveCallLegs()) {
+                    finishInCallUi()
                     finish()
+                } else if (primary == null) {
+                    while (isActive) {
+                        delay(100L)
+                        if (app.callCoordinator.hasLiveCallLegs()) continue
+                        if (callState.primaryCall == null) {
+                            finishInCallUi()
+                            finish()
+                        }
+                        break
+                    }
                 }
             }
 
@@ -412,6 +430,32 @@ class InCallActivity : ComponentActivity() {
                                 app.callCoordinator.getSipCallStats(callId)
                             } else {
                                 null
+                            }
+                        },
+                        // #827: the waiting-card actions act on the secondary
+                        // SIM call by id+transport, never on the SIP primary.
+                        // Answer holds SIP first (coordinator dispatch); decline
+                        // leaves the SIP call untouched.
+                        onAnswerWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.answerCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
+                            }
+                        },
+                        onDeclineWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.declineCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
                             }
                         },
                         onSwap = {
@@ -658,16 +702,8 @@ class InCallActivity : ComponentActivity() {
     }
 
     private fun configureLockScreenFlags() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            )
-        }
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -694,6 +730,15 @@ class InCallActivity : ComponentActivity() {
                 proximityWakeLock?.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
             }
         }
+    }
+
+    /** #840: window/proximity teardown before the finish guard finishes the activity. */
+    private fun finishInCallUi() {
+        if (org.evensteven.phone.BuildConfig.DEBUG) {
+            Log.i("EvenStevenCallUi", "finishing: primaryCall became null")
+        }
+        EvenStevenApp.instance.callCoordinator.setSipVideoWindows(null, null)
+        releaseProximityLock()
     }
 }
 

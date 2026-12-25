@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
@@ -123,6 +122,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -139,11 +139,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.appseam.AppSeamBackup
+import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.appseam.AppSeamMoonshineStub
+import org.evensteven.phone.appseam.AppSeamProviderMessages
+import org.evensteven.phone.appseam.AppSeamPushUi
+import org.evensteven.phone.appseam.AppSeamRemoteControlKey
 import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
 import org.evensteven.phone.appseam.AppSeamRemoteControlSession
+import org.evensteven.phone.appseam.AppSeamRingSettings
+import org.evensteven.phone.appseam.AppSeamSettings
+import org.evensteven.phone.appseam.AppSeamSipAccount
+import org.evensteven.phone.appseam.AppSeamSpamLists
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
@@ -222,6 +232,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val intentEvents = MutableStateFlow<IncomingIntentEvent?>(null)
+    private val shareRequest = MutableStateFlow<ShareRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -240,7 +251,12 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     EvenStevenMainScreen(
                         incomingEvent = pendingEvent,
-                        onConsumeIncomingEvent = { intentEvents.value = null }
+                        sharePending = shareRequest.collectAsState().value,
+                        onConsumeIncomingEvent = { intentEvents.value = null },
+                        onShareConsumed = {
+                            shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
+                            shareRequest.value = null
+                        }
                     )
                     CrashPromptHost()
                 }
@@ -279,7 +295,53 @@ class MainActivity : ComponentActivity() {
         EvenStevenApp.instance.sipDiagnostics.mark(SipDiagMarker.BACKGROUND)
     }
 
+    private fun sharePrefs() = applicationContext.getSharedPreferences("evensteven_share_consumed", android.content.Context.MODE_PRIVATE)
+
+    /** #1152 D3: true once this share delivery already opened the compose dialog. */
+    private fun shareDeliveryConsumed(id: String): Boolean {
+        migrateLegacyConsumedOnce()
+        return shareOrderedConsumed().contains(id)
+    }
+
+    private fun shareOrderedConsumed(): List<String> =
+        (sharePrefs().getString("ordered_consumed", "") ?: "").split(",").filter { it.isNotBlank() }
+
+    private fun migrateLegacyConsumedOnce() {
+        val legacy = sharePrefs().getStringSet("consumed", emptySet()).orEmpty()
+        if (legacy.isEmpty()) return
+        val merged = (shareOrderedConsumed() + legacy).distinct()
+        sharePrefs().edit().putString("ordered_consumed", merged.joinToString(",")).commit()
+        sharePrefs().edit().putStringSet("consumed", emptySet()).commit()
+    }
+
+    private fun rememberOrderedConsumed(ids: List<String>) {
+        sharePrefs().edit().putString("ordered_consumed", ids.joinToString(",")).commit()
+    }
+
+    private fun shareRememberConsumed(id: String) {
+        // Round4: ordered, truly last-32 recency (insertion order), synchronous persist.
+        migrateLegacyConsumedOnce()
+        val kept = (shareOrderedConsumed() + id).distinct().takeLast(SHARE_CONSUMED_KEPT)
+        rememberOrderedConsumed(kept)
+    }
+
     private fun parseIntent(intent: Intent?) {
+        // #1152 share entry: the messaging entry activity forwards the share here
+        // with the stream uri and caption words; it opens new-message compose, never
+        // a dialpad route, and nothing leaves before the dialog's own Send.
+        if (intent != null && (intent.hasExtra(EXTRA_SHARE_STREAM) || intent.hasExtra(EXTRA_SHARE_CAPTION))) {
+            // #1152 D3 consume-once: a delivery whose id was already recorded when
+            // its dialog opened (onShareConsumed) is a replay (process death,
+            // Recents restore) and never reopens.
+            val id = runCatching { intent.getStringExtra(EXTRA_SHARE_ID) }.getOrDefault(null)
+            if (id != null && shareDeliveryConsumed(id)) return
+            val uri = runCatching { intent.getStringExtra(EXTRA_SHARE_STREAM) }
+                .getOrDefault(null)?.takeIf { it.isNotBlank() }
+            val caption = runCatching { intent.getStringExtra(EXTRA_SHARE_CAPTION) }
+                .getOrDefault(null)?.takeIf { it.isNotBlank() }
+            shareRequest.value = ShareRequest(uri, caption, id)
+            return
+        }
         // Routing precedence lives in MainIntentRouter; only tel: parts are Uri-decoded there
         // (via decodeTel), so SIP %40 escapes can never turn into '@'.
         val route = MainIntentRouter.routeNullable(
@@ -301,8 +363,18 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_INITIAL_NUMBER = "extra_initial_number"
         const val EXTRA_OPEN_LINE_PICKER = "extra_open_line_picker"
         const val EXTRA_OPEN_MESSAGE_THREAD = "extra_open_message_thread"
+        /** #1152 share entry: the shared stream uri (string) and its caption words, set by ComposeEligibilityActivity. */
+        const val EXTRA_SHARE_STREAM = "evensteven_share_stream"
+        const val EXTRA_SHARE_CAPTION = "evensteven_share_caption"
+        const val EXTRA_SHARE_ID = "evensteven_share_id"
     }
 }
+
+/** #1152: a share another app handed to the messaging entry activity. */
+data class ShareRequest(val streamUri: String?, val caption: String?, val deliveryId: String? = null)
+
+/** #1152 round3: consumed-delivery ids kept for replay detection. */
+private const val SHARE_CONSUMED_KEPT = 32
 
 // #489 catalog ids for controls rendered by two mutually exclusive
 // layout branches: one const, one runtime instance — never both at once.
@@ -312,7 +384,9 @@ private const val TAG_MAIN_DISMISS_DEFAULT_BANNER = "main_dismiss_default_banner
 @Composable
 private fun EvenStevenMainScreen(
     incomingEvent: IncomingIntentEvent?,
-    onConsumeIncomingEvent: () -> Unit
+    sharePending: ShareRequest? = null,
+    onConsumeIncomingEvent: () -> Unit,
+    onShareConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -327,6 +401,7 @@ private fun EvenStevenMainScreen(
     val availableLines by app.callCoordinator.availableLines.collectAsState()
     val callState by app.callCoordinator.callState.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
+    val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
     val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
     var legacyNoticeClosed by rememberSaveable { mutableStateOf(false) }
@@ -442,7 +517,7 @@ private fun EvenStevenMainScreen(
     val storedTranscriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     val nearWriteUps by app.callLogRepository.nearWriteUps.collectAsState()
     val checkingCaptionSpeed by app.captionSpeeds.checking.collectAsState()
-    // #834: a call with only the user's own side has no transcript yet, but its sheet says why.
+    // #834/#1280: a call whose own side an older version saved may have no transcript yet, but its sheet says why.
     val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
         storedTranscriptCallIds +
             nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
@@ -471,6 +546,11 @@ private fun EvenStevenMainScreen(
     // #41 persistence leg: the new-message dialog carries draft fields (target/
     // body/line chip), so it must survive recreation like the open thread key.
     var showNewMessageDialog by rememberSaveable { mutableStateOf(false) }
+    // #1152: a share opens this dialog with its picture pre-attached; the uri
+    // stays saveable so a recreation keeps it until the dialog is dismissed.
+    var shareStreamUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var shareCaption by rememberSaveable { mutableStateOf<String?>(null) }
+    var shareDeliveryId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingLinePick by rememberSaveable(
         stateSaver = Saver(
             save = { pick ->
@@ -798,11 +878,24 @@ private fun EvenStevenMainScreen(
         }
     }
 
+    // #1152: a share opens new-message compose with the attachment pre-attached
+    // through the #1106 picture pipeline; the recipient field stays empty for
+    // the user and nothing leaves until the dialog's own Send.
+    LaunchedEffect(sharePending) {
+        if (sharePending != null) {
+            shareStreamUri = sharePending.streamUri
+            shareCaption = sharePending.caption
+            shareDeliveryId = sharePending.deliveryId
+            showNewMessageDialog = true
+            onShareConsumed()
+        }
+    }
+
     // #982: ask once per task, not again each time the activity is recreated.
     var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
+        val perms = MainPermissionDecisions.startupPermissions()
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
         if (missing.isNotEmpty() && !startupPermissionsAsked) {
@@ -1113,14 +1206,18 @@ private fun EvenStevenMainScreen(
                             Spacer(Modifier.width(10.dp))
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                 if (searchQuery.isEmpty()) {
+                                    // #1190: decorative hint behind the field; hidden from
+                                    // TalkBack so the field's own name is read once.
                                     Text(
                                         text = stringResource(R.string.search_hint),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.clearAndSetSemantics { }
                                     )
                                 }
+                                val searchFieldLabel = stringResource(R.string.search_hint)
                                 BasicTextField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
@@ -1132,7 +1229,10 @@ private fun EvenStevenMainScreen(
                                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                     // Compact: reserve end space for the overlaid clear
                                     // button below so typed text never slides under it.
-                                    modifier = Modifier.fillMaxWidth().then(
+                                    // #1190: constant name, empty or filled.
+                                    modifier = Modifier.fillMaxWidth()
+                                        .semantics { contentDescription = searchFieldLabel }
+                                        .then(
                                         if (compactSearch && searchQuery.isNotEmpty()) {
                                             Modifier.padding(end = 32.dp)
                                         } else {
@@ -1509,7 +1609,9 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().clearRecentSelection())
                     },
                     onOpenCard = { rec -> selectedCallForCard = rec },
-                    onClearSip = { app.callLogRepository.clearSipCallLogs() }
+                    onClearSip = { app.callLogRepository.clearSipCallLogs() },
+                    truncated = callLogsTruncated,
+                    truncatedCap = app.callLogRepository.recentsHistoryCap
                 )
 
                 MainTab.CONTACTS -> ContactsTab(
@@ -1599,7 +1701,7 @@ private fun EvenStevenMainScreen(
     }
 
     // Issue #22: a fresh install with no lines offers to restore from a backup, once.
-    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController()
+    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController(AppSeamBackup)
     var showRestoreOffer by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
             org.evensteven.phone.ui.settings.RestoreOffer.shouldOffer(
@@ -1764,7 +1866,8 @@ private fun EvenStevenMainScreen(
                 // Issue #591: a refused write (unreadable store) leaves the
                 // stored lines untouched; tell the user instead of silently
                 // syncing/starting SIP as if the save had happened.
-                if (!app.sipAccountRepository.saveAccount(acc)) {
+                val saved = app.sipAccountRepository.saveAccount(acc)
+                if (!saved) {
                     Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
                 } else {
                     if (acc.enabled) SipForegroundService.start(context)
@@ -1773,6 +1876,7 @@ private fun EvenStevenMainScreen(
                     app.providerMessages.invalidatePort(acc.id)
                     app.providerMessages.sourceChanged(acc.id)
                 }
+                saved
             },
             onDeleteSipAccount = { accId ->
                 if (!app.sipAccountRepository.deleteAccount(accId)) {
@@ -1821,11 +1925,6 @@ private fun EvenStevenMainScreen(
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
             onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
-            pendingNearAudio = nearWriteUps.values.count { it == NearWriteUp.PENDING },
-            onDeleteSavedNearAudio = {
-                app.callCoordinator.stopSavingNearAudio()
-                app.nearWriteUps.deleteAll()
-            },
             // Hidden while it runs: the button comes back with the result.
             onCheckCaptionSpeed = app.captionSpeeds::checkAgain
                 .takeIf { app.captionSpeeds.canCheck && !checkingCaptionSpeed },
@@ -1850,7 +1949,18 @@ private fun EvenStevenMainScreen(
             fsiCompat = AppSeamCanUseFullScreenIntent,
             killSwitch = AppSeamRemoteControlKillSwitch,
             sessionSeam = AppSeamRemoteControlSession,
-            eventsSink = AppSeamEvenStevenEventSink
+            eventsSink = AppSeamEvenStevenEventSink,
+            sipAccountSeam = AppSeamSipAccount,
+            providerMessagesSeam = AppSeamProviderMessages,
+            settingsSeam = AppSeamSettings,
+            ringSettingsSeam = AppSeamRingSettings,
+            stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() },
+            pushUiSeam = AppSeamPushUi,
+            callCoordinatorSeam = AppSeamCallCoordinator,
+            remoteControlKeySeam = AppSeamRemoteControlKey,
+            spamListsSeam = AppSeamSpamLists,
+            backupSeam = AppSeamBackup,
+            moonshineFlag = AppSeamMoonshineStub
         )
     }
 
@@ -2132,8 +2242,14 @@ private fun EvenStevenMainScreen(
                             val gifBlocked = runCatching {
                                 org.evensteven.phone.ui.messages.GifStillNotice.stillOnlyNow(app, pictureUri, textBytes, subId)
                             }.getOrElse { false }
+                            val videoBlocked = runCatching {
+                                org.evensteven.phone.ui.messages.VideoSendGate.tooLargeNow(app, pictureUri, textBytes, subId)
+                            }.getOrElse { false }
                             if (gifBlocked) {
                                 VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_gif_still_notice))
+                            } else if (videoBlocked) {
+                                // #1151: an oversize video cannot leave byte-identical at all.
+                                VoipMessageSendResult.Failed(app.getString(R.string.messages_mms_video_too_large))
                             } else {
                                 // One group MMS for every recipient, picture and words together (#1106):
                                 // one call, with the de-duplicated recipient list as one address.
@@ -2194,8 +2310,16 @@ private fun EvenStevenMainScreen(
                 }
                 applyNav(snapshotNav().openMessageThread(key))
             },
-            onDismiss = { showNewMessageDialog = false },
+            onDismiss = {
+                showNewMessageDialog = false
+                shareStreamUri = null
+                shareCaption = null
+                shareDeliveryId = null
+            },
             simInventory = simInventory,
+            initialPictureUri = shareStreamUri,
+            initialCaption = shareCaption,
+            initialShareId = shareDeliveryId,
         )
     }
 
@@ -2339,6 +2463,7 @@ private fun CrashPromptHost() {
         typed.SaveableStateProvider("report") {
             ReportProblemDialog(
                 startWithReview = true,
+                stoppedCallsProvider = { EvenStevenApp.instance.callLogRepository.readStoppedCallsForReport() },
                 onDismiss = {
                     showReportProblem = false
                     typed.removeState("report")

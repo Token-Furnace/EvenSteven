@@ -71,6 +71,10 @@ fun CallFailureDialog(
         // Two lines (Shri): the reason is the title, the code is under it. Any other
         // received text is one tap away, never left out (Shri and Steve, 24 December 2026).
         title = { Text(verdict.plainMessage, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) },
+        // #833 audit fix: the text block must exist whenever there is more
+        // info to show, not only when a code line is present -- gating the
+        // whole block on a non-blank exactCode made "More info" unreachable
+        // exactly when no code was reported but received text was left out.
         text = verdict.exactCode.takeIf { it.isNotBlank() }?.let { code ->
             {
                 // Centred like the title above it.
@@ -79,6 +83,14 @@ fun CallFailureDialog(
                     if (verdict.hasMoreInfo) MoreInfo(verdict)
                 }
             }
+        } ?: if (verdict.hasMoreInfo) {
+            {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    MoreInfo(verdict)
+                }
+            }
+        } else {
+            null
         },
         confirmButton = {
             if (onCallAgain != null) {

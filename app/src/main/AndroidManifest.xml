@@ -13,6 +13,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Direct battery-exemption dialog (Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).
+         Google's declaration table for this permission accepts calling/UVoIP apps that cannot
+         use FCM: a third-party SIP registrar cannot receive pushes, so incoming calls must be
+         able to ring while the phone sleeps in Doze (registration refresh, RFC 3261 section 10). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -205,12 +210,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's SIP account registered with their own provider so incoming VoIP calls ring." />
         </service>
-
-        <!-- #834: writes up the saved own side after a call. On-device only. -->
-        <service
-            android:name=".service.NearWriteUpJobService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
             android:name=".service.BootReceiver"

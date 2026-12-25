@@ -416,7 +416,7 @@
         "onCheckedChange -> onToggleSipAccount(acc, checked)"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:Switch|onCheckedChange={onToggle(acc,it)}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard|call:Switch|onCheckedChange=null`",
       "dataSource": "SipAccount.enabled / requiresPolicyReview",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
@@ -1898,7 +1898,7 @@
       },
       "conditions": "shared primitive; instances: settings_routing_emergency_switch, settings_routing_open_dialpad_switch, settings_dynamic_color_switch, settings_custom_ringback_switch, settings_auto_start_switch, settings_glyph_switch, settings_recording_switch, settings_push_rfc8599_switch, settings_push_webpush_switch",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_shared_faq_entry",
@@ -1916,9 +1916,9 @@
       ],
       "actions": [],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "dataSource": "caller-supplied question/answer resource ids",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -1926,8 +1926,8 @@
         "parityNote": "n/a"
       },
       "conditions": "shared primitive; instances settings_faq_entry_1..6 inside settings_faq_dialog",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_sim_rename_dialog",
@@ -2894,7 +2894,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`FaqDialog`",
       "dataSource": "static string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -2903,7 +2903,7 @@
       },
       "conditions": "always inside FAQ dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`PushConfigDialog`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_text_faq_answer_1",
@@ -2949,7 +2949,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`FaqDialog`",
       "dataSource": "static string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -2958,7 +2958,7 @@
       },
       "conditions": "always inside FAQ dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`PushConfigDialog`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_text_faq_answer_2",
@@ -3004,7 +3004,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`FaqDialog`",
       "dataSource": "static string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3013,7 +3013,7 @@
       },
       "conditions": "always inside FAQ dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`PushConfigDialog`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_text_faq_answer_3",
@@ -3059,7 +3059,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`FaqDialog`",
       "dataSource": "static string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3068,7 +3068,7 @@
       },
       "conditions": "always inside FAQ dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`PushConfigDialog`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_text_faq_answer_4",
@@ -3114,7 +3114,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`FaqDialog`",
       "dataSource": "static string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3123,7 +3123,7 @@
       },
       "conditions": "always inside FAQ dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`PushConfigDialog`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_text_faq_answer_5",
@@ -3169,7 +3169,7 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`FaqDialog`",
       "dataSource": "static string resources",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "none (shared UI; no engine call)",
         "linphone": "none (shared UI; no engine call)",
@@ -3178,7 +3178,7 @@
       },
       "conditions": "always inside FAQ dialog",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`PushConfigDialog`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=onCheckedChange`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsSharedUi.kt#`SettingsSwitchRow|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_text_faq_answer_6",
@@ -3409,7 +3409,7 @@
         "click -> onClearSipLogs()"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel|call:Switch|onCheckedChange=onSetSipLoggingEnabled`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel|call:Switch|onCheckedChange=null`",
       "dataSource": "sipLogs",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel`",
       "enginePaths": {
@@ -3420,7 +3420,7 @@
       },
       "conditions": "visible only when sipLogs is not empty",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`PrivacyNoticeDialog|call:TextButton|onClick={valopened=runCatching{}`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel|call:Switch|onCheckedChange=onSetSipLoggingEnabled`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "settings_sip_log_copy",
@@ -4853,7 +4853,7 @@
         "tap -> setVoipMsToken(account.id, null); storedToken = null"
       ],
       "codePath": "TextButton(onClick = { remove }) testTag voipms_token_remove",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={app.sipAccountRepository.setVoip}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={sipAccounts.setVoipMsToken(accou}`",
       "dataSource": "storedToken; sipAccountRepository",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow`",
       "enginePaths": {
@@ -4862,7 +4862,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "token set",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={app.sipAccountRepository.setVoip}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/VoipMsTokenRow.kt#`VoipMsTokenRow|call:TextButton|onClick={sipAccounts.setVoipMsToken(accou}`"
     },
     {
       "id": "voipms_token_reveal_button",
