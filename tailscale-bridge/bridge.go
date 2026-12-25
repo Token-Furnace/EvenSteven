@@ -1397,15 +1397,18 @@ func RebindRelays() {
 		list = append(list, r)
 	}
 	mu.Unlock()
+	// #1241: reopen the UDP socket only when the tunnel itself was rebuilt
+	// (RUNNING again after a loss: ERROR/STOPPED/NEEDS_LOGIN was seen while
+	// RUNNING; a fresh STARTING->RUNNING with no prior loss must not arm it);
+	// a working tunnel line must keep its source port on a plain network
+	// switch. NotifyNetworkChanged() above stays unconditional. The verdict is
+	// captured once, before the loop: the flag is global to one tsnet rebuild,
+	// and every UDP relay of this pass must reopen together — a per-relay
+	// CompareAndSwap would consume it on the first UDP relay and skip the rest.
+	rebindUDP := tunnelRebuilt.CompareAndSwap(true, false)
 	for _, r := range list {
-		if r.transport == "UDP" {
-			// #1241: reopen the UDP socket only when the tunnel itself was
-			// rebuilt (tsnet transitioned into RUNNING after STARTING/ERROR);
-			// a working tunnel line must keep its source port on a plain
-			// network switch. NotifyNetworkChanged() above stays unconditional.
-			if tunnelRebuilt.CompareAndSwap(true, false) {
-				r.rebindTailUdp()
-			}
+		if r.transport == "UDP" && rebindUDP {
+			r.rebindTailUdp()
 		}
 	}
 }

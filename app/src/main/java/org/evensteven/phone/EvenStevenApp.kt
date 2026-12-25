@@ -263,6 +263,12 @@ class EvenStevenApp : Application() {
         fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
         smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
+        // #1241: monOff is frozen at this creation site — the engine instance
+        // reads it for its whole lifetime (watcher-off creation config +
+        // onDnsServers push guard). Later account-composition transitions
+        // (tunnel-only <-> mixed) apply at the next core creation (engine
+        // switch/dispose); the runtime gates elsewhere re-evaluate
+        // TunnelNetworkGate.tunnelOnly(accounts) dynamically per event.
         monOff = TunnelNetworkGate.tunnelOnly(sipAccountRepository.getAccounts()),
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
@@ -751,14 +757,23 @@ class EvenStevenApp : Application() {
             sipDiagnostics.tunnel(connected, "vpn-monitor")
             sipDiagnostics.mark(SipDiagMarker.NETWORK_TRANSITION)
             mainHandler.post {
-                callCoordinator.onSipLog(
-                    if (connected) "Tailscale VPN connected — refreshing SIP registrations"
-                    else "Tailscale VPN disconnected"
-                )
                 val accs = sipAccountRepository.getAccounts()
-                val tunnelOnly = TunnelNetworkGate.tunnelOnly(accs)
-                if (accs.any { it.enabled } && (!tunnelOnly || !embeddedTailscaleManager.keptLegsHealthy())) {
+                if (accs.any { it.enabled }) {
+                    // External Tailscale VPN connect/disconnect always refreshes,
+                    // exactly like base: no kept-leg CRLF kick precedes this event,
+                    // so the F kept-leg verdict (keptLegsHealthy) would read vacuous
+                    // true with no kick in flight and wrongly skip tunnel-only
+                    // phones. The F-gate stays only at onNetworkRecovered, where a
+                    // kick precedes the verdict.
+                    callCoordinator.onSipLog(
+                        if (connected) "Tailscale VPN connected — refreshing SIP registrations"
+                        else "Tailscale VPN disconnected — refreshing SIP registrations"
+                    )
                     callCoordinator.refreshSipRegistrations()
+                } else {
+                    callCoordinator.onSipLog(
+                        if (connected) "Tailscale VPN connected" else "Tailscale VPN disconnected"
+                    )
                 }
             }
         }

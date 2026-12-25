@@ -331,11 +331,20 @@ class SipForegroundService : Service() {
                     // #1241: with Linphone's own watcher off, the app passes DNS
                     // servers on every link change (empty list keeps the previous
                     // set; the SDK watcher no longer does this for us).
+                    // ConnectivityManager delivers this callback on its binder
+                    // thread; the push reaches the Linphone core
+                    // (setDnsServersApp), which is main-thread-only — marshal to
+                    // main exactly like onAvailable above. The server list is
+                    // captured before the post; the empty-list guard stays here.
                     runCatching {
                         val dns = dnsServerStrings(linkProperties.dnsServers)
                         if (dns.isEmpty()) return@runCatching
-                        val app = EvenStevenApp.instance
-                        app.callCoordinator.onDnsServersChanged(dns)
+                        val push = Runnable {
+                            runCatching {
+                                EvenStevenApp.instance.callCoordinator.onDnsServersChanged(dns)
+                            }
+                        }
+                        mainHandler.post(push)
                     }
                 }
             }
