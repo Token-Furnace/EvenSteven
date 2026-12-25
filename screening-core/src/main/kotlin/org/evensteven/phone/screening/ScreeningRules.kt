@@ -349,7 +349,19 @@ object ScreeningRules {
         // afterEmergencyCall exemption ahead of every rule (deny included).
         if (sms.afterEmergencyCall) return ScreeningDecision.AllowRing
 
-        if (!config.enabled) return ScreeningDecision.AllowRing
+        // Texts-list choice is independent of the #448 SMS-screening toggle:
+        // default OFF lists still do nothing, WARN/BLOCK still apply when the
+        // user set them. Other SMS rules stay behind config.enabled.
+        if (!config.enabled) {
+            if (sms.recentlyDialled) return ScreeningDecision.AllowRing
+            when (sms.identity) {
+                is CallerIdentity.Saved,
+                CallerIdentity.ContactsUnavailable,
+                CallerIdentity.LookupError -> return ScreeningDecision.AllowRing
+                CallerIdentity.Unsaved -> Unit
+            }
+            return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
+        }
 
         // Emergency senders bypass EVERY blocking rule, withheld included: an
         // emergency text must get through even when rejectWithheld is opted in,
@@ -455,16 +467,21 @@ object ScreeningRules {
         // immunities: nonphone sender (no digits or exactly-5-digit shortcode),
         // OTP-like body; emergency sender digits already bypassed above and the
         // emergency-callback window rings first.
-        if (textsListAction != null && !textsListActionIgnored(sms)) {
-            if (textsListAction == TextsListAction.MoveToBlocked) {
-                return ScreeningDecision.Reject(RejectReason.SPAM_LIST)
-            }
-            // Warn: delivered normally AND the ONE warning notice app-side;
-            // AllowWarn marks the actual positive warning decision so the
-            // notice fires only after every gate (protections stay AllowRing).
-            return ScreeningDecision.AllowWarn()
+        return textsListDecision(sms, textsListAction) ?: ScreeningDecision.AllowRing
+    }
+
+    private fun textsListDecision(
+        sms: IncomingSms,
+        textsListAction: TextsListAction?,
+    ): ScreeningDecision? {
+        if (textsListAction == null || textsListActionIgnored(sms)) return null
+        if (textsListAction == TextsListAction.MoveToBlocked) {
+            return ScreeningDecision.Reject(RejectReason.SPAM_LIST)
         }
-        return ScreeningDecision.AllowRing
+        // Warn: delivered normally AND the ONE warning notice app-side;
+        // AllowWarn marks the actual positive warning decision so the
+        // notice fires only after every gate (protections stay AllowRing).
+        return ScreeningDecision.AllowWarn()
     }
 
     /** A short code (3 to 8 digits, never with `+`) or a name such as `Auth0`: not a phone number. */
