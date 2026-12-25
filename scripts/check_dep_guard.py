@@ -954,11 +954,11 @@ def check_tree(root, bases):
     # files or the pinned sherpa AAR. One line decides that, so it is pinned;
     # check_engine_free.py checks that everything hangs on it.
     if (app_build_trigger_path.is_file()
-            and re.search(r"(?m)^val npuCaptions = !engineFree && !fdroidWithoutAmr$",
+            and re.search(r"(?m)^val npuCaptions = !engineFree && !fdroid$",
                           app_build_trigger) is None):
         result["violations"].append(
             "VIOLATION app/build.gradle.kts: captions must be decided by "
-            "`val npuCaptions = !engineFree && !fdroidWithoutAmr` (#834): "
+            "`val npuCaptions = !engineFree && !fdroid` (#834): "
             "engine-free/F-Droid builds must not bundle the Qualcomm runtime files"
         )
 

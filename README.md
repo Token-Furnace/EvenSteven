@@ -66,7 +66,7 @@ bridge via `scripts/build-tailscale-bridge.sh`
 (`fdroid/org.evensteven.phone.yml`); `libmsamr.so` is packaged (and
 required by the pre-build gate) in the standard variant but is not registered
 by SDK 5.4.129, so AMR/AMR-WB are not offered there; the F-Droid recipe
-removes it and sets `fdroidWithoutAmr`, and the settings filter hides AMR in
+removes it and sets `fdroid`, and the settings filter hides AMR in
 that variant too, and `libgojni.so`/`liblinphone.so` are required in both
 (`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
@@ -161,7 +161,7 @@ The #15 slices landed in
 [#410](https://github.com/WikiSteve/EvenSteven/pull/410).
 Bundled-vs-omitted capability reporting is implemented at runtime
 through `BundledFeatures` (#137/#275): the Gradle flags
-(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
+(`fdroid`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
 build contains, and the feature manager reports that build-time presence
 without downloading modules — real on-demand delivery remains #23.
 `-PengineFree` (presence, like `-PshellOnly`) drops `:engine-baresip`, the

@@ -42,8 +42,8 @@ data class SipEngineFactoryContext(
     val applicationContext: Any,
     /** Debug build mirror (BuildConfig.DEBUG) so adapters can enable lab-only behaviour. */
     val debugBuild: Boolean,
-    /** F-Droid source-only build mirror (BuildConfig.FDROID_WITHOUT_AMR). */
-    val fdroidWithoutAmr: Boolean,
+    /** F-Droid source-only build mirror (BuildConfig.FDROID). */
+    val fdroid: Boolean,
     /** SMS role-proof flavor mirror (BuildConfig.SMS_ROLE_PROOF). */
     val smsRoleProof: Boolean,
     /** Whether [host] is a Tailscale address; injected by the host app. */

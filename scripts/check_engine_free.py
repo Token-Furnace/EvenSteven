@@ -69,7 +69,7 @@ BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.bare
 MLKIT_IMPORT = re.compile(r"(?m)^\s*import\s+com\.google\.mlkit\.")
 MOONSHINE_IMPORT = re.compile(r"(?m)^\s*import\s+ai\.moonshine\.")
 # #834: the one line that decides which builds have captions.
-NPU_CAPTIONS_LINE = "val npuCaptions = !engineFree && !fdroidWithoutAmr"
+NPU_CAPTIONS_LINE = "val npuCaptions = !engineFree && !fdroid"
 SYSTEM_LOAD_CALL = "System.load("
 ENGINE_KIND_TOKENS = (
     "SipEngineKind.BARESIP",

@@ -24,7 +24,7 @@ ENGINE = (
 
 # (BuildConfig field, Gradle val, Gradle property it is read from)
 FLAGS = (
-    ("FDROID_WITHOUT_AMR", "fdroidWithoutAmr", "fdroidWithoutAmr"),
+    ("FDROID", "fdroid", "fdroid"),
     ("SMS_ROLE_PROOF", "smsRoleProof", "smsRoleProof"),
 
 )
@@ -74,19 +74,19 @@ class FeatureFlags(unittest.TestCase):
     def test_engine_surfaces_amr_omission(self):
         engine = ENGINE.read_text()
         # #22 seam pin (ccpump #813 c3): the engine must feed its injected
-        # fdroidWithoutAmr field into BundledFeatures; the old
-        # BuildConfig.FDROID_WITHOUT_AMR literal only matched a log string.
-        self.assertIn("fdroidWithoutAmr = fdroidWithoutAmr,", engine)
+        # fdroid field into BundledFeatures; the old
+        # BuildConfig.FDROID literal only matched a log string.
+        self.assertIn("fdroid = fdroid,", engine)
         self.assertIn("smsRoleProof = smsRoleProof", engine)
         self.assertIn("BundledFeatures.bundledFeatures", engine)
-        self.assertIn("AMR omitted (fdroidWithoutAmr)", engine)
+        self.assertIn("AMR omitted (fdroid)", engine)
 
     def test_hardcoded_false_amr_field_fails(self):
-        mutated = self.gradle.replace("fdroidWithoutAmr.toString()", "false")
+        mutated = self.gradle.replace("fdroid.toString()", "false")
         self.assertNotEqual(mutated, self.gradle)
         found = problems(mutated, self.provider)
         self.assertTrue(found, "hardcoded false must fail the guard")
-        self.assertTrue(any("FDROID_WITHOUT_AMR" in p for p in found), found)
+        self.assertTrue(any("FDROID" in p for p in found), found)
 
     def test_hardcoded_false_sms_field_fails(self):
         mutated = self.gradle.replace("smsRoleProof.toString()", "false")
@@ -97,21 +97,21 @@ class FeatureFlags(unittest.TestCase):
 
     def test_missing_amr_field_fails(self):
         mutated = re.sub(
-            r'(?m)^[^\n]*buildConfigField\("boolean",\s*"FDROID_WITHOUT_AMR"[^\n]*\n',
+            r'(?m)^[^\n]*buildConfigField\("boolean",\s*"FDROID"[^\n]*\n',
             "",
             self.gradle,
         )
         self.assertNotEqual(mutated, self.gradle)
         found = problems(mutated, self.provider)
-        self.assertTrue(any("FDROID_WITHOUT_AMR" in p for p in found), found)
+        self.assertTrue(any("FDROID" in p for p in found), found)
 
     def test_property_rename_fails(self):
         mutated = self.gradle.replace(
-            'gradleProperty("fdroidWithoutAmr")', 'gradleProperty("fdroidWithoutAMR")'
+            'gradleProperty("fdroid")', 'gradleProperty("fdroidWithoutAMR")'
         )
         self.assertNotEqual(mutated, self.gradle)
         found = problems(mutated, self.provider)
-        self.assertTrue(any("fdroidWithoutAmr" in p for p in found), found)
+        self.assertTrue(any("fdroid" in p for p in found), found)
 
     def test_android_import_in_provider_fails(self):
         mutated = self.provider + "\nimport android.os.Build\n"

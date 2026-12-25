@@ -901,7 +901,7 @@ jobs:
         run: |
           rm -f app/src/main/jniLibs/*/libmsamr.so
           rm -f app/src/main/jniLibs/*/libmsbcg729.so
-          gradle :app:verifyRelease16kNativeInputs :app:assembleRelease -PfdroidWithoutAmr=true --no-daemon --console=plain
+          gradle :app:verifyRelease16kNativeInputs :app:assembleRelease -Pfdroid=true --no-daemon --console=plain
           mkdir -p fdroid-dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk fdroid-dist/no-amr-smoke-unsigned.apk
           bash scripts/check-distribution.sh fdroid-dist/no-amr-smoke-unsigned.apk fdroid

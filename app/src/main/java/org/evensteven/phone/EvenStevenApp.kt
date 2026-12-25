@@ -242,7 +242,7 @@ class EvenStevenApp : Application() {
         // Opaque host handle: the contract module has no Android import.
         applicationContext = this,
         debugBuild = BuildConfig.DEBUG,
-        fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+        fdroid = BuildConfig.FDROID,
         smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
@@ -680,7 +680,7 @@ class EvenStevenApp : Application() {
         featureManager = try {
             createAppFeatureManager(
                 context = this,
-                fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+                fdroid = BuildConfig.FDROID,
                 smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = true,
                 listener = { model -> featureReadModel.value = model },
@@ -689,7 +689,7 @@ class EvenStevenApp : Application() {
             Log.e(TAG, "feature manager durable init failed; in-memory store fallback", t)
             createAppFeatureManager(
                 context = this,
-                fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
+                fdroid = BuildConfig.FDROID,
                 smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = true,
                 listener = { model -> featureReadModel.value = model },

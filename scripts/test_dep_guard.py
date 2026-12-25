@@ -547,10 +547,10 @@ class DepGuardTests(unittest.TestCase):
 
 
     def test_captions_in_engine_free_or_fdroid_builds_fails(self):
-        line = "val npuCaptions = !engineFree && !fdroidWithoutAmr\n"
+        line = "val npuCaptions = !engineFree && !fdroid\n"
         for weak in ("val npuCaptions = !engineFree\n",
-                     "val npuCaptions = !fdroidWithoutAmr\n",
-                     "val npuCaptions = !engineFree || !fdroidWithoutAmr\n",
+                     "val npuCaptions = !fdroid\n",
+                     "val npuCaptions = !engineFree || !fdroid\n",
                      "val npuCaptions = true\n"):
             def mutate(tree):
                 p = Path(tree) / "app/build.gradle.kts"

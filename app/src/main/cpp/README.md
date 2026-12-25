@@ -15,7 +15,7 @@
 ## evensteven_tap - Linphone PCM tap
 
 Gives the live captions the call audio, so it is in every build that has them:
-all except `-PengineFree` and F-Droid (`-PfdroidWithoutAmr=true`). The Kotlin side is `app/src/engineFull/java/org/evensteven/phone/sip/Linphone*`.
+all except `-PengineFree` and F-Droid (`-Pfdroid=true`). The Kotlin side is `app/src/engineFull/java/org/evensteven/phone/sip/Linphone*`.
 Design: DESIGN-A section 5 (lane sipcaptions, EvenSteven #834), summary in
 `LINPHONE-TAP-NOTES.md` at the repo root of that lane.
 

@@ -126,7 +126,7 @@ class LinphoneEngine(
     private val isTailscaleAddress: (String) -> Boolean,
     private val sipTrustRoots: () -> String,
     private val debugBuild: Boolean,
-    private val fdroidWithoutAmr: Boolean,
+    private val fdroid: Boolean,
     private val smsRoleProof: Boolean,
 ) : SipEngine {
 
@@ -540,14 +540,14 @@ class LinphoneEngine(
         // plugin-load/register API; mspluginsDir alone is not enough), so AMR
         // is normally absent from audioPayloadTypes and the enable block below
         // is dormant. This removal only fires if a stale/alternate registration
-        // exposes AMR in a variant that must not offer it (fdroidWithoutAmr, or
+        // exposes AMR in a variant that must not offer it (fdroid, or
         // an ABI without the vendored plugin).
         val audioProfile = audioCodecBuildProfile()
         if (AudioCodecOffering.hidesAmr(audioProfile)) {
             val withoutAmr = core.audioPayloadTypes.filterNot { AudioCodecOffering.isAmr(it.mimeType) }
             if (withoutAmr.size != core.audioPayloadTypes.size) {
                 core.setAudioPayloadTypes(withoutAmr.toTypedArray())
-                log("AMR removed from core payloads: fdroidWithoutAmr=${audioProfile.fdroidWithoutAmr} abi=${audioProfile.abi}")
+                log("AMR removed from core payloads: fdroid=${audioProfile.fdroid} abi=${audioProfile.abi}")
             }
         }
         // Codecs liblinphone leaves off but providers may require (saved user preferences in
@@ -588,11 +588,11 @@ class LinphoneEngine(
         val loadedVideo = videoTypes.filter { it.enabled() }.joinToString(", ") { it.mimeType }
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
         val bundledFeatures = BundledFeatures.bundledFeatures(
-            fdroidWithoutAmr = fdroidWithoutAmr,
+            fdroid = fdroid,
             smsRoleProof = smsRoleProof,
         )
         if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
-            log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
+            log("AMR omitted (fdroid): fdroid=${fdroid} bundledFeatures=$bundledFeatures")
         }
     }
 
@@ -622,7 +622,7 @@ class LinphoneEngine(
     private fun audioCodecBuildProfile(): AudioCodecBuildProfile =
         AudioCodecBuildProfile(
             abi = audioCodecAbi,
-            fdroidWithoutAmr = fdroidWithoutAmr,
+            fdroid = fdroid,
         )
 
     /**

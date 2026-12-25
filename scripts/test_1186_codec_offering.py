@@ -86,7 +86,7 @@ def problems(engine, offering, settings, main_activity, coordinator, readme):
         "fun hidesAmr",
         "AMR_PLUGIN_ABIS",
         "isOptionalCodec",
-        "profile.fdroidWithoutAmr",
+        "profile.fdroid",
     ):
         if needle not in offering:
             out.append(f"AudioCodecOffering.kt missing {needle!r}")

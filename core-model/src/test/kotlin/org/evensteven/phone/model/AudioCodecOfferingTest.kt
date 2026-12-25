@@ -38,11 +38,11 @@ class AudioCodecOfferingTest {
     )
 
     @Test
-    fun fdroidWithoutAmrHidesAmrOnArm64() {
+    fun fdroidHidesAmrOnArm64() {
         val input = todayCore + listOf(codec("AMR"), codec("AMR-WB", clockRate = 16000))
         val filtered = AudioCodecOffering.filterForBuild(
             input,
-            AudioCodecBuildProfile(AudioCodecBuildProfile.ARM64_V8A, fdroidWithoutAmr = true),
+            AudioCodecBuildProfile(AudioCodecBuildProfile.ARM64_V8A, fdroid = true),
         )
         assertEquals(mimes(todayCore), mimes(filtered))
         assertFalse(filtered.any { AudioCodecOffering.isAmr(it.mimeType) })
@@ -53,7 +53,7 @@ class AudioCodecOfferingTest {
         listOf("x86_64", "armeabi", null).forEach { abi ->
             val filtered = AudioCodecOffering.filterForBuild(
                 todayCore + listOf(codec("AMR")),
-                AudioCodecBuildProfile(abi, fdroidWithoutAmr = false),
+                AudioCodecBuildProfile(abi, fdroid = false),
             )
             assertEquals(listOf("PCMU", "PCMA", "OPUS", "SPEEX"), mimes(filtered))
         }
@@ -67,7 +67,7 @@ class AudioCodecOfferingTest {
         listOf(AudioCodecBuildProfile.ARM64_V8A, AudioCodecBuildProfile.ARMEABI_V7A).forEach { abi ->
             val filtered = AudioCodecOffering.filterForBuild(
                 todayCore + listOf(codec("AMR"), codec("AMR-WB", clockRate = 16000)),
-                AudioCodecBuildProfile(abi, fdroidWithoutAmr = false),
+                AudioCodecBuildProfile(abi, fdroid = false),
             )
             assertEquals(6, filtered.size)
             assertTrue(filtered.any { AudioCodecOffering.isAmr(it.mimeType) })
@@ -78,7 +78,7 @@ class AudioCodecOfferingTest {
     fun filterDoesNotInventCodecsTheCoreDidNotRegister() {
         val filtered = AudioCodecOffering.filterForBuild(
             todayCore,
-            AudioCodecBuildProfile(AudioCodecBuildProfile.ARM64_V8A, fdroidWithoutAmr = false),
+            AudioCodecBuildProfile(AudioCodecBuildProfile.ARM64_V8A, fdroid = false),
         )
         assertEquals(mimes(todayCore), mimes(filtered))
         assertFalse(filtered.any { AudioCodecOffering.isAmr(it.mimeType) })

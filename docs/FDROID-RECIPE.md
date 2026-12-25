@@ -26,9 +26,9 @@ items 1–2) — the remaining unproven step is the clean buildserver build.
 - Why this revision and not the older `b247930…` pin it replaced: every
   recipe sed/grep/property assumption was re-verified against this
   tree (exact `settings.gradle.kts` maven two-line pattern the redirect
-  sed expects, `fdroidWithoutAmr` handling, bridge script, gomobile /
+  sed expects, `fdroid` handling, bridge script, gomobile /
   gobind pins) and `fdroid_checks.py` passes on it; the older pin
-  predated the `FDROID_WITHOUT_AMR` runtime mirror and the stronger
+  predated the `FDROID` runtime mirror and the stronger
   checker. Any pin goes stale as main moves — that is expected, and
   the release procedure above is the fix, not repeated bare bumps.
 
@@ -80,7 +80,7 @@ both assumptions on the target buildserver image size.
    does **not** cover this (it reuses the prebuilt Maven SDK on a
    GitHub runner); record the buildserver image, full log and duration.
 4. **AMR policy** — F-Droid variant omits AMR (`rm` in prebuild +
-   `fdroidWithoutAmr=true`); confirm the *source-built* Linphone AARs
+   `fdroid=true`); confirm the *source-built* Linphone AARs
    do not reintroduce `libmsamr.so`, and record the functional loss
    (no AMR codec in the F-Droid build) where fdroiddata reviewers and
    users will see it.

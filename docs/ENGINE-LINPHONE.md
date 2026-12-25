@@ -102,7 +102,7 @@ packaged (`:10-15`).
 - `implementation(project(":core-routing"))` — routing types such as
   `org.evensteven.phone.routing.SipTarget`.
 - `implementation(project(":feature-api"))` — feature bundles
-  (`BundledFeatures.bundledFeatures` fed by the engine's fdroidWithoutAmr /
+  (`BundledFeatures.bundledFeatures` fed by the engine's fdroid /
   smsRoleProof seams).
 - `api(libs.linphone.sdk)` behind
   `if (!providers.gradleProperty("engineFree").isPresent)` — the

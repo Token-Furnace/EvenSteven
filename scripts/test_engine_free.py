@@ -364,8 +364,8 @@ class EngineFreeBoundary(unittest.TestCase):
         self.assert_problem("ai.moonshine import of a removed caption engine")
 
     def test_captions_in_engine_free_build_fails(self):
-        self.replace("app/build.gradle.kts", "val npuCaptions = !engineFree && !fdroidWithoutAmr",
-                     "val npuCaptions = !fdroidWithoutAmr")
+        self.replace("app/build.gradle.kts", "val npuCaptions = !engineFree && !fdroid",
+                     "val npuCaptions = !fdroid")
         self.assert_problem("does not decide captions by")
 
     def test_sherpa_aar_without_guard_fails(self):

@@ -25,7 +25,7 @@ plugins {
 }
 
 // The F-Droid source-only recipe removes the vendored AMR plugin.
-val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
+val fdroid = providers.gradleProperty("fdroid").orNull == "true"
 
 // Issue #25: engine-free build. Presence (like -PshellOnly) selects the
 // variant: no SIP engine module, no Linphone SDK, no engine adapter sources.
@@ -36,7 +36,7 @@ val engineFree = providers.gradleProperty("engineFree").isPresent
 // engine-free has no call audio, and F-Droid takes no prebuilt closed-source
 // files. The captions run on the phone's NPU only (src/nemotronNpu, process
 // :npu); there is no CPU engine. The model is not packaged: see NpuModelFiles.
-val npuCaptions = !engineFree && !fdroidWithoutAmr
+val npuCaptions = !engineFree && !fdroid
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
@@ -250,9 +250,9 @@ android {
             versionNameSuffix = buildCommitSuffix
         }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
-        // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
+        // Gradle vals above, so -Pfdroid=true / -PsmsRoleProof=true
         // builds differ at runtime, not only at build time. Boolean fields.
-        buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
+        buildConfigField("boolean", "FDROID", fdroid.toString())
         // Issue #25: runtime capability mirror of -PengineFree (presence).
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
@@ -734,7 +734,7 @@ androidComponents.onVariants { variant ->
         val checkerScript = rootProject.file("scripts/check-16k-native-inputs.py")
         val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
         inputs.property("abis", shippedAbis)
-        inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
+        inputs.property("fdroid", fdroid)
         inputs.files(nativeInputs)
         inputs.files(checkerScript, verifierScript)
         inputs.files(variant.sources.jniLibs!!.all)
@@ -749,7 +749,7 @@ androidComponents.onVariants { variant ->
             command += listOf("--require-lib", "libgojni.so")
             // libsqlcipher.so is BASE in every variant (check_base_modules.py) — require it like libgojni.
             command += listOf("--require-lib", "libsqlcipher.so")
-            if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {
+            if (!fdroid && "arm64-v8a" in shipped64) {
                 command += listOf("--require-lib", "arm64-v8a/libmsamr.so")
             }
             // Issue #5: every engine build ships liblinphone.so; engine-free
@@ -761,7 +761,7 @@ androidComponents.onVariants { variant ->
             }
             // G.729 plugin (linphone-patch/README.md). The F-Droid recipe deletes
             // the prebuilt file and builds the codec into the SDK instead.
-            if (!engineFree && !fdroidWithoutAmr) {
+            if (!engineFree && !fdroid) {
                 shipped64.forEach { command += listOf("--require-lib", "$it/libmsbcg729.so") }
             }
             command += nativeInputs.files.map { it.absolutePath }

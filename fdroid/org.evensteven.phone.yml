@@ -44,7 +44,7 @@ Builds:
     prebuild:
       - rm -f src/main/jniLibs/*/libmsamr.so
       - rm -f src/main/jniLibs/*/libmsbcg729.so
-      - echo fdroidWithoutAmr=true >> ../gradle.properties
+      - echo fdroid=true >> ../gradle.properties
       - pushd $$linphone-sdk$$
       - test "$(git rev-parse HEAD)" = 40a0da77344ad3a25e2d71dd72154239ba4cb4fe
       - git submodule update --init --recursive --jobs 4

@@ -210,7 +210,7 @@ def validate(root):
         )
     # AMR removal + property wiring, order-sensitive
     rm_pos = recipe.find("rm -f src/main/jniLibs/*/libmsamr.so")
-    echo_pos = recipe.find("fdroidWithoutAmr=true >> ../gradle.properties")
+    echo_pos = recipe.find("fdroid=true >> ../gradle.properties")
     ok("amr_removed_in_prebuild", rm_pos >= 0)
     ok("fdroid_property_set_in_prebuild", echo_pos >= 0)
     ok("amr_removal_before_property", 0 <= rm_pos < echo_pos)
@@ -221,16 +221,16 @@ def validate(root):
     )
     ok(
         "gradle_reads_fdroid_property",
-        'gradleProperty("fdroidWithoutAmr")' in gradle and '== "true"' in gradle,
+        'gradleProperty("fdroid")' in gradle and '== "true"' in gradle,
     )
     ok(
         "fdroid_builds_have_no_npu_captions",
-        re.search(r"(?m)^val npuCaptions = !engineFree && !fdroidWithoutAmr$", gradle) is not None,
+        re.search(r"(?m)^val npuCaptions = !engineFree && !fdroid$", gradle) is not None,
         "F-Droid builds must never bundle the Qualcomm runtime files (#834)",
     )
     ok(
         "gradle_skips_amr_requirement_when_fdroid",
-        "!fdroidWithoutAmr" in gradle
+        "!fdroid" in gradle
         and "--require-lib" in gradle
         and "libmsamr.so" in gradle,
     )
@@ -364,10 +364,10 @@ def validate(root):
     ok("ci_fdroid_step_removes_amr", "rm -f app/src/main/jniLibs/*/libmsamr.so" in ci)
     ok(
         "ci_fdroid_step_sets_property",
-        "-PfdroidWithoutAmr=true" in ci and "verifyRelease16kNativeInputs" in ci,
+        "-Pfdroid=true" in ci and "verifyRelease16kNativeInputs" in ci,
     )
     ci_rm = ci.find("rm -f app/src/main/jniLibs/*/libmsamr.so")
-    ci_verify = ci.find("-PfdroidWithoutAmr=true")
+    ci_verify = ci.find("-Pfdroid=true")
     ok("ci_fdroid_removal_before_verify", 0 <= ci_rm < ci_verify)
     if build_field(recipe, "disable"):
         warns.append("build_disabled:" + build_field(recipe, "disable"))

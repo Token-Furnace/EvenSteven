@@ -24,7 +24,7 @@ compilation. The ABI filters, APK splits and checker all use `shippedAbis`.
 This project ships ARM64 and ARMv7. Only ARM64 is a 64-bit target.
 Standard ARM64 builds require the Go bridge, the AMR plugin and liblinphone.
 The draft F-Droid recipe removes the prebuilt AMR plugin and sets
-`fdroidWithoutAmr=true` in the build checkout. Only the pre-build AMR
+`fdroid=true` in the build checkout. Only the pre-build AMR
 presence check is skipped. The Go bridge is still required, and every
 present 64-bit library is still graded. The standard release APK check
 always requires the Go bridge, the AMR plugin and liblinphone (the AMR

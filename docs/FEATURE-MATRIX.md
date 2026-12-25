@@ -11,7 +11,7 @@ SMS opt-ins (see `docs/SMS-NONPLAY-RELEASE.md`).
 | Property | Default | Effect |
 |---|---|---|
 | `abiSplits` | `false` (case-insensitive `true`) | Split outputs + universal APK; versionCodes `base*10+offset` (armeabi 1, arm64 2, universal 0). Off: `abiFilters` on the universal APK only. Outputs only — no new variants. |
-| `fdroidWithoutAmr` | `false` | `BuildConfig.FDROID_WITHOUT_AMR`; 16 KiB gate stops requiring `libmsamr.so`; `AMR_CODEC` reported omitted. **Does not remove the library** — CI/recipe `rm` does that. |
+| `fdroid` | `false` | `BuildConfig.FDROID`; 16 KiB gate stops requiring `libmsamr.so`; `AMR_CODEC` reported omitted. **Does not remove the library** — CI/recipe `rm` does that. |
 | `smsRoleProof` | `false` | Creates the only flavor (`smsRoleProof`, dimension `smsRoleScope`, appId suffix `.smsroleproof`), links `:sms-inbound/:sms-persistence/:sms-provider`, `BuildConfig.SMS_ROLE_PROOF`. |
 | `smsProofShip` | `false` | Requires `smsRoleProof` (configuration fails otherwise). Drops the appId suffix (ship installs as `org.evensteven.phone`) and enables the proof **release** variant. |
 
@@ -60,7 +60,7 @@ builds; engine selection is runtime-only and never silently substitutes
 | `assembleDebug … assembleRelease bundleRelease lintRelease` | Play/lab variants + bundle |
 | `assembleSmsRoleProofDebug` + `testSmsRoleProofDebugUnitTest -PsmsRoleProof=true` | proof **debug** flavor compiles + its tests (every PR) |
 | SMS proof ship step (tags/dispatch only) | `-PsmsProofShip=true` alone must fail configuration; then proof+ship+splits release candidate (unsigned) |
-| F-Droid smoke (`rm libmsamr.so` + `-PfdroidWithoutAmr=true` + distribution check) | AMR-omitted release |
+| F-Droid smoke (`rm libmsamr.so` + `-Pfdroid=true` + distribution check) | AMR-omitted release |
 | Shell-only `assembleRelease` + deps/manifest/APK/AAB checks | standalone shell actually built under `-PshellOnly` |
 | `check_sms_release_gate.py` | proof components cannot leak into the default build |
 | `check_event_stream_gate.py` | event-stream gate path carries no build-type term (#624 HOLD: runtime master switch only) |
@@ -72,7 +72,7 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
 
 ## Known mismatches / unknowns
 
-- `fdroidWithoutAmr` is a reporting flag: it does not remove its payload
+- `fdroid` is a reporting flag: it does not remove its payload
   by itself (AMR removal is the CI/recipe `rm`); the capability report can
   say "omitted" while the APK still contains the payload.
 - The embedded Tailscale bridge is always built: the gomobile bridge AAR,
@@ -82,7 +82,7 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
   not register it (no public plugin-load API), so AMR/AMR-WB are not offered
   even though the library is present. `AudioCodecOffering.filterForBuild`
   hides AMR per ABI/variant, and `LinphoneEngine` removes any AMR payload
-  from the core in a profile that must not offer it (fdroidWithoutAmr or an
+  from the core in a profile that must not offer it (fdroid or an
   ABI without the vendored plugin). This is the honest #1186 outcome, not a
   claim that the plugin is loadable.
 - The F-Droid recipe pins an older revision and builds without
