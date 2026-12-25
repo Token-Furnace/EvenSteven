@@ -6,11 +6,11 @@ import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.SipCallStatsSnapshot
 import org.evensteven.phone.model.UnifiedCallInfo
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
-import org.evensteven.remotecontrol.EvenStevenEventSink
-import org.evensteven.remotecontrol.EvenStevenFrameStream
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenEventSanitizer
+import org.evensteven.events.EvenStevenEventSink
+import org.evensteven.events.EvenStevenFrameStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

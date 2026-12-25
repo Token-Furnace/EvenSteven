@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
+    <string name="remote_control_caption_consent_note">اگر کنترل از راه دور را روشن کنید، دستگاه جفت‌شده می‌تواند آن را بخواند.</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
+    <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>
+    <string name="remote_control_banner_cd">کنترل از راه دور فعال است. برای پایان جلسه ضربه بزنید.</string>
+    <string name="remote_control_settings_title">کنترل از راه دور</string>
+    <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
+    <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
+</resources>

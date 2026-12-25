@@ -117,7 +117,7 @@ import org.evensteven.phone.ring.RingCall
 import org.evensteven.phone.ui.ring.RingPolicy
 import org.evensteven.phone.ring.RingSilenceEcho
 import org.evensteven.phone.ui.ring.RingTransport
-import org.evensteven.phone.remote.RemoteControlDispatchContext
+import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallerIdentity
 import org.evensteven.phone.screening.LookupBudget
@@ -169,7 +169,7 @@ import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.ui.incall.InCallActivity
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenEventDispatcher
 import java.io.File
 import org.evensteven.counterjoin.Analysis
 import org.evensteven.counterjoin.CjStatus
@@ -190,7 +190,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * #489 P5 refusal decision: an API-originated (remote-control) dial of an
+ * #489 P5 refusal decision: a lab-API-originated dial of an
  * emergency number is refused, while the same number dialed by touch keeps
  * the existing emergency handling (cellular emergency routing).
  *
@@ -199,11 +199,11 @@ import java.util.concurrent.atomic.AtomicLong
  * emergency.
  * Pure so it is unit-testable without the Android framework.
  */
-internal fun shouldRefuseRemoteEmergency(
+internal fun shouldRefuseLabEmergency(
     number: String,
-    remoteOriginated: Boolean,
+    labOriginated: Boolean,
     isEmergency: (String) -> Boolean
-): Boolean = remoteOriginated && CallRouter.reachesEmergencyNumber(number, isEmergency)
+): Boolean = labOriginated && CallRouter.reachesEmergencyNumber(number, isEmergency)
 
 /**
  * The app may end a call by itself only when it is not an emergency call.
@@ -1084,7 +1084,7 @@ class UnifiedCallCoordinator(
         if (candidate.isEmpty() || !emergencyDetector.isEmergencyNumber(candidate)) return result
         // Remote refusal is first inside [placeCallInternal]; this guard keeps
         // a remote refusal from retrying or showing a fallback dialog.
-        if (RemoteControlDispatchContext.isRemoteDispatch()) return result
+        if (LabControl.isLabDispatch()) return result
         if (isEmergencyRetry) {
             publishEmergencyFallback(candidate, result.message, triedLabel)
             return result
@@ -1123,15 +1123,15 @@ class UnifiedCallCoordinator(
         // dispatcher cannot always recover the number from the tapped node, so
         // the guard lives here, keyed on dispatch origin. Touch-originated
         // dials (context false) keep the existing emergency routing below.
-        if (shouldRefuseRemoteEmergency(
+        if (shouldRefuseLabEmergency(
                 number = rawNumber,
-                remoteOriginated = RemoteControlDispatchContext.isRemoteDispatch(),
+                labOriginated = LabControl.isLabDispatch(),
                 isEmergency = { emergencyDetector.isEmergencyNumber(it) }
             )
         ) {
             // Category-only log: never log the dialed number.
-            onSipLog("remote emergency dial refused")
-            val msg = appContext.getString(R.string.route_err_remote_emergency)
+            onSipLog("lab emergency dial refused")
+            val msg = LabControl.labEmergencyMessage(appContext)
             _lastCallError.value = StrictErrorState(message = msg)
             return CallPlacementResult.Blocked(msg)
         }

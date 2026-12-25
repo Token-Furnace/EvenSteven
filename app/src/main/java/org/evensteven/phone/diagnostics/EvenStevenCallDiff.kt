@@ -8,7 +8,7 @@ import org.evensteven.phone.model.UnifiedCallInfo
  *
  * Privacy contract: a signal carries only enum names, booleans and field
  * NAMES - never a remote number/name, SAS token, label or any other value.
- * The Android coordinator turns these into [org.evensteven.remotecontrol.EvenStevenEvent]
+ * The Android coordinator turns these into [org.evensteven.events.EvenStevenEvent]
  * lines through the dispatcher.
  *
  * Field classification (exactly one bucket per change):

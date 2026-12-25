@@ -172,6 +172,8 @@ jobs:
           export PATH="$(go env GOPATH)/bin:$PATH"
           test ! -e "$GOPATH/pkg/gomobile"
           bash scripts/build-tailscale-bridge.sh
+          # The lab-only listener has its own build tag and tests.
+          (cd tailscale-bridge && go test -tags=remotecontrol ./...)
 
       - name: Save bridge library for later runs
         if: steps.aar.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/')
@@ -194,7 +196,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tailscale-bridge-aar
-          path: app/libs/tailscale-bridge.aar
+          path: app/libs/*.aar
           if-no-files-found: error
 
       - name: Upload toolchain snapshot
@@ -363,6 +365,11 @@ jobs:
           python3 scripts/verify-bundle-splits.py --require-zipalign --zipalign "$ZIPALIGN" \
             --require-lib arm64-v8a/liblinphone.so --require-lib arm64-v8a/libevensteven_tap.so \
             "$RUNNER_TEMP/play-arm64.apks"
+      - name: Verify no remote control in captions release splits
+        run: |
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
 
   lint-debug:
     name: Debug APKs + release lint
@@ -410,6 +417,63 @@ jobs:
           name: android-lint
           path: "**/build/reports/lint-results-release.*"
           if-no-files-found: warn
+
+  remotecontrol-on:
+    name: Remote-control switch-on build + tests (#489)
+    needs: [proof, bridge]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download bridge library
+        uses: actions/download-artifact@v8
+        with:
+          name: tailscale-bridge-aar
+          path: app/libs
+
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.9'
+
+      - name: Switch-off debug APK carries no remote control
+        # Default (property off): even the debug build must be clean.
+        run: |
+          gradle :app:assembleDebug --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Switch-on tests (debug full suite, release targeted)
+        run: |
+          gradle :app:testDebugUnitTest :feature-remotecontrol:test -PremoteControl=true --no-daemon --console=plain
+          gradle :app:testReleaseUnitTest -PremoteControl=true --no-daemon --console=plain \
+            --tests '*LabControlOn*' --tests '*RemoteControl*' \
+            --tests '*SeenStateMapper*' --tests '*Sip532*' \
+            --tests '*EventsPollPayload*' --tests '*RemoteEmergencyGuard*' \
+            --tests '*LabControlWiring*'
+
+      - name: Switch-on debug APK is the guard positive control
+        run: |
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PremoteControl=true --no-daemon --console=plain
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          if python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk; then
+            echo "FAIL: remote-control guard passed on a switch-on APK" >&2
+            exit 1
+          fi
 
   apks:
     name: Build release APKs + bundle verifies
@@ -539,6 +603,17 @@ jobs:
               app/build/outputs/apk/release/app-release-unsigned.apk
           fi
 
+      - name: Verify no remote control in release artifacts (switch-off only)
+        # Release jobs never pass -PremoteControl, and this guard runs on
+        # the finished artifacts before any upload: a release build with
+        # the switch on would fail here and never be published. The
+        # positive control (guard must fail on a switch-on APK) lives in
+        # the remotecontrol-on job.
+        run: |
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app/build/outputs/bundle/release/app-release.aab
+
       - name: Check the live caption engine in the release APK
         run: python3 scripts/check_npu_captions_apk.py --expect on app/build/outputs/apk/release/app-release-unsigned.apk
 
@@ -642,6 +717,9 @@ jobs:
             --require-lib libgojni.so --require-lib libmsamr.so \
             --require-zipalign app/build/outputs/apk/release/app-universal-release-unsigned.apk
           "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/bundle/release/app-release.aab
           python3 scripts/check_npu_captions_apk.py --expect off \
             app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk \
             app/build/outputs/apk/release/app-universal-release-unsigned.apk \
@@ -810,6 +888,9 @@ jobs:
             --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so --require-lib libevensteven_tap.so \
             --require-zipalign app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-universal-release-unsigned.apk
           "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-armeabi-v7a-release-unsigned.apk
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-universal-release-unsigned.apk \
+            app/build/outputs/bundle/smsRoleProofRelease/app-smsRoleProof-release.aab
           python3 scripts/check_npu_captions_apk.py --expect on \
             app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-arm64-v8a-release-unsigned.apk \
             app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-universal-release-unsigned.apk
@@ -1091,7 +1172,7 @@ jobs:
 
   build-and-test:
     name: build-and-test
-    needs: [proof, bridge, apks, lint-debug, checks, launch-smoke, enginefree, captionsrelease, sms-proof, fdroid, unit, assemble-dist, restore-proven]
+    needs: [proof, bridge, apks, lint-debug, remotecontrol-on, checks, launch-smoke, enginefree, captionsrelease, sms-proof, fdroid, unit, assemble-dist, restore-proven]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1100,6 +1181,7 @@ jobs:
       R_BRIDGE: ${{ needs.bridge.result }}
       R_APKS: ${{ needs.apks.result }}
       R_LINT_DEBUG: ${{ needs.lint-debug.result }}
+      R_REMOTE_CONTROL_ON: ${{ needs['remotecontrol-on'].result }}
       R_CHECKS: ${{ needs.checks.result }}
       R_LAUNCH: ${{ needs['launch-smoke'].result }}
       R_ENGINEFREE: ${{ needs.enginefree.result }}
@@ -1129,6 +1211,7 @@ jobs:
           check bridge "$R_BRIDGE"
           check apks "$R_APKS"
           check lint-debug "$R_LINT_DEBUG"
+          check remotecontrol-on "$R_REMOTE_CONTROL_ON"
           check checks "$R_CHECKS"
           check launch-smoke "$R_LAUNCH"
           check enginefree "$R_ENGINEFREE"
