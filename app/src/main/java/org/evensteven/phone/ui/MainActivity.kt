@@ -183,12 +183,14 @@ import org.evensteven.phone.telecom.ScreeningRoleAction
 import org.evensteven.phone.telecom.decideScreeningRoleAction
 import org.evensteven.phone.ui.components.CallFailureDialog
 import org.evensteven.phone.ui.components.failureVerdictForSignIn
+import org.evensteven.phone.ui.components.sipSignInMeaningLine
 import org.evensteven.phone.ui.components.sipSignInUiText
 import org.evensteven.phone.calls.FailureBlame
 import org.evensteven.phone.calls.FailureVerdict
 import org.evensteven.phone.calls.RetryAdvice
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
+import org.evensteven.phone.sip.sipUri
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.ui.contacts.ContactCardSheet
 import org.evensteven.phone.ui.dialpad.DialpadSheet
@@ -2277,10 +2279,20 @@ private fun EvenStevenMainScreen(
     // line still has not signed in.
     signInFailure?.let { info ->
         val context = LocalContext.current
+        // #864: meaning line first in More info (code stays on the message).
+        val meaningLine = sipSignInMeaningLine(context, info.message)
+        val account = sipAccounts.firstOrNull { it.id == info.accountId }
+        val factsLines = callFailureDetails(context, info.facts, info.atMs)
         val verdict = failureVerdictForSignIn(
             sipSignInUiText(info.message),
-            info.message
-        ).copy(details = callFailureDetails(context, info.facts, info.atMs))
+            info.message,
+            meaningLine = meaningLine,
+            lineDetail = info.facts.line?.let {
+                context.getString(R.string.label_value_format, context.getString(R.string.recents_call_card_line), it)
+            },
+            addressDetail = account?.sipUri,
+            restDetails = factsLines.drop(if (info.facts.line == null) 0 else 1),
+        )
         CallFailureDialog(
             verdict = verdict,
             onDismiss = { app.callCoordinator.consumeLastSignInFailure() },

@@ -13,7 +13,9 @@ import java.io.File
  *    nulls the slot;
  *  - MainActivity collects lastSignInFailure and renders CallFailureDialog for it
  *    with the sign-in verdict, dismissing consumes the slot, no Call again;
- *  - the SIP account card renders SipSignInLines for the sign-in message.
+ *  - the SIP account card renders SipSignInLines for the sign-in message;
+ *  - the card's More info button (testTag sip_signin_more_info) opens its own
+ *    CallFailureDialog for the sign-in message, meaning line first in details.
  */
 class SipSignInSurfaceWiringTest {
 
@@ -70,5 +72,34 @@ class SipSignInSurfaceWiringTest {
         val card = read("app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt")
         assertTrue("card calls SipSignInLines", card.contains("SipSignInLines("))
         assertTrue("card builds the sign-in input", card.contains("SipSignInMessageFactory.messageFor("))
+        assertTrue("card passes onMoreInfo when the sign-in message renders",
+            card.contains("onMoreInfo = { showSignInDetails = true }"))
+    }
+
+    @Test
+    fun sipSignInLines_moreInfoButtonAndCardDialogMeaningFirst() {
+        val ui = read("app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt")
+        assertTrue("onMoreInfo optional callback param",
+            Regex("""onMoreInfo: \(\(\) -> Unit\)\? = null""").containsMatchIn(ui))
+        assertTrue("More info button testTag", ui.contains("sip_signin_more_info"))
+        assertTrue("button uses the existing More info string", ui.contains("R.string.call_failure_more_info"))
+        assertTrue("button renders below the small lines only when non-null", ui.contains("if (onMoreInfo != null)"))
+
+        val card = read("app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt")
+        assertTrue("card owns the sign-in details state",
+            Regex("""var showSignInDetails by remember \{ mutableStateOf\(false\) \}""").containsMatchIn(card))
+        val start = card.indexOf("val meaningLine = sipSignInMeaningLine(context, msg)")
+        assertTrue("card dialog threads the meaning line first", start >= 0)
+        val window = card.substring(start, card.indexOf("CallFailureDialog(", start))
+        assertTrue("meaning line threaded first, then the app's facts",
+            window.indexOf("meaningLine = meaningLine") < window.indexOf("callFailureDetails("))
+        assertTrue("facts from the account's own fields",
+            window.contains("acc.effectiveLabel") && window.contains("\"\${acc.domain}:\${acc.port}\"") &&
+                window.contains("internetTypeNow(context)") && window.contains("acc.transport.label"))
+        assertTrue("time line only from the stamped failure time",
+            window.contains("status?.failedAtMs ?: 0"))
+        assertTrue("no credential in the card dialog facts", !window.contains("password"))
+        assertTrue("dialog dismiss closes the card's own dialog",
+            card.contains("onDismiss = { showSignInDetails = false }"))
     }
 }

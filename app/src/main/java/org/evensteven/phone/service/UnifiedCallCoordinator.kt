@@ -80,6 +80,7 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
+import org.evensteven.phone.model.withFailureTime
 import org.evensteven.phone.model.SipSignInFailure
 import org.evensteven.phone.model.SipSignInInput
 import org.evensteven.phone.model.SipSignInMessageFactory
@@ -4460,7 +4461,8 @@ class UnifiedCallCoordinator(
     // ---------------------------------------------------------------- VoipEngineListener
 
     override fun onRegistrationChanged(status: AccountStatus) {
-        _accountStatuses.value = _accountStatuses.value + (status.accountId to status)
+        val updated = status.withFailureTime(_accountStatuses.value[status.accountId], System.currentTimeMillis())
+        _accountStatuses.value = _accountStatuses.value + (status.accountId to updated)
         SipForegroundService.updateStatusNotification(appContext)
     }
 

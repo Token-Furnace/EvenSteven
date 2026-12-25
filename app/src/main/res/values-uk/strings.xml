@@ -1060,4 +1060,5 @@
     <string name="sip_signin_meaning_403">SIP 403: сервер зрозумів запит, але відмовив у ньому.</string>
     <string name="sip_signin_meaning_404">SIP 404: цього облікового запису немає на сервері, або сервер не обробляє його домен.</string>
     <string name="sip_signin_meaning_503">SIP 503: сервер тимчасово недоступний.</string>
+    <string name="sip_signin_invalid_address">SIP-адреса цієї лінії неприпустима.</string>
 </resources>

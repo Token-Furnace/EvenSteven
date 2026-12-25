@@ -1024,4 +1024,5 @@
     <string name="sip_signin_meaning_403">SIP 403: 伺服器理解該請求但拒絕了它。</string>
     <string name="sip_signin_meaning_404">SIP 404: 此帳戶在伺服器上不存在，或伺服器不處理其網域。</string>
     <string name="sip_signin_meaning_503">SIP 503: 伺服器暫時無法使用。</string>
+    <string name="sip_signin_invalid_address">此線路的 SIP 位址無效。</string>
 </resources>

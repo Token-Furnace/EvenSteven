@@ -221,7 +221,7 @@ class SipSignInMessageTest {
 
     @Test
     fun parseDetail_bareNativeCode() {
-        // #864 review repair: baresip bevent texts carry "<code> <phrase>".
+        // #864 review repair: a native event text carries "<code> <phrase>".
         assertEquals(403 to "Forbidden", SipSignInMessageFactory.parseDetail("403 Forbidden"))
         assertEquals(503 to null, SipSignInMessageFactory.parseDetail("503"))
         assertEquals(null to null, SipSignInMessageFactory.parseDetail("110 Connection timed out"))
@@ -245,5 +245,179 @@ class SipSignInMessageTest {
         assertEquals(403, m?.sipCode)
         assertEquals("Forbidden", m?.serverPhrase)
         assertEquals(403, m?.meaningCode)
+    }
+
+    @Test
+    fun credentialShapedPhrase_isRefusedNoReason_codeAndMeaningKept() {
+        val header = refused(code = 403, phrase = "Authorization: Digest username=\"u\" response=\"r\"")
+        assertEquals(SipSignInKind.REFUSED_NO_REASON, header?.kind)
+        assertEquals(403, header?.sipCode)
+        assertNull(header?.serverPhrase)
+        assertEquals(403, header?.meaningCode)
+        assertNull(header?.technicalDetail)
+        val assignment = refused(code = 403, phrase = "password=hunter2")
+        assertEquals(SipSignInKind.REFUSED_NO_REASON, assignment?.kind)
+        assertEquals(403, assignment?.sipCode)
+        assertNull(assignment?.serverPhrase)
+        assertEquals(403, assignment?.meaningCode)
+    }
+
+    @Test
+    fun legacyCredentialShapedPhrase_isRefusedNoReason_codeKept() {
+        val header = refused(detail = "SIP 403 Authorization: Digest username=\"u\" response=\"r\"")
+        assertEquals(SipSignInKind.REFUSED_NO_REASON, header?.kind)
+        assertEquals(403, header?.sipCode)
+        assertNull(header?.serverPhrase)
+        assertEquals(403, header?.meaningCode)
+        val assignment = refused(detail = "SIP 403 password=hunter2")
+        assertEquals(SipSignInKind.REFUSED_NO_REASON, assignment?.kind)
+        assertEquals(403, assignment?.sipCode)
+        assertNull(assignment?.serverPhrase)
+        assertEquals(403, assignment?.meaningCode)
+    }
+
+    @Test
+    fun overlongPhrase_isCappedAt120CodePoints_withoutLoneSurrogate() {
+        val long = "x".repeat(118) + "\uD83D\uDE00" + "y".repeat(10) // 129 code points
+        val capped = "x".repeat(118) + "\uD83D\uDE00" + "y" // first 120 code points
+        val m = refused(code = 403, phrase = long)
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, m?.kind)
+        val shown = m?.serverPhrase
+        assertEquals(capped, shown)
+        checkNotNull(shown)
+        assertEquals(120, shown.codePointCount(0, shown.length))
+        assertEquals(false, Character.isHighSurrogate(shown.last()))
+        val legacy = refused(detail = "SIP 403 $long")
+        assertEquals(capped, legacy?.serverPhrase)
+    }
+
+    @Test
+    fun controlCharPhrase_collapsesToSpaces_andTrims() {
+        val m = refused(code = 403, phrase = "\u0000a\u0001b\nc\td\u2028e\u2029f\u202Eg  ")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, m?.kind)
+        assertEquals("a b c d e f g", m?.serverPhrase)
+        val newline = refused(detail = "SIP 403 a\nb")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, newline?.kind)
+        assertEquals("a b", newline?.serverPhrase)
+    }
+
+    @Test
+    fun controlCharsOnlyPhrase_isBlankAfterBound_refusedNoReason() {
+        val only = refused(code = 403, phrase = "\u0000\n\t\u2028 ")
+        assertEquals(SipSignInKind.REFUSED_NO_REASON, only?.kind)
+        assertNull(only?.serverPhrase)
+        assertEquals(403, only?.sipCode)
+        assertEquals(403, only?.meaningCode)
+        val spaces = refused(code = 403, phrase = "   ")
+        assertEquals(SipSignInKind.REFUSED_NO_REASON, spaces?.kind)
+        assertNull(spaces?.serverPhrase)
+    }
+
+    @Test
+    fun benignPasswordWording_isKeptVerbatim() {
+        val m = refused(code = 403, phrase = "Wrong password")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, m?.kind)
+        assertEquals("Wrong password", m?.serverPhrase)
+        assertEquals(403, m?.meaningCode)
+        val auth = refused(code = 403, phrase = "Authorization required")
+        assertEquals(SipSignInKind.REFUSED_WITH_REASON, auth?.kind)
+        assertEquals("Authorization required", auth?.serverPhrase)
+    }
+
+    @Test
+    fun ioErrorBranch_technicalDetailSecretShaped_stillDropped() {
+        val m = refused(code = 503, phrase = "io error", detail = "Authorization: Digest username=\"u\"")
+        assertEquals(SipSignInKind.NO_ANSWER, m?.kind)
+        assertNull(m?.technicalDetail)
+        val assignment = refused(code = 503, phrase = "io error", detail = "password=hunter2")
+        assertEquals(SipSignInKind.NO_ANSWER, assignment?.kind)
+        assertNull(assignment?.technicalDetail)
+    }
+
+    @Test
+    fun invalidSipAddressDetail_isLocalInvalidAddressKind_fieldsVerbatim() {
+        val m = refused(detail = "Invalid SIP address")
+        assertEquals(SipSignInKind.LOCAL_INVALID_ADDRESS, m?.kind)
+        assertEquals("Invalid SIP address", m?.technicalDetail)
+        assertNull(m?.sipCode)
+        assertNull(m?.serverPhrase)
+        assertNull(m?.meaningCode)
+    }
+
+    @Test
+    fun invalidSipAddressDetail_withNoInternet_stillLocalKind_notNoInternet() {
+        val m = refused(detail = "Invalid SIP address", hasInternet = false, internetDetail = "wifi")
+        assertEquals(SipSignInKind.LOCAL_INVALID_ADDRESS, m?.kind)
+        assertEquals("Invalid SIP address", m?.technicalDetail)
+        assertNull(m?.meaningCode)
+    }
+
+    @Test
+    fun localSetupRefusals_withoutSipCode_sayNothing() {
+        val refusals = listOf(
+            "relay-only media unavailable",
+            "Signaling proxy unavailable",
+            "Signaling proxy unavailable (certificate has expired)",
+            "Signaling proxy unavailable (certificate is not yet valid)",
+            "mandatory encryption unavailable",
+            "invalid signaling route fields: domain,outboundProxy",
+            "invalid signaling route fields: domain SOCKS5 signalingProxyType",
+            "Engine init failed",
+            "Selected SIP engine is unavailable in this build. SIP calls were cancelled and will NOT fall back to another engine or SIM.",
+            "signaling proxy unavailable in this engine: SOCKS5 signalingProxyType,transport",
+            "signaling proxy unavailable in this engine: SOCKS5 signalingProxyType (certificate is not yet valid)",
+            "socks+turn relay unavailable in this engine: SOCKS5 signalingProxyType,mediaRelayPolicy",
+            "invalid TURN relay fields: turnHost,turnPort",
+            "baresip build cannot restrict media to relay; refusing direct fallback: mediaRelayPolicy",
+            "mandatory encryption requested but media encryption is NONE",
+            "mandatory encryption requires TLS signalling, got UDP",
+            "baresip does not support SRTP; refusing unencrypted fallback",
+            "baresip has no TLS; refusing plaintext signalling fallback",
+            "embedded relay required but unavailable in this engine: useEmbeddedTailscale",
+            "initialize unsupported: srtp",
+            "initialize failed: -4301",
+        )
+        refusals.forEach { assertNull("local refusal must say nothing: $it", refused(detail = it)) }
+    }
+
+    @Test
+    fun transportShapedNoCodeDetails_keepNoAnswerWithDetail() {
+        val lost = refused(detail = "connection lost")
+        assertEquals(SipSignInKind.NO_ANSWER, lost?.kind)
+        assertEquals("connection lost", lost?.technicalDetail)
+        val io = refused(detail = "io error")
+        assertEquals(SipSignInKind.NO_ANSWER, io?.kind)
+        assertEquals("io error", io?.technicalDetail)
+        val errno = refused(detail = "110 Connection timed out")
+        assertEquals(SipSignInKind.NO_ANSWER, errno?.kind)
+        assertEquals("110 Connection timed out", errno?.technicalDetail)
+        val dns = refused(detail = "dns resolution failed")
+        assertEquals(SipSignInKind.NO_ANSWER, dns?.kind)
+        assertEquals("dns resolution failed", dns?.technicalDetail)
+        val net = refused(detail = "network unreachable")
+        assertEquals(SipSignInKind.NO_ANSWER, net?.kind)
+        assertEquals("network unreachable", net?.technicalDetail)
+    }
+
+    @Test
+    fun builtInTailscaleOffline_staysItsOwnUnregisteredPath() {
+        // The gate publishes UNREGISTERED for the built-in-offline refusal, so
+        // the factory's non-ERROR early return owns it; not pinned as a null
+        // config refusal in ERROR (its own remedy path, #752).
+        assertNull(refused(detail = "Built-in Tailscale offline", state = RegistrationState.UNREGISTERED))
+    }
+
+    @Test
+    fun localRefusalWithNoInternet_keepsNoInternetRow() {
+        val m = refused(
+            detail = "relay-only media unavailable",
+            hasInternet = false,
+            internetDetail = "wifi",
+        )
+        assertEquals(SipSignInKind.NO_INTERNET, m?.kind)
+        assertEquals("wifi", m?.technicalDetail)
+        val fallback = refused(detail = "mandatory encryption unavailable", hasInternet = false, internetDetail = "")
+        assertEquals(SipSignInKind.NO_INTERNET, fallback?.kind)
+        assertEquals("mandatory encryption unavailable", fallback?.technicalDetail)
     }
 }

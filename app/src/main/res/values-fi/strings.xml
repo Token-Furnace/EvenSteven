@@ -1036,4 +1036,5 @@
     <string name="sip_signin_meaning_403">SIP 403: Palvelin ymmärsi pyynnön mutta kieltäytyi siitä.</string>
     <string name="sip_signin_meaning_404">SIP 404: Tätä tiliä ei ole palvelimella tai palvelin ei käsittele sen verkkotunnusta.</string>
     <string name="sip_signin_meaning_503">SIP 503: Palvelin on tilapäisesti pois käytöstä.</string>
+    <string name="sip_signin_invalid_address">Tämän linjan SIP-osoite ei ole kelvollinen.</string>
 </resources>

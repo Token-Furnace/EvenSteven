@@ -1036,4 +1036,5 @@
     <string name="sip_signin_meaning_403">SIP 403: سېرۋېر تەلەپنى چۈشەندى، ئەمما ئۇنى رەت قىلدى.</string>
     <string name="sip_signin_meaning_404">SIP 404: بۇ ھېسابات سېرۋېردا مەۋجۇت ئەمەس، ياكى سېرۋېر ئۇنىڭ دائىرىسىنى باشقۇرمايدۇ.</string>
     <string name="sip_signin_meaning_503">SIP 503: سېرۋېر ۋاقتىنچە ئىشلەمەيدۇ.</string>
+    <string name="sip_signin_invalid_address">بۇ لىنىيەنىڭ SIP ئادرېسى ئىناۋەتلىك ئەمەس.</string>
 </resources>
