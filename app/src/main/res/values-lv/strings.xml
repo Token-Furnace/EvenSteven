@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Mobilie dati</string>
     <string name="call_again">Zvanīt vēlreiz</string>
-    <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
     <string name="dialpad_sim_no_service">%1$s nav pakalpojuma</string>
     <string name="dialpad_sim_airplane">%1$s: ieslēgts lidmašīnas režīms</string>
@@ -275,6 +274,7 @@
     <string name="sip_video_support_message">Sveiki, %1$s atbalsts, lūdzu, iespējojiet SIP videozvanus manā kontā. Kad tiek piedāvāts video, jūsu serveri atbild ar %2$s. Paldies.</string>
     <string name="sip_video_open_portal">Atveriet atbalsta biļeti %1$s klientu portālā un ielīmējiet šo ziņojumu.</string>
     <string name="ts_embedded_sign_in">Pieslēgties</string>
+    <string name="ts_embedded_ask_new_signin">Pieprasīt jaunu pieslēgšanās adresi</string>
     <string name="ts_embedded_login_explainer">Lai pieteiktos Tailnet, atveriet pārlūku vai kopējiet saiti zemāk. Ierīces resursdatora nosaukums un vadības URL tiek iestatīti konfigurācijā.</string>
     <string name="ts_embedded_copy">Kopēt</string>
     <string name="ts_embedded_configure">Konfigurēt</string>
@@ -791,13 +791,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Dublēšana un atjaunošana</string>
     <string name="backup_action_title">Dublēt iestatījumus</string>
@@ -856,7 +849,7 @@
     <string name="captions_title">Tiešraides subtitri</string>
     <string name="captions_subtitle">Sarunas laikā pārvērst SIP zvanus tekstā un saglabāt tekstu kopā ar zvanu</string>
     <string name="captions_consent_title">Vai ieslēgt tiešraides subtitrus?</string>
-    <string name="captions_consent_body">Tas, ko jūs un sarunu biedrs sakāt SIP zvanos, šajā tālrunī tiek pārvērsts tekstā un glabāts kopā ar zvanu, līdz izdzēšat zvanu. Sarunu biedram par to netiek paziņots. Pasakiet viņam un, ja to prasa likums, vispirms pajautājiet atļauju.\n\nTeksts nevienam netiek nosūtīts. Ja ieslēgsiet attālo vadību, savienota pārī ierīce to varēs izlasīt.</string>
+    <string name="captions_consent_body">Tas, ko jūs un sarunu biedrs sakāt SIP zvanos, šajā tālrunī tiek pārvērsts tekstā un glabāts kopā ar zvanu, līdz izdzēšat zvanu. Sarunu biedram par to netiek paziņots. Pasakiet viņam un, ja to prasa likums, vispirms pajautājiet atļauju.\n\nTeksts nevienam netiek nosūtīts.</string>
     <string name="captions_consent_confirm">Ieslēgt</string>
     <string name="captions_no_engine">Tiešraides subtitru nav: runas dzinējs nav gatavs. Pārbaudiet iestatījumos „Tiešraides subtitri”.</string>
     <string name="captions_in_use_by_held_call">Šajā zvanā subtitru nav: tos izmanto aizturētais zvans.</string>

@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Мобільні дані</string>
     <string name="call_again">Зателефонувати знову</string>
-    <string name="route_err_remote_emergency">Екстрені виклики заблоковано під час віддаленого керування. Зателефонуйте з цього пристрою.</string>
     <string name="dialpad_line_offline">%1$s не в мережі</string>
     <string name="dialpad_sim_no_service">%1$s не має мережі</string>
     <string name="dialpad_sim_airplane">%1$s: увімкнено режим польоту</string>
@@ -279,6 +278,7 @@
     <string name="sip_video_support_message">Вітаю, підтримка %1$s, увімкніть SIP-відеодзвінки в моєму обліковому записі. Коли пропонують відео, ваші сервери відповідають %2$s. Дякую.</string>
     <string name="sip_video_open_portal">Відкрийте звернення до служби підтримки в клієнтському порталі %1$s і вставте це повідомлення.</string>
     <string name="ts_embedded_sign_in">Увійти</string>
+    <string name="ts_embedded_ask_new_signin">Запросити нову адресу входу</string>
     <string name="ts_embedded_login_explainer">Щоб увійти у свій Tailnet, відкрийте браузер або скопіюйте посилання нижче. Ім’я хоста пристрою та URL контролера задаються в налаштуваннях.</string>
     <string name="ts_embedded_copy">Копіювати</string>
     <string name="ts_embedded_configure">Налаштувати</string>
@@ -803,13 +803,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Керування через %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Торкніться, щоб завершити сеанс</string>
-    <string name="remote_control_banner_cd">Дистанційне керування активне. Торкніться, щоб завершити сеанс.</string>
-    <string name="remote_control_settings_title">Дистанційне керування</string>
-    <string name="remote_control_settings_subtitle">Коли увімкнено, сполучений контролер може читати та керувати цим застосунком. Сеанси завершуються після 5 хвилин бездіяльності. Вимкнення завершує будь-який активний сеанс.</string>
-    <string name="remote_control_paired_keys">Сполучені ключі контролера: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Резервне копіювання та відновлення</string>
     <string name="backup_action_title">Створити резервну копію налаштувань</string>
@@ -868,7 +861,7 @@
     <string name="captions_title">Живі субтитри</string>
     <string name="captions_subtitle">Перетворювати виклики SIP на текст під час розмови та зберігати текст разом із викликом</string>
     <string name="captions_consent_title">Увімкнути живі субтитри?</string>
-    <string name="captions_consent_body">Те, що кажете ви та співрозмовник під час викликів SIP, перетворюється на текст на цьому телефоні й зберігається разом із викликом, доки ви не видалите виклик. Співрозмовника про це не повідомляють. Скажіть йому, а там, де цього вимагає закон, спершу запитайте дозволу.\n\nТекст нікому не надсилається. Якщо ви увімкнете дистанційне керування, сполучений пристрій зможе його прочитати.</string>
+    <string name="captions_consent_body">Те, що кажете ви та співрозмовник під час викликів SIP, перетворюється на текст на цьому телефоні й зберігається разом із викликом, доки ви не видалите виклик. Співрозмовника про це не повідомляють. Скажіть йому, а там, де цього вимагає закон, спершу запитайте дозволу.\n\nТекст нікому не надсилається.</string>
     <string name="captions_consent_confirm">Увімкнути</string>
     <string name="captions_no_engine">Живих субтитрів немає: мовленнєвий рушій не готовий. Перевірте «Живі субтитри» у налаштуваннях.</string>
     <string name="captions_in_use_by_held_call">У цьому виклику немає субтитрів: їх використовує виклик на утриманні.</string>

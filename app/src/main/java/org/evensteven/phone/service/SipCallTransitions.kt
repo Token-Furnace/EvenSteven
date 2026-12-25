@@ -1387,6 +1387,34 @@ object SipCallTransitions {
     fun interruptedBadgeLabel(rtpOnlyInterrupt: Boolean, noSoundLabel: String, connectionLostLabel: String): String =
         if (rtpOnlyInterrupt) noSoundLabel else connectionLostLabel
 
+    /**
+     * #1227 F7: may the coordinator hang up immediately on a media-loss end,
+     * or must the BYE be deferred? True only when the account presently
+     * reports REGISTERED and its last transition INTO REGISTERED is fresh
+     * (or was never observed since process start — registered before we
+     * listened, which is no evidence of death). RFC 3261 section 12: the
+     * dialog route set is only usable over a proven-fresh transport; a
+     * stale REGISTERED snapshot over a silently dead socket would release
+     * the dialog locally and the BYE could never be resent (section 15.1).
+     */
+    fun transportCountsAlive(
+        registeredNow: Boolean,
+        answered: Boolean,
+        lastRegisteredTransitionMs: Long?,
+        nowMs: Long,
+        freshWindowMs: Long = REGISTRATION_FRESH_MS,
+    ): Boolean {
+        // #1227: send-time REGISTERED (answered=false) is not server-said;
+        // it must not count the transport alive (BYE into a dead socket).
+        if (!registeredNow || !answered) return false
+        val last = lastRegisteredTransitionMs ?: return true
+        val age = nowMs - last
+        return age in 0..freshWindowMs
+    }
+
+    /** Freshness window for [transportCountsAlive]: 120 s. */
+    const val REGISTRATION_FRESH_MS: Long = 120_000L
+
     fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         if (current.phase != CallPhase.ACTIVE) return null
