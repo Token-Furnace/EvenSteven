@@ -1138,7 +1138,7 @@ class ReportedRouteDisplayTest {
     }
 
     @Test
-    fun `q1 earpiece sample past the confirm grace still wins`() {
+    fun `q1 earpiece sample past the confirm grace never wins (#1344)`() {
         val display = reportedRouteDisplay(
             requested = AudioRoute.BLUETOOTH,
             confirmedPlayback = null,
@@ -1152,8 +1152,9 @@ class ReportedRouteDisplayTest {
             engineReportUnavailable = true,
             actualAtMs = 9_000L
         )
-        assertEquals(AudioRoute.EARPIECE, display.primary)
-        assertTrue(display.mismatch)
+        // #1344: a pre-request sample older than the newest request never
+        // wins, whatever its age — the request itself is shown pending.
+        assertEquals(AudioRoute.BLUETOOTH, display.primary)
         assertTrue(display.pending)
     }
 
