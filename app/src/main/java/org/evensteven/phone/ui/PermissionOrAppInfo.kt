@@ -31,6 +31,9 @@ internal fun rememberPermissionOrAppInfo(onResult: () -> Unit): (Array<String>) 
         onResult()
         val denied = result.filterValues { !it }.keys
         if (MainPermissionDecisions.shouldOpenAppInfo(denied, rationaleBefore.toSet(), rationales(denied))) {
+            // #1249 F2: the App-info leave invalidates the in-call grant seam's
+            // previous-grant marker on return (revoke+regrant while away).
+            MicGrantLeaveWatch.arm()
             runCatching {
                 context.startActivity(
                     Intent(
