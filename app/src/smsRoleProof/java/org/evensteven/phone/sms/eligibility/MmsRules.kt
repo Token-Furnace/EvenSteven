@@ -128,6 +128,12 @@ internal object MmsRules {
     fun mayResend(box: Int, type: Int, respSt: Int?): Boolean =
         box == CarrierSmsHistoryMapper.MESSAGE_TYPE_FAILED && type == 128 && !MmsWire.isUnconfirmedRespStatus(respSt)
 
+    /** Negative resp_st marker of a waiting incoming row (m_type=130) whose download failed. */
+    const val DOWNLOAD_FAILED_RESP = -1
+
+    /** Only a waiting row can be a failed download; on a sent row a negative resp_st means "unconfirmed". */
+    fun downloadFailed(type: Int, respSt: Int?): Boolean = type == 130 && respSt == DOWNLOAD_FAILED_RESP
+
     /**
      * Outbox rows whose result is lost: not handed over by this process (it
      * was restarted), or without an answer for [RESULT_WINDOW_MS].

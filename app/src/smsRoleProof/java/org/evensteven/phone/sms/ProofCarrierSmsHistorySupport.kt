@@ -420,6 +420,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         context.contentResolver.registerContentObserver(
             Telephony.Sms.CONTENT_URI, true, observer,
         )
+        context.contentResolver.registerContentObserver(
+            Telephony.Mms.CONTENT_URI, true, observer,
+        )
         context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
         return AutoCloseable {
             runCatching {
