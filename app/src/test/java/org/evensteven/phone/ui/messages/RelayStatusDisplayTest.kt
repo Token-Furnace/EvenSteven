@@ -55,7 +55,7 @@ class RelayStatusDisplayTest {
     fun `each relay status is visible and only a final failure offers a retry`() {
         assertEquals(Triple(MessageStatusKind.SENT, null, false), shown(""""status": "accepted""""))
         assertEquals(Triple(MessageStatusKind.UNKNOWN, "undelivered", false), shown(""""status": "unknown", "reason": "undelivered""""))
-        assertEquals(Triple(MessageStatusKind.FAILED, "undelivered", true), shown(""""status": "refused", "reason": "undelivered""""))
+        assertEquals(Triple(MessageStatusKind.REJECTED, "undelivered", true), shown(""""status": "refused", "reason": "undelivered""""))
         assertEquals(Triple(MessageStatusKind.DELIVERED, null, false), shown(""""status": "delivered""""))
     }
 }
