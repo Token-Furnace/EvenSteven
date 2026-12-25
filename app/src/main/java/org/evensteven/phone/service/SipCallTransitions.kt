@@ -1309,6 +1309,15 @@ object SipCallTransitions {
      * frozen picture with no hint for up to the confirmation window.
      * Phase stays ACTIVE (media may still recover); null leaves state alone.
      */
+    /**
+     * #754 wording split: an RTP-only interruption (RTCP still arriving)
+     * must not say "connection lost" — control packets prove the leg is up,
+     * only the sound stopped. A no-RTP-and-no-RTCP interruption keeps the
+     * connection-lost words. Final wording owned by shri-851 (#833/#864).
+     */
+    fun interruptedBadgeLabel(rtpOnlyInterrupt: Boolean, noSoundLabel: String, connectionLostLabel: String): String =
+        if (rtpOnlyInterrupt) noSoundLabel else connectionLostLabel
+
     fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         if (current.phase != CallPhase.ACTIVE) return null

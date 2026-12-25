@@ -3169,7 +3169,11 @@ class UnifiedCallCoordinator(
             when (state) {
                 MediaHealthState.MEDIA_INTERRUPTED -> {
                     onSipLog("sip_media_interrupted")
-                    showMediaInterruptedBadge(info)
+                    // #754: emergency calls stay exactly as on main (never
+                    // ended by the app) — no new badge behaviour for them.
+                    if (mayAppEndCall(info)) {
+                        showMediaInterruptedBadge(info, mediaHealth.interruptedRtpOnly())
+                    }
                 }
                 MediaHealthState.RECOVERY_IN_PROGRESS -> {
                     onSipLog("sip_media_recovering")
@@ -4290,24 +4294,37 @@ class UnifiedCallCoordinator(
         SipForegroundService.updateStatusNotification(appContext)
     }
 
-    // Badge value overwritten by the interrupted badge, restored on clear (#754 pt3).
+    // Badge value overwritten by the interrupted badge, restored on clear (#754 pt3),
+    // plus the exact interrupted text shown so clear matches either wording.
     private var badgeBeforeInterrupt: String? = null
+    private var badgeInterruptShown: String? = null
 
-    /** #754: show the connection-lost words while media is interrupted. */
-    private fun showMediaInterruptedBadge(info: UnifiedCallInfo) {
-        val lostText = appContext.getString(R.string.in_call_connection_lost)
+    /**
+     * #754: badge an interrupted call. [rtpOnlyInterrupt] (RTCP alive, RTP
+     * absent) gets the no-sound wording; a total media absence gets the
+     * connection-lost words. See SipCallTransitions.interruptedBadgeLabel.
+     */
+    private fun showMediaInterruptedBadge(info: UnifiedCallInfo, rtpOnlyInterrupt: Boolean) {
+        val label = SipCallTransitions.interruptedBadgeLabel(
+            rtpOnlyInterrupt = rtpOnlyInterrupt,
+            noSoundLabel = appContext.getString(R.string.in_call_no_sound_from_other_side),
+            connectionLostLabel = appContext.getString(R.string.in_call_connection_lost),
+        )
         if (badgeBeforeInterrupt == null) badgeBeforeInterrupt = info.detailBadge
+        badgeInterruptShown = label
         updateSipCallById(info.callId) { current ->
-            SipCallTransitions.mediaInterrupted(current, info.callId, lostText)
+            SipCallTransitions.mediaInterrupted(current, info.callId, label)
         }
     }
 
     private fun clearMediaInterruptedBadge(info: UnifiedCallInfo) {
-        val lostText = appContext.getString(R.string.in_call_connection_lost)
+        val shown = badgeInterruptShown
         val restore = badgeBeforeInterrupt
+        badgeInterruptShown = null
         badgeBeforeInterrupt = null
+        if (shown == null) return
         updateSipCallById(info.callId) { current ->
-            if (current.detailBadge == lostText) current.copy(detailBadge = restore.orEmpty()) else current
+            if (current.detailBadge == shown) current.copy(detailBadge = restore.orEmpty()) else current
         }
     }
 

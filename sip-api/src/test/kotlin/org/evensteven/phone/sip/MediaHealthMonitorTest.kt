@@ -213,6 +213,29 @@ class MediaHealthMonitorTest {
     }
 
     @Test
+    fun interruptedRtpOnlyDistinguishesRtcpAliveFromTotalAbsence() {
+        // #754 wording split cause flag: RTCP alive + RTP absent at the 12 s
+        // mark is RTP-only; no packets at all is not.
+        val rtcpAlive = monitor()
+        rtcpAlive.start(0L)
+        rtcpAlive.onSample(0L, sample(packets = 7, rtcp = true))
+        repeat(12) { rtcpAlive.onSample((it + 1) * 1_000L, sample(packets = 7, rtcp = true)) }
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, rtcpAlive.state())
+        assertEquals(true, rtcpAlive.interruptedRtpOnly())
+
+        val total = monitor()
+        total.start(0L)
+        total.onSample(0L, sample(packets = 7))
+        repeat(12) { total.onSample((it + 1) * 1_000L, sample(packets = 7)) }
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, total.state())
+        assertEquals(false, total.interruptedRtpOnly())
+
+        // RTP returns: the cause flag clears with the interruption.
+        total.onSample(13_000L, sample(packets = 8))
+        assertEquals(false, total.interruptedRtpOnly())
+    }
+
+    @Test
     fun rtpResumesAfterRtcpOnlyInterruption() {
         val m = monitor()
         m.start(0L)

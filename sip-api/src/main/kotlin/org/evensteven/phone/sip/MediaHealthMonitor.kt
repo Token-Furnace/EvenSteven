@@ -171,6 +171,7 @@ class MediaHealthMonitor(
     private var lastActivityMs: Long? = null
     private var lastRtpActivityMs: Long? = null
     private var peerEverSentRtp = false
+    private var interruptRtpOnly = false
     private var baseline: MediaActivitySample? = null
     private var state = MediaHealthState.NOT_MONITORING
     private var previousSentPackets: Long? = null
@@ -178,6 +179,15 @@ class MediaHealthMonitor(
 
     /** Current state without feeding a new sample. */
     fun state(): MediaHealthState = state
+
+    /**
+     * True when the current [MediaHealthState.MEDIA_INTERRUPTED] was reached
+     * on the RTP-absence clock while the any-activity clock was still fresh
+     * (RTCP arriving, RTP absent) — "connection lost" would be untrue then;
+     * the coordinator badges "no sound from the other side" for this case
+     * (#754 wording split). False for a no-RTP-and-no-RTCP interruption.
+     */
+    fun interruptedRtpOnly(): Boolean = interruptRtpOnly
 
     /** #831 G1 figure of the most recent [onDebugSnapshot]; null before/after reset. */
     fun lastDebugFigure(): MediaDebugFigure? = lastDebugFigure
@@ -228,6 +238,7 @@ class MediaHealthMonitor(
         lastActivityMs = null
         lastRtpActivityMs = null
         peerEverSentRtp = false
+        interruptRtpOnly = false
         baseline = null
         previousSentPackets = null
         lastDebugFigure = null
@@ -237,6 +248,7 @@ class MediaHealthMonitor(
     /** Media is not expected (hold, remote hold, ...): decide nothing. */
     fun pause() {
         paused = true
+        interruptRtpOnly = false
         baseline = null
         previousSentPackets = null
         lastDebugFigure = null
@@ -251,6 +263,7 @@ class MediaHealthMonitor(
         lastActivityMs = null
         lastRtpActivityMs = null
         peerEverSentRtp = false
+        interruptRtpOnly = false
         baseline = null
         previousSentPackets = null
         lastDebugFigure = null
@@ -267,6 +280,7 @@ class MediaHealthMonitor(
         lastActivityMs = null
         lastRtpActivityMs = null
         peerEverSentRtp = false
+        interruptRtpOnly = false
         state = MediaHealthState.NOT_MONITORING
     }
 
@@ -308,6 +322,7 @@ class MediaHealthMonitor(
         }
         val rtpAdvanced = audioAdvanced || videoAdvanced
         if (rtpAdvanced) {
+            interruptRtpOnly = false
             peerEverSentRtp = true
             lastRtpActivityMs = nowMs
             lastActivityMs = nowMs
@@ -340,6 +355,8 @@ class MediaHealthMonitor(
                 MediaHealthState.MEDIA_INTERRUPTED
             else -> MediaHealthState.ESTABLISHED
         }
+        interruptRtpOnly = state == MediaHealthState.MEDIA_INTERRUPTED &&
+            rtpElapsedMs >= interruptAfterMs && anyElapsedMs < interruptAfterMs
         return state
     }
 

@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Толькі гук - відэаабсталяванне гэтага тэлефона недаступнае</string>
     <string name="in_call_video_no_shared_codec">Толькі гук - у тэлефонаў няма агульнага прыдатнага фармату відэа</string>
     <string name="in_call_connection_lost">Злучэнне страчана</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>

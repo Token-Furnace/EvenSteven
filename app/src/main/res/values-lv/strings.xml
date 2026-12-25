@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Tikai audio - šī tālruņa video aparatūra nav pieejama</string>
     <string name="in_call_video_no_shared_codec">Tikai audio - tālruņiem nav kopīga izmantojama video formāta</string>
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>

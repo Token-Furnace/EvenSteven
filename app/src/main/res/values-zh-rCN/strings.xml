@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">仅音频 - 此手机的视频硬件不可用</string>
     <string name="in_call_video_no_shared_codec">仅音频 - 两部手机没有可用的共同视频格式</string>
     <string name="in_call_connection_lost">连接已断开</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相机权限被拒绝 - 视频未启动</string>
     <string name="sip_call_rejected">通话被拒绝：%1$s</string>

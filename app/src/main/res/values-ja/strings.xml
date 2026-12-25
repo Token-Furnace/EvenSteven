@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">音声のみ - この端末の映像ハードウェアを利用できません</string>
     <string name="in_call_video_no_shared_codec">音声のみ - 両方の端末で使える共通の映像形式がありません</string>
     <string name="in_call_connection_lost">接続が失われました</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>

@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Лише звук — відеообладнання цього телефону недоступне</string>
     <string name="in_call_video_no_shared_codec">Лише звук — телефони не мають спільного придатного формату відео</string>
     <string name="in_call_connection_lost">З\'єднання втрачено</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Доступ до камери заборонено — відео не розпочалося</string>
     <string name="sip_call_rejected">Виклик відхилено: %1$s</string>

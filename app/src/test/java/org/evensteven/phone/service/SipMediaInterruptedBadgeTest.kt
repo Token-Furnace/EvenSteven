@@ -22,6 +22,27 @@ class SipMediaInterruptedBadgeTest {
     )
 
     @Test
+    fun interruptedBadgeLabel_rtpOnlyGetsNoSoundWords_totalAbsenceKeepsConnectionLost() {
+        // #754 wording split (proposal pending shri-851 final words).
+        assertEquals(
+            "No sound from the other side",
+            SipCallTransitions.interruptedBadgeLabel(
+                rtpOnlyInterrupt = true,
+                noSoundLabel = "No sound from the other side",
+                connectionLostLabel = "Connection lost",
+            ),
+        )
+        assertEquals(
+            "Connection lost",
+            SipCallTransitions.interruptedBadgeLabel(
+                rtpOnlyInterrupt = false,
+                noSoundLabel = "No sound from the other side",
+                connectionLostLabel = "Connection lost",
+            ),
+        )
+    }
+
+    @Test
     fun mediaInterrupted_badgesActiveCallOnly() {
         val active = info(CallPhase.ACTIVE)
         val badged = SipCallTransitions.mediaInterrupted(active, active.callId, "Connection lost")

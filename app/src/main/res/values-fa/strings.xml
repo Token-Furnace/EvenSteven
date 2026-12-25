@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">فقط صدا - سخت‌افزار ویدیوی این تلفن در دسترس نیست</string>
     <string name="in_call_video_no_shared_codec">فقط صدا - دو تلفن قالب ویدیوی مشترک قابل استفاده‌ای ندارند</string>
     <string name="in_call_connection_lost">اتصال قطع شد</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="sip_call_rejected">تماس رد شد: %1$s</string>
