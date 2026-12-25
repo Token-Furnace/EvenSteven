@@ -90,8 +90,8 @@ Limitations: lexical parse of settings.gradle.kts, every included module's
 build.gradle.kts/build.gradle and gradle/libs.versions.toml. No Gradle
 variant/configuration resolution, platform()/BOM expansion, dependency
 substitution, init scripts, dynamic/version-catalog accessor generation
-beyond alias->coordinate lookup, or conditional (e.g. -PshellOnly,
-smsRoleProof) evaluation. Transitive pull-in through a non-project external
+beyond alias->coordinate lookup, or conditional (e.g. -PshellOnly)
+evaluation. Transitive pull-in through a non-project external
 artifact's own POM/Gradle metadata is not visible statically; pair this
 with check_shell.py/check_base_modules.py on resolved deps/artifacts (CI).
 
