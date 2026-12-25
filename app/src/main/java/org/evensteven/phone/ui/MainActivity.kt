@@ -2415,7 +2415,7 @@ private fun CrashPromptHost() {
         typed.SaveableStateProvider("report") {
             ReportProblemDialog(
                 startWithReview = true,
-                stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() },
+                stoppedCallsProvider = { EvenStevenApp.instance.callLogRepository.readStoppedCallsForReport() },
                 onDismiss = {
                     showReportProblem = false
                     typed.removeState("report")
