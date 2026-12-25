@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import org.evensteven.phone.appseam.AppSeamBackup
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.backup.SettingsBackupCodec
@@ -100,7 +101,7 @@ class SettingsBackupRestoreFlowTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides object : ActivityResultRegistryOwner {
                 override val activityResultRegistry: ActivityResultRegistry = picker
-            }) { MaterialTheme { SettingsBackupSection() } }
+            }) { MaterialTheme { SettingsBackupSection(backupSeam = AppSeamBackup) } }
         }
     }
 

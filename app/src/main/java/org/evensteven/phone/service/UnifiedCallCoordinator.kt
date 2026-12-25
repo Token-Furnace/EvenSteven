@@ -3123,6 +3123,27 @@ class UnifiedCallCoordinator(
         // Same ordering guard as toggleSipVideo above.
         if (videoToggles.isCurrent(info.callId, seq)) {
             _sipActiveCall.value = SipCallTransitions.commitVideoChoice(_sipActiveCall.value, result.info)
+            // #1211: an accepted remote upgrade claims the peer's picture
+            // optimistically; the engine report stays authoritative once it
+            // arrives (never downgrade it, only fill the pre-settle false).
+            // Decline/denied keep exactly the previous behaviour.
+            if (result.canAccept) {
+                _sipActiveCall.value = SipCallTransitions.acceptRemotePicture(
+                    _sipActiveCall.value, info.callId, result.info.remoteVideoEnabled
+                ) ?: _sipActiveCall.value
+                // #1211: the settled video chip may lag the accept (params
+                // settle without a re-fired video-state callback on the
+                // answering side), so apply it straight from stats when the
+                // engine already negotiated it. Skipped when a synchronous
+                // rejection invalidated the attempt (guard above). #754: never
+                // overwrite a shown media-interrupted badge with the chip.
+                val chip = engine?.getCallStats(info.callId)?.let { SipCallTransitions.settledVideoChip(it) }
+                if (chip != null && !mediaInterruptedBadge.isShownFor(info.callId)) {
+                    updateSipCallById(info.callId) { current ->
+                        SipCallTransitions.applySettledVideoChip(current, info.callId, chip)
+                    }
+                }
+            }
             if (result.shouldUpgradeToSpeaker) {
                 selectSipAudioRoute(AudioRoute.SPEAKER)
             }
@@ -3216,6 +3237,20 @@ class UnifiedCallCoordinator(
         onSipLog(debugFigureLine)
         if (EvenStevenEvents.isGateEnabled()) Log.i("EvenStevenSip", debugFigureLine)
         checkCallQuality(nowMs, snapshot)
+        // #1211: the settled video chip may never re-fire on the answering
+        // side, so re-apply it from stats while the remote picture is claimed
+        // but the badge still lacks the negotiated video codec. Remote off
+        // (peer refused/stopped) keeps the engine's audio-only badge. #754:
+        // while a media-interrupted badge is shown it wins — the codec label
+        // comes back via the badge slot restore on recovery, not per tick.
+        if (info.remoteVideoEnabled && !mediaInterruptedBadge.isShownFor(callKey)) {
+            val chipNow = snapshot?.let { SipCallTransitions.settledVideoChip(it) }
+            if (chipNow != null) {
+                updateSipCallById(callKey) { current ->
+                    SipCallTransitions.applySettledVideoChip(current, callKey, chipNow)
+                }
+            }
+        }
         if (state != mediaLastState) {
             when (state) {
                 MediaHealthState.MEDIA_INTERRUPTED -> {
@@ -4069,13 +4104,29 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * #844 audit: the ring key for one SIP leg. A failed cast or blank id must
+     * never fall back to the shared `sip:` prefix key (blank accountId would
+     * produce `RingAccountKeys.sip("") == "sip:"`), which would bleed stored
+     * settings across SIP accounts. The fallback is a per-call marker; the
+     * ring decision must treat it as DEFAULT policy without a repository
+     * lookup (never another account's stored settings).
+     */
+    private fun sipRingAccountKey(call: UnifiedCallInfo): String {
+        val accountId = (call.lineId as? CallLineId.Sip)?.accountId
+        if (!accountId.isNullOrBlank()) return RingAccountKeys.sip(accountId)
+        return RingAccountKeys.SIP_UNKNOWN_REFUSED
+    }
+
+
+
     /** #844: the SIP legs as the ring decision needs them. */
     private fun sipRingCalls(): List<RingCall> =
         listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value).map { call ->
             RingCall(
                 owner = SIP_RING_OWNER_PREFIX + call.callId,
                 transport = RingTransport.SIP,
-                accountKey = RingAccountKeys.sip((call.lineId as? CallLineId.Sip)?.accountId.orEmpty()),
+                accountKey = sipRingAccountKey(call),
                 lineLabel = call.lineLabel,
                 ringing = call.isIncoming && call.phase == CallPhase.INCOMING,
                 occupancy = RingPolicy.occupancy(
@@ -6236,7 +6287,14 @@ class UnifiedCallCoordinator(
         }
     }
 
-    private companion object {
+    companion object {
+        /** Pure form of [sipRingAccountKey] for tests: blank/null => refused marker, never "sip:". */
+        fun sipRingAccountKeyPure(lineId: CallLineId?): String {
+            val accountId = (lineId as? CallLineId.Sip)?.accountId
+            if (!accountId.isNullOrBlank()) return RingAccountKeys.sip(accountId)
+            return RingAccountKeys.SIP_UNKNOWN_REFUSED
+        }
+
         private const val QUALITY_LOG_TICKS = 5
 
         /** Short: this holds up ringing. */
