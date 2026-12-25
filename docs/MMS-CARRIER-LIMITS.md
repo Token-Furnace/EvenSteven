@@ -1,7 +1,7 @@
 # MMS carrier limits — what the code does, what was observed, what is not known
 
 Issue #450 (picture messages). Basis for code facts: main `eb130c60` (files under
-`app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/` and
+`app/src/main/java/org/evensteven/phone/sms/eligibility/` and
 `feature-api/src/main/kotlin/org/evensteven/smsprovider/`); line references are to
 that basis unless a statement says otherwise. **Recheck 2026-12-22:** the texting
 fixes #899/#900/#903 have since merged (landed 20:12–20:20Z, present at main

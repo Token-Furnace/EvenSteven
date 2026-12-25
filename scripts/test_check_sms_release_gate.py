@@ -129,6 +129,32 @@ class SmsReleaseGate(unittest.TestCase):
                         findings,
                     )
 
+    def test_unbound_permission_string_fails(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            manifest = CLEAN_MANIFEST.replace(
+                '<receiver\n            android:name="org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver"',
+                '<receiver\n            android:name="org.evensteven.phone.sms.eligibility.SmsDeliveryEligibilityReceiver" android:permission="android.permission.RECEIVE_SMS"',
+            )
+            write_tree(root, build=CLEAN_BUILD, manifest=manifest)
+            findings = check(root)
+            self.assertTrue(any("sms-permission-unbound" in f for f in findings), findings)
+
+    def test_commented_entry_point_block_fails(self):
+        import re as _re
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            m = _re.search(
+                r'<receiver\s+android:name="org\.evensteven\.phone\.sms\.eligibility\.SmsDeliveryEligibilityReceiver".*?</receiver>',
+                CLEAN_MANIFEST, _re.S,
+            )
+            block = m.group(0)
+            manifest = CLEAN_MANIFEST.replace(block, "<!--" + block + "-->")
+            write_tree(root, build=CLEAN_BUILD, manifest=manifest)
+            findings = check(root)
+            self.assertTrue(any("sms-entry-point" in f for f in findings), findings)
+            self.assertTrue(any("sms-comment-leftover" in f or "SMS delivery receiver missing" in f for f in findings), findings)
+
     def test_sender_guard_removed_fails(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)

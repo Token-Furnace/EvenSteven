@@ -49,7 +49,7 @@ lab build must add the flag (see SMS doc precedent).
 |---|---|---|---|---|
 | 1 | Main APK splits (universal/armeabi/arm64) | `-PabiSplits=true` (the caption engine in `app/npu-captions` must be there first: `scripts/build-sherpa-qnn.sh`, #834) | Lab release keystore (`keystore.properties` on builder; CI produces unsigned candidate only) | F1+F2 landed |
 | 2 | Main AAB (Play track, on hold) | `bundleRelease -PabiSplits=true` not required for AAB; split inventory via bundletool gate | Play App Signing (upload key) | Play hold (RELEASING.md) |
-| 3 | Non-Play SMS ship APK splits (`B*10+5/+6/+7` reserved offsets) | `-PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true` | Owner release keystore on lab builder (published asset); VM132 debug-key splits are test-only staging, never the published asset | SMS ship gates in SMS-NONPLAY-RELEASE.md; published asset only after signer verify |
+
 | 4 | `release-evidence.json` + `.sha256` | CI `release-evidence` job (every run) | — | CI green incl. "Assemble release evidence" for the release commit |
 | 5 | `SHA256SUMS` over published APKs | Manual at release assembly (lab builder): `sha256sum evensteven-*.apk > SHA256SUMS` | — | — |
 | 6 | Toolchain snapshot | CI `snapshot-toolchain` in evidence artifact | — | — |
