@@ -2,6 +2,7 @@
 <!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
 <resources>
     <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
+    <string name="remote_control_caption_consent_note">اگر کنترل از راه دور را روشن کنید، دستگاه جفت‌شده می‌تواند آن را بخواند.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
     <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>

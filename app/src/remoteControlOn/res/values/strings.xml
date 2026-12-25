@@ -2,6 +2,7 @@
 <!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
 <resources>
     <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
+    <string name="remote_control_caption_consent_note">If you turn on remote control, a paired device can read it.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tap to end session</string>

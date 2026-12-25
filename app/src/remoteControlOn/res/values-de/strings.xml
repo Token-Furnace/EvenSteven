@@ -2,6 +2,7 @@
 <!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
 <resources>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
+    <string name="remote_control_caption_consent_note">Wenn du die Fernsteuerung aktivierst, kann ein gekoppeltes Gerät ihn lesen.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
     <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>

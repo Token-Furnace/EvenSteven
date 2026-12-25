@@ -2,6 +2,7 @@
 <!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
 <resources>
     <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
+    <string name="remote_control_caption_consent_note">אם תפעילו שליטה מרחוק, מכשיר מותאם יוכל לקרוא אותו.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">נשלט דרך %1$s</string>
     <string name="remote_control_banner_tap_to_end">הקש כדי לסיים את ההפעלה</string>

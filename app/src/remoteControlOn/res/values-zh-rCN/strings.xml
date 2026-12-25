@@ -2,6 +2,7 @@
 <!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
 <resources>
     <string name="route_err_remote_emergency">远程控制无法拨打紧急电话。请在本设备上拨打。</string>
+    <string name="remote_control_caption_consent_note">如果您开启远程控制，已配对的设备可以读取这些文字。</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">通过 %1$s 控制</string>
     <string name="remote_control_banner_tap_to_end">点按结束会话</string>

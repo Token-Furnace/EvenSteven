@@ -2,6 +2,7 @@
 <!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
 <resources>
     <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
+    <string name="remote_control_caption_consent_note">Si activas el control remoto, un dispositivo emparejado puede leerlo.</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">Controlado vía %1$s</string>
     <string name="remote_control_banner_tap_to_end">Toca para terminar la sesión</string>

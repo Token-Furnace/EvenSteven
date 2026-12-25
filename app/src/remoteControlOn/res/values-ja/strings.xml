@@ -2,6 +2,7 @@
 <!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
 <resources>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
+    <string name="remote_control_caption_consent_note">リモートコントロールをオンにすると、ペア設定した端末がテキストを読めるようになります。</string>
     <string name="remote_control_banner">REMOTE CONTROL</string>
     <string name="remote_control_banner_subtitle">%1$s 経由で制御中</string>
     <string name="remote_control_banner_tap_to_end">タップしてセッションを終了</string>
