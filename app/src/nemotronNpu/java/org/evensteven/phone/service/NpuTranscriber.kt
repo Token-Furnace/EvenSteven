@@ -10,6 +10,7 @@ import org.evensteven.phone.service.moonshine.MoonshineBackendCore
 import org.evensteven.phone.service.nemotron.NemotronTuning
 import org.evensteven.phone.service.nemotron.NpuRetryPolicy
 import org.evensteven.phone.service.nemotron.TwoSideLoop
+import org.evensteven.phone.service.nemotron.startOnce
 import org.evensteven.phone.service.npu.DeviceNpuCaptionsCheck
 import org.evensteven.phone.service.npu.NpuCaptionsCheck
 import org.evensteven.phone.service.npucaption.NpuCaptionLeaseGuard
@@ -239,14 +240,15 @@ class NpuTranscriber(
     }
 
     private fun startNpu() {
-        if (npuCore != null) return // already running: a second start is not a failure
         val sess = session
-        if (sess == null || !startDecoders(sess)) {
+        val started = startOnce(
+            running = { npuCore != null },
+            start = { sess != null && startDecoders(sess) },
             // The session vanished or died between the decision and the
             // start: this call's one retry (or the stop) applies from here.
-            failStart(sess)
-            return
-        }
+            onFailed = { failStart(sess) },
+        )
+        if (!started) return
         val gaps = synchronized(routeLock) { flushPendingLocked() }
         gaps.forEach { sink.onGap(it, GAP_CATEGORY) }
     }

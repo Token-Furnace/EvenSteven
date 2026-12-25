@@ -1,0 +1,30 @@
+name: Live caption engine
+description: >-
+  Fills app/npu-captions, which every app build needs except -PengineFree and
+  F-Droid (#834, #1299). From the cache; without a cached copy it is built by
+  scripts/build-sherpa-qnn.sh, which checks every file against a pinned hash.
+runs:
+  using: composite
+  steps:
+    - name: Restore the engine folder built by the same script
+      id: cache
+      uses: actions/cache/restore@v5
+      with:
+        path: app/npu-captions
+        key: captions-engine-${{ hashFiles('scripts/build-sherpa-qnn.sh', 'scripts/sherpa-qnn-headers.sha256') }}
+
+    - name: Build the engine folder
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      # The NDK and cmake versions pinned in scripts/build-sherpa-qnn.sh.
+      run: |
+        SDKMANAGER="$(ls "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+        "$SDKMANAGER" --install "ndk;30.0.16248370" "cmake;3.31.6" > /dev/null
+        TMPDIR="$RUNNER_TEMP" bash scripts/build-sherpa-qnn.sh
+
+    - name: Save the engine folder for later jobs and runs
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: app/npu-captions
+        key: captions-engine-${{ hashFiles('scripts/build-sherpa-qnn.sh', 'scripts/sherpa-qnn-headers.sha256') }}

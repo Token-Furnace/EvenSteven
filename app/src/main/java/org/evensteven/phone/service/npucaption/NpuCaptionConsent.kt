@@ -27,6 +27,12 @@ object NpuCaptionConsent {
         download()
     }
 
+    /**
+     * Whether "try again" may go on without asking: only a download the user
+     * agreed to, and only while captions are on.
+     */
+    fun mayResume(captionsOn: Boolean, agreed: Boolean): Boolean = captionsOn && agreed
+
     fun declined(pack: NpuModelPack) {
         // Nothing is saved or downloaded; the previous engine stays selected.
     }
