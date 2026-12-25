@@ -58,10 +58,8 @@ import kotlinx.coroutines.flow.StateFlow
 import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
-import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.labcontrol.LabSettingsBlock
 import org.evensteven.phone.labcontrol.RegisterLabHost
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
 import org.evensteven.phone.data.SimInventory
@@ -100,7 +98,6 @@ import org.evensteven.phone.ui.seam.BackupSeam
 import org.evensteven.phone.ui.seam.CallCoordinatorSeam
 import org.evensteven.phone.ui.seam.ProviderMessagesSeam
 import org.evensteven.phone.ui.seam.PushUiSeam
-import org.evensteven.phone.ui.seam.RemoteControlKeySeam
 import org.evensteven.phone.ui.seam.RingSettingsSeam
 import org.evensteven.phone.ui.seam.SeamPushRuntimeState
 import org.evensteven.phone.ui.seam.SettingsSeam
@@ -216,7 +213,6 @@ fun LinesAndSettingsSheet(
     ringSettingsSeam: RingSettingsSeam,
     pushUiSeam: PushUiSeam,
     callCoordinatorSeam: CallCoordinatorSeam,
-    remoteControlKeySeam: RemoteControlKeySeam,
     spamListsSeam: SpamListsSeam,
     backupSeam: BackupSeam,
     moonshineFlag: MoonshineBundledFlag,

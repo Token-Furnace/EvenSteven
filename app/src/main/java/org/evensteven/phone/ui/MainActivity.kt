@@ -148,7 +148,6 @@ import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
 import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
-import org.evensteven.phone.appseam.AppSeamRemoteControlKey
 import org.evensteven.phone.appseam.AppSeamRingSettings
 import org.evensteven.phone.appseam.AppSeamSettings
 import org.evensteven.phone.appseam.AppSeamSipAccount
@@ -1932,11 +1931,9 @@ private fun EvenStevenMainScreen(
             stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() },
             pushUiSeam = AppSeamPushUi,
             callCoordinatorSeam = AppSeamCallCoordinator,
-            remoteControlKeySeam = AppSeamRemoteControlKey,
             spamListsSeam = AppSeamSpamLists,
             backupSeam = AppSeamBackup,
-            moonshineFlag = AppSeamMoonshineStub,
-            stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() }
+            moonshineFlag = AppSeamMoonshineStub
         )
     }
 
