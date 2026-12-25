@@ -3086,9 +3086,10 @@ class UnifiedCallCoordinator(
                 // settle without a re-fired video-state callback on the
                 // answering side), so apply it straight from stats when the
                 // engine already negotiated it. Skipped when a synchronous
-                // rejection invalidated the attempt (guard above).
+                // rejection invalidated the attempt (guard above). #754: never
+                // overwrite a shown media-interrupted badge with the chip.
                 val chip = engine?.getCallStats(info.callId)?.let { SipCallTransitions.settledVideoChip(it) }
-                if (chip != null) {
+                if (chip != null && !mediaInterruptedBadge.isShownFor(info.callId)) {
                     updateSipCallById(info.callId) { current ->
                         SipCallTransitions.applySettledVideoChip(current, info.callId, chip)
                     }
@@ -3190,8 +3191,10 @@ class UnifiedCallCoordinator(
         // #1211: the settled video chip may never re-fire on the answering
         // side, so re-apply it from stats while the remote picture is claimed
         // but the badge still lacks the negotiated video codec. Remote off
-        // (peer refused/stopped) keeps the engine's audio-only badge.
-        if (info.remoteVideoEnabled) {
+        // (peer refused/stopped) keeps the engine's audio-only badge. #754:
+        // while a media-interrupted badge is shown it wins — the codec label
+        // comes back via the badge slot restore on recovery, not per tick.
+        if (info.remoteVideoEnabled && !mediaInterruptedBadge.isShownFor(callKey)) {
             val chipNow = snapshot?.let { SipCallTransitions.settledVideoChip(it) }
             if (chipNow != null) {
                 updateSipCallById(callKey) { current ->
