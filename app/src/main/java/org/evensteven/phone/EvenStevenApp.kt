@@ -260,7 +260,6 @@ class EvenStevenApp : Application() {
         applicationContext = this,
         debugBuild = BuildConfig.DEBUG,
         fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
@@ -752,7 +751,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
             )
@@ -761,7 +759,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
                 store = MapFeatureStateStore(mutableMapOf()),
