@@ -213,6 +213,18 @@ interface SipEngine {
     fun sendSipMessage(accountId: String, target: String, body: String): String?
     fun syncAccounts(list: List<SipAccount>)
     fun refreshRegistrations()
+    /**
+     * #1241: DNS servers changed on the active network (Linphone's own watcher
+     * is off). Default no-op keeps other engines unchanged; empty list keeps
+     * the previous set (guard upstream).
+     */
+    fun onDnsServers(dns: List<String>) {}
+    /**
+     * #1241: media recovery for direct/SOCKS calls after a network change
+     * (core.setMediaNetworkReachable false->true re-INVITEs with a new address
+     * and closes no connection). Default no-op.
+     */
+    fun recoverDirectCallMedia() {}
     fun onAppForeground()
     fun onNetworkAvailable()
     fun onPushWake()

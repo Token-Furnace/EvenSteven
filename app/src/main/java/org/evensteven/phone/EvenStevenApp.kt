@@ -50,6 +50,7 @@ import org.evensteven.phone.messaging.SipTextKept
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.network.EmbeddedTailscaleManager
 import org.evensteven.phone.network.TailscaleMonitor
+import org.evensteven.phone.network.TunnelNetworkGate
 import org.evensteven.phone.push.AppPushWakeCallbacks
 import org.evensteven.phone.push.AndroidPushDistributorProvider
 import org.evensteven.phone.push.ManagerPushUiDelegate
@@ -584,8 +585,17 @@ class EvenStevenApp : Application() {
                         it.enabled && (it.useEmbeddedTailscale || TailscaleMonitor.isTailscaleAddress(it.domain))
                     }
                 ) {
-                    callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
-                    callCoordinator.refreshSipRegistrations()
+                    val accounts = sipAccountRepository.getAccounts()
+                    // #1241: tunnel-only phones must not refresh on a healthy
+                    // network switch (G1: zero new REGISTER); mixed phones keep
+                    // today's refresh byte-for-byte (G5).
+                    if (TunnelNetworkGate.tunnelOnly(accounts)) {
+                        callCoordinator.onSipLog("Network switched while Tailscale active — tunnel lines untouched")
+                    } else {
+                        callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")
+                        callCoordinator.refreshSipRegistrations()
+                        callCoordinator.recoverDirectCallMedia()
+                    }
                 }
             },
             onSocksTurnRebound = { relayKey ->
@@ -739,7 +749,8 @@ class EvenStevenApp : Application() {
                     if (connected) "Tailscale VPN connected — refreshing SIP registrations"
                     else "Tailscale VPN disconnected"
                 )
-                if (sipAccountRepository.getAccounts().any { it.enabled }) {
+                val accs = sipAccountRepository.getAccounts()
+                if (accs.any { it.enabled } && !TunnelNetworkGate.tunnelOnly(accs)) {
                     callCoordinator.refreshSipRegistrations()
                 }
             }

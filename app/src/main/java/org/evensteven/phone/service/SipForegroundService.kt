@@ -1,5 +1,7 @@
 package org.evensteven.phone.service
 
+import java.net.InetAddress
+
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.Notification
@@ -14,6 +16,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -324,6 +327,17 @@ class SipForegroundService : Service() {
                     pendingNetworkRefresh = task
                     mainHandler.postDelayed(task, 1200L)
                 }
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                    // #1241: with Linphone's own watcher off, the app passes DNS
+                    // servers on every link change (empty list keeps the previous
+                    // set; the SDK watcher no longer does this for us).
+                    runCatching {
+                        val dns = dnsServerStrings(linkProperties.dnsServers)
+                        if (dns.isEmpty()) return@runCatching
+                        val app = EvenStevenApp.instance
+                        app.callCoordinator.onDnsServersChanged(dns)
+                    }
+                }
             }
             cm.registerNetworkCallback(req, cb)
             networkCallback = cb
@@ -457,6 +471,11 @@ class SipForegroundService : Service() {
     companion object {
         @Volatile
         private var activeInstance: SipForegroundService? = null
+
+        // #1241: pure DNS mapping LinkProperties.dnsServers -> host strings.
+        // Empty result keeps the previous set (callers skip the core call).
+        fun dnsServerStrings(dns: List<InetAddress>): List<String> =
+            dns.mapNotNull { it.hostAddress }
 
         // #1187: fingerprint of the line-status notification (id 1001) last
         // posted by updateStatusNotification's notify, seeded when

@@ -474,7 +474,17 @@ class LinphoneEngine(
         if (!nativeLibDir.isNullOrBlank()) {
             runCatching { factory.mspluginsDir = nativeLibDir }
         }
-        core = factory.createCore(null, null, context.applicationContext)
+        // #1241: switch off Linphone's own network watcher at creation time.
+        // [sip] auto_net_state_mon is read at core creation only; setting it
+        // after createCore() has no effect, so it must ride the creation config.
+        // With the watcher off, the app owns network-change reporting (see
+        // dnsServers/onLinkPropertiesChanged) and no SDK watcher tears down
+        // transports on a network-type change.
+        core = factory.createCoreWithConfig(
+            factory.createConfigFromString("[sip]\nauto_net_state_mon=0\n"),
+            context.applicationContext
+        )
+        core.isNetworkReachable = true
         // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
         // the lab CA alone: replacing the list broke every public TLS provider.
         core.setRootCa(sipTrustRoots())
@@ -962,6 +972,38 @@ class LinphoneEngine(
             runCatching { core.isNetworkReachable = true }
         }
         core.refreshRegisters()
+    }
+
+    override fun onDnsServers(dns: List<String>) {
+        if (closedFlag) return
+        // #1241: empty list keeps the previous set (guard); never clear DNS on
+        // a transient empty LinkProperties.
+        if (dns.isEmpty()) return
+        runCatching { core.setDnsServersApp(dns.toTypedArray()) }
+    }
+
+    override fun recoverDirectCallMedia() {
+        if (closedFlag) return
+        val active = runCatching { core.calls.orEmpty() }
+            .getOrNull()
+            ?.filter { call ->
+                val state = runCatching { call.state }.getOrNull()
+                state == Call.State.Connected || state == Call.State.StreamsRunning ||
+                    state == Call.State.Paused || state == Call.State.PausedByRemote
+            }
+            .orEmpty()
+        if (active.isEmpty()) return
+        val anyTunnel = active.any { call ->
+            runCatching {
+                val domain = call.currentParams?.account?.params?.domain ?: return@runCatching false
+                isTailscaleAddress(domain)
+            }.getOrNull() ?: false
+        }
+        if (anyTunnel) return // defer when a tunnel call is active
+        runCatching {
+            core.setMediaNetworkReachable(false)
+            core.setMediaNetworkReachable(true)
+        }
     }
 
     /**
