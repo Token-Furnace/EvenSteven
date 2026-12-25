@@ -44,8 +44,6 @@ data class SipEngineFactoryContext(
     val debugBuild: Boolean,
     /** F-Droid source-only build mirror (BuildConfig.FDROID). */
     val fdroid: Boolean,
-    /** SMS role-proof flavor mirror (BuildConfig.SMS_ROLE_PROOF). */
-    val smsRoleProof: Boolean,
     /** Whether [host] is a Tailscale address; injected by the host app. */
     val isTailscaleAddress: (String) -> Boolean,
     /** Materialize the shared SIP TLS trust bundle roots PEM. */

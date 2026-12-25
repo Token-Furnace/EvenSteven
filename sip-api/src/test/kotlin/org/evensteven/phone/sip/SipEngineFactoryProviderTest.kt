@@ -61,7 +61,6 @@ class SipEngineFactoryProviderTest {
             applicationContext = Any(),
             debugBuild = false,
             fdroid = false,
-            smsRoleProof = false,
             isTailscaleAddress = { false },
             sipTrustRoots = { "" },
         )

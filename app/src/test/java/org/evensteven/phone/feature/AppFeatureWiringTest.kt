@@ -18,27 +18,28 @@ class AppFeatureWiringTest {
     @Test
     fun bundledAvailabilityMatchesBuildFlags() {
         val standard = BundledFeatureAvailabilitySource(
-            fdroid = false, smsRoleProof = false
+            fdroid = false
         )
         val amr = standard.snapshot(OptionalFeature.AMR_CODEC)
         assertTrue(amr.artifactPresent)
         assertTrue(amr.artifactVerified)
         assertEquals(AvailabilityDetail.OK, amr.detail)
-        assertEquals(
-            AvailabilityDetail.NOT_BUNDLED,
-            standard.snapshot(OptionalFeature.SMS_ROLE_PROOF).detail
-        )
+        // SMS proof modules link in every build: always bundled, no flavour switch.
+        val sms = standard.snapshot(OptionalFeature.SMS_ROLE_PROOF)
+        assertTrue(sms.artifactPresent)
+        assertTrue(sms.artifactVerified)
+        assertEquals(AvailabilityDetail.OK, sms.detail)
 
         val fdroid = BundledFeatureAvailabilitySource(
-            fdroid = true, smsRoleProof = true
+            fdroid = true
         )
         assertEquals(
             AvailabilityDetail.NOT_BUNDLED,
             fdroid.snapshot(OptionalFeature.AMR_CODEC).detail
         )
-        val sms = fdroid.snapshot(OptionalFeature.SMS_ROLE_PROOF)
-        assertTrue(sms.artifactPresent)
-        assertTrue(sms.artifactVerified)
+        val smsFdroid = fdroid.snapshot(OptionalFeature.SMS_ROLE_PROOF)
+        assertTrue(smsFdroid.artifactPresent)
+        assertTrue(smsFdroid.artifactVerified)
     }
 
     @Test

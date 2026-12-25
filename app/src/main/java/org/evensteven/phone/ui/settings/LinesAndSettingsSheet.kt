@@ -141,6 +141,7 @@ fun LinesAndSettingsSheet(
     onOpenTailscale: () -> Unit,
     onToggleEmbeddedTailscale: (Boolean) -> Unit,
     onOpenEmbeddedTailscaleLogin: () -> Unit,
+    onAskNewSignInAddress: () -> Unit,
     onConfigureEmbeddedTailscale: (hostname: String, authKey: String, controlUrl: String) -> Unit,
     onLogoutEmbeddedTailscale: () -> Unit,
     settings: AppSettings,
@@ -391,6 +392,7 @@ fun LinesAndSettingsSheet(
                     ),
                     onToggleEmbedded = onToggleEmbeddedTailscale,
                     onOpenEmbeddedLogin = onOpenEmbeddedTailscaleLogin,
+                    onAskNewSignInAddress = onAskNewSignInAddress,
                     onConfigureClick = { showEmbeddedTsConfig = true },
                     onRefreshSystem = onRefreshTailscale,
                     onOpenSystem = onOpenTailscale

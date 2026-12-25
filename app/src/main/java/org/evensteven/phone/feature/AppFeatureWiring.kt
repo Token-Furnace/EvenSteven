@@ -72,7 +72,6 @@ class SharedPreferencesFeatureStateStore(context: Context) : FeatureStateStore {
  */
 class BundledFeatureAvailabilitySource(
     private val fdroid: Boolean,
-    private val smsRoleProof: Boolean,
     private val embeddedTailscaleBundled: Boolean = true,
 ) : FeatureAvailabilitySource {
 
@@ -80,7 +79,6 @@ class BundledFeatureAvailabilitySource(
         val bundled = BundledFeatures.isBundled(
             feature,
             fdroid = fdroid,
-            smsRoleProof = smsRoleProof,
             embeddedTailscaleBundled = embeddedTailscaleBundled,
         )
         return if (bundled) {
@@ -183,7 +181,6 @@ class SingleThreadSerialExecutor : SerialExecutor {
 fun createAppFeatureManager(
     context: Context,
     fdroid: Boolean,
-    smsRoleProof: Boolean,
     embeddedTailscaleBundled: Boolean = true,
     listener: FeatureListener? = null,
     store: FeatureStateStore? = null,
@@ -192,14 +189,12 @@ fun createAppFeatureManager(
     store = store ?: SharedPreferencesFeatureStateStore(context),
     availability = BundledFeatureAvailabilitySource(
         fdroid = fdroid,
-        smsRoleProof = smsRoleProof,
         embeddedTailscaleBundled = embeddedTailscaleBundled,
     ),
     installer = BundledFeatureInstaller(),
     starter = BundledFeatureStarter(
         BundledFeatures.bundledFeatures(
             fdroid = fdroid,
-            smsRoleProof = smsRoleProof,
             embeddedTailscaleBundled = embeddedTailscaleBundled,
         )
     ),
