@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Ainult heli - selle telefoni videoriistvara pole saadaval</string>
     <string name="in_call_video_no_shared_codec">Ainult heli - telefonidel pole ühist kasutatavat videovormingut</string>
     <string name="in_call_connection_lost">Ühendus katkes</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="mic_missing_notice_title">Microphone off</string>

@@ -157,6 +157,28 @@ class BluetoothPlaybackHoldWiringTest {
     }
 
     @Test
+    fun confirmedRouteReportReleasesHoldEventDriven() {
+        val publishFn = body(
+            engine,
+            "private fun publishAudioRouteReport(",
+            "private fun finishCall(key: String, reason: String) {"
+        )
+        assertTrue(publishFn.contains("honest.playback == AudioRoute.BLUETOOTH"))
+        assertTrue(publishFn.contains("honest.capture == AudioRoute.BLUETOOTH"))
+        assertTrue(publishFn.contains("releaseLocalPlayback(callKey, \"route confirmed\")"))
+        // Checker V2: event release must also require the headset audio
+        // link (or BLE comm device), never CONFIRMED shape alone —
+        // a preselect-time publish can be CONFIRMED while SCO connects.
+        assertTrue(publishFn.contains("bluetoothAudioConnectedNow() || commDeviceIsBleHeadset()"))
+        assertBefore(
+            publishFn,
+            "releaseLocalPlayback(callKey, \"route confirmed\")",
+            "listener.onAudioRouteReported",
+            "hold released at confirmed report, before publish"
+        )
+    }
+
+    @Test
     fun preselectBailIsLogged() {
         val preselectFn = body(engine, "private fun preselectBluetoothDevices(key: String, call: Call) {", "private fun applyAudioRoute(")
         assertTrue(preselectFn.contains("bluetooth preselect skipped: no BT output listed"))
