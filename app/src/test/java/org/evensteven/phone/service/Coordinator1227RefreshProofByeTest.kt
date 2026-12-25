@@ -433,4 +433,21 @@ class Coordinator1227RefreshProofByeTest {
         assertEquals("failure count cleared on discharge", 0, tracker.failureCount("call-1227-expiry"))
         assertFalse("no re-arm after giveup", tracker.deferRetry("call-1227-expiry", nowMs = now))
     }
+
+    @Test
+    fun owedByeOfOldCallEndsOnlyOldCallId_newActiveCallSameLineUntouched() {
+        val coord = coordinatorSource
+        val retry = extractFunction(coord, "private fun retryPendingByes(accountId: String)")
+        // the retry iterates exactly the due (owed) call ids.
+        assertTrue("retry loops the due ids", retry.contains("for (callId in due) attemptPendingBye(callId)"))
+        val attempt = extractFunction(coord, "private fun attemptPendingBye(callId: String)")
+        assertTrue("hangup only the owed callId", attempt.contains("owner.hangup(callId)"))
+        assertTrue("no other hangup in retry", !retry.contains("hangup("))
+        // tracker-level: a second active call (same line/number, its own id) is never recorded owed.
+        val tracker = PendingByeTracker()
+        tracker.record("old-call", "acct-1", nowMs = 0L)
+        assertEquals(listOf("old-call"), tracker.dueForRegistration("acct-1", 30_000L))
+        assertFalse("new active call not owed", tracker.hasPending("new-call"))
+        tracker.confirmDone("old-call")
+    }
 }
