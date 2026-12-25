@@ -312,6 +312,11 @@ class SmsListMatchTest {
             "12345678-code",
             "12345  code",
             "123456 Code",
+            "Su código es 123456",
+            "Votre code de verification 654321",
+            "Ihr Bestätigungscode 112233",
+            "認証コード 123456",
+            "Your verification code is 123456",
         )
         for (body in immuneBodies) {
             assertEquals(
@@ -338,6 +343,7 @@ class SmsListMatchTest {
     fun otpLikeBody_notImmune_control_listActionApplies() {
         val notImmune = listOf(
             "hello world",
+            "Win a prize 123456",
             "code 123",
             "code 123456789",
             "acode 123456",

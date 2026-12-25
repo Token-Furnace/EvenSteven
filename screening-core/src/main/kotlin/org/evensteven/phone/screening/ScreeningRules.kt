@@ -541,10 +541,17 @@ object ScreeningRules {
     private fun isOtpLikeBody(body: String): Boolean =
         OTP_WORD_THEN_DIGITS.containsMatchIn(body) || DIGITS_THEN_OTP_WORD.containsMatchIn(body)
 
+    private const val OTP_WORDS = "(?:code|otp|pin|passcode|verification|verify|codigo|código|clave|verificacion|verificación|nip|bestaetigung|bestätigung|verifizierung|codice|verifica|senha|verificatie|kod|kód|koodi|kod|код|認証|コード|验证码|驗證碼|인증|رمز|bestätigungscode|bestaetigungscode)"
+    private const val OTP_CONNECTORS = "(?:is|was|for|your|the|a|to|here|es|de|la|el|le|est|ist|il|è|e|code|otp|pin|passcode|verification|verify|codigo|código|clave|verificacion|verificación|nip|bestaetigung|bestätigung|verifizierung|codice|verifica|senha|verificatie|kod|kód|koodi|код|認証|コード|验证码|驗證碼|인증|رمز|bestätigungscode|bestaetigungscode)"
+    // Ordinary words require Unicode letter/digit boundaries. CJK and Arabic
+    // tokens are also allowed within naturally unspaced script text.
+    private const val OTP_WORD = "(?:(?<![\\p{L}\\p{N}_])$OTP_WORDS(?![\\p{L}\\p{N}_])|認証コード|認証|コード|验证码|驗證碼|인증|رمز)"
+    private const val OTP_CONNECTOR = "(?:(?<![\\p{L}\\p{N}_])$OTP_CONNECTORS(?![\\p{L}\\p{N}_])|認証コード|認証|コード|验证码|驗證碼|인증|رمز)"
+    private const val OTP_DIGITS = "(?<!\\d)\\d{4,8}(?!\\d)"
     private val OTP_WORD_THEN_DIGITS =
-        Regex("(?i)\\b(code|otp|pin|passcode|verification|verify)\\b(?:[\\s:.\\-]+(?:is|was|for|your|the|a|to|here|code|otp|pin|passcode|verification|verify)\\b){0,3}[\\s:.\\-]{0,24}\\d{4,8}\\b")
+        Regex("(?iu)$OTP_WORD(?:[\\s:.\\-]+$OTP_CONNECTOR){0,3}[\\s:.\\-]{0,24}$OTP_DIGITS")
     private val DIGITS_THEN_OTP_WORD =
-        Regex("(?i)\\b\\d{4,8}\\b(?:[\\s:.\\-]+(?:is|was|for|your|the|a|to|here|code|otp|pin|passcode|verification|verify)\\b){0,3}[\\s:.\\-]{0,8}(?:code|otp|pin|passcode|verification|verify)\\b")
+        Regex("(?iu)$OTP_DIGITS(?:[\\s:.\\-]+$OTP_CONNECTOR){0,3}[\\s:.\\-]{0,8}$OTP_WORD")
 }
 
 /**
