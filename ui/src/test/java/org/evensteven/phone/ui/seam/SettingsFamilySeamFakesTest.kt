@@ -12,8 +12,16 @@ import org.junit.Test
 
 /**
  * #20 slice 6 settings-family seam exercises at the :ui boundary, driven ONLY
- * through hand-written fakes (no mocking library): every interface member runs
- * both branches where one exists.
+ * through hand-written fakes (no mocking library). Each test drives the branch
+ * shapes named in its body; members without a call site stay uncovered:
+ * SipAccountSeam getAccounts/retry/startFresh, BackupSeam.createBackup and
+ * SpamListsSeam dismissPendingAdd/setBlock/refresh/remove are declared but
+ * never invoked, ProviderMessagesSeam.mailboxRevision and the SpamListsSeam
+ * list-flow states (lists/pendingAdd/addError/adding/addRefusal/saveFailed)
+ * are never read, and the failure halves of BackupSeam inspectRestore/restore,
+ * PushUiSeam.currentState's false branch, RingSettingsSeam.settings' non-empty
+ * branch, sipAccountsPresent's false half and typedSpamListsPresent's true half
+ * are not driven.
  */
 class SettingsFamilySeamFakesTest {
 
@@ -204,7 +212,10 @@ class SettingsFamilySeamFakesTest {
         assertFalse(seen!!.connected)
         fake.startOrUpdate()
         assertEquals(SeamPushDistributor("pkg", "label"), fake.discoverDistributors().single())
-        assertEquals(3, fake.getOrCreateKeys().publicKey.size)
+        // SeamWebPushKeys markers are one-byte sentinels (1/2/3), not 3-byte payloads.
+        assertEquals(1, fake.getOrCreateKeys().privateKeyPkcs8.size)
+        assertEquals(1, fake.getOrCreateKeys().publicKey.size)
+        assertEquals(1, fake.getOrCreateKeys().authSecret.size)
         assertEquals("token", fake.getNtfyAuthToken())
         fake.setNtfyAuthToken("t2")
         assertTrue(fake.wakes.contains("token:t2"))
@@ -349,7 +360,10 @@ class SettingsFamilySeamFakesTest {
         assertNull(fake.refusal("other", emptyList(), 1))
     }
 
-    private fun stubUri(): android.net.Uri = stubInstance(android.net.Uri::class.java)
+    // android.net.Uri is abstract with a package-private Stub!-throwing ctor and
+    // the SDK stubs expose no concrete subclass, so allocate the test-local
+    // concrete double SeamTestUri instead (fakes never dereference the uri).
+    private fun stubUri(): android.net.Uri = stubInstance(android.net.SeamTestUri::class.java)
     private fun stubContext(): Context = stubInstance(android.content.ContextWrapper::class.java)
     private fun <T> stubInstance(type: Class<T>): T {
         val unsafeClass = Class.forName("sun.misc.Unsafe")

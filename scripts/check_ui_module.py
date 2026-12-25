@@ -456,6 +456,12 @@ def problems(root):
     # out-of-scope MessagesTab blocker is exempt this slice.
     app_refs = []
     app_token = re.compile(r"(?<!\w)EvenStevenApp(?!\w)")
+    # 14a impl-object hop: the appseam package carries the AppSeam* impl
+    # objects; an import/fully-qualified hop to org.evensteven.phone.appseam
+    # from a migrated screen routes through EvenStevenApp.instance inside the
+    # impl exactly like a direct reference (ccpump r2 defect 5). Hosts keep
+    # composition-root wiring and stay exempt with the token ban.
+    appseam_token = re.compile(r"(?<!\w)org\.evensteven\.phone\.appseam(?!\w)")
     for appui in (root / APP_UI_JAVA, root / APP_UI_KOTLIN):
         if not appui.is_dir():
             continue
@@ -471,7 +477,31 @@ def problems(root):
                 if app_token.search(code):
                     app_refs.append(
                         f"{rel}:{n}: direct EvenStevenApp reference in migrated screen: {line.strip()[:120]}")
+                if appseam_token.search(code):
+                    app_refs.append(
+                        f"{rel}:{n}: appseam package reference in migrated screen: {line.strip()[:120]}")
     out += app_refs[:20]
+
+    # 14b alias hop: a typealias of EvenStevenApp app-side (import hop or
+    # same-file shortcut) resurrects the app coupling through the alias name
+    # without the EvenStevenApp token at the use site; banned anywhere in
+    # app/src/main (java and kotlin roots, comment-stripped) so screens cannot
+    # import the alias from appseam either (ccpump r2 defect 5 case A).
+    alias_refs = []
+    alias_re = re.compile(r"typealias\s+[\w$]+\s*=\s*[^\n]*\bEvenStevenApp\b")
+    for seamroot in (root / "app/src/main/java", root / "app/src/main/kotlin"):
+        if not seamroot.is_dir():
+            continue
+        for p in sorted(seamroot.rglob("*.kt")):
+            text = p.read_text(encoding="utf-8", errors="replace")
+            rel = str(p.relative_to(root))
+            stripped = _strip_block_comments(text)
+            for n, line in enumerate(stripped.splitlines(), 1):
+                code = _strip_line_comment(line)
+                if alias_re.search(code):
+                    alias_refs.append(
+                        f"{rel}:{n}: EvenStevenApp typealias app-side: {line.strip()[:120]}")
+    out += alias_refs[:20]
     return out
 
 

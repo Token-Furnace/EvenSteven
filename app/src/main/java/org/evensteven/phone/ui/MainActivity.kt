@@ -144,6 +144,7 @@ import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
 import org.evensteven.phone.appseam.AppSeamRemoteControlKey
@@ -1847,7 +1848,8 @@ private fun EvenStevenMainScreen(
             callCoordinatorSeam = AppSeamCallCoordinator,
             remoteControlKeySeam = AppSeamRemoteControlKey,
             spamListsSeam = AppSeamSpamLists,
-            backupSeam = AppSeamBackup
+            backupSeam = AppSeamBackup,
+            moonshineFlag = AppSeamMoonshineStub
         )
     }
 

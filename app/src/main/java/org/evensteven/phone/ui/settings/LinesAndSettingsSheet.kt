@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.StateFlow
 import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
-import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.remote.RegisterRemoteControlHost
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
@@ -88,6 +87,7 @@ import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.ui.seam.CanUseFullScreenIntent
 import org.evensteven.phone.ui.seam.ForegroundServiceStarter
+import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import org.evensteven.phone.ui.seam.RemoteControlKillSwitch
 import org.evensteven.phone.ui.seam.RemoteControlSessionSeam
 import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
@@ -217,7 +217,8 @@ fun LinesAndSettingsSheet(
     callCoordinatorSeam: CallCoordinatorSeam,
     remoteControlKeySeam: RemoteControlKeySeam,
     spamListsSeam: SpamListsSeam,
-    backupSeam: BackupSeam
+    backupSeam: BackupSeam,
+    moonshineFlag: MoonshineBundledFlag
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -666,7 +667,7 @@ fun LinesAndSettingsSheet(
                     onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs },
-                    moonshineFlag = AppSeamMoonshineStub
+                    moonshineFlag = moonshineFlag
                 )
             }
 

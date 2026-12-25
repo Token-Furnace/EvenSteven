@@ -634,6 +634,70 @@ class EvenStevenAppBan(unittest.TestCase):
         )
         self.assertEqual(uimod.problems(self.root), [])
 
+    def test_appseam_import_in_migrated_screen_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam\n"
+            "import org.evensteven.phone.appseam.AppSeamSipAccount",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_in_screen_fails(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam\n"
+            "typealias SipAlias = org.evensteven.phone.appseam.AppSeamSipAccount",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_comment_mention_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/settings/MailboxRow.kt",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam",
+            "import org.evensteven.phone.ui.seam.SipAccountSeam // appseam stays behind seams",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_appseam_host_mainactivity_import_stays_clean(self):
+        self.mutate(
+            f"{APP_UI}/MainActivity.kt",
+            "import org.evensteven.phone.appseam.AppSeamBackup",
+            "import org.evensteven.phone.appseam.AppSeamBackup as HostBackup",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_appside_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ESABan.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.appseam\n\n"
+            "typealias ESA = org.evensteven.phone.EvenStevenApp\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_simple_name_appside_fails(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ESASimple.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.appseam\n\nimport org.evensteven.phone.EvenStevenApp\n"
+            "typealias ESA = EvenStevenApp\n",
+            encoding="utf-8",
+        )
+        self.assertNotEqual(uimod.problems(self.root), [])
+
+    def test_appseam_typealias_comment_mention_appside_stays_clean(self):
+        p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ESAComment.kt"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            "package org.evensteven.phone.appseam\n\n"
+            "// typealias ESA = org.evensteven.phone.EvenStevenApp is banned\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(uimod.problems(self.root), [])
+
     def test_seam_iface_resurrection_appside_fails(self):
         p = self.root / "app/src/main/java/org/evensteven/phone/appseam/ResurrectedSeam.kt"
         p.parent.mkdir(parents=True, exist_ok=True)
