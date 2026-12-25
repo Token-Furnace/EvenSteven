@@ -1,0 +1,234 @@
+{
+ "area": "sms-role",
+ "base": "fb3000b7",
+ "entries": [
+  {
+   "id": "sms_role_compose_picture_controls",
+   "parent": "sms_role_compose",
+   "kind": "button",
+   "role": "Button",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.messages_mms_remove_picture",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`edit|call:Button|this~1`",
+   "codeRefAlso": [
+    "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`edit|call:Button|this~2`"
+   ],
+   "dataSource": "View-based compose-eligibility surface moved into the normal app (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call in this view-based activity.",
+    "linphone": "No engine call in this view-based activity.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility activity (#1299 merge): the two view buttons (remove picture, add picture) are the uncovered interactive sites; strings cited below cover the moved notification and MMS strings.",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_notif_carrier_reply",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.notif_carrier_reply",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS notification strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_notif_carrier_not_sent",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.notif_carrier_not_sent",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS notification strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_notif_mms_not_confirmed",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.notif_mms_not_confirmed",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS notification strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_notif_mms_not_sent",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.notif_mms_not_sent",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS notification strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_notif_refused_sms",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.notif_refused_sms",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS notification strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_notif_sms_role_not_held_not_sent",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.notif_sms_role_not_held_not_sent",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS notification strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_mms_group_reply_sender_only",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.messages_mms_group_reply_sender_only",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  },
+  {
+   "id": "sms_role_mms_unsupported_attachment",
+   "parent": "sms_role_compose",
+   "kind": "text",
+   "role": "Label",
+   "label": {
+    "text": null,
+    "stringResource": "R.string.messages_mms_unsupported_attachment",
+    "contentDescriptionResource": null,
+    "contentDescriptionText": null
+   },
+   "states": [],
+   "actions": [],
+   "codePath": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt",
+   "codeRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "dataSource": "moved carrier-SMS strings (#1299 merge)",
+   "dataRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`",
+   "enginePaths": {
+    "baresip": "No engine call.",
+    "linphone": "No engine call.",
+    "parity": "engine-neutral"
+   },
+   "conditions": "Carrier compose-eligibility surface moved into the normal app (#1299 merge).",
+   "sourceRef": "app/src/main/java/org/evensteven/phone/sms/eligibility/SmsRoleEntries.kt#`ComposeEligibilityActivity`"
+  }
+ ]
+}

@@ -113,7 +113,6 @@
     <string name="connection_wifi">WiFi</string>
     <string name="connection_mobile_data">Mobiilne andmeside</string>
     <string name="call_again">Helista uuesti</string>
-    <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
     <string name="dialpad_line_offline">%1$s pole võrgus</string>
     <string name="dialpad_sim_no_service">%1$s-l puudub võrk</string>
     <string name="dialpad_sim_airplane">%1$s: lennurežiim on sees</string>
@@ -376,8 +375,8 @@
     <string name="notif_sms_role_lost_title">EvenSteven ei ole sinu vaikimisi sõnumirakendus</string>
     <string name="notif_sms_role_lost">Uued SIM-sõnumid siin ei kuvata. Et need siin uuesti kuvada, tee EvenSteven vaikimisi sõnumirakenduseks.</string>
     <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
-    <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
-    <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
+    <string name="notif_sms_not_saved">Teil on uus sõnum, mida ei saanud salvestada. Seda saate lugeda ainult siin.</string>
+    <string name="notif_sms_receive_failed">Teil on uus sõnum, mida ei saanud vastu võtta. Põhjust ei esitatud.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -792,13 +791,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Varunda ja taasta</string>
     <string name="backup_action_title">Varunda seaded</string>
@@ -857,7 +849,7 @@
     <string name="captions_title">Reaalajas subtiitrid</string>
     <string name="captions_subtitle">Muuda SIP-kõned rääkimise ajal tekstiks ja hoia tekst kõne juures</string>
     <string name="captions_consent_title">Kas lülitada reaalajas subtiitrid sisse?</string>
-    <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi. Kui lülitad kaugjuhtimise sisse, saab seotud seade seda lugeda.</string>
+    <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi.</string>
     <string name="captions_consent_confirm">Lülita sisse</string>
     <string name="captions_no_engine">Reaalajas subtiitreid pole: kõnemootor pole valmis. Kontrolli seadetes valikut „Reaalajas subtiitrid“.</string>
     <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid: neid kasutab ootel kõne.</string>
@@ -1064,9 +1056,9 @@
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
-    <string name="notif_sms_storage_full">You have a new message that could not be received. Phone storage is full</string>
-    <string name="sim_full_notice">SIM card is full. New messages may not be saved</string>
-    <string name="notif_android_code">Android code %1$d</string>
-    <string name="held_error_name">Android gave no reason</string>
-    <string name="notif_more_info">More info</string>
+    <string name="notif_sms_storage_full">Teil on uus sõnum, mida ei saanud vastu võtta. Telefoni salvestusruum on täis.</string>
+    <string name="sim_full_notice">SIM-kaart on täis. Uusi sõnumeid ei pruugita salvestada.</string>
+    <string name="notif_android_code">Androidi kood %1$d</string>
+    <string name="held_error_name">Android ei esitanud põhjust.</string>
+    <string name="notif_more_info">Lisateave</string>
 </resources>

@@ -862,7 +862,7 @@ class TestReviewFixes(RunnerCase):
         es_run.check_door_lines(es_run.parse_script(keys("0800555") + text % "5551120"))
 
     def test_guard_covers_kotlin_set(self):
-        path = os.path.join(HERE, "..", "feature-api", "src", "main", "kotlin", "org",
+        path = os.path.join(HERE, "..", "feature-remotecontrol", "src", "main", "kotlin", "org",
                             "evensteven", "remotecontrol", "RemoteControlEnvelopeGuard.kt")
         with open(path, encoding="utf-8") as fh:
             body = re.search(r"EMERGENCY_NUMBERS = setOf\((.*?)\)", fh.read(), re.S).group(1)

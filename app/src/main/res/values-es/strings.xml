@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Datos móviles</string>
     <string name="call_again">Llamar de nuevo</string>
-    <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
     <string name="dialpad_line_offline">%1$s no está en línea</string>
     <string name="dialpad_sim_no_service">%1$s no tiene servicio</string>
     <string name="dialpad_sim_airplane">%1$s: el modo avión está activado</string>
@@ -376,8 +375,8 @@
     <string name="notif_sms_role_lost_title">EvenSteven no es tu aplicación de SMS predeterminada</string>
     <string name="notif_sms_role_lost">Los mensajes nuevos de SIM no se mostrarán aquí. Para que vuelvan a mostrarse aquí, haz que EvenSteven sea la aplicación de SMS predeterminada.</string>
     <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
-    <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
-    <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
+    <string name="notif_sms_not_saved">Tiene un mensaje nuevo que no se ha podido guardar. Solo puede leerlo aquí.</string>
+    <string name="notif_sms_receive_failed">Tiene un mensaje nuevo que no se ha podido recibir. No se indicó ningún motivo.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -795,13 +794,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlado vía %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Toca para terminar la sesión</string>
-    <string name="remote_control_banner_cd">El control remoto está activo. Toca para terminar la sesión.</string>
-    <string name="remote_control_settings_title">Control remoto</string>
-    <string name="remote_control_settings_subtitle">Cuando está activado, un controlador emparejado puede leer y manejar esta app. Las sesiones vencen tras 5 minutos de inactividad. Desactivarlo termina cualquier sesión activa.</string>
-    <string name="remote_control_paired_keys">Claves de controlador emparejadas: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Copia de seguridad y restauración</string>
     <string name="backup_action_title">Copia de seguridad de ajustes</string>
@@ -860,7 +852,7 @@
     <string name="captions_title">Subtítulos en directo</string>
     <string name="captions_subtitle">Convierte las llamadas SIP en texto mientras hablas y guarda el texto con la llamada</string>
     <string name="captions_consent_title">¿Activar los subtítulos en directo?</string>
-    <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie. Si activas el control remoto, un dispositivo emparejado puede leerlo.</string>
+    <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie.</string>
     <string name="captions_consent_confirm">Activar</string>
     <string name="captions_no_engine">No hay subtítulos en directo: el motor de voz no está listo. Revisa \"Subtítulos en directo\" en Ajustes.</string>
     <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada: los usa la llamada en espera.</string>
@@ -1067,9 +1059,9 @@
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
-    <string name="notif_sms_storage_full">You have a new message that could not be received. Phone storage is full</string>
-    <string name="sim_full_notice">SIM card is full. New messages may not be saved</string>
-    <string name="notif_android_code">Android code %1$d</string>
-    <string name="held_error_name">Android gave no reason</string>
-    <string name="notif_more_info">More info</string>
+    <string name="notif_sms_storage_full">Tiene un mensaje nuevo que no se ha podido recibir. El almacenamiento del teléfono está lleno.</string>
+    <string name="sim_full_notice">La tarjeta SIM está llena. Es posible que los mensajes nuevos no se guarden.</string>
+    <string name="notif_android_code">Código de Android %1$d</string>
+    <string name="held_error_name">Android no dio ningún motivo.</string>
+    <string name="notif_more_info">Más información</string>
 </resources>

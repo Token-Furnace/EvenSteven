@@ -18,7 +18,7 @@ import org.junit.Test
  * No usable UnifiedCallCoordinator harness exists in this module (no
  * coordinator unit tests, and constructing it needs Android framework
  * services), so the refusal decision is the pure
- * [shouldRefuseRemoteEmergency] that `placeCall` delegates to.
+ * [shouldRefuseLabEmergency] that `placeCall` delegates to.
  */
 class RemoteEmergencyGuardTest {
 
@@ -27,42 +27,45 @@ class RemoteEmergencyGuardTest {
 
     @Test
     fun remoteEmergencyIsRefused() {
-        assertTrue(shouldRefuseRemoteEmergency("911", remoteOriginated = true, isEmergency = detector))
-        assertTrue(shouldRefuseRemoteEmergency("112", remoteOriginated = true, isEmergency = detector))
+        assertTrue(shouldRefuseLabEmergency("911", labOriginated = true, isEmergency = detector))
+        assertTrue(shouldRefuseLabEmergency("112", labOriginated = true, isEmergency = detector))
     }
 
     @Test
     fun remoteNonEmergencyIsAllowed() {
         assertFalse(
-            shouldRefuseRemoteEmergency("5551234", remoteOriginated = true, isEmergency = detector)
+            shouldRefuseLabEmergency("5551234", labOriginated = true, isEmergency = detector)
         )
     }
 
     @Test
     fun remoteDetectionUsesRoutingNormalization() {
         val seen = mutableListOf<String>()
-        val refused = shouldRefuseRemoteEmergency(
+        val refused = shouldRefuseLabEmergency(
             number = " tel:\u200E٩١١;123 ",
-            remoteOriginated = true
+            labOriginated = true
         ) { candidate ->
             seen += candidate
             detector(candidate)
         }
         assertTrue(refused)
-        assertEquals(listOf("911"), seen)
+        // The wide reachability check consults the detector on every
+        // reachable candidate; normalization happens first, so the
+        // leading candidate is the normalized emergency number.
+        assertEquals("911", seen.first())
     }
 
     @Test
     fun remoteSipUriEmergencyIsRefused() {
         assertTrue(
-            shouldRefuseRemoteEmergency("sip:112@pbx.example", remoteOriginated = true, isEmergency = detector)
+            shouldRefuseLabEmergency("sip:112@pbx.example", labOriginated = true, isEmergency = detector)
         )
     }
 
     @Test
     fun remoteBlankNumberIsNotEmergency() {
         var consulted = false
-        val refused = shouldRefuseRemoteEmergency("   ", remoteOriginated = true) {
+        val refused = shouldRefuseLabEmergency("   ", labOriginated = true) {
             consulted = true
             true
         }
@@ -73,14 +76,14 @@ class RemoteEmergencyGuardTest {
     @Test
     fun remoteEmergencyLikeButDetectorSaysNoIsAllowed() {
         assertFalse(
-            shouldRefuseRemoteEmergency("911", remoteOriginated = true) { false }
+            shouldRefuseLabEmergency("911", labOriginated = true) { false }
         )
     }
 
     @Test
     fun touchEmergencyIsNotRefusedAndSkipsDetector() {
         var consulted = false
-        val refused = shouldRefuseRemoteEmergency("911", remoteOriginated = false) {
+        val refused = shouldRefuseLabEmergency("911", labOriginated = false) {
             consulted = true
             true
         }
@@ -94,7 +97,7 @@ class RemoteEmergencyGuardTest {
         val emergencyDetector = EmergencyNumberDetector { it == "911" }
 
         assertFalse(
-            shouldRefuseRemoteEmergency("911", remoteOriginated = false) {
+            shouldRefuseLabEmergency("911", labOriginated = false) {
                 emergencyDetector.isEmergencyNumber(it)
             }
         )
@@ -120,7 +123,7 @@ class RemoteEmergencyGuardTest {
             "\"Desk 5\" <sip:911@pbx.example>"
         )
         for (number in reaching) {
-            assertTrue(number, shouldRefuseRemoteEmergency(number, remoteOriginated = true, isEmergency = detector))
+            assertTrue(number, shouldRefuseLabEmergency(number, labOriginated = true, isEmergency = detector))
         }
         val ordinary = listOf(
             "5551234,123", "+1 (416) 911-5555", "9115550100", "4169115555;12", "*101#", "sip:alice@pbx.example",
@@ -128,7 +131,7 @@ class RemoteEmergencyGuardTest {
             "sip:office112@pbx.example"
         )
         for (number in ordinary) {
-            assertFalse(number, shouldRefuseRemoteEmergency(number, remoteOriginated = true, isEmergency = detector))
+            assertFalse(number, shouldRefuseLabEmergency(number, labOriginated = true, isEmergency = detector))
         }
     }
 }

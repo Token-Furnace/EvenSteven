@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Мабільныя даныя</string>
     <string name="call_again">Патэлефанаваць зноў</string>
-    <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
     <string name="dialpad_line_offline">%1$s не ў сетцы</string>
     <string name="dialpad_sim_no_service">%1$s не мае сеткі</string>
     <string name="dialpad_sim_airplane">%1$s: уключаны рэжым палёту</string>
@@ -386,8 +385,8 @@
     <string name="notif_sms_role_lost_title">EvenSteven не з\'яўляецца вашай праграмай для SMS па змаўчанні</string>
     <string name="notif_sms_role_lost">Новыя SIM-паведамленні не будуць паказвацца тут. Каб яны зноў з\'явіліся тут, зрабіце EvenSteven праграмай для SMS па змаўчанні.</string>
     <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
-    <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
-    <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
+    <string name="notif_sms_not_saved">У вас новае паведамленне, якое не ўдалося захаваць. Вы можаце прачытаць яго толькі тут.</string>
+    <string name="notif_sms_receive_failed">У вас новае паведамленне, якое не ўдалося атрымаць. Прычына не пазначана.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -816,13 +815,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Рэзервовае капіраванне і аднаўленне</string>
     <string name="backup_action_title">Зрабіць рэзервовую копію наладак</string>
@@ -881,7 +873,7 @@
     <string name="captions_title">Жывыя субцітры</string>
     <string name="captions_subtitle">Пераўтвараць выклікі SIP у тэкст падчас размовы і захоўваць тэкст разам з выклікам</string>
     <string name="captions_consent_title">Уключыць жывыя субцітры?</string>
-    <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца. Калі вы ўключыце дыстанцыйнае кіраванне, спалучаная прылада зможа яго прачытаць.</string>
+    <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца.</string>
     <string name="captions_consent_confirm">Уключыць</string>
     <string name="captions_no_engine">Жывых субцітраў няма: рухавік распазнавання маўлення не гатовы. Праверце «Жывыя субцітры» у наладах.</string>
     <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў: іх выкарыстоўвае выклік на ўтрыманні.</string>
@@ -1088,9 +1080,9 @@
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
-    <string name="notif_sms_storage_full">You have a new message that could not be received. Phone storage is full</string>
-    <string name="sim_full_notice">SIM card is full. New messages may not be saved</string>
-    <string name="notif_android_code">Android code %1$d</string>
-    <string name="held_error_name">Android gave no reason</string>
-    <string name="notif_more_info">More info</string>
+    <string name="notif_sms_storage_full">У вас новае паведамленне, якое не ўдалося атрымаць. Памяць тэлефона поўная.</string>
+    <string name="sim_full_notice">SIM-карта поўная. Новыя паведамленні могуць не захоўвацца.</string>
+    <string name="notif_android_code">Код Android %1$d</string>
+    <string name="held_error_name">Android не назваў прычыны.</string>
+    <string name="notif_more_info">Падрабязней</string>
 </resources>

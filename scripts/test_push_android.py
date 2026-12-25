@@ -3,8 +3,8 @@
 Hermetic: tempfile copies of the real settings, Gradle files, manifests and
 sources are mutated only inside the copy; the real tree is also checked
 read-only. The merged-manifest assertions run against a synthetic merged
-manifest that mirrors what AGP emits (fully qualified names, the
-smsRoleProof flavor's exported SMS receiver, the removed Firebase service).
+manifest that mirrors what AGP emits (fully qualified names, the app's
+exported carrier-SMS receivers, the removed Firebase service).
 """
 
 import shutil

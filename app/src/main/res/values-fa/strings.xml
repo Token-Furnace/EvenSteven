@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">داده تلفن همراه</string>
     <string name="call_again">تماس دوباره</string>
-    <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
     <string name="dialpad_line_offline">%1$s آفلاین است</string>
     <string name="dialpad_sim_no_service">%1$s سرویس ندارد</string>
     <string name="dialpad_sim_airplane">%1$s: حالت هواپیما روشن است</string>
@@ -376,8 +375,8 @@
     <string name="notif_sms_role_lost_title">EvenSteven برنامه پیام‌رسانی پیش‌فرض شما نیست</string>
     <string name="notif_sms_role_lost">پیام‌های جدید SIM در اینجا نشان داده نمی‌شوند. برای اینکه دوباره در اینجا نشان داده شوند، EvenSteven را به‌عنوان برنامه پیام‌رسانی پیش‌فرض تنظیم کنید.</string>
     <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
-    <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
-    <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
+    <string name="notif_sms_not_saved">شما پیام جدیدی دارید که ذخیره نشد. فقط می‌توانید آن را اینجا بخوانید.</string>
+    <string name="notif_sms_receive_failed">شما پیام جدیدی دارید که دریافت نشد. دلیلی اعلام نشده است.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -792,13 +791,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
-    <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>
-    <string name="remote_control_banner_cd">کنترل از راه دور فعال است. برای پایان جلسه ضربه بزنید.</string>
-    <string name="remote_control_settings_title">کنترل از راه دور</string>
-    <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
-    <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">پشتیبان‌گیری و بازیابی</string>
     <string name="backup_action_title">پشتیبان‌گیری از تنظیمات</string>
@@ -857,7 +849,7 @@
     <string name="captions_title">زیرنویس زنده</string>
     <string name="captions_subtitle">تماس‌های SIP را هنگام صحبت به متن تبدیل کنید و متن را همراه تماس نگه دارید</string>
     <string name="captions_consent_title">زیرنویس زنده روشن شود؟</string>
-    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود. اگر کنترل از راه دور را روشن کنید، دستگاه جفت‌شده می‌تواند آن را بخواند.</string>
+    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود.</string>
     <string name="captions_consent_confirm">روشن کردن</string>
     <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «زیرنویس زنده» را در تنظیمات بررسی کنید.</string>
     <string name="captions_in_use_by_held_call">این تماس زیرنویس ندارد: تماس در انتظار از آن استفاده می‌کند.</string>
@@ -1064,9 +1056,9 @@
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
-    <string name="notif_sms_storage_full">You have a new message that could not be received. Phone storage is full</string>
-    <string name="sim_full_notice">SIM card is full. New messages may not be saved</string>
-    <string name="notif_android_code">Android code %1$d</string>
-    <string name="held_error_name">Android gave no reason</string>
-    <string name="notif_more_info">More info</string>
+    <string name="notif_sms_storage_full">شما پیام جدیدی دارید که دریافت نشد. حافظه گوشی پر است.</string>
+    <string name="sim_full_notice">کارت SIM پر است. ممکن است پیام‌های جدید ذخیره نشوند.</string>
+    <string name="notif_android_code">کد Android %1$d</string>
+    <string name="held_error_name">Android هیچ دلیلی اعلام نکرد.</string>
+    <string name="notif_more_info">اطلاعات بیشتر</string>
 </resources>

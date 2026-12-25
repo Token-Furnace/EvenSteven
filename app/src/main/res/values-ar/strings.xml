@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">بيانات الجوّال</string>
     <string name="call_again">اتصال مرة أخرى</string>
-    <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
     <string name="dialpad_line_offline">%1$s غير متصل</string>
     <string name="dialpad_sim_no_service">%1$s لا يوجد به خدمة</string>
     <string name="dialpad_sim_airplane">%1$s: وضع الطيران مفعّل</string>
@@ -396,8 +395,8 @@
     <string name="notif_sms_role_lost_title">EvenSteven ليس تطبيق الرسائل النصية الافتراضي لديك</string>
     <string name="notif_sms_role_lost">لن تظهر رسائل SIM الجديدة هنا. لإظهارها هنا مرة أخرى، اجعل EvenSteven تطبيق الرسائل النصية الافتراضي.</string>
     <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s, but only in EvenSteven. If you switch to another texting app, you will not see this text there.</string>
-    <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
-    <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
+    <string name="notif_sms_not_saved">لديك رسالة جديدة تعذّر حفظها. يمكنك قراءتها هنا فقط.</string>
+    <string name="notif_sms_receive_failed">لديك رسالة جديدة تعذّر استلامها. لم يُذكر أي سبب.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
@@ -840,13 +839,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">التحكم عبر %1$s</string>
-    <string name="remote_control_banner_tap_to_end">انقر لإنهاء الجلسة</string>
-    <string name="remote_control_banner_cd">التحكم عن بُعد نشط. انقر لإنهاء الجلسة.</string>
-    <string name="remote_control_settings_title">التحكم عن بُعد</string>
-    <string name="remote_control_settings_subtitle">عند التشغيل، يمكن لوحدة تحكم مقترنة قراءة هذا التطبيق والتحكم فيه. تنتهي الجلسات بعد 5 دقائق من الخمول. يؤدي إيقافه إلى إنهاء أي جلسة نشطة.</string>
-    <string name="remote_control_paired_keys">مفاتيح وحدة التحكم المقترنة: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">النسخ الاحتياطي والاستعادة</string>
     <string name="backup_action_title">نسخ الإعدادات احتياطيًا</string>
@@ -905,7 +897,7 @@
     <string name="captions_title">التسميات التوضيحية المباشرة</string>
     <string name="captions_subtitle">حوّل مكالمات SIP إلى نص أثناء التحدث واحتفظ بالنص مع المكالمة</string>
     <string name="captions_consent_title">تشغيل التسميات التوضيحية المباشرة؟</string>
-    <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد. إذا شغّلت التحكم عن بُعد، يمكن لجهاز مقترن قراءته.</string>
+    <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد.</string>
     <string name="captions_consent_confirm">تشغيل</string>
     <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"التسميات التوضيحية المباشرة\" في الإعدادات.</string>
     <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة: المكالمة المعلّقة تستخدمها.</string>
@@ -1112,9 +1104,9 @@
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
-    <string name="notif_sms_storage_full">You have a new message that could not be received. Phone storage is full</string>
-    <string name="sim_full_notice">SIM card is full. New messages may not be saved</string>
-    <string name="notif_android_code">Android code %1$d</string>
-    <string name="held_error_name">Android gave no reason</string>
-    <string name="notif_more_info">More info</string>
+    <string name="notif_sms_storage_full">لديك رسالة جديدة تعذّر استلامها. ذاكرة الهاتف ممتلئة.</string>
+    <string name="sim_full_notice">بطاقة SIM ممتلئة. قد لا تُحفظ الرسائل الجديدة.</string>
+    <string name="notif_android_code">رمز Android %1$d</string>
+    <string name="held_error_name">لم يذكر Android أي سبب.</string>
+    <string name="notif_more_info">مزيد من المعلومات</string>
 </resources>

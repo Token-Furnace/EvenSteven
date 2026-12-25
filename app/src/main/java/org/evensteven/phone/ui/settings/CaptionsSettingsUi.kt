@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.model.SlowPhoneCaptions
 
 /**
@@ -59,6 +60,11 @@ internal fun CaptionsConsentDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.captions_consent_body))
+                // Switch-on builds only: the paired-device note is shown
+                // when the LabControl variant provides it (null off).
+                LabControl.captionConsentNote(LocalContext.current)?.let { note ->
+                    Text(text = note, modifier = Modifier.padding(top = 8.dp))
+                }
                 npuPack?.takeIf { !it.licence.needsAcceptance }?.let { pack ->
                     val context = androidx.compose.ui.platform.LocalContext.current
                     val notice = remember(pack) {
