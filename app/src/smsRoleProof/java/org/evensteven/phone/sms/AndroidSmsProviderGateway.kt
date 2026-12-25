@@ -132,6 +132,8 @@ class AndroidSmsProviderGateway(
             throw security
         } catch (unverified: ProviderIdentityException) {
             return InsertAttempt.Failed(unverified.message.orEmpty())
+        } catch (e: RuntimeException) {
+            return InsertAttempt.Failed(e.javaClass.simpleName + ": verify " + (e.message?.take(120) ?: "no message"))
         }
         if (verified != id) {
             InsertAttempt.Failed("inserted inbox row could not be verified")
@@ -143,8 +145,14 @@ class AndroidSmsProviderGateway(
     } catch (unverified: ProviderIdentityException) {
         // Deterministic preconditions (e.g. missing subscription): no retry.
         InsertAttempt.Failed(unverified.message.orEmpty())
-    } catch (_: RuntimeException) {
-        InsertAttempt.Retryable(InsertFailureKind.PROVIDER_EXCEPTION, "provider insert failed")
+    } catch (e: RuntimeException) {
+        // Capture the real exception class and its cleaned message: a generic
+        // label would hide why the write failed (emulator repro: locked DB,
+        // thread allocation, provider disabled). Never the row address.
+        InsertAttempt.Retryable(
+            InsertFailureKind.PROVIDER_EXCEPTION,
+            e.javaClass.simpleName + ": " + (e.message?.take(120) ?: "no message"),
+        )
     }
 
     override fun findProviderId(message: StoredMessage): Long? = queryInbox(message)
@@ -185,8 +193,8 @@ class AndroidSmsProviderGateway(
             throw security
         } catch (unverified: ProviderIdentityException) {
             throw unverified
-        } catch (_: RuntimeException) {
-            throw ProviderIdentityException("provider inbox lookup failed")
+        } catch (e: RuntimeException) {
+            throw ProviderIdentityException(e.javaClass.simpleName + ": lookup " + (e.message?.take(120) ?: "no message"))
         }
     }
 

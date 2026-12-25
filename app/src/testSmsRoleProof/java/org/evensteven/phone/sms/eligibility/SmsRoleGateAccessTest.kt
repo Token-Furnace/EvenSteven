@@ -25,36 +25,33 @@ class SmsRoleGateAccessTest {
         assertTrue("startObserving must exist", start >= 0)
         val gate = src.indexOf("val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }", start)
         val observer = src.indexOf("val observer = object", start)
-        val register = src.indexOf("fun registerObserverOnce()", start)
+        val registerSites = src.split("\n").count { it.contains("state.registerObservers(observer)") }
         assertTrue(
-            "registration must be gated and deferred until the role is held",
-            gate > start && observer > start && register > observer &&
-                src.indexOf("registerObserverOnce()", gate) > gate,
+            "registration must be gated by role-held and deferred until held (sites=$registerSites)",
+            observer > start && gate > observer && registerSites >= 2,
         )
-        val recheck = src.indexOf("if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return", start)
+        val recheck = src.indexOf("if (!AndroidSmsRoleGate(context).isSmsRoleHeld())", start)
         val fire = src.indexOf("onChange()", recheck)
         assertTrue(
-            "a change after role loss must be dropped before it reads the provider",
+            "role loss detaches the observer before it reads the provider",
             recheck > observer && fire > recheck,
         )
     }
 
     @Test
     fun lostRoleAtStartWatchesForRegainInsteadOfDeadNoOp() {
-        val src = readSource("ProofCarrierSmsHistorySupport.kt")
-        val start = src.indexOf("fun startObserving(")
-        val body = src.substring(start, src.indexOf("override fun mmsAccessHeld", start))
+        val state = readSource("ProofObservingState.kt")
         assertTrue(
             "regain must be watched via the role-changed broadcast",
-            body.contains("ACTION_DEFAULT_SMS_PACKAGE_CHANGED"),
+            state.contains("ACTION_DEFAULT_SMS_PACKAGE_CHANGED"),
         )
         assertTrue(
             "the watcher registers the observer when the role returns",
-            body.contains("ContextCompat.registerReceiver") && body.contains("registerObserverOnce()"),
+            state.contains("ContextCompat.registerReceiver") && state.contains("registerObservers"),
         )
         assertTrue(
-            "closing unregisters both watcher and observer",
-            body.contains("unregisterReceiver") && body.contains("unregisterContentObserver"),
+            "role loss detaches and closing unregisters both",
+            state.contains("detachObserver") && state.contains("unregisterContentObserver"),
         )
     }
 }

@@ -421,28 +421,18 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext)
             }
         }.start()
-        val lock = Any()
-        var closed = false
-        var observerRegistered = false
-        var watcher: BroadcastReceiver? = null
+        val state = ProofObservingState(context, onChange)
         val observer = object : android.database.ContentObserver(
             android.os.Handler(android.os.Looper.getMainLooper()),
         ) {
             override fun onChange(selfChange: Boolean) {
                 cache = null; blockedCache = null
-                // Drop observation at once when the role is lost.
-                if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return
+                if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
+                    state.detachObserver(this)
+                    state.armRegainWatcher { state.registerObservers(this) }
+                    return
+                }
                 onChange()
-            }
-        }
-        fun registerObserverOnce() {
-            synchronized(lock) {
-                if (closed || observerRegistered) return
-                context.contentResolver.registerContentObserver(
-                    Telephony.Sms.CONTENT_URI, true, observer,
-                )
-                context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
-                observerRegistered = true
             }
         }
         // Provider observers are role-gated (AUDIT Q7): do not watch the SMS/MMS
@@ -451,43 +441,11 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // arriving after a regain are seen without an activity restart.
         val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
         if (heldAtStart) {
-            registerObserverOnce()
+            state.registerObservers(observer)
         } else {
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(receivedContext: Context?, intent: Intent?) {
-                    if (intent?.action != Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED) return
-                    val heldNow = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
-                    if (!heldNow) return
-                    synchronized(lock) {
-                        if (watcher != null && !closed) {
-                            runCatching { context.unregisterReceiver(watcher) }
-                            watcher = null
-                        }
-                    }
-                    registerObserverOnce()
-                    onChange()
-                }
-            }
-            watcher = receiver
-            runCatching {
-                ContextCompat.registerReceiver(
-                    context, receiver,
-                    IntentFilter(Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED),
-                    ContextCompat.RECEIVER_NOT_EXPORTED,
-                )
-            }.onFailure { watcher = null }
+            state.armRegainWatcher { state.registerObservers(observer) }
         }
-        return AutoCloseable {
-            synchronized(lock) {
-                closed = true
-                watcher?.let { runCatching { context.unregisterReceiver(it) } }
-                watcher = null
-                if (observerRegistered) {
-                    runCatching { context.contentResolver.unregisterContentObserver(observer) }
-                    observerRegistered = false
-                }
-            }
-        }
+        return AutoCloseable { state.close(observer) }
     }
 
     // ------------------------------------------------------------------

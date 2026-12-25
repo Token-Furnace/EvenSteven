@@ -410,10 +410,19 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
-    ) return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+    ) {
+        queueHeldText(context, complete, reason + ":no_permission")
+        return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+    }
     val manager = context.getSystemService(NotificationManager::class.java)
-        ?: return AlertOutcome.Suppressed("no_notification_manager")
-    if (!manager.areNotificationsEnabled()) return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+        ?: run {
+            queueHeldText(context, complete, reason + ":no_manager")
+            return AlertOutcome.Suppressed("no_notification_manager")
+        }
+    if (!manager.areNotificationsEnabled()) {
+        queueHeldText(context, complete, reason + ":notifications_off")
+        return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
+    }
     val channel = "sms_carrier"
     manager.createNotificationChannel(
         NotificationChannel(
@@ -423,6 +432,7 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         ),
     )
     if (manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) {
+        queueHeldText(context, complete, reason + ":channel_blocked")
         return AlertOutcome.Suppressed("notification_permission_off_or_channel_blocked")
     }
     val sender = complete.message.key.sender
@@ -471,7 +481,30 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     // A partial set would leave orphan ongoing fragments and a lying
     // record: withdraw what did post before reporting suppression.
     postedTags.forEach { runCatching { manager.cancel(it, 0) } }
+    queueHeldText(context, complete, reason)
     return AlertOutcome.Suppressed("alert_post_failed")
+}
+
+/**
+ * Durable fallback when a carrying notice cannot be posted at all
+ * (notifications denied/disabled, no manager, channel blocked, or the
+ * posting failed): queue the text in the reserved held-text queue so it is
+ * surfaced in the app at next start instead of silently discarded.
+ */
+private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, reason: String) {
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        runCatching { HeldTextQueue.schema(sql) }
+        HeldTextQueue.enqueue(
+            sql,
+            subscriptionId = complete.message.key.subscriptionId,
+            sender = complete.message.key.sender,
+            reference = complete.message.key.reference,
+            body = complete.message.body,
+            receivedAt = complete.message.completedAt,
+            reason = reason,
+        )
+    }
 }
 
 /**
@@ -516,6 +549,8 @@ internal fun notifyHeldTexts(context: Context) {
             }.getOrDefault(AlertOutcome.Suppressed("alert_post_failed"))
             if (outcome is AlertOutcome.Posted) {
                 runCatching { journal.markAlertAnnounced(ref.wireIdentity) }
+            } else {
+                queueHeldText(context, complete, "held_at_start:" + (outcome as? AlertOutcome.Suppressed)?.reason)
             }
         }
     }
