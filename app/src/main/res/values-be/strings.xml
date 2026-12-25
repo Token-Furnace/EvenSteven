@@ -304,6 +304,8 @@
     <string name="messages_no_sip_hint">Уключыце і зарэгіструйце SIP-акаўнт у Наладах для абмену паведамленнямі</string>
     <string name="messages_new">Новае SIP-паведамленне</string>
     <string name="messages_from_account">Адправіць праз SIP-акаўнт</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI або нумар (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Паведамленне</string>
     <string name="messages_send">Адправіць</string>
@@ -320,6 +322,7 @@
     <string name="messages_composer_picture">адпраўляецца адным паведамленнем з выявай</string>
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -349,6 +352,8 @@
     <string name="msgserver_failed">Не ўдалося выканаць спалучэнне. Пакажыце новы код і паспрабуйце яшчэ раз.</string>
     <string name="mailbox_no_number">Сюды пакуль не могуць прыходзіць паведамленні: увядзіце вышэй 10-значны нумар тэлефона (DID) гэтай лініі.</string>
     <string name="mailbox_other_number">Прыйшлі паведамленні для іншага нумара, яны не паказаны. Праверце 10-значны нумар тэлефона (DID) вышэй.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -367,6 +372,7 @@
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
     <string name="notif_carrier_not_sent">Не адпраўлена: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -733,6 +739,7 @@
     <string name="messages_mms_tap_to_retry">Націсніце, каб паўтарыць спампоўку</string>
     <string name="messages_mms_picture_not_sent">Фота нельга даслаць</string>
     <string name="messages_mms_gif_still_notice">Анімаваны малюнак занадта вялікі для SIM; будзе адпраўлены толькі нерухомы малюнак.</string>
+    <string name="messages_mms_video_too_large">Відэа занадта вялікае для SIM; нічога не адпраўлена.</string>
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>

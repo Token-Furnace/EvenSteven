@@ -691,10 +691,7 @@ class UnifiedCallCoordinator(
         if (sipCall != null && sipSecondary != null &&
             withSecondary.primaryCall?.callId == sipCall.callId &&
             engine?.canConference() == true &&
-            UnifiedCallActionPlanner.planMerge(
-                sipMergeDescriptor(sipCall),
-                sipMergeDescriptor(sipSecondary)
-            ) == MergeAction.SIP_MERGE_READY
+            mergeActionInStagedOrder() == MergeAction.SIP_MERGE_READY
         ) {
             withSecondary.copy(
                 primaryCall = withSecondary.primaryCall?.copy(canMerge = true)
@@ -1648,6 +1645,9 @@ class UnifiedCallCoordinator(
                 }
             }
             UnifiedCallActionPlanner.SwapAction.SIP_SWAP -> {
+                // #1064: the user now decides who is on hold — a user swap
+                // cancels merge staging (no automatic resume for a failed merge).
+                mergeStagedPrimaryCallId = null
                 // #1056: SIP+SIP swap — hold the active SIP leg first and
                 // resume the other only on CONFIRMED hold (the same
                 // never-act-before-confirmed rule as cross-transport).
@@ -1969,10 +1969,7 @@ class UnifiedCallCoordinator(
         if (primary.transportType == CallTransportType.SIP) {
             val primarySip = _sipActiveCall.value ?: return
             val secondarySip = _sipSecondaryLeg.value ?: return
-            val action = UnifiedCallActionPlanner.planMerge(
-                sipMergeDescriptor(primarySip),
-                sipMergeDescriptor(secondarySip)
-            )
+            val action = mergeActionInStagedOrder()
             if (action != MergeAction.SIP_MERGE_READY) {
                 onSipLog("mergeConference refused: transport=" + primary.transportType.name)
                 return
@@ -4858,12 +4855,23 @@ class UnifiedCallCoordinator(
             // The engine silence timer is global: a connecting secondary can be
             // the emergency leg (or stop being one), so recompute it here too.
             engine?.let { updateEngineSilenceHangup(it) }
+            // #1238: a connecting secondary is the talking call while the
+            // front call sits on hold — it must become the front slot so the
+            // large display, End call, Hold and Mute all act on it.
+            maybePromoteSecondary(updated)
         } else {
             _sipActiveCall.value = updated
-            SipForegroundService.showOngoingCallNotification(appContext, updated)
-            // #754: media may now be expected; the watchdog itself pauses on
-            // hold and on every non-ACTIVE phase.
-            startMediaWatchdog(callKey)
+            // #1238 repair: the front leg connected while still held (or a
+            // late connect after the secondary already talks) must re-point
+            // the front slot at the talking leg the same way; when it does,
+            // the promotion already notified and watchdogged the new front.
+            val promoted = _sipSecondaryLeg.value?.let { maybePromoteSecondary(it) } == true
+            if (!promoted) {
+                SipForegroundService.showOngoingCallNotification(appContext, updated)
+                // #754: media may now be expected; the watchdog itself pauses on
+                // hold and on every non-ACTIVE phase.
+                startMediaWatchdog(callKey)
+            }
         }
     }
 
@@ -5673,17 +5681,77 @@ class UnifiedCallCoordinator(
 
     private fun isSecondarySipCall(callKey: String): Boolean = _sipSecondaryLeg.value?.callId == callKey
 
+    /**
+     * #1238 repair: merge staging identity rides separately from the front
+     * slot order. Promotion (maybePromoteSecondary) re-points the front slot
+     * at the talking leg even while a merge is staged, so the primary that
+     * was held FOR staging (mergeStagedPrimaryCallId) can sit in the
+     * secondary slot. Merge planning must still see the staged pair in
+     * planner order (staged primary first) or the merge tile hides and
+     * mergeConference refuses exactly in the #1238 state.
+     */
+    private fun mergeActionInStagedOrder(): MergeAction {
+        val front = _sipActiveCall.value ?: return MergeAction.NONE
+        val secondary = _sipSecondaryLeg.value ?: return MergeAction.NONE
+        val stagedId = mergeStagedPrimaryCallId
+        val slotOrder = { UnifiedCallActionPlanner.planMerge(sipMergeDescriptor(front), sipMergeDescriptor(secondary)) }
+        if (stagedId == null || stagedId == front.callId) return slotOrder()
+        val staged = if (secondary.callId == stagedId) {
+            secondary
+        } else {
+            front.takeIf { it.callId == stagedId } ?: return slotOrder()
+        }
+        val other = if (secondary.callId == stagedId) front else secondary
+        return UnifiedCallActionPlanner.planMerge(sipMergeDescriptor(staged), sipMergeDescriptor(other))
+    }
+
+    /**
+     * #1238: keep the front slot holding the talking call. When the
+     * secondary leg becomes ACTIVE while the front call is ON_HOLD (a
+     * second call connected, or a held call resumed after a swap), swap
+     * the slots so End call / Hold / Mute — which act on the front slot —
+     * target the talking call, and the large display shows it. Hold and
+     * resume themselves stay engine-level mid-dialog requests (RFC 3261
+     * section 14); this only re-points the app's front slot at the leg
+     * that is actually talking. Mirrors the promotion #1064 performs on
+     * confirmed swap, extended to the dial-second-call path.
+     */
+    private fun maybePromoteSecondary(updatedSecondary: UnifiedCallInfo): Boolean {
+        val primary = _sipActiveCall.value ?: return false
+        if (primary.callId == updatedSecondary.callId) return false
+        if (!SipCallTransitions.shouldPromoteSecondary(primary, updatedSecondary)) return false
+        // #1064 semantics (bringSipCallToFront): the engines mute the
+        // microphone for all calls, so the promoted front inherits the mute
+        // the talking call must show, its captions follow it, and the audio
+        // devices re-read the new front slot. A stale field would show
+        // "muted" while the microphone is on (audible-when-muted).
+        val promoted = updatedSecondary.copy(isMuted = primary.isMuted)
+        captionPipelines[updatedSecondary.callId]?.setNearMuted(primary.isMuted)
+        _sipActiveCall.value = promoted
+        _sipSecondaryLeg.value = primary
+        onSipLog("sip_front_promoted")
+        onAudioDevicesChanged()
+        SipForegroundService.showOngoingCallNotification(appContext, promoted)
+        startMediaWatchdog(updatedSecondary.callId)
+        return true
+    }
+
     private fun updateSipCallById(callKey: String, transform: (UnifiedCallInfo) -> UnifiedCallInfo?): Boolean {
         val secondary = _sipSecondaryLeg.value
         if (secondary?.callId == callKey) {
             val updated = transform(secondary) ?: return false
             if (updated.callId == callKey) _sipSecondaryLeg.value = updated
+            maybePromoteSecondary(updated)
             return true
         }
         val primary = _sipActiveCall.value
         if (primary?.callId == callKey) {
             val updated = transform(primary) ?: return false
             if (updated.callId == callKey) _sipActiveCall.value = updated
+            // #1238 repair: a front-leg hold/remote-hold landing after the
+            // secondary is already ACTIVE must re-point the front slot at the
+            // talking leg (late hold-confirm race, remote peer hold).
+            _sipSecondaryLeg.value?.let { maybePromoteSecondary(it) }
             return true
         }
         return false
@@ -5728,9 +5796,13 @@ class UnifiedCallCoordinator(
             // Promote surviving secondary SIP leg to primary so it remains controllable.
             // #844: in one step, never through "no call": the user may be talking on
             // that leg, and a waiting SIM call would ring in full at the ear.
-            val promoted = _sipSecondaryLeg.value
+            // #1056/#1064: the engines mute the microphone for all calls, so the mute
+            // the user sees moves along. A stale one would show "muted" while the
+            // microphone is on.
+            val promoted = _sipSecondaryLeg.value?.copy(isMuted = info.isMuted)
             _sipActiveCall.value = promoted
             if (promoted != null) {
+                captionPipelines[promoted.callId]?.setNearMuted(promoted.isMuted)
                 _sipSecondaryLeg.value = null
                 SipForegroundService.showOngoingCallNotification(appContext, promoted)
                 // The ended primary held the engine silence timer (and the
