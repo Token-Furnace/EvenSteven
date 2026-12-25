@@ -61,7 +61,9 @@ class RecentsLabelVisibleTest {
                     onClearSelection = {},
                     onDeleteSelected = {},
                     onOpenCard = {},
-                    onClearSip = {}
+                    onClearSip = {},
+                    truncated = false,
+                    truncatedCap = 2000
                 )
             }
         }
@@ -87,7 +89,9 @@ class RecentsLabelVisibleTest {
                     onClearSelection = {},
                     onDeleteSelected = {},
                     onOpenCard = {},
-                    onClearSip = {}
+                    onClearSip = {},
+                    truncated = false,
+                    truncatedCap = 2000
                 )
             }
         }
