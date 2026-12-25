@@ -136,6 +136,7 @@
     <string name="phase_dialing">در حال شماره‌گیری…</string>
     <string name="phase_ringing">در حال زنگ خوردن…</string>
     <string name="phase_incoming">تماس ورودی</string>
+    <string name="call_waiting">تماس در انتظار</string>
     <string name="phase_connecting">در حال اتصال…</string>
     <string name="phase_active">در حال مکالمه</string>
     <string name="phase_on_hold">در انتظار</string>

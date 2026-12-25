@@ -265,9 +265,9 @@ object RingPolicy {
     /**
      * What one call means for a new incoming one. [heldHere] is true when this
      * phone put it on hold; when only the far end did, the user is still
-     * listening to that call. The same goes for a call [parkedByApp] because a
-     * SIM call came in, also after that SIM call gave up: its caller may ring
-     * again at once.
+     * listening to that call. The same goes for a call [parkedByApp] because
+     * its user answered a waiting SIM call (#827), also after that SIM call
+     * gave up: its caller may ring again at once.
      */
     fun occupancy(phase: CallPhase?, heldHere: Boolean, parkedByApp: Boolean = false): LineOccupancy = when (phase) {
         CallPhase.DIALING, CallPhase.RINGING, CallPhase.CONNECTING, CallPhase.ACTIVE -> LineOccupancy.ENGAGED
@@ -293,9 +293,8 @@ object RingPolicy {
     /**
      * True when an incoming call gets the call-waiting tone instead of the full
      * ring; see [RingArbiter]. A call that was already parked leaves the phone free to ring:
-     * the user may have put it down. But an active SIP call is parked by the
-     * app because the SIM call arrives, and that user still has the phone at
-     * the ear, so a call that [wasWaiting] keeps waiting.
+     * the user may have put it down. But a call that [wasWaiting] while the user
+     * was on one keeps waiting: the user still has the phone at the ear.
      */
     fun isCallWaiting(others: LineOccupancy, wasWaiting: Boolean): Boolean = when (others) {
         LineOccupancy.ENGAGED -> true

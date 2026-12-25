@@ -138,6 +138,7 @@
     <string name="phase_dialing">Выклік…</string>
     <string name="phase_ringing">Гудкі…</string>
     <string name="phase_incoming">Уваходны званок</string>
+    <string name="call_waiting">Выклік чакае</string>
     <string name="phase_connecting">Злучэнне…</string>
     <string name="phase_active">Ідзе размова</string>
     <string name="phase_on_hold">На ўтрыманні</string>

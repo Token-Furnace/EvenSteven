@@ -136,6 +136,7 @@
     <string name="phase_dialing">ئۇرۇۋاتىدۇ…</string>
     <string name="phase_ringing">سايراۋاتىدۇ…</string>
     <string name="phase_incoming">كەلگەن تېلېفون</string>
+    <string name="call_waiting">كۆتۈۋاتقان چاقىرىق</string>
     <string name="phase_connecting">ئۇلىنىۋاتىدۇ…</string>
     <string name="phase_active">سۆزلىشىۋاتىدۇ</string>
     <string name="phase_on_hold">كۈتۈش ھالىتىدە</string>

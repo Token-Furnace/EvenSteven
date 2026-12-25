@@ -100,7 +100,9 @@ class CellularCallManager(
     private val incomingRing: IncomingRingController,
     private val glyphManager: NothingGlyphManager,
     private val onCallLogDirty: () -> Unit,
-    private val onCellularIncomingWhileSipActive: () -> Unit,
+    // #827: called when a SIM call is answered while a SIP call may be active,
+    // so the coordinator can park SIP at answer time (never at ring time).
+    private val onCellularAnsweredWhileSipActive: () -> Unit,
     // Issue #59 fix 2: a refused cellular merge (no conferenceable leg,
     // no merge capability, or a Telecom call throwing) is silent today;
     // this callback lets the coordinator log that refusal category-only.
@@ -371,12 +373,13 @@ class CellularCallManager(
         if (isIncoming) screenRingingCall(call)
         val quiet = screened.isQuiet(call)
         if (isIncoming) {
-            // #844: before the next line puts an active SIP call on hold, so the
-            // ring decision still sees that the user is on a call.
+            // #844/#827: the ring decision sees the live SIP call (it stays
+            // active while this SIM call rings), so the ringing call gets the
+            // call-waiting tone instead of the full ring. SIP is parked only
+            // when the user answers, never here.
             incomingRing.sync()
         }
         if (isIncoming && !quiet) {
-            onCellularIncomingWhileSipActive()
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
 
@@ -1036,11 +1039,13 @@ class CellularCallManager(
 
     private fun refreshState(removed: Call? = null) {
         // A quiet call answered on a watch or headset shows up now, and only now
-        // must a SIP call make way for it.
+        // must a SIP call make way for it (#827: at answer time, never at ring
+        // time; ordinary answered calls are caught by the coordinator's
+        // snapshot transition, the app's own answers by its answer dispatch).
         val answeredQuietly = calls.filter {
             it.stateCompat() in ANSWERED_STATES && screened.onAnswered(it)
         }
-        if (answeredQuietly.isNotEmpty()) onCellularIncomingWhileSipActive()
+        if (answeredQuietly.isNotEmpty()) onCellularAnsweredWhileSipActive()
 
         // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
         // Release callback and id first, or a later onCallRemoved would return

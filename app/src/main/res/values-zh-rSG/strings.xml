@@ -135,6 +135,7 @@
     <string name="phase_dialing">拨号中…</string>
     <string name="phase_ringing">响铃中…</string>
     <string name="phase_incoming">来电</string>
+    <string name="call_waiting">通话等待</string>
     <string name="phase_connecting">连接中…</string>
     <string name="phase_active">通话中</string>
     <string name="phase_on_hold">保持中</string>
