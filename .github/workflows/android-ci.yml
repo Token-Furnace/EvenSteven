@@ -583,7 +583,7 @@ jobs:
             shell/build/outputs/bundle/release/shell-release.aab
 
       - name: Check merged Play release permissions
-        run: python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+        run: python3 scripts/check_play_manifest.py --mode sms app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
 
       - name: Check merged Play release push components (#19)
         run: |
