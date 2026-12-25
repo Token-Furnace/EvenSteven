@@ -19,6 +19,7 @@ import org.evensteven.phone.sip.AudioOnlyProviderPolicy
 import org.evensteven.phone.sip.BluetoothAudioRoutePolicy
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.IncomingAccountSnapshot
+import org.evensteven.phone.sip.MediaHealthState
 import org.evensteven.phone.sip.SipEndReason
 import org.evensteven.phone.sip.parseReasonHeader
 
@@ -1323,6 +1324,21 @@ object SipCallTransitions {
      */
     fun interruptedBadgeLabel(rtpOnlyInterrupt: Boolean, noSoundLabel: String, connectionLostLabel: String): String =
         if (rtpOnlyInterrupt) noSoundLabel else connectionLostLabel
+
+    /**
+     * #1295: an engine/PBX-first end that arrives while the watchdog badge
+     * is showing (MEDIA_INTERRUPTED on the watched call) with NO pending
+     * local end (a user hang-up always records one) keeps the media-lost
+     * reason instead of classifying as a plain outgoing end. Established
+     * and recovery states do not qualify; neither do secondary legs (the
+     * watchdog only ever watches the primary).
+     */
+    fun endedWhileInterrupted(
+        hasPendingLocalEnd: Boolean,
+        watchdogState: MediaHealthState,
+        isWatchdogCall: Boolean,
+    ): Boolean =
+        !hasPendingLocalEnd && isWatchdogCall && watchdogState == MediaHealthState.MEDIA_INTERRUPTED
 
     fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
