@@ -38,6 +38,9 @@ class SmsTextSimLinesSourceTest {
     fun labelFallbackThroughEffectiveLabel() {
         val s = source()
         assertTrue("systemLabel from the subscription", s.contains("systemLabel = sub.label"))
-        assertTrue("empty label falls back to SIM slot name", s.contains(".effectiveLabel") || s.contains("slotIndex >= 0"))
+        // The blank-label fallback (SIM <slot+1> through slotIndex >= 0) lives in
+        // core-model SimLineDescriptor.effectiveLabel, pinned by its own tests;
+        // the wiring must carry the descriptor with slotIndex intact.
+        assertTrue("descriptor with slotIndex reaches the line", s.contains("slotIndex = sub.slotIndex"))
     }
 }
