@@ -117,6 +117,7 @@ class BluetoothPlaybackHoldPolicyTest {
         // Worst connected (~1008 ms) + worst output lag (357 ms) + poll
         // headroom; pinned so the fit is deliberate, not drifted.
         assertEquals(1600L, limit)
+        assertEquals(200L, BluetoothAudioRoutePolicy.PLAYBACK_HOLD_SETTLE_MS)
         assertFalse(BluetoothAudioRoutePolicy.playbackHoldExpired(limit - 1))
         assertTrue(BluetoothAudioRoutePolicy.playbackHoldExpired(limit))
         assertTrue(BluetoothAudioRoutePolicy.playbackHoldExpired(limit + 5000))
