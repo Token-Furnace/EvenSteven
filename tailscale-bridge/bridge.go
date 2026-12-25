@@ -1418,6 +1418,12 @@ func RebindRelays() {
 // immediately). Answered legs are untouched; unanswered legs take the failure
 // branch (orphan-listen + fresh registration traffic). Returns false when any
 // non-in-call leg failed.
+//
+// Scope note: UDP-transport tunnel legs produce no kept-leg verdict by design
+// (F is TCP/TLS-only; a UDP leg's survival relies on the C-rule socket
+// reopen gate plus the wake packet, not on a far-end CRLF answer), so a
+// UDP-only tunnel phone is vacuously healthy here and refreshes only through
+// the other gates (G4 fixture-blocked).
 func KeptLegsHealthy() bool {
 	mu.Lock()
 	list := make([]*sipRelayInstance, 0, len(relays))
@@ -1440,9 +1446,10 @@ func KeptLegsHealthy() bool {
 			if sess.isClosed() || sess.remoteConn == nil {
 				continue
 			}
-			if r.hasEstablishedPair() {
-				// In-call guard: check-only, log already done by the kick;
-				// skip waiting so later legs are not delayed.
+			if r.sessIsCallLeg(sess) {
+				// The call's own signaling session: check-only (its kick was
+				// logged checkOnly=true); never failOrphanListen a live call
+				// leg, and do not wait on its verdict.
 				continue
 			}
 			res := r.crlfEvaluate(sess)
@@ -1527,7 +1534,7 @@ func kickKeptLegPings() {
 			if sess.isClosed() || sess.remoteConn == nil {
 				continue
 			}
-			checkOnly := r.hasEstablishedPair()
+			checkOnly := r.sessIsCallLeg(sess)
 			ch := make(chan bool, 1)
 			// deadline margin: window + 600ms covers the 500ms send-retry sleep
 			// inside crlfPingLeg before its answer wait starts.
@@ -1605,13 +1612,19 @@ func kickUdpWake() {
 		}
 		r.mu.Lock()
 		tail := r.udpTail
-		host, port := r.remoteHost, r.remotePort
+		host := r.remoteHost
 		r.mu.Unlock()
 		if tail == nil {
 			continue
 		}
-		remoteAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(host, strconv.Itoa(port)))
+		// #1241 D8: named tailnet remotes (MagicDNS *.ts.net, peer DNSNames)
+		// are invisible to the system resolver, so resolve through the
+		// tailnet-aware path (tsnet peer status / cachedRemoteIP) the relay
+		// already keeps, never net.ResolveUDPAddr alone; log the skip reason
+		// instead of a silent continue.
+		remoteAddr, err := r.resolveUdpWakeAddr()
 		if err != nil {
+			emitLog("SIP relay UDP wake skipped remote=" + host + " reason=" + err.Error())
 			continue
 		}
 		// Keepalive-style double-CRLF bytes; the relay never fabricates SIP

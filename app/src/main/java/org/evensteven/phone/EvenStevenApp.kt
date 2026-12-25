@@ -118,6 +118,10 @@ class EvenStevenApp : Application() {
     private val captionSpeedThread = Executors.newSingleThreadExecutor { work ->
         thread(start = false, isDaemon = true, name = "caption-speed", priority = Thread.MIN_PRIORITY) { work.run() }
     }
+    /** #1241 D3: kept-leg verdicts run off the main looper (Go blocks up to ~2.6s). */
+    private val networkCheckExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "network-kept-leg-check").apply { isDaemon = true }
+    }
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
     lateinit var providerMessages: ProviderMessageService
@@ -598,11 +602,21 @@ class EvenStevenApp : Application() {
                     // check still refreshes via the existing path (F failure
                     // branch). Mixed phones keep today's refresh byte-for-byte.
                     if (TunnelNetworkGate.tunnelOnly(accounts)) {
-                        if (embeddedTailscaleManager.keptLegsHealthy()) {
-                            callCoordinator.onSipLog("Network switched while Tailscale active — tunnel lines untouched")
-                        } else {
-                            callCoordinator.onSipLog("Network switched while Tailscale active — kept leg failed, refreshing SIP registrations")
-                            callCoordinator.refreshSipRegistrations()
+                        // #1241 D3: the kept-leg verdict blocks in Go up to the
+                        // kick deadline (~2.6s unanswered); evaluating it on the
+                        // main looper freezes the UI mid network switch. Run the
+                        // check on the background worker and post the decision
+                        // back to main; onNetworkRecovered itself returns promptly.
+                        networkCheckExecutor.execute {
+                            val healthy = embeddedTailscaleManager.keptLegsHealthy()
+                            Handler(Looper.getMainLooper()).post {
+                                if (healthy) {
+                                    callCoordinator.onSipLog("Network switched while Tailscale active — tunnel lines untouched")
+                                } else {
+                                    callCoordinator.onSipLog("Network switched while Tailscale active — kept leg failed, refreshing SIP registrations")
+                                    callCoordinator.refreshSipRegistrations()
+                                }
+                            }
                         }
                     } else {
                         callCoordinator.onSipLog("Network switched while Tailscale active — refreshing SIP registrations")

@@ -849,8 +849,12 @@ class EmbeddedTailscaleManager(
         }.getOrDefault("").takeIf { it.isNotBlank() }
     }
 
-    /** #1241 F: kept-connection check result for tunnel legs. */
-    fun keptLegsHealthy(): Boolean = runCatching { nativeBridge.keptLegsHealthy() }.getOrDefault(true)
+    /** #1241 F: kept-connection check result for tunnel legs. Fail-closed on
+     * any exception (bridge mid-teardown, JNI throw, AAR-less build): unknown
+     * kept-leg state must take the refresh branch, never silently "healthy"
+     * (fail-open would skip refreshSipRegistrations exactly when the verdict is
+     * unknown; the repo's own convention is fail-closed, see ensureSipRelay). */
+    fun keptLegsHealthy(): Boolean = runCatching { nativeBridge.keptLegsHealthy() }.getOrDefault(false)
 
     /** Issue #491: relay auth token for a SOCKS+TURN relay. See [sipRelayToken]. */
     fun socksTurnRelayToken(

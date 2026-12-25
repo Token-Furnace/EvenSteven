@@ -19,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	tslocal "tailscale.com/client/local"
 	"tailscale.com/tsnet"
 )
 
@@ -1619,6 +1620,12 @@ func (s *sipRelayInstance) orphanDeliverOrHold(sess *inboundFramedSession, frame
 	sess.orphanHold = append(sess.orphanHold, frame)
 	sess.orphanHoldBytes += len(frame)
 	sess.mu.Unlock()
+	// #1241 D9: note the held request ring-once BEFORE it can be retransmitted
+	// while held — without dupNoteRequest a far-end retransmission of the same
+	// request passes dupSuppress (never noted) and is held again, then flushed
+	// twice when the conn authenticates (ring-once broken in the held window).
+	// The map is bounded and cleared with the orphan window (removeOrphan).
+	s.dupNoteRequest(raw)
 	return true
 }
 
@@ -3281,11 +3288,23 @@ func (s *sipRelayInstance) serveFramedSession(ctx context.Context, sess *inbound
 				// to this conn's fresh remote.
 				if ifs, ok := adopted.(*inboundFramedSession); ok {
 					if err := ifs.writeRemote(rewritten); err != nil {
-						sess.close()
-						return
+						// The orphaned leg's remote died mid-write: close only
+						// the failed leg (ifs) so the failure branch isolates
+						// it; this conn's fresh session (sess, e.g. the fresh
+						// REGISTER transport) must survive untouched.
+						ifs.close()
+						emitLog("SIP relay adopted-leg remote write failed, closed failed leg remote=" + remoteAddrString(ifs.remoteConn))
+						continue
 					}
 					continue
 				}
+				// Non-inboundFramedSession adoption: no remote-write seam is
+				// exposed on the adoptableSession interface for these types,
+				// and the blind write to this conn's fresh remote is exactly
+				// what the comment above forbids — drop the frame with a log
+				// instead of guessing a route.
+				emitLog("SIP relay adopted-leg non-framed session frame dropped remote=" + remoteAddrString(sess.remoteConn))
+				continue
 			}
 			if err := sess.writeRemote(rewritten); err != nil {
 				sess.close()
@@ -4715,6 +4734,33 @@ func (s *sipRelayInstance) hasEstablishedPair() bool {
 	return false
 }
 
+// sessIsCallLeg reports whether sess carries an established call dialog of
+// this instance (the call's own signaling session) — the per-session in-call
+// determination. An instance-level pair guard would skip EVERY session of the
+// relay while any call is up, including the registration kept legs that share
+// the relay instance (same host:port:transport), silencing their kept-leg
+// verdict for the whole call. Registration dialogs register their own
+// adoptByCallID entries, so only the established call's dialog session matches.
+func (s *sipRelayInstance) sessIsCallLeg(sess *inboundFramedSession) bool {
+	s.mu.Lock()
+	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
+	pairs = append(pairs, s.videoRelays...)
+	s.mu.Unlock()
+	s.adoptMu.Lock()
+	defer s.adoptMu.Unlock()
+	for _, p := range pairs {
+		if p.callID == "" || !p.isEstablished() {
+			continue
+		}
+		if as, ok := s.adoptByCallID[p.callID]; ok {
+			if ifs, ok2 := as.(*inboundFramedSession); ok2 && ifs == sess {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *sipRelayInstance) callEstablished(callID string) bool {
 	s.mu.Lock()
 	pairs := append([]*mediaRelayPair(nil), s.audioRelays...)
@@ -5240,8 +5286,12 @@ func (s *sipRelayInstance) resolveRemoteUdp(ctx context.Context) (*net.UDPAddr, 
 	lookupCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	lc, err := s.srv.LocalClient()
-	if err == nil {
+	var lc *tslocal.Client
+	var lcErr error
+	if s.srv != nil {
+		lc, lcErr = s.srv.LocalClient()
+	}
+	if lcErr == nil && lc != nil {
 		if status, err := lc.Status(lookupCtx); err == nil && status != nil {
 			needle := strings.ToLower(strings.TrimSuffix(s.remoteHost, "."))
 			for _, peer := range status.Peer {
@@ -5275,6 +5325,16 @@ func (s *sipRelayInstance) resolveRemoteUdp(ctx context.Context) (*net.UDPAddr, 
 		return &net.UDPAddr{IP: cached, Port: s.remotePort}, nil
 	}
 	return nil, fmt.Errorf("cannot resolve %s", s.remoteHost)
+}
+
+// resolveUdpWakeAddr resolves the relay remote for the C-rule wake packet
+// through the tailnet-aware path (tsnet peer DNSNames / MagicDNS status plus
+// the last-known-IP cache), never the system resolver alone: named tailnet
+// remotes are invisible to it and would be silently skipped. IP literals
+// resolve direct; unresolvable remotes return an error so callers log the
+// skip reason.
+func (r *sipRelayInstance) resolveUdpWakeAddr() (*net.UDPAddr, error) {
+	return r.resolveRemoteUdp(context.Background())
 }
 
 func (s *sipRelayInstance) cleanupLoop(ctx context.Context) {
