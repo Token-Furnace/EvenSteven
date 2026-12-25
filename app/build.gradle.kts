@@ -379,7 +379,7 @@ android {
 
     defaultConfig {
         applicationId = "org.evensteven.phone"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 36
         versionCode = 12
         // Literal on purpose: repo text tooling (fdroid_checks, release

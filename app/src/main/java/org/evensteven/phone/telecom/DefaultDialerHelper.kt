@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.SubscriptionManager
@@ -16,13 +15,9 @@ object DefaultDialerHelper {
 
     fun isDefaultDialer(context: Context): Boolean {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-                roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
-            } else {
-                val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-                tm?.defaultDialerPackage == context.packageName
-            }
+            // minSdk 33 (#851): RoleManager exists on every supported device.
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
         }.getOrDefault(false)
     }
 
@@ -60,18 +55,11 @@ object DefaultDialerHelper {
 
     fun createRequestDefaultDialerIntent(context: Context): Intent? {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
-                    roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER)
-                } else {
-                    null
-                }
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER)
             } else {
-                @Suppress("DEPRECATION")
-                Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).apply {
-                    putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, context.packageName)
-                }
+                null
             }
         }.getOrNull()
     }
@@ -81,20 +69,17 @@ object DefaultDialerHelper {
      * returns and on every resume (there is no public role-holder broadcast).
      *
      * This is separate from the dialer role: reading it never changes the
-     * Phone, SMS or default-dialer defaults. Below API 29 nothing is supported.
+     * Phone, SMS or default-dialer defaults. The role model is API 29+, and
+     * the app floor is 33 (#851), so it is always supported.
      */
     fun callScreeningRoleState(context: Context): ScreeningRoleState {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return ScreeningRoleState(supported = false, roleAvailable = false, roleHeld = false)
-        }
         return runCatching {
             val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
             ScreeningRoleState(
-                supported = true,
                 roleAvailable = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true,
                 roleHeld = roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true,
             )
-        }.getOrDefault(ScreeningRoleState(supported = true, roleAvailable = false, roleHeld = false))
+        }.getOrDefault(ScreeningRoleState(roleAvailable = false, roleHeld = false))
     }
 
     /**
@@ -104,16 +89,12 @@ object DefaultDialerHelper {
      */
     fun createRequestCallScreeningRoleIntent(context: Context): Intent? {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-                if (roleManager != null &&
-                    roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
-                    !roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
-                ) {
-                    roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
-                } else {
-                    null
-                }
+            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            if (roleManager != null &&
+                roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
+                !roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+            ) {
+                roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
             } else {
                 null
             }
@@ -140,12 +121,7 @@ object DefaultDialerHelper {
             }
         }
         val filter = IntentFilter(TelecomManager.ACTION_DEFAULT_DIALER_CHANGED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            context.registerReceiver(receiver, filter)
-        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         receiver
     }.getOrNull()
 
