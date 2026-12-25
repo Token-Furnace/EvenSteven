@@ -1522,15 +1522,22 @@ class UnifiedCallCoordinator(
      * the answer window) wins over every arm.
      */
     fun onSimCallAnsweredTransition() {
-        val primary = _sipActiveCall.value ?: return
-        // No SIP call: keep the ring-time arms until the SIM ring ends without
-        // an answer clears them (ring-end clear covers this answer-less path).
-        if (primary.phase == CallPhase.ENDED || primary.phase == CallPhase.DISCONNECTING ||
-            primary.phase == CallPhase.IDLE
-        ) {
-            // #1230 hygiene: this answer can never re-assert an ended/idle SIP
-            // call; do not leave the ring-time arms stale until the next ring.
-            clearSimRingMuteArms()
+        // #1230 path 2 (two-leg promotion): evaluate arms per live SIP leg, not
+        // only the current front slot. Promotion (maybePromoteSecondary) can
+        // move the ring-time-muted leg to the secondary slot between the
+        // snapshot and the answer; a front-only read then misses its arm, and
+        // the stamp-blessed delivery to the promoted front consumes the flip
+        // blessing with no re-assert. Snapshot/latch/stamp all key by callId,
+        // so each live leg is judged on its own arms below.
+        val legs = listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)
+            .filter { it.phase != CallPhase.ENDED && it.phase != CallPhase.DISCONNECTING &&
+                it.phase != CallPhase.IDLE }
+            .distinctBy { it.callId }
+        if (legs.isEmpty()) {
+            // No live SIP call: an ended/idle primary clears the arms (this
+            // answer can never re-assert it); no SIP call at all keeps them
+            // until the SIM ring ends without an answer clears them.
+            if (_sipActiveCall.value != null) clearSimRingMuteArms()
             return
         }
         // The platform flip's service-wide true->false echo may have raced ahead
@@ -1539,40 +1546,38 @@ class UnifiedCallCoordinator(
         // still fires (#1178-cand2 per-leg scoping: only a stamp naming this
         // very leg inside the window is the answer flip's blessing).
         val origin = telecomUnmuteOrigin
-        val flipBlessed = origin != null &&
-            origin.callId == primary.callId &&
-            SystemClock.elapsedRealtime() - origin.atMs < AnswerFlipCooldown.WINDOW_MS
+        val now = SystemClock.elapsedRealtime()
         // #1230 rc-actions option B (verdict 00:24Z): mirror the app-funnel
         // answer-entry guard order exactly — clear the genuine-unmute origin
         // stamp, stamp the artefact event, arm the #1207 cooldown when not
         // already open. Consumers unchanged.
         telecomUnmuteOrigin = null
         markTelecomMuteArtefactEvent()
-        if (!AnswerFlipCooldown.open(SystemClock.elapsedRealtime())) AnswerFlipCooldown.arm()
-        if (sipConnections[primary.callId] == null) {
-            // #1230 hygiene: without the connection no re-assert push is
-            // possible; do not leave the ring-time arms stale until the next
-            // ring.
-            clearSimRingMuteArms()
-            return
-        }
-        val mutedAtSimRing = primary.callId in simRingMutedSipCallIds
-        val mutedSinceRing = primary.callId in mutedSinceRingSipCallIds
+        if (!AnswerFlipCooldown.open(now)) AnswerFlipCooldown.arm()
+        val snapshot = simRingMutedSipCallIds
+        val latch = mutedSinceRingSipCallIds
         simRingMutedSipCallIds = emptySet()
         mutedSinceRingSipCallIds = emptySet()
-        // A genuine user unmute that landed well before this answer (outside
-        // the answer window) must win: do not re-mute a call the user unmuted
-        // on purpose. Inside the window a racing unmute is dropped fail-safe
-        // (#1207 semantics; the user re-toggles).
-        val userUnmutedLongBefore =
-            !primary.isMuted && !flipBlessed &&
-                sipLastUnmuteApplyAtMs[primary.callId]?.let { SystemClock.elapsedRealtime() - it > AnswerFlipCooldown.WINDOW_MS } == true
-        // Guarded re-assert, scoped to the primary SIP connection only — never
-        // service-wide (a service-wide re-push would mute the answered SIM leg
-        // and trip session-latch side effects; rc-actions rejected option C).
-        if ((primary.isMuted || flipBlessed || mutedAtSimRing || mutedSinceRing) &&
-            !userUnmutedLongBefore
-        ) sipConnections[primary.callId]?.setMuted(true)
+        for (leg in legs) {
+            if (sipConnections[leg.callId] == null) continue
+            val flipBlessed = origin != null &&
+                origin.callId == leg.callId &&
+                now - origin.atMs < AnswerFlipCooldown.WINDOW_MS
+            // A genuine user unmute that landed well before this answer (outside
+            // the answer window) must win for that leg: do not re-mute a call
+            // the user unmuted on purpose. Inside the window a racing unmute
+            // is dropped fail-safe (#1207 semantics; the user re-toggles).
+            val userUnmutedLongBefore =
+                !leg.isMuted && !flipBlessed &&
+                    sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it > AnswerFlipCooldown.WINDOW_MS } == true
+            // Guarded re-assert, scoped to this leg's SIP connection only —
+            // never service-wide (a service-wide re-push would mute the
+            // answered SIM leg and trip session-latch side effects; rc-actions
+            // rejected option C).
+            if ((leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch) &&
+                !userUnmutedLongBefore
+            ) sipConnections[leg.callId]?.setMuted(true)
+        }
     }
 
     fun declineCurrentOrById(callId: String? = null, transportHint: CallTransportType? = null) {

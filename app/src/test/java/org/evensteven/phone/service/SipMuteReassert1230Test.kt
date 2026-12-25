@@ -73,7 +73,7 @@ class SipMuteReassert1230Test {
         assertFalse("funnel must not service-wide re-push", funnel.contains("connection.setMuted(true)"))
         assertTrue(
             "restored re-assert push scoped to primary connection, null-safe",
-            funnel.contains("sipConnections[primary.callId]?.setMuted(true)")
+            funnel.contains("sipConnections[leg.callId]?.setMuted(true)")
         )
         assertTrue(
             "existing suppressed re-push seam unchanged in handler",
@@ -91,7 +91,7 @@ class SipMuteReassert1230Test {
     @Test
     fun funnel_noSipCall_noOp() {
         val guard = funnel.substringBefore("telecomUnmuteOrigin = null")
-        assertTrue("no SIP call returns before any guard churn", guard.contains("?: return"))
+        assertTrue("no SIP call keeps arms, ended leg clears them", guard.contains("_sipActiveCall.value != null") && guard.contains("return"))
     }
 
     // ------------------------------------------- cellular listener detection
@@ -140,7 +140,7 @@ class SipMuteReassert1230Test {
         assertTrue("flip blessing captured before clear", captureAt >= 0 && clearAt > captureAt)
         assertTrue(
             "blessing scoped to this primary leg inside the window",
-            funnel.contains("origin.callId == primary.callId") &&
+            funnel.contains("origin.callId == leg.callId") &&
                 funnel.contains("< AnswerFlipCooldown.WINDOW_MS")
         )
     }
@@ -211,15 +211,15 @@ class SipMuteReassert1230Test {
         assertTrue("latch arm in the re-assert condition", funnel.contains("mutedSinceRing"))
         assertTrue(
             "latch arm beside snapshot arm",
-            funnel.contains("mutedAtSimRing || mutedSinceRing")
+            funnel.contains("leg.callId in snapshot || leg.callId in latch")
         )
-        val readAt = funnel.indexOf("val mutedSinceRing = primary.callId in mutedSinceRingSipCallIds")
+        val readAt = funnel.indexOf("val latch = mutedSinceRingSipCallIds")
         val clearAt = funnel.indexOf("mutedSinceRingSipCallIds = emptySet()")
         assertTrue("latch read present", readAt >= 0)
         assertTrue("latch clear present", clearAt >= 0)
         assertTrue("funnel reads latch before consuming it", readAt >= 0 && clearAt > readAt)
         assertTrue("snapshot cleared with latch", funnel.contains("simRingMutedSipCallIds = emptySet()"))
-        val snapshotReadAt = funnel.indexOf("val mutedAtSimRing = primary.callId in simRingMutedSipCallIds")
+        val snapshotReadAt = funnel.indexOf("val snapshot = simRingMutedSipCallIds")
         val snapshotClearAt = funnel.indexOf("simRingMutedSipCallIds = emptySet()")
         assertTrue("snapshot read before clear", snapshotReadAt >= 0 && snapshotClearAt > snapshotReadAt)
     }
@@ -230,20 +230,20 @@ class SipMuteReassert1230Test {
         // user-unmute-long-before exclusion guards the push.
         assertTrue(
             "all four arms join the condition",
-            funnel.contains("primary.isMuted || flipBlessed || mutedAtSimRing || mutedSinceRing")
+            funnel.contains("leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch")
         )
         assertTrue("exclusion present", funnel.contains("userUnmutedLongBefore"))
         val excludeAt = funnel.indexOf("userUnmutedLongBefore")
-        val pushAt = funnel.indexOf("sipConnections[primary.callId]?.setMuted(true)")
+        val pushAt = funnel.indexOf("sipConnections[leg.callId]?.setMuted(true)")
         assertTrue("push present", pushAt >= 0)
         assertTrue("exclusion guards the re-assert push", excludeAt >= 0 && excludeAt < pushAt)
         assertTrue(
             "exclusion reads the single-site unmute stamp outside the window",
-            funnel.contains("sipLastUnmuteApplyAtMs[primary.callId]?.let")
+            funnel.contains("sipLastUnmuteApplyAtMs[leg.callId]?.let")
         )
         assertTrue(
             "exclusion never fights a raced flip blessing",
-            funnel.contains("!primary.isMuted && !flipBlessed")
+            funnel.contains("!leg.isMuted && !flipBlessed")
         )
     }
 
@@ -254,11 +254,12 @@ class SipMuteReassert1230Test {
         // them stale; the no-SIP-call return keeps arms until ring-end clear.
         val ended = funnel.substringAfter("CallPhase.ENDED").substringBefore("val origin = telecomUnmuteOrigin")
         assertTrue("ended/idle return clears arms", ended.contains("clearSimRingMuteArms()"))
-        val nullConnection = funnel.substringAfter("sipConnections[primary.callId] == null")
-            .substringBefore("val mutedAtSimRing")
-        assertTrue("null-connection return clears arms", nullConnection.contains("clearSimRingMuteArms()"))
+        val nullConnection = funnel.substringAfter("sipConnections[leg.callId] == null")
+            .substringBefore("val flipBlessed")
+        assertTrue("null-connection leg skipped, other legs still evaluated", nullConnection.contains("continue"))
+        assertTrue("funnel evaluates secondary leg too (promotion path 2)", funnel.contains("_sipSecondaryLeg.value"))
         val guard = funnel.substringBefore("telecomUnmuteOrigin = null")
-        assertTrue("no SIP call keeps arms until ring-end clear", guard.contains("?: return"))
+        assertTrue("no SIP call keeps arms until ring-end clear", guard.contains("_sipActiveCall.value != null"))
     }
 
     @Test
