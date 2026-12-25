@@ -208,6 +208,9 @@ class LinphoneEngine(
     // down under the open re-INVITE (RFC 3261 section 14.2 500 rule). Cleared
     // when the rebuild happens by any other path.
     private val pendingRebuilds = HashSet<String>()
+    // #1314 fix shape: lines dropped from the wanted set while a call runs on
+    // them keep their account until the call has ended (drainRemovals).
+    private val pendingRemovals = HashSet<String>()
     // #1314: true while drainPendingRebuilds rebuilds one deferred account; the
     // single-account syncAccounts call must not purge the other accounts.
     private var rebuildingDeferred = false
@@ -966,6 +969,36 @@ class LinphoneEngine(
         return false
     }
 
+    // #1314 fix shape (c): calls still in setup - the dialog is not confirmed
+    // yet, so no in-dialog re-INVITE may start and no registration refresh may
+    // reconnect under them.
+    private val CALL_SETUP_STATES = setOf(
+        Call.State.IncomingReceived,
+        Call.State.PushIncomingReceived,
+        Call.State.OutgoingInit,
+        Call.State.OutgoingProgress,
+        Call.State.OutgoingRinging,
+        Call.State.OutgoingEarlyMedia,
+        Call.State.IncomingEarlyMedia,
+    )
+
+    /**
+     * #1314 fix shape (c): relay rebound gate - false while an in-dialog call
+     * update is unanswered or any live call is still in setup, unless a line
+     * carrying those calls is really broken (recovery owed even mid-call, gate
+     * true). Really broken lines still recover.
+     */
+    private fun relayReboundGate(): Boolean {
+        val setupKeys = calls.entries.filter { (key, _) -> key !in endedKeys }
+            .filter { (_, call) -> runCatching { call.state }.getOrNull() in CALL_SETUP_STATES }
+            .map { it.key }
+        if (!callUpdateOpen() && setupKeys.isEmpty()) return true
+        val lines = HashSet(openUpdateCallLineIds())
+        setupKeys.forEach { key -> accountIdOfCallKey(key)?.let { lines.add(it) } }
+        if (lines.any { registrationReallyBroken(it) }) return true
+        return false
+    }
+
     private fun registrationReallyBroken(id: String): Boolean {
         val acc = accounts[id] ?: return false
         return runCatching { acc.state }.getOrNull() in reallyBrokenStates
@@ -1019,6 +1052,27 @@ class LinphoneEngine(
     }
 
     /**
+     * #1314 fix shape: apply removals that syncAccounts postponed while a live
+     * call ran on the line (dropped from wanted / refused teardown rides
+     * drainPendingRebuilds). Runs only once the line's calls have ended; a
+     * re-added line cancels its postponement in syncAccounts.
+     */
+    private fun drainRemovals() {
+        if (pendingRemovals.isEmpty()) return
+        // #1314 fix shape: only lines whose own calls have ended drain; a line
+        // still carrying a live call keeps its account until that call ended.
+        val stillLive = pendingRemovals.filter { lineHasLiveCall(it) }.toSet()
+        if (stillLive.size == pendingRemovals.size) return
+        val ids = pendingRemovals.filter { it !in stillLive }.toList()
+        pendingRemovals.clear()
+        pendingRemovals.addAll(stillLive)
+        ids.forEach { id ->
+            if (!accounts.containsKey(id)) return@forEach
+            removeAccount(id)
+        }
+    }
+
+    /**
      * #1314: rebuild ONE deferred account in place - the Admitted/Refused
      * rebuild for [acc] and nothing else. Must never re-run syncAccounts with a
      * single-account list: syncAccounts purges (accounts.keys - wanted.keys),
@@ -1044,12 +1098,28 @@ class LinphoneEngine(
         if (closedFlag) return
         if (!rebuildingDeferred) drainPendingRebuilds()
         val wanted = list.filter { it.enabled }.associateBy { it.id }
+        if (!rebuildingDeferred) {
+            // #1314: a line re-added to the wanted set cancels its postponed removal.
+            pendingRemovals.removeAll(wanted.keys)
+        }
 
         // #1314: drain's single-account rebuild re-enters here; it must rebuild
         // one account in place WITHOUT the purge, which would tear down every
         // other account (accounts.keys - wanted.keys) while rebuilding one.
         if (!rebuildingDeferred) {
-            (accounts.keys - wanted.keys).toList().forEach { removeAccount(it) }
+            drainRemovals()
+            val orphaned = (accounts.keys - wanted.keys).toList()
+            // #1314 fix shape: while a call is live the orphan purge must not
+            // tear down other lines' accounts mid-call - a line dropped from
+            // the wanted set while a call runs on it is postponed until its
+            // call has ended (drainRemovals); live-call lines survive, other
+            // orphans keep the teardown.
+            val orphanedLive = orphaned.filter { lineHasLiveCall(it) }
+            orphanedLive.forEach { id ->
+                pendingRemovals.add(id)
+                log("SIP line removal postponed until its call ended (#1314)")
+            }
+            (orphaned - orphanedLive).forEach { removeAccount(it) }
         }
 
         wanted.values.forEach { acc ->
@@ -1079,6 +1149,26 @@ class LinphoneEngine(
             )
             when (verdict) {
                 is LinphoneAccountGate.Refused -> {
+                    if (churnDeferredWhileCallRunning(
+                            accounts.containsKey(acc.id),
+                            lineHasLiveCall(acc.id),
+                            registrationReallyBroken(acc.id)
+                        )
+                    ) {
+                        // #1314 fix shape: syncAccounts Refused removeAccount(acc.id)
+                        // while a call runs goes AFTER the call - the refused
+                        // (disabled/deleted) line's teardown is postponed until
+                        // its call has ended (drainRemovals) and it never
+                        // registers again while refused; really broken lines
+                        // (Failed) still tear down mid-call, recovery owed. The
+                        // refusal verdict still publishes now.
+                        pendingRemovals.add(acc.id)
+                        listener.onRegistrationChanged(
+                            AccountStatus(acc.id, verdict.state, verdict.detail)
+                        )
+                        verdict.log?.let { log(it) }
+                        return@forEach
+                    }
                     removeAccount(acc.id)
                     listener.onRegistrationChanged(
                         AccountStatus(acc.id, verdict.state, verdict.detail)
@@ -1285,6 +1375,13 @@ class LinphoneEngine(
 
     override fun reinviteActiveRelayCalls(relayKey: String) {
         if (closedFlag) return
+        // #1314 fix shape (c): while an in-dialog call update is unanswered or a
+        // live call is still in setup the re-INVITE sweep must not fire (RFC 3261
+        // section 14.1); really broken lines still recover (gate true).
+        if (!relayReboundGate()) {
+            log("SOCKS+TURN relay rebound re-INVITE deferred while call update open / setup (#1314)")
+            return
+        }
         val matching = calls.entries.filter { (key, _) ->
             key !in endedKeys && isMatchingSocksTurnCall(key, relayKey)
         }.toList()
@@ -4597,8 +4694,11 @@ class LinphoneEngine(
         ) settleOurCallUpdate(settlingKey)
         if (state in DIALOG_TRANSACTION_OPEN_STATES) openTransactionsSeen = true
         noteTransactionsIdle()
-        if (pendingRebuilds.isNotEmpty()) {
-            mainHandler.post { drainPendingRebuilds() }
+        if (pendingRebuilds.isNotEmpty() || pendingRemovals.isNotEmpty()) {
+            mainHandler.post {
+                drainPendingRebuilds()
+                drainRemovals()
+            }
         }
         when (state) {
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {

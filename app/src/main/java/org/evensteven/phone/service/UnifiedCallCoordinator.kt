@@ -2622,10 +2622,10 @@ class UnifiedCallCoordinator(
         // same dialog MUST return a 500 (Server Internal Error) response to
         // the second INVITE and MUST include a Retry-After header field with a
         // randomly chosen value of between 0 and 10 seconds." Stranding the
-        // dialog also hides the far side's hang-up: RFC 3261 section 15 keeps
-        // the callee from sending BYE before the ACK or a timeout ("hanging up
-        // would result in a BYE after the ACK is received ... As per the rules
-        // above, a BYE can't be sent"), so the missed-hang-up symptom follows
+        // dialog also hides the far side's hang-up: RFC 3261 section 15:
+        // "However, the callee's UA MUST NOT send a BYE on a confirmed dialog
+        // until it has received an ACK for its 2xx response or until the
+        // server transaction times out." - so the missed-hang-up symptom follows
         // the torn connection. Really broken lines still recover (gate true).
         if (!eng.refreshGate()) {
             onSipLog("SIP registration refresh deferred while call update open")
@@ -2735,6 +2735,19 @@ class UnifiedCallCoordinator(
     fun onSocksTurnRelayRebound(relayKey: String) {
         onSipLog("SOCKS+TURN relay rebound — refreshing active calls")
         val eng = engine ?: return
+        // #1314 fix shape (c): on relay rebound neither the re-INVITE sweep nor
+        // the registration refresh may fire while a call update is unanswered
+        // (early-dialog setup states included) - RFC 3261 section 14.2 UAS
+        // Behavior: a second INVITE before the final response to a first INVITE
+        // with a lower CSeq sequence number on the same dialog MUST be answered
+        // with a 500 and a Retry-After. Really broken lines still recover
+        // (gate true). The rebound refresh is OWED once the gate opens again
+        // (armOwedRefresh).
+        if (!eng.refreshGate()) {
+            onSipLog("SOCKS+TURN relay rebound deferred while call update open")
+            armOwedRefresh(networkReturn = false)
+            return
+        }
         eng.reinviteActiveRelayCalls(relayKey)
         eng.refreshRegistrations()
     }
