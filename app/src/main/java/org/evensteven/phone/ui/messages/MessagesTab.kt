@@ -52,6 +52,7 @@ import org.evensteven.phone.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.messaging.ProviderMessageService
 import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus

@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
 import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.InCallTags
+import org.evensteven.phone.ui.incall.InCallTags
 import org.evensteven.phone.model.ScamCallCheckVerdict
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.evensteven.phone.scamcheck.ScamCallCheckSurface
