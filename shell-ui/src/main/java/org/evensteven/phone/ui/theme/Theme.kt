@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -76,8 +77,7 @@ fun EvenStevenTheme(
     }
 
     val baseScheme = when {
-        // Dynamic color is API 31+ and the floor is 33 (#851): always available.
-        dynamicColor -> {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }

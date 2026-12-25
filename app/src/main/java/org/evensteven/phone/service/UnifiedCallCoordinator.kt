@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -4456,11 +4457,12 @@ class UnifiedCallCoordinator(
         // request-state transition, so a denied Bluetooth request never reaches
         // Telecom or the engine, never records itself in call state (slice-2
         // pending cannot stick on "Waiting for route") and the displayed route
-        // stays previous. BLUETOOTH_CONNECT is API 31+ and the floor is 33
-        // (#851), so the permission is always meaningful.
-        // Non-BT routes short-circuit before any permission read (zero behavior change).
-        val granted = route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
-        if (!bluetoothRoutePermitted(route, granted)) {
+        // stays previous. API < 31 has no BLUETOOTH_CONNECT: no-op there,
+        // matching MainPermissionDecisions startup gating. Non-BT routes
+        // short-circuit before any permission read (zero behavior change).
+        val sdkAtLeast31 = Build.VERSION.SDK_INT >= 31
+        val granted = !sdkAtLeast31 || route != AudioRoute.BLUETOOTH || bluetoothConnectGranted()
+        if (!bluetoothRoutePermitted(route, sdkAtLeast31, granted)) {
             refuseBluetoothRoute(BluetoothRouteRefusal.PERMISSION_DENIED)
             return
         }
@@ -4724,16 +4726,20 @@ class UnifiedCallCoordinator(
     /**
      * #831 dedupe input: live platform comm-device read at decision
      * time, mirroring the engine-side helper of the same shape
-     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET; unreadable reads false).
-     * Synchronous read - the provider's sampled snapshot can lag a
-     * just-cleared device, and a dead BT route must never be taken for
-     * "already active".
+     * (API 31+: TYPE_BLUETOOTH_SCO/TYPE_BLE_HEADSET, else legacy
+     * isBluetoothScoOn; unreadable reads false). Synchronous read —
+     * the provider's sampled snapshot can lag a just-cleared device,
+     * and a dead BT route must never be taken for "already active".
      */
     private fun bluetoothCommDeviceActiveNow(): Boolean = runCatching {
         val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             ?: return false
-        am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+        } else {
+            @Suppress("DEPRECATION") am.isBluetoothScoOn
+        }
     }.getOrDefault(false)
 
     // ---------------------------------------------------------------- VoipEngineListener

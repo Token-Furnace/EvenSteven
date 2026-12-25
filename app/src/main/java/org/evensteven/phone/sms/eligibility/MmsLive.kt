@@ -231,11 +231,15 @@ internal object MmsLive {
         // Anything else is decoded from the stream at reduced size: the source
         // may be of any size, memory stays bounded by the decoded picture.
         // ImageDecoder also turns the picture upright: the new JPEG has no EXIF
-        // orientation. ImageDecoder is API 28+, always present at the #851 floor.
-        val bmp = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, u)) { d, info, _ ->
-            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            d.setTargetSampleSize(MmsRules.sampleSize(info.size.width, info.size.height))
-            d.setOnPartialImageListener { true }
+        // orientation. Android 8 lacks it and keeps the stored orientation.
+        val bmp = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, u)) { d, info, _ ->
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                d.setTargetSampleSize(MmsRules.sampleSize(info.size.width, info.size.height))
+                d.setOnPartialImageListener { true }
+            }
+        } else {
+            open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = MmsRules.sampleSize(o.outWidth, o.outHeight) }) }!!
         }
         val long = maxOf(bmp.width, bmp.height)
         val still = MmsRules.fit(cap, long) { edge ->

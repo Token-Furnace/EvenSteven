@@ -4,6 +4,7 @@ package org.evensteven.phone.screening
  * Coordinates screening policy with the current role and permission state.
  *
  * Fail-open contract for incoming calls:
+ *  - unsupported OS (< SDK 29)          -> respond ALLOW
  *  - stale role snapshot               -> respond ALLOW (only while still authorized)
  *  - role reported unavailable but held -> screening still runs: Samsung
  *    reports isRoleAvailable=false even for a held/grantable
@@ -68,6 +69,9 @@ class ScreeningCoordinator(
     ): ScreeningOutcome {
         val start = clockMs()
         val before = snapshots.snapshot(start)
+
+        // Unsupported OS: fail open.
+        if (before.sdkInt < ScreeningRoleOptIn.MIN_SDK) return ScreeningOutcome.Allow
 
         // Revocation, permission loss or ineligible component: never respond.
         // Role loss outranks staleness: no API call may follow it.

@@ -60,11 +60,9 @@ class InCallRecentsExclusionTest {
     fun incallActivity_blanksTheRecentsScreenshotAsBackstop() {
         val line = incallSrc.lines().firstOrNull { it.contains("setRecentsScreenshotEnabled(false)") }
         assertNotNull("InCallActivity must blank the Recents thumbnail", line)
-        // Floor 33 (#851): setRecentsScreenshotEnabled is API 33, so the call
-        // is unconditional and no version guard may remain.
         assertTrue(
-            "setRecentsScreenshotEnabled must not be version-guarded at the 33 floor",
-            !line!!.contains("SDK_INT")
+            "setRecentsScreenshotEnabled is API 33+ and minSdk is 26: the call must be guarded",
+            line!!.contains("SDK_INT") && line.contains("33")
         )
         assertTrue(
             "FLAG_SECURE is the backstop for the live card the screenshot switch misses",

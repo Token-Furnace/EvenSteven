@@ -296,13 +296,13 @@ class CallScreeningBoundaryContractTest {
         assertEquals(ScreeningOutcome.NoResponse, outcome)
     }
 
-    // ---- sdkInt field is informational at the 33 floor ----
+    // ---- unsupported OS / SDK boundary ----
 
     @Test
-    fun preFloorSdkField_noLongerGates_roleGateApplies() {
-        // Floor 33 (#851): sdkInt is informational, so a snapshot carrying a
-        // pre-33 value with no role/eligibility/permission responds NO
-        // RESPONSE (Telecom proceeds) instead of the old blanket ALLOW.
+    fun unsupported_sdk28_fails_open_allow_even_when_role_not_held() {
+        // SDK gate is checked before the role gate in current code: below
+        // MIN_SDK the coordinator responds ALLOW (fail open) regardless of
+        // the (meaningless below 29) held/eligible/permission fields.
         val outcome = boundaryCoordinator(
             snaps = listOf(
                 snap(
@@ -316,13 +316,14 @@ class CallScreeningBoundaryContractTest {
             times = listOf(0L),
         ).onIncomingCall(incoming())
 
-        assertEquals(ScreeningOutcome.NoResponse, outcome)
+        assertEquals(ScreeningOutcome.Allow, outcome)
+        assertAllowResponse(outcome)
     }
 
     @Test
-    fun policyAppliesRegardlessOfSdkFieldValue() {
+    fun sdk29_exactly_min_supported_policy_applies() {
         val outcome = boundaryCoordinator(
-            snaps = listOf(snap(sdkInt = 28), snap(sdkInt = 29)),
+            snaps = listOf(snap(sdkInt = ScreeningRoleOptIn.MIN_SDK), snap(sdkInt = 29)),
             config = rejectUnknownConfig,
             times = listOf(0L, 0L),
         ).onIncomingCall(incoming())

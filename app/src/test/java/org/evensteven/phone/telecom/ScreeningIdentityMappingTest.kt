@@ -6,10 +6,9 @@ import org.junit.Test
 
 /**
  * Issue #36 (PR1): a blank Telecom display name is only a confirmed unsaved
- * caller when the name could actually have been resolved (contacts permission
- * granted); otherwise identity is unattributable and the rules must fail open
- * via [CallerIdentity.ContactsUnavailable]. The API 30 display-name gate is
- * gone at the #851 floor (33), so only the permission decides.
+ * caller when the name could actually have been resolved (API 30+ and the
+ * contacts permission granted); otherwise identity is unattributable and
+ * the rules must fail open via [CallerIdentity.ContactsUnavailable].
  */
 class ScreeningIdentityMappingTest {
 
@@ -17,15 +16,15 @@ class ScreeningIdentityMappingTest {
     fun nonBlankNameIsSaved() {
         assertEquals(
             CallerIdentity.Saved("Bug"),
-            callerIdentity(displayName = "Bug", contactsPermissionGranted = true)
+            callerIdentity(displayName = "Bug", sdkInt = 35, contactsPermissionGranted = true)
         )
     }
 
     @Test
-    fun resolvedNameWinsEvenWithoutPermission() {
+    fun resolvedNameWinsEvenBelowApi30OrWithoutPermission() {
         assertEquals(
             CallerIdentity.Saved("Bug"),
-            callerIdentity(displayName = "Bug", contactsPermissionGranted = false)
+            callerIdentity(displayName = "Bug", sdkInt = 29, contactsPermissionGranted = false)
         )
     }
 
@@ -33,11 +32,19 @@ class ScreeningIdentityMappingTest {
     fun blankNameWithResolutionAvailableIsUnsaved() {
         assertEquals(
             CallerIdentity.Unsaved,
-            callerIdentity(displayName = null, contactsPermissionGranted = true)
+            callerIdentity(displayName = null, sdkInt = 35, contactsPermissionGranted = true)
         )
         assertEquals(
             CallerIdentity.Unsaved,
-            callerIdentity(displayName = "  ", contactsPermissionGranted = true)
+            callerIdentity(displayName = "  ", sdkInt = 30, contactsPermissionGranted = true)
+        )
+    }
+
+    @Test
+    fun blankNameBelowApi30IsContactsUnavailable() {
+        assertEquals(
+            CallerIdentity.ContactsUnavailable,
+            callerIdentity(displayName = null, sdkInt = 29, contactsPermissionGranted = true)
         )
     }
 
@@ -45,11 +52,11 @@ class ScreeningIdentityMappingTest {
     fun blankNameWithoutContactsPermissionIsContactsUnavailable() {
         assertEquals(
             CallerIdentity.ContactsUnavailable,
-            callerIdentity(displayName = null, contactsPermissionGranted = false)
+            callerIdentity(displayName = null, sdkInt = 35, contactsPermissionGranted = false)
         )
         assertEquals(
             CallerIdentity.ContactsUnavailable,
-            callerIdentity(displayName = "", contactsPermissionGranted = false)
+            callerIdentity(displayName = "", sdkInt = 35, contactsPermissionGranted = false)
         )
     }
 }

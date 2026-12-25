@@ -174,18 +174,19 @@ internal fun DefaultDialerBanner(isDefaultDialer: Boolean, onRequestDefaultDiale
 }
 
 /**
- * Independent CALL_SCREENING role banner (#35). The button shows for
- * REQUEST_SCREENING (in-app role request) and for OPEN_DEFAULT_APPS_SETTINGS
- * (devices whose RoleManager reports the role unavailable, e.g. Samsung:
- * grant from system Default-apps settings instead). Separate from the
- * default-dialer banner: granting screening never changes Phone, SMS or
- * dialer defaults.
+ * Independent CALL_SCREENING role banner (#35). Hidden only when the role
+ * is UNAVAILABLE (unsupported SDK). The button shows for REQUEST_SCREENING
+ * (in-app role request) and for OPEN_DEFAULT_APPS_SETTINGS (devices whose
+ * RoleManager reports the role unavailable, e.g. Samsung: grant from
+ * system Default-apps settings instead). Separate from the default-dialer
+ * banner: granting screening never changes Phone, SMS or dialer defaults.
  */
 @Composable
 internal fun CallScreeningBanner(
     action: ScreeningRoleAction,
     onRequestScreeningRole: () -> Unit
 ) {
+    if (action == ScreeningRoleAction.UNAVAILABLE) return
     val held = action == ScreeningRoleAction.ALREADY_HELD
     val showRequest = action == ScreeningRoleAction.REQUEST_SCREENING ||
         action == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS

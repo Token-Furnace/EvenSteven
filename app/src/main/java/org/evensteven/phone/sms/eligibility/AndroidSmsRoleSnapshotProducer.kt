@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import java.util.concurrent.atomic.AtomicBoolean
 import org.evensteven.smsprovider.SmsRoleGate
 import org.evensteven.smsprovider.SmsRoleSnapshot
@@ -42,20 +43,29 @@ class AndroidSmsRoleSnapshotProducer(private val context: Context) {
                 context.checkSelfPermission(Manifest.permission.SEND_SMS) ==
                 PackageManager.PERMISSION_GRANTED
         }.getOrNull()
-        // RoleManager is API 29+ and the app floor is 33 (#851).
-        val roleManager = runCatching {
-            context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-        }.getOrNull() ?: return observationFailedSnapshot()
-        val roles = runCatching {
-            roleManager.isRoleAvailable(RoleManager.ROLE_SMS) to
-                roleManager.isRoleHeld(RoleManager.ROLE_SMS)
-        }.getOrNull() ?: return observationFailedSnapshot()
-        val (roleAvailable, roleHeld) = roles
-        if (roleHeld) lastHeld.set(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = runCatching {
+                context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
+            }.getOrNull() ?: return observationFailedSnapshot()
+            val roles = runCatching {
+                roleManager.isRoleAvailable(RoleManager.ROLE_SMS) to
+                    roleManager.isRoleHeld(RoleManager.ROLE_SMS)
+            }.getOrNull() ?: return observationFailedSnapshot()
+            val (roleAvailable, roleHeld) = roles
+            if (roleHeld) lastHeld.set(true)
+            return smsRoleSnapshotOf(
+                roleSupported = true,
+                roleAvailable = roleAvailable,
+                roleHeld = roleHeld,
+                wasHeld = lastHeld.get(),
+                permissionsGranted = permissionsGranted ?: false,
+                observationFailed = permissionsGranted == null,
+            )
+        }
         return smsRoleSnapshotOf(
-            roleSupported = true,
-            roleAvailable = roleAvailable,
-            roleHeld = roleHeld,
+            roleSupported = false,
+            roleAvailable = false,
+            roleHeld = false,
             wasHeld = lastHeld.get(),
             permissionsGranted = permissionsGranted ?: false,
             observationFailed = permissionsGranted == null,

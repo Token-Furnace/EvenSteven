@@ -5,7 +5,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -240,9 +242,10 @@ class AndroidSmsSender(
         private const val SENT_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         // Mutable: the platform adds the status report ("pdu", "format") as a
-        // fill-in, which an immutable PendingIntent ignores. FLAG_MUTABLE is
-        // API 31+, always available at the #851 floor.
-        private val DELIVERED_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        // fill-in, which an immutable PendingIntent ignores. Before Android 12
+        // there is no such flag and every PendingIntent is mutable.
+        private val DELIVERED_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
 
         /** Senders still waiting for reports, by message id. */
         private val live = ConcurrentHashMap<String, AndroidSmsSender>()
@@ -262,7 +265,14 @@ class AndroidSmsSender(
 
         /** SmsManager for [subscriptionId], or null when it cannot be bound. */
         fun smsManagerFor(context: Context, subscriptionId: Int): SmsManager? = runCatching {
-            SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
+            } else if (subscriptionId == SubscriptionManager.getDefaultSmsSubscriptionId()) {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            } else {
+                null
+            }
         }.getOrNull()
     }
 }

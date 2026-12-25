@@ -4,6 +4,8 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.provider.Telephony
 import android.provider.Telephony.Sms
 import android.telephony.SubscriptionManager
 import org.evensteven.phone.sms.eligibility.AndroidSmsRoleSnapshotProducer
@@ -23,10 +25,15 @@ import org.evensteven.smspersistence.StoredMessage
  */
 class AndroidSmsRoleGate(private val context: Context) : SmsRoleGate {
 
-    // RoleManager is API 29+ and the app floor is 33 (#851): the role snapshot
-    // is the only path, fail-closed on a failed observation.
+    // API 29+: answer from a RoleManager snapshot, fail-closed on a failed
+    // observation. Below API 29 there is no RoleManager, so the existing
+    // default-SMS-package check is kept unchanged.
     override fun isSmsRoleHeld(): Boolean =
-        SnapshotSmsRoleGate(AndroidSmsRoleSnapshotProducer(context)).isSmsRoleHeld()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            SnapshotSmsRoleGate(AndroidSmsRoleSnapshotProducer(context)).isSmsRoleHeld()
+        } else {
+            Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+        }
 }
 
 class AndroidSmsProviderGateway(

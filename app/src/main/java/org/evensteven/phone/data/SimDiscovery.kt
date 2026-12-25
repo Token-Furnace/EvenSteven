@@ -37,6 +37,11 @@ internal class SimDiscovery(private val context: Context) {
         val handles = allHandles.filter {
             it.userHandle == Process.myUserHandle() && it.componentName.packageName != context.packageName
         }
+        if (Build.VERSION.SDK_INT < 30) {
+            val legacy = handles.mapNotNull { handle -> readSimAccount(handle, counts) }
+            counts.logIfAny()
+            return legacy
+        }
 
         // Account metadata may require phone-number access. The handle mapping does not.
         val phone = checkNotNull(context.getSystemService(TelephonyManager::class.java))
@@ -75,6 +80,7 @@ internal class SimDiscovery(private val context: Context) {
                     ownPackage = handle.componentName.packageName == context.packageName,
                     metadataPresent = account != null,
                 ),
+                legacyApi = false,
             )
             if (decision == SimEligibilityDecision.ELIGIBLE) {
                 handle to sim
@@ -125,6 +131,36 @@ internal class SimDiscovery(private val context: Context) {
 
     private fun SubscriptionInfo.supportsVoice() =
         Build.VERSION.SDK_INT < 35 || SubscriptionManager.SERVICE_CAPABILITY_VOICE in serviceCapabilities
+
+    // API 26–29 has no public subscription lookup by handle. Never infer a slot from list order.
+    private fun readSimAccount(
+        handle: PhoneAccountHandle,
+        counts: ExclusionCounts,
+    ): BoundSimLine<PhoneAccountHandle>? {
+        val account = telecom?.getPhoneAccount(handle)
+        if (account == null) {
+            // Unchanged legacy behavior: unreadable metadata means no line (counted only).
+            counts.metadataFailures++
+            return null
+        }
+        val decision = eligibilityOf(
+            SimDescriptor(
+                subscriptionId = null,
+                capabilities = account.capabilities,
+                selfManaged = account.hasCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED),
+                enabled = account.isEnabled,
+                supportsTel = account.supportsUriScheme(PhoneAccount.SCHEME_TEL),
+                ownPackage = handle.componentName.packageName == context.packageName,
+            ),
+            legacyApi = true,
+        )
+        if (decision != SimEligibilityDecision.ELIGIBLE) {
+            counts.record(decision, handle)
+            return null
+        }
+        val line = SimLineDescriptor(handle.lineId(), -1, account.label?.toString().orEmpty(), highlightColor = account.highlightColor)
+        return BoundSimLine(line, handle)
+    }
 }
 
 /**

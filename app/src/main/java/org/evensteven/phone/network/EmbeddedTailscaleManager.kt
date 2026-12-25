@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -412,9 +413,7 @@ class EmbeddedTailscaleManager(
                     val hostAddr = la.address?.hostAddress?.substringBefore('%') ?: return@forEach
                     addrsArr.put("$hostAddr/${la.prefixLength}")
                 }
-                // minSdk 33 (#851): LinkProperties.mtu is API 29+, so only the
-                // "unset" (0) case still needs the 1500 default.
-                val mtu = if (lp.mtu > 0) lp.mtu else 1500
+                val mtu = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && lp.mtu > 0) lp.mtu else 1500
                 arr.put(
                     JSONObject().apply {
                         put("name", ifName)

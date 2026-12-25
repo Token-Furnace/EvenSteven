@@ -111,11 +111,10 @@ class BluetoothRouteReacquireWiringTest {
             "call.outputAudioDevice = output",
             "SCO must be re-asserted before the SDK output device restarts the stream"
         )
-        // Floor 33 (#851): the legacy pre-31 SCO path is gone; only the
-        // communication-device path may remain in the engine.
-        assertFalse(
-            "legacy SCO calls must be gone at the 33 floor",
-            engine.contains("am.startBluetoothSco()") || engine.contains("am.stopBluetoothSco()")
+        // The legacy-only path must remain for pre-31.
+        assertTrue(
+            "pre-31 legacy SCO start must remain",
+            engine.contains("startBluetoothSco()")
         )
     }
 

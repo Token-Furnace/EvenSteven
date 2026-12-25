@@ -94,13 +94,7 @@ class FlightSmsRxReceiverExitTableTest {
         val root = File("/var/tmp/opencode/partC-gate-${System.nanoTime()}").apply { mkdirs() }
         startCapture(root)
         try {
-            // A throwing gate through the receiver's gateFor seam: deterministic on the host,
-            // where SDK_INT is 0 and the real gate can no longer throw (the pre-29 branch is
-            // gone at the 33 floor, and every RoleManager lookup is runCatching-wrapped into
-            // an observation-failed snapshot, which answers ROLE_LOST, not an exception).
-            val receiver = SmsDeliveryEligibilityReceiver(
-                ExitIntake(), {}, { _, _ -> },
-            ) { org.evensteven.smsprovider.SmsRoleGate { throw RuntimeException("gate boom") } }
+            val receiver = SmsDeliveryEligibilityReceiver()
             receiver.onReceive(fakeAppContext(), FakeIntent(android.provider.Telephony.Sms.Intents.SMS_DELIVER_ACTION))
             waitForFinish(root)
             assertShape(lines(root), "EXIT_GATE_EXCEPTION")

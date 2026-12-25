@@ -58,12 +58,14 @@ class CallerLabelScreeningIsolationTest {
         number: String?,
         presentation: Int,
         displayName: String?,
+        sdkInt: Int = 35,
         contactsPermissionGranted: Boolean = true,
     ): IncomingCall = IncomingCall(
         number = number,
         presentation = presentation.toScreeningPresentation(),
         identity = callerIdentity(
             displayName = displayName,
+            sdkInt = sdkInt,
             contactsPermissionGranted = contactsPermissionGranted,
         ),
     )
@@ -278,19 +280,22 @@ class CallerLabelScreeningIsolationTest {
 
     @Test
     fun `blank display name never yields a saved identity`() {
-        for (granted in listOf(false, true)) {
-            for (blank in listOf(null, "", "   ")) {
-                val identity = callerIdentity(
-                    displayName = blank,
-                    contactsPermissionGranted = granted,
-                )
-                // Saved is only ever produced from a non-blank Telecom
-                // display name; a blank name can never carry a hidden
-                // number or name into a saved identity.
-                assertFalse(
-                    "granted=$granted blank='$blank'",
-                    identity is CallerIdentity.Saved,
-                )
+        for (sdkInt in listOf(26, 29, 30, 35)) {
+            for (granted in listOf(false, true)) {
+                for (blank in listOf(null, "", "   ")) {
+                    val identity = callerIdentity(
+                        displayName = blank,
+                        sdkInt = sdkInt,
+                        contactsPermissionGranted = granted,
+                    )
+                    // Saved is only ever produced from a non-blank Telecom
+                    // display name; a blank name can never carry a hidden
+                    // number or name into a saved identity.
+                    assertFalse(
+                        "sdk=$sdkInt granted=$granted blank='$blank'",
+                        identity is CallerIdentity.Saved,
+                    )
+                }
             }
         }
         // Only RESTRICTED becomes WITHHELD at the boundary; payphone and

@@ -15,9 +15,11 @@ import org.junit.Test
 class ScreeningRoleActionTest {
 
     private fun state(
+        supported: Boolean = true,
         roleAvailable: Boolean = true,
         roleHeld: Boolean = false,
     ) = ScreeningRoleState(
+        supported = supported,
         roleAvailable = roleAvailable,
         roleHeld = roleHeld,
     )
@@ -50,6 +52,22 @@ class ScreeningRoleActionTest {
     }
 
     @Test
+    fun unsupportedSdkIsUnavailable() {
+        assertEquals(
+            ScreeningRoleAction.UNAVAILABLE,
+            decideScreeningRoleAction(state(supported = false)),
+        )
+    }
+
+    @Test
+    fun unsupportedSdkWinsOverAStaleHeldFlag() {
+        assertEquals(
+            ScreeningRoleAction.UNAVAILABLE,
+            decideScreeningRoleAction(state(supported = false, roleAvailable = true, roleHeld = true)),
+        )
+    }
+
+    @Test
     fun heldRoleWinsOverUnavailableAvailability() {
         // Samsung reports isRoleAvailable=false even for a held role;
         // held must still display as held, never as unavailable.
@@ -60,9 +78,7 @@ class ScreeningRoleActionTest {
     }
 
     @Test
-    fun snapshotBelowOldMinSdkIsInformational_roleFieldsDecide() {
-        // Floor 33 (#851): sdkInt is no longer a gate; a snapshot carrying a
-        // pre-33 value still decides on the role fields alone.
+    fun snapshotBelowMinSdkIsUnsupportedAndNeverRequests() {
         val state = ScreeningRoleState.fromSnapshot(
             RoleSnapshot(
                 takenAtMs = 0L,
@@ -72,11 +88,12 @@ class ScreeningRoleActionTest {
                 ownComponentEligible = true,
             )
         )
-        assertEquals(ScreeningRoleAction.ALREADY_HELD, decideScreeningRoleAction(state))
+        assertFalse(state.supported)
+        assertEquals(ScreeningRoleAction.UNAVAILABLE, decideScreeningRoleAction(state))
     }
 
     @Test
-    fun snapshotCarriesRoleFields() {
+    fun snapshotAtMinSdkCarriesRoleFields() {
         val snapshot = RoleSnapshot(
             takenAtMs = 0L,
             sdkInt = 29,
@@ -85,6 +102,7 @@ class ScreeningRoleActionTest {
             ownComponentEligible = false,
         )
         val state = ScreeningRoleState.fromSnapshot(snapshot)
+        assertTrue(state.supported)
         assertTrue(state.roleAvailable)
         assertFalse(state.roleHeld)
         assertEquals(ScreeningRoleAction.REQUEST_SCREENING, decideScreeningRoleAction(state))
@@ -101,7 +119,7 @@ class ScreeningRoleActionTest {
                 ownComponentEligible = true,
             )
         )
-        assertTrue(held.roleHeld)
+        assertTrue(held.supported)
         assertEquals(ScreeningRoleAction.ALREADY_HELD, decideScreeningRoleAction(held))
 
         val notHeld = ScreeningRoleState.fromSnapshot(
