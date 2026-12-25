@@ -5842,13 +5842,19 @@ class UnifiedCallCoordinator(
             // ML Kit adds one PULL backend per mode with -PmlkitEngine.
             backendFactory = { backendContext ->
                 captionBackends(backendContext.sink) +
-                    mlKitBackends(
-                        context = appContext,
-                        sink = backendContext.sink,
-                        listener = backendContext.listener,
-                        generation = backendContext.generation,
-                        supported = captionsSupported,
-                    )
+                    // #834: an NPU-engine build runs no CPU speech engine
+                    // for live captions - ML Kit stays out there too.
+                    if (npuEngineBundled()) {
+                        emptyList()
+                    } else {
+                        mlKitBackends(
+                            context = appContext,
+                            sink = backendContext.sink,
+                            listener = backendContext.listener,
+                            generation = backendContext.generation,
+                            supported = captionsSupported,
+                        )
+                    }
             },
             requested = requestedCaptionBackend(),
             onLiveCaptions = { live ->
@@ -5931,8 +5937,12 @@ class UnifiedCallCoordinator(
      */
     private fun captionBackends(sink: CaptionSink): List<Transcriber> {
         if (!captionsSupported()) return emptyList()
+        // #834: with the NPU engine in the build, Moonshine is not
+        // offered at all - the :npu service is the only live engine.
+        if (npuEngineBundled()) return nemotronBackends(appContext, sink)
         return listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
-            moonshineBackends(appContext, sink)
+            moonshineBackends(appContext, sink) +
+            nemotronBackends(appContext, sink)
     }
 
     /** Preloads the caption model on a background thread while the call rings. */
@@ -6071,7 +6081,10 @@ class UnifiedCallCoordinator(
      * unavailable instead of being silently replaced.
      */
     private fun requestedCaptionBackend(): TranscriptionBackendId? =
-        when (settingsRepository.captionsEngine()) {
+        // #834: in an NPU-engine build a stored Moonshine/ML Kit choice
+        // cannot be honoured (those engines are not offered) - AUTO
+        // resolution picks the one NPU backend instead.
+        if (npuEngineBundled()) null else when (settingsRepository.captionsEngine()) {
             CaptionsEngine.AUTO -> null
             CaptionsEngine.MOONSHINE -> TranscriptionBackendId.MOONSHINE
             CaptionsEngine.MLKIT_BASIC -> TranscriptionBackendId.MLKIT_BASIC

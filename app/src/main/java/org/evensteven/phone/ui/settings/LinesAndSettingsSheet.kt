@@ -633,7 +633,10 @@ fun LinesAndSettingsSheet(
                     onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs },
-                    moonshineFlag = AppSeamMoonshineStub
+                    moonshineFlag = AppSeamMoonshineStub,
+                    // #834: installed NPU pack block (size, licence
+                    // links, guarded remove); self-hides when absent.
+                    npuBlock = { NpuCaptionSettingsSection() }
                 )
             }
 

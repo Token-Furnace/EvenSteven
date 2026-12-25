@@ -50,3 +50,9 @@
 -keep class ai.moonshine.voice.SpeechClip { *; }
 -keep class ai.moonshine.voice.Tts* { *; }
 -dontwarn ai.moonshine.voice.**
+
+# #834: the sherpa-onnx library looks up these classes, fields and methods by
+# name from native code, and its AAR ships no rules of its own. Without this
+# only the shrunk release build loses live captions.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**

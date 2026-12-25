@@ -1,4 +1,5 @@
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -130,6 +131,128 @@ if (moonshineEngine && moonshineModelsDir != null) {
             "-PmoonshineModelsDir '$moonshineModelsDir' is missing ${missing.joinToString()} " +
                 "(the 8-file Medium Streaming EN model set)"
         )
+    }
+}
+
+// Issue #834, lab only: Nemotron captions through the NPU service
+// (src/nemotronNpu, process :npu). -PnemotronSherpaAar=/path/to/sherpa-onnx
+// AAR turns the QNN-built sherpa runtime on (hash pinned below); the model
+// is not packaged: see NpuModelFiles. Bundled lab variant (#834):
+// -PnemotronNpuLibs=/folder holding the four Qualcomm runtime libraries
+// below, valid only together with -PnemotronSherpaAar pointing at the
+// QNN-built sherpa AAR (not the CPU pin). The libraries are staged into
+// lib/arm64-v8a only and the NPU service is compiled in; without the flag
+// no service, no QNN class and no Qualcomm file enter the build. Owner
+// rule for this port: the CPU Nemotron engine is never carried - a
+// Sherpa AAR without -PnemotronNpuLibs is refused below, and the NPU
+// service has no engine fallback (one :npu retry, then unavailable).
+val nemotronSherpaAar = providers.gradleProperty("nemotronSherpaAar").orNull
+    ?.trim()?.takeIf { it.isNotEmpty() }?.let { rootProject.file(it) }
+val nemotronNpuLibsRaw = providers.gradleProperty("nemotronNpuLibs").orNull
+if (nemotronNpuLibsRaw != null && nemotronNpuLibsRaw.isBlank()) {
+    throw org.gradle.api.GradleException(
+        "-PnemotronNpuLibs requires a folder path (-PnemotronNpuLibs=/folder)"
+    )
+}
+val nemotronNpuLibs = nemotronNpuLibsRaw
+    ?.trim()?.takeIf { it.isNotEmpty() }?.let { rootProject.file(it) }
+val nemotronNpu = nemotronNpuLibs != null
+val nemotronNpuLibShas = linkedMapOf(
+    "libQnnHtp.so" to "ebf19c66128da2169176d298b30fcd149d14e2d03f96e629538e26f56b7e2d7d",
+    "libQnnSystem.so" to "460e782ff0d4de0ff89e1fbf2f4d8a7f96a0b86203d1de0b6db7413d37bc90af",
+    "libQnnHtpV79Skel.so" to "43c87a5df1e970ba3e518b9ee33962036dd111ac9331dea6be154d8ff460ede8",
+    "libQnnHtpV79Stub.so" to "21ea3c0d52646332c2312129a90014ed3e6255d198a0109e9c991dd4bacaecf7",
+)
+val nemotronNpuJniDir = layout.buildDirectory.dir("generated/nemotronNpuJni")
+fun sha256Hex(file: File): String = MessageDigest.getInstance("SHA-256")
+    .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+if (nemotronNpuLibs != null && nemotronSherpaAar == null) {
+    throw org.gradle.api.GradleException(
+        "-PnemotronNpuLibs requires -PnemotronSherpaAar (the QNN-built sherpa AAR)"
+    )
+}
+if (nemotronNpu && (engineFree || fdroidWithoutAmr || moonshineEngine)) {
+    throw org.gradle.api.GradleException(
+        "-PnemotronNpuLibs is incompatible with -PengineFree, -PfdroidWithoutAmr=true " +
+            "and -PmoonshineEngine: the NPU lab build is debug-only"
+    )
+}
+if (nemotronNpuLibs != null && !linphoneTapNative) {
+    throw org.gradle.api.GradleException(
+        "-PnemotronNpuLibs requires -PlinphoneTapNative: without the Linphone tap " +
+            "native library no call audio reaches any caption engine"
+    )
+}
+// #834 guard: the flag must never reach a release or F-Droid build (the
+// variant itself is also disabled below), and a build without the flag
+// must fail if a Qualcomm runtime library is present anywhere in the
+// tree, so a stray copy can never be packaged by accident.
+if (nemotronNpu && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+    throw org.gradle.api.GradleException(
+        "-PnemotronNpuLibs is a lab-only debug flag: release builds must not carry it"
+    )
+}
+if (!nemotronNpu) {
+    val stray = rootProject.projectDir.walkTopDown()
+        .onEnter { it.name != "build" && it.name != ".git" }
+        .filter { it.isFile && it.name.startsWith("libQnn") }
+        .toList()
+    if (stray.isNotEmpty()) {
+        throw org.gradle.api.GradleException(
+            "Qualcomm runtime library present without -PnemotronNpuLibs: " +
+                stray.joinToString { it.name } +
+                " (delete it or build the lab variant with -PnemotronNpuLibs)"
+        )
+    }
+}
+if (nemotronSherpaAar != null) {
+    if (engineFree || fdroidWithoutAmr || moonshineEngine) {
+        throw org.gradle.api.GradleException(
+            "-PnemotronSherpaAar is incompatible with -PengineFree, -PfdroidWithoutAmr=true and -PmoonshineEngine"
+        )
+    }
+    if (!nemotronSherpaAar.isFile) {
+        throw org.gradle.api.GradleException("-PnemotronSherpaAar '$nemotronSherpaAar' is not a file")
+    }
+    // With -PnemotronNpuLibs the AAR must be the QNN-built one; without
+    // the flag the existing CPU pin stays (and is then refused below).
+    val expectedSherpaSha = if (nemotronNpu) {
+        "935c9ba0cf81f46ab85e56d21317b278011a38e1b1279ff264f416350c7fe537"
+    } else {
+        "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087"
+    }
+    if (sha256Hex(nemotronSherpaAar) != expectedSherpaSha) {
+        throw org.gradle.api.GradleException(
+            if (nemotronNpu) {
+                "-PnemotronSherpaAar is not the pinned QNN sherpa AAR required by -PnemotronNpuLibs"
+            } else {
+                "-PnemotronSherpaAar is not the pinned sherpa-onnx 2.0.4 AAR"
+            }
+        )
+    }
+    // No CPU engine may ever run for live captions: the Sherpa AAR alone
+    // selected the CPU Nemotron engine in the lab base, so it is refused
+    // here. The only accepted combination is the NPU lab build above.
+    if (!nemotronNpu) {
+        throw org.gradle.api.GradleException(
+            "-PnemotronSherpaAar without -PnemotronNpuLibs would select the CPU " +
+                "Nemotron engine, which is refused: live captions on this path are " +
+                "NPU-only (add -PnemotronNpuLibs for the lab NPU build)"
+        )
+    }
+}
+if (nemotronNpuLibs != null) {
+    if (!nemotronNpuLibs.isDirectory) {
+        throw org.gradle.api.GradleException("-PnemotronNpuLibs '$nemotronNpuLibs' is not a directory")
+    }
+    for ((name, expectedSha) in nemotronNpuLibShas) {
+        val lib = File(nemotronNpuLibs, name)
+        if (!lib.isFile) {
+            throw org.gradle.api.GradleException("-PnemotronNpuLibs '$nemotronNpuLibs' is missing $name")
+        }
+        if (sha256Hex(lib) != expectedSha) {
+            throw org.gradle.api.GradleException("-PnemotronNpuLibs $name is not the pinned lab library")
+        }
     }
 }
 
@@ -270,6 +393,7 @@ android {
         if (versionSuffixEnabled) {
             versionNameSuffix = buildCommitSuffix
         }
+        if (nemotronNpu) versionNameSuffix = (versionNameSuffix ?: "") + "-nemo"
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
         // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
         // builds differ at runtime, not only at build time. Boolean fields.
@@ -410,6 +534,17 @@ android {
             } else {
                 java.srcDir("src/mlkitStub/java")
             }
+            // Issue #834: exactly one NemotronBackends catalog is on the
+            // source path. NPU builds get the :npu service client/engine
+            // from src/nemotronNpu and stage the four Qualcomm libraries
+            // for arm64-v8a only; every other build gets the empty stub.
+            // There is deliberately no CPU catalog.
+            if (nemotronNpu) {
+                java.srcDir("src/nemotronNpu/java")
+                jniLibs.srcDir(nemotronNpuJniDir)
+            } else {
+                java.srcDir("src/nemotronStub/java")
+            }
             if (withEmbeddedTailscale) {
                 // Issue #23: gomobile bridge adapter in its own tree, present
                 // only in AAR builds (same absent-not-excluded rule as above):
@@ -429,6 +564,12 @@ android {
             // they exist only in builds that carry them.
             if (mlkitEngine) {
                 java.srcDir("src/testMlkit/java")
+            }
+            // Issue #834: the NPU retry-policy, support-check and
+            // model-file tests import classes that exist only in
+            // -PnemotronNpuLibs builds.
+            if (nemotronNpu) {
+                java.srcDir("src/testNemotronNpu/java")
             }
         }
         getByName("androidTest") {
@@ -702,6 +843,12 @@ dependencies {
         implementation(libs.mlkit.genai.speech.recognition)
         androidTestImplementation(libs.mlkit.genai.speech.recognition)
     }
+    if (nemotronNpu) {
+        // Issue #834: the pinned QNN-built sherpa-onnx AAR (hash checked
+        // above). Only NPU builds resolve it; Sherpa alone is refused, so
+        // no CPU engine payload can enter through this flag.
+        implementation(files(nemotronSherpaAar!!))
+    }
     if (withEmbeddedTailscale) {
         implementation(files("libs/tailscale-bridge.aar"))
     }
@@ -720,6 +867,12 @@ dependencies {
 
 androidComponents.beforeVariants { variant ->
     if (smsRoleProof && !smsProofShip && variant.buildType != "debug") {
+        variant.enable = false
+    }
+    // #834: the bundled NPU lab build is debug-only; no release variant
+    // exists with -PnemotronNpuLibs (the task-name check above fails
+    // first for an explicit release invocation).
+    if (nemotronNpu && variant.buildType == "release") {
         variant.enable = false
     }
 }
@@ -749,6 +902,11 @@ androidComponents.onVariants { variant ->
         // exported. The overlay replaces the main-manifest component with a
         // disabled one (never removes unrelated Telecom services).
         variant.sources.manifests.addStaticManifestFile("src/engineFree/AndroidManifest.xml")
+    }
+    if (nemotronNpu) {
+        // Issue #834 (lab): only -PnemotronNpuLibs builds merge the :npu
+        // service declaration; every other build has no such service.
+        variant.sources.manifests.addStaticManifestFile("src/nemotronNpu/AndroidManifest.xml")
     }
     val variantLabel = variant.name.replaceFirstChar { it.uppercase() }
     // Project dependencies expose many variant artifacts. Request their JNI
@@ -830,7 +988,7 @@ val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
     val checkerScript = rootProject.file("scripts/check_base_modules.py")
     inputs.files(checkerScript)
     doFirst {
-        val skipPayload = moonshineEngine || linphoneTapNative || baresipNative || mlkitEngine
+        val skipPayload = moonshineEngine || linphoneTapNative || baresipNative || mlkitEngine || nemotronNpu
         val apks = fileTree(buildDir.resolve("outputs/apk")) {
             include("**/*.apk")
             exclude("**/*androidTest*")
@@ -870,6 +1028,25 @@ if (moonshineEngine && moonshineModelsDir != null) {
     tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
         .configureEach { dependsOn(stageMoonshineModels) }
     tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(stageMoonshineModels) }
+}
+
+// ---------------------------------------------------------------------------
+// Issue #834: stage the four pinned Qualcomm libraries of the lab build
+// into lib/arm64-v8a only (generated/nemotronNpuJni/arm64-v8a/). Only the
+// four canonical files are copied (SHA-256 checked above), so an extra
+// file in the source folder can never leak into the APK.
+// ---------------------------------------------------------------------------
+if (nemotronNpu) {
+    val npuLibsDir = nemotronNpuLibs!!
+    val stageNemotronNpuLibs = tasks.register<Sync>("stageNemotronNpuLibs") {
+        from(npuLibsDir) { include(nemotronNpuLibShas.keys) }
+        into(nemotronNpuJniDir.get().dir("arm64-v8a"))
+    }
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
+        .configureEach { dependsOn(stageNemotronNpuLibs) }
+    tasks.matching { it.name.startsWith("verify") && it.name.endsWith("16kNativeInputs") }
+        .configureEach { dependsOn(stageNemotronNpuLibs) }
+    tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(stageNemotronNpuLibs) }
 }
 
 kotlin {
