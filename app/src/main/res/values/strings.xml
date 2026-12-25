@@ -123,7 +123,6 @@
     <string name="sip_call_rejected">Call rejected: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Call from %1$s refused: this line requires encryption and the caller did not offer it.</string>
     <string name="route_err_cellular_failed">Failed to place SIM call via Android Telecom.</string>
-    <string name="route_err_remote_emergency">Emergency calls are blocked from remote control. Dial on this device.</string>
     <string name="dialpad_line_offline">%1$s is offline</string>
     <string name="dialpad_sim_no_service">%1$s has no service</string>
     <string name="dialpad_sim_airplane">%1$s: airplane mode is on</string>
@@ -292,6 +291,7 @@
     <string name="sip_video_support_message">Hello %1$s support, please enable SIP video calling on my account. When video is offered, your servers answer %2$s. Thank you.</string>
     <string name="sip_video_open_portal">Open a support ticket in your %1$s customer portal and paste this message.</string>
     <string name="ts_embedded_sign_in">Sign in</string>
+    <string name="ts_embedded_ask_new_signin">Ask for a new sign-in address</string>
     <string name="ts_embedded_login_explainer">To sign in to your Tailnet, open the browser or copy the link below. Device hostname and control URL are set in Configure.</string>
     <string name="ts_embedded_copy">Copy</string>
     <string name="ts_embedded_configure">Configure</string>
@@ -398,6 +398,7 @@
     <string name="msg_status_sent">Sent</string>
     <string name="msg_status_delivered">Delivered</string>
     <string name="msg_status_failed">Failed</string>
+    <string name="msg_status_rejected">Rejected</string>
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>
@@ -834,13 +835,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Back up and restore</string>
     <string name="backup_action_title">Back up settings</string>
@@ -899,7 +893,7 @@
     <string name="captions_title">Live captions</string>
     <string name="captions_subtitle">Turn SIP calls into text while you talk and keep the text with the call</string>
     <string name="captions_consent_title">Turn on live captions?</string>
-    <string name="captions_consent_body">What you and the other person say on SIP calls is turned into text on this phone and kept with the call until you delete the call. The other person is not told. Tell them, and ask first where the law requires it.\n\nThe text is not sent to anyone. If you turn on remote control, a paired device can read it.</string>
+    <string name="captions_consent_body">What you and the other person say on SIP calls is turned into text on this phone and kept with the call until you delete the call. The other person is not told. Tell them, and ask first where the law requires it.\n\nThe text is not sent to anyone.</string>
     <string name="captions_consent_confirm">Turn on</string>
     <string name="captions_no_engine">No live captions: the speech engine is not ready. Check Live captions in Settings.</string>
     <string name="captions_in_use_by_held_call">No captions on this call: the call on hold is using them.</string>

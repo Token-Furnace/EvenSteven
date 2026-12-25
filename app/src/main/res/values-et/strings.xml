@@ -119,7 +119,6 @@
     <string name="connection_wifi">WiFi</string>
     <string name="connection_mobile_data">Mobiilne andmeside</string>
     <string name="call_again">Helista uuesti</string>
-    <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
     <string name="dialpad_line_offline">%1$s pole võrgus</string>
     <string name="dialpad_sim_no_service">%1$s-l puudub võrk</string>
     <string name="dialpad_sim_airplane">%1$s: lennurežiim on sees</string>
@@ -277,6 +276,7 @@
     <string name="sip_video_support_message">Tere, %1$s tugi, palun lubage SIP-videokõned minu kontol. Kui videot pakutakse, vastavad teie serverid %2$s. Aitäh.</string>
     <string name="sip_video_open_portal">Avage %1$s kliendiportaalis tugipilet ja kleepige see sõnum.</string>
     <string name="ts_embedded_sign_in">Logi sisse</string>
+    <string name="ts_embedded_ask_new_signin">Küsi uut sisselogimise aadressi</string>
     <string name="ts_embedded_login_explainer">Tailneti sisselogimiseks ava brauser või kopeeri allolev link. Seadme hostinimi ja juhtimis-URL määratakse seadetes.</string>
     <string name="ts_embedded_copy">Kopeeri</string>
     <string name="ts_embedded_configure">Seadista</string>
@@ -375,6 +375,7 @@
     <string name="msg_status_sending">Saatmine</string>
     <string name="msg_status_sent">Saadetud</string>
     <string name="msg_status_delivered">Edastatud</string>
+    <string name="msg_status_rejected">Tagasi lükatud</string>
     <string name="msg_status_failed">Ebaõnnestus</string>
     <string name="msg_status_not_confirmed">Kinnitamata</string>
     <string name="notif_carrier_reply">Vasta</string>
@@ -793,13 +794,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Varunda ja taasta</string>
     <string name="backup_action_title">Varunda seaded</string>
@@ -858,7 +852,7 @@
     <string name="captions_title">Reaalajas subtiitrid</string>
     <string name="captions_subtitle">Muuda SIP-kõned rääkimise ajal tekstiks ja hoia tekst kõne juures</string>
     <string name="captions_consent_title">Kas lülitada reaalajas subtiitrid sisse?</string>
-    <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi. Kui lülitad kaugjuhtimise sisse, saab seotud seade seda lugeda.</string>
+    <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi.</string>
     <string name="captions_consent_confirm">Lülita sisse</string>
     <string name="captions_no_engine">Reaalajas subtiitreid pole: kõnemootor pole valmis. Kontrolli seadetes valikut „Reaalajas subtiitrid“.</string>
     <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid: neid kasutab ootel kõne.</string>

@@ -119,7 +119,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Мабільныя даныя</string>
     <string name="call_again">Патэлефанаваць зноў</string>
-    <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
     <string name="dialpad_line_offline">%1$s не ў сетцы</string>
     <string name="dialpad_sim_no_service">%1$s не мае сеткі</string>
     <string name="dialpad_sim_airplane">%1$s: уключаны рэжым палёту</string>
@@ -285,6 +284,7 @@
     <string name="sip_video_support_message">Добры дзень, падтрымка %1$s, калі ласка, уключыце SIP-відэазванкі на маім акаўнце. Калі прапануюць відэа, вашы серверы адказваюць %2$s. Дзякуй.</string>
     <string name="sip_video_open_portal">Адкрыйце заяўку ў падтрымку ў партале кліентаў %1$s і ўстаўце гэта паведамленне</string>
     <string name="ts_embedded_sign_in">Увайсці</string>
+    <string name="ts_embedded_ask_new_signin">Запытаць новы адрас уваходу</string>
     <string name="ts_embedded_login_explainer">Каб увайсці ў свой Tailnet, адкрыйце браўзер або скапіруйце спасылку ніжэй. Імя прылады і URL кіравання задаюцца ў наладах.</string>
     <string name="ts_embedded_copy">Капіяваць</string>
     <string name="ts_embedded_configure">Наладзіць</string>
@@ -385,6 +385,7 @@
     <string name="msg_status_sending">Адпраўка</string>
     <string name="msg_status_sent">Адпраўлена</string>
     <string name="msg_status_delivered">Дастаўлена</string>
+    <string name="msg_status_rejected">Адхілена</string>
     <string name="msg_status_failed">Не ўдалося</string>
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
@@ -817,13 +818,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Рэзервовае капіраванне і аднаўленне</string>
     <string name="backup_action_title">Зрабіць рэзервовую копію наладак</string>
@@ -882,7 +876,7 @@
     <string name="captions_title">Жывыя субцітры</string>
     <string name="captions_subtitle">Пераўтвараць выклікі SIP у тэкст падчас размовы і захоўваць тэкст разам з выклікам</string>
     <string name="captions_consent_title">Уключыць жывыя субцітры?</string>
-    <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца. Калі вы ўключыце дыстанцыйнае кіраванне, спалучаная прылада зможа яго прачытаць.</string>
+    <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца.</string>
     <string name="captions_consent_confirm">Уключыць</string>
     <string name="captions_no_engine">Жывых субцітраў няма: рухавік распазнавання маўлення не гатовы. Праверце «Жывыя субцітры» у наладах.</string>
     <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў: іх выкарыстоўвае выклік на ўтрыманні.</string>

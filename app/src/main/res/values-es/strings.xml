@@ -119,7 +119,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Datos móviles</string>
     <string name="call_again">Llamar de nuevo</string>
-    <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
     <string name="dialpad_line_offline">%1$s no está en línea</string>
     <string name="dialpad_sim_no_service">%1$s no tiene servicio</string>
     <string name="dialpad_sim_airplane">%1$s: el modo avión está activado</string>
@@ -277,6 +276,7 @@
     <string name="sip_video_support_message">Hola, equipo de soporte de %1$s: por favor activen las videollamadas SIP en mi cuenta. Cuando se ofrece video, sus servidores responden %2$s. Gracias.</string>
     <string name="sip_video_open_portal">Abra un ticket de soporte en el portal de clientes de %1$s y pegue este mensaje.</string>
     <string name="ts_embedded_sign_in">Iniciar sesión</string>
+    <string name="ts_embedded_ask_new_signin">Pedir una nueva dirección de inicio de sesión</string>
     <string name="ts_embedded_login_explainer">Para iniciar sesión en tu Tailnet, abre el navegador o copia el enlace siguiente. El nombre del dispositivo y la URL de control se configuran en Configurar.</string>
     <string name="ts_embedded_copy">Copiar</string>
     <string name="ts_embedded_configure">Configurar</string>
@@ -375,6 +375,7 @@
     <string name="msg_status_sending">Enviando</string>
     <string name="msg_status_sent">Enviado</string>
     <string name="msg_status_delivered">Entregado</string>
+    <string name="msg_status_rejected">Rechazado</string>
     <string name="msg_status_failed">Fallido</string>
     <string name="msg_status_not_confirmed">Sin confirmar</string>
     <string name="notif_carrier_reply">Responder</string>
@@ -796,13 +797,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlado vía %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Toca para terminar la sesión</string>
-    <string name="remote_control_banner_cd">El control remoto está activo. Toca para terminar la sesión.</string>
-    <string name="remote_control_settings_title">Control remoto</string>
-    <string name="remote_control_settings_subtitle">Cuando está activado, un controlador emparejado puede leer y manejar esta app. Las sesiones vencen tras 5 minutos de inactividad. Desactivarlo termina cualquier sesión activa.</string>
-    <string name="remote_control_paired_keys">Claves de controlador emparejadas: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Copia de seguridad y restauración</string>
     <string name="backup_action_title">Copia de seguridad de ajustes</string>
@@ -861,7 +855,7 @@
     <string name="captions_title">Subtítulos en directo</string>
     <string name="captions_subtitle">Convierte las llamadas SIP en texto mientras hablas y guarda el texto con la llamada</string>
     <string name="captions_consent_title">¿Activar los subtítulos en directo?</string>
-    <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie. Si activas el control remoto, un dispositivo emparejado puede leerlo.</string>
+    <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie.</string>
     <string name="captions_consent_confirm">Activar</string>
     <string name="captions_no_engine">No hay subtítulos en directo: el motor de voz no está listo. Revisa \"Subtítulos en directo\" en Ajustes.</string>
     <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada: los usa la llamada en espera.</string>

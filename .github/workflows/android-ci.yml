@@ -30,7 +30,9 @@ concurrency:
 # Split layout (old monolith `build-and-test` step -> new job), nothing dropped:
 #   script checks (python/shell, no Gradle)              -> checks
 #   python checks + tag-version check, unit tests        -> unit
-#   SMS proof build/tests/ship + tags/dispatch steps     -> sms-proof
+#   carrier-SMS build/tests/ship gates ran as sms-proof; SIM texting is part
+#   of the normal app now (one main), so its unit tests run in unit and its
+#   release-split verifiers are the normal release gates (apks/verify-release-16k)
 #   F-Droid metadata lint + AMR-removed smoke            -> fdroid
 #   Go setup + bridge build/tests + cache, toolchain     -> bridge (runs first; uploads the .aar)
 #                          snapshot
@@ -172,6 +174,8 @@ jobs:
           export PATH="$(go env GOPATH)/bin:$PATH"
           test ! -e "$GOPATH/pkg/gomobile"
           bash scripts/build-tailscale-bridge.sh
+          # The lab-only listener has its own build tag and tests.
+          (cd tailscale-bridge && go test -tags=remotecontrol ./...)
 
       - name: Save bridge library for later runs
         if: steps.aar.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/')
@@ -194,7 +198,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tailscale-bridge-aar
-          path: app/libs/tailscale-bridge.aar
+          path: app/libs/*.aar
           if-no-files-found: error
 
       - name: Upload toolchain snapshot
@@ -338,6 +342,12 @@ jobs:
               "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
           done
 
+      - name: Verify no remote control in captions release splits
+        run: |
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
+
   lint-debug:
     name: Debug APKs + release lint
     needs: [proof, bridge]
@@ -384,6 +394,63 @@ jobs:
           name: android-lint
           path: "**/build/reports/lint-results-release.*"
           if-no-files-found: warn
+
+  remotecontrol-on:
+    name: Remote-control switch-on build + tests (#489)
+    needs: [proof, bridge]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download bridge library
+        uses: actions/download-artifact@v8
+        with:
+          name: tailscale-bridge-aar
+          path: app/libs
+
+      - name: Live caption engine
+        uses: ./.github/actions/captions-engine
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.14.9'
+
+      - name: Switch-off debug APK carries no remote control
+        # Default (property off): even the debug build must be clean.
+        run: |
+          gradle :app:assembleDebug --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Switch-on tests (debug full suite, release targeted)
+        run: |
+          gradle :app:testDebugUnitTest :feature-remotecontrol:test -PremoteControl=true --no-daemon --console=plain
+          gradle :app:testReleaseUnitTest -PremoteControl=true --no-daemon --console=plain \
+            --tests '*LabControlOn*' --tests '*RemoteControl*' \
+            --tests '*SeenStateMapper*' --tests '*Sip532*' \
+            --tests '*EventsPollPayload*' --tests '*RemoteEmergencyGuard*' \
+            --tests '*LabControlWiring*'
+
+      - name: Switch-on debug APK is the guard positive control
+        run: |
+          gradle :app:assembleDebug :app:assembleDebugAndroidTest -PremoteControl=true --no-daemon --console=plain
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          if python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk; then
+            echo "FAIL: remote-control guard passed on a switch-on APK" >&2
+            exit 1
+          fi
 
   apks:
     name: Build release APKs + bundle verifies
@@ -513,6 +580,17 @@ jobs:
               app/build/outputs/apk/release/app-release-unsigned.apk
           fi
 
+      - name: Verify no remote control in release artifacts (switch-off only)
+        # Release jobs never pass -PremoteControl, and this guard runs on
+        # the finished artifacts before any upload: a release build with
+        # the switch on would fail here and never be published. The
+        # positive control (guard must fail on a switch-on APK) lives in
+        # the remotecontrol-on job.
+        run: |
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-release-unsigned.apk \
+            app/build/outputs/bundle/release/app-release.aab
+
       - name: Check the live caption engine in the release APK
         run: python3 scripts/check_npu_captions_apk.py --expect on app/build/outputs/apk/release/app-release-unsigned.apk
 
@@ -616,6 +694,9 @@ jobs:
             --require-lib libgojni.so --require-lib libmsamr.so \
             --require-zipalign app/build/outputs/apk/release/app-universal-release-unsigned.apk
           "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
+          python3 scripts/check_no_remote_control.py \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/bundle/release/app-release.aab
           python3 scripts/check_npu_captions_apk.py --expect off \
             app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk \
             app/build/outputs/apk/release/app-universal-release-unsigned.apk \
@@ -668,133 +749,6 @@ jobs:
         run: |
           python3 scripts/check_engine_free_apk.py app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/check_npu_captions_apk.py --expect off app/build/outputs/apk/debug/app-debug.apk
-
-  sms-proof:
-    name: SMS proof build, tests & ship candidate
-    needs: [proof, bridge]
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Download bridge library
-        uses: actions/download-artifact@v8
-        with:
-          name: tailscale-bridge-aar
-          path: app/libs
-
-      - name: Live caption engine
-        uses: ./.github/actions/captions-engine
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v6
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.14.9'
-
-      - name: Build debug SMS proof variant and run its unit tests
-        run: |
-          gradle :app:assembleSmsRoleProofDebug :app:testSmsRoleProofDebugUnitTest -PsmsRoleProof=true --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
-
-      - name: Check smsRoleProof merged manifest push components (#19 slice 4)
-        # The flavor build above already happens in CI; this asserts the same
-        # push-owned merged-manifest invariants on the smsRoleProofDebug merged
-        # manifest (path verified against an es-ship-produced build). The
-        # flavor's legitimately exported SMS receivers are filtered by the
-        # push package prefix inside the checker.
-        run: |
-          python3 scripts/check_push_android.py . \
-            --merged-manifest app/build/intermediates/merged_manifest/smsRoleProofDebug/processSmsRoleProofDebugMainManifest/AndroidManifest.xml
-
-      # Non-Play SMS artifact candidate (owner decision 2026-12-18):
-      # tags and manual dispatch only, never on PRs. The smsRoleProof
-      # flavor exists only with -PsmsRoleProof=true and its release
-      # variant only with -PsmsProofShip=true (docs/SMS-NONPLAY-RELEASE.md).
-      # CI produces the UNSIGNED candidate + build evidence; the shippable
-      # asset is signed on the lab builder via keystore.properties.
-      # The Play build (no properties) is unchanged and stays SMS-free.
-      - name: Build non-Play SMS proof artifact (tags/dispatch only)
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-        run: |
-          if gradle :app:help -PsmsProofShip=true --no-daemon --console=plain; then
-            echo "expected configuration failure: -PsmsProofShip=true requires -PsmsRoleProof=true" >&2
-            exit 1
-          fi
-          gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
-          ls app/build/outputs/apk/smsRoleProof/release/
-
-      - name: Verify non-Play SMS ship splits (16 KiB, tags/dispatch only)
-        # Same gate shape as the SMS build step above: the smsRoleProof
-        # release splits must pass the same verifiers as the standard
-        # release splits (issue #5). The arm64/universal splits are
-        # 64-bit graded; the armeabi-v7a (32-bit) split is checked for
-        # zipalign only and must fail closed as ungraded, never pass
-        # vacuously. The bundle-split verifier needs the SMS AAB, so
-        # build it here (unsigned, CI-only). It deliberately omits
-        # -PabiSplits=true: bundleRelease with abi splits in one
-        # invocation fails AGP buildReleasePreBundle ("more than one
-        # matching element", proven in the engine-free step below), so
-        # bundletool derives the arm64 splits from the universal AAB
-        # (base versionCode, not the SMS ship split scheme); the
-        # verifiers grade native libs/zipalign only, never versionCode.
-        # This step is tag/manual-gated, hence unproven by PR CI.
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-        run: |
-          gradle :app:bundleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true --no-daemon --console=plain
-          BUNDLETOOL_VERSION=1.18.3
-          BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
-          BUNDLETOOL_URL="https://github.com/google/bundletool/releases/download/${BUNDLETOOL_VERSION}/bundletool-all-${BUNDLETOOL_VERSION}.jar"
-          curl -fL --retry 3 -o "$RUNNER_TEMP/bundletool-sms.jar" "$BUNDLETOOL_URL"
-          echo "$BUNDLETOOL_SHA256  $RUNNER_TEMP/bundletool-sms.jar" | sha256sum -c -
-          rm -f "$RUNNER_TEMP/ci-bundle-sms.keystore"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/ci-bundle-sms.keystore" \
-            -alias ci-test -keyalg RSA -keysize 2048 -validity 30 \
-            -storepass ci-test-only -keypass ci-test-only \
-            -dname "CN=EvenSteven CI bundle-split 16K check (throwaway)"
-          java -jar "$RUNNER_TEMP/bundletool-sms.jar" build-apks \
-            --bundle=app/build/outputs/bundle/smsRoleProofRelease/app-smsRoleProof-release.aab \
-            --output="$RUNNER_TEMP/sms-arm64.apks" \
-            --mode=default \
-            --device-spec=scripts/device-spec-arm64.json \
-            --ks="$RUNNER_TEMP/ci-bundle-sms.keystore" \
-            --ks-pass=pass:ci-test-only \
-            --ks-key-alias=ci-test \
-            --key-pass=pass:ci-test-only
-          export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
-          test -n "$ZIPALIGN"
-          python3 scripts/verify-bundle-splits.py --require-zipalign \
-            --zipalign "$ZIPALIGN" \
-            --require-lib arm64-v8a/libmsamr.so --require-lib arm64-v8a/libgojni.so --require-lib arm64-v8a/libsqlcipher.so --require-lib arm64-v8a/liblinphone.so \
-            "$RUNNER_TEMP/sms-arm64.apks"
-          python3 scripts/verify-16k-apk.py --abi arm64-v8a \
-            --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
-            --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so --require-lib libevensteven_tap.so \
-            --require-zipalign app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-arm64-v8a-release-unsigned.apk
-          python3 scripts/verify-16k-apk.py --abi arm64-v8a \
-            --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
-            --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so --require-lib libevensteven_tap.so \
-            --require-zipalign app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-universal-release-unsigned.apk
-          "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-armeabi-v7a-release-unsigned.apk
-          python3 scripts/check_npu_captions_apk.py --expect on \
-            app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-arm64-v8a-release-unsigned.apk \
-            app/build/outputs/apk/smsRoleProof/release/app-smsRoleProof-universal-release-unsigned.apk
-
-      - name: Upload non-Play SMS proof candidate
-        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v7
-        with:
-          name: evensteven-smsproof-${{ github.sha }}
-          path: app/build/outputs/apk/smsRoleProof/release/*.apk
-          if-no-files-found: error
 
   fdroid:
     name: F-Droid metadata lint + AMR-removed smoke
@@ -963,8 +917,8 @@ jobs:
 
   assemble-dist:
     name: Assemble unsigned distribution (dist/)
-    needs: [proof, bridge, apks, sms-proof, fdroid]
-    if: ${{ !cancelled() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs.sms-proof.result == 'success' && needs.fdroid.result == 'success' }}
+    needs: [proof, bridge, apks, fdroid]
+    if: ${{ !cancelled() && needs.proof.outputs.proven != 'true' && needs.bridge.result == 'success' && needs.apks.result == 'success' && needs.fdroid.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -1065,7 +1019,7 @@ jobs:
 
   build-and-test:
     name: build-and-test
-    needs: [proof, bridge, apks, lint-debug, checks, launch-smoke, enginefree, captionsrelease, sms-proof, fdroid, unit, assemble-dist, restore-proven]
+    needs: [proof, bridge, apks, lint-debug, remotecontrol-on, checks, launch-smoke, enginefree, captionsrelease, fdroid, unit, assemble-dist, restore-proven]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1074,10 +1028,10 @@ jobs:
       R_BRIDGE: ${{ needs.bridge.result }}
       R_APKS: ${{ needs.apks.result }}
       R_LINT_DEBUG: ${{ needs.lint-debug.result }}
+      R_REMOTE_CONTROL_ON: ${{ needs['remotecontrol-on'].result }}
       R_CHECKS: ${{ needs.checks.result }}
       R_LAUNCH: ${{ needs['launch-smoke'].result }}
       R_ENGINEFREE: ${{ needs.enginefree.result }}
-      R_SMS_PROOF: ${{ needs.sms-proof.result }}
       R_FDROID: ${{ needs.fdroid.result }}
       R_CAPTIONS: ${{ needs.captionsrelease.result }}
       R_UNIT: ${{ needs.unit.result }}
@@ -1103,11 +1057,11 @@ jobs:
           check bridge "$R_BRIDGE"
           check apks "$R_APKS"
           check lint-debug "$R_LINT_DEBUG"
+          check remotecontrol-on "$R_REMOTE_CONTROL_ON"
           check checks "$R_CHECKS"
           check launch-smoke "$R_LAUNCH"
           check enginefree "$R_ENGINEFREE"
           check captionsrelease "$R_CAPTIONS"
-          check sms-proof "$R_SMS_PROOF"
           check fdroid "$R_FDROID"
           check unit "$R_UNIT"
           check assemble-dist "$R_ASSEMBLE"

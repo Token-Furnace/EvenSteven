@@ -119,7 +119,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">داده تلفن همراه</string>
     <string name="call_again">تماس دوباره</string>
-    <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
     <string name="dialpad_line_offline">%1$s آفلاین است</string>
     <string name="dialpad_sim_no_service">%1$s سرویس ندارد</string>
     <string name="dialpad_sim_airplane">%1$s: حالت هواپیما روشن است</string>
@@ -277,6 +276,7 @@
     <string name="sip_video_support_message">سلام پشتیبانی %1$s، لطفاً تماس ویدیویی SIP را در حساب من فعال کنید. هنگام پیشنهاد ویدیو، سرورهای شما %2$s پاسخ می‌دهند. متشکرم.</string>
     <string name="sip_video_open_portal">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این پیام را بچسبانید.</string>
     <string name="ts_embedded_sign_in">ورود</string>
+    <string name="ts_embedded_ask_new_signin">درخواست آدرس ورود جدید</string>
     <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
     <string name="ts_embedded_copy">کپی</string>
     <string name="ts_embedded_configure">پیکربندی</string>
@@ -375,6 +375,7 @@
     <string name="msg_status_sending">در حال ارسال</string>
     <string name="msg_status_sent">ارسال شد</string>
     <string name="msg_status_delivered">تحویل داده شد</string>
+    <string name="msg_status_rejected">رد شده</string>
     <string name="msg_status_failed">ناموفق</string>
     <string name="msg_status_not_confirmed">تأییدنشده</string>
     <string name="notif_carrier_reply">پاسخ</string>
@@ -793,13 +794,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
-    <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>
-    <string name="remote_control_banner_cd">کنترل از راه دور فعال است. برای پایان جلسه ضربه بزنید.</string>
-    <string name="remote_control_settings_title">کنترل از راه دور</string>
-    <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
-    <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">پشتیبان‌گیری و بازیابی</string>
     <string name="backup_action_title">پشتیبان‌گیری از تنظیمات</string>
@@ -858,7 +852,7 @@
     <string name="captions_title">زیرنویس زنده</string>
     <string name="captions_subtitle">تماس‌های SIP را هنگام صحبت به متن تبدیل کنید و متن را همراه تماس نگه دارید</string>
     <string name="captions_consent_title">زیرنویس زنده روشن شود؟</string>
-    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود. اگر کنترل از راه دور را روشن کنید، دستگاه جفت‌شده می‌تواند آن را بخواند.</string>
+    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود.</string>
     <string name="captions_consent_confirm">روشن کردن</string>
     <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «زیرنویس زنده» را در تنظیمات بررسی کنید.</string>
     <string name="captions_in_use_by_held_call">این تماس زیرنویس ندارد: تماس در انتظار از آن استفاده می‌کند.</string>
