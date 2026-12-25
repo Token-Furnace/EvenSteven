@@ -2680,8 +2680,8 @@ evidence predates that merge. What remained, done here (9 files +291/-8):
   settings.gradle.kts:81-83) and dependencies `:core-model`, `:sip-api`
   (SipEngine port + VoipEngineListener), `:core-routing`
   (engine-baresip/build.gradle.kts:17-21; pure java-library kotlin.jvm, no
-  Android/Linphone/native loading in module; native staging opt-in
-  -PbaresipNative gated !engineFree && baresipNative, app/build.gradle.kts:255-262).
+  Android/Linphone/native loading in module; the opt-in native staging went
+  with its switch in #1299).
 - Prerequisite PRs linked, each verified merged via `gh pr view --json
   title,state,mergedAt` (Token-Furnace/EvenSteven) before linking: #549
   engine-free build variant (merged 2026-12-19), #469 baresip boundary

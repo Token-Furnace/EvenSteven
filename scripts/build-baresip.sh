@@ -18,8 +18,9 @@
 #   ABIS               space-separated (default: "arm64-v8a armeabi-v7a")
 #
 # Outputs: engine-baresip/src/main/jniLibs/<abi>/libbaresip.so (gitignored;
-# staged into the build by the landing PR's feature path, never committed
-# to the base payload) + per-ABI sha256/symbol manifest on stdout.
+# the consumer-side staging that packaged it is removed with its switch
+# (#1299): no build bundles it, lab/manual runs only) + per-ABI sha256/symbol
+# manifest on stdout.
 #
 # Documented local source patches applied to the pinned trees (idempotent):
 #   1. baresip cmake/modules.cmake rewritten to the audio-minimum module

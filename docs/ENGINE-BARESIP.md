@@ -83,17 +83,16 @@ module (`scripts/check_engine_free.py` check 4).
 dependencies (`ALLOWED_PROJECTS`, `scripts/check_engine_baresip.py:44-48`);
 any other project dependency fails the boundary check.
 
-## Native payload staging (opt-in, consumer-side)
+## Native payload staging (removed, #1299)
 
 `:engine-baresip` is a `java-library`, so AGP never sees its `jniLibs`
-(`app/build.gradle.kts:255-262`, issue #44). The staged native payload is
-consumed opt-in by `:app` behind `if (!engineFree && baresipNative)`
-(`-PbaresipNative`): `jniLibs.srcDir("../engine-baresip/src/main/jniLibs")`
-(`app/build.gradle.kts:261`). The default base APK/AAB stays `.so`-free
-(AGENTS.md #44 dep-guard), and the module itself performs no native loading
+(issue #44). The opt-in consumer-side staging
+(`jniLibs.srcDir("../engine-baresip/src/main/jniLibs")` behind the removed
+opt-in switch) is gone: no build stages the payload, and the base APK/AAB
+stays `.so`-free (AGENTS.md modularity). The module itself performs no native loading
 (`loadLibrary` is a forbidden token, check 2): the native library loads
 lazily inside the app-side adapter at engine initialize, and a build
-without the staged pinned `libbaresip` fails closed at initialize:
+without the pinned `libbaresip` fails closed at initialize:
 `RegistrationState.ERROR` ("initialize failed: -4301") on the account
 status, with no fallback to another engine. The registry's localized
 engine-unavailable error is shown only when no BARESIP factory is
@@ -116,8 +115,9 @@ is counted, and surfaces as one injected gap so the decoder resets.
 
 The payload revision is `s1-baresip44-004`; `PINNED_REVISION` in
 `NativeBaresipPort.kt` must move with it or initialize fails `-4305`.
-Building the payload is unchanged (`scripts/build-baresip.sh`), and the `.so`
-stays gitignored and opt-in via `-PbaresipNative`.
+Building the payload is unchanged (`scripts/build-baresip.sh`); the `.so`
+stays gitignored under `engine-baresip/src/main/jniLibs/`, but no build
+stages it anymore (#1299).
 
 ## Prerequisite PRs (all merged)
 

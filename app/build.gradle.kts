@@ -32,12 +32,6 @@ val fdroidWithoutAmr = providers.gradleProperty("fdroidWithoutAmr").orNull == "t
 // The default build never sets it and stays behavior-identical.
 val engineFree = providers.gradleProperty("engineFree").isPresent
 
-// Issue #44: opt-in staging of the pinned libbaresip payload for baresip-capable
-// lab/proof builds. The default and Play base stay .so-free (AGENTS.md
-// modularity; scripts/check_base_modules.py whitelist untouched), and an
-// engine-free build never reads it.
-val baresipNative = providers.gradleProperty("baresipNative").isPresent
-
 // #834, #1299: live captions are in every build. Two builds do without them:
 // engine-free has no call audio, and F-Droid takes no prebuilt closed-source
 // files. The captions run on the phone's NPU only (src/nemotronNpu, process
@@ -46,11 +40,6 @@ val npuCaptions = !engineFree && !fdroidWithoutAmr
 
 val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 
-if (engineFree && baresipNative) {
-    throw org.gradle.api.GradleException(
-        "-PbaresipNative is incompatible with -PengineFree: an engine-free build has no baresip"
-    )
-}
 // The caption engine is not in git. scripts/build-sherpa-qnn.sh fills this one
 // folder: the sherpa AAR built for the NPU, libs/ with four Qualcomm runtime
 // libraries, and Qualcomm's notice, which must travel with them. Every file has
@@ -366,14 +355,6 @@ android {
                 // engine-free build must never see these files at all.
                 java.srcDir("src/engineFull/java")
                 resources.srcDir("src/engineFull/resources")
-            }
-            if (!engineFree && baresipNative) {
-                // Issue #44: scripts/build-baresip.sh output (gitignored,
-                // never committed - .gitignore:19) is otherwise consumed by
-                // nothing: :engine-baresip is a java-library, so AGP never
-                // sees its jniLibs. Opt-in only: the default base APK/AAB
-                // must stay .so-free (AGENTS.md, #44 dep-guard).
-                jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
             }
             // Issue #834: exactly one NemotronBackends catalog is on the
             // source path: the :npu service client and engine, with the four
@@ -801,8 +782,7 @@ androidComponents.onVariants { variant ->
 // of the app module therefore re-runs scripts/check_base_modules.py over the
 // APKs it just produced; that check already fails the build on unexpected or
 // duplicate base libraries, and now also on a packaged .so that is a tiny
-// stand-in instead of the real library. Opt-in payload builds whose native
-// libraries the base allowlist does not cover yet (baresip) skip the gate until their payloads are allowlisted.
+// stand-in instead of the real library.
 // ---------------------------------------------------------------------------
 val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
     description = "Fail the build when a packaged native library is a stand-in stub (#1091)."
@@ -810,13 +790,12 @@ val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
     val checkerScript = rootProject.file("scripts/check_base_modules.py")
     inputs.files(checkerScript)
     doFirst {
-        val skipPayload = baresipNative
         val apks = fileTree(buildDir.resolve("outputs/apk")) {
             include("**/*.apk")
             exclude("**/*androidTest*")
             exclude("**/*x86-*", "**/*X86-*")
         }.files.sorted()
-        if (skipPayload || apks.isEmpty()) {
+        if (apks.isEmpty()) {
             commandLine("true")
         } else {
             commandLine(

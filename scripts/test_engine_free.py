@@ -325,7 +325,7 @@ class EngineFreeBoundary(unittest.TestCase):
 
     def test_unguarded_jniLibs_srcDir_fails(self):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked-jni")\n')
-        self.assert_problem("jniLibs.srcDir outside the baresipNative/npuCaptions guard")
+        self.assert_problem("staging reappeared outside the npuCaptions guard")
 
     def test_unguarded_native_cmake_path_fails(self):
         self.append(
@@ -550,15 +550,15 @@ class EngineFreeBoundary(unittest.TestCase):
         )
         self.assert_problem("always-compiled test source")
 
-    # E) native-DSL comment mentions stay green outside the baresipNative guard
+    # E) native-DSL comment mentions stay green (the staging ban is code-only)
     def test_e_jnilibs_comment_mention_stays_green(self):
         self.append("app/build.gradle.kts", '\n// jniLibs.srcDir("../leaked") comment\n/* jniLibs.srcDir("x") */\n')
         found = eng.problems(self.root)
-        self.assertFalse(any("jniLibs.srcDir outside" in p for p in found), found)
+        self.assertFalse(any("jniLibs.srcDir staging reappeared" in p for p in found), found)
 
     def test_e_jnilibs_real_unguarded_still_fails(self):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked")\n')
-        self.assert_problem("jniLibs.srcDir outside the baresipNative/npuCaptions guard")
+        self.assert_problem("staging reappeared outside the npuCaptions guard")
 
     # --- #25 audit false negatives (2026-12-20 triple-check) -----------------
 

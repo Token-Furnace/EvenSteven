@@ -92,8 +92,8 @@ Dependency direction: `:app` -> `:screening-core` -> `:feature-api` (and
 registered fail-closed in `engineFull`, the Linphone provider in the
 `:engine-linphone` module), and `:engine-baresip` -> `:core-model`,
 `:sip-api`, `:core-routing` (pure JVM: no Android, Linphone SDK or native
-loading inside the module); both directions, the guarded wiring and the
-baresip opt-in native staging are documented in
+loading inside the module); both directions and the guarded wiring are
+documented in
 [docs/ENGINE-BARESIP.md](docs/ENGINE-BARESIP.md), and the Linphone module's
 direction both ways in [docs/ENGINE-LINPHONE.md](docs/ENGINE-LINPHONE.md).
 
@@ -189,7 +189,7 @@ Solid lines show the current implementation. Dashed lines show planned integrati
 | Milestone | What counts as done |
 |---|---|
 | [Shared SIP API](sip-api/src/main/kotlin/org/evensteven/phone/sip/SipEngine.kt) | The [call coordinator](app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt) uses one contract for accounts, calls, media, messaging and events. The current implementation is [LinphoneEngine](engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt). |
-| Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is build-staged (pinned baresip 4.14.0, #419), so an absent engine choice keeps Linphone as the default today; selecting BARESIP without the staged native library fails closed at initialize (account status `RegistrationState.ERROR`, "initialize failed: -4301") instead of falling back to Linphone; the localized engine-unavailable error is shown only when no BARESIP factory is bundled (engineFree builds). Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
+| Second engine | The [baresip adapter](engine-baresip/src/main/kotlin/org/evensteven/phone/sip/baresip/BaresipSipEngine.kt) implements the same API in JVM tests. Its native binding is not build-staged (pinned baresip 4.14.0, #419), so an absent engine choice keeps Linphone as the default today; selecting BARESIP fails closed at initialize (account status `RegistrationState.ERROR`, "initialize failed: -4301") instead of falling back to Linphone; the localized engine-unavailable error is shown only when no BARESIP factory is bundled (engineFree builds). Unsupported features must be explicit. Never silently switch accounts, engines or routes. |
 | Shared routing | Prove authenticated SOCKS5 carries SIP over TLS and the selected TURN relay carries two-way SRTP **on the same call**. Reject direct fallback when that route is required. |
 | Side-by-side results | Run each build in turn on the same devices. Publish results tied to exact builds for incoming and outgoing calls, idle ringing, Bluetooth, keypad tones, caller identity, recording, three-way audio and cleanup. |
 

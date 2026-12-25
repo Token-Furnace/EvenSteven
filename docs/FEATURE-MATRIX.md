@@ -40,7 +40,7 @@ Debug builds use the AGP debug signer.
 | SMS role proof | Absent (no flavor/permissions/components) | Absent (recipe sets neither property) | **Bundled** (flavor+release, main package, `-smsproof` versionName) | Only with `-PsmsRoleProof=true` (debug, `.smsroleproof` app) | None |
 | Embedded Tailscale | Bundled (library always built) | Bundled, built from source by recipe | Bundled | Bundled | None |
 | Linphone engine | Bundled (SDK 5.4.129) | Bundled (source-built by recipe) | Bundled | Bundled | None |
-| Baresip engine (`:engine-baresip`) | Module linked, factory registered fail-closed; native payload not built/packaged by default | Same | Same | Same | Module excluded |
+| Baresip engine (`:engine-baresip`) | Module linked, factory registered fail-closed; native payload not built or packaged | Same | Same | Same | Module excluded |
 | Push (UnifiedPush/ntfy) | Bundled (`:feature-push` unconditional), runtime toggles default off | Same | Same | Same | Not on shell classpath |
 | Recording | In-app, consent-gated, default off; baresip refuses | Same | Same | Same | None |
 | Call screening | Bundled (`:screening-core` + service); role opt-in at runtime | Same | Same | Same | Excluded |
@@ -85,12 +85,6 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
   from the core in a profile that must not offer it (fdroidWithoutAmr or an
   ABI without the vendored plugin). This is the honest #1186 outcome, not a
   claim that the plugin is loadable.
-- Baresip native packaging path (`libbaresip.so` staging into the APK) is
-  opt-in via `-PbaresipNative`: it adds the gitignored
-  `engine-baresip/src/main/jniLibs/` (output of `scripts/build-baresip.sh`)
-  to the app variant's jniLibs. The default and Play base stays `.so`-free
-  (AGENTS.md modularity) and an engine-free build never reads it. No CI
-  step builds or stages the payload, so CI artifacts remain `.so`-free.
 - The F-Droid recipe pins an older revision and builds without
   `abiSplits` (base versionCode) — see `docs/FDROID-RECIPE.md`.
 - `shellOnly` leaves `:feature-push`, `:core-routing`, `:core-messaging`
