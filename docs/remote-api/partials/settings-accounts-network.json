@@ -2805,11 +2805,15 @@
         "stringResource": "R.string.mailbox_no_number",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceOtherNumber": "R.string.mailbox_other_number"
+        "stringResourceOtherNumber": "R.string.mailbox_other_number",
+        "stringResourceGapWarning": "R.string.mailbox_gap_warning",
+        "stringResourceOffLongTexts": "R.string.mailbox_off_long_texts"
       },
       "states": [
         "no_number",
-        "other_number"
+        "other_number",
+        "mailbox_gap",
+        "off_long_texts_warning"
       ],
       "actions": [
         "display only"

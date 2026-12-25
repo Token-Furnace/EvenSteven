@@ -1678,7 +1678,7 @@
       },
       "conditions": "visible when parent (SipLogPanel) is shown; see sourceRef context",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel`",
-      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel|call:TextButton|onClick=onClearSipLogs`; app/src/main/res/values/strings.xml#`notif_carrier_not_sent`",
+      "stringRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`SipLogPanel|call:TextButton|onClick=onClearSipLogs`; app/src/main/res/values/strings.xml#`notif_carrier_not_sent`; app/src/main/res/values/strings.xml#`notif_refused_sms`",
       "dataRefAlso": "SIP log lines"
     },
     {

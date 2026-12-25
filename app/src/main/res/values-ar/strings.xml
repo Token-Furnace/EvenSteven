@@ -312,6 +312,8 @@
     <string name="messages_no_sip_hint">قم بتفعيل وتسجيل حساب SIP في الإعدادات لإرسال واستقبال الرسائل</string>
     <string name="messages_new">رسالة SIP جديدة</string>
     <string name="messages_from_account">الإرسال عبر حساب SIP</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">عنوان SIP URI أو الرقم (مثل sip:100@pbx.local)</string>
     <string name="messages_input_hint">الرسالة</string>
     <string name="messages_send">إرسال</string>
@@ -330,6 +332,7 @@
     <string name="messages_composer_picture">تُرسل كرسالة مصورة واحدة</string>
     <string name="msg_err_invalid_target">أدخل عنوان SIP URI أو رقماً صالحاً</string>
     <string name="msg_err_empty_body">لا يمكن أن تكون الرسالة فارغة</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -359,6 +362,8 @@
     <string name="msgserver_failed">فشل الاقتران. اعرض رمزًا جديدًا وحاول مرة أخرى.</string>
     <string name="mailbox_no_number">لا يمكن أن تصل رسائل إلى هنا بعد: أدخل رقم هاتف هذا الخط المكون من 10 أرقام (DID) أعلاه.</string>
     <string name="mailbox_other_number">وصلت رسائل موجهة إلى رقم آخر ولم تُعرض. تحقق من رقم الهاتف المكون من 10 أرقام (DID) أعلاه.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -377,6 +382,7 @@
     <string name="msg_status_not_confirmed">غير مؤكد</string>
     <string name="notif_carrier_reply">رد</string>
     <string name="notif_carrier_not_sent">لم يُرسل: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -760,6 +766,7 @@
     <string name="messages_mms_tap_to_retry">انقر لإعادة تنزيل الصورة</string>
     <string name="messages_mms_picture_not_sent">تعذّر إرسال الصورة</string>
     <string name="messages_mms_gif_still_notice">الصورة المتحركة كبيرة جدًا لشريحة الاتصال؛ لن يتم إرسال سوى صورة ثابتة.</string>
+    <string name="messages_mms_video_too_large">الفيديو كبير جدًا لشريحة الاتصال؛ لم يتم إرسال أي شيء.</string>
     <string name="messages_mms_group_reply_sender_only">رسالة جماعية، لكن رقمك غير معروف. يصل الرد إلى المرسِل فقط.</string>
     <string name="messages_mms_picture_unavailable">الصورة غير متاحة</string>
     <string name="messages_mms_picture_message">رسالة صورة</string>

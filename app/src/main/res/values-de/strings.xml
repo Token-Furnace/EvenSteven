@@ -296,6 +296,8 @@
     <string name="messages_no_sip_hint">Aktiviere und registriere ein SIP-Konto in den Einstellungen für SIP-Nachrichten</string>
     <string name="messages_new">Neue SIP-Nachricht</string>
     <string name="messages_from_account">Über SIP-Konto senden</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP-URI oder Nummer (z.B. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Nachricht</string>
     <string name="messages_send">Senden</string>
@@ -310,6 +312,7 @@
     <string name="messages_composer_picture">wird als eine Bildnachricht gesendet</string>
     <string name="msg_err_invalid_target">Gültige SIP-URI oder Nummer eingeben</string>
     <string name="msg_err_empty_body">Nachricht darf nicht leer sein</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -339,6 +342,8 @@
     <string name="msgserver_failed">Kopplung fehlgeschlagen. Zeige einen neuen Code und versuche es noch einmal.</string>
     <string name="mailbox_no_number">Hier können noch keine Texte ankommen: Trage oben die 10-stellige Rufnummer (DID) dieser Leitung ein.</string>
     <string name="mailbox_other_number">Texte für eine andere Nummer sind eingegangen und wurden nicht angezeigt. Prüfe oben die 10-stellige Rufnummer (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -357,6 +362,7 @@
     <string name="msg_status_not_confirmed">Nicht bestätigt</string>
     <string name="notif_carrier_reply">Antworten</string>
     <string name="notif_carrier_not_sent">Nicht gesendet: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -712,6 +718,7 @@
     <string name="messages_mms_tap_to_retry">Tippen, um erneut herunterzuladen</string>
     <string name="messages_mms_picture_not_sent">Bild konnte nicht gesendet werden</string>
     <string name="messages_mms_gif_still_notice">Das animierte Bild ist zu groß für die SIM; es wird nur ein Standbild gesendet.</string>
+    <string name="messages_mms_video_too_large">Das Video ist zu groß für die SIM; es wurde nichts gesendet.</string>
     <string name="messages_mms_group_reply_sender_only">Gruppennachricht, aber deine eigene Nummer ist unbekannt. Eine Antwort geht nur an den Absender.</string>
     <string name="messages_mms_picture_unavailable">Bild nicht verfügbar</string>
     <string name="messages_mms_picture_message">Bildnachricht</string>

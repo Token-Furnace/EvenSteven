@@ -2,16 +2,16 @@ package org.evensteven.phone.ui.messages
 
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.annotation.StringRes
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -26,6 +26,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+
+/**
+ * #1143: the new-message window must not say "SIP" only when a SIM line can be
+ * chosen: mixed/SIM windows use neutral wording, SIP-only keeps the SIP words.
+ */
+data class NewMessageWindowWording(
+    @StringRes val titleRes: Int,
+    @StringRes val fromAccountRes: Int
+)
+
+/** SIP-only keeps the SIP wording; any choosable SIM line switches to neutral words. */
+fun newMessageWindowWording(simLineChoosable: Boolean): NewMessageWindowWording =
+    if (simLineChoosable) {
+        NewMessageWindowWording(R.string.messages_new_any_line, R.string.messages_from_any_line)
+    } else {
+        NewMessageWindowWording(R.string.messages_new, R.string.messages_from_account)
+    }
+
+/** A SIM line among the choosable options (ids are "carrier:<subscription>"). */
+fun simLineChoosable(options: List<AccountOptionUi>): Boolean =
+    options.any { it.id.startsWith("carrier:") }
 
 /**
  * New-message dialog rendering. Takes the pure [NewMessageUiState] (with its
@@ -45,11 +66,17 @@ fun NewMessageDialogUi(
     showAddPicture: Boolean = false,
     onAddPicture: () -> Unit = {},
     onRemovePicture: () -> Unit = {},
-    gifStillNotice: String? = null
+    gifStillNotice: String? = null,
+    videoTooLargeNotice: String? = null,
+    /** #1143 recovery picker (SIM lines offered beside the options row) also makes a SIM choosable. */
+    simRecoveryPickerOffered: Boolean = false
 ) {
+    val wording = newMessageWindowWording(
+        simLineChoosable = simLineChoosable(accountOptions) || simRecoveryPickerOffered
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.messages_new)) },
+        title = { Text(stringResource(wording.titleRes)) },
         text = {
             // #963: scroll, so a short (landscape) window never squeezes the Message field.
             Column(
@@ -65,15 +92,14 @@ fun NewMessageDialogUi(
                     )
                 } else {
                     Text(
-                        text = stringResource(R.string.messages_from_account),
+                        text = stringResource(wording.fromAccountRes),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         accountOptions.forEach { option ->
                             val dot = registrationKindColor(
@@ -134,6 +160,15 @@ fun NewMessageDialogUi(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.testTag("messages_new_mms_gif_still_notice")
+                        )
+                    }
+
+                    videoTooLargeNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("messages_new_mms_video_too_large_notice")
                         )
                     }
 
