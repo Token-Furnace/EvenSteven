@@ -686,9 +686,10 @@ androidComponents.onVariants { variant ->
         // disabled one (never removes unrelated Telecom services).
         variant.sources.manifests.addStaticManifestFile("src/engineFree/AndroidManifest.xml")
     }
-    if (npuCaptions) {
-        // Issue #834: the :npu service declaration.
-        variant.sources.manifests.addStaticManifestFile("src/nemotronNpu/AndroidManifest.xml")
+    if (!npuCaptions) {
+        // Issue #834: no caption service in a build without captions. The normal
+        // build adds no manifest file: lint then no longer sees the main one.
+        variant.sources.manifests.addStaticManifestFile("src/nemotronStub/AndroidManifest.xml")
     }
     val variantLabel = variant.name.replaceFirstChar { it.uppercase() }
     // Project dependencies expose many variant artifacts. Request their JNI
