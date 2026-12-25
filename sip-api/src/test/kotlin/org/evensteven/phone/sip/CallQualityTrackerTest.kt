@@ -60,11 +60,14 @@ class CallQualityTrackerTest {
 
     @Test
     fun `a silence blip plus chronic delay still grades the delay`() {
-        // ccpump defect 2 on #1208: the silent branch dropped byDelay(rtt),
-        // so a 5 s blip with 450 ms round trips all call read Fair next to a
-        // DELAY problem. Delay must apply in every branch.
+        // ccpump defect 2 on #1208: the silent branch dropped byDelay(rtt).
+        // Warm start first (the cold-start sentinel eats one sample), then a
+        // true 5 s silence blip so longestSilent reaches the threshold and
+        // the silent branch is the one under test: pre-fix this read FAIR.
+        second()
         repeat(5) { second(receiving = false) }
         repeat(55) { second(rttMs = 450f) }
+        assertEquals(61, summary.seconds)
         assertEquals(QualityGrade.POOR, summary.youHear)
         assertTrue(CallProblem.DELAY in summary.problems)
     }
