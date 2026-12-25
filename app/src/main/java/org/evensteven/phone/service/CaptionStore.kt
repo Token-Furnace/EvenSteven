@@ -5,8 +5,8 @@ import org.evensteven.phone.model.*
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmTapDirection
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventSanitizer
 
 /**
  * Coordinator-owned caption state machine: engine events -> UI storage model.

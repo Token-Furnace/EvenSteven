@@ -68,7 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.R
 import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
@@ -312,7 +312,7 @@ fun DialpadSheet(
             // bg-tests (#489 A): the sheet lives in its own window; register
             // its host on top of MainActivity's so seen/act can reach dialpad
             // nodes while backgrounded. Unregisters on sheet dispose.
-            RegisterRemoteControlHost(
+            RegisterLabHost(
                 activityName = "org.evensteven.phone.ui.MainActivity",
                 activeTab = { "dialer" },
                 openDialogs = { listOf("dialpad_sheet") },
