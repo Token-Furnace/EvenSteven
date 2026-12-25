@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
@@ -888,6 +891,18 @@ internal fun AudioCodecsDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    // #1192: one toggleable stop per switch row; the label
+                                    // texts merge into the row stop, so the Switch below
+                                    // is visual only (the move buttons keep their own stops).
+                                    .toggleable(
+                                        value = if (codec.isMandatoryFallback) true else codec.enabled,
+                                        enabled = !codec.isMandatoryFallback,
+                                        role = Role.Switch,
+                                        onValueChange = { checked ->
+                                            codecs = toggleAudioCodecAt(codecs, index, checked)
+                                        }
+                                    )
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -931,10 +946,7 @@ internal fun AudioCodecsDialog(
                                 Switch(
                                     checked = if (codec.isMandatoryFallback) true else codec.enabled,
                                     enabled = !codec.isMandatoryFallback,
-                                    onCheckedChange = { checked ->
-                                        codecs = toggleAudioCodecAt(codecs, index, checked)
-                                    },
-                                    modifier = Modifier.semantics { contentDescription = codec.displayTitle }
+                                    onCheckedChange = null
                                 )
                             }
                         }
