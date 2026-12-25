@@ -16,6 +16,7 @@ class ShareUriAllowedTest {
         assertTrue(shareUriAllowed("content://com.other.provider/pictures/1", "org.evensteven.phone"))
         assertTrue(shareUriAllowed("content://media/external/images/42", "org.evensteven.phone"))
         assertTrue(shareUriAllowed("CONTENT://UPPER.PROVIDER/x", "org.evensteven.phone"))
+        assertTrue(shareUriAllowed("content://com.other.provider", "org.evensteven.phone"))
     }
 
     @Test

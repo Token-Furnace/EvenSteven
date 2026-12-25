@@ -99,9 +99,6 @@ REMOVE_IN_1299 = {
 # removes the mechanism (unused-entry rule enforces the shrink).
 # ---------------------------------------------------------------------------
 TEMPORARY = {
-    "smsRoleProof": "play-build owned proof flavor switch",
-    "smsProofShip": "play-build owned ship switch (requires smsRoleProof)",
-    "smsRoleScope": "play-build owned flavor dimension",
     "linphoneTapNative": "#834 opt-in Linphone PCM tap native payload",
     "moonshineEngine": "#834 Moonshine captions engine opt-in",
     "moonshineEmulatorAbi": "#834 Moonshine emulator x86_64 lab leg",

@@ -518,11 +518,13 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         }
 
     private fun slotIndexOf(context: Context, subscriptionId: Int): Int =
-        runCatching {
+        try {
             android.telephony.SubscriptionManager.from(context)
                 .getActiveSubscriptionInfo(subscriptionId)
-                ?.simSlotIndex
-        }.getOrNull() ?: 0
+                ?.simSlotIndex ?: 0
+        } catch (e: SecurityException) {
+            0
+        }
 
     private fun loadHistory(
         context: Context,

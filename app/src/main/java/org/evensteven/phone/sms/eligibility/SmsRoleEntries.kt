@@ -446,13 +446,21 @@ internal fun shareEntryOf(action: String?, type: String?, streamUri: String?, ca
  * is table-testable.
  */
 internal fun shareUriAllowed(uri: String, ownAuthorityPrefix: String): Boolean {
-    val parsed = Uri.parse(uri) ?: return false
-    val scheme = parsed.scheme?.lowercase() ?: return false
+    // Pure string parsing: android.net.Uri is not mocked in host unit tests,
+    // and the check must not depend on the platform parser's exceptions.
+    val trimmed = uri.trim()
+    if (trimmed.isEmpty()) return false
+    val schemeEnd = trimmed.indexOf(':')
+    if (schemeEnd <= 0) return false
+    val scheme = trimmed.substring(0, schemeEnd).lowercase()
     if (scheme != "content") return false
-    val authority = parsed.authority.orEmpty()
+    val rest = trimmed.substring(schemeEnd + 1)
+    if (!rest.startsWith("//")) return false
+    val authorityEnd = rest.indexOf('/', 2).takeIf { it >= 0 } ?: rest.length
+    val authority = rest.substring(2, authorityEnd).lowercase()
     if (authority.isEmpty()) return false
     val own = ownAuthorityPrefix.lowercase()
-    if (authority.lowercase() == own || authority.lowercase().startsWith("$own.")) return false
+    if (authority == own || authority.startsWith("$own.")) return false
     return true
 }
 
