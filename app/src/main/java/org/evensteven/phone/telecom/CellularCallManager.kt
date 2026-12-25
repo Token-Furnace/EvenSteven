@@ -463,6 +463,26 @@ class CellularCallManager(
             state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
     }
 
+    /**
+     * #1230 D1: one tracked SIM call is answered/active (ACTIVE or HOLDING, not
+     * disconnected/disconnecting) — while it lives, a service-wide
+     * VoipConnection.setMuted(true) push would mute the SIM leg's mic too, so the
+     * SIP re-assert must stay local and Telecom's re-push deferred until the SIM
+     * call ends. Reads the tracked calls directly, NOT the display snapshot: a
+     * quiet/silent-screened answered call can stay filtered out of the
+     * snapshot's primary, so the snapshot alone cannot see it answered.
+     * Conference children ride their parent's state and never gate alone.
+     */
+    fun simCallAnsweredOrActive(): Boolean = calls.any { isAnsweredOrActive(it) }
+
+    /** #1230 D1: one tracked call is answered/active (see [simCallAnsweredOrActive]). */
+    private fun isAnsweredOrActive(call: Call): Boolean {
+        if (call.parent != null) return false
+        val state = call.stateCompat()
+        return state in ANSWERED_STATES &&
+            state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
+    }
+
     /** The SIM [call] is on, or while that is not known every SIM it may be on. */
     private fun linesOf(call: Call): Collection<String> = knownSimLine(call)?.let(::listOf)
         ?: EvenStevenApp.instance.effectiveScreeningConfig.actions

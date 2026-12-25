@@ -345,4 +345,106 @@ class SipMuteReassert1230Test {
         assertTrue("rang-seen cleared", teardown.contains("simCallRangSeen.clear()"))
         assertTrue("answer-fired cleared", teardown.contains("simCallAnswerFired.clear()"))
     }
+
+    // --------------------------------------- #1230 D1 push-site gating (sim-not-active)
+
+    @Test
+    fun funnel_pushSite_gatedOnSimNotActive() {
+        // D1: while a SIM call is answered/active no VoipConnection.setMuted(true)
+        // push may fire from the funnel; the pure seam reads the cellular-active
+        // signal before any push branch executes.
+        assertTrue("funnel consults the seam", funnel.contains("decideMuteReassert("))
+        val seamAt = funnel.indexOf("decideMuteReassert(")
+        val gateAt = funnel.indexOf("simCallAnsweredOrActive()")
+        val pushAt = funnel.indexOf("sipConnections[leg.callId]?.setMuted(true)")
+        assertTrue("gate signal present", gateAt >= 0)
+        assertTrue("push present", pushAt >= 0)
+        assertTrue("seam decides before the push branch", seamAt >= 0 && seamAt < pushAt)
+        assertTrue("gate read inside the seam inputs", gateAt >= 0 && gateAt < pushAt)
+        assertTrue(
+            "local re-assert rides applySipMute(true) while the gate is closed",
+            funnel.contains("applySipMute(true)")
+        )
+    }
+
+    @Test
+    fun funnel_localReassert_doesNotFakeTelecomAck() {
+        // D1 ack bookkeeping: the local re-assert path publishes + re-drives the
+        // engine but must not touch telecomAckedMuted (Telecom's re-push is
+        // deferred; the flush re-establishes the ack through the push result +
+        // oracle, never a blind ack).
+        assertTrue("local apply published", funnel.contains("applySipMute(true)"))
+        val handler = body(
+            coordinatorSource,
+            "fun onSipTelecomMuteUpdated(callId: String, muted: Boolean) {",
+            "\n    fun setSipHold"
+        )
+        assertTrue("handler suppress branch consults the seam", handler.contains("decideMuteReassert("))
+        assertTrue("handler local branch defers the Telecom re-push", handler.contains("deferTelecomRepush()"))
+        assertTrue("flush re-establishes ack via push result + oracle", coordinatorSource.contains("pushAccepted && telecomOracleMuted()"))
+    }
+
+    @Test
+    fun handler_pushSite_gatedOnSimNotActive() {
+        // D1: the suppressed re-push seam pushes only while no SIM call is
+        // answered/active; the gate read precedes the push branch.
+        val handler = body(
+            coordinatorSource,
+            "fun onSipTelecomMuteUpdated(callId: String, muted: Boolean) {",
+            "\n    fun setSipHold"
+        )
+        val seamAt = handler.indexOf("decideMuteReassert(")
+        val gateAt = handler.indexOf("simCallAnsweredOrActive()")
+        val pushAt = handler.indexOf("connection?.setMuted(true)")
+        assertTrue("seam present", seamAt >= 0)
+        assertTrue("gate present", gateAt >= 0)
+        assertTrue("push present", pushAt >= 0)
+        assertTrue("seam decides before push", seamAt < pushAt)
+        assertTrue("gate read before push", gateAt < pushAt)
+    }
+
+    @Test
+    fun cellularAnsweredOrActive_query_readsTrackedCalls() {
+        // D1: the gate query reads the tracked calls directly (quiet answered
+        // calls stay filtered out of the snapshot primary) and covers
+        // ACTIVE/HOLDING answered states, conference children excluded.
+        assertTrue("answered query present", cellularSource.contains("fun simCallAnsweredOrActive()"))
+        assertTrue("answered states gate", cellularSource.contains("state in ANSWERED_STATES"))
+        assertTrue("conference child excluded", cellularSource.contains("call.parent != null"))
+        assertTrue("terminal states excluded", cellularSource.contains("Call.STATE_DISCONNECTED"))
+    }
+
+    // --------------------------------------- #1230 D2 slot sync in applySipMute
+
+    @Test
+    fun applySipMute_syncsSecondarySlotCopy_onEveryApply() {
+        // D2 (mechanism i): engine-global mic truth — every live slot's copy
+        // follows the applied front state, so the funnel's per-leg isMuted arm
+        // can never read a stale secondary copy after a front toggle.
+        val apply = body(
+            coordinatorSource,
+            "private fun applySipMute(muted: Boolean)",
+            "fun onSipTelecomMuteUpdated"
+        )
+        assertTrue("slot sync present", apply.contains("syncSipSlotMuteCopies(updated.isMuted)"))
+        val syncAt = apply.indexOf("syncSipSlotMuteCopies(updated.isMuted)")
+        val publishAt = apply.indexOf("_sipActiveCall.value = updated")
+        assertTrue("publish present", publishAt >= 0)
+        assertTrue("sync follows the publish", syncAt > publishAt)
+    }
+
+    @Test
+    fun applySipMute_syncUpdatesSecondaryUnmuteStamp() {
+        // D2 stamp sync: the genuine unmute just applied is engine-global, so
+        // the secondary leg's own sipLastUnmuteApplyAtMs entry is sync-updated
+        // for the funnel's per-leg exclusion (userUnmutedLongBefore reads the
+        // leg's own entry).
+        val apply = body(
+            coordinatorSource,
+            "private fun applySipMute(muted: Boolean)",
+            "fun onSipTelecomMuteUpdated"
+        )
+        assertTrue("secondary stamp sync present", apply.contains("sipLastUnmuteApplyAtMs[it] = unmuteNow"))
+        assertTrue("guarded by genuine unmute", apply.contains("!muted && info.isMuted"))
+    }
 }

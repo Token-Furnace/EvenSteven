@@ -798,7 +798,15 @@ class UnifiedCallCoordinator(
             var lastHoldingSipId: String? = null
             var lastCellularPrimaryId: String? = null
             var lastCellularPhase: CallPhase? = null
+            // #1230 D1: a Telecom re-push deferred while a SIM call was
+            // answered/active flushes the moment no tracked SIM call is
+            // answered/active anymore (reads tracked calls directly, so a
+            // quiet answered call's end is seen too).
+            var lastSimAnsweredActive = cellularCallManager.simCallAnsweredOrActive()
             cellularCallManager.snapshot.collect { snap ->
+                val simAnsweredActive = cellularCallManager.simCallAnsweredOrActive()
+                if (lastSimAnsweredActive && !simAnsweredActive) flushDeferredTelecomRepush()
+                lastSimAnsweredActive = simAnsweredActive
                 val cell = snap.primary
                 val holdingSip = cellularCallHoldingSip(cell)
                 val previousHoldingId = lastHoldingSipId
@@ -1531,10 +1539,14 @@ class UnifiedCallCoordinator(
      * the user's mute on the muted SIP primary (InCallService.setMuted docs:
      * "Sets the microphone mute state. When this request is honored, there will
      * be change to the `getCallAudioState()`"; state = "true if the
-     * microphone should be muted; false otherwise"). The push is scoped to the
-     * primary SIP connection only — never service-wide: a service-wide
-     * re-push would mute the answered SIM leg and trip session-latch side
-     * effects (rc-actions rejected option C). Arms consumed by the guarded
+     * microphone should be muted; false otherwise"). While a SIM call is
+     * answered/active the push would mute the answered SIM leg service-wide
+     * (#1230 D1, the same channel rc-actions rejected as option C), so the pure
+     * seam ([SipCallTransitions.decideMuteReassert]) decides per armed leg:
+     * local re-assert through applySipMute(true) for the primary leg (info
+     * publish + engine.setMute, Telecom's re-push deferred until the SIM call
+     * ends), never a push while the gate is closed; the push itself returns
+     * only when no SIM call is answered/active. Arms consumed by the guarded
      * re-assert: the call muted right now, the raced flip blessing, the
      * muted-at-SIM-ring snapshot ([simRingMutedSipCallIds]) and the
      * muted-since-ring latch ([mutedSinceRingSipCallIds]); a genuine unmute
@@ -1578,6 +1590,8 @@ class UnifiedCallCoordinator(
         val latch = mutedSinceRingSipCallIds
         simRingMutedSipCallIds = emptySet()
         mutedSinceRingSipCallIds = emptySet()
+        val primaryCallId = _sipActiveCall.value?.callId
+        var localReassertDone = false
         for (leg in legs) {
             if (sipConnections[leg.callId] == null) continue
             val flipBlessed = origin != null &&
@@ -1590,13 +1604,47 @@ class UnifiedCallCoordinator(
             val userUnmutedLongBefore =
                 !leg.isMuted && !flipBlessed &&
                     sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it > AnswerFlipCooldown.WINDOW_MS } == true
-            // Guarded re-assert, scoped to this leg's SIP connection only —
-            // never service-wide (a service-wide re-push would mute the
-            // answered SIM leg and trip session-latch side effects; rc-actions
-            // rejected option C).
-            if ((leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch) &&
-                !userUnmutedLongBefore
-            ) sipConnections[leg.callId]?.setMuted(true)
+            // Guarded re-assert arms, scoped to this leg's own arms keyed by
+            // callId (snapshot/latch/stamp) or its live mute state.
+            val armed = leg.isMuted || flipBlessed || leg.callId in snapshot || leg.callId in latch
+            if (!armed || userUnmutedLongBefore) continue
+            // #1230 D1: while a SIM call is answered/active the re-assert push
+            // is service-wide through the bound InCallService and would mute
+            // the answered SIM leg; the pure seam decides local apply vs
+            // deferred Telecom re-push vs the push itself (gate open only when
+            // no SIM call is answered/active).
+            val action = SipCallTransitions.decideMuteReassert(
+                legIsPrimary = leg.callId == primaryCallId,
+                armed = true,
+                userUnmutedLongBefore = false,
+                simCallActive = cellularCallManager.simCallAnsweredOrActive()
+            )
+            when (action) {
+                SipCallTransitions.MuteReassertAction.TELECOM_PUSH ->
+                    sipConnections[leg.callId]?.setMuted(true)
+                SipCallTransitions.MuteReassertAction.LOCAL_APPLY -> {
+                    // Local re-assert: applySipMute(true) publishes the muted
+                    // front leg and re-drives engine.setMute (engine-global mic
+                    // truth covers every live leg); it must not fake Telecom's
+                    // ack (telecomAckedMuted unchanged on this path). Telecom's
+                    // own re-push is deferred until the SIM call ends.
+                    if (!localReassertDone) {
+                        applySipMute(true)
+                        localReassertDone = true
+                    }
+                    deferTelecomRepush()
+                }
+                SipCallTransitions.MuteReassertAction.NONE -> {
+                    // Secondary-armed leg while the gate is closed: no per-leg
+                    // push may fire here (it would mute front+SIM service-wide,
+                    // #1230 D2), the leg rides the primary's engine-global local
+                    // apply when one fires, and its slot copy follows front
+                    // toggles via applySipMute's sync (#1230 D2). Telecom's
+                    // re-push for this armed leg is deferred with the primary's
+                    // until the SIM call ends.
+                    deferTelecomRepush()
+                }
+            }
         }
     }
 
@@ -3664,6 +3712,43 @@ class UnifiedCallCoordinator(
         mutedSinceRingSipCallIds = emptySet()
     }
 
+    /**
+     * #1230 D2: engine-global mic truth sync — every live SIP slot's mute copy
+     * follows [isMuted] (the applied front state). The engines mute the
+     * microphone for all calls (#1064/#1238), so no slot may keep a stale copy
+     * beside a toggled front; promotion already mirrors it. Idempotent.
+     */
+    private fun syncSipSlotMuteCopies(isMuted: Boolean) {
+        val secondary = _sipSecondaryLeg.value ?: return
+        if (secondary.isMuted == isMuted) return
+        _sipSecondaryLeg.value = secondary.copy(isMuted = isMuted)
+    }
+
+    /**
+     * #1230 D1: a Telecom mute re-push was deferred while a SIM call was
+     * answered/active (service-wide push would mute the SIM leg). Flushed when
+     * the SIM call ends and the gate reopens; the suppressed re-push seam
+     * itself resumes on the next Telecom delivery either way.
+     */
+    private var deferredTelecomRepush: Boolean = false
+
+    private fun deferTelecomRepush() {
+        deferredTelecomRepush = true
+    }
+
+    private fun flushDeferredTelecomRepush() {
+        if (!deferredTelecomRepush) return
+        deferredTelecomRepush = false
+        val info = _sipActiveCall.value ?: return
+        if (!info.isMuted) return
+        val connection = sipConnections[info.callId] ?: return
+        // #1230 D1 ack bookkeeping: the re-push re-establishes Telecom's
+        // mute=true exactly like the toggle's reverse sync (push result AND the
+        // live ack oracle), never a blind ack.
+        val pushAccepted = connection.setMuted(true) == true
+        connection.telecomAckedMuted = pushAccepted && telecomOracleMuted()
+    }
+
     fun onInCallServiceUnmuteEcho() {
         // #1178-cell answer-cooldown: while the cellular answer's platform-flip
         // window is open this false echo is Telecom's answer-time mute(false)
@@ -3777,6 +3862,28 @@ class UnifiedCallCoordinator(
         // dropped fail-safe and the user re-toggles). The transition guard
         // above means muted=false only reaches here off a muted call.
         if (!muted && info.isMuted) sipLastUnmuteApplyAtMs[updated.callId] = SystemClock.elapsedRealtime()
+        // #1230 D2 sync: engine-global mic truth (#1064/#1238 — the engines
+        // mute the microphone for all calls), so every live slot's copy follows
+        // the applied front state; promotion already mirrors it
+        // (maybePromoteSecondary copies primary.isMuted onto the promoted front).
+        // A stale secondary copy armed the funnel's per-leg isMuted arm and
+        // wrongly re-asserted after a front unmute; syncing removes the stale
+        // arm at its source. The local re-assert path must not fake Telecom's
+        // ack: telecomAckedMuted is untouched here.
+        syncSipSlotMuteCopies(updated.isMuted)
+        // #1230 D2 stamp sync: the genuine unmute just applied is
+        // engine-global — it unmuted every live leg's microphone, the
+        // secondary's included — so the funnel's per-leg exclusion
+        // (userUnmutedLongBefore reads the leg's own sipLastUnmuteApplyAtMs
+        // entry) must see it for the secondary leg too, or a snapshot-armed
+        // secondary would re-assert a mute the user already lifted.
+        if (!muted && info.isMuted) {
+            val unmuteNow = SystemClock.elapsedRealtime()
+            _sipSecondaryLeg.value
+                ?.takeIf { it.callId != updated.callId }
+                ?.callId
+                ?.let { sipLastUnmuteApplyAtMs[it] = unmuteNow }
+        }
     }
 
     /**
@@ -3860,7 +3967,25 @@ class UnifiedCallCoordinator(
             // events are state-change driven, so re-deliveries retry but
             // nothing loops on its own echo (the equal guard above already
             // returned for equal echoes).
-            connection?.setMuted(true)
+            // #1230 D1: while a SIM call is answered/active the re-push is
+            // service-wide through the bound InCallService and would mute the
+            // SIM leg, so the same pure seam decides: local re-assert plus a
+            // deferred Telecom re-push until the SIM call ends, never a push
+            // while the gate is closed.
+            val action = SipCallTransitions.decideMuteReassert(
+                legIsPrimary = true,
+                armed = true,
+                userUnmutedLongBefore = false,
+                simCallActive = cellularCallManager.simCallAnsweredOrActive()
+            )
+            when (action) {
+                SipCallTransitions.MuteReassertAction.TELECOM_PUSH -> connection?.setMuted(true)
+                SipCallTransitions.MuteReassertAction.LOCAL_APPLY -> {
+                    applySipMute(true)
+                    deferTelecomRepush()
+                }
+                SipCallTransitions.MuteReassertAction.NONE -> {}
+            }
             return
         }
         // #599: record the origin of the state being applied (Telecom
