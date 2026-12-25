@@ -183,6 +183,15 @@ if (remoteControl && smsProofShip) {
             "a remote-control build must not be a ship candidate"
     )
 }
+if (remoteControl && !withEmbeddedTailscale) {
+    // The switch-on tailnet relay extension resolves org.evensteven.tsbridge
+    // from the bridge AAR, which AAR-less builds (#23) never put on the
+    // classpath. Fail closed instead of a broken switch-on compile.
+    throw org.gradle.api.GradleException(
+        "-PremoteControl=true is incompatible with -PwithoutEmbeddedTailscale=true: " +
+            "the switch-on tailnet relay needs the bridge AAR"
+    )
+}
 
 // Optional Google (FCM) push transport switch (#708): value semantics,
 // identical parsing in settings.gradle.kts (pinned by
