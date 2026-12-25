@@ -1077,7 +1077,6 @@
     <string name="counterjoin_offer_original">Оригинал</string>
     <string name="counterjoin_offer_replacement">Замена</string>
     <string name="counterjoin_show_parts">Показать исходные части</string>
-    <string name="call_checking_security">Проверка безопасности…</string>
     <string name="unencrypted_call_title">НЕЗАШИФРОВАННЫЙ ЗВОНОК</string>
     <string name="unencrypted_call_audio">Звук этого звонка не зашифрован.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашифрован, и этот звонок тоже.</string>

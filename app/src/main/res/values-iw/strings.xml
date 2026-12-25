@@ -1061,7 +1061,6 @@
     <string name="counterjoin_offer_original">מקור</string>
     <string name="counterjoin_offer_replacement">חלופה</string>
     <string name="counterjoin_show_parts">הצגת החלקים המקוריים</string>
-    <string name="call_checking_security">בודק את האבטחה…</string>
     <string name="unencrypted_call_title">שיחה לא מוצפנת</string>
     <string name="unencrypted_call_audio">הקול בשיחה הזו אינו מוצפן.</string>
     <string name="unencrypted_call_sip_and_audio">SIP אינו מוצפן, וגם השיחה הזו אינה מוצפנת.</string>

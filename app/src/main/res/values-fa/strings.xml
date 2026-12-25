@@ -1038,7 +1038,6 @@
     <string name="spam_list_review_diff">این دانلود %1$d شماره دارد، در حالی که فهرست قبلی %2$d شماره داشت.</string>
     <string name="spam_list_review_attest">با ضربه روی «پذیرش این تغییر»، تأیید می‌کنید که تغییر این دانلود را بررسی کرده‌اید؛ EvenSteven دقیقاً همین دانلود را نصب می‌کند.</string>
     <string name="spam_list_review_accept">پذیرش این تغییر</string>
-    <string name="call_checking_security">در حال بررسی امنیت…</string>
     <string name="unencrypted_call_title">تماس رمزنگاری‌نشده</string>
     <string name="unencrypted_call_audio">صدای این تماس رمزنگاری نشده است.</string>
     <string name="unencrypted_call_sip_and_audio">SIP رمزنگاری نشده است و این تماس هم رمزنگاری نشده است.</string>

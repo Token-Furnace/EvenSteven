@@ -1038,7 +1038,6 @@
     <string name="spam_list_review_diff">Dieser Download enthält %1$d Nummern, während die Liste zuvor %2$d Nummern enthielt.</string>
     <string name="spam_list_review_attest">Wenn du auf „Diese Änderung akzeptieren“ tippst, bestätigst du, dass du die Änderung dieses Downloads überprüft hast; EvenSteven installiert genau diesen Download.</string>
     <string name="spam_list_review_accept">Diese Änderung akzeptieren</string>
-    <string name="call_checking_security">Sicherheit wird geprüft…</string>
     <string name="unencrypted_call_title">UNVERSCHLÜSSELTER ANRUF</string>
     <string name="unencrypted_call_audio">Der Ton dieses Anrufs ist nicht verschlüsselt.</string>
     <string name="unencrypted_call_sip_and_audio">SIP ist nicht verschlüsselt und dieser Anruf auch nicht.</string>

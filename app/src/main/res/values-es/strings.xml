@@ -1042,7 +1042,6 @@
     <string name="spam_list_review_diff">Esta descarga contiene %1$d números, mientras que la lista anterior tenía %2$d.</string>
     <string name="spam_list_review_attest">Al tocar «Aceptar este cambio», confirmas que has revisado el cambio de esta descarga; EvenSteven instala exactamente esta descarga.</string>
     <string name="spam_list_review_accept">Aceptar este cambio</string>
-    <string name="call_checking_security">Comprobando la seguridad…</string>
     <string name="unencrypted_call_title">LLAMADA SIN CIFRAR</string>
     <string name="unencrypted_call_audio">El sonido de esta llamada no está cifrado.</string>
     <string name="unencrypted_call_sip_and_audio">SIP no está cifrado y esta llamada tampoco.</string>

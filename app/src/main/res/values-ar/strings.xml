@@ -1090,7 +1090,6 @@
     <string name="spam_list_review_diff">هذا التحميل يحتوي على %1$d رقم، في حين كانت القائمة تحتوي على %2$d رقم.</string>
     <string name="spam_list_review_attest">عند الضغط على «قبول هذا التغيير»، تؤكد أنك راجعت تغيير هذا التحميل؛ يقوم EvenSteven بتثبيت هذا التحميل بالضبط.</string>
     <string name="spam_list_review_accept">قبول هذا التغيير</string>
-    <string name="call_checking_security">جارٍ التحقق من الأمان…</string>
     <string name="unencrypted_call_title">مكالمة غير مشفرة</string>
     <string name="unencrypted_call_audio">صوت هذه المكالمة غير مشفر.</string>
     <string name="unencrypted_call_sip_and_audio">اتصال SIP غير مشفر، وهذه المكالمة أيضًا غير مشفرة.</string>

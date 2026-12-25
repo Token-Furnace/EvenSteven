@@ -1038,7 +1038,6 @@
     <string name="spam_list_review_diff">Tämä lataus sisältää %1$d numeroa, kun taas aiemmassa listassa oli %2$d.</string>
     <string name="spam_list_review_attest">Napauttamalla ”Hyväksy tämä muutos” vahvistat, että olet tarkistanut tämän latauksen muutoksen; EvenSteven asentaa tämän latauksen täsmälleen.</string>
     <string name="spam_list_review_accept">Hyväksy tämä muutos</string>
-    <string name="call_checking_security">Tarkistetaan suojausta…</string>
     <string name="unencrypted_call_title">SALAAMATON PUHELU</string>
     <string name="unencrypted_call_audio">Tämän puhelun ääntä ei ole salattu.</string>
     <string name="unencrypted_call_sip_and_audio">SIP-yhteyttä ei ole salattu, eikä tätä puhelua.</string>

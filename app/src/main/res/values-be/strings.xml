@@ -1064,7 +1064,6 @@
     <string name="spam_list_review_diff">Гэтае спампаванне змяшчае %1$d нумароў, а ў спісе было %2$d.</string>
     <string name="spam_list_review_attest">Націскаючы «Прыняць гэтую змену», вы пацвярджаеце, што праглядзелі змену ў гэтым спампаванні; EvenSteven усталюе менавіта гэтае спампаванне.</string>
     <string name="spam_list_review_accept">Прыняць гэтую змену</string>
-    <string name="call_checking_security">Праверка бяспекі…</string>
     <string name="unencrypted_call_title">НЕЗАШЫФРАВАНЫ ВЫКЛІК</string>
     <string name="unencrypted_call_audio">Гук гэтага выкліку не зашыфраваны.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашыфраваны, і гэты выклік таксама.</string>
