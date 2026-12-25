@@ -127,6 +127,16 @@ class MutationTests(Case):
         )
         self.fails("recipe_never_enables_moonshine")
 
+    def test_recipe_enabling_npu_captions_fails(self):
+        # #834 release wiring: the F-Droid recipe must never turn the NPU
+        # captions switch on (Qualcomm runtime files never ship there).
+        self.mutate(
+            "fdroid/org.evensteven.phone.yml",
+            "fdroidWithoutAmr=true",
+            "fdroidWithoutAmr=true -PnpuCaptions=/npu-captions",
+        )
+        self.fails("recipe_never_enables_npu_captions")
+
     def test_amr_removal_missing(self):
         self.mutate(
             "fdroid/org.evensteven.phone.yml",

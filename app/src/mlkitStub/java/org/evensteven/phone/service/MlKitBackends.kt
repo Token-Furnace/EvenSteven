@@ -19,6 +19,8 @@ fun mlKitBackends(
     sink: CaptionSink,
     listener: TranscriptionListener,
     generation: () -> Long,
+    /** #834 NPU gate: live captions only on phones with a supported NPU. */
+    supported: () -> Boolean = LiveCaptionsSupport::supported,
 ): List<Transcriber> = emptyList()
 
 /** Whether this build carries the ML Kit ASR engine (always false in the stub). */

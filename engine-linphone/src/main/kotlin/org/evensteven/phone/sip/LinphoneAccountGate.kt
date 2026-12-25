@@ -167,6 +167,12 @@ fun linphoneAccountGate(
                         log = "account signaling proxy refused: fields=signalingProxyType certDate=" +
                             admissionResult.certDateCause,
                     )
+                SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED ->
+                    LinphoneAccountGate.Refused(
+                        state = RegistrationState.ERROR,
+                        detail = "Server certificate not trusted",
+                        log = "account signaling proxy refused: fields=signalingProxyType certTrust=untrusted",
+                    )
             }
         }
         is SocksTurnRelayPolicy.Admission.SocksTurnPlugin -> {
@@ -240,6 +246,18 @@ fun linphoneAccountGate(
                 CertDateClockSkew.detailSuffix(tlsDateCause),
             log = "account signaling proxy refused: fields=signalingProxyType certDate=" +
                 tlsDateCause,
+        )
+    }
+    // Issue #1116: certificate-not-trusted on the embedded-Tailscale TLS
+    // leg (EnsureSipRelay -4) renders the plain-words refusal instead of
+    // the generic offline detail — checked BEFORE the offline refusal and
+    // the token gate below, which would otherwise swallow the negative
+    // setup code into "Built-in Tailscale offline".
+    if (relayPort == SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED) {
+        return LinphoneAccountGate.Refused(
+            state = RegistrationState.ERROR,
+            detail = "Server certificate not trusted",
+            log = "account signaling proxy refused: fields=signalingProxyType certTrust=untrusted",
         )
     }
     if (routeSpec.proxy == null && routeSpec.requiresRelay && (relayPort == null || relayPort <= 0)) {

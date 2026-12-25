@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.settings
 
+import org.evensteven.phone.report.StoppedCall
 import org.evensteven.phone.telecom.homeCountry
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.annotation.SuppressLint
@@ -57,9 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
-import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.remote.RegisterRemoteControlHost
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
 import org.evensteven.phone.data.SimInventory
@@ -79,9 +78,8 @@ import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.network.EmbeddedTailscaleState
 import org.evensteven.phone.network.EmbeddedTailscaleStatus
 import org.evensteven.phone.network.TailscaleStatus
+import org.evensteven.phone.push.PushDistributorInfo
 import org.evensteven.phone.push.PushMode
-import org.evensteven.phone.push.PushRuntimeState
-import org.evensteven.phone.push.PushUiDelegate
 import org.evensteven.phone.push.PushWakeChoice
 import org.evensteven.phone.push.WebPushCrypto
 import org.evensteven.phone.screening.CallAction
@@ -92,10 +90,21 @@ import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.ui.seam.CanUseFullScreenIntent
 import org.evensteven.phone.ui.seam.ForegroundServiceStarter
+import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import org.evensteven.phone.ui.seam.RemoteControlKillSwitch
 import org.evensteven.phone.ui.seam.RemoteControlSessionSeam
 import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
+import org.evensteven.phone.ui.seam.BackupSeam
+import org.evensteven.phone.ui.seam.CallCoordinatorSeam
+import org.evensteven.phone.ui.seam.ProviderMessagesSeam
+import org.evensteven.phone.ui.seam.PushUiSeam
+import org.evensteven.phone.ui.seam.RemoteControlKeySeam
+import org.evensteven.phone.ui.seam.RingSettingsSeam
+import org.evensteven.phone.ui.seam.SeamPushRuntimeState
+import org.evensteven.phone.ui.seam.SettingsSeam
+import org.evensteven.phone.ui.seam.SipAccountSeam
+import org.evensteven.phone.ui.seam.SpamListsSeam
 import org.evensteven.phone.sip.SipEngineKind
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
@@ -157,7 +166,8 @@ fun LinesAndSettingsSheet(
     onSetSmsSavedSendersOnly: (Boolean) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
     onAllowSimAccess: () -> Unit = {},
-    onSaveSipAccount: (SipAccount) -> Unit,
+    /** Returns false when the line could not be saved. */
+    onSaveSipAccount: (SipAccount) -> Boolean,
     onDeleteSipAccount: (String) -> Unit,
     onToggleSipAccount: (SipAccount, Boolean) -> Unit,
     onReconnectAllSip: () -> Unit,
@@ -188,9 +198,7 @@ fun LinesAndSettingsSheet(
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
     onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {}, // #834 captions engine choice
-    pendingNearAudio: Int = 0, // #834 calls whose own side waits to be written up
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
-    onDeleteSavedNearAudio: () -> Unit = {},
     onCheckCaptionSpeed: (() -> Unit)? = null,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
@@ -202,7 +210,18 @@ fun LinesAndSettingsSheet(
     fsiCompat: CanUseFullScreenIntent,
     killSwitch: RemoteControlKillSwitch,
     sessionSeam: RemoteControlSessionSeam,
-    eventsSink: EvenStevenEventSinkSeam
+    eventsSink: EvenStevenEventSinkSeam,
+    sipAccountSeam: SipAccountSeam,
+    providerMessagesSeam: ProviderMessagesSeam,
+    settingsSeam: SettingsSeam,
+    ringSettingsSeam: RingSettingsSeam,
+    pushUiSeam: PushUiSeam,
+    callCoordinatorSeam: CallCoordinatorSeam,
+    remoteControlKeySeam: RemoteControlKeySeam,
+    spamListsSeam: SpamListsSeam,
+    backupSeam: BackupSeam,
+    moonshineFlag: MoonshineBundledFlag,
+    stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -222,12 +241,11 @@ fun LinesAndSettingsSheet(
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
     var showBatteryExemptionAsk by rememberSaveable { mutableStateOf(false) }
-    val app = remember { EvenStevenApp.instance }
     // #844: per-account ring settings for the line cards + ring editor.
-    val ringSettings by app.ringSettingsRepository.settings.collectAsState()
+    val ringSettings by ringSettingsSeam.settings.collectAsState()
     var ringEditing by remember { mutableStateOf<RingEditTarget?>(null) }
-    val pushRuntimeState by rememberPushRuntimeState(app.pushUiDelegate)
-    val distributors = remember { app.pushDistributorProvider.discoverDistributors() }
+    val pushRuntimeState by rememberPushRuntimeState(pushUiSeam)
+    val distributors = remember { pushUiSeam.discoverDistributors() }
     val featureModel by featureReadModelFlow.collectAsState()
     val sipEngineSettings by sipEngineSettingsFlow.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -362,7 +380,7 @@ fun LinesAndSettingsSheet(
                 item(key = "fsi_explainer", contentType = "banner") {
                     FullScreenIntentExplainerBanner(
                         onOpenSettings = { openFullScreenIntentSettings(context) },
-                        onDismiss = { app.settingsRepository.setFsiExplainerDismissed(true) }
+                        onDismiss = { settingsSeam.setFsiExplainerDismissed(true) }
                     )
                 }
             }
@@ -397,23 +415,23 @@ fun LinesAndSettingsSheet(
                         pushStatusDetail = pushRuntimeState.statusDetail,
                         pushMode = settings.pushMode,
                         displayEndpoint = pushRuntimeState.endpointUrl.ifBlank {
-                            app.pushUiDelegate.currentDisplayEndpoint()
+                            pushUiSeam.currentDisplayEndpoint()
                         }
                     ),
                     onTogglePush = { enabled ->
-                        app.settingsRepository.setPushEnabled(enabled)
+                        settingsSeam.setPushEnabled(enabled)
                         if (enabled) {
                             foregroundStarter.startSipForegroundService(context)
                         }
-                        app.pushLifecycle.startOrUpdate()
+                        pushUiSeam.startOrUpdate()
                         if (settings.pushRfc8599Enabled) {
-                            app.callCoordinator.syncSipAccounts(sipAccounts)
+                            callCoordinatorSeam.syncSipAccounts(sipAccounts)
                         }
                     },
                     onConfigureClick = { showPushConfig = true },
                     onCopyEndpointClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushUiDelegate.currentShareableEndpoint()))
+                        cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", pushUiSeam.currentShareableEndpoint()))
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
                         eventsSink.text(
                             kind = "toast",
@@ -421,7 +439,7 @@ fun LinesAndSettingsSheet(
                         )
                     },
                     onTestWakeClick = {
-                        app.pushUiDelegate.handleIncomingPushWake()
+                        pushUiSeam.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
                         eventsSink.text(
                             kind = "toast",
@@ -449,13 +467,13 @@ fun LinesAndSettingsSheet(
                         lastWakeAtMs = pushRuntimeState.lastWakeAtMs
                     ),
                     onSelect = { choice ->
-                        app.settingsRepository.setPushWakeChoice(choice)
+                        settingsSeam.setPushWakeChoice(choice.name)
                         if (choice != PushWakeChoice.ALWAYS_ON) foregroundStarter.startSipForegroundService(context)
-                        app.pushLifecycle.startOrUpdate()
-                        if (settings.pushRfc8599Enabled) app.callCoordinator.syncSipAccounts(sipAccounts)
+                        pushUiSeam.startOrUpdate()
+                        if (settings.pushRfc8599Enabled) callCoordinatorSeam.syncSipAccounts(sipAccounts)
                     },
                     onConfigure = { showPushConfig = true },
-                    onTest = { app.pushUiDelegate.handleIncomingPushWake() }
+                    onTest = { pushUiSeam.handleIncomingPushWake() }
                 )
             }
 
@@ -493,7 +511,7 @@ fun LinesAndSettingsSheet(
                 )
             }
 
-            item(key = "sip_store_notice", contentType = "store_notice") { LineStoreNotice(app) }
+            item(key = "sip_store_notice", contentType = "store_notice") { LineStoreNotice(sipAccountSeam, callCoordinatorSeam, foregroundStarter) }
 
             items(sipAccounts, key = { "sip_${it.id}" }, contentType = { "sip_card" }) { acc ->
                 val ringKey = RingAccountKeys.sip(acc.id)
@@ -512,10 +530,10 @@ fun LinesAndSettingsSheet(
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
-                MessageServerRow(acc, eventsSink)
-                VoipMsTokenRow(acc)
-                VoipMsDidRow(acc)
-                MailboxRow(acc, eventsSink)
+                MessageServerRow(acc, eventsSink, sipAccountSeam, providerMessagesSeam)
+                VoipMsTokenRow(acc, sipAccountSeam, providerMessagesSeam)
+                VoipMsDidRow(acc, sipAccountSeam, providerMessagesSeam)
+                MailboxRow(acc, eventsSink, sipAccountSeam, providerMessagesSeam, settingsSeam)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -567,7 +585,7 @@ fun LinesAndSettingsSheet(
                         screeningRoleAction == ScreeningRoleAction.OPEN_DEFAULT_APPS_SETTINGS,
                     onRequestScreeningRole = onRequestScreeningRole
                 )
-                SpamListsSettings(canAdd = settings.screeningEnabled)
+                SpamListsSettings(canAdd = settings.screeningEnabled, spamLists = spamListsSeam)
             }
 
             item(key = "sms_screening", contentType = "settings_block") {
@@ -591,7 +609,6 @@ fun LinesAndSettingsSheet(
                         themeMode = settings.themeMode,
                         dialpadSkin = settings.dialpadSkin,
                         dynamicColor = settings.dynamicColor,
-                        showDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         customRingbackEnabled = settings.customRingbackEnabled,
                         customRingbackHasPath = !settings.customRingbackPath.isNullOrBlank(),
                         customRingbackName = settings.customRingbackName,
@@ -625,9 +642,7 @@ fun LinesAndSettingsSheet(
                     onSetCaptionsEngine = onSetCaptionsEngine,
                     captionSpeed = settings.captionSpeed,
                     slowPhoneCaptions = settings.slowPhoneCaptions,
-                    pendingNearAudio = pendingNearAudio,
                     onSetSlowPhoneCaptions = onSetSlowPhoneCaptions,
-                    onDeleteSavedNearAudio = onDeleteSavedNearAudio,
                     onCheckCaptionSpeed = onCheckCaptionSpeed,
                     onSetTranscriptTapEnabled = onSetTranscriptTapEnabled,
                     recordings = recordings,
@@ -637,13 +652,16 @@ fun LinesAndSettingsSheet(
                     onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs },
-                    moonshineFlag = AppSeamMoonshineStub
+                    moonshineFlag = moonshineFlag,
+                    // #834: installed NPU pack block (size, licence
+                    // links, guarded remove); self-hides when absent.
+                    npuBlock = { NpuCaptionSettingsSection() }
                 )
             }
 
             // Issue #22: passphrase-protected backup and restore of settings.
             item(key = "backup_restore", contentType = "settings_block") {
-                SettingsBackupSection()
+                SettingsBackupSection(backupSeam)
             }
 
             item(key = "features", contentType = "settings_block") {
@@ -656,8 +674,7 @@ fun LinesAndSettingsSheet(
             item(key = "remote_control", contentType = "settings_block") {
                 val rcState by sessionSeam.indicatorState.collectAsState()
                 val pairedKeyCount = remember {
-                    runCatching { app.remoteControlKeyStore.listKeys().size }
-                        .getOrDefault(0)
+                    remoteControlKeySeam.pairedKeyCount()
                 }
                 Column {
                     SettingsSectionHeader(
@@ -722,7 +739,7 @@ fun LinesAndSettingsSheet(
 
     if (settingPerLine) {
         val toneTitle = stringResource(R.string.screening_tone_title)
-        val spamLists by EvenStevenApp.instance.spamLists.lists.collectAsState()
+        val spamLists by spamListsSeam.lists.collectAsState()
         ScreeningPerLineDialog(
             lines = simInventory.lines.map { sim ->
                 val binding = simInventory.bindings.firstOrNull { it.descriptor.id == sim.id }
@@ -732,8 +749,10 @@ fun LinesAndSettingsSheet(
                 )
             } + sipAccounts.map { ScreeningLine(RingAccountKeys.sip(it.id), it.effectiveLabel) },
             // The lists keep their own choices; reading them here follows every change.
-            actions = spamLists.fold(settings.screeningActions) { all, list -> all.withRule(list.rule, list.actions) },
-            spamLists = spamLists.map { ScreeningList(it.rule, it.offer.name) },
+            actions = spamLists.fold(settings.screeningActions) { all, list ->
+                all.withRule(CallRule.spamList(list.id), list.actions.mapValues { (_, key) -> CallAction.of(key)!! })
+            },
+            spamLists = spamLists.map { ScreeningList(CallRule.spamList(it.id), it.name) },
             allowedCountries = settings.screeningAllowedCountries,
             isDefaultDialer = isDefaultDialer,
             toneSummary = ringSummaryText(ringSettings[RingAccountKeys.SCREENING]),
@@ -782,14 +801,16 @@ fun LinesAndSettingsSheet(
             existing = editingSip,
             embeddedTailscaleEnabled = settings.embeddedTailscaleEnabled,
             onSave = { account ->
-                onSaveSipAccount(account)
-                // Ask once when a save first makes a line enabled (new account
-                // or a disabled one switched on): editor saves preserve the
-                // existing enabled flag, so editing an already-enabled line
-                // does not re-ask. The banner remains regardless.
+                val saved = onSaveSipAccount(account)
+                // The banner remains regardless.
                 if (
-                    account.enabled && editingSip?.enabled != true &&
-                    !isIgnoringBatteryOpt && !settings.batteryExemptionAsked
+                    BatteryExemptionPolicy.shouldAsk(
+                        saved = saved,
+                        enabled = account.enabled,
+                        wasEnabled = editingSip?.enabled == true,
+                        exempt = isIgnoringBatteryOpt,
+                        asked = settings.batteryExemptionAsked,
+                    )
                 ) {
                     showBatteryExemptionAsk = true
                 }
@@ -806,7 +827,7 @@ fun LinesAndSettingsSheet(
     if (showBatteryExemptionAsk) {
         AlertDialog(
             onDismissRequest = {
-                app.settingsRepository.setBatteryExemptionAsked()
+                settingsSeam.setBatteryExemptionAsked()
                 showBatteryExemptionAsk = false
             },
             title = { Text(stringResource(R.string.battery_exemption_ask_title)) },
@@ -815,7 +836,7 @@ fun LinesAndSettingsSheet(
                 TextButton(
                     modifier = Modifier.testTag("battery_exemption_allow_button"),
                     onClick = {
-                        app.settingsRepository.setBatteryExemptionAsked()
+                        settingsSeam.setBatteryExemptionAsked()
                         showBatteryExemptionAsk = false
                         BatteryExemption.open(context)
                     },
@@ -827,7 +848,7 @@ fun LinesAndSettingsSheet(
                 TextButton(
                     modifier = Modifier.testTag("battery_exemption_not_now_button"),
                     onClick = {
-                        app.settingsRepository.setBatteryExemptionAsked()
+                        settingsSeam.setBatteryExemptionAsked()
                         showBatteryExemptionAsk = false
                     },
                 ) {
@@ -858,13 +879,17 @@ fun LinesAndSettingsSheet(
             initialUnifiedEndpoint = settings.pushUnifiedEndpoint,
             initialNtfyServerUrl = settings.pushNtfyServerUrl,
             initialNtfyTopic = settings.pushNtfyTopic,
-            initialNtfyToken = app.pushSettingsProvider.getNtfyAuthToken(),
+            initialNtfyToken = pushUiSeam.getNtfyAuthToken(),
             initialRfc8599Enabled = settings.pushRfc8599Enabled,
             initialWebPushEncrypted = settings.pushWebPushEncrypted,
-            distributorDiscovery = { app.pushDistributorProvider.discoverDistributors() },
+            distributorDiscovery = { pushUiSeam.discoverDistributors().map { PushDistributorInfo(it.packageName, it.label) } },
             shareableEndpointProvider = { mode, previewEndpoint, webPush ->
                 if (mode == PushMode.UNIFIED_PUSH && webPush) {
-                    WebPushCrypto.subscriptionJson(previewEndpoint, app.webPushKeyProvider.getOrCreateKeys())
+                    val keys = pushUiSeam.getOrCreateKeys()
+                    WebPushCrypto.subscriptionJson(
+                        previewEndpoint,
+                        WebPushCrypto.Keys(keys.privateKeyPkcs8, keys.publicKey, keys.authSecret),
+                    )
                 } else {
                     previewEndpoint
                 }
@@ -874,22 +899,22 @@ fun LinesAndSettingsSheet(
                 if (save.mode == PushMode.UNIFIED_PUSH && prevDist.isNotBlank() && prevDist != save.selectedDistributor) {
                     // Fault F1 fix: begin the switch; the old distributor is
                     // retired only after register(new) -> endpoint -> test push.
-                    app.pushUiDelegate.beginDistributorSwitch(prevDist)
+                    pushUiSeam.beginDistributorSwitch(prevDist)
                 }
-                app.settingsRepository.setPushMode(save.mode)
+                settingsSeam.setPushMode(save.mode.name)
                 if (save.mode == PushMode.UNIFIED_PUSH) {
-                    app.settingsRepository.setPushDistributorPackage(save.selectedDistributor)
+                    settingsSeam.setPushDistributorPackage(save.selectedDistributor)
                 } else {
-                    app.settingsRepository.setPushNtfyConfig(save.ntfyServer, save.ntfyTopic)
-                    app.pushSettingsProvider.setNtfyAuthToken(save.ntfyToken)
+                    settingsSeam.setPushNtfyConfig(save.ntfyServer, save.ntfyTopic)
+                    pushUiSeam.setNtfyAuthToken(save.ntfyToken)
                 }
-                app.settingsRepository.setPushRfc8599Enabled(save.rfc8599Enabled)
-                app.settingsRepository.setPushWebPushEncrypted(save.webPushEncrypted)
+                settingsSeam.setPushRfc8599Enabled(save.rfc8599Enabled)
+                settingsSeam.setPushWebPushEncrypted(save.webPushEncrypted)
                 if (settings.pushEnabled) {
                     foregroundStarter.startSipForegroundService(context)
-                    app.pushLifecycle.startOrUpdate()
+                    pushUiSeam.startOrUpdate()
                 }
-                app.callCoordinator.syncSipAccounts(sipAccounts)
+                callCoordinatorSeam.syncSipAccounts(sipAccounts)
             },
             onDismiss = { showPushConfig = false },
             eventsSink = eventsSink
@@ -923,34 +948,34 @@ fun LinesAndSettingsSheet(
             toneOnly = target.accountKey == RingAccountKeys.SCREENING,
             initial = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT,
             onPickCustomTone = { uri ->
-                app.ringSettingsRepository.importCustomTone(target.accountKey, uri)
+                ringSettingsSeam.importCustomTone(target.accountKey, uri)
             },
             onSave = { updated ->
                 // #844: leaving a custom tone deletes its copied file too, so
                 // app storage never keeps a tone nothing references any more.
                 val previous = ringSettings[target.accountKey] ?: AccountRingSettings.DEFAULT
                 if (previous.tone is RingTone.Custom && updated.tone !is RingTone.Custom) {
-                    app.ringSettingsRepository.clearCustomTone(target.accountKey)
+                    ringSettingsSeam.clearCustomTone(target.accountKey)
                 }
-                app.ringSettingsRepository.set(target.accountKey, updated)
+                ringSettingsSeam.set(target.accountKey, updated)
             },
             onDismiss = { ringEditing = null }
         )
     }
 
     if (showReportProblem) {
-        ReportProblemDialog(onDismiss = { showReportProblem = false })
+        ReportProblemDialog(stoppedCallsProvider = stoppedCallsProvider, onDismiss = { showReportProblem = false })
     }
 }
 
 /**
  * Live runtime push state for the settings UI, driven through the
- * [PushUiDelegate] contract: the listener receives the current state
+ * [PushUiSeam] contract: the listener receives the current state
  * immediately, then every change, mirroring collectAsState on the manager's
  * state flow without the UI reaching the manager itself.
  */
 @Composable
-private fun rememberPushRuntimeState(delegate: PushUiDelegate): State<PushRuntimeState> {
+private fun rememberPushRuntimeState(delegate: PushUiSeam): State<SeamPushRuntimeState> {
     val state = remember { mutableStateOf(delegate.currentState()) }
     DisposableEffect(delegate) {
         val unsubscribe = delegate.observeState { state.value = it }

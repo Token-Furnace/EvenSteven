@@ -3,9 +3,13 @@ package org.evensteven.phone.data
 import android.content.Context
 import org.evensteven.phone.data.backup.PrefsCheckpoint
 import org.evensteven.phone.data.backup.putAll
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
@@ -22,6 +26,7 @@ import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.EmergencyCallbackWindow
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.shell.settings.ShellPreferences
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,7 +62,38 @@ import java.util.UUID
             keywordRules = smsScreeningKeywordRules,
         )
 
-class SettingsRepository(context: Context) {
+class SettingsRepository(
+    context: Context,
+    /**
+     * #834 NPU gate: live captions only on phones with a supported NPU.
+     * A non-null [captionsSupported] lambda (tests) is a known verdict on
+     * every read; without one the [captionsSupportState] flow decides,
+     * so an unknown hardware check is distinguishable from unsupported.
+     */
+    private val captionsSupported: (() -> Boolean)? = null,
+    private val captionsSupportState: StateFlow<LiveCaptionsSupport.State> = LiveCaptionsSupport.state,
+    private val captionsScope: CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    // The test recorder writes both sides of a call as plain audio files. A
+    // release build ignores its switch, also one saved by an earlier lab build.
+    // Off unless the caller allows it; EvenStevenApp does so in lab builds only.
+    private val transcriptTapAllowed: Boolean = false,
+) {
+
+    private fun captionsState(): LiveCaptionsSupport.State =
+        captionsSupported?.let { if (it()) LiveCaptionsSupport.State.SUPPORTED else LiveCaptionsSupport.State.UNSUPPORTED }
+            ?: captionsSupportState.value
+
+    private fun captionsSupportedNow(): Boolean =
+        captionsState() == LiveCaptionsSupport.State.SUPPORTED
+
+    /** A known unsupported phone: switch captions off in memory and on disk, once. */
+    private fun applyKnownUnsupportedCaptions() {
+        if (_settings.value.captionsEnabled) {
+            prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            _settings.value = _settings.value.copy(captionsEnabled = false)
+        }
+    }
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -69,6 +105,21 @@ class SettingsRepository(context: Context) {
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
     val current: AppSettings get() = _settings.value
+
+    init {
+        if (captionsSupported == null) {
+            // Follow the hardware verdict: a known unsupported persists
+            // captions off; unknown persisted nothing (see load), and a
+            // supported verdict re-exposes the stored choice as-is.
+            captionsScope.launch {
+                captionsSupportState.collect { state ->
+                    if (state == LiveCaptionsSupport.State.UNSUPPORTED) {
+                        applyKnownUnsupportedCaptions()
+                    }
+                }
+            }
+        }
+    }
 
     private fun load(): AppSettings {
         val base = SettingsSnapshotMapper.map(
@@ -82,7 +133,8 @@ class SettingsRepository(context: Context) {
         // #448 SMS screening policy decodes from its own prefs file via its
         // codec; AppSettings defaults stay fail-open until a writer lands.
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
-        return base.copy(
+        val snapshot = base.copy(
+            transcriptTapEnabled = transcriptTapAllowed && base.transcriptTapEnabled,
             screeningEnabled = screening.enabled,
             screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
@@ -98,6 +150,20 @@ class SettingsRepository(context: Context) {
             smsScreeningExplicitAllow = sms.explicitAllow,
             smsScreeningKeywordRules = sms.keywordRules,
         )
+        if (captionsState() == LiveCaptionsSupport.State.UNSUPPORTED) {
+            // Captions stay off without a supported NPU: a stored true (an
+            // earlier version, a restored backup or the lab default) is
+            // persisted false once, so the user is asked again later.
+            // UNKNOWN is different: persist nothing - writing false while
+            // the hardware check is still running would switch a
+            // supported phone's captions off after every app/OS update.
+            // The stored choice stays in memory and on disk until the
+            // verdict lands (applyKnownUnsupportedCaptions then, or the
+            // supported switch reads it back).
+            if (base.captionsEnabled) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            return snapshot.copy(captionsEnabled = false)
+        }
+        return snapshot
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -386,11 +452,15 @@ class SettingsRepository(context: Context) {
     fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
 
     fun setCaptionsEnabled(enabled: Boolean) {
+        // Without a supported NPU nothing may turn captions on (unknown
+        // counts as not yet); off always works and always persists.
+        if (enabled && !captionsSupportedNow()) return
         prefs.edit().putBoolean(KEY_CAPTIONS, enabled).apply()
         _settings.value = _settings.value.copy(captionsEnabled = enabled)
     }
 
-    fun isCaptionsEnabled(): Boolean = _settings.value.captionsEnabled
+    fun isCaptionsEnabled(): Boolean =
+        _settings.value.captionsEnabled && captionsSupportedNow()
 
     fun setCaptionsEngine(engine: CaptionsEngine) {
         prefs.edit().putString(KEY_CAPTIONS_ENGINE, engine.name).apply()
@@ -426,6 +496,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
+        if (!transcriptTapAllowed) return
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
         _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
     }

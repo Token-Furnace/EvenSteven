@@ -25,6 +25,7 @@ internal class ProofObservingState(
     fun registerObservers(observer: android.database.ContentObserver) {
         if (closed || observerRegistered) return
         context.contentResolver.registerContentObserver(android.provider.Telephony.Sms.CONTENT_URI, true, observer)
+        context.contentResolver.registerContentObserver(android.provider.Telephony.Mms.CONTENT_URI, true, observer)
         context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
         observerRegistered = true
     }

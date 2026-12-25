@@ -66,12 +66,13 @@ object CallHistorySchema {
     """
 
     /**
-     * #834: the user's own side, saved during the call and written up after it.
-     * `audio_id` names the encrypted file and is NULL once that is not needed;
-     * `next_frame` and `resume_ms` say how far the write-up got, `end_ms` is NULL
-     * until the file was closed properly. Created each time the store opens, not by
-     * an upgrade step: an older build ignores a table it does not know, but
-     * refuses a newer [VERSION] and would show no history at all.
+     * #834/#1280: the user's own side of a call, saved by an older version and
+     * written up after it. `audio_id` names the encrypted file and is NULL once
+     * that is not needed; `next_frame` and `resume_ms` say how far the write-up
+     * got, `end_ms` is NULL until the file was closed properly. Created each
+     * time the store opens, not by an upgrade step: an older build ignores a
+     * table it does not know, but refuses a newer [VERSION] and would show no
+     * history at all.
      */
     const val NEAR_WRITE_UP = """
         CREATE TABLE IF NOT EXISTS near_write_up (

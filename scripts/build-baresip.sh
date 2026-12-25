@@ -25,7 +25,8 @@
 #   1. baresip cmake/modules.cmake rewritten to the audio-minimum module
 #      list (account g711 g722 srtp dtls_srtp aaudio auconv auresamp plc).
 #   2. modules/aaudio: AAudio session/usage/input-preset APIs (Android 28+)
-#      no-opped below API 28 so the library loads on minSdk 26 devices.
+#      no-opped below API 28 so the library loads on older devices (inert at
+#      the current minSdk 33 floor; the shim is kept for the pinned tree).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -96,7 +97,7 @@ build_openssl() { # abi openssl-target
     export PATH="$LLVM_BIN:$PATH"
     cd "$WORK/src/openssl"
     make distclean >/dev/null 2>&1 || true
-    ./Configure "$target" -D__ANDROID_API__=26 --prefix="$out" --openssldir="$out/ssl" \
+    ./Configure "$target" -D__ANDROID_API__=33 --prefix="$out" --openssldir="$out/ssl" \
       no-shared no-tests no-ui no-engine no-async no-dso no-comp no-zlib >"$WORK/openssl-$abi-configure.log" 2>&1
     make -j"$(nproc)" build_sw >"$WORK/openssl-$abi-build.log" 2>&1
     make install_sw >"$WORK/openssl-$abi-install.log" 2>&1
@@ -109,7 +110,7 @@ build_re_baresip() { # abi triple
   local ssl_out="$WORK/out/$abi/openssl"
   local common=(
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake"
-    -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-26
+    -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-33
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_C_FLAGS="$page_flags"
     -DCMAKE_CXX_FLAGS="$page_flags"
@@ -144,7 +145,7 @@ PYEOF
 import sys, pathlib
 block = """
 /* EvenSteven build patch (s1-baresip44-001): AAudio session/usage/input-preset
- * APIs require Android 28; target is minSdk 26. No-op below 28. */
+ * APIs require Android 28. No-op below 28 (inert at minSdk 33). */
 #if defined(__ANDROID_API__) && __ANDROID_API__ < 28
 #define AAudioStreamBuilder_setSessionId(b, s) ((void)0)
 #define AAudioStreamBuilder_setUsage(b, u) ((void)0)
@@ -241,15 +242,37 @@ if command -v cc >/dev/null 2>&1; then
   else
     "$WORK/test_pcm_tap_ring"
   fi
+
+  # Host-side event-loop test: stopping an idle loop must neither hang nor
+  # block the caller. Compiled with the event-loop part of the pinned libre
+  # itself (epoll, as on Android), because the defect was in how re_cancel()
+  # treats an idle loop. The rest of libre needs a host TLS library.
+  echo "== engine loop host test"
+  re_src="$WORK/src/re/src"
+  mkdir -p "$WORK/build/host-re"
+  (
+    cd "$WORK/build/host-re"
+    cc -c -O1 -w -D_GNU_SOURCE -DLINUX -DHAVE_EPOLL -DHAVE_PTHREAD -DHAVE_ATOMIC \
+      -DHAVE_UNISTD_H -DHAVE_SELECT -DHAVE_INET6 -DRELEASE \
+      -DOS='"host"' -DARCH='"host"' -DVERSION='"host"' -I"$WORK/src/re/include" \
+      "$re_src"/main/{init,main,method}.c "$re_src"/thread/{posix,thread}.c \
+      "$re_src"/{async,dbg,fmt,hash,list,mbuf,mem,mqueue,net,sa,sys,tmr}/*.c
+    ar rcs libre-loop.a ./*.o
+  )
+  cc -Wall -Wextra -pthread -D_GNU_SOURCE -DHAVE_ATOMIC -DHAVE_PTHREAD -I"$WORK/src/re/include" \
+    -o "$WORK/test_engine_loop" \
+    "$ROOT_DIR/engine-baresip/src/test/cpp/test_engine_loop.c" \
+    "$WORK/build/host-re/libre-loop.a" -lm
+  "$WORK/test_engine_loop"
 else
   echo "== host tests SKIPPED: no host C compiler (cc) on this machine"
 fi
 
 for abi in $ABIS; do
   case "$abi" in
-    arm64-v8a)   triple=aarch64-linux-android26;      ssl_target=android-arm64 ;;
-    armeabi-v7a) triple=armv7a-linux-androideabi26;   ssl_target=android-arm ;;
-    x86_64)      triple=x86_64-linux-android26;       ssl_target=android-x86_64 ;;
+    arm64-v8a)   triple=aarch64-linux-android33;      ssl_target=android-arm64 ;;
+    armeabi-v7a) triple=armv7a-linux-androideabi33;   ssl_target=android-arm ;;
+    x86_64)      triple=x86_64-linux-android33;       ssl_target=android-x86_64 ;;
     *) echo "error: unknown ABI $abi" >&2; exit 2 ;;
   esac
   build_openssl "$abi" "$ssl_target"

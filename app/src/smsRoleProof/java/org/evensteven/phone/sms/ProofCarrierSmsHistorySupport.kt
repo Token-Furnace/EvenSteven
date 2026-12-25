@@ -439,6 +439,7 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // provider when we are not the default SMS app. Instead of a dead
         // no-op, watch for the role returning and register then, so texts
         // arriving after a regain are seen without an activity restart.
+        // Main's three URIs (Sms, Mms, mms-sms) are kept, all gated together.
         val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
         if (heldAtStart) {
             state.registerObservers(observer)
