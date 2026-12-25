@@ -25,6 +25,7 @@ class UpstreamDriftTest(unittest.TestCase):
     def test_prerelease_pin_is_behind_its_stable_release(self):
         self.assertGreater(drift.version_key("1.0.0"), drift.version_key("1.0.0-beta1"))
         self.assertFalse(drift.version_key("1.0.0") > drift.version_key("1.0.0"))
+        self.assertEqual(drift.version_key("1.0.0"), drift.version_key("1.0.0+build-1"))
 
         def offline(*args, **kwargs):
             raise OSError("offline")
@@ -93,6 +94,10 @@ class UpstreamDriftTest(unittest.TestCase):
         with mock.patch.object(drift, "fetch_page", truncated):
             result = drift.upstream_commits("b" * 40)
         self.assertEqual(head[:9], result["main"][2])
+
+    def test_render_marker_uses_head_even_if_listing_empty(self):
+        body = drift.render("a" * 40, {"main": (3, [], "abc123456")}, [], [])
+        self.assertIn("<!-- upstream-heads: abc123456 -->", body)
 
     def test_pins_are_read_from_the_repository(self):
         self.assertIn(("org.linphone", "linphone-sdk-android"), drift.maven_pins(drift.ROOT))

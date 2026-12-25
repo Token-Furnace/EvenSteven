@@ -86,9 +86,9 @@ def version_key(version):
     Build metadata (+...) does not count. Without this, 1.0.0-beta1 (numbers
     [1, 0, 0, 1]) compared newer than the stable 1.0.0 ([1, 0, 0]).
     """
-    release, _, prerelease = version.partition("-")
-    prerelease = prerelease.split("+")[0]
-    return (numbers(release.split("+")[0]), 1 if not prerelease else 0)
+    core = version.split("+", 1)[0]
+    release, _, prerelease = core.partition("-")
+    return (numbers(release), 1 if not prerelease else 0)
 
 
 def newest(versions):
@@ -211,7 +211,7 @@ def upstream_commits(baseline):
 def render(baseline, commits, rows, unchecked):
     heads = ",".join(sorted(
         entry[2] if len(entry) > 2 else entry[1][-1][0]
-        for entry in commits.values() if entry[1]))
+        for entry in commits.values() if len(entry) > 2 or entry[1]))
     out = [MARKER, "<!-- upstream-heads: %s -->" % heads,
            "## NovaDialer since `%s`" % baseline[:9], ""]
     if not commits:
