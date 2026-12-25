@@ -62,13 +62,10 @@ class NothingGlyphManager(private val context: Context) {
     }
 
     private fun getVibrator(): Vibrator? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vm?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
+        // minSdk 33 (#851): VibratorManager is API 31+, always present;
+        // VIBRATOR_SERVICE (deprecated at 31) is gone.
+        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+        return vm?.defaultVibrator
     }
 
     private fun tryOpenKetchum(): Boolean {

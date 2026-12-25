@@ -1,5 +1,6 @@
 package org.evensteven.phone
 
+import org.evensteven.phone.ui.withRefusedVideo
 import org.evensteven.phone.service.IncomingCallUiVisibility
 import org.evensteven.phone.service.CallNotices
 import org.evensteven.phone.service.MainScreenVisibility
@@ -7,7 +8,6 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.map
 import android.widget.Toast
 import android.app.Application
-import android.media.AudioManager
 import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -69,10 +69,7 @@ import org.evensteven.phone.push.SipAccountWebPushKeyProvider
 import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
-import org.evensteven.phone.service.CaptionSpeeds
 import org.evensteven.phone.service.SavedCallAudioRemoval
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
-import org.evensteven.phone.service.captionSpeedCheck
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
@@ -80,7 +77,6 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -94,7 +90,6 @@ import org.evensteven.phone.feature.createAppFeatureManager
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
-import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
@@ -109,12 +104,6 @@ class EvenStevenApp : Application() {
         private set
     lateinit var callLogRepository: UnifiedCallLogRepository
         private set
-    /** #834: whether this phone captions both sides live. */
-    lateinit var captionSpeeds: CaptionSpeeds
-        private set
-    private val captionSpeedThread = Executors.newSingleThreadExecutor { work ->
-        thread(start = false, isDaemon = true, name = "caption-speed", priority = Thread.MIN_PRIORITY) { work.run() }
-    }
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
     lateinit var providerMessages: ProviderMessageService
@@ -411,6 +400,13 @@ class EvenStevenApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Issue #834: the :npu process hosts only the NPU captions
+        // service (src/nemotronNpu). Return before anything else here is
+        // started: no SIP engines, push, notifications, repositories or
+        // databases, no phone-account registration, no caption probing.
+        // Code in that process must use applicationContext only, never
+        // instance or any lateinit field above.
+        if (isNpuProcess()) return
         instance = this
         // Issue #828: does nothing until the user opted in. Synchronous so the
         // prompt is ready before MainActivity.onStart asks for it.
@@ -434,6 +430,12 @@ class EvenStevenApp : Application() {
             IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        // #834: start the NPU hardware check off the main thread before
+        // the repository reads the gate - a cheap-gate failure is known
+        // unsupported at once, a pass stays unknown until the :npu
+        // driver probe lands (the repository must not persist off for
+        // unknown), and a build without the engine never probes.
+        LiveCaptionsSupport.startCheck(this)
         settingsRepository = SettingsRepository(this, transcriptTapAllowed = BuildConfig.DEBUG)
         // #844: per-account ring settings (each SIP account / SIM), read by
         // the incoming-ring controller and the settings sheet.
@@ -513,14 +515,6 @@ class EvenStevenApp : Application() {
             }
             SavedCallAudioRemoval.start(this, callLogRepository)
         }
-        captionSpeeds = CaptionSpeeds(
-            check = if (LiveCaptionsSupport.supported()) captionSpeedCheck(this) else null,
-            stored = settingsRepository::captionSpeed,
-            store = settingsRepository::setCaptionSpeed,
-            // A call, also while another app uses audio, makes the phone look slow.
-            busy = { busyForSpeedCheck() },
-            background = { work -> captionSpeedThread.execute(work) },
-        )
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
@@ -663,7 +657,6 @@ class EvenStevenApp : Application() {
              */
             sipEngineFactories = discoverSipEngineFactories(),
             counterJoinSplitSeam = CounterJoinSplitSeamAdapter(),
-            captionSpeeds = { captionSpeeds },
         )
         // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
         voipMessageRepository.pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }
@@ -674,17 +667,6 @@ class EvenStevenApp : Application() {
         }
         voipMessageRepository.flushPendingHeldAnnounces()
         voipMessageRepository.announcePendingAnnounces()
-        // #834: measure before a call needs it, never in the call.
-        CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
-            captionSpeeds.checkByItself(
-                wanted = settingsRepository.settings.map {
-                    it.captionsEnabled && it.captionsEngine in CaptionSpeeds.ENGINES
-                },
-                modelReady = MoonshineModelProvisioner.state.map { it == MoonshineModelProvisioner.State.Ready },
-                inCall = callCoordinator.callState.map { it.hasActiveCall },
-            )
-        }
-
         // #750: refused and failed calls show once, whichever screen asked.
         MainScope().launch {
             CallNotices.relay(
@@ -714,7 +696,7 @@ class EvenStevenApp : Application() {
                 show = { chain ->
                     val verdict = org.evensteven.phone.ui.chainToFailureVerdict(
                         chain, org.evensteven.phone.ui.callFailureWords(this@EvenStevenApp)
-                    )
+                    ).withRefusedVideo(this@EvenStevenApp, chain, callCoordinator.placedWithVideo(chain), short = true)
                     val text = org.evensteven.phone.ui.components.callFailureLine(verdict)
                     Toast.makeText(this@EvenStevenApp, text, Toast.LENGTH_LONG).show()
                 },
@@ -765,12 +747,6 @@ class EvenStevenApp : Application() {
     }
 
     /** #1280: a call, also while another app uses audio, would make the speed check look slow. */
-    private fun busyForSpeedCheck(): Boolean {
-        val mode = getSystemService(AudioManager::class.java)?.mode ?: AudioManager.MODE_NORMAL
-        return (::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall) ||
-            mode != AudioManager.MODE_NORMAL
-    }
-
     /**
      * Issue #744 slice 1: the telephony flight recorder hangs on the ONE
      * runtime debug-mode switch. Until #507 lands the port resolves to the
@@ -804,15 +780,18 @@ class EvenStevenApp : Application() {
         providerMessages.forget(gone)
     }
 
-    /** True when this process is the app's main process (single-writer guard). */
-    private fun isMainProcess(): Boolean {
-        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    private fun currentProcessName(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
         } else {
             applicationInfo.processName
         }
-        return name == packageName
-    }
+
+    /** True when this process is the app's main process (single-writer guard). */
+    private fun isMainProcess(): Boolean = currentProcessName() == packageName
+
+    /** True in the NPU captions process (#834; engine-free and F-Droid builds have none). */
+    private fun isNpuProcess(): Boolean = currentProcessName() == "$packageName:npu"
 
     companion object {
         private const val TAG = "EvenStevenApp"

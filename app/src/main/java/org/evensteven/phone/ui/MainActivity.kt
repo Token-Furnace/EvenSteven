@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
@@ -145,7 +144,6 @@ import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
-import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
 import org.evensteven.phone.appseam.AppSeamRemoteControlKey
@@ -169,6 +167,7 @@ import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.AvailableLinesSnapshot
 import org.evensteven.phone.i18n.TelephoneSearch
 import org.evensteven.phone.model.CallFailureDisplay
+import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.CallIdentityMatcher
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.CallTransportType
@@ -397,6 +396,7 @@ private fun EvenStevenMainScreen(
     val availableLines by app.callCoordinator.availableLines.collectAsState()
     val callState by app.callCoordinator.callState.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
+    val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
     val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
     var legacyNoticeClosed by rememberSaveable { mutableStateOf(false) }
@@ -510,7 +510,6 @@ private fun EvenStevenMainScreen(
     var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     val storedTranscriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     val nearWriteUps by app.callLogRepository.nearWriteUps.collectAsState()
-    val checkingCaptionSpeed by app.captionSpeeds.checking.collectAsState()
     // #834/#1280: a call whose own side an older version saved may have no transcript yet, but its sheet says why.
     val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
         storedTranscriptCallIds +
@@ -874,7 +873,7 @@ private fun EvenStevenMainScreen(
     var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
+        val perms = MainPermissionDecisions.startupPermissions()
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
         if (missing.isNotEmpty() && !startupPermissionsAsked) {
@@ -1588,7 +1587,9 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().clearRecentSelection())
                     },
                     onOpenCard = { rec -> selectedCallForCard = rec },
-                    onClearSip = { app.callLogRepository.clearSipCallLogs() }
+                    onClearSip = { app.callLogRepository.clearSipCallLogs() },
+                    truncated = callLogsTruncated,
+                    truncatedCap = app.callLogRepository.recentsHistoryCap
                 )
 
                 MainTab.CONTACTS -> ContactsTab(
@@ -1900,11 +1901,7 @@ private fun EvenStevenMainScreen(
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
             onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
-            onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
-            // Hidden while it runs: the button comes back with the result.
-            onCheckCaptionSpeed = app.captionSpeeds::checkAgain
-                .takeIf { app.captionSpeeds.canCheck && !checkingCaptionSpeed },
             onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
@@ -1936,8 +1933,7 @@ private fun EvenStevenMainScreen(
             callCoordinatorSeam = AppSeamCallCoordinator,
             remoteControlKeySeam = AppSeamRemoteControlKey,
             spamListsSeam = AppSeamSpamLists,
-            backupSeam = AppSeamBackup,
-            moonshineFlag = AppSeamMoonshineStub
+            backupSeam = AppSeamBackup
         )
     }
 
@@ -2353,7 +2349,10 @@ private fun EvenStevenMainScreen(
         // #833 slice b: svc-e lands the verbatim capture chain in lastCallFailure;
         // interim verdict composition to the agreed Steve+Shri layout until the
         // engine slice lands its verdict (PENDING-SHRI-RULING wording/format marks).
+        val context = LocalContext.current
         val verdict = chainToFailureVerdict(chain, callFailureWords(LocalContext.current))
+            .withRefusedVideo(context, chain, app.callCoordinator.placedWithVideo(chain))
+            .copy(details = callFailureDetails(context, app.callCoordinator.failedCallFactsOf(chain), chain.endedAtMs))
         // #851 interim emit via the existing category-only log seam (codes only,
         // never raw text/numbers per capture privacy rule); #851 in-app event log
         // hookup pending owner Shri-SMU - do not build #851 here.
@@ -2459,6 +2458,43 @@ internal fun callFailureWords(context: Context) = CallFailureDisplay.Words(
 )
 
 /**
+ * A video call the other side refused with 488, RFC 3261 §21.4.26: "some aspects of
+ * the session description ... were not acceptable". The message then says that the
+ * video call wasn't connected and what the server said (Shri, 24 December 2026).
+ * [short] is for the toast and banner, which cut a long main line: the server's
+ * words go before the code there.
+ */
+internal fun FailureVerdict.withRefusedVideo(
+    context: Context, chain: CauseChain, placedWithVideo: Boolean, short: Boolean = false
+): FailureVerdict = withRefusedVideo(
+    chain, placedWithVideo, short,
+    notConnected = context.getString(R.string.video_call_not_connected),
+    serverSaidText = { context.getString(R.string.video_call_not_connected_server_said, it) },
+)
+
+internal fun FailureVerdict.withRefusedVideo(
+    chain: CauseChain, placedWithVideo: Boolean, short: Boolean,
+    notConnected: String, serverSaidText: (String) -> String,
+): FailureVerdict {
+    if (!placedWithVideo || chain.sipStatus != 488) return this
+    val said = serverSaid ?: return copy(plainMessage = notConnected)
+    return if (short) copy(plainMessage = notConnected, exactCode = "$said · $exactCode")
+    else copy(plainMessage = serverSaidText(said))
+}
+
+/** The app's own facts as lines for "More info": line, server, time and connection, each only when known. */
+internal fun callFailureDetails(context: Context, facts: FailedCallFacts, endedAtMs: Long): List<String> = listOf(
+    R.string.recents_call_card_line to facts.line,
+    R.string.call_failure_server to facts.server,
+    R.string.recents_call_card_time to endedAtMs.takeIf { it > 0L }?.let {
+        android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it))
+    },
+    R.string.call_failure_connection to facts.connection,
+).mapNotNull { (label, value) ->
+    value?.let { context.getString(R.string.label_value_format, context.getString(label), it) }
+}
+
+/**
  * #833 verdict composition, two lines (Shri and Steve, 21 and 23 December).
  * Maps the verbatim capture chain to the dialog layout:
  *   main line = the network's reason EXACTLY as received - SIP reason
@@ -2544,7 +2580,8 @@ internal fun chainToFailureVerdict(chain: CauseChain, words: CallFailureDisplay.
         retryAdvice = retryAdvice,
         blame = blame,
         rawChainEcho = rawEcho,
-        networkSaid = if (chain.sipStatus != null) phrase else networkText,
+        networkSaid = networkText.takeIf { chain.sipStatus == null },
+        serverSaid = phrase.takeIf { chain.sipStatus != null },
         androidSaid = androidText.takeIf { chain.sipStatus == null },
     )
 }

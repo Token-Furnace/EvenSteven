@@ -30,11 +30,13 @@ A passing CI run alone cannot authorize publication.
   `RECORDING` disclosure text match shipped behavior; confirm the FGS
   `microphone` type question on Android 14+ with a device build. Do not ship
   recording enabled-by-default in any variant.
-- [ ] Live-caption-specific (issue #834), for builds with
-  `-PmoonshineEngine`: confirm the Data safety answers for on-device speech
-  recognition, stored call text, the one-time model download from
-  `download.moonshine.ai` (IP address and Android User-Agent reach that host)
-  and reading captions over remote control; verify the in-app consent dialog.
+- [ ] Live-caption-specific (issue #834), for every build but the engine-free
+  and F-Droid ones: confirm the Data
+  safety answers for on-device speech recognition, stored call text, the
+  one-time model download from the pinned model archive hosts (`github.com`,
+  redirected to `release-assets.githubusercontent.com`; IP address and Android
+  User-Agent reach that host) and reading captions over remote control; verify
+  the in-app consent dialog.
   EvenSteven does not save call audio for a later write-up; audio saved by an
   older version is deleted when the new version first starts.
   Do not ship captions enabled by default in a release build.
