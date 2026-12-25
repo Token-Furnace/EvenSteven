@@ -1303,14 +1303,6 @@ object SipCallTransitions {
         info != null && info.phase == CallPhase.ACTIVE && !info.isOnHold && !info.holdPending
 
     /**
-     * Issue #754: the call is still up but no RTP/RTCP arrived from the peer
-     * for the whole inactivity window. Move the visible state to
-     * DISCONNECTING with the "connection lost" label before the coordinator
-     * ends the call through the normal hangup path. Null when the call is
-     * gone or already ended (idempotent, stale-safe like the other
-     * transitions).
-     */
-    /**
      * #1227 follow-up: badge an ACTIVE call whose media went interrupted
      * (watchdog MEDIA_INTERRUPTED) with the connection-lost words while the
      * recovery window runs — previously only a log line, so the user saw a
@@ -1323,6 +1315,14 @@ object SipCallTransitions {
         return current.copy(detailBadge = label)
     }
 
+    /**
+     * Issue #754: the call is still up but no RTP/RTCP arrived from the peer
+     * for the whole inactivity window. Move the visible state to
+     * DISCONNECTING with the "connection lost" label before the coordinator
+     * ends the call through the normal hangup path. Null when the call is
+     * gone or already ended (idempotent, stale-safe like the other
+     * transitions).
+     */
     fun mediaLost(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
         if (current == null || current.callId != callKey) return null
         if (current.phase == CallPhase.ENDED || current.phase == CallPhase.DISCONNECTING) return null

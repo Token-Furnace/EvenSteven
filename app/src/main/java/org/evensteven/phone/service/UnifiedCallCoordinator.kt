@@ -4334,9 +4334,13 @@ class UnifiedCallCoordinator(
      * the call, [retryPendingByes] re-issues it after re-registration. The
      * tracker window bounds the debt (see PendingByeTracker.WINDOW_MS).
      */
+    // Badge value overwritten by the interrupted badge, restored on clear (#1227 follow-up pt3).
+    private var badgeBeforeInterrupt: String? = null
+
     /** #1227 follow-up: show the connection-lost words while media is interrupted. */
     private fun showMediaInterruptedBadge(info: UnifiedCallInfo) {
         val lostText = appContext.getString(R.string.in_call_connection_lost)
+        if (badgeBeforeInterrupt == null) badgeBeforeInterrupt = info.detailBadge
         updateSipCallById(info.callId) { current ->
             SipCallTransitions.mediaInterrupted(current, info.callId, lostText)
         }
@@ -4344,8 +4348,10 @@ class UnifiedCallCoordinator(
 
     private fun clearMediaInterruptedBadge(info: UnifiedCallInfo) {
         val lostText = appContext.getString(R.string.in_call_connection_lost)
+        val restore = badgeBeforeInterrupt
+        badgeBeforeInterrupt = null
         updateSipCallById(info.callId) { current ->
-            if (current.detailBadge == lostText) current.copy(detailBadge = "") else current
+            if (current.detailBadge == lostText) current.copy(detailBadge = restore.orEmpty()) else current
         }
     }
 
