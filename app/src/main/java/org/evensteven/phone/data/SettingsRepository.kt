@@ -57,7 +57,13 @@ import java.util.UUID
             keywordRules = smsScreeningKeywordRules,
         )
 
-class SettingsRepository(context: Context) {
+class SettingsRepository(
+    context: Context,
+    // The test recorder writes both sides of a call as plain audio files. A
+    // release build ignores its switch, also one saved by an earlier lab build.
+    // Off unless the caller allows it; EvenStevenApp does so in lab builds only.
+    private val transcriptTapAllowed: Boolean = false,
+) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -83,6 +89,7 @@ class SettingsRepository(context: Context) {
         // codec; AppSettings defaults stay fail-open until a writer lands.
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
         return base.copy(
+            transcriptTapEnabled = transcriptTapAllowed && base.transcriptTapEnabled,
             screeningEnabled = screening.enabled,
             screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
@@ -420,6 +427,7 @@ class SettingsRepository(context: Context) {
     }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
+        if (!transcriptTapAllowed) return
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
         _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
     }
