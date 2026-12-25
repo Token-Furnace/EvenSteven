@@ -45,6 +45,16 @@ tree ships today:
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
 | SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
 | Screening | Opt-in `CALL_SCREENING` role + in-app policy settings (see below) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
+| Remote control (lab) | Switch-on lab builds only (`-PremoteControl=true`); **none in any default/release artifact** (see [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md)) | None (recipe builds are default builds) | None |
+
+Remote control is excluded at build time: the real implementation is in
+`:app`'s `src/remoteControlOn` source set plus the switch-on-only
+`:feature-remotecontrol` module, default builds compile the no-op
+`LabControl` seam from `src/remoteControlOff`, and
+`scripts/check_no_remote_control.py` fails any default/release APK/AAB
+that contains a remote-control class or string (and must fail on a
+`-PremoteControl=true` APK as a positive control). Pairing and use (`scripts/es-remote`)
+are documented in [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md).
 
 Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 (`gradle/libs.versions.toml`, `app/build.gradle.kts`, Maven repository in

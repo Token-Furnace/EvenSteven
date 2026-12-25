@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
+    <string name="remote_control_caption_consent_note">אם תפעילו שליטה מרחוק, מכשיר מותאם יוכל לקרוא אותו.</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">נשלט דרך %1$s</string>
+    <string name="remote_control_banner_tap_to_end">הקש כדי לסיים את ההפעלה</string>
+    <string name="remote_control_banner_cd">השליטה מרחוק פעילה. הקש כדי לסיים את ההפעלה.</string>
+    <string name="remote_control_settings_title">שליטה מרחוק</string>
+    <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
+    <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
+</resources>

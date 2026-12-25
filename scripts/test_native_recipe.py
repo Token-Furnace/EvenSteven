@@ -113,7 +113,7 @@ class BridgeFlags(unittest.TestCase):
             for tool, body in {
                 "go": 'echo "mod golang.org/x/mobile v0.0.0-20261202152028-1141fba19917"',
                 "gobind": "exit 1",
-                "gomobile": 'test "$1" = bind || exit 1\necho "$CGO_LDFLAGS" > ../app/libs/tailscale-bridge.aar',
+                "gomobile": 'test "$1" = bind || exit 1\necho "$CGO_LDFLAGS" > ../app/libs/tailscale-bridge.aar\ncp ../app/libs/tailscale-bridge.aar ../app/libs/tailscale-bridge-lab.aar',
             }.items():
                 path = root / tool
                 path.write_text("#!/bin/sh\n" + body + "\n")
