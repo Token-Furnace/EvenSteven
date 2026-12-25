@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,10 +42,16 @@ import org.evensteven.phone.model.FavoriteContact
 import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.sip.CauseChain
 import org.evensteven.phone.sip.isFailureClass
+import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
+import org.evensteven.phone.report.CrashCapture
+import org.evensteven.phone.report.CrashReportingOptIn
+import org.evensteven.phone.report.ProcessExitReader
+import org.evensteven.phone.report.StoppedCall
 import org.evensteven.phone.service.NearAudioWriter
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -82,6 +89,8 @@ class UnifiedCallLogRepository(
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshGeneration = AtomicLong(0L)
     private val refreshMutex = Mutex()
+    /** #851 Telemetry 2: reconcileTraceRows runs once per process, whatever starts it. */
+    private val traceReconciled = AtomicBoolean(false)
 
     /**
      * #834: serializes every mutation of `sip_call_logs` and the transcript
@@ -456,6 +465,8 @@ class UnifiedCallLogRepository(
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
                     db.delete("near_write_up", null, null)
+                    // Telemetry 2 (#851): a cleared history must not keep in-flight traces.
+                    db.delete("sip_call_trace", null, null)
                     db.delete("sip_call_logs", null, null)
                     db.delete("screened_calls", "transport = ?", arrayOf(CallTransportType.SIP.name))
                     // #609 merged seq: a history wipe drops its seq rows too, so a
@@ -475,6 +486,181 @@ class UnifiedCallLogRepository(
             refreshAll()
         }
     }
+
+    // ------------------------------------------------------------------
+    // Telemetry 2 (#851): in-flight SIP call trace
+    // ------------------------------------------------------------------
+
+    /** #851 Telemetry 2: stamps the in-flight trace row; fire-and-forget, INSERT OR REPLACE per callId. */
+    fun traceSipCallConnect(
+        callId: String,
+        remoteNumber: String,
+        remoteName: String,
+        accountId: String,
+        accountLabel: String,
+        direction: CallDirection,
+        nameSource: CallerNameSource,
+        isIncoming: Boolean,
+        connectedAtMs: Long,
+    ) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
+                runCatching {
+                    val bootCount = runCatching {
+                        Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+                    }.getOrDefault(-1)
+                    writableDatabase.insertWithOnConflict(
+                        "sip_call_trace", null, ContentValues().apply {
+                            put("call_id", callId)
+                            put("connected_at_ms", connectedAtMs)
+                            put("boot_count", bootCount)
+                            put("version_code", BuildConfig.VERSION_CODE)
+                            put("version_name", BuildConfig.VERSION_NAME)
+                            put("remote_number", remoteNumber)
+                            put("remote_name", remoteName)
+                            put("account_id", accountId)
+                            put("account_label", accountLabel)
+                            put("direction", direction.name)
+                            put("name_source", nameSource.name)
+                            put("is_incoming", if (isIncoming) 1 else 0)
+                        },
+                        SQLiteDatabase.CONFLICT_REPLACE,
+                    )
+                }
+            }
+        }
+    }
+
+    /** #851 Telemetry 2: the traced call ended normally; its trace row is spent. */
+    fun clearSipCallTrace(callId: String) {
+        ioScope.launch {
+            historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
+                runCatching {
+                    writableDatabase.delete("sip_call_trace", "call_id = ?", arrayOf(callId))
+                }
+            }
+        }
+    }
+
+    /** #851 Telemetry 2: once per process, reconciles surviving traces; blocking, failure-safe. */
+    fun reconcileTraceRows(crashDir: File = CrashCapture.crashDir(appContext)) {
+        if (!traceReconciled.compareAndSet(false, true)) return
+        runBlocking {
+            historyWriteMutex.withLock {
+                if (!store.isReady) return@withLock
+                runCatching { reconcileTraces(crashDir) }
+            }
+        }
+    }
+
+    private fun reconcileTraces(crashDir: File) {
+        val db = writableDatabase
+        val rows = readTraceRows()
+        if (rows.isEmpty()) return
+        val bootCount = runCatching {
+            Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        }.getOrDefault(-1)
+        val versionCode = BuildConfig.VERSION_CODE
+        val nowMs = System.currentTimeMillis()
+        val optedIn = CrashReportingOptIn.isEnabled(appContext)
+        val deaths = readTraceDeaths(crashDir, optedIn)
+        db.beginTransaction()
+        try {
+            for (row in rows) reconcileTraceRow(db, row, bootCount, versionCode, deaths, nowMs)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        refreshAll()
+    }
+
+    private fun reconcileTraceRow(
+        db: SQLiteDatabase,
+        row: TraceRow,
+        bootCount: Int,
+        versionCode: Int,
+        deaths: List<TraceDeath>,
+        nowMs: Long,
+    ) {
+        when (traceEndDecision(row.bootCount, bootCount, row.versionCode, versionCode)) {
+            TraceEnd.DISCARD_UPDATE_DURING_CALL -> db.delete(
+                "sip_call_trace", "call_id = ?", arrayOf(row.callId)
+            )
+
+            TraceEnd.RECORD_PHONE_RESTARTED -> recordStoppedCall(db, row, REASON_PHONE_RESTARTED, null, nowMs)
+            TraceEnd.RECORD_APP_STOPPED -> {
+                val enriched = traceEnrichment(deaths, row.connectedAtMs, nowMs)
+                recordStoppedCall(db, row, REASON_APP_STOPPED, enriched, nowMs)
+            }
+        }
+    }
+
+    /** Inserts the stopped call's history row plus its end reason, then spends the trace. */
+    private fun recordStoppedCall(db: SQLiteDatabase, row: TraceRow, reason: String, enriched: String?, nowMs: Long) {
+        val values = ContentValues().apply {
+            put("remote_number", row.remoteNumber)
+            put("remote_name", row.remoteName)
+            put("account_id", row.accountId)
+            put("account_label", row.accountLabel)
+            put("direction", stoppedCallDirection(row).name)
+            put("timestamp_ms", row.connectedAtMs)
+            put("duration_sec", 0L)
+            put("name_source", row.nameSource)
+        }
+        val rowId = db.insert("sip_call_logs", null, values)
+        if (rowId == -1L) return
+        db.insert("call_end_reason", null, ContentValues().apply {
+            put("call_id", rowId)
+            put("reason", reason)
+            enriched?.let { put("enriched", it) }
+        })
+        db.delete("sip_call_trace", "call_id = ?", arrayOf(row.callId))
+    }
+
+    /**
+     * #851 Telemetry 2: calls that were stopped during a call, newest first, for
+     * the problem report's stopped-calls section. Only rows with an end reason
+     * join; the cap keeps the section short.
+     */
+    fun readStoppedCallsForReport(limit: Int = STOPPED_CALLS_REPORT_LIMIT): List<StoppedCall> = runCatching {
+        readableDatabase.rawQuery(
+            "SELECT l.remote_number, r.reason FROM sip_call_logs l" +
+                " JOIN call_end_reason r ON r.call_id = l.id ORDER BY l.id DESC LIMIT ?",
+            arrayOf(limit.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(StoppedCall(cursor.getString(0).orEmpty(), cursor.getString(1).orEmpty()))
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun readTraceRows(): List<TraceRow> = runCatching {
+        readableDatabase.rawQuery(
+            "SELECT call_id, connected_at_ms, boot_count, version_code, remote_number, remote_name," +
+                " account_id, account_label, direction, name_source, is_incoming FROM sip_call_trace",
+            null,
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(
+                    TraceRow(
+                        callId = cursor.getString(0),
+                        connectedAtMs = cursor.getLong(1),
+                        bootCount = cursor.getInt(2),
+                        versionCode = cursor.getInt(3),
+                        remoteNumber = cursor.getString(4).orEmpty(),
+                        remoteName = cursor.getString(5).orEmpty(),
+                        accountId = cursor.getString(6).orEmpty(),
+                        accountLabel = cursor.getString(7).orEmpty(),
+                        direction = cursor.getString(8).orEmpty(),
+                        nameSource = cursor.getString(9).orEmpty(),
+                        isIncoming = cursor.getInt(10),
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
 
     fun deleteCallRecord(record: UnifiedCallRecord) {
         deleteCallRecords(listOf(record))
@@ -1201,5 +1387,77 @@ class UnifiedCallLogRepository(
 
         /** One call can change several log columns in a row; one refresh is enough. */
         private const val CALL_LOG_CHANGE_DELAY_MS = 180L
+
+        // Telemetry 2 (#851) end reasons, stored verbatim in call_end_reason.
+        private const val REASON_PHONE_RESTARTED = "phone restarted"
+        private const val REASON_APP_STOPPED = "app stopped"
+
+        /** Newest stopped calls in the report section; the section stays short. */
+        private const val STOPPED_CALLS_REPORT_LIMIT = 5
+    }
+}
+
+/** Deaths within a minute before connect are blamed on the stopped call. */
+private const val DEATH_WINDOW_MS = 60_000L
+
+/** #851 Telemetry 2: one surviving in-flight trace row. */
+internal data class TraceRow(
+    val callId: String,
+    val connectedAtMs: Long,
+    val bootCount: Int,
+    val versionCode: Int,
+    val remoteNumber: String,
+    val remoteName: String,
+    val accountId: String,
+    val accountLabel: String,
+    val direction: String,
+    val nameSource: String,
+    val isIncoming: Int,
+)
+
+/** #851 Telemetry 2: what the next start does with a traced call that never ended. */
+internal enum class TraceEnd {
+    DISCARD_UPDATE_DURING_CALL,
+    RECORD_PHONE_RESTARTED,
+    RECORD_APP_STOPPED,
+}
+
+/** #851 Telemetry 2: restart vs update-during-call vs app stop, per surviving trace row. */
+internal fun traceEndDecision(
+    storedBoot: Int,
+    currentBoot: Int,
+    storedVersionCode: Int,
+    currentVersionCode: Int,
+): TraceEnd = when {
+    storedBoot != -1 && currentBoot != -1 && storedBoot != currentBoot -> TraceEnd.RECORD_PHONE_RESTARTED
+    storedVersionCode != -1 && currentVersionCode != -1 &&
+        storedVersionCode != currentVersionCode -> TraceEnd.DISCARD_UPDATE_DURING_CALL
+    else -> TraceEnd.RECORD_APP_STOPPED
+}
+
+/** #851 Telemetry 2: an outgoing call that never reached a normal end logs FAILED. */
+internal fun stoppedCallDirection(row: TraceRow): CallDirection =
+    if (row.isIncoming == 1) CallDirection.INCOMING else CallDirection.FAILED
+
+/** #851 Telemetry 2: one recorded death, category name only. */
+internal data class TraceDeath(val atMs: Long, val category: String)
+
+/**
+ * #851 Telemetry 2: the first death inside [connectedAtMs - DEATH_WINDOW_MS,
+ * nowMs] blames the stopped call; only its category name is kept.
+ */
+internal fun traceEnrichment(deaths: List<TraceDeath>, connectedAtMs: Long, nowMs: Long): String? =
+    deaths.firstOrNull { it.atMs in (connectedAtMs - DEATH_WINDOW_MS)..nowMs }?.category
+
+/**
+ * #851 Telemetry 2: death candidates for enrichment. Pure reads only while
+ * opted in - the unseen-exit consumer ([ProcessExitReader.readUnseen]) is
+ * never called here, so nothing is consumed or re-watermarked.
+ */
+internal fun readTraceDeaths(crashDir: File, optedIn: Boolean): List<TraceDeath> {
+    if (!optedIn) return emptyList()
+    return buildList {
+        ProcessExitReader.readLastExit(crashDir)?.let { add(TraceDeath(it.timestampMs, it.category.name)) }
+        CrashCapture.readLastRecord(crashDir)?.let { add(TraceDeath(it.timestampMs, it.errorClassSimpleName)) }
     }
 }
