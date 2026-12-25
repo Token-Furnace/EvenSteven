@@ -401,6 +401,32 @@ interface SipEngine {
     fun reinviteActiveRelayCalls(relayKey: String = "") = Unit
 
     /**
+     * #1314: true while any live call has an unanswered in-dialog update
+     * transaction (re-INVITE in flight, hold/resume transition, remote update
+     * awaiting its final response). While it is open, a network return must
+     * not reconnect a freshly registered line; really broken lines still
+     * recover via [hasReallyBrokenRegistrations]. Default false: engines
+     * without transaction tracking never block a refresh.
+     */
+    fun callUpdateOpen(): Boolean = false
+
+    /**
+     * #1314: true when a line concluded its registration with a failure or was
+     * cleared - recovery is owed even while a call update is unanswered.
+     * Default false: engines without failure tracking never block a refresh.
+     */
+    fun hasReallyBrokenRegistrations(): Boolean = false
+
+    /**
+     * #1314: whether a registration refresh may run right now. False only
+     * while an in-dialog call update is unanswered AND no line is really
+     * broken: the refresh must not reconnect a freshly registered line under
+     * an open re-INVITE (RFC 3261 section 14.2). Default true: engines without
+     * the guard never block a refresh.
+     */
+    fun refreshGate(): Boolean = true
+
+    /**
      * Issue #52/#53: fail-closed termination of live calls bound to the
      * SOCKS5+TURN network-plugin relay identified by [relayKey] after an
      * unrecoverable TURN refresh/media failure. Never falls back to direct

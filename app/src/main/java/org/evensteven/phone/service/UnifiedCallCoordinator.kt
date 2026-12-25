@@ -2604,6 +2604,24 @@ class UnifiedCallCoordinator(
     fun refreshSipRegistrations() {
         val eng = ensureEngine() ?: return
         eng.syncAccounts(sipAccountRepository.getAccounts())
+        // #1314 dedupe/guard seam (right after syncAccounts, both trigger
+        // paths): while an in-dialog call update is unanswered and no line is
+        // really broken, the refresh must not reconnect a freshly registered
+        // line under the open re-INVITE. RFC 3261 section 14.2 UAS Behavior:
+        // "A UAS that receives a second INVITE before it sends the final
+        // response to a first INVITE with a lower CSeq sequence number on the
+        // same dialog MUST return a 500 (Server Internal Error) response to
+        // the second INVITE and MUST include a Retry-After header field with a
+        // randomly chosen value of between 0 and 10 seconds." Stranding the
+        // dialog also hides the far side's hang-up: RFC 3261 section 15 keeps
+        // the callee from sending BYE before the ACK or a timeout ("hanging up
+        // would result in a BYE after the ACK is received ... As per the rules
+        // above, a BYE can't be sent"), so the missed-hang-up symptom follows
+        // the torn connection. Really broken lines still recover (gate true).
+        if (!eng.refreshGate()) {
+            onSipLog("SIP registration refresh deferred while call update open")
+            return
+        }
         eng.refreshRegistrations()
     }
 
@@ -2618,6 +2636,15 @@ class UnifiedCallCoordinator(
         if (accounts.none { it.enabled }) return
         val eng = ensureEngine() ?: return
         eng.syncAccounts(accounts)
+        // #1314 dedupe/guard seam (right after syncAccounts, both trigger
+        // paths): same gate as refreshSipRegistrations - while an in-dialog
+        // call update is unanswered and no line is really broken, do not
+        // reconnect a freshly registered line under the open re-INVITE
+        // (RFC 3261 section 14.2 500 rule). Really broken lines recover.
+        if (!eng.refreshGate()) {
+            onSipLog("Network refresh deferred while call update open")
+            return
+        }
         eng.onNetworkAvailable()
     }
 
