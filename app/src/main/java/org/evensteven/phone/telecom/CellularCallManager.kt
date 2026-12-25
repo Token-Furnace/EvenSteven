@@ -1090,8 +1090,7 @@ class CellularCallManager(
      * whoever rings to stay quiet, and with IN_CALL_SERVICE_RINGING that is us.
      */
     private fun silentRingingRequested(call: Call): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            call.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
+        call.details?.extras?.getBoolean(Call.EXTRA_SILENT_RINGING_REQUESTED) == true
 
     /** Telecom's Do Not Disturb verdict for [call], or null when it gave none. */
     private fun suppressedByDnd(call: Call): Boolean? {
@@ -1248,8 +1247,7 @@ class CellularCallManager(
             // was allowed to run; manager pre-gating above stays intact.
             contactPhotoUri = composed.contactPhotoUri,
             isIncoming = state == Call.STATE_RINGING ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                    details.callDirection == Call.Details.DIRECTION_INCOMING),
+                details.callDirection == Call.Details.DIRECTION_INCOMING,
             phase = phase,
             connectedAtMs = details.connectTimeMillis,
             connectedElapsedMs = connectedElapsedStampFor(call),
@@ -1373,9 +1371,7 @@ class CellularCallManager(
 
     private fun isOutgoingEmergencyCall(call: Call): Boolean {
         val details = call.details ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            details.callDirection == Call.Details.DIRECTION_INCOMING
-        ) return false
+        if (details.callDirection == Call.Details.DIRECTION_INCOMING) return false
         if (call.state == Call.STATE_RINGING) return false
         return details.handle?.schemeSpecificPart?.let(emergencyDetector::isEmergencyNumber) == true
     }
@@ -1613,45 +1609,43 @@ class CellularCallManager(
             withScreeningNotice(spamWarning, identity.body)
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val caller = Person.Builder()
-                .setName(identity.title)
-                .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
-                .setImportant(true)
-                .build()
-            val builder = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(identity.title)
-                .setContentText(body)
-                .setContentIntent(openIntent)
-                .setCategory(Notification.CATEGORY_CALL)
-                .setOngoing(true)
+        val caller = Person.Builder()
+            .setName(identity.title)
+            .setIcon(Icon.createWithResource(context, R.drawable.ic_launcher_foreground))
+            .setImportant(true)
+            .build()
+        val builder = Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(identity.title)
+            .setContentText(body)
+            .setContentIntent(openIntent)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setOngoing(true)
 
-            if (isIncoming) {
-                builder.setStyle(
-                    Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
-                )
-                if (fullScreen) builder.setFullScreenIntent(openIntent, true)
-            } else {
-                builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
-                if (info.connectedAtMs > 0L) {
-                    builder.setWhen(info.connectedAtMs)
-                    builder.setUsesChronometer(true)
-                }
+        if (isIncoming) {
+            builder.setStyle(
+                Notification.CallStyle.forIncomingCall(caller, declineOrHangupIntent, answerIntent)
+            )
+            if (fullScreen) builder.setFullScreenIntent(openIntent, true)
+        } else {
+            builder.setStyle(Notification.CallStyle.forOngoingCall(caller, declineOrHangupIntent))
+            if (info.connectedAtMs > 0L) {
+                builder.setWhen(info.connectedAtMs)
+                builder.setUsesChronometer(true)
             }
-            // Lockscreen defense-in-depth (issue #29 D2): the public version
-            // carries no number/name; actions/contentIntent stay on the
-            // main notification only.
-            val publicVersion = Notification.Builder(context, channelId)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle(context.getString(R.string.history_unknown))
-                .build()
-            builder.setPublicVersion(publicVersion)
-            val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
-            if (posted) return
         }
+        // Lockscreen defense-in-depth (issue #29 D2): the public version
+        // carries no number/name; actions/contentIntent stay on the
+        // main notification only.
+        val publicVersion = Notification.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(context.getString(R.string.history_unknown))
+            .build()
+        builder.setPublicVersion(publicVersion)
+        val posted = runCatching { nm.notify(notificationId, builder.build()) }.isSuccess
+        if (posted) return
 
-        // Fallback if API < 31 or Android 14+ rejects non-FGS CallStyle
+        // Fallback if the CallStyle notification was rejected (e.g. Android 14+ non-FGS)
         val fallbackBuilder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(identity.title)
@@ -1755,14 +1749,7 @@ class CellularCallManager(
 
 
 
-    private fun Call.stateCompat(): Int {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            details.state
-        } else {
-            @Suppress("DEPRECATION")
-            state
-        }
-    }
+    private fun Call.stateCompat(): Int = details.state
 
     companion object {
     /**

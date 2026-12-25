@@ -951,7 +951,7 @@
       },
       "conditions": "always present; LazyColumn item key 'appearance_audio'",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetOpenDialpadOnStart`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|mod:clickable|showCaptionsEnginePicker=true`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetOpenDialpadOnStart`"
     },
     {
       "id": "settings_text_theme_title",

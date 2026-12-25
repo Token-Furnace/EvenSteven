@@ -79,7 +79,7 @@ class B833BusyCarryPinsTest {
     fun coordinator_writesTheFailureSlotOnlyThroughTheFailureGate() {
         val ucc = read("app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt")
         assertTrue("reportCallFailure goes through the gate",
-            Regex("""fun reportCallFailure\(chain: CauseChain, target: FailedCallTarget\? = null\) \{[^}]*\{ chain to it \}\s*_lastCallFailure\.update \{ pending -> pendingFailureAfter\(pending, chain\) \}\s*\}""")
+            Regex("""fun reportCallFailure\(chain: CauseChain, target: FailedCallTarget\? = null\) \{\s*(?://[^\n]*\s*)?if \(isFailureClass\(chain\)\) \{\s*failedCallTarget = target\?\.let \{ chain to it \}\s*failedCallFacts = chain to failedCallFactsFor\(target\?\.lineId\)\s*\}\s*_lastCallFailure\.update \{ pending -> pendingFailureAfter\(pending, chain\) \}\s*\}""")
                 .containsMatchIn(ucc))
         // A direct write would let a normal end close an unread failure dialog.
         val writes = Regex("""_lastCallFailure\.(?:value = .*|update|getAndUpdate|updateAndGet|tryEmit|emit|compareAndSet).*""")
