@@ -581,6 +581,34 @@ class SipCallTransitionsTest {
         )
     }
 
+    @Test
+    fun encryption_whileUnansweredMarksEarlyMediaFlowingSticky() {
+        val current = sipCall(phase = CallPhase.RINGING)
+
+        val updated = SipCallTransitions.encryption(
+            current, callId, SipMediaEncryption.NONE, false, ""
+        )
+
+        assertEquals(true, updated?.earlyMediaFlowing)
+        // A later publication keeps the marker (sticky) pre-answer.
+        val again = SipCallTransitions.encryption(
+            updated!!, callId, SipMediaEncryption.SRTP, true, "SAS"
+        )
+        assertEquals(true, again?.earlyMediaFlowing)
+        assertEquals(SipMediaEncryption.SRTP, again?.mediaEncryption)
+    }
+
+    @Test
+    fun encryption_whileAnsweredDoesNotMarkEarlyMediaFlowing() {
+        val current = sipCall(phase = CallPhase.ACTIVE, connectedAtMs = 5L)
+
+        val updated = SipCallTransitions.encryption(
+            current, callId, SipMediaEncryption.NONE, false, ""
+        )
+
+        assertEquals(false, updated?.earlyMediaFlowing)
+    }
+
     // =========================================================================
     // answer(current, callId, canVideo); canVideo = requested && permission,
     // combined by the caller exactly as the original answerSipCall did.

@@ -1271,7 +1271,7 @@
         "toggle"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`AudioCodecsDialog|call:Switch|onCheckedChange={checked->}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`AudioCodecsDialog|call:Switch|onCheckedChange=null`",
       "dataSource": "AudioCodecInfo.enabled / isMandatoryFallback",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/AudioCodec.kt#`isMandatoryFallback`",
       "enginePaths": {
@@ -1518,14 +1518,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard`",
       "dataSource": "EmbeddedTailscaleState.NEEDS_LOGIN && loginUrl non-blank",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=onToggleEmbedded`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Shown only while the node needs login and a login URL exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=onToggleEmbedded`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "tailscale_login_url",
@@ -2133,7 +2133,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`PushSettingsCard|call:Switch|onCheckedChange=onTogglePush`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`PushSettingsCard|call:Switch|onCheckedChange=null`",
       "dataSource": "onConfigureClick callback",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`PushSettingsCard`",
       "enginePaths": {

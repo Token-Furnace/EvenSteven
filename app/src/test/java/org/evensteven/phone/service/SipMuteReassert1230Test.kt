@@ -147,7 +147,7 @@ class SipMuteReassert1230Test {
 
     @Test
     fun ringSnapshot_seedsAtSimRingTime_latchBesideSnapshot() {
-        val wiring = coordinatorSource.substringAfter("onCellularIncomingWhileSipActive = {")
+        val wiring = coordinatorSource.substringAfter("onSimRingMuteSeed = {")
             .substringBefore("sipRings = {")
         assertTrue("ring-time snapshot of muted SIP primary", wiring.contains("simRingMutedSipCallIds"))
         assertTrue("snapshot only muted primary", wiring.contains("it.isMuted"))
