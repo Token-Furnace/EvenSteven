@@ -110,7 +110,7 @@ class ScamCallCheckRepairTest {
     fun `answered during queue zero transmission`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         try {
             val answered = AtomicBoolean(false)
@@ -122,7 +122,7 @@ class ScamCallCheckRepairTest {
             assertEquals(0, transport.gets.get())
             assertEquals(1, transport.cancelled.get())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("rep-answer-1")
@@ -133,7 +133,7 @@ class ScamCallCheckRepairTest {
     fun `revoked consent during queue zero transmission fail closed`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         try {
             ScamCallCheckLookups.start("rep-revoke-1", caller(), warnAll(), lineKey = "sim:1")
@@ -144,7 +144,7 @@ class ScamCallCheckRepairTest {
             assertEquals(0, transport.gets.get())
             assertEquals(1, transport.cancelled.get())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("rep-revoke-1")
@@ -155,7 +155,7 @@ class ScamCallCheckRepairTest {
     fun `owner store throws during queue zero transmission fail closed`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         try {
             ScamCallCheckLookups.start("rep-throw-1", caller(), warnAll(), lineKey = "sim:1")
@@ -166,7 +166,7 @@ class ScamCallCheckRepairTest {
             assertEquals(0, transport.gets.get())
             assertEquals(1, transport.cancelled.get())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("rep-throw-1")
@@ -177,7 +177,7 @@ class ScamCallCheckRepairTest {
     fun `ended during queue zero transmission reused generation newer survives exactly one get`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         try {
             ScamCallCheckLookups.start("rep-reuse-1", caller(), warnAll(), lineKey = "sim:1")
@@ -189,7 +189,7 @@ class ScamCallCheckRepairTest {
             assertEquals(1, transport.gets.get())
             assertEquals(1, transport.cancelled.get())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("rep-reuse-1")
@@ -221,7 +221,7 @@ class ScamCallCheckRepairTest {
     fun `older callback cannot remove newer generation pending`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         try {
             ScamCallCheckLookups.start("rep-old-1", caller(), warnAll(), lineKey = "sim:1")
@@ -231,7 +231,7 @@ class ScamCallCheckRepairTest {
             settle(transport)
             assertEquals(1, transport.gets.get())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("rep-old-1")

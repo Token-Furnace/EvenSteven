@@ -110,7 +110,7 @@ class ScamCallCheckContactSaveMidRingTest {
         val transport = Gated()
         val capture = Capture()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         ScamCallCheckLookups.listener = capture
         try {
@@ -125,7 +125,7 @@ class ScamCallCheckContactSaveMidRingTest {
             assertTrue(capture.unavailable.isEmpty())
             assertTrue(ScamCallCheckLookups.startedIdentities("cs-sim-1").isEmpty())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -140,7 +140,7 @@ class ScamCallCheckContactSaveMidRingTest {
         val transport = Gated()
         val capture = Capture()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         ScamCallCheckLookups.listener = capture
         try {
@@ -154,7 +154,7 @@ class ScamCallCheckContactSaveMidRingTest {
             assertTrue(capture.unavailable.isEmpty())
             assertTrue(ScamCallCheckLookups.startedIdentities("cs-sip-1").isEmpty())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -169,7 +169,7 @@ class ScamCallCheckContactSaveMidRingTest {
         val transport = Gated()
         val capture = Capture()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         ScamCallCheckLookups.listener = capture
         try {
@@ -181,7 +181,7 @@ class ScamCallCheckContactSaveMidRingTest {
             assertTrue(ScamCallCheckLookups.startedIdentities("cs-fresh-sim").isEmpty())
             assertTrue(ScamCallCheckLookups.startedIdentities("cs-fresh-sip").isEmpty())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -197,7 +197,7 @@ class ScamCallCheckContactSaveMidRingTest {
         val transport = Once()
         val capture = Capture()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         ScamCallCheckLookups.listener = capture
         try {
@@ -220,7 +220,7 @@ class ScamCallCheckContactSaveMidRingTest {
             assertFalse(ScamCallCheckLookups.reapplyVerdictStill("cs-disp-1", carry, "sim:4", "+18005550143"))
             assertTrue(ScamCallCheckLookups.startedIdentities("cs-disp-1").isEmpty())
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {

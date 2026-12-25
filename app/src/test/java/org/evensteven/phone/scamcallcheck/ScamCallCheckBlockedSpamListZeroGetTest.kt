@@ -75,12 +75,12 @@ class ScamCallCheckBlockedSpamListZeroGetTest {
 
     private fun install(transport: ScamCallCheckTransport, owner: () -> ScreeningConfig?) {
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = owner
     }
 
     private fun uninstall(vararg callIds: String) {
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.testTransport = null
         ScamCallCheckLookups.ownerStore = null
         ScamCallCheckLookups.localListStillStore = null

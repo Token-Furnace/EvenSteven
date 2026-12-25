@@ -106,12 +106,12 @@ class ScamCallCheckSipRepairTimingTest {
 
     private fun install(transport: ScamCallCheckTransport, owner: () -> ScreeningConfig) {
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = owner
     }
 
     private fun uninstall() {
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.testTransport = null
         ScamCallCheckLookups.ownerStore = null
         ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -407,7 +407,7 @@ class ScamCallCheckSipRepairTimingTest {
             await(2000) { onTransport.gets.get() > 0 }
             assertEquals("SIM-shaped enabled route transmits exactly one GET", 1, onTransport.gets.get())
             ScamCallCheckLookups.endCall("sim-timing-on-1")
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             val offTransport = Counting()

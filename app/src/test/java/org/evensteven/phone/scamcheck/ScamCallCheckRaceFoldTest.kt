@@ -114,7 +114,7 @@ class ScamCallCheckRaceFoldTest {
     fun `refine disabled line mid-flight zero GET no verdict even though captured-A consent still on`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         val cap = Capture()
         ScamCallCheckLookups.listener = cap
@@ -131,7 +131,7 @@ class ScamCallCheckRaceFoldTest {
             assertEquals(0, transport.gets.get())
             assertEquals(0, cap.results.size) // no stale verdict
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -148,7 +148,7 @@ class ScamCallCheckRaceFoldTest {
     fun `changed digits mid-flight zero GET old digits discarded`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         val cap = Capture()
         ScamCallCheckLookups.listener = cap
@@ -165,7 +165,7 @@ class ScamCallCheckRaceFoldTest {
             assertEquals(0, transport.gets.get())
             assertEquals(0, cap.results.size)
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -182,7 +182,7 @@ class ScamCallCheckRaceFoldTest {
     fun `stale restart on A after B cancelled consent zero GET no verdict`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         val cap = Capture()
         ScamCallCheckLookups.listener = cap
@@ -205,7 +205,7 @@ class ScamCallCheckRaceFoldTest {
             assertEquals(0, transport.gets.get())
             assertEquals(0, cap.results.size)
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -222,7 +222,7 @@ class ScamCallCheckRaceFoldTest {
     fun `refine A to B both enabled same digits exactly one GET B while still ringing consented`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         val cap = Capture()
         ScamCallCheckLookups.listener = cap
@@ -245,7 +245,7 @@ class ScamCallCheckRaceFoldTest {
             assertEquals(1, transport.gets.get()) // exactly one GET, as B
             assertEquals(1, cap.results.size)
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -262,7 +262,7 @@ class ScamCallCheckRaceFoldTest {
     fun `state rule not still ringing consented zero GET`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         val cap = Capture()
         ScamCallCheckLookups.listener = cap
@@ -279,7 +279,7 @@ class ScamCallCheckRaceFoldTest {
             assertEquals(0, transport.gets.get())
             assertEquals(0, cap.results.size)
         } finally {
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.listener = object : ScamCallCheckListener {
@@ -300,7 +300,7 @@ class ScamCallCheckRaceFoldTest {
                 onResponse(200, """{"risk":{"level":"none"}}""")
             }
         }
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         val latch = CountDownLatch(1)
         val errors = AtomicInteger()
@@ -324,7 +324,7 @@ class ScamCallCheckRaceFoldTest {
         latch.countDown()
         threads.forEach { it.join(30_000) }
         assertEquals(0, errors.get())
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.testTransport = null
         ScamCallCheckLookups.ownerStore = null
         listOf(0, 1, 2).forEach { k -> repeat(50) { j -> ScamCallCheckLookups.endCall("race-hammer-$k-$j") } }

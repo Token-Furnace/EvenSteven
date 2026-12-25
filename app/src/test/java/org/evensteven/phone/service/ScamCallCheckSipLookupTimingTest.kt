@@ -103,14 +103,14 @@ class ScamCallCheckSipLookupTimingTest {
 
     private fun install(transport: ScamCallCheckTransport, owner: () -> ScreeningConfig, capture: Capture) {
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = owner
         ScamCallCheckLookups.listener = capture
     }
 
     @After
     fun tearDown() {
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.testTransport = null
         ScamCallCheckLookups.ownerStore = null
         ScamCallCheckLookups.listener = object : ScamCallCheckListener {

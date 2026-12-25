@@ -95,7 +95,7 @@ class ConsentSimSwapRaceTest {
     @Test fun `legacy slot cell never arms the swapped-in SIM lookup`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         val store = realReadyStore()
         ScamCallCheckLookups.localListStillStore = { store }
         val slotCellOnly = configOf(actionsWith(mapOf("sim-slot:0" to CallAction.WARN), all = CallAction.OFF))
@@ -109,7 +109,7 @@ class ConsentSimSwapRaceTest {
             assertEquals(0, transport.cancelled.get())
         } finally {
             ScamCallCheckLookups.localListStillStore = null
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("swap-slot-1")
@@ -123,7 +123,7 @@ class ConsentSimSwapRaceTest {
     @Test fun `swap mid-flight cancels the queued lookup zero GET no cross-line verdict`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         val store = realReadyStore()
         ScamCallCheckLookups.localListStillStore = { store }
         val aWarn = configOf(actionsWith(mapOf("sim-handle:hA" to CallAction.WARN, "sim-slot:0" to CallAction.WARN), all = CallAction.OFF))
@@ -142,7 +142,7 @@ class ConsentSimSwapRaceTest {
             assertEquals(1, transport.cancelled.get())
         } finally {
             ScamCallCheckLookups.localListStillStore = null
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("swap-mid-1")
@@ -154,7 +154,7 @@ class ConsentSimSwapRaceTest {
     @Test fun `revocation race keeps lines isolated under the shared slot cell`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         val store = realReadyStore()
         ScamCallCheckLookups.localListStillStore = { store }
         val both = configOf(actionsWith(mapOf("sim-handle:hA" to CallAction.WARN, "sim-handle:hB" to CallAction.WARN, "sim-slot:0" to CallAction.WARN), all = CallAction.OFF))
@@ -172,7 +172,7 @@ class ConsentSimSwapRaceTest {
             assertTrue(ScamCallCheckLineConsent.forLine("sim-handle:hB", revokedB) == null)
         } finally {
             ScamCallCheckLookups.localListStillStore = null
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("swap-race-1")
@@ -184,7 +184,7 @@ class ConsentSimSwapRaceTest {
     @Test fun `same-line revocation mid-race zero GET no verdict`() {
         val transport = Gated()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         val store = realReadyStore()
         ScamCallCheckLookups.localListStillStore = { store }
         val aWarn = configOf(actionsWith(mapOf("sim-handle:hA" to CallAction.WARN, "sim-slot:0" to CallAction.WARN), all = CallAction.OFF))
@@ -212,7 +212,7 @@ class ConsentSimSwapRaceTest {
                 override fun onLookupResult(callId: String, lookup: org.evensteven.phone.screening.scamcallcheck.ScamCallCheckLookup) = Unit
                 override fun onLookupUnavailable(callId: String) = Unit
             }
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             ScamCallCheckLookups.endCall("swap-same-1")

@@ -54,7 +54,7 @@ class ScamCallCheckOffPathZeroWaitTest {
     fun offUnknownUnreadableZeroWaitMeasuredZeroGet() {
         val transport = Slow()
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { off() }
         try {
             val cases = listOf(
@@ -73,7 +73,7 @@ class ScamCallCheckOffPathZeroWaitTest {
             }
         } finally {
             transport.latch.countDown()
-            ScamCallCheckLookups.resetEngineForTest()
+            ScamCallCheckLookups.resetGatesForTest()
             ScamCallCheckLookups.testTransport = null
             ScamCallCheckLookups.ownerStore = null
             listOf(0, 1, 2, 3, 4).forEach { ScamCallCheckLookups.endCall("off-zero-$it") }

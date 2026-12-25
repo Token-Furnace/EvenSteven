@@ -69,7 +69,7 @@ class ScamCallCheckFacadeRaceTest {
 
     private fun install(transport: Fake, capture: Capture) {
         ScamCallCheckLookups.testTransport = transport
-        ScamCallCheckLookups.resetEngineForTest()
+        ScamCallCheckLookups.resetGatesForTest()
         ScamCallCheckLookups.ownerStore = { warnAll() }
         ScamCallCheckLookups.listener = capture
     }
