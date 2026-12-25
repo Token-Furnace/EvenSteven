@@ -18,8 +18,9 @@ fun runNpuHardwareCheck(context: Context): LiveCaptionsSupport.State =
     when (val result = DeviceNpuCaptionsCheck(context).hardwareResult()) {
         NpuCaptionsCheck.Result.Supported -> LiveCaptionsSupport.State.SUPPORTED
         is NpuCaptionsCheck.Result.Unsupported ->
-            // No answer is not a "no": the stored choice must survive a busy phone.
-            if (result.reason == NpuCaptionsCheck.Reason.PROBE_TIMEOUT) {
+            // No answer is not a "no", and neither is a first failure: the
+            // stored choice must survive a busy phone.
+            if (result.reason == NpuCaptionsCheck.Reason.PROBE_TIMEOUT || !result.confirmed) {
                 LiveCaptionsSupport.State.UNKNOWN
             } else {
                 LiveCaptionsSupport.State.UNSUPPORTED

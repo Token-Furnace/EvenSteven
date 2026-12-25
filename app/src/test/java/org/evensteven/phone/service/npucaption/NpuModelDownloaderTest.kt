@@ -91,6 +91,34 @@ class NpuModelDownloaderTest {
     }
 
     @Test
+    fun failedWriteWhileUnpacking_isNotCalledACorruptArchive() {
+        for ((left, reason) in listOf(
+            0L to NpuModelDownloader.Reason.NO_SPACE,
+            5_000_000_000L to NpuModelDownloader.Reason.STORAGE,
+        )) {
+            val dir = File(tmp.root, "models-$left/npu")
+            val archive = File(tmp.root, "archive-$left.tar.bz2")
+            var free = 5_000_000_000L
+            val outcome = NpuModelDownloader(
+                server(),
+                pack(),
+                freeBytes = { free },
+                create = {
+                    object : java.io.OutputStream() {
+                        override fun write(b: Int) {
+                            free = left
+                            throw java.io.IOException("write failed")
+                        }
+                    }
+                },
+            ).download(archive, dir)
+            assertEquals(NpuModelDownloader.Outcome.Failed(reason), outcome)
+            assertFalse(dir.exists())
+            assertTrue("the checked archive is kept for the next try", archive.isFile)
+        }
+    }
+
+    @Test
     fun resume_continuesPartialArchive() {
         val root = tmp.root
         val dir = File(root, "models/npu")

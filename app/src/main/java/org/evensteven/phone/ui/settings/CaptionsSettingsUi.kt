@@ -82,7 +82,7 @@ internal fun CaptionsConsentDialog(
                     }
                     var showLicence by rememberSaveable { mutableStateOf(false) }
                     Text(
-                        stringResource(R.string.npu_consent_size, pack.totalMb),
+                        stringResource(R.string.npu_consent_size, pack.downloadMb),
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     if (pack.language == "en") {
