@@ -1098,7 +1098,12 @@ class LinphoneEngine(
                     }
                     if (registrationFields[acc.id] == verdict.registrationFields &&
                         accounts.containsKey(acc.id)
-                    ) return@forEach
+                    ) {
+                        // The Video switch is not a registration field: refresh
+                        // the stored account without a new REGISTER.
+                        accountMeta[acc.id] = verdict.effectiveAccount
+                        return@forEach
+                    }
                     // #1314 (planner-mandatory shape, defer): with a call running
                     // on this line, do NOT remove/re-add the account, whatever
                     // the registration-fields diff is (relay port / xev token
@@ -5249,6 +5254,8 @@ internal fun incomingAccountSnapshot(
     mediaEncryption = mediaEncryption,
     enabledAtPin = true,
     audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(meta.domain),
+    // Issue #750 Part B: pin the account's video permission with the snapshot.
+    videoEnabled = meta.videoEnabled,
 )
 
 /**

@@ -1325,6 +1325,20 @@ object SipCallTransitions {
         legacyDomain: () -> String?
     ): Boolean = info.pinnedAudioOnlyProvider ?: isAudioOnlyProviderDomain(legacyDomain())
 
+    /**
+     * Issue #750 Part B: video is sent only when it was asked for and the
+     * account's Video switch is on. Declining or turning video off needs neither.
+     */
+    fun videoAllowed(accountVideoEnabled: Boolean, requested: Boolean): Boolean =
+        requested && accountVideoEnabled
+
+    /**
+     * Issue #750 Part B: a mid-call video request the account's switch forbids.
+     * A ringing call is not included: its offer is answered by answering.
+     */
+    fun shouldDeclineVideoOffer(info: UnifiedCallInfo, incomingVideoOffer: Boolean): Boolean =
+        incomingVideoOffer && !info.videoEnabled && info.phase != CallPhase.INCOMING
+
     fun shouldResetIncomingUiShown(shownForCallId: String?, endingCallKey: String?): Boolean =
         shownForCallId != null && shownForCallId == endingCallKey
 
