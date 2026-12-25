@@ -278,6 +278,7 @@
     <string name="sip_video_support_message">Добры дзень, падтрымка %1$s, калі ласка, уключыце SIP-відэазванкі на маім акаўнце. Калі прапануюць відэа, вашы серверы адказваюць %2$s. Дзякуй.</string>
     <string name="sip_video_open_portal">Адкрыйце заяўку ў падтрымку ў партале кліентаў %1$s і ўстаўце гэта паведамленне</string>
     <string name="ts_embedded_sign_in">Увайсці</string>
+    <string name="ts_embedded_ask_new_signin">Запытаць новы адрас уваходу</string>
     <string name="ts_embedded_login_explainer">Каб увайсці ў свой Tailnet, адкрыйце браўзер або скапіруйце спасылку ніжэй. Імя прылады і URL кіравання задаюцца ў наладах.</string>
     <string name="ts_embedded_copy">Капіяваць</string>
     <string name="ts_embedded_configure">Наладзіць</string>

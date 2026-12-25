@@ -266,6 +266,7 @@
     <string name="sip_video_support_message">%1$s サポート様、SIP ビデオ通話を私のアカウントで有効にしてください。ビデオが提案されると、サーバーから %2$s と返信されます。よろしくお願いします。</string>
     <string name="sip_video_open_portal">%1$s の顧客ポータルでサポートチケットを開き、このメッセージを貼り付けてください。</string>
     <string name="ts_embedded_sign_in">ログイン</string>
+    <string name="ts_embedded_ask_new_signin">新しいサインインアドレスを要求</string>
     <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
     <string name="ts_embedded_copy">コピー</string>
     <string name="ts_embedded_configure">設定</string>

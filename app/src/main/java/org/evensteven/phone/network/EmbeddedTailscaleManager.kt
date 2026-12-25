@@ -621,6 +621,18 @@ class EmbeddedTailscaleManager(
     }
 
     /**
+     * Issue #366 blank loginUrl recovery: the node reports NEEDS_LOGIN without a
+     * usable sign-in address, so the guided Sign in has no browser URL to open and
+     * nothing re-asks by itself ([scheduleReconnectIfEnabled] skips NEEDS_LOGIN).
+     * Re-start the embedded node the way Configure's save does: startup re-asks
+     * control for a sign-in (the bridge's StartLoginInteractive) and the fresh
+     * BrowseToURL arrives as the loginUrl the guided card shows.
+     */
+    fun askNewSignInAddress() {
+        restartIfEnabled()
+    }
+
+    /**
      * Ensures a local loopback SIP+RTP relay on 127.0.0.1:<port> forwarding to remoteHost:remotePort
      * over the embedded Tailnet. Returns null if tsnet is not currently RUNNING.
      * Every call delegates to the bridge: its fast path reuses the existing

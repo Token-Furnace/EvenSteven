@@ -478,6 +478,7 @@ internal fun TailscaleSettingsCard(
     state: TailscaleCardState,
     onToggleEmbedded: (Boolean) -> Unit,
     onOpenEmbeddedLogin: () -> Unit,
+    onAskNewSignInAddress: () -> Unit,
     onConfigureClick: () -> Unit,
     onRefreshSystem: () -> Unit,
     onOpenSystem: () -> Unit
@@ -647,6 +648,19 @@ internal fun TailscaleSettingsCard(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(stringResource(R.string.ts_embedded_sign_in))
+                    }
+                }
+                // Issue #366 blank loginUrl: the guided card shows neither the
+                // address nor the Sign in button, and nothing re-asks for a new
+                // address by itself (auto-reconnect skips NEEDS_LOGIN), so offer
+                // the re-request here instead of leaving a dead card: restart the
+                // node so control issues a fresh sign-in address.
+                if (state.embeddedAvailable && embState == EmbeddedTailscaleState.NEEDS_LOGIN && state.embeddedLoginUrl.isBlank()) {
+                    Button(
+                        onClick = onAskNewSignInAddress,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(stringResource(R.string.ts_embedded_ask_new_signin))
                     }
                 }
                 if (state.embeddedAvailable) {
