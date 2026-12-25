@@ -43,6 +43,44 @@ class SipMediaInterruptedBadgeTest {
     }
 
     @Test
+    fun badgeSlot_lifecycleShowHoldEndNextCall_noLeakNoStick() {
+        // #754 F8a lifecycle (big3-rev-pbx): show -> hold(clear) -> end(reset)
+        // -> next call must restore ITS OWN badge, never the dead call's.
+        val slot = MediaInterruptedBadgeSlot()
+        val noSound = "No sound from the other side"
+        val connLost = "Connection lost"
+
+        // Call A: codec badge "HD" overwritten by interrupted badge.
+        assertEquals(noSound, slot.show("call-a", "HD", noSound))
+        assertEquals(true, slot.isShownFor("call-a"))
+        // Hold: pause-path clear restores the pre-interrupt badge...
+        assertEquals("HD", slot.clear("call-a", noSound))
+        assertEquals(false, slot.isShownFor("call-a"))
+        // ...and a second clear (resume/ESTABLISHED tick) leaves things alone.
+        assertEquals(null, slot.clear("call-a", "HD"))
+
+        // Call A interrupted again, then ends while badged: watchdog stop resets.
+        assertEquals(connLost, slot.show("call-a", "HD", connLost))
+        slot.reset()
+
+        // Call B (next call): its own badge "Photos" must be saved/restored,
+        // never call A's "HD".
+        assertEquals(noSound, slot.show("call-b", "Photos", noSound))
+        assertEquals("Photos", slot.clear("call-b", noSound))
+
+        // Even without an intervening reset, a show for a new call id starts
+        // a fresh slot (no leak across calls).
+        slot.show("call-a", "HD", connLost)
+        slot.show("call-b", "Photos", noSound)
+        assertEquals("Photos", slot.clear("call-b", noSound))
+
+        // A stale clear for an ended call must not restore into another call.
+        slot.show("call-a", "HD", noSound)
+        assertEquals(null, slot.clear("call-b", "Photos"))
+        assertEquals(false, slot.isShownFor("call-a"))
+    }
+
+    @Test
     fun mediaInterrupted_badgesActiveCallOnly() {
         val active = info(CallPhase.ACTIVE)
         val badged = SipCallTransitions.mediaInterrupted(active, active.callId, "Connection lost")

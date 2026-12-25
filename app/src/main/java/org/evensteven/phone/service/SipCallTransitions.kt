@@ -1482,6 +1482,62 @@ private fun SipCallTransitions.Blame.rowBlame(): String = when (this) {
     SipCallTransitions.Blame.none -> "none"
 }
 
+/**
+ * #754 F8a: the single interrupted-badge slot, keyed by callId.
+ *
+ * Remembers the badge value a call had before its interrupted badge was
+ * shown (and the exact shown text) so clear can restore it. Keying by
+ * callId is the leak guard: a slot left behind by a watchdog-ended call
+ * must never restore its saved badge into the NEXT call, and a show for a
+ * different call always starts a fresh slot. [reset] is called on
+ * watchdog stop; [clear] on recovery/hold-pause. Pure, host-testable.
+ */
+internal class MediaInterruptedBadgeSlot {
+    private var callId: String? = null
+    private var badgeBefore: String? = null
+    private var badgeShown: String? = null
+
+    /** True while [id]'s interrupted badge is believed on screen. */
+    fun isShownFor(id: String): Boolean = callId == id && badgeShown != null
+
+    /**
+     * Record [label] as shown on call [id] (whose current badge is
+     * [currentBadge]) and return the label to apply. A different call id
+     * starts a fresh slot; the same call re-showing keeps its original
+     * pre-interrupt badge.
+     */
+    fun show(id: String, currentBadge: String, label: String): String {
+        if (callId != id) {
+            callId = id
+            badgeBefore = currentBadge
+        }
+        badgeShown = label
+        return label
+    }
+
+    /**
+     * Badge value to restore on call [id] showing [currentBadge], or null
+     * to leave the badge unchanged. Always resets the slot when it belongs
+     * to [id] (and drops a stale slot belonging to an ended call).
+     */
+    fun clear(id: String, currentBadge: String): String? {
+        val restore = if (callId == id && badgeShown != null && currentBadge == badgeShown) {
+            badgeBefore.orEmpty()
+        } else {
+            null
+        }
+        reset()
+        return restore
+    }
+
+    /** Forget everything (watchdog stopped / call ended). */
+    fun reset() {
+        callId = null
+        badgeBefore = null
+        badgeShown = null
+    }
+}
+
 /** Last-confirmed snapshot captured when a pending local hold request is minted. */
 data class HoldBaseline(val localHold: Boolean, val remoteHold: Boolean, val phase: CallPhase)
 
