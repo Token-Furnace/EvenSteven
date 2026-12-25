@@ -38,6 +38,16 @@ class SpamListStoreTest {
         assertEquals("https://example.org/", saved.offer.termsUrl)
     }
 
+    @Test fun reloadWhileReadyKeepsTheMatch() {
+        val store = open()
+        val id = store.add(offer)!!.id
+        store.refresh(id)
+        assertEquals(false, store.hit(number, null)?.block)
+        store.load()
+        assertEquals(false, store.hit(number, null)?.block)
+        assertNotNull(store.hit(number, null))
+    }
+
     @Test fun warnsByDefaultBlocksOnlyWhenAskedAndSurvivesARestart() {
         val store = open()
         val id = store.add(offer)!!.id
