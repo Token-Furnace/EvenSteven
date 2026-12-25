@@ -1112,4 +1112,9 @@
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
     <string name="held_text_friendly_line">You have a new message that could not be saved. You can only read it here</string>
     <string name="held_text_close">Close</string>
+    <string name="notif_sms_storage_full">You have a new message that could not be received. Phone storage is full</string>
+    <string name="sim_full_notice">SIM card is full. New messages may not be saved</string>
+    <string name="notif_android_code">Android code %1$d</string>
+    <string name="held_error_name">Android gave no reason</string>
+    <string name="notif_more_info">More info</string>
 </resources>

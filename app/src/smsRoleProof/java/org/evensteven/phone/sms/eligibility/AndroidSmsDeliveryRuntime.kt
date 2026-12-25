@@ -462,14 +462,12 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .build()
     // Both kinds carry the whole text, chunked so a long text is never cut
-    // off inside a single notification. With STORE_SAVE_FAILED no copy
-    // exists anywhere; otherwise the copy in our own store is invisible in
-    // history (provider rows only), so the notice shows the text too.
-    val header = if (reason == STORE_SAVE_FAILED) {
-        context.getString(R.string.notif_sms_not_saved)
-    } else {
-        context.getString(R.string.notif_sms_storage_failed, display)
-    }
+    // off inside a single notification (Shri-approved wording: arrived but
+    // not saved -> notif_sms_not_saved + sender and text; small error name;
+    // More info = error details + time). The old kept-copy sentence claiming
+    // "saved in EvenSteven" was NOT approved: the kept copy is rendered by no
+    // screen, so the notice says the text can only be read here.
+    val header = context.getString(R.string.notif_sms_not_saved) + "\n" + display
     val parts = UnsavedTextNotice.chunks(complete.message.body)
     val postedTags = mutableListOf<String>()
     parts.forEachIndexed { index, chunk ->

@@ -191,6 +191,8 @@ internal class DurableSmsDelivery(
                     "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
                 ),
             )
+            // No copy exists anywhere yet: the notice must carry the text itself.
+            alertStorageFailure(STORE_SAVE_FAILED)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         val identity = complete.wireIdentity.takeIf { !it.isNullOrEmpty() } ?: run {
@@ -202,6 +204,8 @@ internal class DurableSmsDelivery(
                     "total_ms_since_deliver_intent" to FlightSmsRxRecorder.totalMsSinceDeliver(),
                 ),
             )
+            // No copy exists anywhere yet: the notice must carry the text itself.
+            alertStorageFailure(STORE_SAVE_FAILED)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         val assembled = complete.message
