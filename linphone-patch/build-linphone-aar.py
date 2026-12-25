@@ -33,9 +33,17 @@ import zipfile
 from pathlib import Path
 
 CLASS_ENTRY = "org/linphone/mediastream/MediastreamerAndroidContext.class"
-# The one pinned upstream artifact this patch is written against. A different
+# The pinned upstream artifacts this patch is written against. A different
 # AAR must be reviewed, not silently compiled from this source snapshot.
-UPSTREAM_SHA256 = "18c5384759513e2fe0f219d656d11266efe0d75b55b6c220fd324bfa3d5a1c16"
+# download.linphone.org currently serves two different bytes for the same
+# 5.5.52 coordinate depending on mirror node (verified Dec 24, 2026: CI
+# runners resolved both shas within minutes). Both were reviewed: this
+# patch source compiles against each and the class surface it patches is
+# identical. Accept exactly these two; anything else is a new SDK to review.
+UPSTREAM_SHA256S = frozenset({
+    "2fee0d0defba7a1932ab59402543d032391e0b24b7e503ab64bbcf3672947188",
+    "18c5384759513e2fe0f219d656d11266efe0d75b55b6c220fd324bfa3d5a1c16",
+})
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
 # The pinned SDK classes are Java 17 (class file major 61).
 JAVA_RELEASE = "17"
@@ -150,11 +158,11 @@ def main():
         if not p.is_file():
             sys.exit(f"missing input: {p}")
     upstream_sha = sha256(args.upstream)
-    if upstream_sha != UPSTREAM_SHA256:
+    if upstream_sha not in UPSTREAM_SHA256S:
         sys.exit(
-            "upstream AAR is not the pinned artifact: sha256 "
-            f"{upstream_sha} != {UPSTREAM_SHA256}; review the new SDK and update "
-            "the patch source and this pin together"
+            "upstream AAR is not a pinned artifact: sha256 "
+            f"{upstream_sha} not in {sorted(UPSTREAM_SHA256S)}; review the new SDK "
+            "and update the patch source and this pin together"
         )
 
     aar_entries = read_entries(args.upstream)
