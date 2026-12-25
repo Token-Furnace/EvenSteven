@@ -2587,6 +2587,7 @@ class LinphoneEngine(
     private fun armVideoPromptExpiry(key: String) {
         cancelVideoPromptTimer(key)
         val task = Runnable {
+            videoPromptTimers.remove(key)
             val call = calls[key] ?: return@Runnable
             if (key in endedKeys || closedFlag) return@Runnable
             log("sip_video_prompt_expired")
@@ -2609,6 +2610,10 @@ class LinphoneEngine(
         val runnables =
             if (acceptSide) videoUpgradeWatchAcceptRunnables else videoUpgradeWatchRunnables
         watch.start(key, videoPacketsReceived(call))
+        // #595 check finding: a repeated watch for the same key must not leak
+        // the previous runnable (map entry is overwritten, the old one would
+        // keep ticking a restarted attempt).
+        runnables.remove(key)?.let { mainHandler.removeCallbacks(it) }
         var waitedTicks = 0
         val task = object : Runnable {
             override fun run() {
@@ -2674,6 +2679,13 @@ class LinphoneEngine(
      * when it accepts late. Silent when the call cannot update.
      */
     private fun takeVideoOfferBack(key: String, call: Call) {
+        // #595 review guard: an answer is already in flight; let it settle
+        // instead of colliding with it (call.update() during UpdatedByRemote
+        // returns rc=-1, the #595 collision).
+        if (call.state == Call.State.UpdatedByRemote) {
+            log("Video offer take-back skipped: answer pending (UpdatedByRemote)")
+            return
+        }
         runCatching {
             val params = core.createCallParams(call) ?: return@runCatching
             requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
