@@ -1082,6 +1082,24 @@ class StaleCallGuard(
 object InCallLogic {
 
     /**
+     * Issue #1262/#750 Part B: whether this call's line may be offered video
+     * right now. Account video permission is the INVITE-pinned
+     * [UnifiedCallInfo.videoEnabled] (fail-closed false without a snapshot);
+     * the audio-only-provider verdict is [UnifiedCallInfo.pinnedAudioOnlyProvider]
+     * exactly like [answerIsAudioOnlyProvider]: pinned true refuses video
+     * offers, pinned false wins over any live domain edit, and null (legacy
+     * no-snapshot path, outgoing calls) keeps the live repository domain read
+     * through [audioOnlyDomain]. The button must not exist when this is false.
+     */
+    fun videoOfferAllowed(call: UnifiedCallInfo?, audioOnlyDomain: (() -> Boolean)? = null): Boolean {
+        if (call == null || !call.videoEnabled) return false
+        val pinned = call.pinnedAudioOnlyProvider
+        if (pinned == true) return false
+        if (pinned == false) return true
+        return (audioOnlyDomain ?: { false }).invoke() != true
+    }
+
+    /**
      * #833: an unread failed call shows as a banner on the call screen, but not
      * while any call rings here: then only the caller and Answer/Decline show.
      */

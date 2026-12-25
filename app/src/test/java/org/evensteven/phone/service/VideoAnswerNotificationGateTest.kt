@@ -1,0 +1,76 @@
+package org.evensteven.phone.service
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Issue #1262/#750 Part B (Steve rule: the button should not exist): the
+ * incoming-call notification's Answer-with-video action is absent when the
+ * line cannot do video — video permission pinned off at INVITE, or the line
+ * pinned audio-only — and present for a capable line with an incoming video
+ * offer. The service needs an Android runtime to build the notification, so
+ * the gate wiring is pinned from source (precedent: FullScreenIntentCompatTest
+ * and VideoAccountSwitchTest); the action itself is absent exactly when the
+ * gated [answerVideoIntent] is null and every addAction site skips it.
+ */
+class VideoAnswerNotificationGateTest {
+
+    private fun source(): String = listOf(
+        File("src/main/java/org/evensteven/phone/service/SipForegroundService.kt"),
+        File("app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt")
+    ).first { it.exists() }.readText()
+
+    @Test
+    fun videoOffOrAudioOnlyPinned_makesAnswerVideoIntentNull() {
+        val source = source()
+        assertTrue(
+            "gate reads the INVITE-pinned video permission and audio-only verdict",
+            source.contains("call.videoEnabled && (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true")
+        )
+        assertTrue(
+            "a null pin keeps the live domain read for legacy and account-only lines",
+            source.contains("SipCallTransitions::isAudioOnlyProviderDomain")
+        )
+        assertTrue(
+            "the video answer intent is null unless the line can do video",
+            source.contains("if (lineCanDoVideo) {")
+        )
+        assertTrue(
+            "no incoming video offer means no video answer action either",
+            source.contains("val answerVideoIntent = if (call.incomingVideoOffer) {")
+        )
+    }
+
+    @Test
+    fun everyAddActionSiteSkipsTheGatedIntent() {
+        val source = source()
+        val callStyle = source.substringAfter("CallStyle.forIncomingCall")
+        assertTrue(
+            "CallStyle notification adds the video answer action only through the gated intent",
+            callStyle.contains("answerVideoIntent?.let {")
+        )
+        val fallback = source.substringAfter("fallback = NotificationCompat.Builder")
+        assertTrue(
+            "fallback notification adds the video answer action only through the gated intent",
+            fallback.contains("answerVideoIntent?.let {")
+        )
+        assertTrue(
+            "fallback keeps the offer condition around the gated action",
+            fallback.contains("if (call.incomingVideoOffer) {")
+        )
+    }
+
+    @Test
+    fun capableLineStillCarriesTheVideoAnswerAction() {
+        val source = source()
+        assertTrue(
+            "the video answer action uses the answer-with-video string and broadcast action",
+            source.contains("context.getString(R.string.answer_with_video)")
+        )
+        assertTrue(
+            "the action keeps per-call data URI and request code 4",
+            source.contains("ACTION_ANSWER_WITH_VIDEO")
+        )
+    }
+}

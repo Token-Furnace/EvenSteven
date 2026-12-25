@@ -244,6 +244,25 @@ internal fun PixelInCallScreen(
      */
     onAnswerWaiting: () -> Unit = {},
     onDeclineWaiting: () -> Unit = {},
+    /**
+     * Issue #1262: false when the primary call's SIP line cannot do video, so the
+     * incoming "Answer with video" action must not exist. Defaulted true so
+     * non-call hosts and tests stay unchanged.
+     */
+    answerVideoAllowed: Boolean = true,
+    /**
+     * Issue #1262: false when the primary call's SIP line cannot do video, so the
+     * remote-upgrade banner's Accept action must not exist (Decline stays).
+     * Defaulted true so non-call hosts and tests stay unchanged.
+     */
+    upgradeAcceptAllowed: Boolean = true,
+    /**
+     * Issue #1262: false when the primary call's SIP line cannot do video, so the
+     * in-call video tile (the add-video action) must not exist. Defaulted true so
+     * non-call hosts and tests stay unchanged; turning video OFF is always allowed
+     * (the caller passes true while local video is on).
+     */
+    videoTileAllowed: Boolean = true,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -774,11 +793,13 @@ internal fun PixelInCallScreen(
                             }) {
                                 Text(stringResource(R.string.decline))
                             }
+                            if (upgradeAcceptAllowed) {
                             TextButton(onClick = {
                                 eventsSink.press(InCallTags.VIDEO_UPGRADE_ANSWER)
                                 onRespondVideoUpgrade(true)
                             }) {
                                 Text(stringResource(R.string.answer))
+                            }
                             }
                         }
                     }
@@ -1301,7 +1322,7 @@ internal fun PixelInCallScreen(
                         ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer) {
+                    if (call.transportType == CallTransportType.SIP && call.incomingVideoOffer && answerVideoAllowed) {
                         Button(
                             onClick = {
                                 eventsSink.press(InCallTags.ANSWER_VIDEO, before = "phase=${call.phase.name}")
@@ -1539,22 +1560,29 @@ internal fun PixelInCallScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.Top
                                 ) {
-                                    PixelControlTile(
-                                        icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                                        label = stringResource(R.string.video),
-                                        active = call.localVideoEnabled,
-                                        enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
-                                        stateDescription = stringResource(
-                                            if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
-                                        ),
-                                        testTag = "incall_video",
-                                        onClick = {
-                                            noteControlsInteraction()
-                                            onToggleVideo()
-                                        }
-                                    ,
-                                        eventsSink = eventsSink
-                                    )
+                                    if (videoTileAllowed) {
+                                        PixelControlTile(
+                                            icon = if (call.localVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                            label = stringResource(R.string.video),
+                                            active = call.localVideoEnabled,
+                                            enabled = call.phase == CallPhase.ACTIVE || call.phase == CallPhase.CONNECTING,
+                                            stateDescription = stringResource(
+                                                if (call.localVideoEnabled) R.string.access_state_on else R.string.access_state_off
+                                            ),
+                                            testTag = "incall_video",
+                                            onClick = {
+                                                noteControlsInteraction()
+                                                onToggleVideo()
+                                            }
+                                            ,
+                                            eventsSink = eventsSink
+                                        )
+                                    } else {
+                                        // #1262 planner change (3): the row keeps its
+                                        // geometry when the video tile is absent; the tile
+                                        // is weight(1f), so the placeholder matches that flex.
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                     if (InCallLogic.shouldShowSwitchCameraTile(call)) {
                                         PixelControlTile(
                                             icon = Icons.Rounded.Cameraswitch,

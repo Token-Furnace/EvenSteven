@@ -34,6 +34,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.ui.ring.NoticeAlert
 import org.evensteven.phone.ui.ring.NoticeChannelPolicy
 import org.evensteven.phone.sip.SipDiagMarker
@@ -585,21 +586,35 @@ class SipForegroundService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            // Video answer PendingIntent: only when there's an incoming video offer.
+            // Video answer PendingIntent: only when there's an incoming video offer
+            // on a line that can actually do video (issue #1262).
             // Uses request code 4 to avoid collision with answer (1) and decline (2).
             // Mirrors answer/decline pattern: per-call sipActionUri, extras for id/transport.
+            // #750 Part B (planner): the INVITE-pinned videoEnabled decides the
+            // video answer action; a pinned audio-only provider hides it too,
+            // and a null pin (legacy / account-only read) keeps the live domain
+            // check exactly like the answer-time verdict.
+            val domainAudioOnly = (call.lineId as? CallLineId.Sip)?.accountId
+                ?.let { EvenStevenApp.instance.sipAccountRepository.getAccount(it) }
+                ?.domain?.let(SipCallTransitions::isAudioOnlyProviderDomain) ?: false
+            val lineCanDoVideo =
+                call.videoEnabled && (call.pinnedAudioOnlyProvider ?: domainAudioOnly) != true
             val answerVideoIntent = if (call.incomingVideoOffer) {
-                PendingIntent.getBroadcast(
-                    context,
-                    4,
-                    Intent(context, CallActionReceiver::class.java).apply {
-                        action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
-                        data = Uri.parse(sipActionUri(call.callId))
-                        putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
-                        putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
-                    },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                if (lineCanDoVideo) {
+                    PendingIntent.getBroadcast(
+                        context,
+                        4,
+                        Intent(context, CallActionReceiver::class.java).apply {
+                            action = CallActionReceiver.ACTION_ANSWER_WITH_VIDEO
+                            data = Uri.parse(sipActionUri(call.callId))
+                            putExtra(CallActionReceiver.EXTRA_CALL_ID, call.callId)
+                            putExtra(CallActionReceiver.EXTRA_TRANSPORT, CallTransportType.SIP.name)
+                        },
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                } else {
+                    null
+                }
             } else {
                 null
             }

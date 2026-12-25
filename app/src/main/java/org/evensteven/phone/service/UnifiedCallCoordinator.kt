@@ -675,6 +675,56 @@ class UnifiedCallCoordinator(
         initialValue = AvailableLinesSnapshot(emptyList(), emptyList())
     )
 
+    /**
+     * Issue #1262 (owner rule): after ONE refusal the video button is gone for
+     * good, also after a restart: persist videoEnabled=false on the account.
+     * The 'Video' switch in the line settings turns it back on. No in-memory
+     * set as the only memory; when local video actually connects again the
+     * refusal is lifted so video is offered again.
+     */
+    private fun recordVideoRefusedAccount(accountId: String) {
+        val account = sipAccountRepository.getAccount(accountId) ?: return
+        if (!account.videoEnabled) return
+        sipAccountRepository.saveAccount(account.copy(videoEnabled = false))
+    }
+
+    private fun liftVideoRefusedAccount(accountId: String) {
+        val account = sipAccountRepository.getAccount(accountId) ?: return
+        if (account.videoEnabled) return
+        sipAccountRepository.saveAccount(account.copy(videoEnabled = true))
+    }
+
+    /**
+     * Issue #1262: whether [accountId]'s line may be offered video right now:
+     * account video permission on, provider domain not audio-only, no recorded
+     * media-rejected outgoing video invite. Live read; surfaces read the flows
+     * for recomposition.
+     */
+    fun sipAccountCanOfferVideo(accountId: String?): Boolean {
+        if (accountId.isNullOrBlank()) return false
+        val account = sipAccountRepository.getAccount(accountId) ?: return false
+        return account.videoEnabled &&
+            !SipCallTransitions.isAudioOnlyProviderDomain(account.domain)
+    }
+
+    /**
+     * Issue #1262: the same gate for a live call, honouring the INVITE-pinned
+     * audio-only verdict exactly like [answerSipCall] does: pinned true refuses,
+     * pinned false wins over a live domain edit, null falls back to the live
+     * account domain read.
+     */
+    fun sipCallCanOfferVideo(info: UnifiedCallInfo?): Boolean {
+        if (info == null) return false
+        val pinned = info.pinnedAudioOnlyProvider
+        if (pinned == true) return false
+        val accountId = (info.lineId as? CallLineId.Sip)?.accountId
+        if (accountId.isNullOrBlank()) return false
+        val account = sipAccountRepository.getAccount(accountId) ?: return false
+        if (!account.videoEnabled) return false
+        val audioOnly = pinned ?: SipCallTransitions.isAudioOnlyProviderDomain(account.domain)
+        return !audioOnly
+    }
+
     val callState: StateFlow<UnifiedCallState> = combine(
         cellularCallManager.snapshot,
         _sipActiveCall,
@@ -5014,6 +5064,12 @@ class UnifiedCallCoordinator(
             isIncoming = info.isIncoming,
             connectedAtMs = updated.connectedAtMs,
         )
+        // Issue #1262: local video connected on this account - a previous media
+        // rejection no longer describes the line, stop hiding video offers.
+        if (updated.isVideoCall && updated.localVideoEnabled) {
+            (info.lineId as? CallLineId.Sip)?.accountId?.takeIf { it.isNotBlank() }
+                ?.let(::liftVideoRefusedAccount)
+        }
         CustomRingbackManager.stop()
         if (info.connectedAtMs <= 0L && !updated.isOnHold && !updated.holdPending) {
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
@@ -5167,6 +5223,16 @@ class UnifiedCallCoordinator(
             _sipActiveCall.value,
             _sipSecondaryLeg.value,
         )
+        // Issue #1262 (owner rule): a media-rejected outgoing video invite means
+        // the line cannot do video; persist videoEnabled=false on the account so
+        // every video offer surface hides until the settings switch turns video
+        // back on or local video connects again on that account.
+        if (!alreadyEnded &&
+            SipCallTransitions.outgoingVideoInviteMediaRefused(endedInfo, reason, locallyEnded)
+        ) {
+            (endedInfo?.lineId as? CallLineId.Sip)?.accountId?.takeIf { it.isNotBlank() }
+                ?.let(::recordVideoRefusedAccount)
+        }
         // #833 item 5: media-lost local ends keep their existing lostText path
         // (never the timeout class). The publish gate is captured here, before
         // any cleanup, mirroring endSummaryTarget's gating pattern so a

@@ -174,4 +174,40 @@ class LinePickerDialogContentTest {
             result
         )
     }
+
+    // Issue #1262 planner change (2): a video call's line picker lists only the
+    // lines that can actually do video, so no pick can land on an incapable line.
+    private val videoOffSip = sipOnline.copy(accountId = "sip_video_off", videoEnabled = false)
+    private val mixedVideoLines = AvailableLinesSnapshot(
+        sims = listOf(sim1, sim2),
+        sips = listOf(sipOnline, videoOffSip)
+    )
+
+    @Test
+    fun videoPicker_listsOnlyCapableSips_andKeepsSims() {
+        val content = linePickerContent(mixedVideoLines, withVideo = true)
+        assertEquals(listOf(sipOnline), content.enabledSips)
+        assertEquals(listOf(sim1, sim2), content.visibleSims)
+    }
+
+    @Test
+    fun audioPicker_withVideoFalse_listsEveryEnabledSip() {
+        val content = linePickerContent(mixedVideoLines, withVideo = false)
+        assertEquals(listOf(sipOnline, videoOffSip), content.enabledSips)
+    }
+
+    @Test
+    fun videoPicker_sipFilter_allIncapable_showsNeedsSipLineMessage() {
+        val onlyIncapable = AvailableLinesSnapshot(sims = emptyList(), sips = listOf(videoOffSip))
+        val content = linePickerContent(onlyIncapable, LineTransportKind.SIP, withVideo = true)
+        assertTrue(content.enabledSips.isEmpty())
+        assertEquals(R.string.sip_uri_needs_sip_line, content.emptyMessageRes)
+    }
+
+    @Test
+    fun videoPicker_simFilter_stillHidesEverySip() {
+        val content = linePickerContent(mixedVideoLines, LineTransportKind.SIM, withVideo = true)
+        assertTrue(content.enabledSips.isEmpty())
+        assertEquals(listOf(sim1, sim2), content.visibleSims)
+    }
 }

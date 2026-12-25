@@ -1274,6 +1274,25 @@ object SipCallTransitions {
     }
 
     /**
+     * Issue #1262: whether [info] is an outgoing video invite that the peer
+     * refused with a media rejection (488/415/606). Follows the existing
+     * classification exactly ([SipEndReason.isMediaRejection] plus the
+     * never-connected outgoing video call facts); never re-invents parsing.
+     * The line must stop offering video after such a refusal.
+     */
+    fun outgoingVideoInviteMediaRefused(
+        info: UnifiedCallInfo?,
+        reason: String,
+        locallyEnded: Boolean
+    ): Boolean {
+        if (info == null || info.isIncoming || info.isConference) return false
+        if (info.connectedAtMs != 0L) return false
+        if (locallyEnded) return false
+        if (!info.isVideoCall) return false
+        return SipEndReason.parse(reason).isMediaRejection
+    }
+
+    /**
      * Issue #532: a never-connected outgoing VIDEO call rejected with
      * 488 gets exactly one automatic audio redial (same line/account via
      * the normal placement path, so encryption policy is unchanged).
