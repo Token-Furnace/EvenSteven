@@ -127,8 +127,11 @@ class EmbeddedTailscaleManager(
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + lifecycleDispatcher)
     private val bridgeFactory: (() -> TailnetBridge)? = bridgeFactory
-    private val bridgeDelivered: Boolean = bridgePresent && bridgeFactory != null
-    private val nativeBridge: TailnetBridge by lazy {
+    // Internal (not private) so the switch-on lab relay extension in
+    // src/remoteControlOn can read the same bridge-delivered/status state
+    // the removed relay methods used; switch-off code has no relay entry.
+    internal val bridgeDelivered: Boolean = bridgePresent && bridgeFactory != null
+    internal val nativeBridge: TailnetBridge by lazy {
         // Defense in depth: the gate guarantees START before this lazy runs.
         val factory = bridgeFactory
         check(bridgeDelivered && factory != null) { UNAVAILABLE_DETAIL }
@@ -161,7 +164,7 @@ class EmbeddedTailscaleManager(
         rebindExecutor = { action -> scope.launch { action() } },
     )
 
-    private val _status = MutableStateFlow(EmbeddedTailscaleStatus())
+    internal val _status = MutableStateFlow(EmbeddedTailscaleStatus())
     val status: StateFlow<EmbeddedTailscaleStatus> = _status.asStateFlow()
 
     @Volatile
@@ -722,30 +725,9 @@ class EmbeddedTailscaleManager(
         }
     }
 
-    /**
-     * #489 W5: ensures the tsnet-only remote-control listener relaying
-     * tailnetPort -> 127.0.0.1:[localPort]. Returns the bound tailnet
-     * port, or null when the bridge is unavailable or the node is not
-     * RUNNING. The Kotlin loopback transport behind it still enforces
-     * Ed25519 on every request.
-     */
-    fun ensureRemoteControlRelay(localPort: Int, tailnetPort: Int, requiredTag: String): Int? {
-        if (!bridgeDelivered) return null
-        if (_status.value.state != EmbeddedTailscaleState.RUNNING) return null
-        if (localPort !in 1..65535 || tailnetPort !in 1024..65535) return null
-        val port = runCatching {
-            nativeBridge.ensureRemoteControlRelay(
-                localPort.toLong(), tailnetPort.toLong(), requiredTag
-            ).toInt()
-        }.getOrDefault(-1)
-        return port.takeIf { it > 0 }
-    }
-
-    /** Stops the #489 remote-control tailnet listener (idempotent). */
-    fun stopRemoteControlRelay() {
-        if (!bridgeDelivered) return
-        runCatching { nativeBridge.stopRemoteControlRelay() }
-    }
+    // The lab tailnet relay entry points live only in src/remoteControlOn
+    // (LabTailscaleRelay extensions); switch-off builds have no relay
+    // method here at all. See docs/REMOTE-CONTROL.md.
 
     /**
      * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):

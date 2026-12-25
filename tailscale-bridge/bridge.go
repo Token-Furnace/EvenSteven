@@ -441,6 +441,16 @@ func isCurrentGen(gen uint64) bool {
 	return runGen == gen
 }
 
+// stopHooksLocked run (with mu held) whenever the server stops or fails.
+// Optional, build-tagged files add to it from init.
+var stopHooksLocked []func()
+
+func runStopHooksLocked() {
+	for _, stop := range stopHooksLocked {
+		stop()
+	}
+}
+
 func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 	mu.Lock()
 	if runGen != myGen {
@@ -458,7 +468,7 @@ func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 		r.close()
 		delete(relays, k)
 	}
-	stopRemoteControlRelayLocked()
+	runStopHooksLocked()
 	curState = "ERROR"
 	curIP = ""
 	curLoginURL = ""
@@ -512,7 +522,7 @@ func Stop() {
 		r.close()
 		delete(relays, k)
 	}
-	stopRemoteControlRelayLocked()
+	runStopHooksLocked()
 	curState = "STOPPED"
 	curIP = ""
 	curLoginURL = ""

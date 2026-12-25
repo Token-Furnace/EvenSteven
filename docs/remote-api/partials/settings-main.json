@@ -3973,16 +3973,16 @@
         "paired_key_count"
       ],
       "actions": [],
-      "codePath": "item(key = \"remote_control\") Column: SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
+      "codePath": "item(key = \"lab_control\") LabSettingsBlock() Column (switch-on builds): SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
-      "dataSource": "RemoteControlSessionManager.state.isEnabled; RemoteControlKeyStore.listKeys().size",
+      "dataSource": "RemoteControlSessionManager.state.isEnabled via LabControlHolder; RemoteControlKeyStore.listKeys().size via LabControlHolder.keyStore",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the settings sheet (feature block)",
+      "conditions": "Switch-on lab builds only, in the settings sheet (feature block); absent in switch-off builds",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -4005,15 +4005,15 @@
         "toggle -> enable()/stopAll() and enabled marker file"
       ],
       "codePath": "SettingsSwitchRow(testTag = \"remote_control_enabled\") onCheckedChange",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
-      "dataSource": "app.remoteControlSessionManager.state.isEnabled",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt#`LabSettingsBlock|call:SettingsSwitchRow|onCheckedChange={on->if(on)LabControl.allow(conte}`",
+      "dataSource": "LabControlHolder.manager.state.isEnabled",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the remote-control settings block",
+      "conditions": "Switch-on lab builds only, in the remote-control settings block",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {

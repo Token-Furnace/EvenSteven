@@ -35,8 +35,9 @@ A passing CI run alone cannot authorize publication.
   safety answers for on-device speech recognition, stored call text, the
   one-time model download from the pinned model archive hosts (`github.com`,
   redirected to `release-assets.githubusercontent.com`; IP address and Android
-  User-Agent reach that host) and reading captions over remote control; verify
-  the in-app consent dialog.
+  User-Agent reach that host) and reading captions over remote control
+  (switch-on lab builds only — default builds ship no remote control, see
+  docs/REMOTE-CONTROL.md); verify the in-app consent dialog.
   EvenSteven does not save call audio for a later write-up; audio saved by an
   older version is deleted when the new version first starts.
   Do not ship captions enabled by default in a release build.
