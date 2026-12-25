@@ -254,6 +254,32 @@ class SystemCallLogMapperTest {
     }
 
     @Test
+    fun sipRowFailedWithDurationNeverRelabelledAnswered() {
+        // #846 checker: a connected-then-failed call (signalling lost mid-call)
+        // stores FAILED direction with positive duration; its card must never
+        // say Answered.
+        fun row(dir: String) = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 13L,
+                remoteNumber = "sip:bob@pbx.example",
+                remoteName = "Bob",
+                accountId = "acct-1",
+                storedDirection = dir,
+                timestampMs = 100L,
+                durationSec = 42L,
+            ),
+            lineLabel = "PBX One"
+        )
+        assertEquals(CallOutcome.UNKNOWN, row("FAILED").outcome)
+        assertEquals(CallOutcome.UNKNOWN, row("MISSED").outcome)
+        assertEquals(CallOutcome.UNKNOWN, row("REJECTED").outcome)
+        assertEquals(CallOutcome.UNKNOWN, row("BLOCKED").outcome)
+        // Normal rows keep the derivation.
+        assertEquals(CallOutcome.ANSWERED, row("OUTGOING").outcome)
+        assertEquals(CallOutcome.ANSWERED, row("INCOMING").outcome)
+    }
+
+    @Test
     fun sipRowPreservesStoredNameSourceAndDefaultsUnknown() {
         // #37 slice C: rows written since DB v3 carry their stored source
         // through the mapper unchanged; a stored name alone never upgrades

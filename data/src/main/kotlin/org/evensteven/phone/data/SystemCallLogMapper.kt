@@ -237,8 +237,16 @@ object SystemCallLogMapper {
             // talk duration is a fact only a connected (answered) call
             // produces -- derive ANSWERED from it at decode. Zero duration
             // stays UNKNOWN: missed/declined/no-answer are never invented
-            // from stored fields that cannot distinguish them.
-            outcome = if (row.durationSec > 0) CallOutcome.ANSWERED else CallOutcome.UNKNOWN,
+            // from stored fields that cannot distinguish them. FAILED/MISSED/
+            // REJECTED/BLOCKED rows keep their own disposition: a failed call
+            // that connected (signalling lost mid-call) is never re-labelled
+            // Answered from its duration.
+            outcome = when {
+                row.durationSec <= 0 -> CallOutcome.UNKNOWN
+                row.storedDirection == "FAILED" || row.storedDirection == "MISSED" ||
+                    row.storedDirection == "REJECTED" || row.storedDirection == "BLOCKED" -> CallOutcome.UNKNOWN
+                else -> CallOutcome.ANSWERED
+            },
             // #846: call type straight from the stored flag; null stays
             // unknown (older rows / system rows) and the card hides the row.
             videoCall = row.isVideo
