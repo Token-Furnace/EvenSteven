@@ -279,6 +279,44 @@ func TestCancelWhileOrphanedOrder(t *testing.T) {
 	}
 }
 
+func TestCrossLegRingOnce(t *testing.T) {
+	h := newOrphanHarness(t)
+	engine := h.engineConn()
+	go func() { _, _ = engine.Write([]byte(orphRegFrame("u1", "reg-ring", true))) }()
+	oldReg := h.regConn(5 * time.Second)
+	if _, err := orphRead(oldReg, 5*time.Second); err != nil {
+		t.Fatalf("registrar never received REGISTER: %v", err)
+	}
+	_ = engine.Close()
+	time.Sleep(700 * time.Millisecond)
+	_, _ = oldReg.Write([]byte(orphInvite("u1", "ring-call", "z9hG4bK-ring")))
+	time.Sleep(300 * time.Millisecond)
+
+	engine2 := h.engineConn()
+	go func() { _, _ = engine2.Write([]byte(orphRegFrame("u1", "reg-ring2", true))) }()
+	freshReg := h.regConn(5 * time.Second)
+	if _, err := orphRead(freshReg, 5*time.Second); err != nil {
+		t.Fatalf("fresh leg missing REGISTER: %v", err)
+	}
+	f1, err1 := orphRead(engine2, 5*time.Second)
+	if err1 != nil || f1 == nil || !strings.Contains(string(f1), "INVITE") || !strings.Contains(string(f1), "ring-call") {
+		t.Fatalf("FAIL CrossLegRingOnce: held INVITE not delivered once (err=%v)", err1)
+	}
+	// same INVITE retransmitted on the FRESH leg: ring-once must suppress it
+	_, _ = freshReg.Write([]byte(orphInvite("u1", "ring-call", "z9hG4bK-ring")))
+	time.Sleep(400 * time.Millisecond)
+	// CANCEL with the same branch is a different request (method in key): still delivered, in order
+	_, _ = freshReg.Write([]byte(orphCancel("u1", "ring-call", "z9hG4bK-ring")))
+	f2, err2 := orphRead(engine2, 5*time.Second)
+	if err2 != nil || f2 == nil || !strings.Contains(string(f2), "CANCEL") {
+		t.Fatalf("FAIL CrossLegRingOnce: CANCEL same branch lost (err=%v)", err2)
+	}
+	f3, err3 := orphRead(engine2, 700*time.Millisecond)
+	if err3 == nil && f3 != nil && strings.Contains(string(f3), "INVITE") {
+		t.Fatalf("FAIL CrossLegRingOnce: duplicate INVITE delivered")
+	}
+}
+
 // D: orphan TTL expires -> remote closed, adoption unregistered, session gone,
 // goroutine stable.
 func TestOrphanExpiryClosesLeg(t *testing.T) {
@@ -413,8 +451,22 @@ func TestTokenGateOnFreshConnUnchanged(t *testing.T) {
 	engine2 := h.engineConn()
 	go func() { _, _ = engine2.Write([]byte(orphRegFrame("u1", "reg-orph-g2", true))) }()
 	freshReg := h.regConn(5 * time.Second)
-	if _, err := orphRead(freshReg, 5*time.Second); err != nil {
-		t.Fatalf("fresh leg missing REGISTER: %v", err)
+	fFr, ferr := orphRead(freshReg, 5*time.Second)
+	if ferr != nil {
+		t.Fatalf("fresh leg missing REGISTER: %v", ferr)
+	}
+	if fFr != nil && strings.Contains(string(fFr), orphanTestToken) {
+		t.Fatalf("FAIL G: token leaked toward fresh remote")
+	}
+	leakDeadline := time.Now().Add(400 * time.Millisecond)
+	for time.Now().Before(leakDeadline) {
+		lf, lerr := orphRead(freshReg, 100*time.Millisecond)
+		if lerr != nil {
+			break
+		}
+		if lf != nil && strings.Contains(string(lf), orphanTestToken) {
+			t.Fatalf("FAIL G: token leaked toward fresh remote")
+		}
 	}
 	f, err := orphRead(engine2, 5*time.Second)
 	if err != nil || f == nil || !strings.Contains(string(f), "INVITE") {

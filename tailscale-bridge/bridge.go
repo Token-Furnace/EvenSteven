@@ -137,6 +137,9 @@ var (
 // tunnel itself was rebuilt); gates UDP socket reopening in RebindRelays.
 var tunnelRebuilt atomic.Bool
 
+// crlfPingWindow bounds the F kept-leg CRLF ping answer wait (tests override).
+var crlfPingWindow = 2 * time.Second
+
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
 // and injects a netmon link-change event when interfaces change so MagicSock/DERP rebind cleanly.
 // Keeping this pushed from Android avoids any Go->Java JNI re-entry from background netmon goroutines.
@@ -1416,11 +1419,12 @@ func KeptLegsHealthy() bool {
 			if sess.isClosed() || sess.remoteConn == nil {
 				continue
 			}
-			res := r.crlfEvaluate(sess)
 			if r.hasEstablishedPair() {
-				// In-call guard: check-only, log already done; never orphan.
+				// In-call guard: check-only, log already done by the kick;
+				// skip waiting so later legs are not delayed.
 				continue
 			}
+			res := r.crlfEvaluate(sess)
 			if !res {
 				healthy = false
 				r.failOrphanListen(sess)
@@ -1430,19 +1434,26 @@ func KeptLegsHealthy() bool {
 	return healthy
 }
 
-// crlfEvaluate waits (bounded) for the kicked ping's result channel.
+// crlfEvaluate waits for the kicked ping's verdict until the per-kick
+// deadline (remaining window, not a fresh 2s from evaluate time). No kick in
+// flight -> healthy true (correct no-op).
 func (r *sipRelayInstance) crlfEvaluate(sess *inboundFramedSession) bool {
 	sess.mu.Lock()
-	ch := sess.crlfResult
+	ch := sess.kickCh
+	deadline := sess.kickDeadline
 	sess.mu.Unlock()
 	if ch == nil {
 		return true
 	}
+	wait := time.Until(deadline)
+	if wait < 0 {
+		wait = 0
+	}
 	select {
 	case res := <-ch:
 		return res
-	case <-time.After(2 * time.Second):
-		emitLog("SIP relay kept-leg check TIMEOUT remote=" + remoteAddrString(sess.remoteConn))
+	case <-time.After(wait):
+		emitLog("SIP relay kept-leg check UNANSWERED remote=" + remoteAddrString(sess.remoteConn))
 		return false
 	}
 }
@@ -1450,6 +1461,9 @@ func (r *sipRelayInstance) crlfEvaluate(sess *inboundFramedSession) bool {
 // kickKeptLegPings sends the far-end CRLF ping on every kept plain-TCP/TLS leg
 // immediately at the network-change point (overlay: outer-address caches learn
 // the phone moved; the 2s window is only the answer wait for the decision).
+// The verdict channel is published at kick start (per-kick, captured by the
+// ping goroutine) so early evaluates never see nil and stale verdicts cannot
+// be reused across kicks.
 func kickKeptLegPings() {
 	mu.Lock()
 	list := make([]*sipRelayInstance, 0, len(relays))
@@ -1472,15 +1486,19 @@ func kickKeptLegPings() {
 				continue
 			}
 			checkOnly := r.hasEstablishedPair()
-			go func(sess *inboundFramedSession, checkOnly bool) {
+			ch := make(chan bool, 1)
+			deadline := time.Now().Add(crlfPingWindow + 100*time.Millisecond)
+			sess.mu.Lock()
+			sess.kickCh = ch
+			sess.kickDeadline = deadline
+			sess.mu.Unlock()
+			go func(sess *inboundFramedSession, ch chan bool, checkOnly bool) {
 				ok := r.crlfPingLeg(sess, checkOnly)
-				sess.mu.Lock()
-				if sess.crlfResult == nil {
-					sess.crlfResult = make(chan bool, 1)
+				select {
+				case ch <- ok:
+				default:
 				}
-				sess.crlfResult <- ok
-				sess.mu.Unlock()
-			}(sess, checkOnly)
+			}(sess, ch, checkOnly)
 		}
 	}
 }
@@ -1517,7 +1535,7 @@ func (r *sipRelayInstance) crlfPingLeg(sess *inboundFramedSession, checkOnly boo
 	case <-ch:
 		emitLog("SIP relay kept-leg check PASS remote=" + remoteAddrString(sess.remoteConn))
 		return true
-	case <-time.After(2 * time.Second):
+	case <-time.After(crlfPingWindow):
 		emitLog("SIP relay kept-leg check FAIL remote=" + remoteAddrString(sess.remoteConn) + " checkOnly=" + fmt.Sprintf("%t", checkOnly))
 		return false
 	}
@@ -1590,9 +1608,10 @@ func setStateIfGen(myGen uint64, state, ip, loginURL, detail string) {
 	}
 	prev := curState
 	curState = state
-	if state == "RUNNING" && prev != "RUNNING" {
-		// #1241 tunnel-rebuilt signal: tsnet came back to RUNNING after being
-		// STARTING/ERROR/STOPPED — only then may UDP sockets reopen.
+	if state == "RUNNING" && (prev == "ERROR" || prev == "STOPPED" || prev == "NEEDS_LOGIN") {
+		// #1241 tunnel-rebuilt signal: tsnet came back to RUNNING after a loss
+		// state (ERROR/STOPPED/NEEDS_LOGIN) — only then may UDP sockets
+		// reopen. A fresh-start STARTING->RUNNING must NOT set the flag.
 		tunnelRebuilt.Store(true)
 	}
 	if ip != "" || state != "RUNNING" {

@@ -1321,7 +1321,8 @@ type inboundFramedSession struct {
 	remoteDead      bool
 	crlfPending     bool
 	crlfAnswered    chan struct{}
-	crlfResult      chan bool
+	kickCh          chan bool
+	kickDeadline    time.Time
 	orphanHold      [][]byte
 	orphanHoldBytes int
 	orphanCall      bool // answered call active on this orphaned leg
@@ -1446,24 +1447,35 @@ func (s *sipRelayInstance) orphanInboundSession(sess *inboundFramedSession) bool
 	return true
 }
 
-// noteInboundCallEnd flags BYE/CANCEL requests arriving on an orphaned leg.
+// noteInboundCallEnd flags BYE/CANCEL requests and final responses arriving on
+// an orphaned leg. An inbound final response to an engine-initiated BYE
+// (200-class with CSeq BYE/CANCEL) sets byeFinalSeen so the call-end close
+// fires; far-end-initiated BYE's final response is tracked by the outbound
+// writeRemote hook (noteCallEndFrame) when the engine answers it.
 func (sess *inboundFramedSession) noteInboundCallEnd(b []byte) {
 	headers, _, sep := splitSipMessage(b)
 	if sep == "" {
 		return
 	}
 	meta := parseSipMeta(headers)
-	if meta.isResponse {
-		return
-	}
-	if meta.method != "BYE" && meta.method != "CANCEL" {
-		return
-	}
 	sess.mu.Lock()
-	if sess.orphaned {
+	if !sess.orphaned {
+		sess.mu.Unlock()
+		return
+	}
+	if meta.isResponse {
+		if meta.statusCode >= 200 && (meta.cseqMethod == "BYE" || meta.cseqMethod == "CANCEL") {
+			sess.byeFinalSeen = true
+		}
+	} else if meta.method == "BYE" || meta.method == "CANCEL" {
 		sess.byeSeen = true
 	}
+	closeIt := sess.orphanCall && sess.byeSeen && sess.byeFinalSeen
+	owner := sess.owner
 	sess.mu.Unlock()
+	if closeIt && owner != nil {
+		owner.dropOrphan(sess, "call-end")
+	}
 }
 
 func (s *sipRelayInstance) removeOrphan(sess *inboundFramedSession) {
@@ -1641,6 +1653,9 @@ func (s *sipRelayInstance) dupSuppress(frame []byte) bool {
 	}
 	s.mu.Lock()
 	if !s.dupLogged[key] {
+		if s.dupLogged == nil {
+			s.dupLogged = make(map[string]bool)
+		}
 		s.dupLogged[key] = true
 		s.mu.Unlock()
 		emitLog("SIP relay duplicate-request-suppressed key=" + key)
