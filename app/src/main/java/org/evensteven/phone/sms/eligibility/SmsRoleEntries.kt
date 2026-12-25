@@ -445,24 +445,27 @@ internal fun shareEntryOf(action: String?, type: String?, streamUri: String?, ca
  * refused the same way (unsupported attachment notice upstream). Pure, so it
  * is table-testable.
  */
-internal fun shareUriAllowed(uri: String, ownAuthorityPrefix: String): Boolean {
-    // Pure string parsing: android.net.Uri is not mocked in host unit tests,
-    // and the check must not depend on the platform parser's exceptions.
-    val trimmed = uri.trim()
-    if (trimmed.isEmpty()) return false
-    val schemeEnd = trimmed.indexOf(':')
-    if (schemeEnd <= 0) return false
-    val scheme = trimmed.substring(0, schemeEnd).lowercase()
-    if (scheme != "content") return false
-    val rest = trimmed.substring(schemeEnd + 1)
-    if (!rest.startsWith("//")) return false
-    val authorityEnd = rest.indexOf('/', 2).takeIf { it >= 0 } ?: rest.length
-    val authority = rest.substring(2, authorityEnd).lowercase()
-    if (authority.isEmpty()) return false
-    val own = ownAuthorityPrefix.lowercase()
-    if (authority == own || authority.startsWith("$own.")) return false
+internal fun shareUriAllowed(uri: String, ownAuthorityPrefix: String): Boolean =
+    shareAuthorityAllowed(Uri.parse(uri)?.scheme, Uri.parse(uri)?.authority, ownAuthorityPrefix)
+
+/**
+ * share address checks tightened: the SAME Uri object that is opened decides.
+ * scheme content only; authority decoded by Android, user id stripped (part
+ * after the last '@'), compared in lower case; never an authority that belongs
+ * to this package (exact or prefix+dot).
+ */
+internal fun shareAuthorityAllowed(scheme: String?, authority: String?, ownPackage: String): Boolean {
+    if (scheme?.lowercase() != "content") return false
+    if (authority.isNullOrEmpty()) return false
+    val host = authority.substringAfterLast('@').lowercase()
+    if (host.isEmpty()) return false
+    val own = ownPackage.lowercase()
+    if (host == own || host.startsWith("$own.")) return false
     return true
 }
+
+internal fun shareOwnAuthority(context: android.content.Context): String =
+    context.packageName.orEmpty()
 
 private fun showEntryResult(context: Context, recipient: String, body: String, sub: Int, result: VoipMessageSendResult) {
     val threadKey = CarrierSmsHistoryMapper.carrierThreadKey(sub, recipient)
@@ -595,6 +598,11 @@ class ComposeEligibilityActivity : Activity() {
      */
     private fun shareCachePicture(senderUri: String, mime: String, deliveryId: String): String? = runCatching {
         val source = Uri.parse(senderUri) ?: return@runCatching null
+        // share address checks tightened: check the same Uri object that is
+        // opened — scheme content only, authority decoded, user id stripped,
+        // never an authority that belongs to this package.
+        val own = shareOwnAuthority(this)
+        if (!shareAuthorityAllowed(source.scheme, source.authority, own)) return@runCatching null
         val bytes = contentResolver.openInputStream(source)?.use { input ->
             MmsWire.readBounded(input, SHARE_COPY_MAX_BYTES)
         } ?: return@runCatching null

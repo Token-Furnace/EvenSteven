@@ -22,9 +22,9 @@ texts**. v1.2.0 must publish the non-Play SMS APK defined below as well.
    -PsmsProofShip=true -PabiSplits=true`. Leave the main manifest alone:
    `scripts/test_play_policy.py` and `scripts/check_sms_release_gate.py`
    fail if SMS permissions appear there.
-2. **Permissions** (`app/src/smsRoleProof/AndroidManifest.xml`):
+2. **Permissions** (`app/src/main/AndroidManifest.xml`):
    `RECEIVE_SMS`, `READ_SMS`, `SEND_SMS`, `RECEIVE_MMS`, `RECEIVE_WAP_PUSH`
-   (`WRITE_SMS` is declared too).
+   (exactly these five; `WRITE_SMS` is not declared).
 3. **Default SMS app:** Android grants the role only to an app that has all
    four entry points, and this manifest declares them: `SMS_DELIVER`,
    `WAP_PUSH_DELIVER`, `SENDTO` for `sms/smsto/mms/mmsto`, and

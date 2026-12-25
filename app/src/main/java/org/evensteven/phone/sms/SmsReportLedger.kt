@@ -278,6 +278,13 @@ internal object SmsReports {
         "${Telephony.Sms.MESSAGE_TYPE_SENT}, ${Telephony.Sms.MESSAGE_TYPE_FAILED})"
 
     private fun writeRow(c: Context, row: Long, state: TextRowState): Boolean {
+        // role first: without the default-SMS role Android refuses provider
+        // writes; check before touching the provider so the refusal is ours,
+        // category-logged, never a crash or a silent SecurityException.
+        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) {
+            smsRoleLogger("SMS_REPORT category=role_not_held_write_skipped")
+            return false
+        }
         val values = ContentValues().apply {
             val failed = state == TextRowState.FAILED || state == TextRowState.UNCONFIRMED
             put(Telephony.Sms.TYPE, if (failed) Telephony.Sms.MESSAGE_TYPE_FAILED else Telephony.Sms.MESSAGE_TYPE_SENT)
