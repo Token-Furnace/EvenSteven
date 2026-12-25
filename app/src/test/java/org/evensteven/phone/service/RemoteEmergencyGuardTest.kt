@@ -49,7 +49,10 @@ class RemoteEmergencyGuardTest {
             detector(candidate)
         }
         assertTrue(refused)
-        assertEquals(listOf("911"), seen)
+        // The wide reachability check consults the detector on every
+        // reachable candidate; normalization happens first, so the
+        // leading candidate is the normalized emergency number.
+        assertEquals("911", seen.first())
     }
 
     @Test
@@ -120,7 +123,7 @@ class RemoteEmergencyGuardTest {
             "\"Desk 5\" <sip:911@pbx.example>"
         )
         for (number in reaching) {
-            assertTrue(number, shouldRefuseRemoteEmergency(number, remoteOriginated = true, isEmergency = detector))
+            assertTrue(number, shouldRefuseLabEmergency(number, labOriginated = true, isEmergency = detector))
         }
         val ordinary = listOf(
             "5551234,123", "+1 (416) 911-5555", "9115550100", "4169115555;12", "*101#", "sip:alice@pbx.example",
@@ -128,7 +131,7 @@ class RemoteEmergencyGuardTest {
             "sip:office112@pbx.example"
         )
         for (number in ordinary) {
-            assertFalse(number, shouldRefuseRemoteEmergency(number, remoteOriginated = true, isEmergency = detector))
+            assertFalse(number, shouldRefuseLabEmergency(number, labOriginated = true, isEmergency = detector))
         }
     }
 }

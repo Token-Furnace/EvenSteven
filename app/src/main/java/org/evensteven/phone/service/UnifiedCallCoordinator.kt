@@ -203,28 +203,7 @@ internal fun shouldRefuseLabEmergency(
     number: String,
     labOriginated: Boolean,
     isEmergency: (String) -> Boolean
-): Boolean {
-    if (!labOriginated) return false
-    val cleaned = CallRouter.stripInvisibleBidi(number).trim()
-    val candidate = CallRouter.extractEmergencyCandidate(cleaned)
-    return candidate.isNotEmpty() && isEmergency(candidate)
-}
-
-/**
- * #489 P5 refusal decision: an API-originated (remote-control) dial of an
- * emergency number is refused, while the same number dialed by touch keeps
- * the existing emergency handling (cellular emergency routing).
- *
- * Every number the dial string can reach is put to the platform [isEmergency]
- * detector (see [CallRouter.reachesEmergencyNumber]). A blank string is never
- * emergency.
- * Pure so it is unit-testable without the Android framework.
- */
-internal fun shouldRefuseRemoteEmergency(
-    number: String,
-    remoteOriginated: Boolean,
-    isEmergency: (String) -> Boolean
-): Boolean = remoteOriginated && CallRouter.reachesEmergencyNumber(number, isEmergency)
+): Boolean = labOriginated && CallRouter.reachesEmergencyNumber(number, isEmergency)
 
 /**
  * The app may end a call by itself only when it is not an emergency call.
