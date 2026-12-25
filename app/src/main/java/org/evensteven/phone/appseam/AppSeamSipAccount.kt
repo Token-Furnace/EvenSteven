@@ -25,13 +25,15 @@ object AppSeamSipAccount : SipAccountSeam {
 
     private val seamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    override val storeClosed: StateFlow<Boolean>
-        get() = repo.storeState.map { state -> state != LineStoreState.OK }
+    override val storeClosed: StateFlow<Boolean> by lazy {
+        repo.storeState.map { state -> state != LineStoreState.OK }
             .stateIn(seamScope, SharingStarted.Eagerly, repo.storeState.value != LineStoreState.OK)
+    }
 
-    override val storeLost: StateFlow<Boolean>
-        get() = repo.storeState.map { state -> state == LineStoreState.LOST }
+    override val storeLost: StateFlow<Boolean> by lazy {
+        repo.storeState.map { state -> state == LineStoreState.LOST }
             .stateIn(seamScope, SharingStarted.Eagerly, repo.storeState.value == LineStoreState.LOST)
+    }
 
     override fun getAccounts(): List<SipAccount> = repo.getAccounts()
 

@@ -69,24 +69,28 @@ object AppSeamSpamLists : SpamListsSeam {
 
     private val seamScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    override val lists: StateFlow<List<SeamSpamListRow>>
-        get() = store.lists.map { rows -> rows.map(::mirrorSpamListRow) }
+    override val lists: StateFlow<List<SeamSpamListRow>> by lazy {
+        store.lists.map { rows -> rows.map(::mirrorSpamListRow) }
             .stateIn(seamScope, SharingStarted.Eagerly, store.lists.value.map(::mirrorSpamListRow))
+    }
 
-    override val pendingAdd: StateFlow<SeamPendingAdd?>
-        get() = store.pendingAdd.map(::pendingAddFromStore)
+    override val pendingAdd: StateFlow<SeamPendingAdd?> by lazy {
+        store.pendingAdd.map(::pendingAddFromStore)
             .stateIn(seamScope, SharingStarted.Eagerly, pendingAddFromStore(store.pendingAdd.value))
+    }
 
-    override val addError: StateFlow<SeamSpamListError?>
-        get() = store.addError.map { e -> e?.let { SeamSpamListError.valueOf(it.name) } }
+    override val addError: StateFlow<SeamSpamListError?> by lazy {
+        store.addError.map { e -> e?.let { SeamSpamListError.valueOf(it.name) } }
             .stateIn(seamScope, SharingStarted.Eagerly, store.addError.value?.let { v -> SeamSpamListError.valueOf(v.name) })
+    }
 
     override val adding: StateFlow<Boolean>
         get() = store.adding
 
-    override val addRefusal: StateFlow<SeamSpamListRefusal?>
-        get() = store.addRefusal.map { r -> r?.let { SeamSpamListRefusal.valueOf(it.name) } }
+    override val addRefusal: StateFlow<SeamSpamListRefusal?> by lazy {
+        store.addRefusal.map { r -> r?.let { SeamSpamListRefusal.valueOf(it.name) } }
             .stateIn(seamScope, SharingStarted.Eagerly, store.addRefusal.value?.let { v -> SeamSpamListRefusal.valueOf(v.name) })
+    }
 
     override val saveFailed: StateFlow<Boolean>
         get() = store.saveFailed
