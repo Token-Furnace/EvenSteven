@@ -214,6 +214,17 @@ class LinphoneEngine(
     // #1314: true while drainPendingRebuilds rebuilds one deferred account; the
     // single-account syncAccounts call must not purge the other accounts.
     private var rebuildingDeferred = false
+    // #1314 fix (2)+(3): app-owned repair-update sender state. Armed once per
+    // default-network change; sends ONE repair pass when its account is
+    // registered AND >= REPAIR_SETTLE_MS since the change; a pass missed because
+    // an INVITE transaction was open retries when it ends. New change re-arms.
+    private var repairArmed = false
+    private var repairChangeMs = 0L
+    private val repairCheck = Runnable { checkRepair() }
+    private val repairSentKeys = HashSet<String>()
+    // #1314 fix (4): emergency call keys (placed through makeEmergencyCall) - their
+    // repair update never waits behind the settle window or the retry queue.
+    private val emergencyByKey = HashSet<String>()
 
     private val invite = OutgoingInvite<Call>()
     private val calls = HashMap<String, Call>()
@@ -444,6 +455,16 @@ class LinphoneEngine(
         ) {
             if (closedFlag) return
             handleRegistration(account, state, message)
+            // #1314 fix (2): registration Ok (or any state) re-checks the armed
+            // repair pass; the settle window still gates the send itself.
+            mainHandler.post { checkRepair() }
+        }
+
+        override fun onNetworkReachable(core: Core, reachable: Boolean) {
+            if (closedFlag) return
+            // #1314 fix (2): every default-network reachability transition re-arms
+            // the ONE repair pass and restarts its settle window.
+            noteDefaultNetworkChange()
         }
 
         override fun onCallStateChanged(
@@ -507,6 +528,30 @@ class LinphoneEngine(
             runCatching { factory.mspluginsDir = nativeLibDir }
         }
         core = factory.createCore(null, null, context.applicationContext)
+        // #1314 fix (1): the SDK's own call repair is switched off BEFORE the core
+        // starts (core.start() below). SDK linphone-sdk-android 5.5.52
+        // CallSessionPrivate::repairIfBroken() call-session.cpp:1324-1341 gates on
+        // linphone_config_get_int(config,"sip","repair_broken_calls",1) :1330 before
+        // ANY repair action, so 0 stops exactly the repair family and nothing else
+        // keeps firing (setBroken() marking on network down is NOT gated - it still
+        // marks; only the repair INVITE family is off). What else it stops, all
+        // inside repairIfBroken() :1353-1417: cancel-first of a pending re-INVITE
+        // in Updating/Pausing (RFC 6141 section 5.5) :1354-1363, the
+        // reinviteToRecoverFromConnectionLoss() re-INVITE for
+        // StreamsRunning/Paused/PausedByRemote :1364-1370 (the log line
+        // "MediaSession [...] is going to be updated (reINVITE) in order to recover
+        // from lost connectivity" media-session.cpp:4434-4445), the 503-reject plus
+        // re-INVITE for UpdatedByRemote :1372-1379, cancelInvite+retry for
+        // OutgoingInit/Progress :1380-1391, repairByNewInvite(Replaces) for early
+        // outgoing with remote tag :1392-1406, keep-broken for incoming early
+        // states :1407-1411, refreshContactAddress() :1348-1349 and every
+        // broken=false reset. Triggers that would have fired it - onNetworkReachable
+        // (true) call-session.cpp:1120-1121 and registration Ok for the dest account
+        // :1127-1136 - now return at the gate; the cancelDone() retry path
+        // :404-413 stays dead because reinviteOnCancelResponseRequested is only set
+        // inside the gated switch. The app sends the ONE repair update itself
+        // instead (fix (2)-(4)).
+        core.config.setInt("sip", "repair_broken_calls", 0)
         // System store + bundled Mozilla roots + supplement (+ lab CA in debug), never
         // the lab CA alone: replacing the list broke every public TLS provider.
         core.setRootCa(sipTrustRoots())
@@ -997,6 +1042,118 @@ class LinphoneEngine(
         setupKeys.forEach { key -> accountIdOfCallKey(key)?.let { lines.add(it) } }
         if (lines.any { registrationReallyBroken(it) }) return true
         return false
+    }
+
+    // #1314 fix (2)+(3): the app-owned repair-update sender. Armed once per
+    // default-network change (core listener onNetworkReachable); the ONE repair
+    // pass goes out only when the call's account is registered AND at least
+    // REPAIR_SETTLE_MS has passed since the change - counted from the change, not
+    // from registration Ok, so a single network change whose Ok lands 2-3 s later
+    // adds no delay. If Ok arrives before the window, the pass waits for the rest
+    // and re-checks (registered? call still there? no update running?). A new
+    // default-network change restarts the wait. A pass that would land while an
+    // INVITE transaction is open is missed on purpose and retried when it ends.
+    private fun noteDefaultNetworkChange() {
+        repairChangeMs = SystemClock.elapsedRealtime()
+        repairArmed = true
+        repairSentKeys.clear()
+        mainHandler.removeCallbacks(repairCheck)
+        mainHandler.post(repairCheck)
+    }
+
+    private fun checkRepair() {
+        if (!repairArmed || closedFlag) return
+        val now = SystemClock.elapsedRealtime()
+        val eligible = calls.entries
+            .filter { (key, _) -> key !in endedKeys && key !in repairSentKeys }
+            .mapNotNull { (key, call) ->
+                val st = runCatching { call.state }.getOrNull() ?: return@mapNotNull null
+                if (st in REPAIRABLE_CALL_STATES) key else null
+            }
+            .toList()
+        if (eligible.isEmpty()) {
+            repairArmed = false
+            repairSentKeys.clear()
+            return
+        }
+        val emergency = eligible.any { it in emergencyByKey }
+        if (!emergency && now - repairChangeMs < REPAIR_SETTLE_MS) {
+            // fix (2): wait for the rest of the window, then re-check.
+            mainHandler.removeCallbacks(repairCheck)
+            mainHandler.postDelayed(repairCheck, repairChangeMs + REPAIR_SETTLE_MS - now)
+            return
+        }
+        val (ready, waiting) = eligible.partition { accountRegisteredForCall(it) }
+        val transactionOpen = repairTransactionOpen()
+        if (ready.isNotEmpty() && !transactionOpen) {
+            // fix (3)+(4): one repair pass for every ready active call, held ones
+            // included; encryption/hold preserved inside the update itself.
+            repairSentKeys.addAll(sendRepairUpdates(ready))
+        } else if (ready.isNotEmpty()) {
+            // fix (3): NEVER while an INVITE transaction is open - the missed pass
+            // retries when it ends (handleCallState settle re-posts checkRepair);
+            // an emergency pass retries at once so it is never delayed behind it.
+            mainHandler.removeCallbacks(repairCheck)
+            mainHandler.postDelayed(repairCheck, if (emergency) EMERGENCY_RETRY_MS else REPAIR_RETRY_MS)
+            return
+        }
+        // fix (2): calls whose line is still registering keep the pass armed; Ok
+        // re-checks through the core listener. Really broken lines disarm (their
+        // recovery is owed by the recovery paths, never by this sender).
+        val waitingStuck = waiting.filter { key ->
+            val id = accountIdOfCallKey(key) ?: return@filter true
+            val acc = accounts[id] ?: return@filter true
+            runCatching { acc.state }.getOrNull() in reallyBrokenStates
+        }
+        if (waiting.isNotEmpty() && waitingStuck.size == waiting.size) {
+            repairArmed = false
+            repairSentKeys.clear()
+            return
+        }
+        val unsentReady = ready.count { it !in repairSentKeys }
+        if (waiting.isEmpty() && unsentReady == 0) {
+            repairArmed = false
+            repairSentKeys.clear()
+            return
+        }
+        mainHandler.removeCallbacks(repairCheck)
+        mainHandler.postDelayed(repairCheck, if (unsentReady > 0 || emergency) EMERGENCY_RETRY_MS else REPAIR_RETRY_MS)
+    }
+
+    private fun accountRegisteredForCall(key: String): Boolean {
+        val id = accountIdOfCallKey(key) ?: return false
+        val acc = accounts[id] ?: return false
+        return runCatching { acc.state }.getOrNull() == LinRegState.Ok
+    }
+
+    private fun repairTransactionOpen(): Boolean {
+        if (callUpdateOpen()) return true
+        return calls.entries.any { (_, call) ->
+            val st = runCatching { call.state }.getOrNull()
+            st != null && st in SETUP_TRANSACTION_OPEN_STATES
+        }
+    }
+
+    private fun sendRepairUpdates(keys: List<String>): List<String> {
+        val sent = mutableListOf<String>()
+        keys.forEach { key ->
+            val call = calls[key] ?: return@forEach
+            runCatching {
+                val params = core.createCallParams(call) ?: return@forEach
+                // fix (4): keep encryption - re-pin the mandatory mode exactly like
+                // the other re-INVITE senders (Issue #50); hold state is preserved
+                // by the SDK state machine (Paused session -> Pausing -> sendonly,
+                // media-session.cpp forceStreamsDirAccordingToState :1570-1613).
+                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                val rc = call.update(params)
+                if (rc == 0) {
+                    markOurCallUpdate(key)
+                    sent.add(key)
+                }
+                log(if (rc == 0) "Network-recovery repair update sent" else "Repair update send failed rc=$rc")
+            }.onFailure { err -> log("Repair update error: ${err.javaClass.simpleName}") }
+        }
+        return sent
     }
 
     private fun registrationReallyBroken(id: String): Boolean {
@@ -2258,6 +2415,8 @@ class LinphoneEngine(
             bind = {
                 calls[key] = it
                 callAccountByKey[key] = accountId
+                // #1314 fix (3): emergency calls never wait behind the repair pass.
+                if (emergencyDialing) emergencyByKey.add(key)
                 resetMicForNewCall(key)
                 attachCallListener(key, it)
                 requiredMode?.let { required -> requiredByKey[key] = required }
@@ -4700,6 +4859,10 @@ class LinphoneEngine(
                 drainRemovals()
             }
         }
+        // #1314 fix (3): a settled transaction (or any call-state callback) re-checks
+        // the armed repair pass so a pass missed while an INVITE transaction was
+        // open retries the moment it ends.
+        mainHandler.post { checkRepair() }
         when (state) {
             Call.State.IncomingReceived, Call.State.IncomingEarlyMedia -> {
                 val existing = storedKeyOf(call)
@@ -5044,6 +5207,7 @@ class LinphoneEngine(
     }
 
     private fun finishCall(key: String, reason: String) {
+        emergencyByKey.remove(key)
         unbindTap(key)
         q850AnsweredKeys.remove(key)
         cancelEncryptionHold(key)
@@ -5744,6 +5908,41 @@ private val DIALOG_TRANSACTION_OPEN_STATES = setOf(
 // trigger mid-call teardown+rebuild nor open the gate; outside the guard window
 // main parity stands (Cleared != Ok stays recovery-eligible, onAppForeground
 // Failed||Cleared untouched). Failed stays really broken and recovers.
+
+// #1314 fix (2): the repair pass waits at least this long after the last
+// default-network change before sending the ONE repair update, so the SDK
+// network monitor's false/true pair and the re-registration settle first.
+private const val REPAIR_SETTLE_MS = 1000L
+// #1314 fix (2)+(3): safety re-check cadence while a pass waits for registration
+// Ok or an open transaction to end (event hooks re-check sooner).
+private const val REPAIR_RETRY_MS = 2000L
+// #1314 fix (3): an emergency pass retries at this cadence so it is never delayed.
+private const val EMERGENCY_RETRY_MS = 250L
+// #1314 fix (4): every active call is repaired, held ones (Paused/PausedByRemote)
+// and several simultaneous calls included; ringing/setup calls are not active yet.
+private val REPAIRABLE_CALL_STATES = setOf(
+    Call.State.StreamsRunning,
+    Call.State.Paused,
+    Call.State.PausedByRemote,
+)
+// #1314 fix (3): INVITE transactions still open while a call is being set up or
+// answered - the repair pass never lands under one of these either.
+private val SETUP_TRANSACTION_OPEN_STATES = setOf(
+    Call.State.OutgoingInit,
+    Call.State.OutgoingProgress,
+    Call.State.OutgoingRinging,
+    Call.State.OutgoingEarlyMedia,
+    Call.State.IncomingReceived,
+    Call.State.IncomingEarlyMedia,
+    Call.State.PushIncomingReceived,
+)
+
+// #1314: registration states that mean "still trying / momentarily absent /
+// freshly cleared", never "broken" while an in-dialog call update is unanswered:
+// Progress and Refreshing have transactions in flight, None is the
+// remove/re-add blip window, Cleared is the unregister that succeeded. Excluded
+// from recovery only while a call update is unanswered (RANK1: destructive
+// recovery skipped unless Failed); Failed stays really broken and recovers.
 private val REG_TRANSITIONING_STATES = setOf(
     RegState.Progress,
     RegState.Refreshing,
