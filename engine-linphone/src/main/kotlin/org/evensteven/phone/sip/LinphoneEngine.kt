@@ -127,7 +127,6 @@ class LinphoneEngine(
     private val sipTrustRoots: () -> String,
     private val debugBuild: Boolean,
     private val fdroidWithoutAmr: Boolean,
-    private val smsRoleProof: Boolean,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -589,7 +588,6 @@ class LinphoneEngine(
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
         val bundledFeatures = BundledFeatures.bundledFeatures(
             fdroidWithoutAmr = fdroidWithoutAmr,
-            smsRoleProof = smsRoleProof,
         )
         if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
             log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
@@ -775,10 +773,15 @@ class LinphoneEngine(
                         val phrase = err?.phrase.orEmpty()
                         val detail = buildString {
                             if (code > 0) append("SIP $code ")
-                            append(phrase.ifBlank { "Delivery failed" })
+                            append(phrase)
                         }.trim()
                         log("SIP MESSAGE failed: SIP $code")
-                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.FAILED, detail)
+                        // The provider refused the message and said so: REJECTED with its
+                        // own words, byte for byte. Without a SIP answer there is nothing
+                        // provider-attributed: keep the plain FAILED outcome and never invent
+                        // provider words ("Delivery failed" was an invention).
+                        val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
+                        listener.onSipMessageStateChanged(trackedId, status, detail)
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
                     }
@@ -1799,8 +1802,11 @@ class LinphoneEngine(
 
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
         // Issue #755: engine-neutral record at the same seam the UI sees.
-        diagnostics?.registrationChanged("linphone", id, mapped, detail)
-        listener.onRegistrationChanged(AccountStatus(id, mapped, detail))
+        diagnostics?.registrationChanged("linphone", id, mapped, detail, answered = state == LinRegState.Ok)
+        // #1227: answered=true only when the server answered Ok; Refreshing
+        // (mapped REGISTERED while sending) and Failed stay answered=false so
+        // the coordinator never treats a send-time status as a server answer.
+        listener.onRegistrationChanged(AccountStatus(id, mapped, detail, answered = state == LinRegState.Ok))
     }
 
     // ---------------------------------------------------------------- Calls

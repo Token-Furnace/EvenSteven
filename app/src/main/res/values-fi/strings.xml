@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Mobiilidata</string>
     <string name="call_again">Soita uudelleen</string>
-    <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
     <string name="dialpad_line_offline">%1$s ei ole verkossa</string>
     <string name="dialpad_sim_no_service">%1$s: ei verkkoyhteyttä</string>
     <string name="dialpad_sim_airplane">%1$s: lentotila on päällä</string>
@@ -271,6 +270,7 @@
     <string name="sip_video_support_message">Hei %1$s-tuki, ota käyttöön SIP-videopuhelut tililläni. Kun videota tarjotaan, palvelimesi vastaavat %2$s. Kiitos.</string>
     <string name="sip_video_open_portal">Avaa tukilippu %1$s-asiakasportaalissa ja liitä tämä viesti.</string>
     <string name="ts_embedded_sign_in">Kirjaudu</string>
+    <string name="ts_embedded_ask_new_signin">Pyydä uutta kirjautumisosoitetta</string>
     <string name="ts_embedded_login_explainer">Kirjaudu Tailnetiin avaamalla selain tai kopioimalla alla oleva linkki. Laitteen isäntänimi ja ohjaus-URL määritetään asetuksissa.</string>
     <string name="ts_embedded_copy">Kopioi</string>
     <string name="ts_embedded_configure">Määritä</string>
@@ -369,6 +369,7 @@
     <string name="msg_status_sending">Lähetetään</string>
     <string name="msg_status_sent">Lähetetty</string>
     <string name="msg_status_delivered">Toimitettu</string>
+    <string name="msg_status_rejected">Hylätty</string>
     <string name="msg_status_failed">Epäonnistui</string>
     <string name="msg_status_not_confirmed">Ei vahvistettu</string>
     <string name="notif_carrier_reply">Vastaa</string>
@@ -787,13 +788,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Varmuuskopioi ja palauta</string>
     <string name="backup_action_title">Varmuuskopioi asetukset</string>
@@ -852,7 +846,7 @@
     <string name="captions_title">Reaaliaikaiset tekstitykset</string>
     <string name="captions_subtitle">Muunna SIP-puhelut tekstiksi puhuessasi ja säilytä teksti puhelun yhteydessä</string>
     <string name="captions_consent_title">Otetaanko reaaliaikaiset tekstitykset käyttöön?</string>
-    <string name="captions_consent_body">Se, mitä sinä ja toinen osapuoli sanotte SIP-puheluissa, muunnetaan tekstiksi tässä puhelimessa ja säilytetään puhelun yhteydessä, kunnes poistat puhelun. Toiselle osapuolelle ei ilmoiteta. Kerro hänelle, ja kysy ensin lupa, jos laki sitä vaatii.\n\nTekstiä ei lähetetä kenellekään. Jos otat kauko-ohjauksen käyttöön, pariksi liitetty laite voi lukea sen.</string>
+    <string name="captions_consent_body">Se, mitä sinä ja toinen osapuoli sanotte SIP-puheluissa, muunnetaan tekstiksi tässä puhelimessa ja säilytetään puhelun yhteydessä, kunnes poistat puhelun. Toiselle osapuolelle ei ilmoiteta. Kerro hänelle, ja kysy ensin lupa, jos laki sitä vaatii.\n\nTekstiä ei lähetetä kenellekään.</string>
     <string name="captions_consent_confirm">Ota käyttöön</string>
     <string name="captions_no_engine">Ei reaaliaikaisia tekstityksiä: puheentunnistusmoottori ei ole valmis. Tarkista asetuksista ”Reaaliaikaiset tekstitykset”.</string>
     <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä: pidossa oleva puhelu käyttää niitä.</string>

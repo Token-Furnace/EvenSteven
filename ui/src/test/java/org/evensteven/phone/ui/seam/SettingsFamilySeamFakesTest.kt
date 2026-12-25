@@ -271,16 +271,6 @@ class SettingsFamilySeamFakesTest {
         assertTrue(fake.synced[1].single().id == "a1")
     }
 
-    private class FakeRemoteControlKeySeam(var count: Int = 0) : RemoteControlKeySeam {
-        override fun pairedKeyCount(): Int = count
-    }
-
-    @Test
-    fun remoteControlKeySeam_branches() {
-        assertEquals(0, FakeRemoteControlKeySeam().pairedKeyCount())
-        assertEquals(5, FakeRemoteControlKeySeam(count = 5).pairedKeyCount())
-    }
-
     private class FakeBackupSeam : BackupSeam {
         var needs = true
         val restarted = mutableListOf<Boolean>()

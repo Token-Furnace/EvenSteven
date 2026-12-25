@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">נתונים סלולריים</string>
     <string name="call_again">התקשרות חוזרת</string>
-    <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>
     <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>
     <string name="dialpad_sim_airplane">%1$s: מצב טיסה פעיל</string>
@@ -279,6 +278,7 @@
     <string name="sip_video_support_message">שלום תמיכת %1$s, נא להפעיל שיחות וידאו SIP בחשבוני. כשמוצע וידאו, השרתים שלכם עונים %2$s. תודה.</string>
     <string name="sip_video_open_portal">פתחו כרטיס תמיכה בפורטל הלקוחות של %1$s והדביקו הודעה זו.</string>
     <string name="ts_embedded_sign_in">התחבר</string>
+    <string name="ts_embedded_ask_new_signin">בקש כתובת כניסה חדשה</string>
     <string name="ts_embedded_login_explainer">כדי להתחבר ל-Tailnet שלך, פתח את הדפדפן או העתק את הקישור שלמטה. שם המארח של המכשיר וכתובת ה-control מוגדרים בהגדרות.</string>
     <string name="ts_embedded_copy">העתק</string>
     <string name="ts_embedded_configure">הגדרות</string>
@@ -378,6 +378,7 @@
     <string name="msg_status_sending">שולח</string>
     <string name="msg_status_sent">נשלח</string>
     <string name="msg_status_delivered">נמסר</string>
+    <string name="msg_status_rejected">נדחה</string>
     <string name="msg_status_failed">נכשל</string>
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
@@ -800,13 +801,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">נשלט דרך %1$s</string>
-    <string name="remote_control_banner_tap_to_end">הקש כדי לסיים את ההפעלה</string>
-    <string name="remote_control_banner_cd">השליטה מרחוק פעילה. הקש כדי לסיים את ההפעלה.</string>
-    <string name="remote_control_settings_title">שליטה מרחוק</string>
-    <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
-    <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">גיבוי ושחזור</string>
     <string name="backup_action_title">גיבוי הגדרות</string>
@@ -865,7 +859,7 @@
     <string name="captions_title">כתוביות בזמן אמת</string>
     <string name="captions_subtitle">הפיכת שיחות SIP לטקסט תוך כדי דיבור ושמירת הטקסט עם השיחה</string>
     <string name="captions_consent_title">להפעיל כתוביות בזמן אמת?</string>
-    <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד. אם תפעילו שליטה מרחוק, מכשיר מותאם יוכל לקרוא אותו.</string>
+    <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד.</string>
     <string name="captions_consent_confirm">הפעלה</string>
     <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"כתוביות בזמן אמת\" בהגדרות.</string>
     <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו: השיחה שבהמתנה משתמשת בהן.</string>

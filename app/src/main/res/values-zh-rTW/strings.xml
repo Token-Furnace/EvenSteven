@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">行動數據</string>
     <string name="call_again">再次撥打</string>
-    <string name="route_err_remote_emergency">遠端控制無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>
     <string name="dialpad_sim_no_service">%1$s 沒有服務</string>
     <string name="dialpad_sim_airplane">%1$s：飛航模式已開啟</string>
@@ -267,6 +266,7 @@
     <string name="sip_video_support_message">您好，%1$s 客服，請為我的帳號啟用 SIP 視訊通話。當提出視訊時，您的伺服器會回覆 %2$s。謝謝。</string>
     <string name="sip_video_open_portal">在 %1$s 客戶入口網站中開啟支援工單並貼上此訊息。</string>
     <string name="ts_embedded_sign_in">登入</string>
+    <string name="ts_embedded_ask_new_signin">要求新的登入地址</string>
     <string name="ts_embedded_login_explainer">要登入您的 Tailnet，請開啟瀏覽器或複製下方連結。裝置主機名稱和控制 URL 在設定中指定。</string>
     <string name="ts_embedded_copy">複製</string>
     <string name="ts_embedded_configure">設定</string>
@@ -364,6 +364,7 @@
     <string name="msg_status_sending">傳送中</string>
     <string name="msg_status_sent">已傳送</string>
     <string name="msg_status_delivered">已送達</string>
+    <string name="msg_status_rejected">被拒絕</string>
     <string name="msg_status_failed">失敗</string>
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">回覆</string>
@@ -767,13 +768,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">透過 %1$s 控制</string>
-    <string name="remote_control_banner_tap_to_end">輕點結束工作階段</string>
-    <string name="remote_control_banner_cd">遠端控制已啟用。輕點以結束工作階段。</string>
-    <string name="remote_control_settings_title">遠端控制</string>
-    <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
-    <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">備份與還原</string>
     <string name="backup_action_title">備份設定</string>
@@ -832,7 +826,7 @@
     <string name="captions_title">即時字幕</string>
     <string name="captions_subtitle">在通話時將 SIP 通話轉成文字，並隨通話保存文字</string>
     <string name="captions_consent_title">要開啟即時字幕嗎？</string>
-    <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。如果您開啟遠端控制，已配對的裝置可以讀取這些文字。</string>
+    <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。</string>
     <string name="captions_consent_confirm">開啟</string>
     <string name="captions_no_engine">無法顯示即時字幕：語音引擎尚未就緒。請在設定中檢查「即時字幕」。</string>
     <string name="captions_in_use_by_held_call">此通話沒有字幕：保留中的通話正在使用字幕。</string>
