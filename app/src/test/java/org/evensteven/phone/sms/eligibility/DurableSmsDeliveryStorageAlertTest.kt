@@ -305,6 +305,36 @@ class DurableSmsDeliveryStorageAlertTest {
     }
 
     @Test
+    fun noWireIdentityHelUncertainStillAlerts() {
+        val root = File("/var/tmp/opencode/storage-alert-nowire-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            var storageAlerted = 0
+            val d = DurableSmsDelivery(
+                FakeStore(),
+                SqliteDeliveryJournal(FakeJournalDb()),
+                FakeGateway(ProviderInsert.Inserted(1L)),
+                SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { storageAlerted++; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            val c2 = IntakeOutcome.Complete(
+                message = complete.message,
+                contact = complete.contact,
+                wireIdentity = null,
+                alertAllowed = true,
+            )
+            val r = d.deliver(c2)
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
+            assertEquals("no-copy text must still be announced", 1, storageAlerted)
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun journalReserveFailureAlertsWithTextCarryingReason() {
         val root = File("/var/tmp/opencode/storage-alert-reserve-${System.nanoTime()}").apply { mkdirs() }
         capture(root)
