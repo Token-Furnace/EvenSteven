@@ -50,7 +50,12 @@ manifest content, app/src/main/kotlin resurrection):
       EmergencyFallbackActivity.kt (main-side emergency host);
       messages/MessagesTab.kt, messages/MessagesConversation.kt and the
       rebase-brought counter-join messages/CounterJoinOfferDialog.kt stay
-      out-of-scope blockers this slice.
+      out-of-scope blockers this slice. Impl-object hops are banned the same
+      way: any org.evensteven.phone.appseam reference in a migrated screen
+      (import, fully-qualified or typealias right-hand side; hosts exempt,
+      comments exempt) and any EvenStevenApp typealias anywhere in
+      app/src/main (java and kotlin roots, comment-stripped), so an alias hop
+      cannot route around the token ban.
 
 Usage: python3 scripts/check_ui_module.py [--root ROOT]
 Exit: 0 = PASS, 1 = VIOLATION(s).
