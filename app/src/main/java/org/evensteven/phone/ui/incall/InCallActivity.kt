@@ -286,6 +286,7 @@ class InCallActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor
             ) {
+                val callProblems by app.callCoordinator.callProblems.collectAsState()
                 var spareHeightPx by remember { mutableStateOf(0) }
                 var bannerUp by remember { mutableStateOf(false) }
                 val room = with(androidx.compose.ui.platform.LocalDensity.current) {
@@ -400,6 +401,8 @@ class InCallActivity : ComponentActivity() {
                         onVerifyZrtp = { verified ->
                             if (currentPrimary != null) app.callCoordinator.verifyZrtpSas(verified)
                         },
+                        callProblems = callProblems,
+                        onLoadCallQuality = app.callCoordinator::callQuality,
                         onLoadSipCallStats = { callId ->
                             val current = currentPrimary
                             if (current != null && InCallLogic.isCurrentCall(

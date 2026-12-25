@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -94,7 +95,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -111,6 +114,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -133,6 +137,12 @@ import org.evensteven.phone.model.NearCaptions
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.SecondaryCallInfo
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.sip.CallProblem
+import org.evensteven.phone.sip.CallQualitySummary
+import org.evensteven.phone.ui.CallProblemLine
+import org.evensteven.phone.ui.CallQualityReportDialog
+import org.evensteven.phone.ui.CallQualityScore
+import org.evensteven.phone.ui.CallQualityVerdict
 import org.evensteven.phone.model.SipFailureText
 import org.evensteven.phone.model.SipMediaEncryption
 import org.evensteven.phone.model.protection
@@ -165,6 +175,9 @@ internal fun PixelInCallScreen(
     onBindVideoWindows: (remote: Any?, preview: Any?) -> Unit,
     onVerifyZrtp: (Boolean) -> Unit,
     onLoadSipCallStats: (String) -> SipCallStatsSnapshot?,
+    /** What is wrong right now, worst first (SIP calls only). */
+    callProblems: List<CallProblem> = emptyList(),
+    onLoadCallQuality: (String) -> CallQualitySummary? = { null },
     onSwap: () -> Unit,
     onMerge: () -> Unit,
     onEndParticipant: (String) -> Unit = {},
@@ -243,6 +256,8 @@ internal fun PixelInCallScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     var showZrtpDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showStatsDetails by remember { mutableStateOf(false) }
+    var qualityToShare by remember { mutableStateOf<CallQualitySummary?>(null) }
     // Issue #489: shown-text dedupe per surface (never floods on recomposition).
     val eventDeduper = remember { EvenStevenTextDeduper() }
     // #489 W2: top-of-stack seen host with this screen's dialog state;
@@ -260,6 +275,7 @@ internal fun PixelInCallScreen(
         },
     )
     var liveStats by remember(call.callId) { mutableStateOf<SipCallStatsSnapshot?>(null) }
+    var liveQuality by remember(call.callId) { mutableStateOf<CallQualitySummary?>(null) }
     // #56: show the confirmed playback route when the engine has reported
     // one (requested ?: legacy fallback otherwise), and surface a confirmed
     // capture route that differs from playback (e.g. headset output with
@@ -297,12 +313,19 @@ internal fun PixelInCallScreen(
         if (showStatsDialog && call.transportType == CallTransportType.SIP) {
             while (true) {
                 liveStats = onLoadSipCallStats(call.callId)
+                liveQuality = onLoadCallQuality(call.callId)
                 delay(1000L)
             }
         }
     }
     var remoteTextureView by remember { mutableStateOf<TextureView?>(null) }
     var previewTextureView by remember { mutableStateOf<TextureView?>(null) }
+    // #1205: measured bottom of the call header and top of the bottom-control deck,
+    // root pixels; null until first laid out.
+    var screenTopPx by remember { mutableStateOf(0f) }
+    var headerBottomPx by remember { mutableStateOf<Float?>(null) }
+    var keypadBottomPx by remember { mutableStateOf<Float?>(null) }
+    var controlsTopPx by remember { mutableStateOf<Float?>(null) }
 
     val showVideoStage = InCallLogic.showVideoStage(
         transport = call.transportType,
@@ -410,6 +433,7 @@ internal fun PixelInCallScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { screenTopPx = it.positionInRoot().y }
             .then(backgroundModifier)
     ) {
         if (showVideoStage) {
@@ -496,6 +520,10 @@ internal fun PixelInCallScreen(
         ) {
             // Outside the scrolling part, so it can never leave the screen (#50).
             UnencryptedCallBanner(call.protection)
+            // Not while the video question is open: the line would move its buttons under the finger.
+            if (call.transportType == CallTransportType.SIP && !call.incomingVideoOffer) {
+                CallProblemLine(callProblems.firstOrNull()) { showStatsDialog = true }
+            }
             // A call must always be answerable and endable (#1083): the bottom
             // controls are measured first and keep their place; everything
             // above takes the height that is left and scrolls when it does
@@ -1056,6 +1084,18 @@ internal fun PixelInCallScreen(
                         eventsSink = eventsSink
                     )
                 }
+                // #1205: zero-height marker at the bottom of the call header; the
+                // own-camera preview is placed from this measured edge, never a
+                // fixed number, so banners and the problem line cannot push it
+                // onto header text or buttons.
+                Spacer(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(0.dp)
+                        .onGloballyPositioned { coords ->
+                            headerBottomPx = coords.positionInRoot().y
+                        }
+                )
 
                 if (!keypadVisible) {
                     if (transcript) {
@@ -1169,6 +1209,16 @@ internal fun PixelInCallScreen(
                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                             onDtmfDigit(ch)
                         }
+                    )
+                    // #1205: the keypad's keys are buttons too; keep the preview
+                    // below them while the keypad is open.
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(0.dp)
+                            .onGloballyPositioned { coords ->
+                                keypadBottomPx = coords.positionInRoot().y
+                            }
                     )
                     Spacer(Modifier.weight(1f))
                 }
@@ -1318,6 +1368,11 @@ internal fun PixelInCallScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
+                        // #1205: top edge of the bottom controls, so the own-camera
+                        // preview can never be pushed onto them.
+                        .onGloballyPositioned { coords ->
+                            controlsTopPx = coords.positionInRoot().y
+                        }
                         // Hidden-state marker (only while the auto-hide grid is
                         // gone; mute and hangup stay on screen).
                         .then(
@@ -1528,15 +1583,47 @@ internal fun PixelInCallScreen(
 
         // Local camera PiP preview overlay (top-end) when local video is active
         if (showVideoStage && call.localVideoEnabled) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = Color.Black,
-                shadowElevation = 8.dp,
-                modifier = Modifier
+            val density = LocalDensity.current
+            val gapPx = with(density) { 8.dp.roundToPx() }
+            val fullHeightPx = with(density) { 148.dp.roundToPx() }
+            // The header bottom is the lowest measured edge: the identity header,
+            // or the DTMF keypad's keys while it is open.
+            val headerEdge = if (keypadVisible) {
+                listOfNotNull(headerBottomPx, keypadBottomPx).maxOrNull()
+            } else {
+                headerBottomPx
+            }
+            val controlsEdge = controlsTopPx
+            val pipBase: Modifier
+            if (headerEdge == null) {
+                // Not laid out yet: keep the preview exactly where it was.
+                pipBase = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
                     .padding(top = 64.dp, end = 16.dp)
                     .size(width = 104.dp, height = 148.dp)
+            } else {
+                // #1205: from the measured bottom of the header (banner and
+                // problem line included), never a fixed number, so it can never
+                // cover header text or buttons however tall the header grows.
+                // A notice above the call moves this whole screen down, so count from its own top.
+                val topPx = (headerEdge - screenTopPx).toInt().coerceAtLeast(0) + gapPx
+                val ceiling = controlsEdge?.minus(screenTopPx)?.toInt()?.minus(gapPx) ?: Int.MAX_VALUE
+                // Shrink when there is too little room, and disappear rather than show a
+                // sliver. The view itself stays, because a new one would lose the picture.
+                val heightPx = (ceiling - topPx).coerceAtMost(fullHeightPx)
+                    .let { if (it < with(density) { 48.dp.roundToPx() }) 0 else it }
+                pipBase = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 16.dp)
+                    .offset { IntOffset(0, topPx) }
+                    .size(width = 104.dp, height = with(density) { heightPx.toDp() })
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color.Black,
+                shadowElevation = 8.dp,
+                modifier = pipBase
                     .clip(RoundedCornerShape(18.dp)).testTag("incall_local_video_pip")
                     .clickable(enabled = InCallLogic.shouldShowSwitchCameraTile(call)) {
                         eventsSink.press(InCallTags.CAMERA_PIP, before = "canSwitch=${call.canSwitchCamera}")
@@ -1649,7 +1736,7 @@ internal fun PixelInCallScreen(
         AlertDialog(
             onDismissRequest = { showStatsDialog = false },
             icon = { Icon(Icons.Rounded.Info, contentDescription = null) },
-            title = { Text(stringResource(R.string.call_stats_title)) },
+            title = { Text(stringResource(R.string.quality_title)) },
             text = {
                 if (st == null) {
                     Text(
@@ -1664,6 +1751,13 @@ internal fun PixelInCallScreen(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        liveQuality?.let { CallQualityVerdict(it, callProblems) }
+                        TextButton(
+                            onClick = { showStatsDetails = !showStatsDetails },
+                            modifier = Modifier.testTag("incall_quality_details")
+                        ) { Text(stringResource(R.string.quality_details)) }
+                        if (!showStatsDetails) return@Column
+                        liveQuality?.let { CallQualityScore(it) }
                         if (st.remotePeer.isNotBlank()) {
                             CallStatRow(stringResource(R.string.call_stats_peer), st.remotePeer)
                         }
@@ -1711,7 +1805,47 @@ internal fun PixelInCallScreen(
                         }
                         CallStatRow(stringResource(R.string.call_stats_jitter), String.format(locale, "%.1f ms", st.jitterMs))
                         CallStatRow("RTT", String.format(locale, "%.1f ms", st.roundTripMs))
+                        st.videoStream?.let { video ->
+                            CallStatRow(
+                                stringResource(R.string.call_stats_video) + " RX",
+                                stringResource(
+                                    R.string.call_stats_traffic,
+                                    decimal.format(video.downloadKbps),
+                                    integer.format(video.packetsReceived),
+                                    percent.format(video.lossRxPercent / 100.0)
+                                )
+                            )
+                            CallStatRow(
+                                stringResource(R.string.call_stats_video) + " TX",
+                                stringResource(
+                                    R.string.call_stats_traffic,
+                                    decimal.format(video.uploadKbps),
+                                    integer.format(video.packetsSent),
+                                    percent.format(video.lossTxPercent / 100.0)
+                                )
+                            )
+                            video.receivedSize?.let { (width, height) ->
+                                CallStatRow(
+                                    stringResource(R.string.quality_you_see),
+                                    "$width × $height, ${decimal.format(video.receivedFps ?: 0f)} fps"
+                                )
+                            }
+                            video.flow?.let {
+                                CallStatRow(
+                                    stringResource(R.string.quality_frozen_time),
+                                    stringResource(R.string.quality_seconds, decimal.format(it.frozenMs / 1000.0))
+                                )
+                            }
+                        }
                     }
+                }
+            },
+            dismissButton = {
+                liveQuality?.let { quality ->
+                    TextButton(
+                        onClick = { qualityToShare = quality },
+                        modifier = Modifier.testTag("incall_quality_share")
+                    ) { Text(stringResource(R.string.quality_share)) }
                 }
             },
             confirmButton = {
@@ -1727,6 +1861,8 @@ internal fun PixelInCallScreen(
             }
         )
     }
+
+    qualityToShare?.let { CallQualityReportDialog(it) { qualityToShare = null } }
 
     if (showAudioDialog) {
         val audioTitle = stringResource(R.string.audio_route_title)

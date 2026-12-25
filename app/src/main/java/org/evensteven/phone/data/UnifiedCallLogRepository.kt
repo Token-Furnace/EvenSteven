@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import net.zetetic.database.sqlcipher.SQLiteDatabase
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.model.CallDirection
 import org.evensteven.phone.model.CallFailureDisplay
 import org.evensteven.phone.model.CallFailureFields
@@ -271,6 +272,7 @@ class UnifiedCallLogRepository(
         // #834: the own side saved during this call; this call takes it over
         // and deletes it when the row cannot be stored.
         nearAudio: NearAudioWriter? = null,
+        quality: CallQualitySummary? = null,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -292,6 +294,15 @@ class UnifiedCallLogRepository(
                 try {
                     rowId = db.insert("sip_call_logs", null, values)
                     check(rowId != -1L) { "sip_call_logs insert failed" }
+                    // Neither may the quality figures cost the call its row.
+                    quality?.let {
+                        runCatching {
+                            db.execSQL(
+                                "INSERT INTO call_quality (call_id, summary) VALUES (?, ?)",
+                                arrayOf<Any?>(rowId, it.encode()),
+                            )
+                        }
+                    }
                     // A reason that cannot be stored must not cost the call its row.
                     blockReason?.let {
                         runCatching { insertScreenedCall(db, CallTransportType.SIP, timestampMs, it) }
@@ -354,6 +365,16 @@ class UnifiedCallLogRepository(
     fun transcriptForCall(callId: Long): ClosedTranscript? {
         if (!store.isReady) return null
         return runCatching { transcripts.read(callId) }.getOrNull()
+    }
+
+    /** Quality of one saved call, null when none was measured. Reads the database: not on the main thread. */
+    fun qualityForCall(callId: Long): CallQualitySummary? {
+        if (!store.isReady) return null
+        return runCatching {
+            readableDatabase.rawQuery(
+                "SELECT summary FROM call_quality WHERE call_id = ?", arrayOf(callId.toString()),
+            ).use { if (it.moveToFirst()) CallQualitySummary.decode(it.getString(0)) else null }
+        }.getOrNull()
     }
 
     private fun publishNearWriteUps() {
@@ -456,6 +477,7 @@ class UnifiedCallLogRepository(
                     db.delete("sip_call_transcript_segments", null, null)
                     db.delete("sip_call_transcript_meta", null, null)
                     db.delete("near_write_up", null, null)
+                    db.delete("call_quality", null, null)
                     db.delete("sip_call_logs", null, null)
                     db.delete("screened_calls", "transport = ?", arrayOf(CallTransportType.SIP.name))
                     // #609 merged seq: a history wipe drops its seq rows too, so a
@@ -500,6 +522,7 @@ class UnifiedCallLogRepository(
                             db.delete("sip_call_transcript_segments", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_transcript_meta", "call_id IN ($placeholders)", args)
                             db.delete("near_write_up", "call_id IN ($placeholders)", args)
+                            db.delete("call_quality", "call_id IN ($placeholders)", args)
                             db.delete("sip_call_logs", "id IN ($placeholders)", args)
                             // #609: the row is gone for good (AUTOINCREMENT ids are
                             // never reused), so its merged-order key is dead weight;

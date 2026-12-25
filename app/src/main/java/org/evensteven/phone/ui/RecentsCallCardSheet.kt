@@ -67,6 +67,7 @@ import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
+import org.evensteven.phone.sip.CallQualitySummary
 import org.evensteven.phone.ui.contacts.ContactActionMapping
 import org.evensteven.phone.ui.contacts.ContactEditAction
 import java.text.SimpleDateFormat
@@ -93,7 +94,9 @@ fun RecentsCallCardSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     // #834: opens the stored transcript of this call; null when the call has none.
-    onViewTranscript: (() -> Unit)? = null
+    onViewTranscript: (() -> Unit)? = null,
+    /** How good the call was; null when it was not measured. */
+    quality: CallQualitySummary? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -204,6 +207,13 @@ fun RecentsCallCardSheet(
                         value = stringResource(R.string.duration_seconds_short, record.durationSec)
                     )
                 }
+            }
+
+            quality?.let {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                CallQualitySection(it)
             }
 
             Spacer(Modifier.height(20.dp))

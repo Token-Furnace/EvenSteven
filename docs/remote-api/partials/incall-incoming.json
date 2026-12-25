@@ -3878,6 +3878,333 @@
       "conditions": "shown only with the mic notice card; PROPOSED wording #1221 awaiting Shri",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={onAllowMic()}`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`"
+    },
+    {
+      "id": "incall_problem_line",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "call_problem_line",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_no_sound",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "problemTexts": "R.string.quality_mic_silent R.string.quality_no_picture R.string.quality_frozen R.string.quality_black R.string.quality_loss_in R.string.quality_loss_out R.string.quality_delay"
+      },
+      "states": [
+        "visible-with: problem present during call",
+        "value: problem.textRes() per CallProblem, liveRegion polite"
+      ],
+      "actions": "tap -> opens quality details",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallProblemLine",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallProblemLine|mod:clickable|onClick=onClick`",
+      "dataSource": "CallProblemLine onClick",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "shown only while a call problem is present",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallProblemLine|mod:clickable|onClick=onClick`"
+    },
+    {
+      "id": "call_quality_details_button",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "call_quality_details",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_details",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallQualitySection",
+        "toggles details expanded"
+      ],
+      "actions": "tap -> details=!details",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualitySection.details",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection|call:TextButton|onClick={details=!details}`",
+      "dataSource": "CallQualitySection details toggle",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "on finished-call quality card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection|call:TextButton|onClick={details=!details}`"
+    },
+    {
+      "id": "call_quality_share_button",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "call_quality_share",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_share",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallQualitySection"
+      ],
+      "actions": "tap -> sharing=true (opens report dialog)",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualitySection.share",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection|call:TextButton|onClick={sharing=true}`",
+      "dataSource": "CallQualitySection share toggle",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "on finished-call quality card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection|call:TextButton|onClick={sharing=true}`"
+    },
+    {
+      "id": "call_quality_report_share",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "call_quality_report_share",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.report_share",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallQualityReportDialog"
+      ],
+      "actions": "tap -> ReportDelivery.share(context,text) then onDismiss",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualityReportDialog.share",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityReportDialog|call:TextButton|onClick={ReportDelivery.share(context,tex}`",
+      "dataSource": "ReportText.callQuality preview text",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityReportDialog`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "in report preview dialog confirm button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityReportDialog|call:TextButton|onClick={ReportDelivery.share(context,tex}`"
+    },
+    {
+      "id": "call_quality_report_dismiss",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "call_quality_report_dismiss",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.close",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallQualityReportDialog"
+      ],
+      "actions": "tap -> onDismiss",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualityReportDialog.dismiss",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityReportDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "AlertDialog dismiss button",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityReportDialog`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "in report preview dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityReportDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "incall_quality_details_button",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "incall_quality_details",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_details",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: in-call stats dialog"
+      ],
+      "actions": "tap -> showStatsDetails toggle",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.qualityDetails",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showStatsDetails=!showStatsDetai}`",
+      "dataSource": "in-call stats quality section",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "in-call stats dialog",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={showStatsDetails=!showStatsDetai}`"
+    },
+    {
+      "id": "incall_quality_share_button",
+      "parent": "incall_screen",
+      "kind": "button",
+      "role": "incall_quality_share",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_share",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: in-call stats dialog dismiss with liveQuality"
+      ],
+      "actions": "tap -> qualityToShare=quality",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.qualityShare",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={qualityToShare=quality}`",
+      "dataSource": "in-call stats quality summary",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "in-call stats dialog dismiss button",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={qualityToShare=quality}`"
+    },
+    {
+      "id": "call_quality_verdict",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "call_quality_verdict",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_you_hear",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "yourSound": "R.string.quality_your_sound",
+        "youSee": "R.string.quality_you_see",
+        "yourPicture": "R.string.quality_your_picture",
+        "grades": "R.string.quality_good R.string.quality_fair R.string.quality_poor R.string.quality_unknown",
+        "noProblems": "R.string.quality_no_problems",
+        "advice": "R.string.quality_try_again R.string.quality_try_mic R.string.quality_try_video R.string.quality_try_camera R.string.quality_try_network"
+      },
+      "states": [
+        "value: per-direction QualityGrade words plus per-problem line and worst-problem advice"
+      ],
+      "actions": "none",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualityVerdict",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityVerdict`",
+      "dataSource": "CallQualitySummary grades + problems",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityVerdict`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "finished-call card and in-call stats",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityVerdict`"
+    },
+    {
+      "id": "call_quality_score",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "call_quality_score",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_score",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "scoreValue": "R.string.quality_score_value",
+        "scoreNote": "R.string.quality_score_note",
+        "unknown": "R.string.quality_unknown"
+      },
+      "states": [
+        "value: estimated score 1 decimal or unknown placeholder"
+      ],
+      "actions": "none",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualityScore",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityScore`",
+      "dataSource": "CallQualitySummary.estimatedScore",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityScore`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "details expanded",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityScore`"
+    },
+    {
+      "id": "call_quality_figures",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "call_quality_figures",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_lost_in",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "lostOut": "R.string.quality_lost_out",
+        "roundTrip": "R.string.quality_round_trip",
+        "silentTime": "R.string.quality_silent_time",
+        "frozenTime": "R.string.quality_frozen_time",
+        "blackTime": "R.string.quality_black_time",
+        "seconds": "R.string.quality_seconds",
+        "unknown": "R.string.quality_unknown"
+      },
+      "states": [
+        "value: codec/encryption labels and loss/rtt/time figures, unknown placeholder when absent"
+      ],
+      "actions": "none",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualityFigures",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityFigures`",
+      "dataSource": "CallQualitySummary figures",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityFigures`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "details expanded on finished-call card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualityFigures`"
+    },
+    {
+      "id": "call_quality_title",
+      "parent": "incall_screen",
+      "kind": "text",
+      "role": "call_quality_title",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.quality_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: CallQualitySection"
+      ],
+      "actions": "none",
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#CallQualitySection",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection`",
+      "dataSource": "CallQualitySection heading",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection`",
+      "enginePaths": {
+        "baresip": "none (UI only)",
+        "linphone": "none (UI only)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "finished-call quality card",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/CallQualityView.kt#`CallQualitySection`"
     }
   ]
 }
