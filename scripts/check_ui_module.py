@@ -109,7 +109,6 @@ SEAM_ALLOWED_IMPORTS = (
 SEAM_IFACES = (
     "ForegroundServiceStarter",
     "CanUseFullScreenIntent",
-    "MoonshineBundledFlag",
     "CallActionKeys",
     "NotificationTargetSeam",
     "RemoteControlKillSwitch",

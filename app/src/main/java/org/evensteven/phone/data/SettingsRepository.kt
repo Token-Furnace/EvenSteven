@@ -13,8 +13,6 @@ import kotlinx.coroutines.launch
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionSpeedRecord
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -27,6 +25,7 @@ import org.evensteven.phone.screening.EmergencyCallbackWindow
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
 import org.evensteven.phone.service.LiveCaptionsSupport
+import org.evensteven.phone.service.npuEngineBundled
 import org.evensteven.shell.settings.ShellPreferences
 import org.json.JSONArray
 import org.json.JSONObject
@@ -78,6 +77,11 @@ class SettingsRepository(
     // release build ignores its switch, also one saved by an earlier lab build.
     // Off unless the caller allows it; EvenStevenApp does so in lab builds only.
     private val transcriptTapAllowed: Boolean = false,
+    /**
+     * A build without the caption engine says nothing about the phone: captions
+     * are off while it runs, but the stored choice stays for the next build.
+     */
+    private val captionsEngineInBuild: Boolean = npuEngineBundled(),
 ) {
 
     private fun captionsState(): LiveCaptionsSupport.State =
@@ -87,10 +91,10 @@ class SettingsRepository(
     private fun captionsSupportedNow(): Boolean =
         captionsState() == LiveCaptionsSupport.State.SUPPORTED
 
-    /** A known unsupported phone: switch captions off in memory and on disk, once. */
+    /** A known unsupported phone: switch captions off in memory and, if the phone is the reason, on disk. */
     private fun applyKnownUnsupportedCaptions() {
         if (_settings.value.captionsEnabled) {
-            prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            if (captionsEngineInBuild) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
             _settings.value = _settings.value.copy(captionsEnabled = false)
         }
     }
@@ -160,7 +164,7 @@ class SettingsRepository(
             // The stored choice stays in memory and on disk until the
             // verdict lands (applyKnownUnsupportedCaptions then, or the
             // supported switch reads it back).
-            if (base.captionsEnabled) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            if (base.captionsEnabled && captionsEngineInBuild) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
             return snapshot.copy(captionsEnabled = false)
         }
         return snapshot
@@ -462,38 +466,12 @@ class SettingsRepository(
     fun isCaptionsEnabled(): Boolean =
         _settings.value.captionsEnabled && captionsSupportedNow()
 
-    fun setCaptionsEngine(engine: CaptionsEngine) {
-        prefs.edit().putString(KEY_CAPTIONS_ENGINE, engine.name).apply()
-        _settings.value = _settings.value.copy(captionsEngine = engine)
-    }
-
-    fun captionsEngine(): CaptionsEngine = _settings.value.captionsEngine
-
     fun setSlowPhoneCaptions(choice: SlowPhoneCaptions) {
         prefs.edit().putString(KEY_SLOW_PHONE_CAPTIONS, choice.name).apply()
         _settings.value = _settings.value.copy(slowPhoneCaptions = choice)
     }
 
     fun slowPhoneCaptions(): SlowPhoneCaptions = _settings.value.slowPhoneCaptions
-
-    /** Keeps what is known with the engine/version ([engineKey], opaque) that produced it. */
-    fun setCaptionSpeed(record: CaptionSpeedRecord, engineKey: String) {
-        prefs.edit()
-            .putString(KEY_CAPTION_SPEED, record.speed.name)
-            .putString(KEY_CAPTION_SPEED_KEY, engineKey)
-            .putInt(KEY_CAPTION_CALLS_BEHIND, record.callsBehind)
-            .apply()
-        _settings.value = _settings.value.copy(
-            captionSpeed = record.speed,
-            captionSpeedKey = engineKey,
-            captionCallsBehind = record.callsBehind,
-        )
-    }
-
-    /** Empty when it came from another engine or version: check again. */
-    fun captionSpeed(engineKey: String): CaptionSpeedRecord = _settings.value.let {
-        if (it.captionSpeedKey == engineKey) CaptionSpeedRecord(it.captionSpeed, it.captionCallsBehind) else CaptionSpeedRecord()
-    }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
         if (!transcriptTapAllowed) return
@@ -752,7 +730,6 @@ class SettingsRepository(
         private const val KEY_PUSH_WEBPUSH = SettingsSnapshotMapper.KEY_PUSH_WEBPUSH
         private const val KEY_RECORDING_CONSENT = SettingsSnapshotMapper.KEY_RECORDING_CONSENT
         private const val KEY_CAPTIONS = SettingsSnapshotMapper.KEY_CAPTIONS
-        private const val KEY_CAPTIONS_ENGINE = SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE
         private const val KEY_SLOW_PHONE_CAPTIONS = SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS
         private const val KEY_CAPTION_SPEED = SettingsSnapshotMapper.KEY_CAPTION_SPEED
         private const val KEY_CAPTION_SPEED_KEY = SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY
@@ -766,8 +743,8 @@ class SettingsRepository(
         private const val KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING = "embedded_ts_restored_signin_pending"
         /** Not exported and kept across a restore: they describe this install, not the user's choices. */
         private val DEVICE_ONLY_KEYS = setOf(
-            // Speed is measured on this phone, and agreeing to store audio is
-            // agreeing on this phone: a backup must carry neither to another one.
+            // Agreed on this phone: a backup must not carry it to another one.
+            // The speed keys are only left behind by older versions.
             KEY_SLOW_PHONE_CAPTIONS,
             KEY_CAPTION_SPEED,
             KEY_CAPTION_SPEED_KEY,

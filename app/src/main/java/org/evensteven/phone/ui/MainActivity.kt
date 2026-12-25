@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import org.evensteven.feature.FeatureAction
 import android.provider.ContactsContract
@@ -145,7 +144,6 @@ import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
-import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
 import org.evensteven.phone.appseam.AppSeamRemoteControlKey
@@ -512,7 +510,6 @@ private fun EvenStevenMainScreen(
     var transcriptRecord by remember { mutableStateOf<UnifiedCallRecord?>(null) }
     val storedTranscriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     val nearWriteUps by app.callLogRepository.nearWriteUps.collectAsState()
-    val checkingCaptionSpeed by app.captionSpeeds.checking.collectAsState()
     // #834/#1280: a call whose own side an older version saved may have no transcript yet, but its sheet says why.
     val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
         storedTranscriptCallIds +
@@ -876,7 +873,7 @@ private fun EvenStevenMainScreen(
     var startupPermissionsAsked by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val perms = MainPermissionDecisions.startupPermissions(Build.VERSION.SDK_INT)
+        val perms = MainPermissionDecisions.startupPermissions()
         val granted = perms.filter { hasPermission(context, it) }.toSet()
         val missing = MainPermissionDecisions.missingPermissions(perms, granted)
         if (missing.isNotEmpty() && !startupPermissionsAsked) {
@@ -1904,11 +1901,7 @@ private fun EvenStevenMainScreen(
             onSetGlyphEnabled = { app.settingsRepository.setNothingGlyphEnabled(it) },
             onSetRecordingConsentEnabled = { app.settingsRepository.setRecordingConsentEnabled(it) }, // #60
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
-            onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
-            // Hidden while it runs: the button comes back with the result.
-            onCheckCaptionSpeed = app.captionSpeeds::checkAgain
-                .takeIf { app.captionSpeeds.canCheck && !checkingCaptionSpeed },
             onSetTranscriptTapEnabled = { app.settingsRepository.setTranscriptTapEnabled(it) }, // spike toggle
             featureReadModelFlow = app.featureReadModel,
             onFeatureAction = { feature, action ->
@@ -1940,8 +1933,7 @@ private fun EvenStevenMainScreen(
             callCoordinatorSeam = AppSeamCallCoordinator,
             remoteControlKeySeam = AppSeamRemoteControlKey,
             spamListsSeam = AppSeamSpamLists,
-            backupSeam = AppSeamBackup,
-            moonshineFlag = AppSeamMoonshineStub
+            backupSeam = AppSeamBackup
         )
     }
 

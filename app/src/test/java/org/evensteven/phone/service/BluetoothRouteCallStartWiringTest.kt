@@ -301,19 +301,13 @@ class BluetoothRouteCallStartWiringTest {
     fun p2_commListenerRegisteredInInitAndUnregisteredInShutdownFailClosed() {
         // API 31+ listener (verified in the API 35 android.jar): registered
         // from init, removed in shutdown before the core is torn down, both
-        // runCatching fail-closed, and guarded to API 31+. The body only
-        // forwards to the guarded schedule seam: no direct apply, no
-        // setCommunicationDevice, no audio side effect of its own.
+        // runCatching fail-closed. Floor 33 (#851): no version gate is needed.
+        // The body only forwards to the guarded schedule seam: no direct
+        // apply, no setCommunicationDevice, no audio side effect of its own.
         val registerFn = body(
             engine,
             "private fun registerBluetoothCommDeviceListener() {",
             "\n    private fun unregisterBluetoothCommDeviceListener() {"
-        )
-        assertBefore(
-            registerFn,
-            "Build.VERSION_CODES.S",
-            "addOnCommunicationDeviceChangedListener(",
-            "registration must be API 31+ gated before touching the listener API"
         )
         assertBefore(
             registerFn,
@@ -342,12 +336,6 @@ class BluetoothRouteCallStartWiringTest {
             engine,
             "private fun unregisterBluetoothCommDeviceListener() {",
             "\n    // Issue #46 terminal-close state."
-        )
-        assertBefore(
-            unregisterFn,
-            "Build.VERSION_CODES.S",
-            "removeOnCommunicationDeviceChangedListener(",
-            "teardown must be API 31+ gated before touching the listener API"
         )
         assertBefore(
             unregisterFn,

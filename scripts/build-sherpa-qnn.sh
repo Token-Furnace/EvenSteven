@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build the NPU captions folder of -PnpuCaptions=/folder from nothing
-# (EvenSteven #834 release wiring): sherpa-qnn.aar + libs/ with the four
-# Qualcomm runtime libraries, on a Linux machine with the Android SDK/NDK.
+# Fill app/npu-captions from nothing (EvenSteven #834): the live caption engine
+# that every app build needs, except -PengineFree and F-Droid. Runs on a Linux
+# machine with the Android SDK/NDK.
 #
 # What it produces (OUTDIR):
 #   OUTDIR/sherpa-qnn.aar  stock sherpa-onnx 2.0.4 AAR whose arm64-v8a
@@ -23,11 +23,12 @@
 # checked against scripts/sherpa-qnn-headers.sha256 (committed next to this
 # script). Downloaded Qualcomm files stay in the work dir, never in the repo.
 #
-# Usage: build-sherpa-qnn.sh OUTDIR [--print-only]
+# Usage: build-sherpa-qnn.sh [OUTDIR] [--print-only]
+#   OUTDIR        default: app/npu-captions of this checkout, where Gradle looks
 #   --print-only  print the SHA-256 of the results without failing on a pin
 #                 mismatch (first run records the hashes)
 # Env: ANDROID_HOME (SDK) with ndk/30.0.16248370, else ANDROID_NDK_HOME,
-#      SHERPA_QNN_WORK (default: a fresh dir under OUTDIR.parent/.work)
+#      SHERPA_QNN_WORK (default: a fresh folder under ${TMPDIR:-/tmp}, about 2 GB)
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,11 +64,12 @@ for arg in "$@"; do
     *) positional+=("$arg") ;;
   esac
 done
-[ "${#positional[@]}" = 1 ] || { echo "usage: build-sherpa-qnn.sh OUTDIR [--print-only]" >&2; exit 2; }
+[ "${#positional[@]}" -le 1 ] || { echo "usage: build-sherpa-qnn.sh [OUTDIR] [--print-only]" >&2; exit 2; }
+positional=("${positional[0]:-$ROOT_DIR/app/npu-captions}")
 OUTDIR="$(mkdir -p "${positional[0]}" && cd "${positional[0]}" && pwd)"
 [ -z "$(ls -A "$OUTDIR")" ] || { echo "error: $OUTDIR is not empty" >&2; exit 2; }
 
-WORK="${SHERPA_QNN_WORK:-$(mktemp -d "${OUTDIR%/}/../.sherpa-qnn-work.XXXXXX")}"
+WORK="${SHERPA_QNN_WORK:-$(mktemp -d "${TMPDIR:-/tmp}/sherpa-qnn-work.XXXXXX")}"
 mkdir -p "$WORK/dl" "$WORK/src" "$WORK/out"
 WORK="$(cd "$WORK" && pwd -P)"
 echo "work folder: $WORK (may be deleted afterwards)"
