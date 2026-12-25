@@ -5488,6 +5488,29 @@ class UnifiedCallCoordinator(
         // late/duplicate end for an already-cleared call cannot overwrite a
         // newer failure slot value with older facts.
         val mediaLostEnd = pendingEnd?.cause == DisconnectCause.ERROR
+        // #1295: engine/PBX ended the call while the watchdog badge was
+        // showing (no pending local end — a user hang-up always records
+        // one). Preserve the media-lost reason for history/Telecom instead
+        // of a plain OUTGOING row; the watchdog-confirmed path above keeps
+        // its existing ERROR pending-end behaviour.
+        val interruptedEngineEnd = SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = pendingEnd != null,
+            watchdogState = mediaLastState,
+            isWatchdogCall = mediaWatchdogKey == callKey,
+        )
+        val effectiveMediaLostEnd = mediaLostEnd || interruptedEngineEnd
+        val effectiveLocalReasonText = if (interruptedEngineEnd) {
+            appContext.getString(R.string.in_call_connection_lost)
+        } else {
+            localReasonText
+        }
+        if (interruptedEngineEnd) {
+            onSipLog("sip_media_lost_engine_ended")
+            val lostText = appContext.getString(R.string.in_call_connection_lost)
+            scope.launch {
+                runCatching { Toast.makeText(appContext, lostText, Toast.LENGTH_LONG).show() }
+            }
+        }
         val failureGate = endedInfo != null ||
             (_sipActiveCall.value?.isConference == true &&
                 _sipActiveCall.value?.conferenceLegs?.any { it.callId == callKey } == true)
@@ -5516,7 +5539,7 @@ class UnifiedCallCoordinator(
         // own hangup can still carry the network's final response for it.
         // (locallyEnded is computed once, above, and also gates the summary.)
         val telecomText = SipCallTransitions.telecomDisconnectText(
-            endReason, localReasonText, locallyEnded
+            endReason, effectiveLocalReasonText, locallyEnded
         )
         // #833 G2c repair: carry seam. For outgoing calls whose connection was
         // never registered in sipConnections (conn==null paths:
@@ -5644,10 +5667,10 @@ class UnifiedCallCoordinator(
                 endReason = SipEndReason.parse(reason),
                 locallyEnded = locallyEnded,
                 disconnectCause = cause,
-                mediaLost = mediaLostEnd,
+                mediaLost = effectiveMediaLostEnd,
                 provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
                 waitMs = sipWaitMs(callKey),
-                localReasonText = localReasonText
+                localReasonText = effectiveLocalReasonText
             )
             val accountId = (secondaryInfo.lineId as? CallLineId.Sip)?.accountId.orEmpty()
             val primaryInfo = _sipActiveCall.value
@@ -5704,7 +5727,7 @@ class UnifiedCallCoordinator(
             }
             // #833 item 5: secondary-leg end path publishes after the #532 flow.
             publishNoFinalResponseClass(
-                callKey, secondaryInfo, reason, failureGate, locallyEnded, mediaLostEnd
+                callKey, secondaryInfo, reason, failureGate, locallyEnded, effectiveMediaLostEnd
             )
             // #851 Telemetry 2: the secondary leg ended normally; spend its trace.
             callLogRepository.clearSipCallTrace(callKey)
@@ -5736,10 +5759,10 @@ class UnifiedCallCoordinator(
             endReason = SipEndReason.parse(reason),
             locallyEnded = locallyEnded,
             disconnectCause = cause,
-            mediaLost = mediaLostEnd,
+            mediaLost = effectiveMediaLostEnd,
             provisionalCodes = sipProvisional[callKey]?.provisionalCodes,
             waitMs = sipWaitMs(callKey),
-            localReasonText = localReasonText
+            localReasonText = effectiveLocalReasonText
         )
 
         val accountId = (info.lineId as? CallLineId.Sip)?.accountId.orEmpty()
@@ -5789,7 +5812,7 @@ class UnifiedCallCoordinator(
                 }
                 // #833 item 5: conference-leg end path publishes before the early return.
                 publishNoFinalResponseClass(
-                    callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
+                    callKey, info, reason, failureGate, locallyEnded, effectiveMediaLostEnd
                 )
                 // #851 Telemetry 2: the primary leg ended although the conference lives on.
                 callLogRepository.clearSipCallTrace(callKey)
@@ -5836,7 +5859,7 @@ class UnifiedCallCoordinator(
         // after the existing #532 flow; finals/locally-ended/media-lost are
         // suppressed inside detection, so nothing existing is reclassified.
         publishNoFinalResponseClass(
-            callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
+            callKey, info, reason, failureGate, locallyEnded, effectiveMediaLostEnd
         )
         postPendingEmergencyRetry()
     }

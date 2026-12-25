@@ -5,6 +5,7 @@ import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.UnifiedCallInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.evensteven.phone.sip.MediaHealthState
 import org.junit.Test
 
 /** #1227 follow-up: MEDIA_INTERRUPTED badges the active call; other phases untouched. */
@@ -78,6 +79,39 @@ class SipMediaInterruptedBadgeTest {
         slot.show("call-a", "HD", noSound)
         assertEquals(null, slot.clear("call-b", "Photos"))
         assertEquals(false, slot.isShownFor("call-a"))
+    }
+
+    @Test
+    fun endedWhileInterrupted_onlyEngineFirstEndDuringBadge() {
+        // #1295 predicate: interrupted + watched call + NO pending local end.
+        assertEquals(true, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            watchdogState = MediaHealthState.MEDIA_INTERRUPTED,
+            isWatchdogCall = true,
+        ))
+        // User hang-up records a pending local end: never synthesized.
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = true,
+            watchdogState = MediaHealthState.MEDIA_INTERRUPTED,
+            isWatchdogCall = true,
+        ))
+        // Secondary leg / unwatched call: watchdog state does not apply.
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            watchdogState = MediaHealthState.MEDIA_INTERRUPTED,
+            isWatchdogCall = false,
+        ))
+        // Established / recovering media: no reason synthesis.
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            watchdogState = MediaHealthState.ESTABLISHED,
+            isWatchdogCall = true,
+        ))
+        assertEquals(false, SipCallTransitions.endedWhileInterrupted(
+            hasPendingLocalEnd = false,
+            watchdogState = MediaHealthState.RECOVERY_IN_PROGRESS,
+            isWatchdogCall = true,
+        ))
     }
 
     @Test
