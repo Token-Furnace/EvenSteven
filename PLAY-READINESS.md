@@ -11,9 +11,10 @@ A passing CI run alone cannot authorize publication.
   of every shipped 64-bit library in the delivered APKs.
 - [ ] Test first launch, denied and revoked permissions, role loss during reads,
   restricted profiles and reinstatement. Only request or use call-log access as
-  the current default phone app. Keep SIM SMS out until default SMS duties,
-  role checks, and [permission declarations](https://support.google.com/googleplay/android-developer/answer/10208820)
-  are verified. SIP messages are distinct from carrier SMS.
+  the current default phone app. Carrier SIM texting ships in the normal build
+  (#1299): keep the SMS permission declarations reviewed (Play Console
+  declaration for SMS permissions, [permission declarations](https://support.google.com/googleplay/android-developer/answer/10208820))
+  before submission; SIP messages are distinct from carrier SMS.
 - [ ] Before any carrier SMS enablement, verify the persisted inbound-alert preference (`sms_saved_senders_only`, default off = alert all) against the `decideInboundAlert` semantics in `docs/SMS-ROLE-DUTIES.md` §5.
 - [ ] Check each [foreground service and full-screen intent](https://support.google.com/googleplay/android-developer/answer/16558241)
   against actual use. Review the specialUse declaration and background
@@ -119,7 +120,7 @@ issues, CI, prompts and release records.
    python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
    ```
 
-   The 29 initial permissions in `scripts/play-permissions.txt` describe the
+   The 34 permissions in `scripts/play-permissions.txt` describe the
    existing build. They do not establish Play approval. Review each change
    against current policy, purpose, role, runtime tests and disclosures before
    editing that list. Review scoped permissions explicitly in the checker.

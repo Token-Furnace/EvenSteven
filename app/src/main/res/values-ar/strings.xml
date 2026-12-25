@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">حسابات SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
@@ -286,6 +288,7 @@
     <string name="sip_video_support_message">مرحباً فريق دعم %1$s، يرجى تفعيل مكالمات الفيديو SIP على حسابي. عندما يتم عرض فيديو، ترد خوادمكم بـ%2$s. شكراً لكم.</string>
     <string name="sip_video_open_portal">افتح تذكرة دعم في بوابة عملاء %1$s والصق هذه الرسالة</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
+    <string name="ts_embedded_ask_new_signin">اطلب عنوان تسجيل دخول جديد</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
     <string name="ts_embedded_configure">إعداد</string>
@@ -388,6 +391,7 @@
     <string name="msg_status_sending">جارٍ الإرسال</string>
     <string name="msg_status_sent">تم الإرسال</string>
     <string name="msg_status_delivered">تم التسليم</string>
+    <string name="msg_status_rejected">مرفوض</string>
     <string name="msg_status_failed">فشل</string>
     <string name="msg_status_not_confirmed">غير مؤكد</string>
     <string name="notif_carrier_reply">رد</string>

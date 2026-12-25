@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">حساب‌های SIP</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">از طریق %1$s</string>
     <string name="emergency_override_hint">شماره اضطراری — از طریق شبکه موبایل گرفته می‌شود</string>
@@ -270,6 +272,7 @@
     <string name="sip_video_support_message">سلام پشتیبانی %1$s، لطفاً تماس ویدیویی SIP را در حساب من فعال کنید. هنگام پیشنهاد ویدیو، سرورهای شما %2$s پاسخ می‌دهند. متشکرم.</string>
     <string name="sip_video_open_portal">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این پیام را بچسبانید.</string>
     <string name="ts_embedded_sign_in">ورود</string>
+    <string name="ts_embedded_ask_new_signin">درخواست آدرس ورود جدید</string>
     <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
     <string name="ts_embedded_copy">کپی</string>
     <string name="ts_embedded_configure">پیکربندی</string>
@@ -368,6 +371,7 @@
     <string name="msg_status_sending">در حال ارسال</string>
     <string name="msg_status_sent">ارسال شد</string>
     <string name="msg_status_delivered">تحویل داده شد</string>
+    <string name="msg_status_rejected">رد شده</string>
     <string name="msg_status_failed">ناموفق</string>
     <string name="msg_status_not_confirmed">تأییدنشده</string>
     <string name="notif_carrier_reply">پاسخ</string>

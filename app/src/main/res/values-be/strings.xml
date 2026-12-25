@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP-акаўнты</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">Праз %1$s</string>
     <string name="emergency_override_hint">Экстраны нумар — выклік пойдзе праз сотавую сетку</string>
@@ -278,6 +280,7 @@
     <string name="sip_video_support_message">Добры дзень, падтрымка %1$s, калі ласка, уключыце SIP-відэазванкі на маім акаўнце. Калі прапануюць відэа, вашы серверы адказваюць %2$s. Дзякуй.</string>
     <string name="sip_video_open_portal">Адкрыйце заяўку ў падтрымку ў партале кліентаў %1$s і ўстаўце гэта паведамленне</string>
     <string name="ts_embedded_sign_in">Увайсці</string>
+    <string name="ts_embedded_ask_new_signin">Запытаць новы адрас уваходу</string>
     <string name="ts_embedded_login_explainer">Каб увайсці ў свой Tailnet, адкрыйце браўзер або скапіруйце спасылку ніжэй. Імя прылады і URL кіравання задаюцца ў наладах.</string>
     <string name="ts_embedded_copy">Капіяваць</string>
     <string name="ts_embedded_configure">Наладзіць</string>
@@ -378,6 +381,7 @@
     <string name="msg_status_sending">Адпраўка</string>
     <string name="msg_status_sent">Адпраўлена</string>
     <string name="msg_status_delivered">Дастаўлена</string>
+    <string name="msg_status_rejected">Адхілена</string>
     <string name="msg_status_failed">Не ўдалося</string>
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>

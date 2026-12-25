@@ -66,6 +66,8 @@
     <string name="section_sip_accounts">SIP 帳號</string>
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
+    <string name="sip_engine_baresip_unavailable_message" translatable="false">Baresip is not ready yet. Want to help get it there? We would love AI inference donations :)</string>
+    <string name="sip_engine_baresip_fallback_notice" translatable="false">Baresip is not in this build, so your line is using Linphone instead.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">透過 %1$s</string>
     <string name="emergency_override_hint">緊急號碼 — 將透過行動網路撥打</string>
@@ -266,6 +268,7 @@
     <string name="sip_video_support_message">您好，%1$s 客服，請為我的帳號啟用 SIP 視訊通話。當提出視訊時，您的伺服器會回覆 %2$s。謝謝。</string>
     <string name="sip_video_open_portal">在 %1$s 客戶入口網站中開啟支援工單並貼上此訊息。</string>
     <string name="ts_embedded_sign_in">登入</string>
+    <string name="ts_embedded_ask_new_signin">要求新的登入地址</string>
     <string name="ts_embedded_login_explainer">要登入您的 Tailnet，請開啟瀏覽器或複製下方連結。裝置主機名稱和控制 URL 在設定中指定。</string>
     <string name="ts_embedded_copy">複製</string>
     <string name="ts_embedded_configure">設定</string>
@@ -363,6 +366,7 @@
     <string name="msg_status_sending">傳送中</string>
     <string name="msg_status_sent">已傳送</string>
     <string name="msg_status_delivered">已送達</string>
+    <string name="msg_status_rejected">被拒絕</string>
     <string name="msg_status_failed">失敗</string>
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">回覆</string>

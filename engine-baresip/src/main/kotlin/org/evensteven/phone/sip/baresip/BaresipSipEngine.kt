@@ -1821,6 +1821,7 @@ class BaresipSipEngine(
                 // E1-held honest status when a dead episode is suppressed.
                 diagnostics?.registrationChanged(
                     "baresip", event.accountId, event.state, event.detail,
+                    answered = event.state == RegistrationState.REGISTERED,
                 )
                 val status = if (
                     entry != null &&
@@ -1830,9 +1831,17 @@ class BaresipSipEngine(
                         event.accountId,
                         RegistrationState.ERROR,
                         TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                        answered = false,
                     )
                 } else {
-                    AccountStatus(event.accountId, event.state, event.detail)
+                    // #1227: answered=true only for a server-answered
+                    // REGISTERED; sending-time REGISTERING stays false.
+                    AccountStatus(
+                        event.accountId,
+                        event.state,
+                        event.detail,
+                        answered = event.state == RegistrationState.REGISTERED,
+                    )
                 }
                 listener.onRegistrationChanged(status)
             }
