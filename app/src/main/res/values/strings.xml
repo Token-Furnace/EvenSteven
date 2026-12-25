@@ -38,6 +38,7 @@
     <string name="remove">Remove</string>
     <string name="favorites_empty">Add frequent numbers or PBX extensions\nfor one-tap calling</string>
     <string name="recents_empty">Call history is empty</string>
+    <string name="recents_truncated_footer">Only the newest %1$s calls are shown — older calls are still saved</string>
     <string name="recents_time_just_now">Just now</string>
     <string name="recents_time_minutes">%dm</string>
     <string name="recents_time_hours">%dh</string>
@@ -90,6 +91,13 @@
     <string name="call_failure_more_info">More info</string>
     <string name="call_failure_network_said">Network said: %1$s</string>
     <string name="call_failure_android_said">Android said: %1$s</string>
+    <string name="call_failure_server_said">Server said: %1$s</string>
+    <string name="video_call_not_connected">Video call not connected</string>
+    <string name="video_call_not_connected_server_said">Video call not connected. Server said: \"%1$s\"</string>
+    <string name="call_failure_server">Server</string>
+    <string name="call_failure_connection">Connection</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Mobile data</string>
     <string name="call_again">Call again</string>
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>

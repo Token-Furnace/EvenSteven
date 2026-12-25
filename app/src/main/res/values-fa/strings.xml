@@ -34,6 +34,7 @@
     <string name="remove">حذف</string>
     <string name="favorites_empty">شماره‌های پرتکرار یا داخلی‌های PBX را\nبرای تماس سریع اضافه کنید</string>
     <string name="recents_empty">تاریخچه تماس خالی است</string>
+    <string name="recents_truncated_footer">فقط %1$s تماس جدیدتر نشان داده می‌شود — تماس‌های قدیمی‌تر همچنان ذخیره شده‌اند</string>
     <string name="clear_sip_logs">پاک کردن SIP</string>
     <string name="add_to_favorites">افزودن به موردعلاقه‌ها</string>
     <string name="call">تماس</string>
@@ -104,6 +105,13 @@
     <string name="call_failure_more_info">اطلاعات بیشتر</string>
     <string name="call_failure_network_said">پاسخ شبکه: %1$s</string>
     <string name="call_failure_android_said">پاسخ Android: %1$s</string>
+    <string name="call_failure_server_said">پاسخ سرور: %1$s</string>
+    <string name="video_call_not_connected">تماس ویدیویی برقرار نشد</string>
+    <string name="video_call_not_connected_server_said">تماس ویدیویی برقرار نشد. پاسخ سرور: \"%1$s\"</string>
+    <string name="call_failure_server">سرور</string>
+    <string name="call_failure_connection">اتصال</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">داده تلفن همراه</string>
     <string name="call_again">تماس دوباره</string>
     <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
     <string name="dialpad_line_offline">%1$s آفلاین است</string>

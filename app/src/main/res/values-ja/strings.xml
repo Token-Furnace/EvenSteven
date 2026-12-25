@@ -34,6 +34,7 @@
     <string name="remove">削除</string>
     <string name="favorites_empty">よく使う番号や内線番号を追加して\nワンタップで発信できます</string>
     <string name="recents_empty">通話履歴はありません</string>
+    <string name="recents_truncated_footer">最新の %1$s 件の通話のみ表示 — それより古い通話は保存されたままです</string>
     <string name="clear_sip_logs">SIP履歴を消去</string>
     <string name="add_to_favorites">お気に入りに追加</string>
     <string name="call">発信</string>
@@ -104,6 +105,13 @@
     <string name="call_failure_more_info">詳細</string>
     <string name="call_failure_network_said">ネットワークの応答: %1$s</string>
     <string name="call_failure_android_said">Android の応答: %1$s</string>
+    <string name="call_failure_server_said">サーバーの応答: %1$s</string>
+    <string name="video_call_not_connected">ビデオ通話がつながりませんでした</string>
+    <string name="video_call_not_connected_server_said">ビデオ通話がつながりませんでした。サーバーの応答: 「%1$s」</string>
+    <string name="call_failure_server">サーバー</string>
+    <string name="call_failure_connection">接続</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">モバイルデータ</string>
     <string name="call_again">もう一度発信</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
     <string name="dialpad_line_offline">%1$s はオフラインです</string>

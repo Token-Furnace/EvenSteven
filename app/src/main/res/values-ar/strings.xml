@@ -34,6 +34,7 @@
     <string name="remove">إزالة</string>
     <string name="favorites_empty">أضف الأرقام المتكررة أو التحويلات الداخلية\nللاتصال بلمسة واحدة</string>
     <string name="recents_empty">سجل المكالمات فارغ</string>
+    <string name="recents_truncated_footer">تظهر أحدث %1$s مكالمة فقط — المكالمات الأقدم ما زالت محفوظة</string>
     <string name="clear_sip_logs">مسح SIP</string>
     <string name="add_to_favorites">إضافة للمفضلة</string>
     <string name="call">اتصال</string>
@@ -104,6 +105,13 @@
     <string name="call_failure_more_info">مزيد من المعلومات</string>
     <string name="call_failure_network_said">رد الشبكة: %1$s</string>
     <string name="call_failure_android_said">رد Android: %1$s</string>
+    <string name="call_failure_server_said">رد الخادم: %1$s</string>
+    <string name="video_call_not_connected">لم يتم توصيل مكالمة الفيديو</string>
+    <string name="video_call_not_connected_server_said">لم يتم توصيل مكالمة الفيديو. رد الخادم: \"%1$s\"</string>
+    <string name="call_failure_server">الخادم</string>
+    <string name="call_failure_connection">الاتصال</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">بيانات الجوّال</string>
     <string name="call_again">اتصال مرة أخرى</string>
     <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
     <string name="dialpad_line_offline">%1$s غير متصل</string>

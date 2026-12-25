@@ -34,6 +34,7 @@
     <string name="remove">Entfernen</string>
     <string name="favorites_empty">Häufige Nummern oder Nebenstellen\nfür Schnellwahl hinzufügen</string>
     <string name="recents_empty">Anrufliste ist leer</string>
+    <string name="recents_truncated_footer">Nur die neuesten %1$s Anrufe werden angezeigt — ältere Anrufe bleiben gespeichert</string>
     <string name="clear_sip_logs">SIP leeren</string>
     <string name="add_to_favorites">Zu Favoriten</string>
     <string name="call">Anrufen</string>
@@ -104,6 +105,13 @@
     <string name="call_failure_more_info">Mehr Infos</string>
     <string name="call_failure_network_said">Netz meldet: %1$s</string>
     <string name="call_failure_android_said">Android meldet: %1$s</string>
+    <string name="call_failure_server_said">Server meldet: %1$s</string>
+    <string name="video_call_not_connected">Videoanruf nicht verbunden</string>
+    <string name="video_call_not_connected_server_said">Videoanruf nicht verbunden. Server meldet: \"%1$s\"</string>
+    <string name="call_failure_server">Server</string>
+    <string name="call_failure_connection">Verbindung</string>
+    <string name="connection_wifi">WLAN</string>
+    <string name="connection_mobile_data">Mobile Daten</string>
     <string name="call_again">Erneut anrufen</string>
     <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>

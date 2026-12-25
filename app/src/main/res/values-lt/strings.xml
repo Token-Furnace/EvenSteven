@@ -34,6 +34,7 @@
     <string name="remove">Pašalinti</string>
     <string name="favorites_empty">Pridėkite dažnus numerius ar vidinius PBX numerius\ngreitam skambučiui</string>
     <string name="recents_empty">Skambučių istorija tuščia</string>
+    <string name="recents_truncated_footer">Rodomi tik naujausi %1$s skambučiai — senesni skambučiai vis dar išsaugoti</string>
     <string name="clear_sip_logs">Valyti SIP</string>
     <string name="add_to_favorites">Į mėgstamus</string>
     <string name="call">Skambinti</string>
@@ -104,6 +105,13 @@
     <string name="call_failure_more_info">Daugiau informacijos</string>
     <string name="call_failure_network_said">Tinklas pranešė: %1$s</string>
     <string name="call_failure_android_said">„Android“ pranešė: %1$s</string>
+    <string name="call_failure_server_said">Serveris pranešė: %1$s</string>
+    <string name="video_call_not_connected">Vaizdo skambutis nesujungtas</string>
+    <string name="video_call_not_connected_server_said">Vaizdo skambutis nesujungtas. Serveris pranešė: \"%1$s\"</string>
+    <string name="call_failure_server">Serveris</string>
+    <string name="call_failure_connection">Ryšys</string>
+    <string name="connection_wifi">„Wi-Fi“</string>
+    <string name="connection_mobile_data">Mobilieji duomenys</string>
     <string name="call_again">Skambinti dar kartą</string>
     <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
     <string name="dialpad_line_offline">%1$s neprisijungusi</string>

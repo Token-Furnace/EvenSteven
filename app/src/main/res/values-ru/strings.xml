@@ -38,6 +38,7 @@
     <string name="remove">Удалить</string>
     <string name="favorites_empty">Добавьте частые номера или добавочные АТС\nдля вызова в одно касание</string>
     <string name="recents_empty">История вызовов пуста</string>
+    <string name="recents_truncated_footer">Показаны только самые новые %1$s вызовов — более старые вызовы по-прежнему сохранены</string>
     <string name="clear_sip_logs">Очистить SIP</string>
     <string name="add_to_favorites">В избранное</string>
     <string name="call">Позвонить</string>
@@ -110,6 +111,13 @@
     <string name="call_failure_more_info">Подробнее</string>
     <string name="call_failure_network_said">Ответ сети: %1$s</string>
     <string name="call_failure_android_said">Ответ Android: %1$s</string>
+    <string name="call_failure_server_said">Ответ сервера: %1$s</string>
+    <string name="video_call_not_connected">Видеовызов не соединён</string>
+    <string name="video_call_not_connected_server_said">Видеовызов не соединён. Ответ сервера: \"%1$s\"</string>
+    <string name="call_failure_server">Сервер</string>
+    <string name="call_failure_connection">Соединение</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Мобильные данные</string>
     <string name="call_again">Позвонить снова</string>
     <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
     <string name="dialpad_line_offline">%1$s не в сети</string>

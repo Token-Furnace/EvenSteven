@@ -34,6 +34,7 @@
     <string name="remove">Выдаліць</string>
     <string name="favorites_empty">Дадайце частыя нумары ці ўнутраныя нумары АТС\nдля выкліку ў адзін дотык</string>
     <string name="recents_empty">Гісторыя званкоў пустая</string>
+    <string name="recents_truncated_footer">Паказаны толькі найноўшыя %1$s выклікаў — старыя выклікі ўсё яшчэ захаваны</string>
     <string name="clear_sip_logs">Ачысціць SIP</string>
     <string name="add_to_favorites">У абранае</string>
     <string name="call">Патэлефанаваць</string>
@@ -104,6 +105,13 @@
     <string name="call_failure_more_info">Падрабязней</string>
     <string name="call_failure_network_said">Адказ сеткі: %1$s</string>
     <string name="call_failure_android_said">Адказ Android: %1$s</string>
+    <string name="call_failure_server_said">Адказ сервера: %1$s</string>
+    <string name="video_call_not_connected">Відэавыклік не злучаны</string>
+    <string name="video_call_not_connected_server_said">Відэавыклік не злучаны. Адказ сервера: \"%1$s\"</string>
+    <string name="call_failure_server">Сервер</string>
+    <string name="call_failure_connection">Злучэнне</string>
+    <string name="connection_wifi">Wi-Fi</string>
+    <string name="connection_mobile_data">Мабільныя даныя</string>
     <string name="call_again">Патэлефанаваць зноў</string>
     <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
     <string name="dialpad_line_offline">%1$s не ў сетцы</string>

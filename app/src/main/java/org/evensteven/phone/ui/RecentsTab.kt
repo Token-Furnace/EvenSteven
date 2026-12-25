@@ -66,6 +66,7 @@ import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,7 +86,9 @@ internal fun RecentsTab(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onOpenCard: (UnifiedCallRecord) -> Unit,
-    onClearSip: () -> Unit
+    onClearSip: () -> Unit,
+    truncated: Boolean,
+    truncatedCap: Int
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
 
@@ -213,12 +216,21 @@ internal fun RecentsTab(
         }
 
         if (logs.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.recents_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.recents_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                // #1296: the hint survives a filter that hides every row.
+                if (truncated) {
+                    RecentsTruncatedFooter(truncatedCap)
+                }
             }
         } else {
             LazyColumn(
@@ -240,8 +252,42 @@ internal fun RecentsTab(
                         onOpenCard = { onOpenCard(rec) }
                     )
                 }
+                // #1296: the list stopped at a history cap, so say that older
+                // calls exist instead of letting them vanish without a hint.
+                if (truncated) {
+                    item {
+                        RecentsTruncatedFooter(truncatedCap)
+                    }
+                }
             }
         }
+    }
+}
+
+/**
+ * #1296: the one row Recents adds when a history source hit its cap: older
+ * calls are still saved but not shown, and the cap is interpolated with the
+ * locale's own thousands grouping (precedent: spam_list_ranges).
+ */
+@Composable
+private fun RecentsTruncatedFooter(cap: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = stringResource(
+                R.string.recents_truncated_footer,
+                NumberFormat.getIntegerInstance().format(cap)
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
