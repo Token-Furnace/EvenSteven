@@ -413,6 +413,14 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // Registration starts a fresh observation window: drop any cache
         // left stale while no observer was registered (dispose window).
         cache = null; blockedCache = null
+        // App-start duty: re-notice held texts never yet announced (their
+        // kept copies are invisible in history). Background, like the
+        // pending-download retry in loadHistory.
+        Thread {
+            runCatching {
+                org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext)
+            }
+        }.start()
         val lock = Any()
         var closed = false
         var observerRegistered = false

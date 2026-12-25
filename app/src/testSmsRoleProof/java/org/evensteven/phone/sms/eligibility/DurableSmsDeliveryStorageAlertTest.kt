@@ -107,7 +107,7 @@ class DurableSmsDeliveryStorageAlertTest {
                 s.startsWith("SELECT generation, received_at, attempted, provider_id") -> {
                     val wire = args[0] as String
                     val row = rows.single { it.wire == wire }
-                    listOf(mapOf("generation" to row.generation, "received_at" to 1L, "attempted" to row.attempted, "provider_id" to row.providerId))
+                    listOf(mapOf("generation" to row.generation, "received_at" to 1L, "attempted" to row.attempted, "provider_id" to row.providerId, "alert_decided" to row.alertDecided))
                 }
                 s.startsWith("SELECT alert_decided") -> {
                     val wire = args[0] as String
@@ -428,7 +428,40 @@ class DurableSmsDeliveryStorageAlertTest {
             // Platform redelivery of the same wire identity after the begun
             // attempt: the user was already told, so no second notice.
             assertEquals(DeliveryStatus.HELD_UNCERTAIN, delivery().deliver(complete).status)
-            assertEquals(listOf("no_provider_row"), reasons)
+            assertEquals(listOf("storage_full"), reasons)
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun redeliveryAfterKilledBeforeNoticeStillAlerts() {
+        val root = File("/var/tmp/opencode/storage-alert-killed-before-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val journal = SqliteDeliveryJournal(FakeJournalDb())
+            val store = FakeStore()
+            val gateway = FakeGateway(ProviderInsert.Failed("storage_full"))
+            var notices = 0
+            // First delivery: the notice itself throws (process died mid-notice
+            // is equivalent): nothing was announced, so nothing may be assumed.
+            var d = DurableSmsDelivery(
+                store, journal, gateway, SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { notices++; throw RuntimeException("notice died") },
+            ) { AlertOutcome.Posted }
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, d.deliver(complete).status)
+            // Redelivery: must tell the user again, not stay quiet on assumption.
+            d = DurableSmsDelivery(
+                store, journal, gateway, SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { notices++; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, d.deliver(complete).status)
+            assertEquals(2, notices)
         } finally {
             release()
             root.deleteRecursively()

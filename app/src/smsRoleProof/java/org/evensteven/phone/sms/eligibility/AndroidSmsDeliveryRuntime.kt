@@ -438,40 +438,87 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    fun build(text: String, onlyCopy: Boolean): Notification = Notification.Builder(context, channel)
+    fun build(text: String): Notification = Notification.Builder(context, channel)
         .setSmallIcon(android.R.drawable.stat_notify_chat)
         .setContentTitle(display)
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))
         .setContentIntent(open)
-        // The not-saved notice is the only copy of the text: tapping or
-        // swiping it away must not destroy it, so it stays until the user
-        // deals with it (ongoing, no auto-cancel). The kept-copy notice
-        // above may be dismissed freely — the text is in the app's store.
-        .setAutoCancel(!onlyCopy)
-        .setOngoing(onlyCopy)
+        // Every held notice carries the text, and the kept copy in our own
+        // store is not rendered by any screen: this notice may be the only
+        // visible copy, so it must not auto-cancel away on tap either.
+        .setAutoCancel(false)
+        .setOngoing(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .build()
-    if (reason == STORE_SAVE_FAILED) {
-        // No copy exists anywhere: the notices carry the whole text, chunked
-        // so a long text is never cut off inside a single notification.
-        val header = context.getString(R.string.notif_sms_not_saved)
-        val parts = UnsavedTextNotice.chunks(complete.message.body)
-        val postedTags = mutableListOf<String>()
-        parts.forEachIndexed { index, chunk ->
-            val text = UnsavedTextNotice.noticeText(header, chunk, index, parts.size)
-            val tag = baseTag + ":" + index
-            if (runCatching { manager.notify(tag, 0, build(text, onlyCopy = true)) }.isSuccess) postedTags += tag
-        }
-        if (postedTags.size == parts.size) return AlertOutcome.Posted
-        // A partial set would leave orphan ongoing fragments and a lying
-        // record: withdraw what did post before reporting suppression.
-        postedTags.forEach { runCatching { manager.cancel(it, 0) } }
-        return AlertOutcome.Suppressed("alert_post_failed")
+    // Both kinds carry the whole text, chunked so a long text is never cut
+    // off inside a single notification. With STORE_SAVE_FAILED no copy
+    // exists anywhere; otherwise the copy in our own store is invisible in
+    // history (provider rows only), so the notice shows the text too.
+    val header = if (reason == STORE_SAVE_FAILED) {
+        context.getString(R.string.notif_sms_not_saved)
+    } else {
+        context.getString(R.string.notif_sms_storage_failed, display)
     }
-    val text = context.getString(R.string.notif_sms_storage_failed, display)
-    manager.notify(baseTag, 0, build(text, onlyCopy = false))
-    return AlertOutcome.Posted
+    val parts = UnsavedTextNotice.chunks(complete.message.body)
+    val postedTags = mutableListOf<String>()
+    parts.forEachIndexed { index, chunk ->
+        val text = UnsavedTextNotice.noticeText(header, chunk, index, parts.size)
+        val tag = baseTag + ":" + index
+        if (runCatching { manager.notify(tag, 0, build(text)) }.isSuccess) postedTags += tag
+    }
+    if (postedTags.size == parts.size) return AlertOutcome.Posted
+    // A partial set would leave orphan ongoing fragments and a lying
+    // record: withdraw what did post before reporting suppression.
+    postedTags.forEach { runCatching { manager.cancel(it, 0) } }
+    return AlertOutcome.Suppressed("alert_post_failed")
+}
+
+/**
+ * App-start duty for held texts: deliveries whose provider insert failed
+ * (journal attempted, no provider row, no storage notice recorded yet) are
+ * re-noticed with their text, because the kept copy in our own store is not
+ * rendered by any screen. A posted notice marks the journal row announced,
+ * so the next start does not re-alert for the same text. Category-only
+ * logging; bodies stay in the notices, never in logs.
+ */
+internal fun notifyHeldTexts(context: Context) {
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        val journal = SqliteDeliveryJournal(sql)
+        val held = runCatching { journal.unacknowledgedHeld() }.getOrDefault(emptyList())
+        for (ref in held) {
+            val row = runCatching {
+                sql.query(
+                    "SELECT subscription_id, sender, reference, body, received_at FROM inbound_sms " +
+                        "WHERE generation = ? AND received_at = ? ORDER BY id LIMIT 1",
+                    listOf(ref.generation, ref.receivedAt),
+                ).firstOrNull()
+            }.getOrNull() ?: continue
+            val complete = IntakeOutcome.Complete(
+                message = org.evensteven.smsinbound.AssembledMessage(
+                    key = org.evensteven.smsinbound.MessageKey(
+                        subscriptionId = (row.getValue("subscription_id") as Number).toInt(),
+                        sender = row.getValue("sender") as String,
+                        reference = (row.getValue("reference") as Number).toInt(),
+                    ),
+                    body = row.getValue("body") as String,
+                    partCount = 1,
+                    completedAt = (row.getValue("received_at") as Number).toLong(),
+                    firstPartAt = (row.getValue("received_at") as Number).toLong(),
+                ),
+                contact = org.evensteven.smsprovider.ContactResult.Missing,
+                wireIdentity = ref.wireIdentity,
+                alertAllowed = true,
+            )
+            val outcome = runCatching {
+                postCarrierStorageFailureAlert(context, complete, "held_at_start")
+            }.getOrDefault(AlertOutcome.Suppressed("alert_post_failed"))
+            if (outcome is AlertOutcome.Posted) {
+                runCatching { journal.markAlertAnnounced(ref.wireIdentity) }
+            }
+        }
+    }
 }
 
 internal fun postCarrierAlert(

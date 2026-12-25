@@ -55,8 +55,16 @@ class UnsavedTextNoticeTest {
             .substringBefore("internal fun postCarrierAlert(")
         assertTrue("glue must chunk the unsaved text", fn.contains("UnsavedTextNotice.chunks"))
         assertTrue("each part is marked", fn.contains("UnsavedTextNotice.noticeText"))
-        assertTrue("only-copy notices stay put (ongoing)", fn.contains("setOngoing(onlyCopy)"))
-        assertTrue("only-copy notices never auto-cancel away", fn.contains("setAutoCancel(!onlyCopy)"))
+        assertTrue("held notices stay put (ongoing)", fn.contains("setOngoing(true)"))
+        assertTrue("held notices never auto-cancel away", fn.contains("setAutoCancel(false)"))
+        assertTrue(
+            "both held kinds carry the text, not only the no-copy kind",
+            fn.contains("R.string.notif_sms_storage_failed") && fn.contains("R.string.notif_sms_not_saved"),
+        )
+        assertTrue(
+            "app-start duty re-notices unacknowledged held rows",
+            fn.contains("fun notifyHeldTexts") && fn.contains("unacknowledgedHeld()"),
+        )
         assertTrue(
             "each storage failure gets its own notice tag",
             fn.contains("\"sms_storage_failed:\" + System.nanoTime()"),
