@@ -17,7 +17,7 @@ class LinphoneVideoUpgrade595CTest {
             "End/Error clears the offer so the screen does not keep it ~25 s",
             end.contains("emitVideoState(key, call, incomingVideoOffer = false)")
         )
-        val released = engine.substringAfter("Call.State.Released -> {")
+        val released = engine.substringAfter("Call.State.Released -> {\n                storedKeyOf")
             .substringBefore("else -> Unit")
         assertTrue(
             "Released clears the offer too",
