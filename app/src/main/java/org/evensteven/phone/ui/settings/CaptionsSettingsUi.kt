@@ -303,155 +303,82 @@ internal fun CaptionsOldModelRow(sizeMb: Int, onDelete: () -> Unit) {
     }
 }
 
-/** Pure rules for changing the slow-phone choice (#834). */
-internal object SlowPhoneCaptionsRules {
-    /** Audio is only ever stored under MY_SIDE_LATER, so leaving it deletes what waits. */
-    fun deletesAudio(from: SlowPhoneCaptions, to: SlowPhoneCaptions): Boolean =
-        from == SlowPhoneCaptions.MY_SIDE_LATER && to != from
-
-    fun needsConfirmation(from: SlowPhoneCaptions, to: SlowPhoneCaptions, pending: Int): Boolean =
-        deletesAudio(from, to) && pending > 0
-}
-
 /**
  * What to do when this phone cannot caption both sides live (#834).
- * [onChoose] gets the choice first; [onDeleteSavedAudio] follows when the user
- * leaves MY_SIDE_LATER, also at [pendingAudio] 0 because the count can be stale.
- * [onCheckAgain] null hides the button.
+ * [onChoose] stores the choice; [onCheckAgain] null hides the button.
  */
 @Composable
 internal fun SlowPhoneCaptionsSettings(
     speed: CaptionSpeed,
     choice: SlowPhoneCaptions,
-    pendingAudio: Int,
     onChoose: (SlowPhoneCaptions) -> Unit,
-    onDeleteSavedAudio: () -> Unit,
     onCheckAgain: (() -> Unit)?,
-    /** #834: without a supported NPU only the saved-audio delete stays. */
-    showChoices: Boolean = true,
 ) {
-    // What the open confirmation will switch to; null = only delete.
-    var confirmOpen by rememberSaveable { mutableStateOf(false) }
-    var confirmChoice by rememberSaveable { mutableStateOf<SlowPhoneCaptions?>(null) }
-
-    fun apply(to: SlowPhoneCaptions) {
-        onChoose(to)
-        if (SlowPhoneCaptionsRules.deletesAudio(choice, to)) onDeleteSavedAudio()
-    }
-
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        if (showChoices) {
-            Text(
-                stringResource(
-                    when (speed) {
-                        CaptionSpeed.FAST -> R.string.caption_speed_fast
-                        CaptionSpeed.SLOW -> R.string.caption_speed_slow
-                        CaptionSpeed.UNKNOWN -> R.string.caption_speed_unknown
+        Text(
+            stringResource(
+                when (speed) {
+                    CaptionSpeed.FAST -> R.string.caption_speed_fast
+                    CaptionSpeed.SLOW -> R.string.caption_speed_slow
+                    CaptionSpeed.UNKNOWN -> R.string.caption_speed_unknown
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_caption_speed"),
+        )
+        if (onCheckAgain != null) {
+            TextButton(
+                onClick = onCheckAgain,
+                modifier = Modifier.testTag("settings_caption_speed_check"),
+            ) { Text(stringResource(R.string.caption_speed_check_again)) }
+        }
+        Text(
+            stringResource(R.string.slow_captions_setting_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        SlowPhoneCaptions.entries.forEach { option ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = option == choice, role = Role.RadioButton) {
+                        if (option != choice) onChoose(option)
                     }
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("settings_caption_speed"),
-            )
-            if (onCheckAgain != null) {
-                TextButton(
-                    onClick = onCheckAgain,
-                    modifier = Modifier.testTag("settings_caption_speed_check"),
-                ) { Text(stringResource(R.string.caption_speed_check_again)) }
-            }
-            Text(
-                stringResource(R.string.slow_captions_setting_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-            SlowPhoneCaptions.entries.forEach { option ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(selected = option == choice, role = Role.RadioButton) {
-                            when {
-                                option == choice -> Unit
-                                SlowPhoneCaptionsRules.needsConfirmation(choice, option, pendingAudio) -> {
-                                    confirmChoice = option
-                                    confirmOpen = true
-                                }
-                                else -> apply(option)
+                    .testTag("settings_slow_captions_${option.name.lowercase()}")
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = option == choice,
+                    onClick = null,
+                    modifier = Modifier.testTag("settings_slow_captions_radio_${option.name.lowercase()}"),
+                )
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(
+                        stringResource(
+                            when (option) {
+                                SlowPhoneCaptions.ASK -> R.string.slow_captions_ask
+                                SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other
+                                SlowPhoneCaptions.OFF -> R.string.slow_captions_off
                             }
-                        }
-                        .testTag("settings_slow_captions_${option.name.lowercase()}")
-                        .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = option == choice,
-                        onClick = null,
-                        modifier = Modifier.testTag("settings_slow_captions_radio_${option.name.lowercase()}"),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    val body = when (option) {
+                        SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other_body
+                        SlowPhoneCaptions.ASK, SlowPhoneCaptions.OFF -> null
+                    }
+                    if (body != null) {
                         Text(
-                            stringResource(
-                                when (option) {
-                                    SlowPhoneCaptions.ASK -> R.string.slow_captions_ask
-                                    SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later
-                                    SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other
-                                    SlowPhoneCaptions.OFF -> R.string.slow_captions_off
-                                }
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
+                            stringResource(body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        val body = when (option) {
-                            SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later_body
-                            SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other_body
-                            SlowPhoneCaptions.ASK, SlowPhoneCaptions.OFF -> null
-                        }
-                        if (body != null) {
-                            Text(
-                                stringResource(body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
                 }
             }
         }
-        if (pendingAudio > 0) {
-            Text(
-                stringResource(R.string.slow_captions_pending, pendingAudio),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.testTag("settings_slow_captions_pending"),
-            )
-            TextButton(
-                onClick = {
-                    confirmChoice = null
-                    confirmOpen = true
-                },
-                modifier = Modifier.testTag("settings_slow_captions_delete"),
-            ) { Text(stringResource(R.string.slow_captions_delete)) }
-        }
-    }
-    if (confirmOpen) {
-        AlertDialog(
-            onDismissRequest = { confirmOpen = false },
-            modifier = Modifier.testTag("settings_slow_captions_confirm"),
-            title = { Text(stringResource(R.string.slow_captions_delete_title)) },
-            text = { Text(stringResource(R.string.slow_captions_delete_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmOpen = false
-                        confirmChoice?.let(::apply) ?: onDeleteSavedAudio()
-                    },
-                    modifier = Modifier.testTag("settings_slow_captions_confirm_delete"),
-                ) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { confirmOpen = false },
-                    modifier = Modifier.testTag("settings_slow_captions_confirm_cancel"),
-                ) { Text(stringResource(R.string.cancel)) }
-            },
-        )
     }
 }

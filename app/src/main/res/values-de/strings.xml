@@ -894,10 +894,7 @@
     <string name="captions_experimental">Experimentell, Wörter können fehlen</string>
     <string name="captions_restart">Die Untertitel starten von selbst wieder.</string>
     <string name="captions_only_other">Nur die andere Person wird untertitelt</string>
-    <string name="captions_near_later">Deine Seite wird nach dem Anruf aufgeschrieben</string>
     <string name="slow_captions_title">Dieses Telefon ist gerade zu langsam, um beide Seiten live zu untertiteln</string>
-    <string name="slow_captions_later">Andere Person live, meine Seite nach dem Anruf</string>
-    <string name="slow_captions_later_body">Dabei wird deine Seite des Anrufs auf diesem Telefon aufgenommen. Die Aufnahme ist verschlüsselt und wird gelöscht, sobald sie aufgeschrieben ist.</string>
     <string name="slow_captions_other">Nur die andere Person</string>
     <string name="slow_captions_other_body">Es wird nichts aufgenommen.</string>
     <string name="slow_captions_off">Untertitel aus</string>
@@ -908,10 +905,6 @@
     <string name="caption_speed_slow">Dieses Telefon kann nur eine Seite auf einmal untertiteln</string>
     <string name="caption_speed_unknown">Untertitel-Tempo: noch nicht geprüft</string>
     <string name="caption_speed_check_again">Erneut prüfen</string>
-    <string name="slow_captions_pending">Anrufe, die noch aufgeschrieben werden: %1$d</string>
-    <string name="slow_captions_delete">Gespeicherten Ton löschen</string>
-    <string name="slow_captions_delete_title">Gespeicherten Ton löschen?</string>
-    <string name="slow_captions_delete_body">Deine Seite der wartenden Anrufe wird nicht aufgeschrieben. Das lässt sich nicht rückgängig machen.</string>
     <string name="transcript_near_pending">Deine Seite wird noch aufgeschrieben</string>
     <string name="transcript_near_failed">Deine Seite konnte nicht aufgeschrieben werden</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

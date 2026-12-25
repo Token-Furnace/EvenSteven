@@ -21,7 +21,7 @@ class CaptionSpeeds(
     private val check: CaptionSpeedCheck?,
     private val stored: (engineKey: String) -> CaptionSpeedRecord,
     private val store: (CaptionSpeedRecord, engineKey: String) -> Unit,
-    /** In a call, also while it only rings, or other work that would make the phone look slow. */
+    /** In a call, also while it only rings or another app uses audio: the phone would look slow. */
     private val busy: () -> Boolean,
     private val background: (() -> Unit) -> Unit,
     private val pause: suspend (ms: Long) -> Unit = ::delay,

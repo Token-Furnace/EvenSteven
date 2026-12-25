@@ -34,7 +34,6 @@ import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.model.CallerNameSource
 import org.evensteven.phone.model.CallOutcome
 import org.evensteven.phone.model.CallTransportType
-import org.evensteven.phone.model.CaptionSegment
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.NearWriteUp
 import org.evensteven.phone.model.callLogLabelRes
@@ -48,7 +47,6 @@ import org.evensteven.phone.report.CrashCapture
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ProcessExitReader
 import org.evensteven.phone.report.StoppedCall
-import org.evensteven.phone.service.NearAudioWriter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -110,15 +108,11 @@ class UnifiedCallLogRepository(
     private val _transcriptCallIds = MutableStateFlow<Set<Long>>(emptySet())
     val transcriptCallIds: StateFlow<Set<Long>> = _transcriptCallIds.asStateFlow()
 
-    /** #834: calls whose own side was saved to be written up after the call. */
+    /** #834/#1280: calls whose own side an older version saved to be written up after the call. */
     private val _nearWriteUps = MutableStateFlow<Map<Long, NearWriteUp>>(emptyMap())
     val nearWriteUps: StateFlow<Map<Long, NearWriteUp>> = _nearWriteUps.asStateFlow()
 
     private val transcripts = CallTranscriptTables(StoreSql())
-
-    /** #834: called off the main thread after call rows were deleted, to delete their saved audio. */
-    @Volatile
-    var onCallRowsDeleted: () -> Unit = {}
 
     private val favoritesGeneration = AtomicLong(0L)
     private val _favorites = MutableStateFlow<List<FavoriteContact>>(emptyList())
@@ -277,9 +271,6 @@ class UnifiedCallLogRepository(
         // Additive defaulted param LAST so all existing callers are unchanged
         // compile-wise; null stores NULL (legacy decode exactly as before).
         causeJson: String? = null,
-        // #834: the own side saved during this call; this call takes it over
-        // and deletes it when the row cannot be stored.
-        nearAudio: NearAudioWriter? = null,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -310,19 +301,10 @@ class UnifiedCallLogRepository(
                     db.endTransaction()
                 }
             }
-            if (rowId == -1L) nearAudio?.discard() else nearAudio?.bind(rowId)
             refreshAll()
             if (rowId == -1L) return@launch
             transcriptFuture?.thenAccept { transcript ->
                 if (transcript != null) attachTranscript(rowId, transcript)
-            }
-            // The end-of-call drain can still add audio, so close it after that.
-            if (nearAudio != null) {
-                if (transcriptFuture == null) {
-                    nearAudio.commit(rowId)
-                } else {
-                    transcriptFuture.whenComplete { _, _ -> ioScope.launch { nearAudio.commit(rowId) } }
-                }
             }
         }
     }
@@ -370,35 +352,18 @@ class UnifiedCallLogRepository(
     }
 
     /**
-     * #834: the write-up's view of this store. Blocking: not for the main
-     * thread. Every change is published in [nearWriteUps].
+     * #834/#1280: the queue of own sides an older version saved. Blocking: not
+     * for the main thread. Every change is published in [nearWriteUps].
      */
     val nearWriteUpQueue: NearWriteUpQueue = object : NearWriteUpQueue {
         override fun pending(): List<PendingNearAudio>? = when {
-            // The history was set aside: no call can own saved audio any more.
+            // The history was set aside: no call row can own saved audio any more.
             store.state == CallHistoryStore.State.QUARANTINED -> emptyList()
             !store.isReady -> null
             else -> runCatching { transcripts.pending() }.getOrNull()
         }
 
-        override fun bind(callId: Long, audioId: String, startMs: Long, nowMs: Long): Boolean =
-            write(false) { it.bind(callId, audioId, startMs, nowMs) }
-
-        override fun seal(callId: Long, endMs: Long) = write(Unit) { it.seal(callId, endMs) }
-
-        override fun setAttempts(callId: Long, attempts: Int) = write(Unit) { it.setAttempts(callId, attempts) }
-
-        override fun addPart(
-            from: PendingNearAudio,
-            nextFrame: Int,
-            resumeMs: Long,
-            near: List<CaptionSegment>,
-            last: Boolean,
-        ): Boolean = write(false, transcriptChanged = true) { it.addPart(from, nextFrame, resumeMs, near, last) }
-
         override fun giveUp(callId: Long) = write(Unit, transcriptChanged = true) { it.giveUp(callId) }
-
-        override fun forget(callId: Long) = write(Unit, transcriptChanged = true) { it.forget(callId) }
 
         private fun <T> write(refused: T, transcriptChanged: Boolean = false, block: (CallTranscriptTables) -> T): T =
             runBlocking {
@@ -482,7 +447,6 @@ class UnifiedCallLogRepository(
                     db.endTransaction()
                 }
             }
-            onCallRowsDeleted()
             refreshAll()
         }
     }
@@ -721,7 +685,6 @@ class UnifiedCallLogRepository(
                     }
                 }
             }
-            onCallRowsDeleted()
             refreshAll()
         }
     }

@@ -21,11 +21,11 @@ class SlowPhoneCaptionsSettingsInstrumentedTest {
     @Test
     fun choiceAndSpeed_roundTrip_andAnotherEngineIsCheckedAgain() {
         SettingsRepository(context).run {
-            setSlowPhoneCaptions(SlowPhoneCaptions.MY_SIDE_LATER)
+            setSlowPhoneCaptions(SlowPhoneCaptions.OTHER_PERSON_ONLY)
             setCaptionSpeed(CaptionSpeedRecord(CaptionSpeed.SLOW, callsBehind = 3), "engine-1")
         }
         val reopened = SettingsRepository(context)
-        assertEquals(SlowPhoneCaptions.MY_SIDE_LATER, reopened.slowPhoneCaptions())
+        assertEquals(SlowPhoneCaptions.OTHER_PERSON_ONLY, reopened.slowPhoneCaptions())
         assertEquals(CaptionSpeedRecord(CaptionSpeed.SLOW, callsBehind = 3), reopened.captionSpeed("engine-1"))
         assertEquals(CaptionSpeedRecord(), reopened.captionSpeed("engine-2"))
     }
@@ -33,7 +33,7 @@ class SlowPhoneCaptionsSettingsInstrumentedTest {
     @Test
     fun backup_carriesNeitherConsentNorSpeed() {
         val repository = SettingsRepository(context)
-        repository.setSlowPhoneCaptions(SlowPhoneCaptions.MY_SIDE_LATER)
+        repository.setSlowPhoneCaptions(SlowPhoneCaptions.OTHER_PERSON_ONLY)
         repository.setCaptionSpeed(CaptionSpeedRecord(CaptionSpeed.FAST), "engine-1")
         val exported = repository.exportPrefs(includeSimHandles = true).getJSONObject("settings")
         listOf(

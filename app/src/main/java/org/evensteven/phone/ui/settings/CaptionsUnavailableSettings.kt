@@ -15,20 +15,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
-import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 
 /**
  * Settings captions on a phone without a supported NPU (#834): the row answers
  * with the NPU dialog, nothing that could start a speech engine is shown, and
- * the old model and waiting audio stay removable.
+ * the old model stays removable.
  */
 @Composable
-internal fun CaptionsUnavailableSettings(
-    pendingNearAudio: Int,
-    onDeleteSavedNearAudio: () -> Unit,
-) {
+internal fun CaptionsUnavailableSettings() {
     val context = LocalContext.current
     var showNpu by rememberSaveable { mutableStateOf(false) }
     var oldModelMb by remember { mutableStateOf<Int?>(null) }
@@ -56,17 +51,6 @@ internal fun CaptionsUnavailableSettings(
                     oldModelMb = withContext(Dispatchers.IO) { oldModelMegabytes(context) }
                 }
             },
-        )
-    }
-    if (pendingNearAudio > 0) {
-        SlowPhoneCaptionsSettings(
-            speed = CaptionSpeed.UNKNOWN,
-            choice = SlowPhoneCaptions.ASK,
-            pendingAudio = pendingNearAudio,
-            onChoose = {},
-            onDeleteSavedAudio = onDeleteSavedNearAudio,
-            onCheckAgain = null,
-            showChoices = false,
         )
     }
 }

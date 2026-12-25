@@ -897,10 +897,7 @@
     <string name="captions_experimental">Experimental, puede omitir palabras</string>
     <string name="captions_restart">Los subtítulos se reanudan solos.</string>
     <string name="captions_only_other">Solo se subtitula a la otra persona</string>
-    <string name="captions_near_later">Tu parte se transcribe después de la llamada</string>
     <string name="slow_captions_title">Este teléfono es demasiado lento en este momento para subtitular ambas partes en directo</string>
-    <string name="slow_captions_later">La otra persona en directo, mi parte después de la llamada</string>
-    <string name="slow_captions_later_body">Esto graba tu parte de la llamada en este teléfono. La grabación se cifra y se elimina en cuanto se transcribe.</string>
     <string name="slow_captions_other">Solo la otra persona</string>
     <string name="slow_captions_other_body">No se graba nada.</string>
     <string name="slow_captions_off">Sin subtítulos</string>
@@ -911,10 +908,6 @@
     <string name="caption_speed_slow">Este teléfono puede subtitular una sola parte a la vez</string>
     <string name="caption_speed_unknown">Velocidad de subtitulado: aún sin comprobar</string>
     <string name="caption_speed_check_again">Comprobar de nuevo</string>
-    <string name="slow_captions_pending">Llamadas pendientes de transcribir: %1$d</string>
-    <string name="slow_captions_delete">Eliminar audio guardado</string>
-    <string name="slow_captions_delete_title">¿Eliminar el audio guardado?</string>
-    <string name="slow_captions_delete_body">Tu parte de las llamadas pendientes no se transcribirá. Esta acción no se puede deshacer.</string>
     <string name="transcript_near_pending">Tu parte todavía se está transcribiendo</string>
     <string name="transcript_near_failed">No se pudo transcribir tu parte</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

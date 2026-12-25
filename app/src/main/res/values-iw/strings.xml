@@ -907,10 +907,7 @@
     <string name="captions_experimental">ניסיוני, ייתכן שמילים יחסרו</string>
     <string name="captions_restart">הכתוביות חוזרות מעצמן.</string>
     <string name="captions_only_other">רק לצד השני יש כתוביות</string>
-    <string name="captions_near_later">הדברים שלך ייכתבו אחרי השיחה</string>
     <string name="slow_captions_title">הטלפון הזה איטי מדי כרגע לכתוביות בזמן אמת לשני הצדדים</string>
-    <string name="slow_captions_later">הצד השני בזמן אמת, הצד שלי אחרי השיחה</string>
-    <string name="slow_captions_later_body">האפשרות הזו מקליטה את הצד שלך בשיחה בטלפון הזה. ההקלטה מוצפנת ונמחקת מיד לאחר שהיא מתומללת.</string>
     <string name="slow_captions_other">רק הצד השני</string>
     <string name="slow_captions_other_body">שום דבר לא מוקלט.</string>
     <string name="slow_captions_off">ללא כתוביות</string>
@@ -921,10 +918,6 @@
     <string name="caption_speed_slow">הטלפון הזה יכול להציג כתוביות לצד אחד בכל פעם</string>
     <string name="caption_speed_unknown">מהירות הכתוביות: עדיין לא נבדקה</string>
     <string name="caption_speed_check_again">בדיקה חוזרת</string>
-    <string name="slow_captions_pending">שיחות שממתינות לתמלול: %1$d</string>
-    <string name="slow_captions_delete">מחיקת האודיו השמור</string>
-    <string name="slow_captions_delete_title">למחוק את האודיו השמור?</string>
-    <string name="slow_captions_delete_body">הצד שלך בשיחות הממתינות לא יתומלל. אי אפשר לבטל את הפעולה.</string>
     <string name="transcript_near_pending">הצד שלך עדיין בתמלול</string>
     <string name="transcript_near_failed">לא ניתן היה לתמלל את הצד שלך</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

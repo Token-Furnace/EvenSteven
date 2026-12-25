@@ -257,10 +257,8 @@ internal fun AppearanceSettingsSection(
     onSetCaptionsEnabled: (Boolean) -> Unit = {},
     captionSpeed: CaptionSpeed = CaptionSpeed.UNKNOWN,
     slowPhoneCaptions: SlowPhoneCaptions = SlowPhoneCaptions.ASK,
-    pendingNearAudio: Int = 0,
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {},
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
-    onDeleteSavedNearAudio: () -> Unit = {},
     onCheckCaptionSpeed: (() -> Unit)? = null,
     engineFree: Boolean = BuildConfig.ENGINE_FREE,
     mlkitEngine: Boolean = BuildConfig.MLKIT_ENGINE,
@@ -478,22 +476,16 @@ internal fun AppearanceSettingsSection(
             onRetry = { MoonshineModelProvisioner.start(context) },
         )
         CaptionsSimLineRows(simLabels)
-        // Waiting audio stays deletable after captions are switched off.
-        if (captionsEnabled || pendingNearAudio > 0) {
+        if (captionsEnabled) {
             SlowPhoneCaptionsSettings(
                 speed = captionSpeed,
                 choice = slowPhoneCaptions,
-                pendingAudio = pendingNearAudio,
                 onChoose = onSetSlowPhoneCaptions,
-                onDeleteSavedAudio = onDeleteSavedNearAudio,
                 onCheckAgain = onCheckCaptionSpeed,
             )
         }
     } else {
-        CaptionsUnavailableSettings(
-            pendingNearAudio = pendingNearAudio,
-            onDeleteSavedNearAudio = onDeleteSavedNearAudio,
-        )
+        CaptionsUnavailableSettings()
     }
 
     if (captionsSupported()) {

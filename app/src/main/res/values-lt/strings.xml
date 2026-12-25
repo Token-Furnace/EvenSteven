@@ -910,10 +910,7 @@
     <string name="captions_experimental">Eksperimentinė funkcija, gali trūkti žodžių</string>
     <string name="captions_restart">Subtitrai atsinaujins savaime.</string>
     <string name="captions_only_other">Subtitrai rodomi tik kitam asmeniui</string>
-    <string name="captions_near_later">Jūsų kalba bus užrašyta po skambučio</string>
     <string name="slow_captions_title">Šis telefonas šiuo metu per lėtas abiejų pusių subtitrams tiesiogiai</string>
-    <string name="slow_captions_later">Kitas asmuo tiesiogiai, mano kalba po skambučio</string>
-    <string name="slow_captions_later_body">Jūsų pokalbio pusė įrašoma šiame telefone. Įrašas užšifruojamas ir ištrinamas, kai tik paverčiamas tekstu.</string>
     <string name="slow_captions_other">Tik kitas asmuo</string>
     <string name="slow_captions_other_body">Niekas neįrašoma.</string>
     <string name="slow_captions_off">Be subtitrų</string>
@@ -924,10 +921,6 @@
     <string name="caption_speed_slow">Šis telefonas vienu metu gali rodyti tik vienos pusės subtitrus</string>
     <string name="caption_speed_unknown">Subtitrų greitis: dar nepatikrintas</string>
     <string name="caption_speed_check_again">Tikrinti dar kartą</string>
-    <string name="slow_captions_pending">Skambučiai, laukiantys pavertimo tekstu: %1$d</string>
-    <string name="slow_captions_delete">Ištrinti išsaugotą garsą</string>
-    <string name="slow_captions_delete_title">Ištrinti išsaugotą garsą?</string>
-    <string name="slow_captions_delete_body">Jūsų kalba iš laukiančių skambučių nebus paversta tekstu. To negalima anuliuoti.</string>
     <string name="transcript_near_pending">Jūsų kalba dar verčiama tekstu</string>
     <string name="transcript_near_failed">Jūsų kalbos nepavyko paversti tekstu</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

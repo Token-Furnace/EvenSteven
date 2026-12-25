@@ -894,10 +894,7 @@
     <string name="captions_experimental">آزمایشی، ممکن است بعضی کلمه‌ها جا بیفتند</string>
     <string name="captions_restart">زیرنویس‌ها خودبه‌خود از سر گرفته می‌شوند.</string>
     <string name="captions_only_other">فقط برای طرف مقابل زیرنویس نمایش داده می‌شود</string>
-    <string name="captions_near_later">صحبت‌های شما پس از تماس نوشته می‌شود</string>
     <string name="slow_captions_title">این تلفن در حال حاضر برای زیرنویس زندهٔ هر دو طرف خیلی کند است</string>
-    <string name="slow_captions_later">طرف مقابل زنده، صحبت‌های من پس از تماس</string>
-    <string name="slow_captions_later_body">این گزینه صدای شما در تماس را روی این تلفن ضبط می‌کند. صدای ضبط‌شده رمزگذاری می‌شود و پس از تبدیل به متن حذف می‌شود.</string>
     <string name="slow_captions_other">فقط طرف مقابل</string>
     <string name="slow_captions_other_body">چیزی ضبط نمی‌شود.</string>
     <string name="slow_captions_off">بدون زیرنویس</string>
@@ -908,10 +905,6 @@
     <string name="caption_speed_slow">این تلفن هر بار فقط برای یک طرف می‌تواند زیرنویس بسازد</string>
     <string name="caption_speed_unknown">سرعت زیرنویس: هنوز بررسی نشده</string>
     <string name="caption_speed_check_again">بررسی دوباره</string>
-    <string name="slow_captions_pending">تماس‌های در انتظار تبدیل به متن: %1$d</string>
-    <string name="slow_captions_delete">حذف صدای ذخیره‌شده</string>
-    <string name="slow_captions_delete_title">صدای ذخیره‌شده حذف شود؟</string>
-    <string name="slow_captions_delete_body">صحبت‌های شما در تماس‌های در انتظار به متن تبدیل نمی‌شود. این کار برگشت‌پذیر نیست.</string>
     <string name="transcript_near_pending">صحبت‌های شما هنوز در حال تبدیل به متن است</string>
     <string name="transcript_near_failed">صحبت‌های شما به متن تبدیل نشد</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

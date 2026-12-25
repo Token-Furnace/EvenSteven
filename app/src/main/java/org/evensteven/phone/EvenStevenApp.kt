@@ -7,6 +7,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.map
 import android.widget.Toast
 import android.app.Application
+import android.media.AudioManager
 import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -69,10 +70,9 @@ import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
 import org.evensteven.phone.service.CaptionSpeeds
+import org.evensteven.phone.service.SavedCallAudioRemoval
 import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
-import org.evensteven.phone.service.NearWriteUps
 import org.evensteven.phone.service.captionSpeedCheck
-import org.evensteven.phone.service.nearWriteUpEngine
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
@@ -108,9 +108,6 @@ class EvenStevenApp : Application() {
     lateinit var sipAccountRepository: SipAccountRepository
         private set
     lateinit var callLogRepository: UnifiedCallLogRepository
-        private set
-    /** #834: the user's own side of a call, saved on slow phones and written up after it. */
-    lateinit var nearWriteUps: NearWriteUps
         private set
     /** #834: whether this phone captions both sides live. */
     lateinit var captionSpeeds: CaptionSpeeds
@@ -514,21 +511,14 @@ class EvenStevenApp : Application() {
             kotlin.concurrent.thread(name = "telemetry2-reconcile") {
                 runCatching { callLogRepository.reconcileTraceRows() }
             }
+            SavedCallAudioRemoval.start(this, callLogRepository)
         }
-        nearWriteUps = NearWriteUps(
-            context = this,
-            callLog = callLogRepository,
-            inCall = { ::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall },
-        )
-        // #834 NPU gate: without a supported NPU no speech engine may load.
-        nearWriteUps.engine = { if (LiveCaptionsSupport.supported()) nearWriteUpEngine(this) else null }
-        nearWriteUps.start()
         captionSpeeds = CaptionSpeeds(
             check = if (LiveCaptionsSupport.supported()) captionSpeedCheck(this) else null,
             stored = settingsRepository::captionSpeed,
             store = settingsRepository::setCaptionSpeed,
-            // A write-up uses the same engine: next to it every phone looks slow.
-            busy = { nearWriteUps.inAnyCall() || nearWriteUps.isWritingUp },
+            // A call, also while another app uses audio, makes the phone look slow.
+            busy = { busyForSpeedCheck() },
             background = { work -> captionSpeedThread.execute(work) },
         )
         voipMessageRepository = VoipMessageRepository(this)
@@ -673,7 +663,6 @@ class EvenStevenApp : Application() {
              */
             sipEngineFactories = discoverSipEngineFactories(),
             counterJoinSplitSeam = CounterJoinSplitSeamAdapter(),
-            nearAudioStore = { nearWriteUps.store },
             captionSpeeds = { captionSpeeds },
         )
         // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
@@ -773,6 +762,13 @@ class EvenStevenApp : Application() {
         wireFlightRecorder()
         callCoordinator.sipTelecomHelper.registerPhoneAccount()
         providerMessages.start()
+    }
+
+    /** #1280: a call, also while another app uses audio, would make the speed check look slow. */
+    private fun busyForSpeedCheck(): Boolean {
+        val mode = getSystemService(AudioManager::class.java)?.mode ?: AudioManager.MODE_NORMAL
+        return (::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall) ||
+            mode != AudioManager.MODE_NORMAL
     }
 
     /**

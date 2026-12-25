@@ -86,7 +86,6 @@ class CaptionsSettingsUiTest {
 
     private fun slowSettings(
         choice: SlowPhoneCaptions,
-        pending: Int,
         calls: MutableList<String>,
         speed: CaptionSpeed = CaptionSpeed.SLOW,
     ) = composeRule.setContent {
@@ -94,62 +93,30 @@ class CaptionsSettingsUiTest {
             SlowPhoneCaptionsSettings(
                 speed = speed,
                 choice = choice,
-                pendingAudio = pending,
                 onChoose = { calls += it.name },
-                onDeleteSavedAudio = { calls += "delete" },
                 onCheckAgain = { calls += "check" },
             )
         }
     }
 
     @Test
-    fun slowPhone_leavingMySideLater_confirmsBeforeDeletingWaitingAudio() {
+    fun slowPhone_changesAtOnce() {
         val calls = mutableListOf<String>()
-        slowSettings(SlowPhoneCaptions.MY_SIDE_LATER, pending = 2, calls = calls)
-
-        composeRule.onNodeWithTag("settings_slow_captions_my_side_later").assertIsSelected()
-        composeRule.onNodeWithTag("settings_slow_captions_off").performClick()
-        composeRule.onNodeWithTag("settings_slow_captions_confirm_cancel").performClick()
-        assertEquals(emptyList<String>(), calls)
-
-        composeRule.onNodeWithTag("settings_slow_captions_off").performClick()
-        composeRule.onNodeWithTag("settings_slow_captions_confirm_delete").performClick()
-        assertEquals(listOf("OFF", "delete"), calls)
-    }
-
-    @Test
-    fun slowPhone_nothingWaiting_changesAtOnce_andHasNoDeleteButton() {
-        val calls = mutableListOf<String>()
-        slowSettings(SlowPhoneCaptions.ASK, pending = 0, calls = calls, speed = CaptionSpeed.UNKNOWN)
+        slowSettings(SlowPhoneCaptions.ASK, calls = calls, speed = CaptionSpeed.UNKNOWN)
 
         composeRule.onNodeWithText(context.getString(R.string.caption_speed_unknown)).assertIsDisplayed()
-        composeRule.onAllNodesWithTag("settings_slow_captions_delete").assertCountEquals(0)
         composeRule.onNodeWithTag("settings_slow_captions_other_person_only").performClick()
         composeRule.onNodeWithTag("settings_caption_speed_check").performClick()
         assertEquals(listOf("OTHER_PERSON_ONLY", "check"), calls)
-    }
-
-    @Test
-    fun slowPhone_deleteSavedAudio_keepsTheChoice() {
-        val calls = mutableListOf<String>()
-        slowSettings(SlowPhoneCaptions.MY_SIDE_LATER, pending = 1, calls = calls)
-
-        composeRule.onNodeWithTag("settings_slow_captions_delete").performClick()
-        composeRule.onNodeWithTag("settings_slow_captions_confirm_delete").performClick()
-        assertEquals(listOf("delete"), calls)
     }
 
     // #834 NPU gate: the unavailable row answers with the dialog, never turns captions on.
 
     @Test
     fun npuRow_tapOpensDialog_closeClosesIt_andNothingIsEnabled() {
-        var deletes = 0
         composeRule.setContent {
             MaterialTheme {
-                CaptionsUnavailableSettings(
-                    pendingNearAudio = 0,
-                    onDeleteSavedNearAudio = { deletes++ },
-                )
+                CaptionsUnavailableSettings()
             }
         }
 
@@ -159,14 +126,13 @@ class CaptionsSettingsUiTest {
         composeRule.onNodeWithText(context.getString(R.string.captions_npu_body)).assertIsDisplayed()
         composeRule.onNodeWithTag("settings_captions_npu_dialog_close").performClick()
         composeRule.onAllNodesWithTag("settings_captions_npu_dialog").assertCountEquals(0)
-        assertEquals(0, deletes)
     }
 
     @Test
     fun npuRow_semantics_oneNode_switchOff_withClickLabel_andEnabled() {
         composeRule.setContent {
             MaterialTheme {
-                CaptionsUnavailableSettings(pendingNearAudio = 0, onDeleteSavedNearAudio = {})
+                CaptionsUnavailableSettings()
             }
         }
 
@@ -293,7 +259,7 @@ class CaptionsSettingsUiTest {
         try {
             composeRule.setContent {
                 MaterialTheme {
-                    CaptionsUnavailableSettings(pendingNearAudio = 0, onDeleteSavedNearAudio = {})
+                    CaptionsUnavailableSettings()
                 }
             }
             composeRule.waitUntil(10_000) { oldModelRows() == 1 }

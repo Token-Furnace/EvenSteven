@@ -894,10 +894,7 @@
     <string name="captions_experimental">Kokeellinen, sanoja voi puuttua</string>
     <string name="captions_restart">Tekstitykset jatkuvat itsestään.</string>
     <string name="captions_only_other">Vain toisen henkilön puhe tekstitetään</string>
-    <string name="captions_near_later">Oma puheesi kirjoitetaan puhelun jälkeen</string>
     <string name="slow_captions_title">Tämä puhelin on juuri nyt liian hidas tekstittämään molempia osapuolia reaaliajassa</string>
-    <string name="slow_captions_later">Toinen heti, oma puheeni puhelun jälkeen</string>
-    <string name="slow_captions_later_body">Tämä tallentaa oman puheesi tähän puhelimeen. Tallenne salataan ja poistetaan heti, kun se on kirjoitettu tekstiksi.</string>
     <string name="slow_captions_other">Vain toinen henkilö</string>
     <string name="slow_captions_other_body">Mitään ei tallenneta.</string>
     <string name="slow_captions_off">Ei tekstityksiä</string>
@@ -908,10 +905,6 @@
     <string name="caption_speed_slow">Tämä puhelin pystyy tekstittämään yhden osapuolen kerrallaan</string>
     <string name="caption_speed_unknown">Tekstitysnopeus: ei vielä tarkistettu</string>
     <string name="caption_speed_check_again">Tarkista uudelleen</string>
-    <string name="slow_captions_pending">Tekstiksi kirjoittamista odottavat puhelut: %1$d</string>
-    <string name="slow_captions_delete">Poista tallennettu ääni</string>
-    <string name="slow_captions_delete_title">Poistetaanko tallennettu ääni?</string>
-    <string name="slow_captions_delete_body">Omaa puhettasi odottavista puheluista ei kirjoiteta tekstiksi. Tätä ei voi kumota.</string>
     <string name="transcript_near_pending">Omaa puhettasi kirjoitetaan vielä tekstiksi</string>
     <string name="transcript_near_failed">Omaa puhettasi ei voitu kirjoittaa tekstiksi</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

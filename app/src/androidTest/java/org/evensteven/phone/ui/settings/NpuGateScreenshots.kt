@@ -40,7 +40,7 @@ class NpuGateScreenshots {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 48.dp)) {
-                        CaptionsUnavailableSettings(pendingNearAudio = 0, onDeleteSavedNearAudio = {})
+                        CaptionsUnavailableSettings()
                     }
                 }
             }

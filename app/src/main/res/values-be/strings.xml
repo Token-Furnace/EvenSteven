@@ -918,10 +918,7 @@
     <string name="captions_experimental">Эксперыментальная функцыя, словы могуць прапускацца</string>
     <string name="captions_restart">Субцітры аднавяцца самі.</string>
     <string name="captions_only_other">Субцітры толькі для суразмоўніка</string>
-    <string name="captions_near_later">Вашы словы будуць запісаны тэкстам пасля выкліку</string>
     <string name="slow_captions_title">Гэты тэлефон зараз занадта павольны для жывых субцітраў абодвух бакоў</string>
-    <string name="slow_captions_later">Суразмоўнік адразу, мае словы пасля выкліку</string>
-    <string name="slow_captions_later_body">Ваш бок размовы запісваецца на гэтым тэлефоне. Запіс зашыфраваны і выдаляецца, як толькі ператвораны ў тэкст.</string>
     <string name="slow_captions_other">Толькі суразмоўнік</string>
     <string name="slow_captions_other_body">Нічога не запісваецца.</string>
     <string name="slow_captions_off">Без субцітраў</string>
@@ -932,10 +929,6 @@
     <string name="caption_speed_slow">Гэты тэлефон можа паказваць субцітры толькі для аднаго боку адначасова</string>
     <string name="caption_speed_unknown">Хуткасць субцітраў: яшчэ не праверана</string>
     <string name="caption_speed_check_again">Праверыць зноў</string>
-    <string name="slow_captions_pending">Выклікі, якія чакаюць ператварэння ў тэкст: %1$d</string>
-    <string name="slow_captions_delete">Выдаліць захаванае аўдыя</string>
-    <string name="slow_captions_delete_title">Выдаліць захаванае аўдыя?</string>
-    <string name="slow_captions_delete_body">Вашы словы з гэтых выклікаў не будуць ператвораны ў тэкст. Гэта нельга адрабіць.</string>
     <string name="transcript_near_pending">Вашы словы яшчэ ператвараюцца ў тэкст</string>
     <string name="transcript_near_failed">Не ўдалося ператварыць вашы словы ў тэкст</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
