@@ -7,8 +7,5 @@
         <service
             android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
             tools:node="remove" />
-        <uses-native-library
-            android:name="libcdsprpc.so"
-            tools:node="remove" />
     </application>
 </manifest>
