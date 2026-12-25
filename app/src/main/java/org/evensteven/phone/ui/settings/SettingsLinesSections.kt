@@ -1,7 +1,6 @@
 package org.evensteven.phone.ui.settings
 
 import android.media.RingtoneManager
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -528,6 +527,7 @@ internal fun SipEngineSection(
     state: SipEngineSettingsState,
     onSelect: (SipEngineKind) -> Unit
 ) {
+    val context = LocalContext.current
     Spacer(Modifier.height(16.dp))
     HorizontalDivider()
     Spacer(Modifier.height(14.dp))
