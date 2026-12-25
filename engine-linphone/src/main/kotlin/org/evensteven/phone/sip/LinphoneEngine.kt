@@ -1904,7 +1904,12 @@ class LinphoneEngine(
         if (btWantedForDial) preselectCommDeviceForDial()
         val key = UUID.randomUUID().toString()
         if (btWantedForDial) holdLocalPlayback(key)
-        val call = invite.start(
+        // #831: an exception anywhere inside INVITE (create/bind/publish)
+        // must release the armed hold before it propagates — otherwise
+        // the hold strands with no gate scheduled, and because the gain
+        // returns only when the LAST record goes, later calls stay silent.
+        val call = try {
+            invite.start(
             create = { core.inviteAddressWithParams(address, params) },
             bind = {
                 calls[key] = it
@@ -1922,8 +1927,12 @@ class LinphoneEngine(
             },
             matches = { keyOf(it) == key },
             terminal = { it.state.isTerminal() },
-            publish = { onCreated(key) }
-        )
+                publish = { onCreated(key) }
+            )
+        } catch (e: Exception) {
+            releaseLocalPlayback(key, "invite exception")
+            throw e
+        }
         if (call == null) {
             detachCallListener(key)
             calls.remove(key)
@@ -1940,20 +1949,19 @@ class LinphoneEngine(
         // dispatch its first media state, so the audio stream starts in the
         // SDK's file mode when this account was configured over adb AND the
         // destination is the echo test.
+        // #831: schedule the release gate straight after a successful
+        // INVITE, before lab/preselect work can throw and strand the
+        // hold. Re-arm first (idempotent, keeps the first start time) in
+        // case anything in bind released it. btWantedForDial already
+        // excludes lab-configured accounts, so no labActive check here.
+        if (btWantedForDial) {
+            holdLocalPlayback(key)
+            schedulePlaybackHoldGate(key, call)
+        }
         val labActive = labAudioBegin(key, accountId, incoming = false, targetUser = resolvedTarget.user)
         // #831 preselect: same pre-media window — choose Bluetooth now so
         // the streams open once on the headset (see preselectBluetoothDevices).
         if (!labActive) preselectBluetoothDevices(key, call)
-        // #831: same pre-media window — poll the headset audio link and
-        // release the playback hold armed above (connected / limit / lost).
-        // Re-arm first: bind's resetMicForNewCall may have fired an
-        // engine-initiated setMute(false) (stale-mute reset) which releases
-        // all holds as an "unmute"; that is not user intent, so restore the
-        // just-armed hold here (idempotent when it survived).
-        if (btWantedForDial && !labActive) {
-            holdLocalPlayback(key)
-            schedulePlaybackHoldGate(key, call)
-        }
         // #831 D5: arm the debug capture probe for the PBX recorder extension
         // (the #831 uplink test). Release builds never arm it.
         if (debugBuild && resolvedTarget.user == CaptureProbePolicy.RECORDER_EXTENSION) {
@@ -2788,14 +2796,24 @@ class LinphoneEngine(
         val liveKeys = calls.keys.filterNot { it in endedKeys }.toSet()
         if (!shouldResetMicForNewCall(key, liveKeys, core.isMicEnabled, muteRequestedForKeys)) return
         log("mic re-enabled for a new call")
-        setMute(false)
+        // Engine-initiated, not a user unmute: do not let it release
+        // playback holds (the outgoing hold is armed before INVITE bind,
+        // which is where this reset runs).
+        internalMuteReset = true
+        try {
+            setMute(false)
+        } finally {
+            internalMuteReset = false
+        }
     }
 
     override fun setMute(muted: Boolean) {
-        // #831: an unmute wins over the outgoing playback hold at once
-        // (the user is present and wants sound; the mic path below is
-        // untouched by the hold either way).
-        if (!muted) releaseAllPlaybackHolds("unmute")
+        // #831: a user's unmute wins over the outgoing playback hold at
+        // once (the user is present and wants sound; the mic path below
+        // is untouched by the hold either way). The engine's own
+        // stale-mute reset drives setMute(false) under internalMuteReset
+        // and must not count as a user unmute.
+        if (!muted && !internalMuteReset) releaseAllPlaybackHolds("unmute")
         if (muted) {
             muteRequestedForKeys.clear()
             muteRequestedForKeys.addAll(calls.keys.filterNot { it in endedKeys })
@@ -3332,42 +3350,62 @@ class LinphoneEngine(
     // goes. A route tap to a non-Bluetooth route, an unmute, call end, or
     // a lost headset releases at once (call sites in applyAudioRoute,
     // setMute, finishCall, and the poller below).
-    private class HeldPlayback(val startedMs: Long, val previousGainDb: Float)
-
-    private val heldPlaybackByKey = mutableMapOf<String, HeldPlayback>()
+    private val playbackHold = PlaybackHoldState(
+        nowMs = { SystemClock.elapsedRealtime() },
+        getGainDb = { runCatching { core.getPlaybackGainDb() }.getOrDefault(0f) },
+        setGainDb = { db -> runCatching { core.setPlaybackGainDb(db) } }
+    )
     private val playbackHoldTasks = mutableMapOf<String, Runnable>()
 
+    // True while resetMicForNewCall drives setMute(false) itself: an
+    // engine-initiated mic reset is not a user unmute and must not
+    // release playback holds (it fires inside INVITE bind, after the
+    // hold is armed).
+    private var internalMuteReset = false
+
     private fun holdLocalPlayback(key: String) {
-        if (key in heldPlaybackByKey) return
-        val previousGainDb = heldPlaybackByKey.values.firstOrNull()?.previousGainDb
-            ?: runCatching { core.getPlaybackGainDb() }.getOrDefault(0f)
-        heldPlaybackByKey[key] = HeldPlayback(SystemClock.elapsedRealtime(), previousGainDb)
-        runCatching { core.setPlaybackGainDb(-80f) }
-        log("playback hold started")
+        if (playbackHold.arm(key)) log("playback hold started")
     }
 
     private fun releaseLocalPlayback(key: String, why: String) {
-        val removed = heldPlaybackByKey.remove(key) ?: return
+        val heldMs = playbackHold.release(key) ?: return
         playbackHoldTasks.remove(key)?.let { mainHandler.removeCallbacks(it) }
-        if (heldPlaybackByKey.isEmpty()) {
-            runCatching { core.setPlaybackGainDb(removed.previousGainDb) }
-        }
-        val heldMs = SystemClock.elapsedRealtime() - removed.startedMs
         log("playback hold released: cause=$why heldMs=$heldMs")
     }
 
-    private fun releaseAllPlaybackHolds(reason: String) {
-        for (heldKey in heldPlaybackByKey.keys.toList()) {
-            releaseLocalPlayback(heldKey, reason)
+    private fun releaseAllPlaybackHolds(why: String) {
+        for (heldKey in playbackHold.keys()) {
+            releaseLocalPlayback(heldKey, why)
         }
+    }
+
+    /**
+     * #831: true when Android's current communication device is a BLE
+     * (LE Audio) headset. Such headsets never report
+     * BluetoothHeadset.isAudioConnected, so without this the hold would
+     * always wait out the whole limit; with output really routed to
+     * Bluetooth it releases on the same terms as SCO. No LE headset was
+     * available to test (noted in the PR).
+     */
+    private fun commDeviceIsBleHeadset(): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            ?: return false
+        am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+    }.getOrDefault(false)
+
+    /** #831: true when the SDK's current output device for this call is Bluetooth — playback is really routed to the headset. */
+    private fun outputIsBluetooth(call: Call): Boolean {
+        val type = call.outputAudioDevice?.type ?: return false
+        return toAudioDeviceKind(type) == AudioDeviceKind.BLUETOOTH
     }
 
     private fun schedulePlaybackHoldGate(key: String, call: Call) {
         playbackHoldTasks.remove(key)?.let { mainHandler.removeCallbacks(it) }
-        val startedMs = heldPlaybackByKey[key]?.startedMs ?: return
+        val startedMs = playbackHold.startedMs(key) ?: return
         lateinit var task: Runnable
         task = Runnable {
-            if (key !in heldPlaybackByKey) return@Runnable
+            if (!playbackHold.isHeld(key)) return@Runnable
             if (closedFlag || shutdownInProgress || key in endedKeys || calls[key] !== call) {
                 releaseLocalPlayback(key, "call ended")
                 return@Runnable
@@ -3376,8 +3414,16 @@ class LinphoneEngine(
                 releaseLocalPlayback(key, "headset lost")
                 return@Runnable
             }
-            if (bluetoothAudioConnectedNow()) {
-                releaseLocalPlayback(key, "headset audio connected")
+            // #831: profile-connected alone is not enough — the SDK output
+            // must really be routed to Bluetooth first (S25 proof: profile
+            // connected at 369 ms, output moved at 491 ms, ~50 ms leaked).
+            if (BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                    headsetAudioConnected = bluetoothAudioConnectedNow(),
+                    outputIsBluetooth = outputIsBluetooth(call),
+                    commDeviceIsBleHeadset = commDeviceIsBleHeadset()
+                )
+            ) {
+                releaseLocalPlayback(key, "headset connected and routed")
                 return@Runnable
             }
             val elapsedMs = SystemClock.elapsedRealtime() - startedMs

@@ -51,9 +51,49 @@ class BluetoothPlaybackHoldPolicyTest {
     }
 
     @Test
+    fun releaseNeedsProfileConnectedAndReallyRouted() {
+        // S25 proof case: profile connected at 369 ms, output routed at
+        // 491 ms — releasing on the first alone leaked ~50 ms.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = true, outputIsBluetooth = false
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = false, outputIsBluetooth = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = false, outputIsBluetooth = false
+            )
+        )
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = true, outputIsBluetooth = true
+            )
+        )
+        // LE Audio: profile never reports audio-connected; the BLE comm
+        // device plus routed output releases instead of the limit.
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = false, outputIsBluetooth = true, commDeviceIsBleHeadset = true
+            )
+        )
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = false, outputIsBluetooth = false, commDeviceIsBleHeadset = true
+            )
+        )
+    }
+
+    @Test
     fun limitIsWithinOneToOneAndHalfSecondsAndExpiresOnBoundary() {
         val limit = BluetoothAudioRoutePolicy.PLAYBACK_HOLD_LIMIT_MS
-        assertTrue(limit in 1000..1500)
+        // Worst connected (~1008 ms) + worst output lag (357 ms) + poll
+        // headroom; pinned so the fit is deliberate, not drifted.
+        assertEquals(1600L, limit)
         assertFalse(BluetoothAudioRoutePolicy.playbackHoldExpired(limit - 1))
         assertTrue(BluetoothAudioRoutePolicy.playbackHoldExpired(limit))
         assertTrue(BluetoothAudioRoutePolicy.playbackHoldExpired(limit + 5000))

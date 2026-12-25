@@ -62,25 +62,43 @@ class BluetoothPlaybackHoldWiringTest {
         body(engine, "private fun bluetoothAudioConnectedNow(): Boolean", "private fun bluetoothHeadsetProfileConnected()")
     }
 
+    private val holdStateSrc: String = listOf(
+        File("../engine-linphone/src/main/kotlin/org/evensteven/phone/sip/PlaybackHoldState.kt"),
+        File("engine-linphone/src/main/kotlin/org/evensteven/phone/sip/PlaybackHoldState.kt"),
+        File("src/engineFull/java/org/evensteven/phone/sip/PlaybackHoldState.kt"),
+        File("app/src/engineFull/java/org/evensteven/phone/sip/PlaybackHoldState.kt")
+    ).first { it.exists() }.readText()
+
     @Test
     fun holdSilencesPlaybackOnlyNeverTheMic() {
-        assertTrue(holdFn.contains("core.setPlaybackGainDb(-80f)"))
+        assertTrue(holdFn.contains("playbackHold.arm(key)"))
         assertFalse("hold must not touch the mic", holdFn.contains("setMicEnabled"))
-        assertTrue(holdFn.contains("core.getPlaybackGainDb()"))
+        assertTrue(engine.contains("PlaybackHoldState("))
+        assertTrue(engine.contains("core.setPlaybackGainDb(db)"))
+        assertTrue(engine.contains("core.getPlaybackGainDb()"))
+        // The -80 dB silence itself lives in the extracted state class,
+        // whose semantics run in PlaybackHoldStateTest (host, fake gain).
+        assertTrue(holdStateSrc.contains("setGainDb(-80f)"))
     }
 
     @Test
     fun makeCallAssertsLinkAndArmsHoldBeforeInvite() {
-        assertBefore(makeCallFn, "preselectCommDeviceForDial()", "val call = invite.start(", "dial assert before INVITE")
-        assertBefore(makeCallFn, "holdLocalPlayback(key)", "val call = invite.start(", "hold armed before INVITE")
+        assertBefore(makeCallFn, "preselectCommDeviceForDial()", "invite.start(", "dial assert before INVITE")
+        assertBefore(makeCallFn, "holdLocalPlayback(key)", "invite.start(", "hold armed before INVITE")
         assertTrue(makeCallFn.contains("shouldHoldPlaybackAtCallStart("))
         assertTrue(makeCallFn.contains("emergencyCall = emergencyDialing"))
         assertTrue(makeCallFn.contains("releaseLocalPlayback(key, \"invite failed\")"))
+        assertTrue(makeCallFn.contains("releaseLocalPlayback(key, \"invite exception\")"))
+        assertBefore(makeCallFn, "schedulePlaybackHoldGate(key, call)", "preselectBluetoothDevices(key, call)", "gate scheduled before preselect")
     }
 
     @Test
     fun gatePollsConnectedSignalLimitAndLostHeadset() {
         assertTrue(gateFn.contains("bluetoothAudioConnectedNow()"))
+        assertTrue(gateFn.contains("shouldReleasePlaybackHold("))
+        assertTrue(gateFn.contains("outputIsBluetooth(call)"))
+        assertTrue(gateFn.contains("commDeviceIsBleHeadset = commDeviceIsBleHeadset()"))
+        assertTrue(gateFn.contains("releaseLocalPlayback(key, \"headset connected and routed\")"))
         assertTrue(gateFn.contains("playbackHoldExpired(elapsedMs)"))
         assertTrue(gateFn.contains("releaseLocalPlayback(key, \"limit\")"))
         assertTrue(gateFn.contains("releaseLocalPlayback(key, \"headset lost\")"))
@@ -105,7 +123,11 @@ class BluetoothPlaybackHoldWiringTest {
         assertTrue(moveFn.contains("releaseLocalPlayback(key, \"route tap\")"))
         assertBefore(applyFn, "route != AudioRoute.BLUETOOTH", "releaseLocalPlayback(heldKey, \"route tap\")", "tap release gated on non-BT route")
 
+        val resetFn = body(engine, "private fun resetMicForNewCall(key: String) {", "override fun setMute(muted: Boolean) {")
+        assertTrue(resetFn.contains("internalMuteReset = true"))
+
         val setMuteFn = body(engine, "override fun setMute(muted: Boolean) {", "tapBridge?.setNearMuted(muted)")
+        assertTrue(setMuteFn.contains("!internalMuteReset"))
         assertTrue(setMuteFn.contains("releaseAllPlaybackHolds(\"unmute\")"))
         assertBefore(setMuteFn, "releaseAllPlaybackHolds(\"unmute\")", "core.setMicEnabled(!muted)", "unmute release precedes mic apply")
 

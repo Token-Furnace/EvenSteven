@@ -290,8 +290,17 @@ object BluetoothAudioRoutePolicy {
     // was up), bounded by PLAYBACK_HOLD_LIMIT_MS, after which playback
     // resumes wherever the call is. A route tap, an unmute, call end, or
     // a lost headset ends the hold at once (engine wiring).
-    /** How long outgoing playback may stay silenced awaiting the headset link. */
-    const val PLAYBACK_HOLD_LIMIT_MS: Long = 1250L
+    /**
+     * How long outgoing playback may stay silenced awaiting the headset
+     * link. Raised from 1250 ms: S25 measured the output moving to
+     * Bluetooth up to 357 ms AFTER profile-connected (7/30 calls), and
+     * the longest connected time on the old release was ~1008 ms, so
+     * 1250 could expire before the route really moved. 1600 ms covers
+     * worst-connected + worst-lag + one poll tick with headroom; the
+     * AND-condition (connected + routed) releases far earlier in the
+     * common case where the output moves first (23/30 calls).
+     */
+    const val PLAYBACK_HOLD_LIMIT_MS: Long = 1600L
 
     /** Playback-hold release poll cadence. */
     const val PLAYBACK_HOLD_POLL_MS: Long = 100L
@@ -306,6 +315,19 @@ object BluetoothAudioRoutePolicy {
         headsetAudioConnected: Boolean,
         emergencyCall: Boolean
     ): Boolean = bluetoothWanted && !headsetAudioConnected && !emergencyCall
+
+    /**
+     * Whether the hold may release early: the headset profile reports
+     * audio CONNECTED *and* the SDK output is really routed to Bluetooth.
+     * Device proof (S25, c7f3fb952b): profile-connected alone released
+     * 122 ms before the output actually moved to Bluetooth, leaking
+     * ~50 ms of far-end sound on the earpiece (1/30 outgoing calls).
+     */
+    fun shouldReleasePlaybackHold(
+        headsetAudioConnected: Boolean,
+        outputIsBluetooth: Boolean,
+        commDeviceIsBleHeadset: Boolean = false
+    ): Boolean = outputIsBluetooth && (headsetAudioConnected || commDeviceIsBleHeadset)
 
     /** Whether the hold has reached its limit and playback resumes wherever the call is. */
     fun playbackHoldExpired(elapsedMs: Long): Boolean = elapsedMs >= PLAYBACK_HOLD_LIMIT_MS
