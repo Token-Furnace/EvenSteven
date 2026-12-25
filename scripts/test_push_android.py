@@ -341,33 +341,6 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         self.assert_problem("outside the push allowlist")
 
-    def test_exported_google_service_in_allowlist(self):
-        # The Google module's own FCM service is the only other push-owned
-        # component allowed to be exported; it stays green as exported=false.
-        google = self.root / "feature-push-google/src/main/AndroidManifest.xml"
-        google.parent.mkdir(parents=True, exist_ok=True)
-        google.write_text(
-            '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
-            "<application>"
-            '<service android:name="org.evensteven.phone.googlepush.'
-            'EvenStevenFirebaseMessagingService" android:exported="true" />'
-            "</application></manifest>"
-        )
-        found = guard.problems(self.root)
-        self.assertFalse(any("outside the push allowlist" in p for p in found), found)
-
-    def test_exported_component_outside_allowlist_google_fails(self):
-        google = self.root / "feature-push-google/src/main/AndroidManifest.xml"
-        google.parent.mkdir(parents=True, exist_ok=True)
-        google.write_text(
-            '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
-            "<application>"
-            '<service android:name="org.evensteven.phone.googlepush.BogusService" '
-            'android:exported="true" />'
-            "</application></manifest>"
-        )
-        self.assert_problem("outside the push allowlist")
-
     # -- #19 slice 4 app push package anti-resurrection ------------------
 
     def test_resurrected_sneaky_push_file_in_app_fails(self):
@@ -904,20 +877,18 @@ class PushAndroidBoundary(unittest.TestCase):
         self.assertTrue(any("Tailscale package query" in line for line in found), found)
 
     def test_app_manifest_fcm_service_fails(self):
-        # Google-slice exact-set equivalent: no FCM messaging service may be
-        # declared in the app (the Linphone removal entry excepted).
+        # No FCM messaging service may be declared in the app manifest
+        # (the Linphone removal entry excepted).
         self.edit(
             APP_MANIFEST,
             "</application>",
-            '    <service android:name="org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService" />\n'
+            '    <service android:name="com.example.ForeignFirebaseMessagingService" />\n'
             "    </application>",
         )
         self.assert_problem("FCM messaging service still declared in app")
 
     def test_merged_manifest_fcm_service_fails(self):
-        # Any FOREIGN FCM messaging service must not merge; the Google module's
-        # own owner service is exempt (it merges legitimately in the
-        # -PgooglePush variant).
+        # Any FCM messaging service must not merge into the merged manifest.
         path = self.write_merged(
             MERGED_TEMPLATE.replace(
                 "</application>",
@@ -927,20 +898,6 @@ class PushAndroidBoundary(unittest.TestCase):
         )
         found = guard.merged_problems(path)
         self.assertTrue(any("must not merge" in line for line in found), found)
-
-    def test_merged_manifest_owner_fcm_service_allowed(self):
-        # #670 checker fix: the owner module's EvenStevenFirebaseMessagingService
-        # merges legitimately in the -PgooglePush variant and must not trip the
-        # merged-manifest FCM confinement.
-        path = self.write_merged(
-            MERGED_TEMPLATE.replace(
-                "</application>",
-                '<service android:name="org.evensteven.phone.googlepush.EvenStevenFirebaseMessagingService" />\n'
-                "</application>",
-            )
-        )
-        found = guard.merged_problems(path)
-        self.assertFalse(any("must not merge" in line for line in found), found)
 
 
 if __name__ == "__main__":

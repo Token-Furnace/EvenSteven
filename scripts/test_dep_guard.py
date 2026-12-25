@@ -484,27 +484,6 @@ class DepGuardTests(unittest.TestCase):
         self.assertIn("Google coordinate 'com.google.firebase:firebase-messaging:1'",
                       result.stdout)
 
-    def test_google_outside_base_closure_is_a_note(self):
-        # A GUARDED Google declaration in :app (outside the base closure,
-        # the full engine app that is deliberately not the default base)
-        # stays informational NOTE, exactly like its engine deps. The
-        # guard is what keeps it out of the default build.
-        def mutate(tree):
-            p = Path(tree) / "app/build.gradle.kts"
-            p.write_text(p.read_text() + (
-                '\nif (providers.gradleProperty("googlePush").isPresent) {\n'
-                "    dependencies {\n"
-                '        implementation("com.google.firebase:firebase-messaging:1")\n'
-                "    }\n"
-                "}\n"))
-        result = self.run_guard(self.make_tree(mutate))
-        self.assert_pass(result)
-        self.assertIn("outside base closure", result.stdout)
-        # Google-specific confinement note, not just the coordinate text in
-        # the declaration listing (ccpump defect on #670).
-        self.assertIn("confined by a declaration guard", result.stdout)
-        self.assertIn("Google coordinate 'com.google.firebase:firebase-messaging:1'",
-                      result.stdout)
 
     def test_google_unguarded_in_app_fails(self):
         # Iceman check on #670: an UNGUARDED Google coordinate in :app
@@ -516,12 +495,6 @@ class DepGuardTests(unittest.TestCase):
         self.assert_fail(self.run_guard(tree),
                          "app/build.gradle.kts", "com.google.firebase")
 
-    def test_google_project_module_in_base_fails(self):
-        tree = self.make_tree(lambda t: append_dependency(
-            t, "shell/build.gradle.kts",
-            'implementation(project(":feature-push-google"))'))
-        self.assert_fail(self.run_guard(tree),
-                         "shell/build.gradle.kts", ":feature-push-google")
 
     def test_google_push_aar_in_base_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
@@ -567,90 +540,11 @@ class DepGuardTests(unittest.TestCase):
 
     # -- Google (FCM) confinement: optional push module only ---------------
 
-    def test_google_push_module_is_confined(self):
-        result = self.run_guard(ROOT)
-        self.assert_pass(result)
-        self.assertIn("Google (FCM) artifacts confined to: "
-                      ":feature-push-google", result.stdout)
-        self.assertIn("confined to a module included only with "
-                      "-PgooglePush", result.stdout)
 
-    def test_google_include_outside_guard_fails(self):
-        def mutate(tree):
-            p = Path(tree) / "settings.gradle.kts"
-            text = p.read_text()
-            old = ('    if (googlePush) {\n'
-                   '        include(":feature-push-google")\n'
-                   '    }\n')
-            self.assertIn(old, text)
-            p.write_text(text.replace(old, "")
-                         + '\ninclude(":feature-push-google")\n')
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google",
-                         "not gated by a Gradle property")
 
-    def test_google_app_dependency_unconditional_fails(self):
-        def mutate(tree):
-            p = Path(tree) / "app/build.gradle.kts"
-            text = p.read_text()
-            self.assertIn("if (googlePush) {", text)
-            p.write_text(text.replace("if (googlePush) {", "if (true) {", 1))
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ':feature-push-google',
-                         "declared outside a -PgooglePush guard")
 
-    def test_google_fdroid_combo_condition_weakened_fails(self):
-        # #708: flipping the combo condition (== "true" -> != "true") lets
-        # Google ON through an F-Droid build; the guard must flag it.
-        def mutate(tree):
-            p = Path(tree) / "settings.gradle.kts"
-            text = p.read_text()
-            old = 'providers.gradleProperty("fdroidWithoutAmr").orNull == "true"'
-            self.assertIn(old, text)
-            p.write_text(
-                text.replace(old,
-                             'providers.gradleProperty("fdroidWithoutAmr").orNull != "true"', 1))
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                          "F-Droid/Google combo guard")
 
-    def test_google_fdroid_combo_guard_removed_fails(self):
-        def mutate(tree):
-            p = Path(tree) / "settings.gradle.kts"
-            text = p.read_text()
-            old = ('if (googlePush && providers.gradleProperty("fdroidWithoutAmr")'
-                   '.orNull == "true") {\n'
-                   '    throw org.gradle.api.GradleException(\n'
-                   '        "-PgooglePush (bare/true) is incompatible with '
-                   '-PfdroidWithoutAmr=true: " +\n'
-                   '            "F-Droid builds must not bundle Firebase/GMS '
-                   '(issue #708)"\n'
-                   '    )\n'
-                   '}\n')
-            self.assertIn(old, text)
-            p.write_text(text.replace(old, ""))
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                          "F-Droid/Google combo guard")
 
-    def test_google_fdroid_combo_throw_neutered_fails(self):
-        # seat 2/2 D4: condition + message kept but throw -> println must
-        # still fail the guard (rejection neutered).
-        def mutate(tree):
-            p = Path(tree) / "settings.gradle.kts"
-            text = p.read_text()
-            old = ('    throw org.gradle.api.GradleException(\n'
-                   '        "-PgooglePush (bare/true) is incompatible with '
-                   '-PfdroidWithoutAmr=true: " +\n'
-                   '            "F-Droid builds must not bundle Firebase/GMS '
-                   '(issue #708)"\n'
-                   '    )\n')
-            self.assertIn(old, text)
-            new = ('    println("-PgooglePush (bare/true) is incompatible with '
-                   '-PfdroidWithoutAmr=true: " +\n'
-                   '            "F-Droid builds must not bundle Firebase/GMS '
-                   '(issue #708)")\n')
-            p.write_text(text.replace(old, new, 1))
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                          "not throwing")
 
     def test_captions_in_engine_free_or_fdroid_builds_fails(self):
         line = "val npuCaptions = !engineFree && !fdroidWithoutAmr\n"
@@ -676,10 +570,10 @@ class DepGuardTests(unittest.TestCase):
 
     def test_feature_module_depending_on_push_android_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
-            t, "feature-push-google/build.gradle.kts",
+            t, "feature-api/build.gradle.kts",
             'testImplementation(project(":feature-push-android"))'))
         self.assert_fail(self.run_guard(tree),
-                         ":feature-push-google", ":feature-push-android",
+                         ":feature-api", ":feature-push-android",
                          "push isolation")
 
     def test_root_subprojects_push_android_fails(self):
@@ -705,152 +599,14 @@ subprojects {
         self.assert_pass(result)
         self.assertNotIn("push isolation", result.stdout)
 
-    def test_google_when_constant_true_with_literal_mention_fails(self):
-        # ccpump #727: branches replaced by constant true, the raw name
-        # surviving only inside the throw string literal must NOT bind.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new, n = re.subn(
-                    r"val googlePush = when \{.*?\n\}",
-                    'val googlePush = when { true -> true '
-                    'else -> throw org.gradle.api.GradleException('
-                    '"Invalid -PgooglePush value \'$googlePushRaw\': x") }',
-                    text, flags=re.S)
-                self.assertEqual(n, 1, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_inverted_polarity_fails(self):
-        # Dispatcher 13:37Z: an inverted when (null -> true, true/false
-        # swapped) reads the property but with opposite polarity and
-        # must NOT bind as a present-guard.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new, n = re.subn(r"(googlePushRaw == null -> )false",
-                                 r"\g<1>true", text)
-                self.assertEqual(n, 1, rel)
-                new = new.replace(
-                    'equals("true", ignoreCase = true) -> true',
-                    'equals("true", ignoreCase = true) -> false')
-                new = new.replace(
-                    'equals("false", ignoreCase = true) -> false',
-                    'equals("false", ignoreCase = true) -> true')
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_always_true_first_branch_fails(self):
-        # ccpump r2 on #727: a prepended always-true branch makes the
-        # canonical branches dead code and must NOT bind.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new = text.replace(
-                    "googlePushRaw == null -> false",
-                    "true -> true\n    googlePushRaw == null -> false", 1)
-                self.assertNotEqual(new, text, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_notnull_true_branch_fails(self):
-        # ccpump glyph r1 on #727 variant: `googlePushRaw != null ->
-        # true` after the null branch turns =false/invalid ON.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new = text.replace(
-                    "googlePushRaw == null -> false",
-                    "googlePushRaw == null -> false\n"
-                    "    googlePushRaw != null -> true", 1)
-                self.assertNotEqual(new, text, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_isnotempty_true_branch_fails(self):
-        # glyph variant: permissive catch-all before else turns
-        # invalid values ON.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new = text.replace(
-                    "    else -> throw",
-                    "    googlePushRaw.isNotEmpty() -> true\n"
-                    "    else -> throw", 1)
-                self.assertNotEqual(new, text, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_else_accepts_fails(self):
-        # ccpump r2: else -> true (invalid accepted, error string kept
-        # in a comment) must NOT bind.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new = text.replace(
-                    "else -> throw org.gradle.api.GradleException(",
-                    "else -> true // throw org.gradle.api.GradleException(", 1)
-                self.assertNotEqual(new, text, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_truthy_nonliteral_branch_fails(self):
-        # ccpump r1 on #727: `isNotBlank() -> !false` accepts invalid
-        # values as ON despite the canonical branches all being present.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new = text.replace(
-                    "    else -> throw",
-                    "    googlePushRaw.isNotBlank() -> !false\n"
-                    "    else -> throw", 1)
-                self.assertNotEqual(new, text, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_negated_empty_fails(self):
-        # ccpump r1 on #727: `!googlePushRaw.isEmpty() -> true` contains
-        # the canonical substring but inverts bare/false semantics.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new = text.replace(
-                    "googlePushRaw.isEmpty() -> true",
-                    "!googlePushRaw.isEmpty() -> true", 1)
-                self.assertNotEqual(new, text, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
-    def test_google_when_compound_result_fails(self):
-        # ccpump r2 on #727: `== null -> false || true` turns absent ON
-        # despite the first result token reading false.
-        def mutate(tree):
-            for rel in ("settings.gradle.kts", "app/build.gradle.kts"):
-                p = Path(tree) / rel
-                text = p.read_text()
-                new = text.replace(
-                    "googlePushRaw == null -> false",
-                    "googlePushRaw == null -> false || true", 1)
-                self.assertNotEqual(new, text, rel)
-                p.write_text(new)
-        self.assert_fail(self.run_guard(self.make_tree(mutate)),
-                         ":feature-push-google")
 
     def test_google_coordinate_in_free_module_fails(self):
         tree = self.make_tree(lambda t: append_dependency(
@@ -869,9 +625,20 @@ subprojects {
                          "shell/build.gradle.kts", "com.google.android.gms")
 
     def test_google_catalog_alias_in_free_module_fails(self):
-        tree = self.make_tree(lambda t: append_dependency(
-            t, "feature-push-android/build.gradle.kts",
-            "implementation(libs.firebase.messaging)"))
+        def mutate(t):
+            catalog = Path(t) / "gradle/libs.versions.toml"
+            text = catalog.read_text().replace(
+                'agp = "8.13.2"', 'agp = "8.13.2"\nfirebaseMessaging = "26.0.3"')
+            text = text.replace(
+                "[plugins]",
+                'firebase-messaging = { group = "com.google.firebase", '
+                'name = "firebase-messaging", version.ref = "firebaseMessaging" }\n\n'
+                "[plugins]")
+            catalog.write_text(text)
+            append_dependency(
+                t, "feature-push-android/build.gradle.kts",
+                "implementation(libs.firebase.messaging)")
+        tree = self.make_tree(mutate)
         self.assert_fail(self.run_guard(tree),
                          "libs.firebase.messaging",
                          "com.google.firebase:firebase-messaging")

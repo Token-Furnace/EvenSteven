@@ -41,36 +41,7 @@ include(":core-routing")
 include(":core-messaging")
 include(":feature-push")
 
-// Optional Google (FCM) push transport switch (#708): value semantics,
-// identical parsing in app/build.gradle.kts (pinned by
-// scripts/test_feature_flags.py). Absent or =false = OFF (free build never
-// contains com.google.firebase / com.google.android.gms); bare
-// -PgooglePush (empty value) and =true = ON (any case, ignoreCase =
-// true; documented bare opt-in preserved); =false = OFF same as absent;
-// any other value is rejected here, before any project is
-// configured. Inherited values (gradle.properties) parse identically via
-// providers.gradleProperty. The F-Droid recipe sets
-// fdroidWithoutAmr=true in gradle.properties; combining it with Google
-// push ON is rejected before building (F-Droid forbids bundled
-// Firebase/GMS).
-val googlePushRaw = providers.gradleProperty("googlePush").orNull
-val googlePush = when {
-    googlePushRaw == null -> false
-    googlePushRaw.isEmpty() -> true
-    googlePushRaw.equals("true", ignoreCase = true) -> true
-    googlePushRaw.equals("false", ignoreCase = true) -> false
-    else -> throw org.gradle.api.GradleException(
-        "Invalid -PgooglePush value '$googlePushRaw': use bare -PgooglePush, -PgooglePush=true or -PgooglePush=false"
-    )
-}
-if (googlePush && providers.gradleProperty("fdroidWithoutAmr").orNull == "true") {
-    throw org.gradle.api.GradleException(
-        "-PgooglePush (bare/true) is incompatible with -PfdroidWithoutAmr=true: " +
-            "F-Droid builds must not bundle Firebase/GMS (issue #708)"
-    )
-}
-// Remote-control switch (#489): identical value semantics to -PgooglePush,
-// parsed again in app/build.gradle.kts (source sets remoteControlOn/Off,
+// Remote-control switch (#489): parsed again in app/build.gradle.kts (source sets remoteControlOn/Off,
 // module edge). Absent or
 // =false = OFF; bare -PremoteControl (empty value) and =true = ON (any
 // case); any other value is rejected here too, before any project is
@@ -101,13 +72,6 @@ if (!providers.gradleProperty("shellOnly").isPresent) {
     // Android adapter layer for push (receiver/service/protocol): only in
     // the full app build, never the standalone shell.
     include(":feature-push-android")
-    // Optional Google (FCM) push transport (parsed above): only when the
-    // switch is ON, so the free build never contains
-    // com.google.firebase / com.google.android.gms
-    // (scripts/check_dep_guard.py proves the confinement).
-    if (googlePush) {
-        include(":feature-push-google")
-    }
     include(":data")
     // #851 event-log foundation: encrypted (SQLCipher) Room storage shared
     // by every lane. Full-app only: the standalone shell has no event log

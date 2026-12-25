@@ -55,18 +55,15 @@ Rules (static, lexical; no Gradle invocation, read-only):
   base-closure declaration that resolves through it is (that is what pulls
   the artifact into the base APK).
 
-Google (FCM) confinement (optional Google push module): any shipping
-declaration of com.google.firebase* / com.google.android.gms* -- by catalog
-alias, libs.findLibrary alias, or literal coordinate -- is a VIOLATION unless
-its module's every settings include(...) sits inside `if (... gradleProperty
-("NAME") ...) { }` blocks AND every project dependency reaching that module
-from another module sits inside a guard testing one of those properties.
-`val googlePush = providers.gradleProperty("googlePush").isPresent` bindings
-are followed, as are issue-#708 value-semantics bindings (`val googlePushRaw =
-providers.gradleProperty("googlePush").orNull` plus `val googlePush = when {
-... }` reading the raw val, resolved transitively). A declaration itself may also carry the opt-in guard (e.g. a
-project dependency inside `if (googlePush) { }`). The token set is broad on
-purpose: com.google.firebase, com.google.android.gms, com.google.android.gcm,
+Google (FCM) confinement: any shipping declaration of com.google.firebase* /
+com.google.android.gms* -- by catalog alias, libs.findLibrary alias, or
+literal coordinate -- is a VIOLATION unless the declaration itself sits inside
+a property-guarded opt-in block (e.g. a dependency inside
+`if (providers.gradleProperty("mlkitEngine").isPresent) { }`) or its module is
+included only under such guards. Presence bindings (`val NAME =
+providers.gradleProperty("NAME").isPresent`) are followed. A declaration itself
+may also carry the opt-in guard. The token set is broad on purpose:
+com.google.firebase, com.google.android.gms, com.google.android.gcm,
 firebase, play-services, embedded-fcm/embedded_fcm and google-push, matching
 module names, catalog aliases, files and string bindings too. A Google
 artifact in the base closure, or under root subprojects/allprojects, is
@@ -124,10 +121,8 @@ except ImportError:  # pragma: no cover - regex fallback below
 DEFAULT_BASES = (":shell",)
 STRONG_ENGINE_WORDS = ("linphone", "baresip")
 GOOGLE_GROUPS = ("com.google.firebase", "com.google.android.gms", "com.google.mlkit")
-# Broad Google push tokens (union of the two slice-7 guard proposals): the
-# free/default build must contain none of them. Google push is an OPTIONAL
-# module that only a Google build variant may put on its classpath.
-GOOGLE_PUSH_TOKENS = (
+# Broad Google tokens: the free/default build must contain none of them.
+GOOGLE_TOKENS = (
     "com.google.firebase",      # all Firebase, incl. firebase-messaging
     "com.google.android.gms",    # Play services / GMS
     "com.google.android.gcm",    # legacy GCM
@@ -240,7 +235,7 @@ def is_google_group(group):
 def has_google_push_token(text):
     """True when [text] names any Google push artifact (broad token set)."""
     low = text.lower()
-    return any(w in low for w in GOOGLE_PUSH_TOKENS)
+    return any(w in low for w in GOOGLE_TOKENS)
 
 
 def is_google_push_module(path):
@@ -452,9 +447,9 @@ def if_property_spans(text):
     """(start_line, end_line, {property: required_present}) per guarded
     `if (...) { ... }` block.
 
-    Directly (`if (providers.gradleProperty("googlePush").isPresent)`) or
-    through a file-local binding (`val googlePush = providers.gradleProperty(
-    "googlePush").isPresent; if (googlePush) { ... }`). Spans are 1-based
+    Directly (`if (providers.gradleProperty("NAME").isPresent)`) or
+    through a file-local binding (`val NAME = providers.gradleProperty(
+    "NAME").isPresent; if (NAME) { ... }`). Spans are 1-based
     line ranges over [text]; the checker never evaluates the condition, it
     only records which property, and which polarity, a block depends on.
     """
@@ -465,76 +460,6 @@ def if_property_spans(text):
                        m.group(2))
         if pm:
             bindings[m.group(1)] = pm.group(1)
-    # Issue #708 value-semantics form: `val googlePush = when { ... }`
-    # whose branches read a property-bound raw val (googlePushRaw)
-    # inherit that property's binding, so `if (googlePush)` guards
-    # resolve to the underlying Gradle property like the presence form.
-    for m in re.finditer(r"\b(?:val|var)\s+([A-Za-z_]\w*)\s*=\s*when\s*\{",
-                         text):
-        i, depth = m.end() - 1, 0
-        while i < len(text):
-            if text[i] == "{":
-                depth += 1
-            elif text[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            i += 1
-        body = text[m.end():i]
-        # Only branch CONDITIONS may create the binding, and only with
-        # value-semantics polarity (ccpump #727 defect): a bound name
-        # mentioned in a throw-message string or comment, constant
-        # branches, or an inverted when (null -> true) must NOT bind.
-        conds = []
-        for line in body.splitlines():
-            stripped = line.strip()
-            if stripped.startswith("//") or "->" not in stripped:
-                continue
-            cond, result = stripped.split("->", 1)
-            conds.append((cond, result.strip()))
-
-        def _branch_result(cond_sub, want):
-            return any(
-                cond_sub in cond and result == want
-                for cond, result in conds
-            )
-
-        if not (_branch_result("== null", "false")
-                and _branch_result("isEmpty()", "true")
-                and _branch_result('equals("true"', "true")
-                and _branch_result('equals("false"', "false")):
-            continue
-        # Exact canonical shape only (ccpump r2/r1 on #727): every
-        # branch must be one of the four canonical condition/result
-        # pairs or a throwing else. Any extra branch - always-true,
-        # permissive catch-all, or truthy non-literal result such as
-        # `!false` / `"true".toBoolean()` - makes the canonical
-        # branches dead or accepts invalid values, so it must not bind.
-        def _canonical(cond, result):
-            # Anchored exact patterns (ccpump #727 r1): a canonical
-            # substring inside a negated/compound condition is NOT
-            # canonical and must not bind.
-            c = cond.strip()
-            if c == "else":
-                return result.startswith("throw")
-            if re.fullmatch(r"googlePushRaw\s*==\s*null", c):
-                return result == "false"
-            if re.fullmatch(r"googlePushRaw\.isEmpty\(\)", c):
-                return result == "true"
-            if re.fullmatch(
-                    r'googlePushRaw\.equals\("true",\s*ignoreCase\s*=\s*true\)', c):
-                return result == "true"
-            if re.fullmatch(
-                    r'googlePushRaw\.equals\("false",\s*ignoreCase\s*=\s*true\)', c):
-                return result == "false"
-            return False
-
-        if len(conds) != 5 or not all(_canonical(c, r) for c, r in conds):
-            continue
-        for bound_name, prop in list(bindings.items()):
-            if any(re.search(rf"\b{re.escape(bound_name)}\b", cond)
-                   for cond, _ in conds):
-                bindings[m.group(1)] = prop
     spans = []
     for m in re.finditer(r"\bif\s*\(", text):
         i, depth = m.end() - 1, 0
@@ -583,7 +508,7 @@ def gated_modules(settings_text):
     unguarded.
 
     A module is only present in a build when all its guard properties match
-    their polarity (e.g. -PgooglePush set, shellOnly unset).
+    their polarity (e.g. -PmlkitEngine set, shellOnly unset).
     """
     spans = if_property_spans(settings_text)
     gated = {}
@@ -608,7 +533,7 @@ def gated_modules(settings_text):
 
 
 def gated_label(props):
-    """-PgooglePush and no -PshellOnly from a property->present map (or a
+    """-PNAME and no -PshellOnly from a property->present map (or a
     plain iterable of required-present names)."""
     if not isinstance(props, dict):
         props = {prop: True for prop in props}
@@ -787,7 +712,7 @@ def check_tree(root, bases):
     root = Path(root)
     result = {"violations": [], "notes": [], "errors": [],
               "modules": [], "records": {}, "closure": [],
-              "root_name": None, "google_owners": {}}
+              "root_name": None}
     if not root.is_dir():
         result["errors"].append(f"root not a directory: {root}")
         return result
@@ -966,7 +891,6 @@ def check_tree(root, bases):
     # a Gradle property, and every project dependency reaching that module
     # must sit inside a guard of one of those properties: either guard alone
     # keeps the artifact out of a build that does not set the property.
-    google_owners = {}
     google_unguarded = set()  # (mod, line) already VIOLATION-reported unguarded
     for mod in all_modules:
         rel, decls = result["records"].get(mod, (None, []))
@@ -984,9 +908,9 @@ def check_tree(root, bases):
                     f"not in a shipping configuration: {d.text} ({reasons})")
                 continue
             # Opt-in guards, two levels: the module's settings include
-            # (B's rule) or the declaration itself (a project dependency
-            # declared inside `if (googlePush) { ... }`). Either keeps the
-            # artifact out of a build that does not set the property.
+            # (B's rule) or the declaration itself (a dependency declared
+            # inside a property-guarded block). Either keeps the artifact
+            # out of a build that does not set the property.
             module_props = gated.get(mod) or {}
             opt_in = {p for p, present in module_props.items() if present}
             decl_guard = enclosing_props(
@@ -1010,9 +934,6 @@ def check_tree(root, bases):
                 google_unguarded.add((mod, d.line))
                 continue
             if opt_in:
-                # Only module-gated owners are tracked: every project
-                # dependency that reaches them must be guarded too.
-                google_owners.setdefault(mod, set()).update(required)
                 confinement = ("confined to a module included only with "
                                + gated_label(module_props))
             else:
@@ -1021,81 +942,6 @@ def check_tree(root, bases):
             result["notes"].append(
                 f"{mod} {d.config} [{where}; {label}]: Google artifact "
                 + confinement + f": {d.text} ({reasons})")
-    owner_mods = dict(google_owners)
-    for mod in all_modules:
-        if mod in owner_mods or not is_google_push_module(mod):
-            continue
-        props = {p for p, present in (gated.get(mod) or {}).items() if present}
-        owner_mods[mod] = props
-    for mod in sorted(owner_mods):
-        props = owner_mods[mod]
-        for src in all_modules:
-            if src == mod:
-                continue
-            rel, decls = result["records"].get(src, (None, []))
-            for d in decls:
-                if mod not in d.projects:
-                    continue
-                if d.applied_all:
-                    continue  # root subprojects/allprojects loop reports it
-                ships, label = classify_config(d.config)
-                if not ships:
-                    continue
-                guard = enclosing_props(
-                    strip_comments((root / rel).read_text(errors="replace")),
-                    d.line) if rel else {}
-                if (src, d.line) in google_violated:
-                    continue  # base-closure walk already reported this decl
-                # any(): one opt-in property on the declaration is enough.
-                # With conjunctive gating (A and B) a dep guarded by only A
-                # is accepted; when A is set but B is not, Gradle fails on
-                # the missing project instead of silently adding Google.
-                if not any(guard.get(prop) is True for prop in props):
-                    props_label = ("a -P" + "/".join(sorted(props)) + " guard"
-                                   if props else "any guard")
-                    result["violations"].append(
-                        f"VIOLATION {src} {d.config}: project {mod} "
-                        f"(Google push) declared outside {props_label}; the "
-                        f"default "
-                        f"build would reach Google artifacts: {d.text} "
-                        f"[{rel}:{d.line}; {label}; guard properties: "
-                        f"{gated_label(guard) or 'none'}]")
-    result["google_owners"] = google_owners
-
-    # #708 F-Droid/Google combo guard: whenever :feature-push-google is
-    # included, settings must reject Google ON together with
-    # fdroidWithoutAmr=true before configuring. A missing, weakened
-    # condition or a lost rejection message lets an F-Droid build bundle
-    # Firebase/GMS, so any of them is a VIOLATION here.
-    if ":feature-push-google" in modules:
-        combo_ok = False
-        m = re.search(
-            r'if\s*\(\s*googlePush\s*&&\s*providers\.gradleProperty\('
-            r'"fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
-            settings_text)
-        if m:
-            i = settings_text.find("{", m.end())
-            if i >= 0:
-                depth, j = 0, i
-                while j < len(settings_text):
-                    if settings_text[j] == "{":
-                        depth += 1
-                    elif settings_text[j] == "}":
-                        depth -= 1
-                        if depth == 0:
-                            break
-                    j += 1
-                body = settings_text[i:j]
-                combo_ok = (
-                    re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(",
-                              body) is not None
-                    and "incompatible with -PfdroidWithoutAmr=true" in body)
-        if not combo_ok:
-            result["violations"].append(
-                "VIOLATION settings.gradle.kts: F-Droid/Google combo guard "
-                "(googlePush ON + fdroidWithoutAmr=true) missing, weakened "
-                "or not throwing (#708): F-Droid builds must not bundle "
-                "Firebase/GMS")
 
     # App-build trigger text, used by the captions check below.
     app_build_trigger_path = root / "app/build.gradle.kts"
@@ -1185,13 +1031,6 @@ def main(argv=None):
         print(f"dep-guard: rootProject.name={res['root_name']}")
     print(f"dep-guard: modules (settings.gradle.kts): "
           f"{', '.join(res['modules']) or '(none)'}")
-    if res["google_owners"]:
-        print("dep-guard: Google (FCM) artifacts confined to: "
-              + ", ".join(
-                  f"{m} (only with {gated_label(ps)})"
-                  for m, ps in sorted(res["google_owners"].items())))
-    else:
-        print("dep-guard: Google (FCM) artifacts: none declared")
     print("dep-guard: declared dependencies by module:")
     for mod in res["modules"]:
         rel, decls = res["records"].get(mod, (None, []))

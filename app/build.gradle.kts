@@ -151,7 +151,7 @@ val withEmbeddedTailscale = !withoutEmbeddedTailscale
 // the source path, chosen here at configuration time (absent-not-excluded
 // moonshine idiom below); this is a build-time property, not a runtime
 // boolean. Lab builds pass -PremoteControl=true (es-ship flag). Parsing
-// mirrors -PgooglePush: absent/=false = OFF, bare/=true (any case) = ON,
+// mirrors absent/=false = OFF, bare/=true (any case) = ON,
 // anything else is rejected.
 val remoteControlRaw = providers.gradleProperty("remoteControl").orNull
 val remoteControl = when {
@@ -180,26 +180,6 @@ if (remoteControl && !withEmbeddedTailscale) {
     throw org.gradle.api.GradleException(
         "-PremoteControl=true is incompatible with -PwithoutEmbeddedTailscale=true: " +
             "the switch-on tailnet relay needs the bridge AAR"
-    )
-}
-
-// Optional Google (FCM) push transport switch (#708): value semantics,
-// identical parsing in settings.gradle.kts (pinned by
-// scripts/test_feature_flags.py). Absent or =false = OFF, so the
-// free/default build has no com.google.firebase / com.google.android.gms
-// artifact (scripts/check_dep_guard.py proves it); bare -PgooglePush
-// (empty value) and =true = ON (any case, ignoreCase = true; documented
-// bare opt-in preserved); =false = OFF same as absent; any other value
-// is rejected. settings.gradle.kts additionally rejects the
-// fdroidWithoutAmr=true + Google-ON combination before configuring.
-val googlePushRaw = providers.gradleProperty("googlePush").orNull
-val googlePush = when {
-    googlePushRaw == null -> false
-    googlePushRaw.isEmpty() -> true
-    googlePushRaw.equals("true", ignoreCase = true) -> true
-    googlePushRaw.equals("false", ignoreCase = true) -> false
-    else -> throw org.gradle.api.GradleException(
-        "Invalid -PgooglePush value '$googlePushRaw': use bare -PgooglePush, -PgooglePush=true or -PgooglePush=false"
     )
 }
 
@@ -303,7 +283,7 @@ android {
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
-        buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
+
         // Mirrors -PversionSuffix=off so tests can skip suffix-carry
         // assertions on opt-out (exact-match release/F-Droid) builds.
         buildConfigField("boolean", "VERSION_SUFFIX_ENABLED", versionSuffixEnabled.toString())
@@ -651,14 +631,6 @@ dependencies {
     implementation(project(":core-messaging"))
     implementation(project(":feature-push"))
     implementation(project(":feature-push-android"))
-    if (googlePush) {
-        // Optional Google push transport: the module is in the build only
-        // when the switch is ON (bare/empty or =true; settings.gradle.kts),
-        // and this line is only evaluated then, so the free build (absent
-        // or =false) can never resolve it. Invalid values are rejected at
-        // configuration before this block runs.
-        implementation(project(":feature-push-google"))
-    }
     implementation(project(":data"))
     // #851 event-log foundation: encrypted Room/SQLCipher storage shared by
     // every lane. Foundation only in this slice - no producer is wired yet.
