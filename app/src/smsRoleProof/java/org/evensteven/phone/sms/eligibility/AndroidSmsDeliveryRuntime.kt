@@ -1147,6 +1147,78 @@ internal fun postCarrierAlert(
 }
 
 /**
+ * A text arrived that the strict inbound decoder refused (#1141): never
+ * silent. Android's own decoder is tried as a fallback for sender and
+ * text (it reads formats the strict adapter refuses, e.g. "3gpp2"); the
+ * notice shows what it could read and says plainly when it could not.
+ * Body text stays in the notification only, never logged. False when it
+ * could not be shown (no permission, notifications off, role not held —
+ * the role-loss notice covers that path).
+ */
+internal fun postRefusedSmsAlert(context: Context, intent: android.content.Intent): Boolean {
+    if (Build.VERSION.SDK_INT >= 33 &&
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) return false
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!manager.areNotificationsEnabled()) return false
+    if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return false
+    val channel = "sms_carrier"
+    manager.createNotificationChannel(
+        NotificationChannel(channel, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
+    )
+    if (manager.getNotificationChannel(channel)?.importance ==
+        NotificationManager.IMPORTANCE_NONE
+    ) return false
+
+    val decoded = runCatching {
+        android.provider.Telephony.Sms.Intents.getMessagesFromIntent(intent)
+    }.getOrNull().orEmpty()
+    val sender = decoded.firstOrNull()?.originatingAddress?.takeIf(String::isNotBlank)
+    val body = decoded.joinToString("") { it.messageBody.orEmpty() }
+
+    // Open the sender's thread only when the subscription is known; a wrong
+    // subscription would deep-link to a thread that does not exist.
+    val subscriptionId = runCatching { intent.getIntExtra("subscription", -1) }.getOrDefault(-1)
+    val threadKey = if (sender != null && subscriptionId >= 0) {
+        org.evensteven.phone.data.CarrierSmsHistoryMapper.carrierThreadKey(subscriptionId, sender)
+    } else {
+        null
+    }
+    val notifTag = threadKey ?: "sms_refused"
+    val notifId = threadKey?.hashCode() ?: ("sms_refused" + body.hashCode()).hashCode()
+    val openIntent = android.content.Intent(
+        context,
+        org.evensteven.phone.ui.MainActivity::class.java,
+    ).apply {
+        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+            android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (threadKey != null) {
+            putExtra(org.evensteven.phone.ui.MainActivity.EXTRA_OPEN_MESSAGE_THREAD, threadKey)
+        }
+    }
+    val openPending = android.app.PendingIntent.getActivity(
+        context, notifId, openIntent,
+        android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+            android.app.PendingIntent.FLAG_IMMUTABLE,
+    )
+    val notification = Notification.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle(sender ?: context.getString(R.string.tab_messages))
+        .setContentText(context.getString(R.string.notif_refused_sms))
+        .setContentIntent(openPending)
+        .setAutoCancel(true)
+        .setOnlyAlertOnce(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .apply {
+            if (body.isNotBlank()) setStyle(Notification.BigTextStyle().bigText(body.take(400)))
+        }
+        .build()
+    manager.notify(notifTag, notifId, notification)
+    return true
+}
+
+/**
  * Says in the shade how a text sent from outside the app ended. "Not sent" is
  * only claimed when that is known. False when it could not be shown.
  */

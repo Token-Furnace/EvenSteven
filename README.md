@@ -38,7 +38,7 @@ tree ships today:
 | Feature | Standard `:app` (full direct build) | F-Droid `:app` (recipe build) | Standalone `:shell` (cellular base, no engines) |
 |---|---|---|---|
 | Linphone engine | Bundled (Maven SDK) | Bundled, built from source by the recipe | None |
-| AMR codec | Required (`libmsamr.so` vendored) | Removed in recipe prebuild | None |
+| AMR codec | `libmsamr.so` vendored for arm64-v8a/armeabi-v7a, but SDK 5.4.129 does not register it, so AMR/AMR-WB are not offered | Removed in recipe prebuild | None |
 | G.729 codec | Required (`libmsbcg729.so`, from pinned bcg729 source) | Built into the source-built SDK | None |
 | Tailscale bridge | Bundled (local AAR) | Built from source in the recipe build | None |
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
@@ -53,9 +53,12 @@ Evidence: Linphone `org.linphone:linphone-sdk-android:5.4.129`
 redirects its Maven repository to `mavenLocal()`, removes `libmsamr.so`,
 strips Firebase from the source Linphone tree, and builds the Tailscale
 bridge via `scripts/build-tailscale-bridge.sh`
-(`fdroid/org.evensteven.phone.yml`); AMR required in the standard variant
-and forbidden in the F-Droid variant, and `libgojni.so`/`liblinphone.so`
-required in both (`scripts/check-distribution.sh`); Firebase/GMS groups
+(`fdroid/org.evensteven.phone.yml`); `libmsamr.so` is packaged (and
+required by the pre-build gate) in the standard variant but is not registered
+by SDK 5.4.129, so AMR/AMR-WB are not offered there; the F-Droid recipe
+removes it and sets `fdroidWithoutAmr`, and the settings filter hides AMR in
+that variant too, and `libgojni.so`/`liblinphone.so` are required in both
+(`scripts/check-distribution.sh`); Firebase/GMS groups
 excluded in `app/build.gradle.kts` and the Firebase service removed at
 manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
 `:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver,
@@ -225,7 +228,15 @@ Please remove account details, phone numbers and private logs before filing issu
 ### Encrypted SIP Audio, Video & Messaging
 - **End-to-End & Media Encryption:** Per-account media encryption selector supporting **SRTP**, **DTLS-SRTP**, and **ZRTP (E2E)** with an optional *"Require encryption"* strict mode, live lock indicator in `InCallActivity`, interactive **ZRTP SAS 4-character verification dialog**, and **SIP over TLS**.
 - **SIP Video Calls (Direct & Over Tailscale):** Dedicated **Audio** and **Video** dialpad actions for SIP lines (with on-demand `CAMERA` permission), full-screen remote video + draggable/tappable local camera PiP preview, front/rear camera switching, incoming *"Answer with video"* option, mid-call audio-to-video re-INVITE upgrade/accept/decline, and Android 14/15-compliant dynamic `FOREGROUND_SERVICE_CAMERA` handling.
-- **Audio Codec Manager + AMR-NB / AMR-WB:** Reorder and toggle SIP speech codecs (`Opus`, `G.722`, `G.729`, `AMR-WB`, `AMR`, `PCMU`, `PCMA`, `Speex`, `GSM`, `iLBC`) with mandatory `PCMU`/`PCMA` fallback protection. Includes compiled `libmsamr.so` (`msamr` + `opencore-amr` + `vo-amrwbenc`) for `arm64-v8a` and `armeabi-v7a`.
+- **Audio Codec Manager:** Reorder and toggle the SIP speech codecs the
+  Linphone core actually registers (`Opus`, `G.722`, `G.729`, `GSM`, `PCMU`,
+  `PCMA`, `Speex` on shipped builds) with mandatory `PCMU`/`PCMA` fallback
+  protection. `libmsamr.so` (`msamr` + `opencore-amr` + `vo-amrwbenc`) is
+  vendored for `arm64-v8a`/`armeabi-v7a`, but SDK 5.4.129 does not register
+  it (there is no public plugin-load API), so AMR/AMR-WB are not offered;
+  the settings list is filtered per ABI/variant, and the AMR-enable block
+  stays dormant until a build registers the plugin. `G.729` comes from
+  `libmsbcg729.so` (see the variant matrix above).
 - **SIP MESSAGE (RFC 3428 / Asterisk & SIP-SMS):** Dedicated **Messages** tab backed by local SQLite, unified canonical `user@domain` threads, delivery status tracking, long-press Copy / Delete single message, and background notifications.
 
 ### Embedded Tailscale (`tsnet`), UnifiedPush / ntfy & System Tailscale Integration

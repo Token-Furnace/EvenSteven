@@ -57,12 +57,12 @@ import org.evensteven.phone.messaging.VoipMessageSendResult
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.RegistrationState
 import org.evensteven.phone.model.SipAccount
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.model.VoipConversation
 import org.evensteven.phone.model.VoipMessage
 import org.evensteven.phone.service.SipCallGuards
 import org.evensteven.phone.sms.carrierFailureText
 import org.evensteven.phone.sms.CarrierSmsHistoryHolder
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.sms.SmsRoleSupportHolder
 import org.evensteven.smsprovider.SmsSubscriptionEligibility
 import org.evensteven.smsprovider.SmsSubscriptionCandidate
@@ -412,7 +412,8 @@ fun MessageThreadSheet(
     /** A text sent from another line is in that line's thread: show it there. */
     onSentInOtherThread: (threadKey: String) -> Unit = {},
     store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
-    onReport: ((url: String) -> Unit)? = null
+    onReport: ((url: String) -> Unit)? = null,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val app = org.evensteven.phone.EvenStevenApp.instance
@@ -701,7 +702,7 @@ fun MessageThreadSheet(
                                         }
                                     }
                                     Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(kind = "toast", text = words)
+                                    eventsSink.text(kind = "toast", text = words)
                                 }
                             }
                         }.start()
@@ -758,7 +759,7 @@ fun MessageThreadSheet(
                     onClick = {
                         pick.launch(
                             androidx.activity.result.PickVisualMediaRequest(
-                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                             ),
                         )
                     },
@@ -795,6 +796,13 @@ fun MessageThreadSheet(
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
                             }
+                        } else if (runCatching { VideoSendGate.tooLargeNow(context, picked.toString(), textBytes, sub) }.getOrElse { false }) {
+                            // #1151: an oversize video cannot go out byte-identical at all: refuse
+                            // before the carrier path is touched, nothing leaves.
+                            val notice = context.getString(R.string.messages_mms_video_too_large)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                threadState = reduceThreadUiState(threadState, ThreadUiEvent.PictureSendSettled(words, SendOutcome.Failed(notice)))
+                            }
                         } else {
                             val result = org.evensteven.phone.sms.CarrierSmsHistoryHolder.sendPicture(
                                 context, sub, conversation.remoteAddress, picked, words,
@@ -827,7 +835,7 @@ fun MessageThreadSheet(
                                 )
                                 if (result !is org.evensteven.phone.messaging.VoipMessageSendResult.Dispatched) {
                                     Toast.makeText(context, failedReason ?: notSent, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(kind = "toast", text = failedReason ?: notSent)
+                                    eventsSink.text(kind = "toast", text = failedReason ?: notSent)
                                 }
                             }
                         }
@@ -849,7 +857,7 @@ fun MessageThreadSheet(
                         if (outcome is SendOutcome.Failed && !shown.get()) {
                             val notSent = context.getString(R.string.messages_mms_picture_not_sent)
                             Toast.makeText(context, notSent, Toast.LENGTH_SHORT).show()
-                            EvenStevenEvents.text(kind = "toast", text = notSent)
+                            eventsSink.text(kind = "toast", text = notSent)
                         }
                     }
                 }
@@ -1000,7 +1008,7 @@ fun MessageThreadSheet(
                 cm?.setPrimaryClip(ClipData.newPlainText("SIP Message", item.body))
                 val copied = context.getString(R.string.messages_copied)
                 Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
-                EvenStevenEvents.text(kind = "toast", text = copied)
+                eventsSink.text(kind = "toast", text = copied)
                 threadState = reduceThreadUiState(threadState, ThreadUiEvent.ActionDismissed)
             },
             onDelete = { item ->
@@ -1269,10 +1277,23 @@ fun NewSipMessageDialog(
         } else null
     }
 
+    val videoTooLargeNotice by produceState<String?>(null, uiState.attachedPicture, uiState.body, uiState.selectedAccountId) {
+        value = if (uiState.attachedPicture != null && uiState.selectedAccountId.startsWith("carrier:")) {
+            val sub = uiState.selectedAccountId.removePrefix("carrier:").toIntOrNull() ?: -1
+            val textBytes = uiState.body.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
+            if (VideoSendGate.tooLarge(dialogContext, uiState.attachedPicture, textBytes, sub)) {
+                dialogContext.getString(R.string.messages_mms_video_too_large)
+            } else null
+        } else null
+    }
+
     NewMessageDialogUi(
         state = dialogState,
         accountOptions = accountOptions,
         gifStillNotice = gifStillNotice,
+        videoTooLargeNotice = videoTooLargeNotice,
+        // #1143: the recovery picker offers SIM lines, so the window wording must not say SIP-only.
+        simRecoveryPickerOffered = isSimLossBlocked,
         // The warning is worded for SIP accounts; a lost SIM has its own reason.
         offlineWarningText = if (dialogState.showOfflineWarning && !isSimLossBlocked) offlineWarning else null,
         onEvent = onEvent,
@@ -1312,7 +1333,7 @@ fun NewSipMessageDialog(
         onAddPicture = {
             pickPicture.launch(
                 androidx.activity.result.PickVisualMediaRequest(
-                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo,
                 ),
             )
         },
