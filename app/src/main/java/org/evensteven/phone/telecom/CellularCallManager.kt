@@ -1070,7 +1070,7 @@ class CellularCallManager(
         RingCall(
             owner = CELL_RING_OWNER_PREFIX + id,
             transport = RingTransport.CELLULAR,
-            accountKey = ringKeyForSim(call.details?.accountHandle?.let(::simLineId)),
+            accountKey = ringAccountKey(call.details?.accountHandle?.let(::simLineId)),
             lineLabel = simRepository.resolveLabelForHandle(call.details?.accountHandle),
             ringing = state == Call.STATE_RINGING,
             occupancy = when (state) {
@@ -1118,7 +1118,7 @@ class CellularCallManager(
      *    that is absent the caller must treat the decision as DEFAULT policy,
      *    never a repository lookup under `sim:unknown`.
      */
-    private fun ringKeyForSim(simId: CallLineId.Sim?): String =
+    private fun ringAccountKey(simId: CallLineId.Sim?): String =
         ringKeyForSimPure(
             simId = simId,
             bindings = simRepository.inventory.value.bindings.map { binding ->
