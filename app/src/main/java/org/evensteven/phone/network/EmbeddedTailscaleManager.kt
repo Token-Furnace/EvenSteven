@@ -57,6 +57,22 @@ data class EmbeddedTailscaleStatus(
 }
 
 /**
+ * Passes each relay-ready event to [onReady] once, through [post].
+ *
+ * Kept outside the manager on purpose (#1256): written inline, `onRelayReady(key)`
+ * meant the listener's own method, so one event posted itself to the main
+ * thread for ever and kept a processor core busy.
+ */
+internal fun relayReadyListener(
+    post: (() -> Unit) -> Unit,
+    onReady: (String) -> Unit,
+): TailnetBridge.RelayReadyListener = object : TailnetBridge.RelayReadyListener {
+    override fun onRelayReady(key: String) {
+        post { onReady(key) }
+    }
+}
+
+/**
  * Manages the embedded userspace Tailscale node (tsnet via gomobile) inside EvenSteven.
  * Does NOT use Android's VpnService slot, allowing users to run another VPN app simultaneously.
  */
@@ -72,6 +88,10 @@ class EmbeddedTailscaleManager(
     // #1209: async relay-setup certificate-date verdict (bridge test connection
     // runs off-thread); default no-op keeps absent-bridge builds compiling.
     private val onRelaySetupDateFailure: (String, Int) -> Unit = { _, _ -> },
+    // #1209 first-dial follow-up: remote-leg ready diagnostics only; the bridge
+    // queues the first connection on readiness itself, so no auto re-register
+    // here (double-REGISTER guard).
+    private val onRelayReady: (String) -> Unit = {},
     // Null factory or bridgePresent == false means the gomobile bridge is
     // absent (feature split not delivered, or an AAR-less #23 build where
     // EvenStevenApp discovers no provider); only
@@ -106,6 +126,7 @@ class EmbeddedTailscaleManager(
     private var relayTestEpoch = 0
     private val relayEnsureEpoch = ConcurrentHashMap<String, Int>()
     private val dateFailureListenerInstalled = AtomicBoolean(false)
+    private val readyListenerInstalled = AtomicBoolean(false)
     private val socksTurnController = SocksTurnRelayController(
         bridgeDelivered = bridgeDelivered,
         bridgeProvider = { nativeBridge },
@@ -657,6 +678,25 @@ class EmbeddedTailscaleManager(
             )
         }.onFailure {
             dateFailureListenerInstalled.set(false)
+        }
+        installRelayReadyListenerOnce()
+    }
+
+    /**
+     * #1209 first-dial follow-up: remote-leg ready diagnostics listener, once.
+     * Deliberately no auto re-register: the bridge already queues the first
+     * loopback connection on readiness, and a wake here would double REGISTER
+     * with the engine's own retry ladder.
+     */
+    private fun installRelayReadyListenerOnce() {
+        if (!bridgeDelivered) return
+        if (!readyListenerInstalled.compareAndSet(false, true)) return
+        runCatching {
+            nativeBridge.installRelayReadyListener(
+                relayReadyListener({ mainHandler.post(it) }, onRelayReady)
+            )
+        }.onFailure {
+            readyListenerInstalled.set(false)
         }
     }
 
