@@ -1359,7 +1359,7 @@
         "toggle"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`AudioCodecsDialog|call:Switch|onCheckedChange={checked->}`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`AudioCodecsDialog|call:Switch|onCheckedChange=null`",
       "dataSource": "AudioCodecInfo.enabled / isMandatoryFallback",
       "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/AudioCodec.kt#`isMandatoryFallback`",
       "enginePaths": {
@@ -1368,7 +1368,7 @@
         "parity": "identical"
       },
       "conditions": "Mandatory fallback is forced checked and disabled. Disabling the last enabled codec is rejected by isAudioCodecToggleAllowed.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`AudioCodecsDialog|call:Switch|onCheckedChange={checked->}`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAccountDialogs.kt#`AudioCodecsDialog|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "audio_codecs_save_button",
@@ -1606,14 +1606,14 @@
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard`",
       "dataSource": "EmbeddedTailscaleState.NEEDS_LOGIN && loginUrl non-blank",
-      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=onToggleEmbedded`",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=null`",
       "enginePaths": {
         "baresip": "shared UI; no engine-specific branch",
         "linphone": "shared UI; no engine-specific branch",
         "parity": "engine-neutral"
       },
       "conditions": "Shown only while the node needs login and a login URL exists.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=onToggleEmbedded`"
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`TailscaleSettingsCard|call:Switch|onCheckedChange=null`"
     },
     {
       "id": "tailscale_login_url",
@@ -2221,7 +2221,7 @@
         "tap"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`PushSettingsCard|call:Switch|onCheckedChange=onTogglePush`",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`PushSettingsCard|call:Switch|onCheckedChange=null`",
       "dataSource": "onConfigureClick callback",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsNetworkSections.kt#`PushSettingsCard`",
       "enginePaths": {
@@ -2768,11 +2768,15 @@
         "stringResource": "R.string.mailbox_no_number",
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
-        "stringResourceOtherNumber": "R.string.mailbox_other_number"
+        "stringResourceOtherNumber": "R.string.mailbox_other_number",
+        "stringResourceGapWarning": "R.string.mailbox_gap_warning",
+        "stringResourceOffLongTexts": "R.string.mailbox_off_long_texts"
       },
       "states": [
         "no_number",
-        "other_number"
+        "other_number",
+        "mailbox_gap",
+        "off_long_texts_warning"
       ],
       "actions": [
         "display only"

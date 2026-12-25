@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">Zvans noraidīts: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Zvans no %1$s noraidīts: šai līnijai nepieciešama šifrēšana, bet zvanītājs to nepiedāvāja.</string>
     <string name="route_err_cellular_failed">Neizdevās veikt SIM zvanu caur Android Telecom.</string>
-    <string name="call_fail_title_failed">Zvans neizdevās</string>
+    <string name="call_not_connected">Zvans nav savienots</string>
+    <string name="call_declined">Zvans noraidīts</string>
+    <string name="call_number_not_found">Numurs nav atrasts</string>
+    <string name="call_failure_more_info">Plašāka informācija</string>
+    <string name="call_failure_network_said">Tīkls ziņoja: %1$s</string>
+    <string name="call_failure_android_said">Android ziņoja: %1$s</string>
+    <string name="call_again">Zvanīt vēlreiz</string>
     <string name="route_err_remote_emergency">Ārkārtas zvani ir bloķēti attālinātā vadībā. Zvaniet šajā ierīcē.</string>
     <string name="dialpad_line_offline">%1$s ir bezsaistē</string>
     <string name="dialpad_sim_no_service">%1$s nav pakalpojuma</string>
@@ -131,6 +137,7 @@
     <string name="phase_dialing">Zvana…</string>
     <string name="phase_ringing">Zvans…</string>
     <string name="phase_incoming">Ienākošais zvans</string>
+    <string name="call_waiting">Gaidīšanas zvans</string>
     <string name="phase_connecting">Savienojas…</string>
     <string name="phase_active">Saruna</string>
     <string name="phase_on_hold">Aizturēts</string>
@@ -294,6 +301,8 @@
     <string name="messages_no_sip_hint">Iespējojiet un reģistrējiet SIP kontu Iestatījumos</string>
     <string name="messages_new">Jauna SIP ziņa</string>
     <string name="messages_from_account">Sūtīt no SIP konta</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI vai numurs (piem. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Ziņa</string>
     <string name="messages_send">Sūtīt</string>
@@ -309,6 +318,7 @@
     <string name="messages_composer_picture">tiek sūtīts kā viena attēla ziņa</string>
     <string name="msg_err_invalid_target">Ievadiet derīgu SIP URI vai numuru</string>
     <string name="msg_err_empty_body">Ziņa nevar būt tukša</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -338,6 +348,8 @@
     <string name="msgserver_failed">Savienošana neizdevās. Parādiet jaunu kodu un mēģiniet vēlreiz.</string>
     <string name="mailbox_no_number">Šeit vēl nevar pienākt īsziņas: ievadiet augstāk šīs līnijas 10 ciparu tālruņa numuru (DID).</string>
     <string name="mailbox_other_number">Saņemtas īsziņas citam numuram, un tās netika parādītas. Pārbaudiet augstāk 10 ciparu tālruņa numuru (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -356,6 +368,7 @@
     <string name="msg_status_not_confirmed">Nepārbaudīts</string>
     <string name="notif_carrier_reply">Atbildēt</string>
     <string name="notif_carrier_not_sent">Nav nosūtīts: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -715,6 +728,7 @@
     <string name="messages_mms_tap_to_retry">Pieskarieties, lai mēģinātu lejupielādēt vēlreiz</string>
     <string name="messages_mms_picture_not_sent">Attēlu nevarēja nosūtīt</string>
     <string name="messages_mms_gif_still_notice">Animēts attēls ir pārāk liels SIM kartei; tiks nosūtīts tikai nekustīgs attēls.</string>
+    <string name="messages_mms_video_too_large">Video ir pārāk liels SIM kartei; nekas netika nosūtīts.</string>
     <string name="messages_mms_group_reply_sender_only">Grupas ziņa, bet jūsu numurs nav zināms. Atbildi saņems tikai sūtītājs.</string>
     <string name="messages_mms_picture_unavailable">Attēls nav pieejams</string>
     <string name="messages_mms_picture_message">Attēlu ziņojums</string>
@@ -988,7 +1002,6 @@
     <string name="counterjoin_offer_original">Oriģināls</string>
     <string name="counterjoin_offer_replacement">Aizstājējs</string>
     <string name="counterjoin_show_parts">Rādīt sākotnējās daļas</string>
-    <string name="call_checking_security">Pārbauda drošību…</string>
     <string name="unencrypted_call_title">NEŠIFRĒTS ZVANS</string>
     <string name="unencrypted_call_audio">Šī zvana skaņa nav šifrēta.</string>
     <string name="unencrypted_call_sip_and_audio">SIP nav šifrēts, un šis zvans arī nav.</string>

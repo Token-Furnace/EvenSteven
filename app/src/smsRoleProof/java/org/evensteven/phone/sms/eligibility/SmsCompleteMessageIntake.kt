@@ -411,11 +411,23 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                 val waitMs = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - queuedMono
                 FlightSmsRxRecorder.emit(SmsRxCode.WORKER_START, f = mapOf("wait_in_queue_ms" to waitMs), id = rxId)
                 try {
-                    val complete = receive(context, intent, durable = true) as? IntakeOutcome.Complete
-                    if (complete != null) delivery(context, complete)
+                    val outcome = receive(context, intent, durable = true)
+                    val complete = outcome as? IntakeOutcome.Complete
+                    if (complete != null) {
+                        delivery(context, complete)
+                    } else if (outcome is IntakeOutcome.Refused) {
+                        // #1141: a text the strict decoder refused must never
+                        // vanish: the shade notice falls back to Android's
+                        // own decoder for sender and text. Duplicates and
+                        // still-assembling parts stay quiet.
+                        runCatching { postRefusedSmsAlert(context, intent) }
+                            .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
+                    }
                 } catch (e: Throwable) {
                     // The failure category is recorded (docs/SMS-ROLE-DUTIES.md), never the payload.
                     log.logSafely("RECEIVER_EXCEPTION category=receiver error=${e.javaClass.simpleName}")
+                    runCatching { postRefusedSmsAlert(context, intent) }
+                        .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
                     FlightSmsRxRecorder.emit(
                         SmsRxCode.EXIT_EXCEPTION,
                         f = FlightSmsRxRecorder.exceptionFields(e),
@@ -442,10 +454,16 @@ class SmsDeliveryEligibilityReceiver internal constructor(
         } catch (e: RejectedExecutionException) {
             // The intake is dropped, recorded by category; the terminal follows QUEUED (spec B.5).
             log.logSafely("RECEIVER_REJECTED category=receiver error=${e.javaClass.simpleName}")
+            // #1141: the text was never taken in; say so in the shade too.
+            runCatching { postRefusedSmsAlert(context, intent) }
+                .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
             FlightSmsRxRecorder.emit(SmsRxCode.EXIT_EXECUTOR_REJECTED, id = rxId)
             finishPending(pending, intent, rxId, deliverMono)
         } catch (e: Throwable) {
             log.logSafely("RECEIVER_EXCEPTION category=receiver error=${e.javaClass.simpleName}")
+            // #1141: the text was never taken in here either; say so too.
+            runCatching { postRefusedSmsAlert(context, intent) }
+                .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
             // Any other unexpected throw after goAsync() (e.g. executor refuse of another
             // kind or a scheduling failure): still one terminal, FINISHED last and
             // pending.finish() so the broadcast window never leaks (spec B.5).

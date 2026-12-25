@@ -40,6 +40,7 @@ import org.evensteven.phone.R
 import org.evensteven.phone.routing.AndroidEmergencyDetector
 import org.evensteven.phone.data.SettingsRepository
 import org.evensteven.phone.data.SimRepository
+import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AudioRoute
 import org.evensteven.phone.model.CallerPresentationDecision
 import org.evensteven.phone.model.callerPresentationLabelRes
@@ -93,7 +94,9 @@ class CellularCallManager(
     private val incomingRing: IncomingRingController,
     private val glyphManager: NothingGlyphManager,
     private val onCallLogDirty: () -> Unit,
-    private val onCellularIncomingWhileSipActive: () -> Unit,
+    // #827: called when a SIM call is answered while a SIP call may be active,
+    // so the coordinator can park SIP at answer time (never at ring time).
+    private val onCellularAnsweredWhileSipActive: () -> Unit,
     // Issue #59 fix 2: a refused cellular merge (no conferenceable leg,
     // no merge capability, or a Telecom call throwing) is silent today;
     // this callback lets the coordinator log that refusal category-only.
@@ -111,7 +114,7 @@ class CellularCallManager(
     // reported here as a CauseChain (primitives only, never raw text). The
     // coordinator publishes it to the shared lastCallFailure slot and logs a
     // category-only line. Defaulted so existing constructions keep compiling.
-    private val onCellularCallFailure: (CauseChain) -> Unit = {},
+    private val onCellularCallFailure: (CauseChain, FailedCallTarget?) -> Unit = { _, _ -> },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -327,12 +330,13 @@ class CellularCallManager(
         if (isIncoming) screenRingingCall(call)
         val quiet = screened.isQuiet(call)
         if (isIncoming) {
-            // #844: before the next line puts an active SIP call on hold, so the
-            // ring decision still sees that the user is on a call.
+            // #844/#827: the ring decision sees the live SIP call (it stays
+            // active while this SIM call rings), so the ringing call gets the
+            // call-waiting tone instead of the full ring. SIP is parked only
+            // when the user answers, never here.
             incomingRing.sync()
         }
         if (isIncoming && !quiet) {
-            onCellularIncomingWhileSipActive()
             glyphManager.startIncomingRing(settingsRepository.isNothingGlyphEnabled())
         }
 
@@ -462,8 +466,20 @@ class CellularCallManager(
                 "preciseCause=${preciseDisconnectCause(cause) ?: "null"} " +
                 "imsCode=${imsCodeOf(cause) ?: "null"}"
         )
-        onCellularCallFailure(chain)
+        onCellularCallFailure(chain, failedCallTarget(call, details))
         return true
+    }
+
+    /** #833: the number and SIM that "Call again" repeats; null for a conference. */
+    private fun failedCallTarget(call: Call, details: android.telecom.Call.Details): FailedCallTarget? {
+        if (details.hasProperty(Call.Details.PROPERTY_CONFERENCE)) return null
+        // No name here: Telecom looks the contact up again for the new call.
+        return FailedCallTarget.of(
+            number = extractNumber(call),
+            lineId = details.accountHandle?.let(::simLineId),
+            displayName = "",
+            withVideo = false,
+        )
     }
 
     /**
@@ -964,11 +980,13 @@ class CellularCallManager(
 
     private fun refreshState(removed: Call? = null) {
         // A quiet call answered on a watch or headset shows up now, and only now
-        // must a SIP call make way for it.
+        // must a SIP call make way for it (#827: at answer time, never at ring
+        // time; ordinary answered calls are caught by the coordinator's
+        // snapshot transition, the app's own answers by its answer dispatch).
         val answeredQuietly = calls.filter {
             it.stateCompat() in ANSWERED_STATES && screened.onAnswered(it)
         }
-        if (answeredQuietly.isNotEmpty()) onCellularIncomingWhileSipActive()
+        if (answeredQuietly.isNotEmpty()) onCellularAnsweredWhileSipActive()
 
         // Telecom may report DISCONNECTED before onCallRemoved or skip that state.
         // Release callback and id first, or a later onCallRemoved would return
