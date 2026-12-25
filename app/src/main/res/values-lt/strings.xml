@@ -278,6 +278,7 @@
     <string name="sip_video_support_message">Sveiki, %1$s pagalba, įjunkite SIP vaizdo skambučius mano paskyroje. Kai siūlomas vaizdas, jūsų serveriai atsako %2$s. Ačiū.</string>
     <string name="sip_video_open_portal">Atidarykite pagalbos užklausą %1$s klientų portale ir įklijuokite šią žinutę.</string>
     <string name="ts_embedded_sign_in">Prisijungti</string>
+    <string name="ts_embedded_ask_new_signin">Prašyti naujo prisijungimo adreso</string>
     <string name="ts_embedded_login_explainer">Norėdami prisijungti prie Tailnet, atidarykite naršyklę arba nukopijuokite žemiau esančią nuorodą. Įrenginio prieglobos vardas ir valdymo URL nustatomi konfigūracijoje.</string>
     <string name="ts_embedded_copy">Kopijuoti</string>
     <string name="ts_embedded_configure">Nustatyti</string>

@@ -44,8 +44,6 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 // :npu); there is no CPU engine. The model is not packaged: see NpuModelFiles.
 val npuCaptions = !engineFree && !fdroidWithoutAmr
 
-val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
-
 if (engineFree && baresipNative) {
     throw org.gradle.api.GradleException(
         "-PbaresipNative is incompatible with -PengineFree: an engine-free build has no baresip"
@@ -123,16 +121,6 @@ val npuCaptionsPackagingExcludes = if (npuCaptions) listOf(
     "lib/*/libonnxruntime.so",
 ) else emptyList()
 
-// Non-Play SMS ship builds only (owner decision 2026-12-18, docs/SMS-NONPLAY-RELEASE.md):
-// enables the smsRoleProof *release* variant for GitHub/F-Droid-style distribution.
-// The Play build never sets either property, so it stays SMS-free by construction.
-val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"
-if (smsProofShip && !smsRoleProof) {
-    throw org.gradle.api.GradleException(
-        "-PsmsProofShip=true requires -PsmsRoleProof=true (see docs/SMS-NONPLAY-RELEASE.md)"
-    )
-}
-
 // Issue #23: -PwithoutEmbeddedTailscale=true builds an AAR-less variant:
 // the gomobile adapter source set and the tailscale-bridge AAR dependency
 // are absent, and the 16K gate does not require libgojni.so. The runtime
@@ -161,16 +149,6 @@ val remoteControl = when {
     remoteControlRaw.equals("false", ignoreCase = true) -> false
     else -> throw org.gradle.api.GradleException(
         "Invalid -PremoteControl value '$remoteControlRaw': use bare -PremoteControl, -PremoteControl=true or -PremoteControl=false"
-    )
-}
-if (remoteControl && smsProofShip) {
-    // A switch-on release candidate must never be publishable: the SMS
-    // ship build is a distribution artifact, so the combination is refused
-    // at configuration time (release/Play jobs additionally prove absence
-    // with scripts/check_no_remote_control.py on every release artifact).
-    throw org.gradle.api.GradleException(
-        "-PremoteControl=true is incompatible with -PsmsProofShip=true: " +
-            "a remote-control build must not be a ship candidate"
     )
 }
 if (remoteControl && !withEmbeddedTailscale) {
@@ -282,7 +260,7 @@ android {
         applicationId = "org.evensteven.phone"
         minSdk = 33
         targetSdk = 36
-        versionCode = 12
+        versionCode = 15
         // Literal on purpose: repo text tooling (fdroid_checks, release
         // tag gates, release-evidence) parses this line. The commit
         // suffix rides versionNameSuffix instead (below), so the
@@ -296,12 +274,11 @@ android {
             versionNameSuffix = buildCommitSuffix
         }
         // Runtime capability flags (issue #24 F2): BuildConfig mirrors of the
-        // Gradle vals above, so -PfdroidWithoutAmr=true / -PsmsRoleProof=true
-        // builds differ at runtime, not only at build time. Boolean fields.
+        // Gradle vals above, so -PfdroidWithoutAmr=true builds differ at
+        // runtime, not only at build time. Boolean fields.
         buildConfigField("boolean", "FDROID_WITHOUT_AMR", fdroidWithoutAmr.toString())
         // Issue #25: runtime capability mirror of -PengineFree (presence).
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
-        buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
         buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
         buildConfigField("boolean", "GOOGLE_PUSH", googlePush.toString())
         // Mirrors -PversionSuffix=off so tests can skip suffix-carry
@@ -517,24 +494,6 @@ android {
         includeInBundle = false
     }
 
-    if (smsRoleProof) {
-        flavorDimensions += "smsRoleScope"
-        productFlavors {
-            create("smsRoleProof") {
-                dimension = "smsRoleScope"
-                // Owner rule (2026-12-18): one EvenSteven app per phone. Debug
-                // proof builds keep the .smsroleproof suffix (never installed
-                // next to the main app); SHIP builds install as the main
-                // package org.evensteven.phone (docs/SMS-NONPLAY-RELEASE.md).
-                applicationIdSuffix = if (smsProofShip) "" else ".smsroleproof"
-                // AGP concatenates defaultConfig.versionNameSuffix (the
-                // commit suffix above) THEN this flavor suffix, giving
-                // 1.1.9-dev+g<sha>.<time>-smsproof (badging-verified).
-                versionNameSuffix = "-smsproof"
-            }
-        }
-    }
-
     androidResources {
         // Strip unused ~8.5 MB of Linphone sample tracks & MKV ringtones while keeping rootca.pem, grammars, and tones
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:dont_wait_too_long.mkv:its_a_game.mkv:soft_as_snow.mkv:house_keeping.mkv:four_hands_together.mkv:notes_of_the_optimistic.mkv:leaving_dreams.mkv:toy-mono.wav:hello16000.wav:hello8000.wav"
@@ -572,18 +531,13 @@ if (enableAbiSplits) {
     )
     androidComponents {
         onVariants { variant ->
-            val baseCode = android.defaultConfig.versionCode ?: 12
+            val baseCode = android.defaultConfig.versionCode ?: 15
             variant.outputs.forEach { output ->
                 val abiFilter = output.filters
                     .find { it.filterType == FilterConfiguration.FilterType.ABI }
                     ?.identifier
                 val abiOffset = if (abiFilter != null) abiCodes[abiFilter] ?: 0 else 0
-                // Non-Play SMS ship builds reserve +5 (docs/RELEASING.md §1):
-                // any SMS artifact must upgrade any standard artifact of the
-                // same version on a phone (one-app rule), so ship codes are
-                // B*10+5/+6/+7 instead of the standard B*10+0/+1/+2.
-                val shipOffset = if (smsProofShip) 5 else 0
-                output.versionCode.set(baseCode * 10 + abiOffset + shipOffset)
+                output.versionCode.set(baseCode * 10 + abiOffset)
             }
         }
     }
@@ -696,11 +650,9 @@ dependencies {
     }
     implementation(project(":shell-ui"))
     implementation(project(":ui"))
-    if (smsRoleProof) {
-        add("smsRoleProofImplementation", project(":sms-inbound"))
-        add("smsRoleProofImplementation", project(":sms-persistence"))
-        add("smsRoleProofImplementation", project(":sms-provider"))
-    }
+    implementation(project(":sms-inbound"))
+    implementation(project(":sms-persistence"))
+    implementation(project(":sms-provider"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
@@ -744,11 +696,6 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
 }
 
-androidComponents.beforeVariants { variant ->
-    if (smsRoleProof && !smsProofShip && variant.buildType != "debug") {
-        variant.enable = false
-    }
-}
 
 // ---------------------------------------------------------------------------
 // 16 KiB early gate (see ALIGN16K.md).
@@ -878,7 +825,6 @@ val baseModulesCheck = tasks.register<Exec>("checkPackagedBaseModules") {
 }
 val phoneReleaseAssembles = arrayOf(
     "assemble", "assembleRelease", "assembleDebug",
-    "assembleSmsRoleProofRelease", "assembleSmsRoleProofDebug",
 )
 tasks.matching { it.name in phoneReleaseAssembles }.configureEach {
     finalizedBy(baseModulesCheck)

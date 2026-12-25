@@ -333,7 +333,13 @@ class MainActivity : ComponentActivity() {
                 .getOrDefault(null)?.takeIf { it.isNotBlank() }
             val caption = runCatching { intent.getStringExtra(EXTRA_SHARE_CAPTION) }
                 .getOrDefault(null)?.takeIf { it.isNotBlank() }
-            shareRequest.value = ShareRequest(uri, caption, id)
+            // share address checks tightened: only the entry activity's own cache
+            // passes through; anything else is dropped (caption may stay).
+            val allowed = uri?.let { u ->
+                val parsed = runCatching { Uri.parse(u) }.getOrNull()
+                sharedPictureAccepted(parsed?.scheme, parsed?.authority, parsed?.path, packageName)
+            } ?: false
+            shareRequest.value = ShareRequest(if (allowed) uri else null, caption, id)
             return
         }
         // Routing precedence lives in MainIntentRouter; only tel: parts are Uri-decoded there
@@ -362,6 +368,21 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_SHARE_CAPTION = "evensteven_share_caption"
         const val EXTRA_SHARE_ID = "evensteven_share_id"
     }
+}
+
+/**
+ * Pure share address check: only the entry activity's own cache passes.
+ * scheme content only; authority exactly ownPackage + ".mmspdu"; path must
+ * start /mms/share_picture_ and never contain "..".
+ */
+fun sharedPictureAccepted(scheme: String?, authority: String?, path: String?, ownPackage: String): Boolean {
+    if (scheme?.lowercase() != "content") return false
+    val expected = (ownPackage + ".mmspdu").lowercase()
+    if (authority?.lowercase() != expected) return false
+    val p = path.orEmpty()
+    if (!p.startsWith("/mms/share_picture_")) return false
+    if (p.contains("..")) return false
+    return true
 }
 
 /** #1152: a share another app handed to the messaging entry activity. */
@@ -1743,6 +1764,7 @@ private fun EvenStevenMainScreen(
                 }
             },
             onOpenEmbeddedTailscaleLogin = { app.embeddedTailscaleManager.openLoginUrl(context) },
+            onAskNewSignInAddress = { app.embeddedTailscaleManager.askNewSignInAddress() },
             onConfigureEmbeddedTailscale = { hostname, authKey, controlUrl ->
                 app.settingsRepository.setEmbeddedTailscaleConfig(hostname, controlUrl)
                 // A new key is the user's own choice of sign-in: it replaces a restored one (#783).
@@ -2088,7 +2110,7 @@ private fun EvenStevenMainScreen(
                         )
                     } else if (isCarrier) {
                         val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
-                        sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
+                        sendCarrierTextFromCompose(app, simLabel(app, simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
                             val sent = org.evensteven.phone.sms.CarrierSmsHistoryHolder
                                 .send(app, subId, target, body)
                             sent ?: VoipMessageSendResult.Failed("sms_unavailable")
@@ -2180,12 +2202,10 @@ private fun EvenStevenMainScreen(
                     org.evensteven.phone.sms.SmsRoleSupportHolder.actionFor(app) ==
                     org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD
                 ) {
-                    simInventory.bindings.mapNotNull { binding ->
-                        val subId = binding.subscriptionId?.takeIf { it >= 0 }
-                            ?: return@mapNotNull null
+                    org.evensteven.phone.sms.textSimLines(app, simInventory).map { line ->
                         org.evensteven.phone.ui.messages.AccountOptionUi(
-                            id = "carrier:$subId",
-                            label = binding.descriptor.effectiveLabel,
+                            id = "carrier:${line.subscriptionId}",
+                            label = line.descriptor.effectiveLabel,
                             registrationKind = org.evensteven.phone.ui.messages.RegistrationKind.REGISTERED,
                             isSelected = false,
                         )
@@ -2200,7 +2220,7 @@ private fun EvenStevenMainScreen(
             onSend = { accountId, target, body, pictureUri, onResult ->
                 if (accountId.startsWith("carrier:")) {
                     val subId = accountId.removePrefix("carrier:").toIntOrNull() ?: -1
-                    sendCarrierTextFromCompose(app, simLabel(simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
+                    sendCarrierTextFromCompose(app, simLabel(app, simInventory, subId), onResult = { carrierVersion++; onResult(it) }) {
                         if (pictureUri != null) {
                             // #1150: an oversize animated GIF must not leave silently as a still JPEG.
                             val textBytes = body.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0
@@ -2413,8 +2433,9 @@ private fun CrashPromptHost() {
     }
 }
 
-private fun simLabel(simInventory: SimInventory, subscriptionId: Int): String? =
-    simInventory.bindings.firstOrNull { it.subscriptionId == subscriptionId }?.descriptor?.effectiveLabel
+private fun simLabel(app: Context, simInventory: SimInventory, subscriptionId: Int): String? =
+    org.evensteven.phone.sms.textSimLines(app, simInventory)
+        .firstOrNull { it.subscriptionId == subscriptionId }?.descriptor?.effectiveLabel
 
 /** [org.evensteven.phone.sms.sendCarrierText] on a worker thread; [app] outlives the screen, so a toast still works. */
 private fun sendCarrierTextFromCompose(
