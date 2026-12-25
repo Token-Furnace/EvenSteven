@@ -36,13 +36,13 @@ internal fun NpuSummaryDialog(onDismiss: () -> Unit) {
     )
 }
 
-/** NVIDIA's full licence, read from the app asset so it works offline. */
+/** The full licence called [name], read from the app asset so it works offline. */
 @Composable
-internal fun NpuLicenceViewer(text: String, onDismiss: () -> Unit) {
+internal fun NpuLicenceViewer(name: String, text: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("settings_npu_licence_viewer"),
-        title = { Text(stringResource(R.string.npu_licence_viewer_title)) },
+        title = { Text(name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(text)

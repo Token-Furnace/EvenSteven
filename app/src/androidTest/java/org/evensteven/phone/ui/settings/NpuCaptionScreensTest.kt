@@ -3,12 +3,16 @@ package org.evensteven.phone.ui.settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.evensteven.phone.R
 import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.evensteven.phone.service.npucaption.NpuModelProvisioner.State
 
@@ -113,5 +117,56 @@ class NpuCaptionScreensTest {
         composeRule.onNodeWithTag("settings_npu_remove_confirm_remove").assertIsNotEnabled()
         composeRule.onNodeWithTag("settings_npu_remove_confirm_keep").performClick()
         assertEquals(0, removed)
+    }
+
+    /** NVIDIA's older terms must not appear for a model that is not under them. */
+    @Test
+    fun settingsBlock_openLicence_showsNoTermsTheUserNeverAccepted() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        composeRule.setContent {
+            MaterialTheme {
+                NpuCaptionSettingsBlock(
+                    pack = NpuModelPacks.NEMOTRON_35,
+                    installedMb = 650,
+                    acceptedLine = null,
+                    inUse = false,
+                    onWhatYouAgreed = {},
+                    onFullLicence = {},
+                    onRemove = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("settings_npu_block_what_you_agreed").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_npu_block_full_licence")
+            .assertTextEquals(context.getString(R.string.npu_read_full_licence))
+        composeRule.onNodeWithTag("settings_npu_block_remove").performClick()
+        composeRule.onNodeWithText("What you agreed to", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsBlock_nvidiaLicence_keepsItsSummary() {
+        composeRule.setContent {
+            MaterialTheme {
+                NpuCaptionSettingsBlock(
+                    pack = NpuModelPacks.EN_06B,
+                    installedMb = 594,
+                    acceptedLine = null,
+                    inUse = false,
+                    onWhatYouAgreed = {},
+                    onFullLicence = {},
+                    onRemove = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("settings_npu_block_what_you_agreed").assertIsDisplayed()
+    }
+
+    @Test
+    fun licenceViewer_isTitledWithTheLicenceItShows() {
+        composeRule.setContent {
+            MaterialTheme { NpuLicenceViewer(name = "OpenMDW-1.1", text = "licence text", onDismiss = {}) }
+        }
+        composeRule.onNodeWithText("OpenMDW-1.1").assertIsDisplayed()
+        composeRule.onNodeWithText("NVIDIA Open Model License").assertDoesNotExist()
     }
 }

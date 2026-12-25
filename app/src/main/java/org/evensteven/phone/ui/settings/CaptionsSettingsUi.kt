@@ -98,12 +98,12 @@ internal fun CaptionsConsentDialog(
                     TextButton(
                         onClick = { showLicence = true },
                         modifier = Modifier.testTag("settings_captions_consent_licence_link"),
-                    ) { Text(stringResource(R.string.npu_settings_full_licence)) }
+                    ) { Text(stringResource(R.string.npu_read_full_licence)) }
                     if (showLicence) {
                         val text = runCatching {
                             org.evensteven.phone.service.npucaption.NpuCaptionModel.licenceText(context, pack)
                         }.getOrDefault("")
-                        NpuLicenceViewer(text = text, onDismiss = { showLicence = false })
+                        NpuLicenceViewer(name = pack.licence.id, text = text, onDismiss = { showLicence = false })
                     }
                 }
             }

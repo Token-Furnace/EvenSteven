@@ -125,6 +125,6 @@ internal fun NpuLicenceScreen(
         NpuSummaryDialog(onDismiss = { showSummary = false })
     }
     if (showLicence) {
-        NpuLicenceViewer(text = licenceText, onDismiss = { showLicence = false })
+        NpuLicenceViewer(name = pack.licence.id, text = licenceText, onDismiss = { showLicence = false })
     }
 }

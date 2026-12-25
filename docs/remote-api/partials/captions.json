@@ -2623,7 +2623,7 @@
       "role": "npu_licence_viewer",
       "label": {
         "text": null,
-        "stringResource": "R.string.npu_licence_viewer_title",
+        "stringResource": null,
         "contentDescriptionResource": null,
         "contentDescriptionText": null,
         "supportingResources": [
@@ -2635,7 +2635,7 @@
         "closed"
       ],
       "actions": [
-        "display the full licence text from the pack asset, offline"
+        "display the full licence text from the pack asset, offline, titled with the licence name"
       ],
       "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/NpuCaptionDialogs.kt",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/NpuCaptionDialogs.kt#`NpuLicenceViewer`",

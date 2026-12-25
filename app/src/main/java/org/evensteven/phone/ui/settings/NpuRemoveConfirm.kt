@@ -29,7 +29,9 @@ internal fun NpuRemoveConfirm(
         text = {
             Column {
                 Text(
-                    if (otherEngine == null) {
+                    if (!pack.licence.needsAcceptance) {
+                        stringResource(R.string.npu_remove_body_open, pack.totalMb)
+                    } else if (otherEngine == null) {
                         stringResource(R.string.npu_remove_body_off, pack.totalMb, pack.displayName)
                     } else {
                         stringResource(R.string.npu_remove_body, pack.totalMb, otherEngine, pack.displayName)

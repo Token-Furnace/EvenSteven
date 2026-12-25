@@ -68,20 +68,30 @@ internal fun NpuCaptionSettingsBlock(
         Row(
             modifier = Modifier.padding(top = 8.dp),
         ) {
-            TextButton(
-                onClick = onWhatYouAgreed,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 4.dp)
-                    .testTag("settings_npu_block_what_you_agreed"),
-            ) { Text(stringResource(R.string.npu_settings_what_you_agreed)) }
+            // The summary describes the NVIDIA Open Model License only. A model
+            // under another licence must not show terms its user never accepted.
+            if (pack.licence.needsAcceptance) {
+                TextButton(
+                    onClick = onWhatYouAgreed,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 4.dp)
+                        .testTag("settings_npu_block_what_you_agreed"),
+                ) { Text(stringResource(R.string.npu_settings_what_you_agreed)) }
+            }
             TextButton(
                 onClick = onFullLicence,
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 4.dp)
                     .testTag("settings_npu_block_full_licence"),
-            ) { Text(stringResource(R.string.npu_settings_full_licence)) }
+            ) {
+                Text(
+                    stringResource(
+                        if (pack.licence.needsAcceptance) R.string.npu_settings_full_licence else R.string.npu_read_full_licence
+                    )
+                )
+            }
             TextButton(
                 onClick = { confirm = true },
                 modifier = Modifier
@@ -174,7 +184,7 @@ internal fun NpuCaptionSettingsSection() {
         NpuSummaryDialog(onDismiss = { showSummary = false })
     }
     licenceText?.let { text ->
-        NpuLicenceViewer(text = text, onDismiss = { licenceText = null })
+        NpuLicenceViewer(name = pack.licence.id, text = text, onDismiss = { licenceText = null })
     }
     if (unselectedPresent) {
         unselected?.let { other ->
