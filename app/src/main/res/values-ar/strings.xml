@@ -902,6 +902,12 @@
     <string name="captions_sim_unavailable">غير متاحة لمكالمات الجوال (SIM)</string>
     <string name="captions_sim_info_body">لا يسمح Android لتطبيقات مثل هذا التطبيق بسماع صوت مكالمات الجوال (SIM). وحدها البرامج المدمجة في الهاتف تستطيع ذلك. أما مكالمات SIP فتمر عبر هذا التطبيق، ولذلك يمكن تحويلها إلى نص.</string>
     <string name="captions_sim_info_description">لماذا لا تتوفر التسميات التوضيحية لـ %1$s</string>
+    <string name="captions_unavailable_subtitle">غير متاح على هذا الهاتف</string>
+    <string name="captions_npu_title">NPU مطلوبة</string>
+    <string name="captions_npu_body">التسميات التوضيحية المباشرة تحتاج هاتفًا مزودًا بوحدة NPU مدعومة، وهي شريحة مصممة للكلام والعمل بالذكاء الاصطناعي. هذا الهاتف لا يحتوي على واحدة تدعمها EvenSteven بعد، لذا تبقى التسميات التوضيحية متوقفة.</string>
+    <string name="captions_npu_why">لماذا التسميات التوضيحية غير متاحة</string>
+    <string name="captions_old_model_title">لم يعد نموذج الكلام القديم مستخدمًا.</string>
+    <string name="captions_old_model_size">%1$d ميجابايت</string>
     <string name="captions_engine_title">محرك التسميات التوضيحية</string>
     <string name="captions_engine_subtitle">محرك على الجهاز يُستخدم لتحويل صوت المكالمات إلى نص</string>
     <string name="captions_engine_auto">تلقائي</string>

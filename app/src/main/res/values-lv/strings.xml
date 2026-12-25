@@ -858,6 +858,12 @@
     <string name="captions_sim_unavailable">Nav pieejams mobilajiem (SIM) zvaniem</string>
     <string name="captions_sim_info_body">Android neļauj tādām lietotnēm kā šī dzirdēt mobilo (SIM) zvanu skaņu. To var tikai tālrunī iebūvēta programmatūra. SIP zvani iet caur šo lietotni, tāpēc tos var pārvērst tekstā.</string>
     <string name="captions_sim_info_description">Kāpēc subtitri nav pieejami: %1$s</string>
+    <string name="captions_unavailable_subtitle">Nav pieejams šajā tālrunī</string>
+    <string name="captions_npu_title">Nepieciešama NPU</string>
+    <string name="captions_npu_body">Tiešraides subtitriem ir nepieciešams tālrunis ar atbalstītu NPU – mikroshēmu, kas radīta runai un mākslīgā intelekta darbam. Šim tālrunim vēl nav tādas, ko EvenSteven atbalsta, tāpēc subtitri paliek izslēgti.</string>
+    <string name="captions_npu_why">Kāpēc subtitri nav pieejami</string>
+    <string name="captions_old_model_title">Vecais runas modelis vairs netiek izmantots.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Subtitru dzinējs</string>
     <string name="captions_engine_subtitle">Ierīcē strādājošs dzinējs zvanu skaņas pārvēršanai tekstā</string>
     <string name="captions_engine_auto">Automātiski</string>

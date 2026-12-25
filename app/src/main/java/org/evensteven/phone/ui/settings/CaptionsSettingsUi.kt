@@ -3,10 +3,13 @@ package org.evensteven.phone.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -30,6 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
@@ -208,6 +213,96 @@ internal fun CaptionsSimLineRows(simLabels: List<String>) {
     }
 }
 
+/**
+ * The captions row on a phone without a supported NPU (#834): off and greyed,
+ * but the whole row stays tappable and answers with the NPU dialog instead of
+ * turning captions on. One accessibility node for the row: title, the
+ * not-available subtitle, role Switch, off, and the why-click.
+ */
+@Composable
+internal fun CaptionsUnavailableRow(
+    title: String,
+    subtitle: String,
+    whyLabel: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_captions_unavailable_row")
+            .semantics { onClick(label = whyLabel) { onClick(); true } }
+            // Always off: a tap only reports itself, the value never moves.
+            .toggleable(value = false, role = Role.Switch, onValueChange = { onClick() })
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        // Drawn greyed and without a tap of its own: the row is the one control.
+        Switch(checked = false, onCheckedChange = null, enabled = false)
+    }
+}
+
+/**
+ * Why captions cannot be turned on (#834): the one button says Close.
+ */
+@Composable
+internal fun CaptionsNpuDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("settings_captions_npu_dialog"),
+        title = { Text(stringResource(R.string.captions_npu_title)) },
+        text = { Text(stringResource(R.string.captions_npu_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("settings_captions_npu_dialog_close"),
+            ) { Text(stringResource(R.string.close)) }
+        },
+    )
+}
+
+/**
+ * The old speech model left behind before captions needed an NPU (#834):
+ * unused now, removable by tap. [sizeMb] is its real size on disk.
+ */
+@Composable
+internal fun CaptionsOldModelRow(sizeMb: Int, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_captions_old_model")
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.captions_old_model_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                stringResource(R.string.captions_old_model_size, sizeMb),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DeleteCaptionsModelButton(onDelete)
+    }
+}
+
 /** Pure rules for changing the slow-phone choice (#834). */
 internal object SlowPhoneCaptionsRules {
     /** Audio is only ever stored under MY_SIDE_LATER, so leaving it deletes what waits. */
@@ -232,6 +327,8 @@ internal fun SlowPhoneCaptionsSettings(
     onChoose: (SlowPhoneCaptions) -> Unit,
     onDeleteSavedAudio: () -> Unit,
     onCheckAgain: (() -> Unit)?,
+    /** #834: without a supported NPU only the saved-audio delete stays. */
+    showChoices: Boolean = true,
 ) {
     // What the open confirmation will switch to; null = only delete.
     var confirmOpen by rememberSaveable { mutableStateOf(false) }
@@ -243,76 +340,78 @@ internal fun SlowPhoneCaptionsSettings(
     }
 
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(
-            stringResource(
-                when (speed) {
-                    CaptionSpeed.FAST -> R.string.caption_speed_fast
-                    CaptionSpeed.SLOW -> R.string.caption_speed_slow
-                    CaptionSpeed.UNKNOWN -> R.string.caption_speed_unknown
-                }
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("settings_caption_speed"),
-        )
-        if (onCheckAgain != null) {
-            TextButton(
-                onClick = onCheckAgain,
-                modifier = Modifier.testTag("settings_caption_speed_check"),
-            ) { Text(stringResource(R.string.caption_speed_check_again)) }
-        }
-        Text(
-            stringResource(R.string.slow_captions_setting_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        SlowPhoneCaptions.entries.forEach { option ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(selected = option == choice, role = Role.RadioButton) {
-                        when {
-                            option == choice -> Unit
-                            SlowPhoneCaptionsRules.needsConfirmation(choice, option, pendingAudio) -> {
-                                confirmChoice = option
-                                confirmOpen = true
+        if (showChoices) {
+            Text(
+                stringResource(
+                    when (speed) {
+                        CaptionSpeed.FAST -> R.string.caption_speed_fast
+                        CaptionSpeed.SLOW -> R.string.caption_speed_slow
+                        CaptionSpeed.UNKNOWN -> R.string.caption_speed_unknown
+                    }
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_caption_speed"),
+            )
+            if (onCheckAgain != null) {
+                TextButton(
+                    onClick = onCheckAgain,
+                    modifier = Modifier.testTag("settings_caption_speed_check"),
+                ) { Text(stringResource(R.string.caption_speed_check_again)) }
+            }
+            Text(
+                stringResource(R.string.slow_captions_setting_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            SlowPhoneCaptions.entries.forEach { option ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = option == choice, role = Role.RadioButton) {
+                            when {
+                                option == choice -> Unit
+                                SlowPhoneCaptionsRules.needsConfirmation(choice, option, pendingAudio) -> {
+                                    confirmChoice = option
+                                    confirmOpen = true
+                                }
+                                else -> apply(option)
                             }
-                            else -> apply(option)
                         }
-                    }
-                    .testTag("settings_slow_captions_${option.name.lowercase()}")
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = option == choice,
-                    onClick = null,
-                    modifier = Modifier.testTag("settings_slow_captions_radio_${option.name.lowercase()}"),
-                )
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(
-                        stringResource(
-                            when (option) {
-                                SlowPhoneCaptions.ASK -> R.string.slow_captions_ask
-                                SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later
-                                SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other
-                                SlowPhoneCaptions.OFF -> R.string.slow_captions_off
-                            }
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
+                        .testTag("settings_slow_captions_${option.name.lowercase()}")
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = option == choice,
+                        onClick = null,
+                        modifier = Modifier.testTag("settings_slow_captions_radio_${option.name.lowercase()}"),
                     )
-                    val body = when (option) {
-                        SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later_body
-                        SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other_body
-                        SlowPhoneCaptions.ASK, SlowPhoneCaptions.OFF -> null
-                    }
-                    if (body != null) {
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
                         Text(
-                            stringResource(body),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            stringResource(
+                                when (option) {
+                                    SlowPhoneCaptions.ASK -> R.string.slow_captions_ask
+                                    SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later
+                                    SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other
+                                    SlowPhoneCaptions.OFF -> R.string.slow_captions_off
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
+                        val body = when (option) {
+                            SlowPhoneCaptions.MY_SIDE_LATER -> R.string.slow_captions_later_body
+                            SlowPhoneCaptions.OTHER_PERSON_ONLY -> R.string.slow_captions_other_body
+                            SlowPhoneCaptions.ASK, SlowPhoneCaptions.OFF -> null
+                        }
+                        if (body != null) {
+                            Text(
+                                stringResource(body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

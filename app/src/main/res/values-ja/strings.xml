@@ -834,6 +834,12 @@
     <string name="captions_sim_unavailable">モバイル（SIM）通話では利用できません</string>
     <string name="captions_sim_info_body">Androidは、このようなアプリがモバイル（SIM）通話の音声を聞くことを許可していません。聞けるのは端末に組み込まれたソフトウェアだけです。SIP通話はこのアプリを通るため、文字に変換できます。</string>
     <string name="captions_sim_info_description">%1$sで字幕を利用できない理由</string>
+    <string name="captions_unavailable_subtitle">この電話では利用できません</string>
+    <string name="captions_npu_title">NPUが必要です</string>
+    <string name="captions_npu_body">ライブ字幕には、音声とAI処理向けのチップである対応NPU搭載の電話が必要です。この電話にはEvenStevenがまだ対応しているNPUがないため、字幕はオフのままです。</string>
+    <string name="captions_npu_why">字幕が利用できない理由</string>
+    <string name="captions_old_model_title">古い音声モデルは使用されなくなりました。</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">字幕エンジン</string>
     <string name="captions_engine_subtitle">通話音声の文字起こしに使う端末内エンジン</string>
     <string name="captions_engine_auto">自動</string>

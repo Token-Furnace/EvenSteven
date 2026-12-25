@@ -870,6 +870,12 @@
     <string name="captions_sim_unavailable">Nepasiekiama mobiliojo ryšio (SIM) skambučiams</string>
     <string name="captions_sim_info_body">Android neleidžia tokioms programėlėms kaip ši girdėti mobiliojo ryšio (SIM) skambučių garso. Tai gali tik į telefoną įtaisyta programinė įranga. SIP skambučiai eina per šią programėlę, todėl juos galima paversti tekstu.</string>
     <string name="captions_sim_info_description">Kodėl subtitrai nepasiekiami: %1$s</string>
+    <string name="captions_unavailable_subtitle">Negalima šiame telefone</string>
+    <string name="captions_npu_title">Reikalinga NPU</string>
+    <string name="captions_npu_body">Tiesioginiai subtitrai reikalauja telefono su palaikoma NPU – lusto, skirto kalbai ir dirbtinio intelekto darbui. Šis telefonas neturi tokios, kurią EvenSteven kol kas palaiko, todėl subtitrai lieka išjungti.</string>
+    <string name="captions_npu_why">Kodėl subtitrai neprieinami</string>
+    <string name="captions_old_model_title">Senasis kalbos modelis nebenaudojamas.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Subtitrų variklis</string>
     <string name="captions_engine_subtitle">Įrenginyje veikiantis variklis skambučių garsui paversti tekstu</string>
     <string name="captions_engine_auto">Automatinis</string>

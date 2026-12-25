@@ -854,6 +854,12 @@
     <string name="captions_sim_unavailable">Pole mobiilikõnede (SIM) puhul saadaval</string>
     <string name="captions_sim_info_body">Android ei luba sellistel rakendustel nagu see kuulda mobiilikõnede (SIM) heli. Seda saab ainult telefoni sisseehitatud tarkvara. SIP-kõned käivad läbi selle rakenduse, seega saab need tekstiks muuta.</string>
     <string name="captions_sim_info_description">Miks subtiitrid pole %1$s puhul saadaval</string>
+    <string name="captions_unavailable_subtitle">Pole sellel telefonil saadaval</string>
+    <string name="captions_npu_title">NPU nõutav</string>
+    <string name="captions_npu_body">Reaalajas pealdised vajavad telefoni, millel on toetatud NPU – kiip, mis on loodud kõne ja tehisintellekti töö jaoks. Sellel telefonil pole veel ühtegi, mida EvenSteven toetaks, nii et pealdised jäävad välja.</string>
+    <string name="captions_npu_why">Miks pealdised pole saadaval</string>
+    <string name="captions_old_model_title">Vanat kõnemudelit enam ei kasutata.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Subtiitrimootor</string>
     <string name="captions_engine_subtitle">Seadmes töötav mootor kõneheli tekstiks muutmiseks</string>
     <string name="captions_engine_auto">Automaatne</string>

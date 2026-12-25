@@ -73,6 +73,7 @@ import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 import org.evensteven.phone.service.NearWriteUps
 import org.evensteven.phone.service.captionSpeedCheck
 import org.evensteven.phone.service.nearWriteUpEngine
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
 import androidx.core.content.ContextCompat
@@ -519,10 +520,11 @@ class EvenStevenApp : Application() {
             callLog = callLogRepository,
             inCall = { ::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall },
         )
-        nearWriteUps.engine = { nearWriteUpEngine(this) }
+        // #834 NPU gate: without a supported NPU no speech engine may load.
+        nearWriteUps.engine = { if (LiveCaptionsSupport.supported()) nearWriteUpEngine(this) else null }
         nearWriteUps.start()
         captionSpeeds = CaptionSpeeds(
-            check = captionSpeedCheck(this),
+            check = if (LiveCaptionsSupport.supported()) captionSpeedCheck(this) else null,
             stored = settingsRepository::captionSpeed,
             store = settingsRepository::setCaptionSpeed,
             // A write-up uses the same engine: next to it every phone looks slow.

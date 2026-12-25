@@ -854,6 +854,12 @@
     <string name="captions_sim_unavailable">Für Mobilfunkanrufe (SIM) nicht verfügbar</string>
     <string name="captions_sim_info_body">Android lässt Apps wie diese den Ton von Mobilfunkanrufen (SIM) nicht hören. Das kann nur Software, die ins Telefon eingebaut ist. SIP-Anrufe laufen durch diese App, deshalb können sie in Text umgewandelt werden.</string>
     <string name="captions_sim_info_description">Warum Untertitel für %1$s nicht verfügbar sind</string>
+    <string name="captions_unavailable_subtitle">Nicht auf diesem Telefon verfügbar</string>
+    <string name="captions_npu_title">NPU erforderlich</string>
+    <string name="captions_npu_body">Live-Untertitel brauchen ein Telefon mit unterstützter NPU, einen Chip für Sprach- und KI-Arbeit. Dieses Telefon hat keine, die EvenSteven bisher unterstützt, deshalb bleiben die Untertitel aus.</string>
+    <string name="captions_npu_why">Warum Untertitel nicht verfügbar sind</string>
+    <string name="captions_old_model_title">Das alte Sprachmodell wird nicht mehr verwendet.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Untertitel-Engine</string>
     <string name="captions_engine_subtitle">Engine auf dem Gerät, die den Ton von Anrufen in Text umwandelt</string>
     <string name="captions_engine_auto">Automatisch</string>

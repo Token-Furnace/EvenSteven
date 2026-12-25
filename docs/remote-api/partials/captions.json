@@ -123,8 +123,114 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Always visible in the appearance section (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange={on->if(on)showCaptionsConsent=tr}`); testTag settings_captions_switch",
+      "conditions": "Visible only on a phone with a supported NPU (#834) (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange={on->if(on)showCaptionsConsent=tr}`); testTag settings_captions_switch",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|call:SettingsSwitchRow|onCheckedChange={on->if(on)showCaptionsConsent=tr}`"
+    },
+    {
+      "id": "settings_captions_unavailable_row",
+      "parent": "settings_appearance",
+      "kind": "switch",
+      "role": "captions_unavailable_switch",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "subtitleResource": "R.string.captions_unavailable_subtitle",
+        "supportingResources": [
+          "R.string.captions_npu_why",
+          "R.string.captions_old_model_title",
+          "R.string.captions_old_model_size"
+        ]
+      },
+      "states": [
+        "off"
+      ],
+      "actions": [
+        "tap anywhere on the row or the switch opens the NPU dialog; captions are never turned on"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsUnavailableRow|call:Switch|onCheckedChange=null`",
+      "dataSource": "CaptionsUnavailableSettings onClick={showNpu=true} (app/src/main/java/org/evensteven/phone/ui/settings/CaptionsUnavailableSettings.kt#`CaptionsUnavailableSettings|call:CaptionsUnavailableRow|onClick={showNpu=true}`)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsUnavailableSettings.kt#`CaptionsUnavailableSettings|call:CaptionsUnavailableRow|onClick={showNpu=true}`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "The captions row on a phone without a supported NPU: off and greyed, whole row tappable, one accessibility node (role Switch, off, click label captions_npu_why), testTag settings_captions_unavailable_row; the drawn Switch has no tap of its own (app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsUnavailableRow|call:Switch|onCheckedChange=null`) and never moves",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsUnavailableRow|call:Switch|onCheckedChange=null`",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsUnavailableRow|call:Switch|onCheckedChange=null`"
+      ]
+    },
+    {
+      "id": "settings_captions_npu_dialog",
+      "parent": "settings_appearance",
+      "kind": "dialog",
+      "role": "npu_required_dialog",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_npu_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.captions_npu_body",
+          "R.string.close"
+        ]
+      },
+      "states": [
+        "open",
+        "closed"
+      ],
+      "actions": [
+        "tap Close dismisses it; nothing is enabled"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsNpuDialog|call:TextButton|onClick=onDismiss`",
+      "dataSource": "CaptionsUnavailableSettings showNpu state (app/src/main/java/org/evensteven/phone/ui/settings/CaptionsUnavailableSettings.kt)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsUnavailableSettings.kt#`CaptionsUnavailableSettings`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Opened by tapping the unavailable captions row; testTag settings_captions_npu_dialog, close button testTag settings_captions_npu_dialog_close with text close",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsNpuDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "settings_captions_old_model",
+      "parent": "settings_appearance",
+      "kind": "row",
+      "role": "old_speech_model_row",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.captions_old_model_title",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "supportingResources": [
+          "R.string.captions_old_model_size",
+          "R.string.captions_delete_model"
+        ]
+      },
+      "states": [
+        "model_folder_present",
+        "removed"
+      ],
+      "actions": [
+        "tap Delete speech model removes the folder off the main thread; the row disappears"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsOldModelRow`",
+      "dataSource": "MoonshineModelProvisioner.modelDir(context).isDirectory and its real size in MB (app/src/main/java/org/evensteven/phone/ui/settings/CaptionsUnavailableSettings.kt#`CaptionsUnavailableSettings`), DeleteCaptionsModelButton reused",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsUnavailableSettings.kt#`oldModelMegabytes`",
+      "enginePaths": {
+        "baresip": "n/a (Compose UI only)",
+        "linphone": "n/a (Compose UI only)",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown only on a phone without a supported NPU when the Moonshine model folder exists, partial download included; testTag settings_captions_old_model; never deleted without the tap",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/CaptionsSettingsUi.kt#`CaptionsOldModelRow`"
     },
     {
       "id": "settings_captions_engine_row",
@@ -154,7 +260,7 @@
         "linphone": "n/a (Compose UI only)",
         "parity": "engine-neutral"
       },
-      "conditions": "Always visible below the captions switch (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|mod:clickable|showCaptionsEnginePicker=true`); Row clickable testTag settings_captions_engine_row, title captions_engine_title, subtitle captions_engine_subtitle",
+      "conditions": "Always visible below the captions switch on a phone with a supported NPU; hidden without one (app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|mod:clickable|showCaptionsEnginePicker=true`); Row clickable testTag settings_captions_engine_row, title captions_engine_title, subtitle captions_engine_subtitle",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|mod:clickable|showCaptionsEnginePicker=true`"
     },
     {

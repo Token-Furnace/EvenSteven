@@ -878,6 +878,12 @@
     <string name="captions_sim_unavailable">Недаступна для мабільных (SIM) выклікаў</string>
     <string name="captions_sim_info_body">Android не дазваляе такім праграмам, як гэтая, чуць гук мабільных (SIM) выклікаў. Гэта можа толькі праграмнае забеспячэнне, убудаванае ў тэлефон. Выклікі SIP праходзяць праз гэтую праграму, таму іх можна пераўтварыць у тэкст.</string>
     <string name="captions_sim_info_description">Чаму субцітры недаступныя для %1$s</string>
+    <string name="captions_unavailable_subtitle">Недаступна на гэтым тэлефоне</string>
+    <string name="captions_npu_title">Патрабуецца NPU</string>
+    <string name="captions_npu_body">Жывыя субцітры патрабуюць тэлефон з падтрыманай NPU, чып для маўлення і ШІ-працы. Гэты тэлефон не мае такой, якую EvenSteven пакуль падтрымлівае, таму субцітры застаюцца выключанымі.</string>
+    <string name="captions_npu_why">Чаму субцітры недаступныя</string>
+    <string name="captions_old_model_title">Старая маўленчая мадэль больш не выкарыстоўваецца.</string>
+    <string name="captions_old_model_size">%1$d МБ</string>
     <string name="captions_engine_title">Рухавік субцітраў</string>
     <string name="captions_engine_subtitle">Рухавік на прыладзе для пераўтварэння гуку выклікаў у тэкст</string>
     <string name="captions_engine_auto">Аўтаматычна</string>

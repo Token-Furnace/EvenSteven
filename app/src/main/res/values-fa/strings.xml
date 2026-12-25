@@ -854,6 +854,12 @@
     <string name="captions_sim_unavailable">برای تماس‌های همراه (SIM) در دسترس نیست</string>
     <string name="captions_sim_info_body">Android به برنامه‌هایی مانند این اجازه نمی‌دهد صدای تماس‌های همراه (SIM) را بشنوند. فقط نرم‌افزاری که در خود تلفن تعبیه شده است می‌تواند. تماس‌های SIP از داخل این برنامه عبور می‌کنند، بنابراین می‌توان آن‌ها را به متن تبدیل کرد.</string>
     <string name="captions_sim_info_description">چرا زیرنویس برای %1$s در دسترس نیست</string>
+    <string name="captions_unavailable_subtitle">در این گوشی دردسترس نیست</string>
+    <string name="captions_npu_title">NPU لازم است</string>
+    <string name="captions_npu_body">زیرنویس‌های زنده به گوشی با NPU پشتیبانی‌شده نیاز دارند، تراشه‌ای ساخته‌شده برای گفتار و کار هوش مصنوعی. این گوشی هنوز تراشه‌ای ندارد که EvenSteven از آن پشتیبانی کند، پس زیرنویس‌ها خاموش می‌مانند.</string>
+    <string name="captions_npu_why">چرا زیرنویس‌ها دردسترس نیستند</string>
+    <string name="captions_old_model_title">مدل گفتار قدیمی دیگر استفاده نمی‌شود.</string>
+    <string name="captions_old_model_size">%1$d مگابایت</string>
     <string name="captions_engine_title">موتور زیرنویس</string>
     <string name="captions_engine_subtitle">موتور روی دستگاه برای تبدیل صدای تماس به متن</string>
     <string name="captions_engine_auto">خودکار</string>

@@ -70,6 +70,7 @@ import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.messaging.IncomingSipText
 import org.evensteven.phone.messaging.SipTextKept
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
@@ -289,6 +290,8 @@ class UnifiedCallCoordinator(
     /** #834: where the own side is saved on slow phones; null saves nothing. */
     private val nearAudioStore: () -> NearAudioStore? = { null },
     private val captionSpeeds: () -> CaptionSpeeds? = { null },
+    /** #834 NPU gate: live captions only on phones with a supported NPU. */
+    private val captionsSupported: () -> Boolean = LiveCaptionsSupport::supported,
 ) : VoipEngineListener {
 
     private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
@@ -5858,6 +5861,7 @@ class UnifiedCallCoordinator(
                         sink = backendContext.sink,
                         listener = backendContext.listener,
                         generation = backendContext.generation,
+                        supported = captionsSupported,
                     )
             },
             requested = requestedCaptionBackend(),
@@ -5948,10 +5952,13 @@ class UnifiedCallCoordinator(
      * Candidate caption backends. The spike stubs stay as the legacy floor;
      * the real engines are appended by their own opt-in catalogs, so a build
      * without them behaves exactly as before (the stub catalog is empty).
+     * Without a supported NPU no speech engine may run: the list stays empty.
      */
-    private fun captionBackends(sink: CaptionSink): List<Transcriber> =
-        listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
+    private fun captionBackends(sink: CaptionSink): List<Transcriber> {
+        if (!captionsSupported()) return emptyList()
+        return listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
             moonshineBackends(appContext, sink)
+    }
 
     /** Preloads the caption model on a background thread while the call rings. */
     private fun prepareCaptionPipeline(callKey: String) {

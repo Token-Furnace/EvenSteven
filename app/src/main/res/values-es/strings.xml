@@ -857,6 +857,12 @@
     <string name="captions_sim_unavailable">No disponible para llamadas móviles (SIM)</string>
     <string name="captions_sim_info_body">Android no permite que aplicaciones como esta oigan el audio de las llamadas móviles (SIM). Solo puede hacerlo el software integrado en el teléfono. Las llamadas SIP pasan por esta aplicación, por eso se pueden convertir en texto.</string>
     <string name="captions_sim_info_description">Por qué no hay subtítulos disponibles para %1$s</string>
+    <string name="captions_unavailable_subtitle">No disponible en este teléfono</string>
+    <string name="captions_npu_title">NPU requerida</string>
+    <string name="captions_npu_body">Los subtítulos en directo necesitan un teléfono con una NPU compatible, un chip hecho para el habla y el trabajo con IA. Este teléfono no tiene una que EvenSteven admita todavía, así que los subtítulos siguen apagados.</string>
+    <string name="captions_npu_why">Por qué los subtítulos no están disponibles</string>
+    <string name="captions_old_model_title">El modelo de voz antiguo ya no se usa.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Motor de subtítulos</string>
     <string name="captions_engine_subtitle">Motor en el dispositivo que se usa para transcribir el audio de las llamadas</string>
     <string name="captions_engine_auto">Automático</string>

@@ -846,6 +846,12 @@
     <string name="captions_sim_unavailable">كۆچمە (SIM) چاقىرىقلىرىدا ئىشلەتكىلى بولمايدۇ</string>
     <string name="captions_sim_info_body">Android بۇنىڭغا ئوخشاش ئەپلەرنىڭ كۆچمە (SIM) چاقىرىقلىرىنىڭ ئاۋازىنى ئاڭلىشىغا يول قويمايدۇ. پەقەت تېلېفونغا ئىچىگە ئورنىتىلغان يۇمشاق دېتاللا ئاڭلىيالايدۇ. SIP چاقىرىقلىرى بۇ ئەپ ئارقىلىق ئۆتىدۇ، شۇڭا ئۇلارنى تېكىستكە ئايلاندۇرغىلى بولىدۇ.</string>
     <string name="captions_sim_info_description">%1$s ئۈچۈن خەت ئاستىنى نېمىشقا ئىشلەتكىلى بولمايدۇ</string>
+    <string name="captions_unavailable_subtitle">بۇ تېلېفوندا ئىشلىتىلمەيدۇ</string>
+    <string name="captions_npu_title">NPU تەلەپ قىلىنىدۇ</string>
+    <string name="captions_npu_body">نۇقتىلىق تېكىستلەر قوللىنىدىغان NPU بار تېلېفونغا ئېھتىياجلىق، سۆز ۋە AI خىزمىتى ئۈچۈن ياسالغان چىپ. بۇ تېلېفوندا EvenSteven قوللايدىغىنى يوق، شۇڭا تېكىستلەر ئۆچۈرۈلگەن پېتى قالىدۇ.</string>
+    <string name="captions_npu_why">نېمە ئۈچۈن تېكىستلەر ئىشلىتىلمەيدۇ</string>
+    <string name="captions_old_model_title">كۆنە سۆز مودېلى ئەمدى ئىشلىتىلمەيدۇ.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">خەت ئاستى ماتورى</string>
     <string name="captions_engine_subtitle">چاقىرىق ئاۋازىنى تېكىستكە ئايلاندۇرىدىغان ئۈسكۈنىدىكى ماتور</string>
     <string name="captions_engine_auto">ئاپتوماتىك</string>

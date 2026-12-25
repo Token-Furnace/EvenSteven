@@ -64,6 +64,7 @@ import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.ui.seam.MoonshineBundledFlag
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.MlKitModeAvailability
 import org.evensteven.phone.service.mlKitModeAvailability
 import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
@@ -271,7 +272,9 @@ internal fun AppearanceSettingsSection(
     onShowReportProblem: () -> Unit = {},
     showSipLogs: Boolean,
     onToggleSipLogs: () -> Unit,
-    moonshineFlag: MoonshineBundledFlag
+    moonshineFlag: MoonshineBundledFlag,
+    /** #834 NPU gate: live captions only on phones with a supported NPU. */
+    captionsSupported: () -> Boolean = LiveCaptionsSupport::supported
 ) {
     var showCaptionsEnginePicker by remember { mutableStateOf(false) }
 
@@ -454,66 +457,75 @@ internal fun AppearanceSettingsSection(
     )
 
     // #834 live captions: persisted toggle, default off like recording consent.
-    SettingsSwitchRow(
-        title = stringResource(R.string.captions_title),
-        subtitle = stringResource(R.string.captions_subtitle),
-        checked = captionsEnabled,
-        // On asks first; off is always immediate.
-        onCheckedChange = { on -> if (on) showCaptionsConsent = true else onSetCaptionsEnabled(false) },
-        testTag = "settings_captions_switch"
-    )
-    Text(
-        text = stringResource(R.string.captions_experimental),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.testTag("settings_captions_experimental")
-    )
-    CaptionsDownloadStatus(
-        state = modelDownload,
-        onCancel = MoonshineModelProvisioner::cancel,
-        onRetry = { MoonshineModelProvisioner.start(context) },
-    )
-    CaptionsSimLineRows(simLabels)
-    // Waiting audio stays deletable after captions are switched off.
-    if (captionsEnabled || pendingNearAudio > 0) {
-        SlowPhoneCaptionsSettings(
-            speed = captionSpeed,
-            choice = slowPhoneCaptions,
-            pendingAudio = pendingNearAudio,
-            onChoose = onSetSlowPhoneCaptions,
-            onDeleteSavedAudio = onDeleteSavedNearAudio,
-            onCheckAgain = onCheckCaptionSpeed,
+    if (captionsSupported()) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.captions_title),
+            subtitle = stringResource(R.string.captions_subtitle),
+            checked = captionsEnabled,
+            // On asks first; off is always immediate.
+            onCheckedChange = { on -> if (on) showCaptionsConsent = true else onSetCaptionsEnabled(false) },
+            testTag = "settings_captions_switch"
+        )
+        Text(
+            text = stringResource(R.string.captions_experimental),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_captions_experimental")
+        )
+        CaptionsDownloadStatus(
+            state = modelDownload,
+            onCancel = MoonshineModelProvisioner::cancel,
+            onRetry = { MoonshineModelProvisioner.start(context) },
+        )
+        CaptionsSimLineRows(simLabels)
+        // Waiting audio stays deletable after captions are switched off.
+        if (captionsEnabled || pendingNearAudio > 0) {
+            SlowPhoneCaptionsSettings(
+                speed = captionSpeed,
+                choice = slowPhoneCaptions,
+                pendingAudio = pendingNearAudio,
+                onChoose = onSetSlowPhoneCaptions,
+                onDeleteSavedAudio = onDeleteSavedNearAudio,
+                onCheckAgain = onCheckCaptionSpeed,
+            )
+        }
+    } else {
+        CaptionsUnavailableSettings(
+            pendingNearAudio = pendingNearAudio,
+            onDeleteSavedNearAudio = onDeleteSavedNearAudio,
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { showCaptionsEnginePicker = true }
-            .testTag("settings_captions_engine_row")
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.captions_engine_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = stringResource(R.string.captions_engine_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            // #834 honesty (DESIGN-C 4.2): the row itself reports the real
-            // state - resolved AUTO target or why the choice is unavailable -
-            // instead of silently showing a selectable-looking engine.
-            captionsEngineStatusText(captionsEngine, engineFacts)?.let { status ->
+    if (captionsSupported()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showCaptionsEnginePicker = true }
+                .testTag("settings_captions_engine_row")
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
                 Text(
-                    text = status,
+                    text = stringResource(R.string.captions_engine_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = stringResource(R.string.captions_engine_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                // #834 honesty (DESIGN-C 4.2): the row itself reports the real
+                // state - resolved AUTO target or why the choice is unavailable -
+                // instead of silently showing a selectable-looking engine.
+                captionsEngineStatusText(captionsEngine, engineFacts)?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -583,7 +595,7 @@ internal fun AppearanceSettingsSection(
         Text(if (showSipLogs) "SIP Log ▲" else "SIP Log ▼")
     }
 
-    if (showCaptionsConsent) {
+    if (captionsSupported() && showCaptionsConsent) {
         CaptionsConsentDialog(
             downloadNeeded = captionsNeedDownload || downloadFromPicker,
             onConfirm = {
@@ -599,7 +611,7 @@ internal fun AppearanceSettingsSection(
         )
     }
 
-    if (showCaptionsEnginePicker) {
+    if (captionsSupported() && showCaptionsEnginePicker) {
         CaptionsEnginePickerDialog(
             current = captionsEngine,
             facts = engineFacts,

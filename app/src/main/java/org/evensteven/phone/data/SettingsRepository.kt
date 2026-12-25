@@ -22,6 +22,7 @@ import org.evensteven.phone.routing.RoutingPolicy
 import org.evensteven.phone.screening.EmergencyCallbackWindow
 import org.evensteven.phone.screening.ScreeningConfig
 import org.evensteven.phone.screening.SmsScreeningConfig
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.shell.settings.ShellPreferences
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,7 +58,11 @@ import java.util.UUID
             keywordRules = smsScreeningKeywordRules,
         )
 
-class SettingsRepository(context: Context) {
+class SettingsRepository(
+    context: Context,
+    /** #834 NPU gate: live captions only on phones with a supported NPU. */
+    private val captionsSupported: () -> Boolean = LiveCaptionsSupport::supported,
+) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -82,7 +87,7 @@ class SettingsRepository(context: Context) {
         // #448 SMS screening policy decodes from its own prefs file via its
         // codec; AppSettings defaults stay fail-open until a writer lands.
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
-        return base.copy(
+        val snapshot = base.copy(
             screeningEnabled = screening.enabled,
             screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
@@ -98,6 +103,14 @@ class SettingsRepository(context: Context) {
             smsScreeningExplicitAllow = sms.explicitAllow,
             smsScreeningKeywordRules = sms.keywordRules,
         )
+        if (!captionsSupported()) {
+            // Captions stay off without a supported NPU: a stored true (an
+            // earlier version, a restored backup or the lab default) is
+            // persisted false once, so the user is asked again later.
+            if (base.captionsEnabled) prefs.edit().putBoolean(KEY_CAPTIONS, false).apply()
+            return snapshot.copy(captionsEnabled = false)
+        }
+        return snapshot
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -386,11 +399,14 @@ class SettingsRepository(context: Context) {
     fun isRecordingConsentEnabled(): Boolean = _settings.value.recordingConsentEnabled
 
     fun setCaptionsEnabled(enabled: Boolean) {
+        // Without a supported NPU nothing may turn captions on; off always works.
+        if (enabled && !captionsSupported()) return
         prefs.edit().putBoolean(KEY_CAPTIONS, enabled).apply()
         _settings.value = _settings.value.copy(captionsEnabled = enabled)
     }
 
-    fun isCaptionsEnabled(): Boolean = _settings.value.captionsEnabled
+    fun isCaptionsEnabled(): Boolean =
+        _settings.value.captionsEnabled && captionsSupported()
 
     fun setCaptionsEngine(engine: CaptionsEngine) {
         prefs.edit().putString(KEY_CAPTIONS_ENGINE, engine.name).apply()

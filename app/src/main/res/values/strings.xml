@@ -895,6 +895,12 @@
     <string name="captions_sim_unavailable">Not available for mobile (SIM) calls</string>
     <string name="captions_sim_info_body">Android does not let apps like this one hear the audio of mobile (SIM) calls. Only software built into the phone can. SIP calls pass through this app, so they can be turned into text.</string>
     <string name="captions_sim_info_description">Why captions are not available for %1$s</string>
+    <string name="captions_unavailable_subtitle">Not available on this phone</string>
+    <string name="captions_npu_title">NPU required</string>
+    <string name="captions_npu_body">Live captions need a phone with a supported NPU, a chip made for speech and AI work. This phone does not have one that EvenSteven supports yet, so captions stay off.</string>
+    <string name="captions_npu_why">Why captions are not available</string>
+    <string name="captions_old_model_title">The old speech model is no longer used.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Caption engine</string>
     <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
     <string name="captions_engine_auto">Automatic</string>

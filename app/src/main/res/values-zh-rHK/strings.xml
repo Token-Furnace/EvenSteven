@@ -834,6 +834,12 @@
     <string name="captions_sim_unavailable">不適用於行動網路（SIM）通話</string>
     <string name="captions_sim_info_body">Android 不允許這類應用程式取得行動網路（SIM）通話的聲音。只有手機內建的軟體可以。SIP 通話會經由本應用程式傳輸，因此可以轉成文字。</string>
     <string name="captions_sim_info_description">為什麼 %1$s 無法使用字幕</string>
+    <string name="captions_unavailable_subtitle">此手機上不可用</string>
+    <string name="captions_npu_title">需要 NPU</string>
+    <string name="captions_npu_body">實時字幕需要搭載受支援 NPU（用於語音和 AI 工作的晶片）的手機。此手機沒有 EvenSteven 目前支援的 NPU，因此字幕保持關閉。</string>
+    <string name="captions_npu_why">為什麼字幕不可用</string>
+    <string name="captions_old_model_title">舊語音模型已不再使用。</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">字幕引擎</string>
     <string name="captions_engine_subtitle">用於將通話聲音轉成文字的裝置端引擎</string>
     <string name="captions_engine_auto">自動</string>
