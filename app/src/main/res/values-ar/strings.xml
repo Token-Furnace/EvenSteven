@@ -67,11 +67,11 @@
     <string name="section_sip_engine">SIP Engine</string>
     <string name="sip_engine_unavailable_option">Unavailable in this build</string>
     <string name="sip_engine_baresip_unavailable_title">Help bring Baresip to EvenSteven</string>
-    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven's code is built to work with it, but the connection isn't finished. EvenSteven is open source, and we're looking for someone to pick this up.</string>
+    <string name="sip_engine_baresip_unavailable_message">Baresip is another engine for internet calls. EvenSteven\'s code is built to work with it, but the connection isn\'t finished. EvenSteven is open source, and we\'re looking for someone to pick this up.</string>
     <string name="sip_engine_baresip_unavailable_github">View on GitHub</string>
     <string name="sip_engine_baresip_unavailable_close">Close</string>
     <string name="sip_engine_baresip_unavailable_option">Looking for a contributor</string>
-    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn't available in this version.</string>
+    <string name="sip_engine_baresip_fallback_notice">Your calls are using Linphone. Baresip isn\'t available in this version.</string>
     <string name="sip_engine_active_hint">Active engine: %1$s. The switch applies when no call is active.</string>
     <string name="call_via_line">عبر %1$s</string>
     <string name="emergency_override_hint">رقم طوارئ — سيتم الاتصال عبر الشبكة الخلوية</string>
