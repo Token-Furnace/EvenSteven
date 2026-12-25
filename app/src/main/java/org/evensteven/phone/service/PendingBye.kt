@@ -85,12 +85,6 @@ internal class PendingByeTracker {
         return true
     }
 
-    /** Cancel an owed BYE (call recovered, debt no longer wanted). */
-    @Synchronized
-    fun cancel(callId: String) {
-        confirmDone(callId)
-    }
-
     /** Current expiry deadline for [callId], or null when no debt exists. */
     @Synchronized
     fun deadlineOf(callId: String): Long? = pending[callId]?.deadlineMs

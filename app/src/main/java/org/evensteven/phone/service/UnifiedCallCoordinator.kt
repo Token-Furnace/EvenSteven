@@ -3369,16 +3369,23 @@ class UnifiedCallCoordinator(
             // far leg persisted). Finish locally now; the owed BYE goes out on
             // re-registration (or at the tracker deadline) via retryPendingByes.
             onSipLog("sip_bye_deferred_offline")
+            // #1227 pt2: ask the server whether signalling still works; any
+            // REGISTER answer after this moment proves it and sends the owed
+            // BYE at once (see onRegistrationChanged proof path).
+            accountId?.let { acct ->
+                engine?.refreshRegistrations()
+                refreshProofRequestedAtMs[acct] = SystemClock.elapsedRealtime()
+                refreshProofPending[acct] = true
+            }
             // #1227 pt2: stop capture/egress at once. The dialog survives in
             // the stack until the deferred BYE, so pause the engine call
             // locally now (best-effort; offline the hold re-INVITE cannot be
             // delivered, but the local pause stops transmission regardless).
             engine?.setHold(info.callId, true)
-            // #1227 F2: pause alone is engine-dependent for capture; mute
-            // stops mic send on both engines. Video send stops with the
-            // pause. The engines reset mute per call start, so this cannot
-            // leak into a later call.
-            engine?.setMute(true)
+            // #1227 F2/pt3: the local pause stops this call's capture and
+            // egress; no core-wide mute (core.setMicEnabled would silence a
+            // second live call and the next call while the deferred call
+            // lingers in the engine).
             // #1227 F1: stash the ending call's facts BEFORE the local
             // finish clears it, so the Recents row is still written exactly
             // once when the deferred BYE finally ends the dialog (or when
@@ -3431,6 +3438,12 @@ class UnifiedCallCoordinator(
     // stamped in onRegistrationChanged; read at media-loss time. See
     // SipCallTransitions.transportCountsAlive.
     private val lastRegisteredTransitionMs = ConcurrentHashMap<String, Long>()
+
+    // #1227 pt2: refresh-proof bookkeeping. A stale REGISTERED snapshot is
+    // not proof; after asking the server (refreshRegistrations) any REGISTER
+    // answer received after the request moment proves signalling alive.
+    private val refreshProofRequestedAtMs = ConcurrentHashMap<String, Long>()
+    private val refreshProofPending = ConcurrentHashMap<String, Boolean>()
 
     private val sipEnds = SipEndRequests { check ->
         scope.launch {
@@ -4615,6 +4628,20 @@ class UnifiedCallCoordinator(
             // the coordinator scope, never inline on this thread.
             scope.launch { retryPendingByes(status.accountId) }
         }
+        // #1227 pt2: any REGISTER answer received after a refresh request
+        // (refresh included) proves the signalling path alive; send the
+        // owed BYE at once instead of waiting for an INTO transition.
+        val proofPending = refreshProofPending[status.accountId] == true
+        if (proofPending && status.state == RegistrationState.REGISTERED) {
+            val requestedAt = refreshProofRequestedAtMs[status.accountId] ?: 0L
+            if (SystemClock.elapsedRealtime() >= requestedAt) {
+                refreshProofPending.remove(status.accountId)
+                refreshProofRequestedAtMs.remove(status.accountId)
+                lastRegisteredTransitionMs[status.accountId] = SystemClock.elapsedRealtime()
+                onSipLog("sip_bye_refresh_proof")
+                scope.launch { retryPendingByes(status.accountId) }
+            }
+        }
     }
 
     /**
@@ -4631,34 +4658,6 @@ class UnifiedCallCoordinator(
         scope.launch {
             delay(PendingByeTracker.WINDOW_MS)
             retryExpiredByes(SystemClock.elapsedRealtime())
-        }
-        // #1227 c): a call that recovered before the retry must never be
-        // BYEd. The watchdog stopped at local finish, so probe the engine
-        // stats for fresh received RTP; advancing counters mean the dialog
-        // is live again — cancel the debt without a hangup (RFC 3261 15.1:
-        // BYE for a live dialog would end a working call).
-        scope.launch { watchDeferredCallRecovery(info.callId) }
-    }
-
-    private suspend fun watchDeferredCallRecovery(callId: String) {
-        var baselinePackets: Long? = null
-        var baselineBytes: Long? = null
-        repeat((PendingByeTracker.WINDOW_MS / 5_000L).toInt()) {
-            delay(5_000L)
-            if (!pendingByes.hasPending(callId)) return@repeat
-            val owner = engine ?: return@repeat
-            if (!owner.hasCall(callId)) return@repeat
-            val stats = owner.getCallStats(callId) ?: return@repeat
-            val packets = stats.packetsRecv.toLong()
-            val bytes = stats.bytesRecv.toLong()
-            if (baselinePackets == null) {
-                baselinePackets = packets
-                baselineBytes = bytes
-            } else if (packets != baselinePackets || bytes != baselineBytes) {
-                pendingByes.confirmDone(callId)
-                onSipLog("sip_bye_retry_call_alive")
-                return@repeat
-            }
         }
     }
 

@@ -114,16 +114,6 @@ class PendingByeTrackerGapTest {
         )
     }
 
-    @Test
-    fun trackerCancelsByeWhenCallRecoveredBeforeRetry() {
-        val tracker = trackerOrSkip()
-        record(tracker, "call-a", "acct-1", 0L)
-
-        val cancel = findMethod(tracker, "cancel", String::class.java)
-        cancel.invoke(tracker, "call-a")
-
-        assertEquals(emptyList<String>(), due(tracker, "acct-1", 10 * 60_000L))
-    }
 
     @Test
     fun trackerRecordsLocalHangupAsOwed() {
