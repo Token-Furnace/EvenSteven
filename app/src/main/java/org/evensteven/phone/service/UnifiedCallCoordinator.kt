@@ -323,8 +323,22 @@ class UnifiedCallCoordinator(
         // (renamed on main to the answer-time callback above, whose pause
         // stays answer-time only): the seed carries no pause.
         onSimRingMuteSeed = {
-            val mutedIds = listOfNotNull(_sipActiveCall.value)
-                .filter { it.isMuted }.map { it.callId }.toSet()
+            // #1230 D2: seed BOTH live SIP slots, each by its own mute state —
+            // a muted leg demoted to secondary by promotion must not be missed
+            // (promotion copies isMuted onto the promoted front, mirroring the
+            // engine-global mic truth #1064/#1238, so both slots are judged).
+            // #1230 D4: also seed legs unmuted only moments ago (artefact
+            // unmute already applied before a late-bind already-answered add):
+            // the single-site unmute stamp is fresh (< WINDOW), so the funnel
+            // exclusion (stamp older than window) does not protect it and the
+            // re-assert still fires; a genuine unmute that old is inside the
+            // racing window and dropped fail-safe per #1207.
+            val now = SystemClock.elapsedRealtime()
+            val mutedIds = listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value)
+                .filter { leg ->
+                    leg.isMuted ||
+                        sipLastUnmuteApplyAtMs[leg.callId]?.let { now - it < AnswerFlipCooldown.WINDOW_MS } == true
+                }.map { it.callId }.toSet()
             simRingMutedSipCallIds = mutedIds
             seedMutedSinceRingLatch(mutedIds)
         },

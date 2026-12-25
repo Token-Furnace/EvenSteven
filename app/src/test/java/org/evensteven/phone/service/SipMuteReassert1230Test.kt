@@ -150,7 +150,7 @@ class SipMuteReassert1230Test {
         val wiring = coordinatorSource.substringAfter("onSimRingMuteSeed = {")
             .substringBefore("sipRings = {")
         assertTrue("ring-time snapshot of muted SIP primary", wiring.contains("simRingMutedSipCallIds"))
-        assertTrue("snapshot only muted primary", wiring.contains("it.isMuted"))
+        assertTrue("snapshot only muted primary", wiring.contains("leg.isMuted"))
         assertTrue("ring-time latch seed beside the snapshot", wiring.contains("seedMutedSinceRingLatch"))
         val snapshotAt = wiring.indexOf("simRingMutedSipCallIds = mutedIds")
         val seedAt = wiring.indexOf("seedMutedSinceRingLatch(mutedIds)")
@@ -310,5 +310,39 @@ class SipMuteReassert1230Test {
             cellularSource.contains("isIncoming && !quiet) {")
         )
         assertTrue("pause callback still wired", cellularSource.contains("onCellularAnsweredWhileSipActive()"))
+    }
+    @Test
+    fun ringEnded_clearGuardedByRemainingRingingCall() {
+        // D1: releasing one unanswered SIM ring must not clear arms while
+        // another tracked SIM call still rings/unanswered.
+        val release = cellularSource.substringAfter("private fun releaseCall(call: Call): Boolean {")
+            .substringBefore("val callback = callbacks.remove(call)")
+        assertTrue("ring-ended guarded by remaining-ringing check",
+            release.contains("calls.none { it !== call && isRingingOrUnanswered(it) }"))
+        assertTrue("guard precedes the ring-ended invoke",
+            release.indexOf("calls.none") >= 0 && release.indexOf("calls.none") < release.indexOf("onSimRingEnded()"))
+    }
+
+    @Test
+    fun ringSeed_readsBothSipSlots_andRecentUnmuteStamp() {
+        // D2 + D4: seed judges primary AND secondary slots by their own mute
+        // state, and widens to legs unmuted within the window (late-bind
+        // already-answered add: artefact unmute already applied+stamped).
+        val seed = coordinatorSource.substringAfter("onSimRingMuteSeed = {")
+            .substringBefore("onSimRingEnded = {")
+        assertTrue("seed reads secondary slot", seed.contains("_sipSecondaryLeg.value"))
+        assertTrue("seed widens on fresh unmute stamp", seed.contains("sipLastUnmuteApplyAtMs[leg.callId]"))
+    }
+
+    @Test
+    fun serviceDestroyed_clearsSimAnswerDetectionMaps() {
+        // D3: teardown clears the per-call answer-detection maps beside the
+        // other per-call maps, so a rebind cannot suppress the funnel via
+        // stale simCallAnswerFired entries.
+        val teardown = cellularSource.substringAfter("fun onServiceDestroyed() {")
+            .substringBefore("private fun clearServiceState()")
+        assertTrue("prev-states cleared", teardown.contains("simCallPrevStates.clear()"))
+        assertTrue("rang-seen cleared", teardown.contains("simCallRangSeen.clear()"))
+        assertTrue("answer-fired cleared", teardown.contains("simCallAnswerFired.clear()"))
     }
 }

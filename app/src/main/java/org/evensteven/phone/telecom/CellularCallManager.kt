@@ -452,16 +452,15 @@ class CellularCallManager(
      * the snapshot alone cannot see them ringing. Outgoing calls never open the
      * window: the answer flip is incoming-answered only.
      */
-    fun simCallRingingOrUnanswered(): Boolean {
-        for (call in calls) {
-            if (call.parent != null) continue
-            if (!isIncomingSimCall(call) && call.stateCompat() != Call.STATE_RINGING) continue
-            val state = call.stateCompat()
-            if (state !in ANSWERED_STATES &&
-                state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
-            ) return true
-        }
-        return false
+    fun simCallRingingOrUnanswered(): Boolean = calls.any { isRingingOrUnanswered(it) }
+
+    /** #1230 D1: one tracked call still rings/unanswered (see [simCallRingingOrUnanswered]). */
+    private fun isRingingOrUnanswered(call: Call): Boolean {
+        if (call.parent != null) return false
+        if (!isIncomingSimCall(call) && call.stateCompat() != Call.STATE_RINGING) return false
+        val state = call.stateCompat()
+        return state !in ANSWERED_STATES &&
+            state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
     }
 
     /** The SIM [call] is on, or while that is not known every SIM it may be on. */
@@ -497,9 +496,13 @@ class CellularCallManager(
         // is released without the answer funnel having fired (declined, missed,
         // caller hung up while ringing) ends its ring without an answer: its
         // ring-time mute arms must not go stale until the next ring.
+        // #1230 D1: only clear the coordinator's ring-time mute arms when NO
+        // other tracked SIM call still rings/unanswered — a second ringing
+        // SIM call's arms must survive this call's unanswered end.
         if (call.parent == null &&
             simCallRangSeen.contains(call) &&
-            !simCallAnswerFired.contains(call)
+            !simCallAnswerFired.contains(call) &&
+            calls.none { it !== call && isRingingOrUnanswered(it) }
         ) {
             onSimRingEnded()
         }
@@ -919,6 +922,12 @@ class CellularCallManager(
         dtmf.finish()
         resetAudioState()
         audioAssertedCalls.clear()
+        // #1230 D3: per-call answer-detection maps die with teardown too, or a
+        // rebind re-adding the same Call already-answered would suppress the
+        // funnel via stale simCallAnswerFired entries.
+        simCallPrevStates.clear()
+        simCallRangSeen.clear()
+        simCallAnswerFired.clear()
         userMuteToggledInSession = false
         lastLoggedAudioState = null
         droppedBindingCallbacks = 0
