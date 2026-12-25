@@ -1994,7 +1994,7 @@ func (s *sipRelayInstance) startTcp(ctx context.Context) error {
 // refusing) and a certificate date/trust failure retrying cannot help,
 // exactly as before; only hang-style transient failures keep retrying
 // until the leg answers or firstDialRideBudget expires (each attempt gets
-// its own full probe window, capped by the budget left). Non-cert
+// its own growing window by attempt number, capped by the budget left). Non-cert
 // failures stay lazy in both callers. Callers never wait
 // for this on their own thread: kickAsyncDateProbe runs it off-thread and
 // caches the verdict; the retry stays inside that one test connection
@@ -2024,7 +2024,7 @@ func probeSipTlsDateCode(inst *sipRelayInstance, parent context.Context) (int, e
 		if inst.ctx != nil && inst.ctx.Err() != nil {
 			break // relay closed mid-probe: stop retrying
 		}
-		window := relayProbeTimeout
+		window := firstDialWindowByAttempt(attempt + 1)
 		if window > remaining {
 			window = remaining
 		}
@@ -2273,16 +2273,14 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 		if remaining <= 0 {
 			break
 		}
-		window := firstDialAttemptWindow
-		if remaining <= firstDialAttemptWindow+firstDialRetryGap {
-			window = remaining // last attempt rides the rest of the budget
-		} else if window > remaining {
+		window := firstDialWindowByAttempt(attempt + 1)
+		if window > remaining {
 			window = remaining
 		}
 		// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
 		// its handshake context from it): cancelling after Dial but before
 		// the handshake fails every connection with context.Canceled
-		// (review find). Every attempt gets its own short window.
+		// (review find). Every attempt gets its own growing window.
 		dialCtx, dialCancel := context.WithTimeout(ctx, window)
 		plainConn, perr := s.dialTCPImpl(dialCtx, remoteTarget)
 		if perr != nil {
@@ -2360,33 +2358,45 @@ const relayProbeTimeout = 3 * time.Second
 // connection into the 503 io-error refresher ladder.
 const firstDialRetryGap = 300 * time.Millisecond
 
-// firstDialAttemptWindow bounds ONE ride-out attempt: dial plus handshake
-// (#1319 revision). While the peer path settles the first dial HANGS until
-// its window expires — a full 12s per-connection window burns 12s before
-// the first 300ms retry, so the settle race still costs 12s+ of slow start
-// even with retries; the hang itself is the cause. Short window per
-// attempt: 3s covers dial plus TLS handshake with wide margin — once the
-// peer path is up, tsnet's connect completes in round trips and the TLS
-// handshake is 1-2 RTTs, milliseconds on LAN/tailnet paths; even a slow
-// mobile network (RTT ~1s) fits dial plus handshake inside 3s, and the
-// settle race hangs (no answer until the route is up), it does not slow
-// handshakes down. A handshake slower than the window is retried fresh
-// inside the ride-out budget, so nothing is lost; the last attempt rides
-// the rest of the budget instead of the short cap (firstDialRideBudget
-// still bounds the TOTAL).
-const firstDialAttemptWindow = 3 * time.Second
+// firstDialWindowByAttempt returns ONE ride-out attempt's window by its
+// 1-based attempt number (#1319 window revision): GROWING windows instead
+// of fixed — 1.5 / 2 / 3 / 5 s, then all the rest ~7s — shared by the TLS
+// handler, the TCP handler and the async test connection. Fixed windows
+// broke both ends of the settle race: a hung first attempt burned its whole
+// fixed window before the first retry (a 3s attempt + 300ms gap = 3.3s of
+// overhead, and a normal start that already takes 3.0-3.6s to registered
+// lands at 6.3-6.9s, missing the 6.0s pass mark), while last-attempt-gets-
+// rest capped every attempt at ~3.3s so a very slow network needing 4-12s
+// TCP+TLS — which used to connect inside the old 12s per-connection window —
+// never did (regression). Growing windows keep the first attempts short
+// (a hung first attempt costs 1.5s + 300ms = 1.8s of overhead, start stays
+// under the pass mark) and let later attempts grow long enough for slow
+// legs (5s, then ~7s) inside the same firstDialRideBudget TOTAL; callers
+// cap the window by the budget left so the TOTAL never overshoots.
+func firstDialWindowByAttempt(attempt int) time.Duration {
+	switch attempt {
+	case 1:
+		return 1500 * time.Millisecond
+	case 2:
+		return 2 * time.Second
+	case 3:
+		return 3 * time.Second
+	case 4:
+		return 5 * time.Second
+	default:
+		return 7 * time.Second // all the rest
+	}
+}
 
 // firstDialRideBudget bounds the whole first-dial ride-out (#1209 pass
 // mark): while the peer path settles the first dial can hang until its
 // window expires again and again; retry until the remote leg answers, a
 // final verdict, or this budget expires, so a settle shorter than the
 // budget never drops the engine's connection into the 503 io-error
-// ladder. Every attempt keeps its own short dial window
-// (firstDialAttemptWindow for dial plus handshake in the TLS/TCP handlers,
-// relayProbeTimeout for the test connection), capped by the budget that
-// is left and never longer than the rest for the last attempt; final
-// verdicts (fast refusal, certificate date/trust) never retry and fail
-// exactly as before.
+// ladder. Every attempt keeps its own growing dial window
+// (firstDialWindowByAttempt, shared by the TLS/TCP handlers and the test
+// connection), capped by the budget that is left; final verdicts (fast
+// refusal, certificate date/trust) never retry and fail exactly as before.
 const firstDialRideBudget = 20 * time.Second
 
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
@@ -3073,10 +3083,8 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 		if remaining <= 0 {
 			break
 		}
-		window := firstDialAttemptWindow
-		if remaining <= firstDialAttemptWindow+firstDialRetryGap {
-			window = remaining // last attempt rides the rest of the budget
-		} else if window > remaining {
+		window := firstDialWindowByAttempt(attempt + 1)
+		if window > remaining {
 			window = remaining
 		}
 		dialCtx, dialCancel := context.WithTimeout(ctx, window)

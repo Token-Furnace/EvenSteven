@@ -40,13 +40,15 @@ func (h *hangFirstDialer) count() int {
 	return h.calls
 }
 
-// TestRevisionHangFirstDialTlsConnectedUnder5s covers the hang-until-window
-// case (#1319 revision): the FIRST dial hangs until its attempt window
-// expires before the retry; a full per-connection window (12s) burns 12s+
-// of slow start before the 300ms retry even with ride-out retries. With
-// the short per-attempt window the second attempt works and the line is
-// connected under 5s.
-func TestRevisionHangFirstDialTlsConnectedUnder5s(t *testing.T) {
+// TestRevisionHangFirstDialTlsConnectedUnder2_5s covers the hang-until-
+// window case (#1319 window revision): the FIRST dial hangs until its
+// attempt window expires before the retry; a full per-connection window
+// (12s) burns 12s+ of slow start before the 300ms retry even with ride-out
+// retries. The growing first window is short (1.5s), so the hung first
+// attempt costs only 1.5s + 300ms gap: the second attempt works and the
+// line is connected under 2.5s — inside the 6.0s cold-start pass mark
+// (a hung fixed 3s attempt + gap = 3.3s overhead landed at 6.3-6.9s).
+func TestRevisionHangFirstDialTlsConnectedUnder2_5s(t *testing.T) {
 	installTestCallbacks(t)
 	cert, pool := testCAAndLeaf(t)
 	tlsAddr, accept, closeFn := startTestTlsServer(t, cert)
@@ -103,12 +105,12 @@ func TestRevisionHangFirstDialTlsConnectedUnder5s(t *testing.T) {
 	}
 	select {
 	case <-accepted:
-	case <-time.After(5 * time.Second):
+	case <-time.After(2500 * time.Millisecond):
 		t.Fatalf("first dial hung its window and the ride-out never connected the line")
 	}
 	elapsed := time.Since(start)
-	if elapsed >= 5*time.Second {
-		t.Fatalf("line connected in %v, want under 5s: the first dial hung its full window before the retry", elapsed)
+	if elapsed >= 2500*time.Millisecond {
+		t.Fatalf("line connected in %v, want under 2.5s: the first dial hung its full window before the retry", elapsed)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -122,8 +124,8 @@ func TestRevisionHangFirstDialTlsConnectedUnder5s(t *testing.T) {
 	}
 }
 
-// TestRevisionHangFirstDialTcpConnectedUnder5s is the TCP handler twin.
-func TestRevisionHangFirstDialTcpConnectedUnder5s(t *testing.T) {
+// TestRevisionHangFirstDialTcpConnectedUnder2_5s is the TCP handler twin.
+func TestRevisionHangFirstDialTcpConnectedUnder2_5s(t *testing.T) {
 	installTestCallbacks(t)
 	remoteLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -181,12 +183,12 @@ func TestRevisionHangFirstDialTcpConnectedUnder5s(t *testing.T) {
 	}
 	select {
 	case <-accepted:
-	case <-time.After(5 * time.Second):
+	case <-time.After(2500 * time.Millisecond):
 		t.Fatalf("first dial hung its window and the ride-out never connected the line")
 	}
 	elapsed := time.Since(start)
-	if elapsed >= 5*time.Second {
-		t.Fatalf("line connected in %v, want under 5s: the first dial hung its full window before the retry", elapsed)
+	if elapsed >= 2500*time.Millisecond {
+		t.Fatalf("line connected in %v, want under 2.5s: the first dial hung its full window before the retry", elapsed)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
