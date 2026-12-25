@@ -169,6 +169,7 @@ import org.evensteven.phone.telecom.SipTelecomHelper
 import org.evensteven.phone.telecom.VoipConnection
 import org.evensteven.phone.ui.CallPlacementResult
 import org.evensteven.phone.ui.incall.InCallActivity
+import org.evensteven.phone.ui.incall.MicReopenFlow
 import org.evensteven.phone.ui.incall.bluetoothRoutePermitted
 import org.evensteven.phone.ui.incall.recordingTileEnabled
 import org.evensteven.remotecontrol.EvenStevenEventDispatcher
@@ -424,6 +425,16 @@ class UnifiedCallCoordinator(
     // repeat grant handling for the same call returns the cached result instead
     // of invoking the engine twice (cleared by micReopenReset on permission loss).
     private val micReopenedByCall = mutableMapOf<String, MicReopenResult>()
+    // #1249mic suggestion 2: the reopen lever running (Invoked) alone never
+    // clears the notice any more — the notice clears only after microphone sound
+    // was counted host-side within the watch window (PROVEN). While the watch is
+    // unresolved the notice stays; a lever that ran without counted sound after
+    // one retry resolves DEAD (Option-B honest persisted card).
+    private val micReopenWatchJobs = mutableMapOf<String, Job>()
+    private val micReopenRetried = mutableSetOf<String>()
+    private val micReopenResolved = mutableSetOf<String>()
+    private val _micReopenFlow = MutableStateFlow(MicReopenFlow.PROVEN)
+    val micReopenFlow: StateFlow<MicReopenFlow> = _micReopenFlow.asStateFlow()
 
     /** Raw category of the last engine failure, shown under a text's error (#864). */
     private var engineInitReason: String = "SIP_ENGINE_UNAVAILABLE"
@@ -4007,9 +4018,13 @@ class UnifiedCallCoordinator(
      * #1221 reopen: RECORD_AUDIO was granted mid-call while [callId] is live —
      * re-initialize the engine's capture on the RUNNING call so the far side
      * hears us again in THIS call (Option A), not only on the next one. The
-     * engine result is observable host-side at this seam: [Invoked] = reopen
-     * performed (notice may clear), [Refused] = nothing reopened (notice must
-     * keep the honest persisted state, Option B wording).
+     * engine result is observable host-side at this seam: [Invoked] = the
+     * reopen lever ran, [Refused] = nothing reopened (notice must keep the
+     * honest persisted state, Option B wording). #1249mic: [Invoked] alone
+     * NEVER clears the notice any more — the seam arms the host-side
+     * sound-count watch, and the notice clears only after microphone sound was
+     * counted (Invoked + stream-proven). Lever ran without counted sound
+     * retries the reopen once, then keeps the honest Option-B card.
      *
      * Exactly-once per grant: a repeat call for the same call before the flag
      * is reset returns the cached result without invoking the engine again
@@ -4040,6 +4055,9 @@ class UnifiedCallCoordinator(
             // would skip the engine re-drive the reopen needs: the reopen flag
             // re-drives the engine through this same single mute site.
             runCatching { applySipMute(muted, reapplyEngineEvenWhenEqual = true) }
+            // #1249mic suggestion 2: Invoked alone never clears the notice — arm
+            // the host-side sound-count watch (Invoked + stream-proven clears).
+            armReopenSoundWatch(callId)
         }
         onSipLog("mic_reopen call=$callId result=${result.javaClass.simpleName}")
         return result
@@ -4048,6 +4066,97 @@ class UnifiedCallCoordinator(
     /** #1221 reopen: forget the per-call reopen flag (permission observed lost again). */
     fun micReopenReset(callId: String) {
         micReopenedByCall.remove(callId)
+        cancelReopenSoundWatch(callId)
+        micReopenRetried.remove(callId)
+        micReopenResolved.remove(callId)
+        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
+    }
+
+    // #1249mic suggestion 2: host-side microphone-sound watch. The reopen lever
+    // running without error (Invoked) never clears the notice by itself; the
+    // notice clears only after this watch counts microphone sound flowing
+    // upstream (engine stats RTP sent advancing, reset-aware) within the
+    // window. While unresolved the notice stays; window expiry without sound
+    // retries the reopen lever ONCE, then resolves DEAD (Option-B honest card).
+    private fun armReopenSoundWatch(callId: String) {
+        if (micReopenWatchJobs.containsKey(callId) || micReopenResolved.contains(callId)) return
+        resolveReopenFlow(MicReopenFlow.UNRESOLVED, callId)
+        val job = scope.launch { reopenSoundWatchLoop(callId) }
+        micReopenWatchJobs[callId] = job
+    }
+
+    private fun cancelReopenSoundWatch(callId: String) {
+        micReopenWatchJobs.remove(callId)?.cancel()
+    }
+
+    private suspend fun reopenSoundWatchLoop(callId: String) {
+        try {
+            reopenSoundWatchLoopInner(callId)
+        } finally {
+            micReopenWatchJobs.remove(callId)
+        }
+    }
+
+    private suspend fun reopenSoundWatchLoopInner(callId: String) {
+        var s0p = -1L
+        var s0b = -1L
+        var deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
+        var advancing = 0
+        var retried = false
+        while (true) {
+            delay(MediaHealthMonitor.SAMPLE_INTERVAL_MS)
+            val info = sipCallById(callId) ?: break
+            if (info.isOnHold || info.holdPending || info.isMuted) continue // paused: window not consumed
+            val snap = engine?.getCallStats(callId)
+            if (snap != null) {
+                if (s0p < 0L) {
+                    // first usable baseline after the lever ran
+                    s0p = snap.packetsSent.toLong()
+                    s0b = snap.bytesSent.toLong()
+                } else if (snap.packetsSent < s0p || snap.bytesSent < s0b) {
+                    // counter reset (fresh stream): re-baseline, do not count yet
+                    s0p = snap.packetsSent.toLong()
+                    s0b = snap.bytesSent.toLong()
+                    advancing = 0
+                } else if (snap.packetsSent > s0p && snap.bytesSent > s0b) {
+                    advancing++
+                    if (advancing >= REOPEN_SOUND_ADVANCE_TICKS) {
+                        resolveReopenFlow(MicReopenFlow.PROVEN, callId)
+                        return
+                    }
+                } else {
+                    advancing = 0
+                }
+            }
+            if (SystemClock.elapsedRealtime() < deadline) continue
+            // window expired without counted sound
+            if (!retried && !micReopenRetried.contains(callId)) {
+                retried = true
+                micReopenRetried.add(callId)
+                onSipLog("mic_reopen sound not counted; retry reopen once call=$callId")
+                micReopenedByCall.remove(callId)
+                val retry = reopenMicCaptureOnGrant(callId)
+                if (retry !is MicReopenResult.Invoked) {
+                    resolveReopenFlow(MicReopenFlow.DEAD, callId)
+                    return
+                }
+                s0p = -1L
+                s0b = -1L
+                deadline = SystemClock.elapsedRealtime() + REOPEN_SOUND_WINDOW_MS
+                advancing = 0
+                continue
+            }
+            resolveReopenFlow(MicReopenFlow.DEAD, callId)
+            return
+        }
+        // call gone: the notice gates off with the call anyway; reset the flow
+        // so a stale DEAD can never card a later granted call without a lever
+        if (_micReopenFlow.value != MicReopenFlow.PROVEN) _micReopenFlow.value = MicReopenFlow.PROVEN
+    }
+
+    private fun resolveReopenFlow(state: MicReopenFlow, callId: String) {
+        if (state != MicReopenFlow.UNRESOLVED) micReopenResolved.add(callId)
+        if (_micReopenFlow.value != state) _micReopenFlow.value = state
     }
 
     /**
@@ -6652,6 +6761,11 @@ class UnifiedCallCoordinator(
         }
 
         private const val QUALITY_LOG_TICKS = 5
+
+        /** #1249mic: sound-count window for the reopen watch (ms). */
+        private const val REOPEN_SOUND_WINDOW_MS = 10_000L
+        /** #1249mic: consecutive advancing uplink ticks that count as sound proven. */
+        private const val REOPEN_SOUND_ADVANCE_TICKS = 2
 
         /** Short: this holds up ringing. */
         private const val SIP_LIST_WAIT_MS = 500L

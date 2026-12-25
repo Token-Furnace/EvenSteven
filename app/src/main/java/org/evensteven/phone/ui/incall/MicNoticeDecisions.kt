@@ -26,22 +26,37 @@ import org.evensteven.phone.model.UnifiedCallInfo
  * UNCERTAIN-shown-ON_HOLD display stays suppressed via isOnHold.
  *
  * #1221 reopen: [reopen] is the outcome of the mid-call-grant capture reopen
- * (null = no grant handling yet). The missing-mic notice clears on grant only
- * after the reopen was invoked successfully; a refused reopen keeps an honest
- * persisted state instead ([showsAllowedDeadNotice]).
+ * (null = no grant handling yet). #1249mic: the missing-mic notice clears on
+ * grant only after the reopen was invoked successfully AND microphone sound was
+ * counted host-side afterwards ([flow] PROVEN); Invoked alone never clears it.
+ * While the sound-count watch is unresolved the notice stays; a refused reopen
+ * or a dead flow keeps an honest persisted state instead
+ * ([showsAllowedDeadNotice]).
  */
 object MicNoticeDecisions {
 
     fun showsMicNotice(
         call: UnifiedCallInfo?,
         micGranted: Boolean,
-        reopen: MicReopenOutcome? = null
+        reopen: MicReopenOutcome? = null,
+        flow: MicReopenFlow = MicReopenFlow.PROVEN
     ): Boolean {
         if (micGranted) {
             // granted with the reopen still pending keeps the notice until the
-            // outcome is known; Invoked clears it; Refused hands the state to
-            // showsAllowedDeadNotice (this card stays off).
-            if (reopen != MicReopenOutcome.PENDING) return false
+            // outcome is known; Invoked alone never clears it any more
+            // (#1249mic): only Invoked + stream-proven (flow PROVEN) clears.
+            // While the sound-count watch is unresolved the notice stays; a
+            // dead flow hands the state to showsAllowedDeadNotice (this card
+            // stays off).
+            if (reopen == MicReopenOutcome.PENDING) {
+                // pending outcome keeps the notice regardless of the flow state
+            } else if (flow == MicReopenFlow.PROVEN) {
+                return false
+            } else if (flow == MicReopenFlow.DEAD) {
+                return false
+            } else if (reopen != MicReopenOutcome.INVOKED) {
+                return false
+            }
         }
         if (call == null || call.transportType != CallTransportType.SIP) return false
         if (call.phase != CallPhase.CONNECTING && call.phase != CallPhase.ACTIVE) return false
@@ -60,9 +75,10 @@ object MicNoticeDecisions {
     fun showsAllowedDeadNotice(
         call: UnifiedCallInfo?,
         micGranted: Boolean,
-        reopen: MicReopenOutcome? = null
+        reopen: MicReopenOutcome? = null,
+        flow: MicReopenFlow = MicReopenFlow.PROVEN
     ): Boolean {
-        if (!(micGranted && reopen == MicReopenOutcome.REFUSED)) return false
+        if (!(micGranted && (reopen == MicReopenOutcome.REFUSED || flow == MicReopenFlow.DEAD))) return false
         if (call == null || call.transportType != CallTransportType.SIP) return false
         if (call.phase != CallPhase.CONNECTING && call.phase != CallPhase.ACTIVE) return false
         if (call.isMuted) return false

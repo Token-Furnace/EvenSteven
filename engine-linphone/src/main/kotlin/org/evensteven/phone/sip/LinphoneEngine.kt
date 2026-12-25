@@ -2853,16 +2853,34 @@ class LinphoneEngine(
      * (resetMicForNewCall only runs there), and no SDK permission listener
      * re-opens it, so the grant must drive a re-apply here.
      *
-     * Lever (exposed SDK APIs only): refresh the sound-device list, re-assert
-     * the call's input device (no-op when unchanged, harmless), then notify
-     * `core.audioRouteChanged()` — the in-tree route-apply fallback already
-     * relies on exactly this notification to make the SDK restart mic/player
-     * after a device change (applyAudioRoute fallback branch, "tell the SDK
-     * the Android route changed so mic/player restart on the fallback"), and
-     * the AAudio recorder re-opens on restart, where the permission check
-     * (`RECORD_AUDIO permission hasn't been granted!` at stream open) re-runs
-     * with the grant now in place. Binary SDK behaviour beyond these exposed
-     * calls is not in this tree; a device rerun measures whether capture flows.
+     * Lever (exposed SDK APIs only), #1249mic: the old lever (device-list
+     * refresh + same-device re-assert + `core.audioRouteChanged()`) did NOT
+     * restart a mic stream that was opened without permission — S25 2/2 FAIL:
+     * after Allow the notice cleared (Invoked) but PBX 0 packets, nearEnq=0,
+     * Android did not count mic in use, although the grant code ran. None of
+     * those calls re-opens an AAudio recorder whose stream was opened mic-less
+     * at answer. The restart the SDK itself performs on a capture-device change
+     * is "[AAudio Recorder] Restarting stream due to device ID that has
+     * changed" -> "[AAudio Recorder] Stream was restarted" (libmsaaudio.so
+     * strings), and the permission check that failed at the original open
+     * ("[AAudio Recorder] RECORD_AUDIO permission hasn't been granted!" at
+     * stream open) re-runs on that restart — with the grant now in place.
+     * So the lever REALLY stops and starts the stream: switch the call's input
+     * device to another record-capable device and back (stop+start #1 on the
+     * other device, stop+start #2 back on the original), through the same SDK
+     * surface the route apply already uses mid-call (`call.inputAudioDevice`,
+     * equality no-op verified by disassembly: MediaSession::setInputAudioDevice
+     * early-returns on AudioDevice::ne-equal, so a DIFFERENT device id is what
+     * forces the restart). The same-device re-assert stays (harmless no-op,
+     * keeps the in-tree precedent) and `core.audioRouteChanged()` notify stays
+     * (the route-apply fallback precedent). When no alternate record-capable
+     * device exists the lever falls back to the re-INVITE path the video
+     * upgrade already uses (`call.update(params)`, heavyweight signaling,
+     * disclosed) instead of claiming a device switch it did not perform.
+     * Binary SDK behaviour beyond these exposed calls is not in this tree;
+     * a device rerun measures whether capture flows — and the notice now
+     * clears only after sound was counted host-side (#1249mic suggestion 2),
+     * never on Invoked alone.
      *
      * While media has not started yet (pre-StreamsRunning signalling states)
      * the capture opens at stream start with the permission already granted,
@@ -2882,10 +2900,54 @@ class LinphoneEngine(
             core.reloadSoundDevices()
             val input = runCatching { call.inputAudioDevice }.getOrNull()
             if (input != null) call.inputAudioDevice = input
+            switchInputDeviceAndBack(call, key)
             core.audioRouteChanged()
         }
         return if (ok.isSuccess) MicReopenResult.Invoked
         else MicReopenResult.Refused(MicReopenRefusal.SDK_ERROR)
+    }
+
+    /**
+     * #1249mic: REALLY stop and start the mic stream — switch the input device
+     * to another record-capable device and back through the exposed SDK surface.
+     * Returns true when a device switch (or the re-INVITE fallback) was performed.
+     */
+    private fun switchInputDeviceAndBack(call: Call, key: String) {
+        if (labAudioKey != null) {
+            log("mic_reopen device switch skipped while lab audio is active")
+            return
+        }
+        val callLevel = runCatching { call.inputAudioDevice }.getOrNull()
+        val cur = callLevel ?: runCatching { core.inputAudioDevice }.getOrNull() ?: return
+        val others = core.extendedAudioDevices
+            .filter { it.hasCapability(AudioDevice.Capabilities.CapabilityRecord) && it.id != cur.id }
+        val sameKind = others.firstOrNull { toAudioDeviceKind(it.type) == toAudioDeviceKind(cur.type) }
+        val other = sameKind ?: others.firstOrNull()
+        if (other == null) {
+            // No alternate capture device: the switch-and-back cannot run. Fall
+            // back to the re-INVITE path the video upgrade already uses
+            // (call.update(params)); heavyweight signaling, disclosed as an
+            // unproven lever — the sound-count watch decides the notice.
+            log("mic_reopen no alternate capture device; re-INVITE fallback")
+            val params = runCatching { core.createCallParams(call) }.getOrNull()
+            if (params != null) {
+                requiredByKey[key]?.let { params.mediaEncryption = toLinphoneEncryption(it) }
+                val rc = runCatching { call.update(params) }.getOrDefault(-1)
+                log("mic_reopen re-INVITE fallback rc=$rc")
+            }
+            return
+        }
+        if (callLevel != null) {
+            call.inputAudioDevice = other
+            call.inputAudioDevice = cur
+        } else {
+            core.inputAudioDevice = other
+            core.inputAudioDevice = cur
+        }
+        log(
+            "mic_reopen device switch recorded stop+start other=${other.type.name} " +
+                "back=${cur.type.name}"
+        )
     }
 
     override fun canHold(): Boolean = !closedFlag // #57 capability pre-gate.

@@ -181,6 +181,10 @@ class InCallActivity : ComponentActivity() {
             // permission verdict. Reading here invalidates the root scope, so
             // a bump re-executes the root checkSelfPermission read fresh.
             val micRecheckArmed = micRecheckTick.value >= 0
+            // #1249mic: the reopen sound-count watch state, read at ROOT scope
+            // the same way: a resolution (PROVEN/DEAD) re-executes the root read
+            // fresh so the notice decisions below never see a stale flow.
+            val micReopenFlowState by app.callCoordinator.micReopenFlow.collectAsState()
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
@@ -603,10 +607,10 @@ class InCallActivity : ComponentActivity() {
                         // direction; micShown re-reads the live permission on
                         // every recheck tick (grant mid-call clears it).
                         showMicNotice = MicNoticeDecisions.showsMicNotice(
-                                primary, recordAudioGrantedNow, micReopenOutcomeFor(primary)
+                                primary, recordAudioGrantedNow, micReopenOutcomeFor(primary), micReopenFlowState
                             ) && micRecheckArmed,
                         showMicAllowedDead = MicNoticeDecisions.showsAllowedDeadNotice(
-                            primary, recordAudioGrantedNow, micReopenOutcomeFor(primary)
+                            primary, recordAudioGrantedNow, micReopenOutcomeFor(primary), micReopenFlowState
                         ),
                         onAllowMic = {
                             // #1221 Allow button: the #981 permission-or-app-info

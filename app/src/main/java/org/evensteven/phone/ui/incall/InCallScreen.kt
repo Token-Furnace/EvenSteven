@@ -943,8 +943,9 @@ internal fun PixelInCallScreen(
                 // the header banner family (screening-notice slot precedent);
                 // inside the scroll header it is counted by the spare-height
                 // accounting automatically. State-derived: no dismiss, clears by
-                // itself when the permission comes back. Wording PROPOSED for
-                // #1221, awaiting Shri's final text decision.
+                // itself when the permission comes back and the reopen's sound
+                // proof lands (#1249mic: Invoked alone never clears it).
+                // Wording PROPOSED for #1221, awaiting Shri's final text decision.
                 if (showMicNotice) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
@@ -981,8 +982,9 @@ internal fun PixelInCallScreen(
                 }
 
                 // #1221 reopen Option B: granted mid-call but the capture reopen
-                // was refused — the notice does NOT clear on grant; it persists
-                // honestly until the call ends, wording PROPOSED for Shri.
+                // was refused, or the reopen lever ran without counted sound
+                // (#1249mic dead flow) — the notice does NOT clear on grant; it
+                // persists honestly until the call ends, wording PROPOSED for Shri.
                 if (showMicAllowedDead) {
                     Spacer(Modifier.height(10.dp))
                     Surface(
