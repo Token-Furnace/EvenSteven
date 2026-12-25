@@ -421,7 +421,7 @@ jobs:
       - name: Switch-off debug APK carries no remote control
         # Default (property off): even the debug build must be clean.
         run: |
-          gradle :app:assembleDebug --no-daemon --console=plain $( [ "$TS_STANDARD" = aarless ] && printf '%s' -PwithoutEmbeddedTailscale=true )
+          gradle :app:assembleDebug --no-daemon --console=plain
           test -f app/build/outputs/apk/debug/app-debug.apk
           python3 scripts/check_no_remote_control.py app/build/outputs/apk/debug/app-debug.apk
 
