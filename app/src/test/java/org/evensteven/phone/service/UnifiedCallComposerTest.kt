@@ -1405,4 +1405,19 @@ class UnifiedCallComposerTest {
         val separate = UnifiedCallState(primaryCall = secure)
         assertEquals(separate, separate.withMergedLegProtection(plain))
     }
+
+    /** #50: once the other leg is gone, its stamp must not keep the survivor's banner red. */
+    @Test
+    fun mergedLegStampDoesNotOutliveTheOtherLeg() {
+        val secure = sipCall().copy(signalingEncrypted = true, mediaEncryption = SipMediaEncryption.SRTP)
+        val stale = UnifiedCallState(
+            primaryCall = secure.copy(
+                isConference = true,
+                mergedLegProtection = CallProtection.CALL_UNENCRYPTED,
+            ),
+        )
+        val cleared = stale.withMergedLegProtection(null)
+        assertEquals(null, cleared.primaryCall?.mergedLegProtection)
+        assertEquals(CallProtection.PROTECTED, cleared.primaryCall?.protection)
+    }
 }

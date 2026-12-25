@@ -539,8 +539,9 @@ internal fun PixelInCallScreen(
                     .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
-                if (!(transcript && shortWindow)) Row(
+                // Top Line & Quality Badge (SIM vs SIP clearly distinguished).
+                // With the transcript showing, the words take the room (#50 banner included).
+                if (!transcript) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -2068,7 +2069,7 @@ private fun TranscriptSlot(onSpareHeight: (Int) -> Unit, content: @Composable ()
     }
 }
 
-private val TRANSCRIPT_MIN_HEIGHT = 72.dp
+private val TRANSCRIPT_MIN_HEIGHT = 160.dp
 private val TRANSCRIPT_GOOD_HEIGHT = 120.dp
 
 @Composable
