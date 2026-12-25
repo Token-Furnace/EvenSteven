@@ -474,6 +474,9 @@
     <string name="battery_opt_title">Akumuliatoriaus optimizavimas aktyvus</string>
     <string name="battery_opt_subtitle">Išjunkite EvenSteven optimizavimą patikimiems įeinantiems SIP skambučiams</string>
     <string name="battery_opt_action">Nustatymai</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Įeinantiems skambučiams neleidžiama naudoti viso ekrano</string>
     <string name="fsi_explainer_subtitle">Leiskite įeinantiems skambučiams naudoti visą ekraną, kad skambučio ekranas galėtų pasirodyti užrakinimo ekrane. Kitaip atsakykite į skambutį iš pranešimo.</string>
     <string name="sip_log_copy">Kopijuoti žurnalą</string>

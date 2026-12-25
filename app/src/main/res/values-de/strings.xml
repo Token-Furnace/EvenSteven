@@ -460,6 +460,9 @@
     <string name="battery_opt_title">Akkuoptimierung aktiv</string>
     <string name="battery_opt_subtitle">EvenSteven von der Akkuoptimierung ausschließen für zuverlässige SIP-Anrufe</string>
     <string name="battery_opt_action">Einstellungen</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
     <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
     <string name="sip_log_copy">Log kopieren</string>
