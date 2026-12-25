@@ -1466,6 +1466,10 @@ func (sess *inboundFramedSession) noteInboundCallEnd(b []byte) {
 	if meta.isResponse {
 		if meta.statusCode >= 200 && (meta.cseqMethod == "BYE" || meta.cseqMethod == "CANCEL") {
 			sess.byeFinalSeen = true
+		} else if meta.statusCode >= 200 && meta.cseqMethod == "INVITE" {
+			// far-end-answered call on the orphaned leg: orphanCall arms the
+			// call-end close (checker LOW #4).
+			sess.orphanCall = true
 		}
 	} else if meta.method == "BYE" || meta.method == "CANCEL" {
 		sess.byeSeen = true

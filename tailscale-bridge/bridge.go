@@ -140,6 +140,10 @@ var tunnelRebuilt atomic.Bool
 // crlfPingWindow bounds the F kept-leg CRLF ping answer wait (tests override).
 var crlfPingWindow = 2 * time.Second
 
+// lossSeenSinceRunning tracks a loss state entered after the last RUNNING
+// (guarded by mu; see setStateIfGen saw-loss semantics).
+var lossSeenSinceRunning bool
+
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
 // and injects a netmon link-change event when interfaces change so MagicSock/DERP rebind cleanly.
 // Keeping this pushed from Android avoids any Go->Java JNI re-entry from background netmon goroutines.
@@ -1451,8 +1455,22 @@ func (r *sipRelayInstance) crlfEvaluate(sess *inboundFramedSession) bool {
 	}
 	select {
 	case res := <-ch:
+		sess.mu.Lock()
+		if sess.kickCh == ch {
+			// clear-on-consume: only if this is still the kick's channel; a
+			// newer kick may have replaced it — never clear a newer kick's.
+			sess.kickCh = nil
+			sess.kickDeadline = time.Time{}
+		}
+		sess.mu.Unlock()
 		return res
 	case <-time.After(wait):
+		sess.mu.Lock()
+		if sess.kickCh == ch {
+			sess.kickCh = nil
+			sess.kickDeadline = time.Time{}
+		}
+		sess.mu.Unlock()
 		emitLog("SIP relay kept-leg check UNANSWERED remote=" + remoteAddrString(sess.remoteConn))
 		return false
 	}
@@ -1487,13 +1505,19 @@ func kickKeptLegPings() {
 			}
 			checkOnly := r.hasEstablishedPair()
 			ch := make(chan bool, 1)
-			deadline := time.Now().Add(crlfPingWindow + 100*time.Millisecond)
+			// deadline margin: window + 600ms covers the 500ms send-retry sleep
+			// inside crlfPingLeg before its answer wait starts.
+			deadline := time.Now().Add(crlfPingWindow + 600*time.Millisecond)
 			sess.mu.Lock()
 			sess.kickCh = ch
 			sess.kickDeadline = deadline
 			sess.mu.Unlock()
 			go func(sess *inboundFramedSession, ch chan bool, checkOnly bool) {
 				ok := r.crlfPingLeg(sess, checkOnly)
+				// Non-blocking send (cap-1) so this goroutine can never block.
+				// Channel clearing is crlfEvaluate's clear-on-consume (primary);
+				// an abandoned channel here stays non-blocking and is replaced
+				// by the next kick's fresh channel.
 				select {
 				case ch <- ok:
 				default:
@@ -1608,11 +1632,21 @@ func setStateIfGen(myGen uint64, state, ip, loginURL, detail string) {
 	}
 	prev := curState
 	curState = state
-	if state == "RUNNING" && (prev == "ERROR" || prev == "STOPPED" || prev == "NEEDS_LOGIN") {
-		// #1241 tunnel-rebuilt signal: tsnet came back to RUNNING after a loss
-		// state (ERROR/STOPPED/NEEDS_LOGIN) — only then may UDP sockets
-		// reopen. A fresh-start STARTING->RUNNING must NOT set the flag.
-		tunnelRebuilt.Store(true)
+	loss := state == "ERROR" || state == "STOPPED" || state == "NEEDS_LOGIN"
+	if loss && prev == "RUNNING" {
+		// #1241 saw-loss semantics: a loss state entered after the last RUNNING
+		// arms the next RUNNING (even across STARTING). Boot-time loss before
+		// the first RUNNING (prev STARTING, no RUNNING yet) does not arm.
+		lossSeenSinceRunning = true
+	}
+	if state == "RUNNING" {
+		if lossSeenSinceRunning {
+			// #1241 tunnel-rebuilt signal: the tunnel itself was rebuilt after a
+			// loss; only then may UDP sockets reopen. A fresh-start
+			// STARTING->RUNNING with no prior loss must NOT set the flag.
+			tunnelRebuilt.Store(true)
+		}
+		lossSeenSinceRunning = false
 	}
 	if ip != "" || state != "RUNNING" {
 		curIP = ip

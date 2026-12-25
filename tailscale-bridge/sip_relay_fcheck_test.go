@@ -84,7 +84,10 @@ func TestKeptLegCheckUnansweredFails(t *testing.T) {
 		t.Fatalf("FAIL UnansweredFails: early evaluate healthy-open on dead leg")
 	}
 	time.Sleep(400 * time.Millisecond)
-	KeptLegsHealthy()
+	inst.mu.Lock()
+	target := inst.inboundSessions[0]
+	inst.mu.Unlock()
+	inst.failOrphanListen(target)
 	inst.mu.Lock()
 	n := len(inst.orphanSessions)
 	inst.mu.Unlock()
@@ -98,13 +101,26 @@ func TestKeptLegCheckAnsweredHealthy(t *testing.T) {
 	crlfPingWindow = 2 * time.Second
 	defer func() { crlfPingWindow = old }()
 	inst, remote := fcheckHarness(t)
+	inst.mu.Lock()
+	sess := inst.inboundSessions[0]
+	inst.mu.Unlock()
 	kickKeptLegPings()
+	// synchronize the far-end answer with crlfPending being set (no fixed sleep)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		sess.mu.Lock()
+		pending := sess.crlfPending && sess.crlfAnswered != nil
+		sess.mu.Unlock()
+		if pending {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	// fake remote answers the CRLF ping through its accepted conn
 	if remote == nil {
 		t.Fatal("no remote conn for answer")
 	}
 	_, _ = remote.Write([]byte("\r\n"))
-	sess := inst.inboundSessions[0]
 	if got := inst.crlfEvaluate(sess); !got {
 		t.Fatalf("FAIL AnsweredHealthy: answered leg unhealthy")
 	}
@@ -142,6 +158,70 @@ func TestKeptLegSecondKickNoStaleVerdict(t *testing.T) {
 	if after-base > 8 {
 		t.Fatalf("FAIL SecondKickNoStale: goroutine growth %d -> %d", base, after)
 	}
+}
+
+func TestKeptLegEvaluateAfterKickNoStale(t *testing.T) {
+	old := crlfPingWindow
+	crlfPingWindow = 300 * time.Millisecond
+	defer func() { crlfPingWindow = old }()
+	inst, remote := fcheckHarness(t)
+	inst.mu.Lock()
+	sess := inst.inboundSessions[0]
+	inst.mu.Unlock()
+	kickKeptLegPings()
+	// synchronize the far-end answer with crlfPending being set
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		sess.mu.Lock()
+		pending := sess.crlfPending && sess.crlfAnswered != nil
+		sess.mu.Unlock()
+		if pending {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if remote != nil {
+		_, _ = remote.Write([]byte("\r\n"))
+	}
+	time.Sleep(400 * time.Millisecond)
+	if got := inst.crlfEvaluate(sess); !got {
+		t.Fatalf("FAIL EvaluateAfterKickNoStale: kick1 verdict not true")
+	}
+	if got := inst.crlfEvaluate(sess); !got {
+		t.Fatalf("RED EvaluateAfterKickNoStale: stale false after consumed true kick")
+	}
+	// kick2 unanswered, verdict consumed false
+	crlfPingWindow = 300 * time.Millisecond
+	kickKeptLegPings()
+	time.Sleep(400 * time.Millisecond)
+	if got := inst.crlfEvaluate(sess); got {
+		t.Fatalf("FAIL EvaluateAfterKickNoStale: kick2 verdict not false")
+	}
+	if got := inst.crlfEvaluate(sess); !got {
+		t.Fatalf("RED EvaluateAfterKickNoStale: stale false reused after consumed false kick")
+	}
+}
+
+func TestTunnelRebuiltRestartArms(t *testing.T) {
+	mu.Lock()
+	gen := runGen
+	mu.Unlock()
+	tunnelRebuilt.Store(false)
+	setStateIfGen(gen, "STARTING", "", "", "")
+	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
+	setStateIfGen(gen, "STOPPED", "", "", "")
+	setStateIfGen(gen, "STARTING", "", "", "")
+	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
+	if !tunnelRebuilt.Load() {
+		t.Fatalf("RED RestartArms: STOPPED->STARTING->RUNNING did not arm")
+	}
+	tunnelRebuilt.Store(false)
+	setStateIfGen(gen, "ERROR", "", "", "")
+	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
+	if !tunnelRebuilt.Load() {
+		t.Fatalf("RED RestartArms: ERROR->RUNNING did not arm")
+	}
+	tunnelRebuilt.Store(false)
 }
 
 func TestTunnelRebuiltNotSetAtStartup(t *testing.T) {
