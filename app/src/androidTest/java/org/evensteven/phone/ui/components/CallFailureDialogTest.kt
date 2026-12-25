@@ -163,6 +163,20 @@ class CallFailureDialogTest {
     }
 
     @Test
+    fun moreInfo_reachableWhenExactCodeBlank_butReceivedTextLeftOut() {
+        // #833 audit: blank exactCode must not hide More info when received
+        // text is not in the two lines.
+        val network = context.getString(R.string.call_failure_network_said, "Carrier refused this call")
+        setDialog(
+            failure("Call not connected", "")
+                .copy(networkSaid = "Carrier refused this call")
+        )
+        composeRule.onNodeWithText(str(R.string.call_failure_more_info)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.call_failure_more_info)).performClick()
+        composeRule.onNodeWithText(network).assertIsDisplayed()
+    }
+
+    @Test
     fun moreInfo_absentWhenNothingIsLeftOut() {
         setDialog(failure("Busy Here", "SIP 486").copy(serverSaid = "Busy Here"))
         assertEquals(0, nodeCount(str(R.string.call_failure_more_info)))
