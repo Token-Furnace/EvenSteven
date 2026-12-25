@@ -1,5 +1,6 @@
 package org.evensteven.phone.ui.incall
 
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import android.graphics.Bitmap
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.systemBars
@@ -130,6 +131,7 @@ class InCallSmallScreenTest {
                             .consumeWindowInsets(WindowInsets.systemBars).padding(top = 24.dp)
                     ) {
                         PixelInCallScreen(
+                            eventsSink = AppSeamEvenStevenEventSink,
                             call = change(UnifiedCallInfo(
                                 callId = "call-1",
                                 transportType = CallTransportType.SIP,
@@ -319,15 +321,18 @@ class InCallSmallScreenTest {
         composeRule.onNodeWithText(text(R.string.unencrypted_call_sip_and_audio)).assertIsDisplayed()
     }
 
-    private fun secureLineChecks(name: String, phase: CallPhase) {
+    // #50: before the answer nothing is being checked, so CHECKING renders no
+    // node at all (no checking_security line, no red banner) while unanswered.
+    private fun secureLineChecksNothing(name: String, phase: CallPhase) {
         show(normal, phase, fontScale = 1f, change = ::secureLine)
         capture(name)
-        composeRule.onNodeWithText(text(R.string.call_checking_security)).assertIsDisplayed()
+        composeRule.onNodeWithTag("checking_security").assertDoesNotExist()
         composeRule.onNodeWithTag("unencrypted_call_banner").assertDoesNotExist()
+        composeRule.onNodeWithText(text(R.string.unencrypted_call_title)).assertDoesNotExist()
     }
 
-    @Test fun secureLineChecksWhileItRings() = secureLineChecks("banner_checking_incoming", CallPhase.INCOMING)
-    @Test fun secureLineChecksWhileDialling() = secureLineChecks("banner_checking_dialling", CallPhase.DIALING)
+    @Test fun secureLineChecksNothingWhileItRings() = secureLineChecksNothing("banner_checking_incoming", CallPhase.INCOMING)
+    @Test fun secureLineChecksNothingWhileDialling() = secureLineChecksNothing("banner_checking_dialling", CallPhase.DIALING)
 
     @Test fun plainAudioOnASecureLineWarns() {
         show(normal, CallPhase.ACTIVE, fontScale = 1f, change = ::secureLine)

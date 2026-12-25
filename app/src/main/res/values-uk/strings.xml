@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">Виклик відхилено: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Виклик від %1$s відхилено: ця лінія вимагає шифрування, а абонент його не запропонував.</string>
     <string name="route_err_cellular_failed">Не вдалося здійснити дзвінок через SIM в Android Telecom.</string>
-    <string name="call_fail_title_failed">Виклик не вдався</string>
+    <string name="call_not_connected">Виклик не з’єднано</string>
+    <string name="call_declined">Виклик відхилено</string>
+    <string name="call_number_not_found">Номер не знайдено</string>
+    <string name="call_failure_more_info">Докладніше</string>
+    <string name="call_failure_network_said">Відповідь мережі: %1$s</string>
+    <string name="call_failure_android_said">Відповідь Android: %1$s</string>
+    <string name="call_again">Зателефонувати знову</string>
     <string name="route_err_remote_emergency">Екстрені виклики заблоковано під час віддаленого керування. Зателефонуйте з цього пристрою.</string>
     <string name="dialpad_line_offline">%1$s не в мережі</string>
     <string name="dialpad_sim_no_service">%1$s не має мережі</string>
@@ -132,6 +138,7 @@
     <string name="phase_dialing">Виклик…</string>
     <string name="phase_ringing">Гудки…</string>
     <string name="phase_incoming">Вхідний дзвінок</string>
+    <string name="call_waiting">Очікуваний виклик</string>
     <string name="phase_connecting">З’єднання…</string>
     <string name="phase_active">Триває розмова</string>
     <string name="phase_on_hold">На утриманні</string>
@@ -298,6 +305,8 @@
     <string name="messages_no_sip_hint">Увімкніть та зареєструйте SIP-акаунт у Налаштуваннях для обміну повідомленнями</string>
     <string name="messages_new">Нове SIP-повідомлення</string>
     <string name="messages_from_account">Надіслати через SIP-акаунт</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI або номер (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Повідомлення</string>
     <string name="messages_send">Надіслати</string>
@@ -314,6 +323,7 @@
     <string name="messages_composer_picture">надсилається одним повідомленням із зображенням</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -343,6 +353,8 @@
     <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
     <string name="mailbox_no_number">Сюди поки не можуть надходити повідомлення: введіть вище 10-значний номер телефону (DID) цієї лінії.</string>
     <string name="mailbox_other_number">Надійшли повідомлення для іншого номера, їх не показано. Перевірте 10-значний номер телефону (DID) вище.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -361,6 +373,7 @@
     <string name="msg_status_not_confirmed">Не підтверджено</string>
     <string name="notif_carrier_reply">Відповісти</string>
     <string name="notif_carrier_not_sent">Не надіслано: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -727,6 +740,7 @@
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
     <string name="messages_mms_gif_still_notice">Анімоване зображення завелике для SIM-картки; буде надіслано лише статичне зображення.</string>
+    <string name="messages_mms_video_too_large">Відео занадто велике для SIM-картки; нічого не надіслано.</string>
     <string name="messages_mms_group_reply_sender_only">Групове повідомлення, але ваш власний номер невідомий. Відповідь отримає лише відправник.</string>
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>
@@ -1001,7 +1015,6 @@
     <string name="counterjoin_offer_original">Оригінал</string>
     <string name="counterjoin_offer_replacement">Заміна</string>
     <string name="counterjoin_show_parts">Показати початкові частини</string>
-    <string name="call_checking_security">Перевірка безпеки…</string>
     <string name="unencrypted_call_title">НЕЗАШИФРОВАНИЙ ДЗВІНОК</string>
     <string name="unencrypted_call_audio">Звук цього дзвінка не зашифровано.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашифровано, і цей дзвінок також.</string>

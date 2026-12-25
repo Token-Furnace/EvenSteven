@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">Kõne tagasi lükatud: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Kõne numbrilt %1$s lükati tagasi: see liin nõuab krüpteerimist, kuid helistaja seda ei pakkunud.</string>
     <string name="route_err_cellular_failed">SIM-kõne alustamine Android Telecomi kaudu ebaõnnestus.</string>
-    <string name="call_fail_title_failed">Kõne ebaõnnestus</string>
+    <string name="call_not_connected">Kõnet ei ühendatud</string>
+    <string name="call_declined">Kõnest keelduti</string>
+    <string name="call_number_not_found">Numbrit ei leitud</string>
+    <string name="call_failure_more_info">Lisateave</string>
+    <string name="call_failure_network_said">Võrk teatas: %1$s</string>
+    <string name="call_failure_android_said">Android teatas: %1$s</string>
+    <string name="call_again">Helista uuesti</string>
     <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
     <string name="dialpad_line_offline">%1$s pole võrgus</string>
     <string name="dialpad_sim_no_service">%1$s-l puudub võrk</string>
@@ -130,6 +136,7 @@
     <string name="phase_dialing">Helistamine…</string>
     <string name="phase_ringing">Kutsub…</string>
     <string name="phase_incoming">Sissetulev kõne</string>
+    <string name="call_waiting">Kõne ootab</string>
     <string name="phase_connecting">Ühendamine…</string>
     <string name="phase_active">Kõne käib</string>
     <string name="phase_on_hold">Ootel</string>
@@ -290,6 +297,8 @@
     <string name="messages_no_sip_hint">Luba ja registreeri Seadetes SIP-konto sõnumite saatmiseks</string>
     <string name="messages_new">Uus SIP-sõnum</string>
     <string name="messages_from_account">Saada SIP-kontolt</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI või number (nt sip:100@pbx.local)</string>
     <string name="messages_input_hint">Sõnum</string>
     <string name="messages_send">Saada</string>
@@ -304,6 +313,7 @@
     <string name="messages_composer_picture">saadetakse ühe pildisõnumina</string>
     <string name="msg_err_invalid_target">Sisesta kehtiv SIP URI või number</string>
     <string name="msg_err_empty_body">Sõnum ei tohi olla tühi</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -333,6 +343,8 @@
     <string name="msgserver_failed">Sidumine ebaõnnestus. Kuva uus kood ja proovi uuesti.</string>
     <string name="mailbox_no_number">Siia ei saa veel sõnumeid saabuda: sisesta üleval selle liini 10-kohaline telefoninumber (DID).</string>
     <string name="mailbox_other_number">Saabus sõnumeid teisele numbrile ja neid ei kuvatud. Kontrolli üleval 10-kohalist telefoninumbrit (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -351,6 +363,7 @@
     <string name="msg_status_not_confirmed">Kinnitamata</string>
     <string name="notif_carrier_reply">Vasta</string>
     <string name="notif_carrier_not_sent">Ei saadetud: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -703,6 +716,7 @@
     <string name="messages_mms_tap_to_retry">Allalaadimise uuesti proovimiseks puuduta</string>
     <string name="messages_mms_picture_not_sent">Pilti ei saanud saata</string>
     <string name="messages_mms_gif_still_notice">Animeeritud pilt on SIM-kaardi jaoks liiga suur; saadetakse ainult liikumatu pilt.</string>
+    <string name="messages_mms_video_too_large">Video on SIM-kaardi jaoks liiga suur; midagi ei saadetud.</string>
     <string name="messages_mms_group_reply_sender_only">Rühmasõnum, kuid sinu enda number pole teada. Vastus läheb ainult saatjale.</string>
     <string name="messages_mms_picture_unavailable">Pilt pole saadaval</string>
     <string name="messages_mms_picture_message">Pilditeade</string>
@@ -977,7 +991,6 @@
     <string name="exit_prompt_title">EvenSteven peatus ootamatult</string>
     <string name="exit_prompt_body">Lühike aruanne aitab selle parandada. Saad seda enne saatmist lugeda.</string>
     <string name="exit_prompt_not_now">Mitte praegu</string>
-    <string name="call_checking_security">Turvalisuse kontrollimine…</string>
     <string name="unencrypted_call_title">KRÜPTIMATA KÕNE</string>
     <string name="unencrypted_call_audio">Selle kõne heli ei ole krüptitud.</string>
     <string name="unencrypted_call_sip_and_audio">SIP ei ole krüptitud ja see kõne samuti mitte.</string>

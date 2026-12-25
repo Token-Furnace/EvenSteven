@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">通話が拒否されました: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">%1$s からの通話を拒否しました: この回線は暗号化が必須ですが、発信者が対応していません。</string>
     <string name="route_err_cellular_failed">Android Telecom経由のSIM発信に失敗しました。</string>
-    <string name="call_fail_title_failed">通話に失敗しました</string>
+    <string name="call_not_connected">通話がつながりませんでした</string>
+    <string name="call_declined">通話が拒否されました</string>
+    <string name="call_number_not_found">番号が見つかりません</string>
+    <string name="call_failure_more_info">詳細</string>
+    <string name="call_failure_network_said">ネットワークの応答: %1$s</string>
+    <string name="call_failure_android_said">Android の応答: %1$s</string>
+    <string name="call_again">もう一度発信</string>
     <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
     <string name="dialpad_line_offline">%1$s はオフラインです</string>
     <string name="dialpad_sim_no_service">%1$s は圏外です</string>
@@ -129,6 +135,7 @@
     <string name="phase_dialing">発信中…</string>
     <string name="phase_ringing">呼び出し中…</string>
     <string name="phase_incoming">着信</string>
+    <string name="call_waiting">着信中</string>
     <string name="phase_connecting">接続中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">保留中</string>
@@ -286,6 +293,8 @@
     <string name="messages_no_sip_hint">SIPメッセージを送受信するには設定でSIPアカウントを有効にして登録してください</string>
     <string name="messages_new">新規SIPメッセージ</string>
     <string name="messages_from_account">送信元のSIPアカウント</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URIまたは番号 (例: sip:100@pbx.local)</string>
     <string name="messages_input_hint">メッセージ</string>
     <string name="messages_send">送信</string>
@@ -299,6 +308,7 @@
     <string name="messages_composer_picture">1通の画像メッセージとして送信</string>
     <string name="msg_err_invalid_target">有効なSIP URIまたは番号を入力してください</string>
     <string name="msg_err_empty_body">メッセージを入力してください</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -328,6 +338,8 @@
     <string name="msgserver_failed">ペアリングできませんでした。新しいコードを表示してもう一度お試しください。</string>
     <string name="mailbox_no_number">まだメッセージを受信できません。上でこの回線の10桁の電話番号(DID)を入力してください。</string>
     <string name="mailbox_other_number">別の番号宛てのメッセージが届きましたが、表示していません。上の10桁の電話番号(DID)を確認してください。</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -346,6 +358,7 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">返信</string>
     <string name="notif_carrier_not_sent">未送信: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -691,6 +704,7 @@
     <string name="messages_mms_tap_to_retry">タップして再ダウンロード</string>
     <string name="messages_mms_picture_not_sent">写真を送信できませんでした</string>
     <string name="messages_mms_gif_still_notice">アニメーション画像はSIMには大きすぎます。静止画のみ送信されます。</string>
+    <string name="messages_mms_video_too_large">ビデオはSIMには大きすぎます。何も送信されませんでした。</string>
     <string name="messages_mms_group_reply_sender_only">グループメッセージですが、自分の番号が不明です。返信は送信者だけに届きます。</string>
     <string name="messages_mms_picture_unavailable">写真を利用できません</string>
     <string name="messages_mms_picture_message">写真メッセージ</string>
@@ -965,7 +979,6 @@
     <string name="counterjoin_offer_original">原文</string>
     <string name="counterjoin_offer_replacement">置換後の文</string>
     <string name="counterjoin_show_parts">元の分割メッセージを表示</string>
-    <string name="call_checking_security">セキュリティを確認中…</string>
     <string name="unencrypted_call_title">暗号化されていない通話</string>
     <string name="unencrypted_call_audio">この通話の音声は暗号化されていません。</string>
     <string name="unencrypted_call_sip_and_audio">SIPは暗号化されておらず、この通話も暗号化されていません。</string>

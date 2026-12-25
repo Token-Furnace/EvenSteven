@@ -97,7 +97,13 @@
     <string name="sip_call_rejected">通话被拒绝：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒绝来自 %1$s 的通话：此线路要求加密，但对方未提供加密。</string>
     <string name="route_err_cellular_failed">通过 Android Telecom 发起 SIM 呼叫失败。</string>
-    <string name="call_fail_title_failed">通话失败</string>
+    <string name="call_not_connected">通话未接通</string>
+    <string name="call_declined">通话已被拒接</string>
+    <string name="call_number_not_found">找不到该号码</string>
+    <string name="call_failure_more_info">更多信息</string>
+    <string name="call_failure_network_said">网络回应：%1$s</string>
+    <string name="call_failure_android_said">Android 回应：%1$s</string>
+    <string name="call_again">再次呼叫</string>
     <string name="route_err_remote_emergency">远程控制无法拨打紧急电话。请在本设备上拨打。</string>
     <string name="dialpad_line_offline">%1$s 已离线</string>
     <string name="dialpad_sim_no_service">%1$s 无服务</string>
@@ -129,6 +135,7 @@
     <string name="phase_dialing">拨号中…</string>
     <string name="phase_ringing">响铃中…</string>
     <string name="phase_incoming">来电</string>
+    <string name="call_waiting">通话等待</string>
     <string name="phase_connecting">连接中…</string>
     <string name="phase_active">通话中</string>
     <string name="phase_on_hold">保持中</string>
@@ -286,6 +293,8 @@
     <string name="messages_no_sip_hint">请在设置中启用并注册 SIP 账号以收发 SIP 消息</string>
     <string name="messages_new">新建 SIP 消息</string>
     <string name="messages_from_account">通过 SIP 账号发送</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI 或号码（如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">消息</string>
     <string name="messages_send">发送</string>
@@ -299,6 +308,7 @@
     <string name="messages_composer_picture">作为一条图片消息发送</string>
     <string name="msg_err_invalid_target">请输入有效的 SIP URI 或号码</string>
     <string name="msg_err_empty_body">消息不能为空</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -328,6 +338,8 @@
     <string name="msgserver_failed">配对失败。请显示新代码后重试。</string>
     <string name="mailbox_no_number">目前无法在此接收短信：请在上方输入此线路的 10 位电话号码 (DID)。</string>
     <string name="mailbox_other_number">收到了发给其他号码的短信，未予显示。请检查上方的 10 位电话号码 (DID)。</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -346,6 +358,7 @@
     <string name="msg_status_not_confirmed">未确认</string>
     <string name="notif_carrier_reply">回复</string>
     <string name="notif_carrier_not_sent">未发送: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -691,6 +704,7 @@
     <string name="messages_mms_tap_to_retry">点按重新下载图片</string>
     <string name="messages_mms_picture_not_sent">图片发送失败</string>
     <string name="messages_mms_gif_still_notice">动态图片对于 SIM 卡过大，将只发送静态图片。</string>
+    <string name="messages_mms_video_too_large">视频对于 SIM 卡过大，未发送任何内容。</string>
     <string name="messages_mms_group_reply_sender_only">群组信息，但您自己的号码未知。回复只会发送给发件人。</string>
     <string name="messages_mms_picture_unavailable">图片不可用</string>
     <string name="messages_mms_picture_message">图片消息</string>
@@ -965,7 +979,6 @@
     <string name="counterjoin_offer_original">原始内容</string>
     <string name="counterjoin_offer_replacement">替换内容</string>
     <string name="counterjoin_show_parts">显示原始分段</string>
-    <string name="call_checking_security">正在检查安全性…</string>
     <string name="unencrypted_call_title">未加密通话</string>
     <string name="unencrypted_call_audio">此通话的声音未加密。</string>
     <string name="unencrypted_call_sip_and_audio">SIP 未加密，此通话也未加密。</string>
