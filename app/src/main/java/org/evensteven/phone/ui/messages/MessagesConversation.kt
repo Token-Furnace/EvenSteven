@@ -329,6 +329,17 @@ private fun deleteFacts(context: Context, threadKey: String): DeleteFacts? = run
     }
 }.getOrNull()
 
+/** Plain localized sentence for internal provider category codes; stored sentences pass through (#1145 signature 4). */
+@Composable
+private fun providerDetailText(item: MessageItemUi, detail: String): String = when (item.visibleErrorDetailKind) {
+    ProviderDetailKind.SEND_ERROR -> stringResource(R.string.msg_err_send_error)
+    ProviderDetailKind.NO_SOURCE -> stringResource(R.string.msg_err_no_source)
+    ProviderDetailKind.RELAY_REFUSED -> stringResource(R.string.msg_err_relay_refused)
+    ProviderDetailKind.RELAY_AUTH_REFUSED -> stringResource(R.string.msg_err_relay_auth)
+    ProviderDetailKind.PICTURE_NOT_READY -> stringResource(R.string.msg_err_picture_not_ready)
+    ProviderDetailKind.RAW -> detail
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -378,17 +389,30 @@ private fun MessageBubble(
                         value = decoded
                         decodeAttempted = true
                     }
-                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending")) {
-                        PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                    val partInfoRes by androidx.compose.runtime.produceState<Pair<String?, Boolean>?>(null, part) {
+                        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val ct = partInfo(ctx, part).first
+                            ct to true
+                        }
+                    }
+                    val partCt = partInfoRes?.first
+                    val partInfoSettled = partInfoRes?.second == true
+                    val videoPart = partCt?.startsWith("video/") == true
+                    if (picture == null && decodeAttempted && !item.id.endsWith(":pending") && partInfoSettled) {
+                        if (videoPart) {
+                            VideoAttachmentRow(part, partCt ?: "video/*", Modifier.testTag("message_video_attachment"))
+                        } else {
+                            PictureUnavailableRow(Modifier.testTag("message_picture_unavailable"))
+                        }
                     } else {
                         picture?.let { bmp ->
                             androidx.compose.foundation.Image(
                                 bitmap = bmp,
                                 contentDescription = stringResource(R.string.messages_mms_picture_description, bmp.width, bmp.height),
                                 Modifier
-                                    .testTag("message_picture")
+                                    .testTag(if (videoPart) "message_video_thumbnail" else "message_picture")
                                     .widthIn(max = 240.dp)
-                                    .clickable { viewerPart = part },
+                                    .clickable { if (videoPart) openVideoPart(ctx, part, partCt ?: "video/*") else viewerPart = part },
                             )
                         }
                     }
@@ -475,7 +499,7 @@ private fun MessageBubble(
                                 )
                                 item.visibleErrorDetail?.let { detail ->
                                     Text(
-                                        text = detail,
+                                        text = providerDetailText(item, detail),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         // Wraps: the whole reason stays readable. The weight
@@ -509,7 +533,7 @@ private fun MessageBubble(
                                 // retry is offered for UNKNOWN.
                                 item.visibleErrorDetail?.let { detail ->
                                     Text(
-                                        text = detail,
+                                        text = providerDetailText(item, detail),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.weight(1f, fill = false)

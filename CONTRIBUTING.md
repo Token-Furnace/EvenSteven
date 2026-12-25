@@ -16,3 +16,10 @@ Before opening a pull request that touches call routing or telephony:
 ```bash
 gradle testDebugUnitTest assembleDebug
 ```
+
+## Branches and pull requests
+`main` plus the branches of open pull requests; nothing else stays.
+- Before starting a branch, look for an open pull request on the same issue and push there.
+- A new branch is pushed only together with its pull request, and the text says why no existing one could take the work (`New-branch: ...`).
+- A branch without an open pull request is removed; its commits are kept for 30 days under `refs/salvage/`.
+- No secrets, keys, keystores or private data in any commit: this repository is public.

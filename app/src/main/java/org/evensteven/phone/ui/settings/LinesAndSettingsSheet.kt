@@ -93,8 +93,8 @@ import org.evensteven.phone.ui.seam.ForegroundServiceStarter
 import org.evensteven.phone.ui.seam.RemoteControlKillSwitch
 import org.evensteven.phone.ui.seam.RemoteControlSessionSeam
 import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.sip.SipEngineKind
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.ui.sms.SmsRoleAction
 import org.evensteven.phone.telecom.ScreeningRoleAction
 
@@ -168,6 +168,12 @@ fun LinesAndSettingsSheet(
     onSetDialpadCallButtonMode: (DialpadCallButtonMode) -> Unit,
     onSetDialpadSkin: (DialpadSkin) -> Unit,
     onSetOpenDialpadOnStart: (Boolean) -> Unit,
+    /**
+     * Issue #1186: returns the build-filtered speech codec list from the engine
+     * (LinphoneEngine.getAudioCodecs: registered payloads minus AMR when the ABI/
+     * variant cannot provide the vendored plugin). The dialog renders exactly
+     * these and never re-adds a codec the core did not register.
+     */
     onLoadAudioCodecs: () -> List<AudioCodecInfo>,
     onSaveAudioCodecs: (List<AudioCodecPreference>) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
@@ -193,7 +199,8 @@ fun LinesAndSettingsSheet(
     foregroundStarter: ForegroundServiceStarter,
     fsiCompat: CanUseFullScreenIntent,
     killSwitch: RemoteControlKillSwitch,
-    sessionSeam: RemoteControlSessionSeam
+    sessionSeam: RemoteControlSessionSeam,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -255,12 +262,12 @@ fun LinesAndSettingsSheet(
                 .onSuccess { name ->
                     val saved = context.getString(R.string.custom_ringback_saved, name)
                     Toast.makeText(context, saved, Toast.LENGTH_SHORT).show()
-                    EvenStevenEvents.text(kind = "toast", text = saved)
+                    eventsSink.text(kind = "toast", text = saved)
                 }
                 .onFailure {
                     val failed = context.getString(R.string.custom_ringback_failed)
                     Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
-                    EvenStevenEvents.text(kind = "toast", text = failed)
+                    eventsSink.text(kind = "toast", text = failed)
                 }
         }
     }
@@ -376,6 +383,7 @@ fun LinesAndSettingsSheet(
             item(key = "tailscale_card", contentType = "banner") {
                 TailscaleSettingsCard(
                     state = TailscaleCardState(
+                        embeddedAvailable = !org.evensteven.phone.BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                         embeddedEnabled = settings.embeddedTailscaleEnabled,
                         embeddedState = embeddedTailscaleStatus.state,
                         embeddedTailscaleIp = embeddedTailscaleStatus.tailscaleIp,
@@ -420,7 +428,7 @@ fun LinesAndSettingsSheet(
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", app.pushUiDelegate.currentShareableEndpoint()))
                         Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(
+                        eventsSink.text(
                             kind = "toast",
                             text = context.getString(R.string.push_endpoint_copied)
                         )
@@ -428,7 +436,7 @@ fun LinesAndSettingsSheet(
                     onTestWakeClick = {
                         app.pushUiDelegate.handleIncomingPushWake()
                         Toast.makeText(context, R.string.push_test_triggered, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(
+                        eventsSink.text(
                             kind = "toast",
                             text = context.getString(R.string.push_test_triggered)
                         )
@@ -517,10 +525,10 @@ fun LinesAndSettingsSheet(
                     onTurnOnBuiltInTailscale = { onToggleEmbeddedTailscale(true) },
                     builtInTailscaleEnabled = settings.embeddedTailscaleEnabled
                 )
-                MessageServerRow(acc)
+                MessageServerRow(acc, eventsSink)
                 VoipMsTokenRow(acc)
                 VoipMsDidRow(acc)
-                MailboxRow(acc)
+                MailboxRow(acc, eventsSink)
             }
 
             item(key = "sip_engine", contentType = "settings_block") {
@@ -617,6 +625,8 @@ fun LinesAndSettingsSheet(
                     },
                     onPickRingbackClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
                     onResetRingback = onResetCustomRingback,
+                    // Issue #1186: the list is already build-filtered by the engine; render
+                    // it as-is and never re-add AMR/G.722/GSM/iLBC here.
                     onOpenAudioCodecs = { audioCodecsForDialog = onLoadAudioCodecs() },
                     onSetAutoStartSip = onSetAutoStartSip,
                     onSetGlyphEnabled = onSetGlyphEnabled,
@@ -697,7 +707,8 @@ fun LinesAndSettingsSheet(
                         sipLogsFlow = sipLogsFlow,
                         sipLoggingEnabledFlow = sipLoggingEnabledFlow,
                         onSetSipLoggingEnabled = onSetSipLoggingEnabled,
-                        onClearSipLogs = onClearSipLogs
+                        onClearSipLogs = onClearSipLogs,
+                        eventsSink = eventsSink
                     )
                 }
             }
@@ -849,7 +860,8 @@ fun LinesAndSettingsSheet(
                 }
                 app.callCoordinator.syncSipAccounts(sipAccounts)
             },
-            onDismiss = { showPushConfig = false }
+            onDismiss = { showPushConfig = false },
+            eventsSink = eventsSink
         )
     }
 
@@ -869,7 +881,7 @@ fun LinesAndSettingsSheet(
     }
 
     if (showPrivacyNotice) {
-        PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false })
+        PrivacyNoticeDialog(onDismiss = { showPrivacyNotice = false }, eventsSink = eventsSink)
     }
 
     // #844: per-line ring editor (SIM line or SIP account), persisted through

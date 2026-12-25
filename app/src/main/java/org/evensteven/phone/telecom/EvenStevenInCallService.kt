@@ -53,9 +53,11 @@ class EvenStevenInCallService : InCallService() {
      * The base default is an empty no-op and Telecom never reaches our SIP ack
      * tracking without this override (the #599 reverse push's muted=true was
      * never acked). Mirrors onCallAudioStateChanged: delegate to the manager,
-     * which stale-binding-guards before forwarding the true-echo into the SIP
-     * per-connection ack registry. False echoes are Telecom's own unmute
-     * state, handled by the connection-side callbacks; nothing to ack here.
+     * which stale-binding-guards before forwarding: the true-echo into the SIP
+     * per-connection ack registry, and a service-wide true->false transition
+     * into the SIP genuine-unmute origin marker (#1178 artefact gate). Plain
+     * false re-deliveries without a transition stay artefacts; nothing else
+     * to ack here.
      */
     override fun onMuteStateChanged(muted: Boolean) {
         manager.onMuteStateChanged(this, muted)

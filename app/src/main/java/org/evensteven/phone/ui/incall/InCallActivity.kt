@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import org.evensteven.phone.service.IncomingCallUiVisibility
+import org.evensteven.phone.ui.rememberPermissionOrAppInfo
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -50,12 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.evensteven.phone.R
 import org.evensteven.phone.EvenStevenApp
-import org.evensteven.phone.diagnostics.EvenStevenEvents
-import org.evensteven.phone.diagnostics.InCallEventSites
-import org.evensteven.phone.diagnostics.InCallTags
+import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.ThemeMode
 import org.evensteven.phone.model.UnifiedCallInfo
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.service.CallActionReceiver
 import org.evensteven.phone.service.notificationTarget
 import org.evensteven.phone.remote.RegisterRemoteControlHost
@@ -73,7 +73,11 @@ import org.evensteven.phone.ui.theme.EvenStevenTheme
  */
 class InCallActivity : ComponentActivity() {
 
+    private val eventsSink: EvenStevenEventSinkSeam = AppSeamEvenStevenEventSink
+
     private var proximityWakeLock: PowerManager.WakeLock? = null
+    // #1221: set by the call screen; onResume bumps it so the mic notice re-reads RECORD_AUDIO.
+    private var micRecheckBump: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,8 +86,13 @@ class InCallActivity : ComponentActivity() {
         // and captions). FLAG_SECURE blanks every snapshot/thumbnail path the
         // screenshot switch does not cover (measured: the live card of the
         // foreground task still rendered without it).
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        // Debug builds must allow screenshots, recording and casting of every
+        // screen (Steve, 2026-12-23): skip both capture blocks when DEBUG;
+        // release builds keep them unchanged.
+        if (!org.evensteven.phone.BuildConfig.DEBUG) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+        }
         enableEdgeToEdge()
         configureLockScreenFlags()
         if (savedInstanceState == null) handleActionIntent(intent)
@@ -112,6 +121,26 @@ class InCallActivity : ComponentActivity() {
             LaunchedEffect(recordAudioGrantedNow, sipRecordingActive) {
                 app.callCoordinator.reconcileRecordingPermission(recordAudioGrantedNow)
             }
+            // #1221: the mic-missing notice re-reads RECORD_AUDIO on every
+            // permission result and on resume; the tick makes those rechecks
+            // recompose the screen (granted mid-call clears the notice).
+            val micRecheckTick = remember { mutableStateOf(0) }
+            micRecheckBump = { micRecheckTick.value++ }
+            val micAllow = rememberPermissionOrAppInfo(onResult = {
+                micRecheckTick.value++
+                // #1221: granted mid-call while on screen: the existing seam
+                // re-asserts the microphone foreground-service type
+                // ("RECORD_AUDIO granted only now"). No live-upgrade claim:
+                // whether the connected engine capture re-opens is not proven
+                // here; wording promises the permission, never live mic.
+                org.evensteven.phone.service.SipForegroundService.onAppVisible(this@InCallActivity)
+            })
+            // #1221: read at ROOT scope. The screen content lambda is
+            // non-restartable; a tick read inside it subscribes only the
+            // NoticesAboveCall scope and re-uses the lambda's stale captured
+            // permission verdict. Reading here invalidates the root scope, so
+            // a bump re-executes the root checkSelfPermission read fresh.
+            val micRecheckArmed = micRecheckTick.value >= 0
             var showRecordingConsent by remember { mutableStateOf(false) }
             // #489 W2: base seen host (PixelInCallScreen registers the
             // dialog-rich top host while a call is shown).
@@ -476,8 +505,26 @@ class InCallActivity : ComponentActivity() {
                             if (InCallLogic.showsFailureBanner(callFailure, callState)) it.copy(ask = false) else it
                         },
                         onSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
+                        // #1221: notice whenever the primary SIP call is
+                        // answered/active without RECORD_AUDIO, regardless of
+                        // direction; micShown re-reads the live permission on
+                        // every recheck tick (grant mid-call clears it).
+                        showMicNotice = MicNoticeDecisions.showsMicNotice(primary, recordAudioGrantedNow) &&
+                            micRecheckArmed,
+                        onAllowMic = {
+                            // #1221 Allow button: the #981 permission-or-app-info
+                            // seam requests RECORD_AUDIO; a denial Android will not
+                            // re-ask (no rationale before/after) opens App info
+                            // itself, rationale-present denials stay in-app for
+                            // another ask. Tap-time shouldShowRationale cannot
+                            // tell first-ask from permanent deny, so the request
+                            // always runs first and the result decides — the same
+                            // flow PermissionOrAppInfo already proves.
+                            micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        },
                         presentationAllowsName = primary.callerNameAllowsName,
-                        captions = liveCaptions?.takeIf { it.callKey == primary.callId }
+                        captions = liveCaptions?.takeIf { it.callKey == primary.callId },
+                        eventsSink = eventsSink
                     )
                 }
 
@@ -497,7 +544,7 @@ class InCallActivity : ComponentActivity() {
                 }
                 failureBanner?.let { chain ->
                     InCallNoticeBanner(
-                        message = callFailureLine(hostContext, org.evensteven.phone.ui.chainToFailureVerdict(chain)),
+                        message = callFailureLine(org.evensteven.phone.ui.chainToFailureVerdict(chain, org.evensteven.phone.ui.callFailureWords(this@InCallActivity))),
                         onDismiss = { app.callCoordinator.consumeLastCallFailure() },
                         kind = "failure"
                     )
@@ -512,7 +559,7 @@ class InCallActivity : ComponentActivity() {
                 val consentTitle = stringResource(R.string.recording_consent_title)
                 val consentBody = stringResource(R.string.recording_consent_body)
                 LaunchedEffect(showRecordingConsent, consentTitle) {
-                    EvenStevenEvents.text(
+                    eventsSink.text(
                         kind = "dialog",
                         text = "$consentTitle: $consentBody",
                         screen = InCallEventSites.SCREEN
@@ -525,7 +572,7 @@ class InCallActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_START)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_START)
                                 showRecordingConsent = false
                                 val grantedNow = ContextCompat.checkSelfPermission(
                                     hostContext, Manifest.permission.RECORD_AUDIO
@@ -545,7 +592,7 @@ class InCallActivity : ComponentActivity() {
                     dismissButton = {
                         TextButton(
                             onClick = {
-                                EvenStevenEvents.press(InCallTags.RECORDING_CONSENT_CANCEL)
+                                eventsSink.press(InCallTags.RECORDING_CONSENT_CANCEL)
                                 showRecordingConsent = false
                             },
                             modifier = Modifier.testTag(
@@ -574,6 +621,10 @@ class InCallActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         org.evensteven.phone.service.SipForegroundService.onAppVisible(this)
+        // #1221: returning from App info with the microphone granted must
+        // re-read the permission here (notice clears, FGS type re-asserted by
+        // onAppVisible above).
+        micRecheckBump?.invoke()
     }
 
     override fun onNewIntent(intent: Intent) {

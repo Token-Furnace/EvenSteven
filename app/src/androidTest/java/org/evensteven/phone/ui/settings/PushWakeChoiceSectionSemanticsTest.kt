@@ -6,9 +6,15 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -111,6 +117,22 @@ class PushWakeChoiceSectionSemanticsTest {
         assertEquals(PushWakeChoice.NTFY, clicked)
         composeRule.onNodeWithText("Always connected").performClick()
         assertEquals(PushWakeChoice.ALWAYS_ON, clicked)
+    }
+
+    @Test
+    fun choiceRows_areSingleNamedRadioStops_withSelectedStateOnTheRow() {
+        setSection(state(selected = PushWakeChoice.NTFY))
+
+        val row = composeRule.onNode(
+            hasText("My own ntfy server", substring = true) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        )
+        row.assertIsSelected()
+        row.assertHasClickAction()
+        composeRule.onNode(
+            hasText("Always connected", substring = true) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        ).assertIsNotSelected()
     }
 
     @Test

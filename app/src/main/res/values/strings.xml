@@ -84,7 +84,13 @@
 
     <!-- Strict Routing Errors -->
     <!-- #833 slice b never-empty neutral fallback title; interim wording PENDING-SHRI-RULING (consume Shri ruling before PR wording finalizes) -->
-    <string name="call_fail_title_failed">Call failed</string>
+    <string name="call_not_connected">Call not connected</string>
+    <string name="call_declined">Call declined</string>
+    <string name="call_number_not_found">Number not found</string>
+    <string name="call_failure_more_info">More info</string>
+    <string name="call_failure_network_said">Network said: %1$s</string>
+    <string name="call_failure_android_said">Android said: %1$s</string>
+    <string name="call_again">Call again</string>
     <string name="route_err_empty_number">Enter a phone number or SIP address.</string>
     <string name="route_err_no_line">No calling line is selected. Choose a SIM card or SIP account first.</string>
     <string name="route_err_sim_unavailable">Selected SIM “%1$s” is unavailable or removed. Call was cancelled instead of switching lines.</string>
@@ -313,6 +319,9 @@
     <string name="messages_no_sip_hint">Enable and register a SIP account in Settings to send or receive SIP messages</string>
     <string name="messages_new">New SIP Message</string>
     <string name="messages_from_account">Send via SIP account</string>
+    <!-- #1143: neutral wording when a SIM line can be chosen beside SIP lines. -->
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI or number (e.g. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Message</string>
     <string name="messages_send">Send</string>
@@ -327,6 +336,11 @@
     <string name="messages_composer_picture">sent as one picture message</string>
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Too long or too large to send on this line</string>
     <string name="msg_err_store_unavailable">Message not sent: message storage is unavailable</string>
     <string name="msg_not_saved">Not saved: message storage is unavailable</string>
@@ -352,6 +366,8 @@
     <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
     <string name="mailbox_no_number">No texts can arrive here yet: enter this line\'s 10-digit phone number (DID) above.</string>
     <string name="mailbox_other_number">Texts for another number arrived and were not shown. Check the 10-digit phone number (DID) above.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -370,6 +386,7 @@
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -419,6 +436,10 @@
     <string name="in_call_connection_lost">Connection lost</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
+    <!-- #1221 mic-missing notice: PROPOSED wording, awaiting Shri's final text decision -->
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="zrtp_sas_banner">ZRTP code: %1$s</string>
     <string name="zrtp_verify_action">Verify</string>
     <string name="zrtp_dialog_title">Verify ZRTP encryption</string>
@@ -735,6 +756,8 @@
     <string name="messages_mms_tap_to_retry">Tap to retry download</string>
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>
+    <string name="messages_mms_gif_still_notice">The animated picture is too large for the SIM; only a still picture will go.</string>
+    <string name="messages_mms_video_too_large">The video is too large for the SIM; nothing was sent.</string>
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
@@ -1019,4 +1042,10 @@
     <string name="emergency_advanced_known_gaps">Known-gaps: a line kept offline by account checks counts as &quot;line failed&quot;; an incoming unencrypted callback to a secure-only line can be refused by the far end; the Baresip engine does not apply (d)/(e) (per-account requirements).</string>
     <string name="emergency_advanced">Advanced</string>
     <string name="emergency_advanced_removed_line">Previously picked line — no longer available</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

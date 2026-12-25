@@ -91,10 +91,19 @@
     <string name="in_call_connection_lost">Yhteys katkesi</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameralupa evätty - video ei käynnistynyt</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">Puhelu hylätty: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Puhelu (%1$s) hylättiin: tämä linja vaatii salauksen, eikä soittaja tarjonnut sitä.</string>
     <string name="route_err_cellular_failed">SIM-puhelun aloitus Android Telecomin kautta epäonnistui.</string>
-    <string name="call_fail_title_failed">Puhelu epäonnistui</string>
+    <string name="call_not_connected">Puhelua ei yhdistetty</string>
+    <string name="call_declined">Puhelu hylättiin</string>
+    <string name="call_number_not_found">Numeroa ei löytynyt</string>
+    <string name="call_failure_more_info">Lisätietoja</string>
+    <string name="call_failure_network_said">Verkko ilmoitti: %1$s</string>
+    <string name="call_failure_android_said">Android ilmoitti: %1$s</string>
+    <string name="call_again">Soita uudelleen</string>
     <string name="route_err_remote_emergency">Hätäpuhelut on estetty etäohjauksesta. Soita tällä laitteella.</string>
     <string name="dialpad_line_offline">%1$s ei ole verkossa</string>
     <string name="dialpad_sim_no_service">%1$s: ei verkkoyhteyttä</string>
@@ -288,6 +297,8 @@
     <string name="messages_no_sip_hint">Ota käyttöön ja rekisteröi SIP-tili Asetuksissa viestejä varten</string>
     <string name="messages_new">Uusi SIP-viesti</string>
     <string name="messages_from_account">Lähetä SIP-tililtä</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI tai numero (esim. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Viesti</string>
     <string name="messages_send">Lähetä</string>
@@ -302,6 +313,11 @@
     <string name="messages_composer_picture">lähetetään yhtenä kuvaviestinä</string>
     <string name="msg_err_invalid_target">Anna kelvollinen SIP URI tai numero</string>
     <string name="msg_err_empty_body">Viesti ei voi olla tyhjä</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
+    <string name="msg_err_send_error">This text could not be sent</string>
+    <string name="msg_err_no_source">No sending line is set up for this text</string>
+    <string name="msg_err_relay_refused">The relay could not send this text</string>
+    <string name="msg_err_relay_auth">The relay refused this text (sign-in problem)</string>
     <string name="msg_err_too_large">Liian pitkä tai suuri lähetettäväksi tällä linjalla</string>
     <string name="msg_err_store_unavailable">Viestiä ei lähetetty: viestivarasto ei ole käytettävissä</string>
     <string name="msg_not_saved">Ei tallennettu: viestivarasto ei ole käytettävissä</string>
@@ -327,6 +343,8 @@
     <string name="msgserver_failed">Paritus epäonnistui. Näytä uusi koodi ja yritä uudelleen.</string>
     <string name="mailbox_no_number">Tänne ei voi vielä saapua viestejä: anna yllä tämän linjan 10-numeroinen puhelinnumero (DID).</string>
     <string name="mailbox_other_number">Toiseen numeroon osoitettuja viestejä saapui, eikä niitä näytetty. Tarkista yllä oleva 10-numeroinen puhelinnumero (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -345,6 +363,7 @@
     <string name="msg_status_not_confirmed">Ei vahvistettu</string>
     <string name="notif_carrier_reply">Vastaa</string>
     <string name="notif_carrier_not_sent">Ei lähetetty: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -696,6 +715,8 @@
     <string name="messages_new_picture_too_many_recipients">Kuva voidaan lähettää enintään 10 henkilölle</string>
     <string name="messages_mms_tap_to_retry">Napauta yrittääksesi latausta uudelleen</string>
     <string name="messages_mms_picture_not_sent">Kuvaa ei voitu lähettää</string>
+    <string name="messages_mms_gif_still_notice">Animoitu kuva on liian suuri SIM-kortille; vain still-kuva lähetetään.</string>
+    <string name="messages_mms_video_too_large">Video on liian suuri SIM-kortille; mitään ei lähetetty.</string>
     <string name="messages_mms_group_reply_sender_only">Ryhmäviesti, mutta omaa numeroasi ei tiedetä. Vastaus menee vain lähettäjälle.</string>
     <string name="messages_mms_picture_unavailable">Kuva ei ole käytettävissä</string>
     <string name="messages_mms_picture_message">Kuvaviesti</string>
@@ -1000,4 +1021,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Lisäasetukset</string>
     <string name="emergency_advanced_removed_line">Aiemmin valittu linja — ei enää saatavilla</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

@@ -599,11 +599,13 @@ func TestEnsureSocksRelayReuseDateProbe(t *testing.T) {
 	}
 }
 
-// TestStartTlsTunnelCertDateProbe pins the #598 parity fix: the
-// direct embedded-Tailscale TLS leg eager-probes at creation, so a
-// certificate-date failure surfaces at startTlsTunnel (EnsureSipRelay
-// maps it to -2/-3) instead of being swallowed per-connection and
-// rendering as a bare offline detail. A healthy registrar starts.
+// TestStartTlsTunnelCertDateProbe pins the #598 parity fix under the
+// #1209 async test connection: the direct embedded-Tailscale TLS leg
+// starts WITHOUT waiting for the certificate-date test, so a
+// certificate-date failure surfaces via the cached verdict + relay date
+// failure callback instead of being swallowed per-connection and
+// rendering as a bare offline detail. A healthy registrar starts and
+// the async test reports healthy (no date failure event).
 func TestStartTlsTunnelCertDateProbe(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -652,48 +654,92 @@ func TestStartTlsTunnelCertDateProbe(t *testing.T) {
 					var d net.Dialer
 					return d.DialContext(ctx, "tcp", target)
 				},
+				key: fmt.Sprintf("127.0.0.1:%d:TLS", port),
 			}
 			err = inst.startTlsTunnel(ctx)
+			if err != nil {
+				t.Fatalf("startTlsTunnel = %v, want tentative success even before the async test", err)
+			}
+			defer inst.close()
+			if inst.localPort <= 0 {
+				t.Fatalf("localPort = %d, want > 0", inst.localPort)
+			}
+			// Accept loop is live immediately: registration proceeds
+			// without waiting for the test connection (#1209).
+			conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second)
+			if derr != nil {
+				t.Fatalf("loopback dial right after start = %v, want success", derr)
+			}
+			_ = conn.Close()
+
+			dc := installDateFailureTestCallback(t)
+			mu.Lock()
+			oldServer := server
+			oldState := curState
+			server = &tsnet.Server{}
+			curState = "RUNNING"
+			runGenAt, stopGenAt := runGen, relayStopGen
+			relays[inst.key] = inst
+			mu.Unlock()
+			defer func() {
+				mu.Lock()
+				server = oldServer
+				curState = oldState
+				delete(relays, inst.key)
+				mu.Unlock()
+			}()
+			kickAsyncDateProbe(inst, runGenAt, stopGenAt)
+			waitDateProbeDone(t, inst)
+			inst.dateMu.Lock()
+			got := inst.dateCode
+			done := inst.dateProbeDone
+			inst.dateMu.Unlock()
+			if !done {
+				t.Fatal("async date test never completed")
+			}
 			if tc.want == 0 {
-				if err != nil {
-					t.Fatalf("startTlsTunnel = %v, want success", err)
+				if got != -1 {
+					t.Fatalf("healthy registrar async test code = %d, want -1", got)
 				}
-				defer inst.close()
-				if inst.localPort <= 0 {
-					t.Fatalf("localPort = %d, want > 0", inst.localPort)
+				select {
+				case <-dc.firedCh:
+					t.Fatal("healthy registrar must not fire the date failure callback")
+				default:
 				}
-				// Accept loop is live: a loopback dial connects.
-				conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second)
-				if derr != nil {
-					t.Fatalf("loopback dial after successful start = %v, want success", derr)
-				}
-				_ = conn.Close()
 				return
 			}
-			if err == nil {
-				t.Fatalf("startTlsTunnel succeeded, want date code %d", tc.want)
+			if got != tc.want {
+				t.Fatalf("async date test code = %d, want %d", got, tc.want)
 			}
-			if got := relayTLSDateFailureCode(err); got != tc.want {
-				t.Fatalf("startTlsTunnel error code = %d (err %v), want %d", got, err, tc.want)
+			select {
+			case ev := <-dc.firedCh:
+				if ev.code != tc.want {
+					t.Fatalf("date failure callback code = %d, want %d", ev.code, tc.want)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("date failure callback never fired for wrong-date certificate")
 			}
-			// The probe failure closed the listener: no accept loop
-			// survives a date-failed creation.
-			if conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second); derr == nil {
-				_ = conn.Close()
-				t.Fatal("loopback dial after date-failed start succeeded, want listener closed")
+			// #598 semantics preserved fail-closed without network: the
+			// cached verdict returns the code on a later Ensure instead
+			// of the port, even with the server gone (no dial at all).
+			closeFn()
+			gotPort := EnsureSipRelay("127.0.0.1", port, "TLS", "")
+			if gotPort != tc.want {
+				t.Fatalf("EnsureSipRelay cached reuse = %d, want date code %d", gotPort, tc.want)
 			}
 		})
 	}
 }
 
-// TestStartTlsTunnelCertTrustProbe pins the issue #1116 Go leg: the eager
-// creation probe in startTlsTunnel fails relay creation on a
-// certificate-not-trusted remote leg (-4) exactly like the date codes —
-// listener closed, no accept loop survives — while a healthy registrar
-// still starts (the date-probe test's valid row covers the happy path;
-// this mirror keeps the untrusted side pinned independently).
+// TestStartTlsTunnelCertTrustProbe pins the issue #1116 Go leg under the
+// #1209 async test connection: the direct embedded-Tailscale TLS leg
+// starts WITHOUT waiting for the certificate test, so a
+// certificate-not-trusted failure (-4) surfaces via the cached verdict
+// + relay failure callback instead of being swallowed per-connection
+// and rendering as a bare offline detail. A healthy registrar starts
+// and the async test reports healthy (no failure event).
 func TestStartTlsTunnelCertTrustProbe(t *testing.T) {
-	t.Run("untrusted leaf fails creation", func(t *testing.T) {
+	t.Run("untrusted leaf", func(t *testing.T) {
 		serverCert, _ := testCAAndLeaf(t)
 		_, otherPool := testCAAndLeaf(t)
 		tlsAddr, accept, closeFn := startTestTlsServer(t, serverCert)
@@ -730,18 +776,64 @@ func TestStartTlsTunnelCertTrustProbe(t *testing.T) {
 				var d net.Dialer
 				return d.DialContext(ctx, "tcp", target)
 			},
+			key: fmt.Sprintf("127.0.0.1:%d:TLS", port),
 		}
-		err = inst.startTlsTunnel(ctx)
-		if err == nil {
-			inst.close()
-			t.Fatal("startTlsTunnel succeeded against untrusted leaf, want trust failure")
+		if err := inst.startTlsTunnel(ctx); err != nil {
+			t.Fatalf("startTlsTunnel = %v, want tentative success even before the async test", err)
 		}
-		if got := relayTLSSetupFailureCode(err); got != -4 {
-			t.Fatalf("startTlsTunnel error code = %d (err %v), want -4", got, err)
+		defer inst.close()
+		if inst.localPort <= 0 {
+			t.Fatalf("localPort = %d, want > 0", inst.localPort)
 		}
-		if conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second); derr == nil {
-			_ = conn.Close()
-			t.Fatal("loopback dial after trust-failed start succeeded, want listener closed")
+		// Accept loop is live immediately: registration proceeds
+		// without waiting for the test connection (#1209).
+		conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", inst.localPort), 3*time.Second)
+		if derr != nil {
+			t.Fatalf("loopback dial right after start = %v, want success", derr)
+		}
+		_ = conn.Close()
+
+		dc := installDateFailureTestCallback(t)
+		mu.Lock()
+		oldServer := server
+		oldState := curState
+		server = &tsnet.Server{}
+		curState = "RUNNING"
+		runGenAt, stopGenAt := runGen, relayStopGen
+		relays[inst.key] = inst
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			server = oldServer
+			curState = oldState
+			delete(relays, inst.key)
+			mu.Unlock()
+		}()
+		kickAsyncDateProbe(inst, runGenAt, stopGenAt)
+		waitDateProbeDone(t, inst)
+		inst.dateMu.Lock()
+		got := inst.dateCode
+		done := inst.dateProbeDone
+		inst.dateMu.Unlock()
+		if !done {
+			t.Fatal("async trust test never completed")
+		}
+		if got != -4 {
+			t.Fatalf("async trust test code = %d, want -4", got)
+		}
+		select {
+		case ev := <-dc.firedCh:
+			if ev.code != -4 {
+				t.Fatalf("trust failure callback code = %d, want -4", ev.code)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("trust failure callback never fired for untrusted certificate")
+		}
+		// Fail-closed without network: the cached verdict returns -4
+		// on a later Ensure instead of the port, even with the server gone.
+		closeFn()
+		if gotPort := EnsureSipRelay("127.0.0.1", port, "TLS", ""); gotPort != -4 {
+			t.Fatalf("EnsureSipRelay cached reuse = %d, want trust code -4", gotPort)
 		}
 	})
 	t.Run("healthy still starts", func(t *testing.T) {
@@ -780,6 +872,7 @@ func TestStartTlsTunnelCertTrustProbe(t *testing.T) {
 				var d net.Dialer
 				return d.DialContext(ctx, "tcp", target)
 			},
+			key: fmt.Sprintf("127.0.0.1:%d:TLS", port),
 		}
 		if err := inst.startTlsTunnel(ctx); err != nil {
 			t.Fatalf("startTlsTunnel = %v, want success", err)
@@ -793,15 +886,48 @@ func TestStartTlsTunnelCertTrustProbe(t *testing.T) {
 			t.Fatalf("loopback dial after successful start = %v, want success", derr)
 		}
 		_ = conn.Close()
+
+		dc := installDateFailureTestCallback(t)
+		mu.Lock()
+		oldServer := server
+		oldState := curState
+		server = &tsnet.Server{}
+		curState = "RUNNING"
+		runGenAt, stopGenAt := runGen, relayStopGen
+		relays[inst.key] = inst
+		mu.Unlock()
+		defer func() {
+			mu.Lock()
+			server = oldServer
+			curState = oldState
+			delete(relays, inst.key)
+			mu.Unlock()
+		}()
+		kickAsyncDateProbe(inst, runGenAt, stopGenAt)
+		waitDateProbeDone(t, inst)
+		inst.dateMu.Lock()
+		got := inst.dateCode
+		inst.dateMu.Unlock()
+		if got != -1 {
+			t.Fatalf("healthy registrar async test code = %d, want -1", got)
+		}
+		select {
+		case <-dc.firedCh:
+			t.Fatal("healthy registrar must not fire the failure callback")
+		default:
+		}
 	})
 }
 
-// TestEnsureSipRelayReuseDateProbe pins the #598 residual reuse probe on
-// the direct embedded-Tailscale TLS leg: a reused relay whose remote
-// certificate rotated date-bad must surface the date code from the
-// EnsureSipRelay existing-hit branch instead of the cached port, without
-// closing or deleting the relay; a non-date probe failure (dial refused)
-// keeps returning the port (lazy per-connection dial unchanged).
+// TestEnsureSipRelayReuseDateProbe pins the #598 residual reuse test on
+// the direct embedded-Tailscale TLS leg under #1209 async semantics: a
+// reused relay whose remote certificate rotated date-bad must surface
+// the date code from the EnsureSipRelay existing-hit branch instead of
+// the cached port — tentatively the port right away (registration
+// proceeds without waiting), then fail-closed the cached code once the
+// async test completes — without closing or deleting the relay; a
+// non-date test failure (dial refused) keeps returning the port (lazy
+// per-connection dial unchanged) and fires no date event.
 func TestEnsureSipRelayReuseDateProbe(t *testing.T) {
 	installTestCallbacks(t)
 	cases := []struct {
@@ -856,8 +982,9 @@ func TestEnsureSipRelayReuseDateProbe(t *testing.T) {
 					var d net.Dialer
 					return d.DialContext(ctx, "tcp", target)
 				},
+				key: fmt.Sprintf("127.0.0.1:%d:TLS", port),
 			}
-			key := fmt.Sprintf("127.0.0.1:%d:TLS", port)
+			key := inst.key
 			mu.Lock()
 			relays[key] = inst
 			mu.Unlock()
@@ -880,27 +1007,54 @@ func TestEnsureSipRelayReuseDateProbe(t *testing.T) {
 				mu.Unlock()
 			}()
 
+			dc := installDateFailureTestCallback(t)
+
+			// Tentative: the existing-hit branch returns the port right
+			// away; registration proceeds without waiting for the test.
 			got := EnsureSipRelay("127.0.0.1", port, "TLS", caPath)
-			if tc.want < 0 {
-				if got != tc.want {
-					t.Fatalf("EnsureSipRelay reuse = %d, want date code %d", got, tc.want)
+			if got != seededPort {
+				t.Fatalf("EnsureSipRelay tentative reuse = %d, want seeded port %d (no wait for the test)", got, seededPort)
+			}
+			waitDateProbeDone(t, inst)
+			if tc.want == 0 {
+				select {
+				case <-dc.firedCh:
+					t.Fatal("healthy registrar must not fire the date failure callback")
+				default:
 				}
-				mu.Lock()
-				_, still := relays[key]
-				mu.Unlock()
-				if !still {
-					t.Fatalf("relay %s must persist across the date-failed reuse probe", key)
+				again := EnsureSipRelay("127.0.0.1", port, "TLS", caPath)
+				if again != seededPort {
+					t.Fatalf("EnsureSipRelay healthy reuse = %d, want port %d", again, seededPort)
 				}
 				return
 			}
-			if got != seededPort {
-				t.Fatalf("EnsureSipRelay reuse = %d, want seeded port %d", got, seededPort)
+			select {
+			case ev := <-dc.firedCh:
+				if ev.code != tc.want {
+					t.Fatalf("date failure callback code = %d, want %d", ev.code, tc.want)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("date failure callback never fired for wrong-date certificate")
+			}
+			mu.Lock()
+			_, still := relays[key]
+			mu.Unlock()
+			if !still {
+				t.Fatalf("relay %s must persist across the date-failed reuse test", key)
+			}
+			// Fail-closed without network: kill the server; the cached
+			// verdict must return the code, not dial again.
+			closeFn()
+			again := EnsureSipRelay("127.0.0.1", port, "TLS", caPath)
+			if again != tc.want {
+				t.Fatalf("EnsureSipRelay cached reuse = %d, want date code %d", again, tc.want)
 			}
 		})
 	}
 
-	// Non-date probe failure: the seam dials a closed port, the reuse
-	// branch must keep returning the port (lazy per-connection unchanged).
+	// Non-date test failure: the seam dials a closed port, the reuse
+	// branch must keep returning the port (lazy per-connection unchanged)
+	// and fire no date event.
 	deadLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -925,6 +1079,7 @@ func TestEnsureSipRelayReuseDateProbe(t *testing.T) {
 			var d net.Dialer
 			return d.DialContext(ctx, "tcp", target)
 		},
+		key: deadKey,
 	}
 	mu.Lock()
 	relays[deadKey] = deadInst
@@ -946,17 +1101,77 @@ func TestEnsureSipRelayReuseDateProbe(t *testing.T) {
 		curState = oldState
 		mu.Unlock()
 	}()
+	dc := installDateFailureTestCallback(t)
 	got := EnsureSipRelay("127.0.0.1", deadPort, "TLS", "")
 	if got != 18762 {
 		t.Fatalf("EnsureSipRelay non-date reuse = %d, want seeded port 18762", got)
 	}
+	waitDateProbeDone(t, deadInst)
+	select {
+	case <-dc.firedCh:
+		t.Fatal("non-date test failure must not fire the date failure callback")
+	default:
+	}
+	again := EnsureSipRelay("127.0.0.1", deadPort, "TLS", "")
+	if again != 18762 {
+		t.Fatalf("EnsureSipRelay non-date reuse after test = %d, want seeded port 18762", again)
+	}
+}
+
+type dateFailureEvent struct {
+	key  string
+	code int
+}
+
+type captureDateFailureCallback struct {
+	firedCh chan dateFailureEvent
+}
+
+func (c *captureDateFailureCallback) OnRelaySetupDateFailure(key string, code int) {
+	select {
+	case c.firedCh <- dateFailureEvent{key, code}:
+	default:
+	}
+}
+
+func installDateFailureTestCallback(t *testing.T) *captureDateFailureCallback {
+	t.Helper()
+	dc := &captureDateFailureCallback{firedCh: make(chan dateFailureEvent, 16)}
+	mu.Lock()
+	oldDC := dateFailureCb
+	dateFailureCb = dc
+	mu.Unlock()
+	t.Cleanup(func() {
+		mu.Lock()
+		dateFailureCb = oldDC
+		mu.Unlock()
+	})
+	return dc
+}
+
+// waitDateProbeDone polls until inst's async date test completed (≤5s).
+func waitDateProbeDone(t *testing.T, inst *sipRelayInstance) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		inst.dateMu.Lock()
+		done := inst.dateProbeDone
+		inst.dateMu.Unlock()
+		if done {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("async date test never completed within 5s")
 }
 
 // TestEnsureSipRelayReuseTrustProbe pins the issue #1116 Go leg on the
-// reuse path: a reused relay whose remote certificate rotated untrusted
-// must surface -4 from the EnsureSipRelay existing-hit branch instead of
-// the cached port, WITHOUT closing or deleting the relay — every
-// subsequent Ensure re-probes consistently, exactly like the date codes.
+// reuse path under #1209 async semantics: a reused relay whose remote
+// certificate rotated untrusted must surface -4 from the
+// EnsureSipRelay existing-hit branch instead of the cached port —
+// tentatively the port right away, then fail-closed the cached -4 once
+// the async test completes — WITHOUT closing or deleting the relay,
+// exactly like the date codes.
 func TestEnsureSipRelayReuseTrustProbe(t *testing.T) {
 	installTestCallbacks(t)
 	serverCert, _ := testCAAndLeaf(t)
@@ -986,6 +1201,7 @@ func TestEnsureSipRelayReuseTrustProbe(t *testing.T) {
 		t.Fatal(err)
 	}
 	seededPort := 18771
+	key := fmt.Sprintf("127.0.0.1:%d:TLS", port)
 	inst := &sipRelayInstance{
 		transport:  "TLS",
 		remoteHost: "127.0.0.1",
@@ -996,8 +1212,8 @@ func TestEnsureSipRelayReuseTrustProbe(t *testing.T) {
 			var d net.Dialer
 			return d.DialContext(ctx, "tcp", target)
 		},
+		key: key,
 	}
-	key := fmt.Sprintf("127.0.0.1:%d:TLS", port)
 	mu.Lock()
 	relays[key] = inst
 	mu.Unlock()
@@ -1020,15 +1236,34 @@ func TestEnsureSipRelayReuseTrustProbe(t *testing.T) {
 		mu.Unlock()
 	}()
 
+	dc := installDateFailureTestCallback(t)
+	// Tentative: the existing-hit branch returns the port right away;
+	// registration proceeds without waiting for the test.
 	got := EnsureSipRelay("127.0.0.1", port, "TLS", "")
-	if got != -4 {
-		t.Fatalf("EnsureSipRelay untrusted reuse = %d, want -4", got)
+	if got != seededPort {
+		t.Fatalf("EnsureSipRelay tentative reuse = %d, want seeded port %d (no wait for the test)", got, seededPort)
+	}
+	waitDateProbeDone(t, inst)
+	select {
+	case ev := <-dc.firedCh:
+		if ev.code != -4 {
+			t.Fatalf("trust failure callback code = %d, want -4", ev.code)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("trust failure callback never fired for untrusted certificate")
 	}
 	mu.Lock()
 	_, still := relays[key]
 	mu.Unlock()
 	if !still {
-		t.Fatalf("relay %s must persist across the trust-failed reuse probe", key)
+		t.Fatalf("relay %s must persist across the trust-failed reuse test", key)
+	}
+	// Fail-closed without network: kill the server; the cached
+	// verdict must return -4, not dial again.
+	closeFn()
+	again := EnsureSipRelay("127.0.0.1", port, "TLS", "")
+	if again != -4 {
+		t.Fatalf("EnsureSipRelay cached reuse = %d, want trust code -4", again)
 	}
 }
 
