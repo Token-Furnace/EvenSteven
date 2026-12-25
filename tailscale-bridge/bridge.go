@@ -346,14 +346,19 @@ const (
 
 // quarantineUnreadableNodeState moves an unreadable node state aside before a
 // start (#366): Tailscale's FileStore fails the whole tsnet.Server.Start on a
-// state file it cannot parse, which left switching built-in Tailscale on in a
+// state file it cannot load, which left switching built-in Tailscale on in a
 // permanent ERROR retry loop - no guided sign-in until a logout cleared the
 // directory by hand. A file the node cannot load is useless to it anyway;
 // renaming it aside (never deleting it, never logging its content) lets the
-// start proceed as a fresh node and reach the NEEDS_LOGIN guided sign-in. An
-// empty file is left alone: FileStore itself treats it as missing and rewrites
-// it. store.New also refuses a file whose JSON object does not unmarshal at
-// all (the TPM-migration probe), so both shapes are checked.
+// start proceed as a fresh node and reach the NEEDS_LOGIN guided sign-in.
+//
+// A 0-byte file is quarantined too, not left alone: at pinned tailscale.com
+// v1.106.3 store.New runs its TPM-migration probe (ipn/store/stores.go
+// maybeMigrateLocalStateFile) before NewFileStore's empty-file handling, and
+// the probe unmarshals the file and fails on empty JSON ("unexpected end of
+// JSON input"), dead-ending Start in ERROR exactly like corrupt JSON. Only a
+// file that is absent is left alone; the empty-JSON probe against the module
+// cache confirmed store.New's error before and after this quarantine.
 func quarantineUnreadableNodeState(stateDir string) {
 	if stateDir == "" {
 		return
@@ -368,6 +373,10 @@ func quarantineUnreadableNodeState(stateDir string) {
 		return
 	}
 	if len(bs) == 0 {
+		// #366 E1: not "missing" to Tailscale at v1.106.3 - store.New's
+		// TPM-migration probe fails on empty JSON before NewFileStore would
+		// treat the file as absent, so this start must not hand it over.
+		renameNodeStateAside(f)
 		return
 	}
 	var object map[string]any
