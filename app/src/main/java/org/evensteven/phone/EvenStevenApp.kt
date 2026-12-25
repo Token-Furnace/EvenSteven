@@ -157,9 +157,9 @@ class EvenStevenApp : Application() {
     lateinit var featureManager: FeatureManager
         private set
 
-    // Lab/debug remote-control session + paired-key state is owned by
-    // the debug LabControl variant's holder (src/debug labcontrol);
-    // release builds have neither. See docs/REMOTE-CONTROL.md.
+    // Switch-on remote-control session + paired-key state is owned by
+    // the switch-on LabControl variant's holder (src/remoteControlOn);
+    // switch-off builds have neither. See docs/REMOTE-CONTROL.md.
 
     /** Latest committed feature read model (issue #13 activation wiring). */
     val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
@@ -443,10 +443,10 @@ class EvenStevenApp : Application() {
             EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
         }
         EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
-        // Lab/debug remote control (#489): the debug variant owns the
-        // session manager + pairing store, wires session lifecycle to the
+        // Remote control (#489): the switch-on variant owns the session
+        // manager + pairing store, wires session lifecycle to the
         // event-stream switch above, and arms the foreground service when
-        // the provisioning marker is present. The release variant is a
+        // the provisioning marker is present. The switch-off variant is a
         // no-op and never reads that marker.
         org.evensteven.phone.labcontrol.LabControl.init(this)
         screeningCoordinator = ScreeningCoordinator(

@@ -34,8 +34,8 @@ A passing CI run alone cannot authorize publication.
   `-PmoonshineEngine`: confirm the Data safety answers for on-device speech
   recognition, stored call text, the one-time model download from
   `download.moonshine.ai` (IP address and Android User-Agent reach that host)
-  and reading captions over remote control (debug/lab builds only —
-  release builds ship no remote control, see docs/REMOTE-CONTROL.md);
+  and reading captions over remote control (switch-on lab builds only —
+  default builds ship no remote control, see docs/REMOTE-CONTROL.md);
   verify the in-app consent dialog.
   Also cover the encrypted audio of the user's own side that is stored until it
   is written up (slow phones, only after the user chooses it).

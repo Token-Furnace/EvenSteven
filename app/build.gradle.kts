@@ -151,6 +151,39 @@ val withoutEmbeddedTailscale =
     providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
 val withEmbeddedTailscale = !withoutEmbeddedTailscale
 
+// Remote-control switch (#489, owner decision 2026-12-25 "one single main"):
+// -PremoteControl=true builds the lab remote-control feature (real
+// LabControl seam, remote sources/strings, :feature-remotecontrol module,
+// lab Tailscale bridge library) into ANY build type; it is OFF by default
+// for debug and release alike (Play/release/ship builds never set it), and
+// the off build carries the no-op LabControl stand-in only — no remote
+// class, string, manifest entry, listener or key. Exactly one tree is on
+// the source path, chosen here at configuration time (absent-not-excluded
+// moonshine idiom below); this is a build-time property, not a runtime
+// boolean. Lab builds pass -PremoteControl=true (es-ship flag). Parsing
+// mirrors -PgooglePush: absent/=false = OFF, bare/=true (any case) = ON,
+// anything else is rejected.
+val remoteControlRaw = providers.gradleProperty("remoteControl").orNull
+val remoteControl = when {
+    remoteControlRaw == null -> false
+    remoteControlRaw.isEmpty() -> true
+    remoteControlRaw.equals("true", ignoreCase = true) -> true
+    remoteControlRaw.equals("false", ignoreCase = true) -> false
+    else -> throw org.gradle.api.GradleException(
+        "Invalid -PremoteControl value '$remoteControlRaw': use -PremoteControl=true or -PremoteControl=false"
+    )
+}
+if (remoteControl && smsProofShip) {
+    // A switch-on release candidate must never be publishable: the SMS
+    // ship build is a distribution artifact, so the combination is refused
+    // at configuration time (release/Play jobs additionally prove absence
+    // with scripts/check_no_remote_control.py on every release artifact).
+    throw org.gradle.api.GradleException(
+        "-PremoteControl=true is incompatible with -PsmsProofShip=true: " +
+            "a remote-control build must not be a ship candidate"
+    )
+}
+
 // Optional Google (FCM) push transport switch (#708): value semantics,
 // identical parsing in settings.gradle.kts (pinned by
 // scripts/test_feature_flags.py). Absent or =false = OFF, so the
@@ -417,6 +450,17 @@ android {
                 java.srcDir("src/withTailscale/java")
                 resources.srcDir("src/withTailscale/resources")
             }
+            // Remote control (#489): exactly one LabControl tree is on the
+            // source path, chosen by -PremoteControl at configuration time.
+            // On: real seam + remote sources/strings (any build type).
+            // Off (default): the no-op stand-in only, so off builds contain
+            // no remote-control class, string, listener or key at all.
+            if (remoteControl) {
+                java.srcDir("src/remoteControlOn/java")
+                res.srcDir("src/remoteControlOn/res")
+            } else {
+                java.srcDir("src/remoteControlOff/java")
+            }
         }
         getByName("test") {
             if (!engineFree) {
@@ -429,6 +473,14 @@ android {
             // they exist only in builds that carry them.
             if (mlkitEngine) {
                 java.srcDir("src/testMlkit/java")
+            }
+            // Remote-control unit tests import the switch-on classes, so
+            // they exist only in builds that carry them; the off pin tests
+            // exist only in default (switch-off) builds.
+            if (remoteControl) {
+                java.srcDir("src/remoteControlOnTest/java")
+            } else {
+                java.srcDir("src/remoteControlOffTest/java")
             }
         }
         getByName("androidTest") {
@@ -443,6 +495,13 @@ android {
             if (moonshineEngine) {
                 java.srcDir("src/androidTestMoonshine/java")
                 assets.srcDir("src/androidTestMoonshine/assets")
+            }
+        }
+        getByName("androidTest") {
+            // Remote-control instrumented tests import the switch-on
+            // classes, so they exist only in switch-on builds.
+            if (remoteControl) {
+                java.srcDir("src/androidTestRemoteControlOn/java")
             }
         }
     }
@@ -652,12 +711,15 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(project(":telecom-sim"))
     implementation(project(":feature-api"))
-    // Lab/debug-only remote-control wire classes (#489), split out of
-    // :feature-api: debugImplementation only, so release variants never
-    // put the jar on their runtime classpath (docs/REMOTE-CONTROL.md).
-    // The src/debug sources are the only consumers; main never references
-    // these classes (neutral LabControl seam instead).
-    debugImplementation(project(":feature-remotecontrol"))
+    // Remote-control wire classes (#489), split out of :feature-api: on the
+    // classpath only in switch-on builds (-PremoteControl=true), in any
+    // build type; switch-off builds never resolve the module, so the jar
+    // cannot be packaged (docs/REMOTE-CONTROL.md). The remoteControlOn
+    // sources are the only consumers; main never references these classes
+    // (neutral LabControl seam instead).
+    if (remoteControl) {
+        implementation(project(":feature-remotecontrol"))
+    }
     implementation(project(":screening-core"))
     implementation(project(":sip-api"))
     if (!engineFree) {
@@ -687,17 +749,22 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.zxing.embedded) // QR scanner, Apache-2.0, decodes on the device
-    // Two builds of one bridge (scripts/build-tailscale-bridge.sh). Release gets
-    // the standard one, without the remote-control listener. Debug gets the lab
-    // one; without that file it falls back, and only the tailnet leg of remote
-    // control is missing (docs/REMOTE-CONTROL.md). Absent entirely in
-    // AAR-less builds (#23, withEmbeddedTailscale).
+    // Two builds of one bridge (scripts/build-tailscale-bridge.sh). Switch-on
+    // builds get the lab one (with the remote-control listener behind the
+    // `remotecontrol` Go tag); without that file a switch-on build falls
+    // back to the standard one and only the tailnet leg of remote control
+    // is missing (docs/REMOTE-CONTROL.md). Switch-off builds always get the
+    // standard one, without the listener. Absent entirely in AAR-less
+    // builds (#23, withEmbeddedTailscale).
     if (withEmbeddedTailscale) {
-        releaseImplementation(files("libs/tailscale-bridge.aar"))
-        debugImplementation(files(
-            if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
-            else "libs/tailscale-bridge.aar"
-        ))
+        if (remoteControl) {
+            implementation(files(
+                if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
+                else "libs/tailscale-bridge.aar"
+            ))
+        } else {
+            implementation(files("libs/tailscale-bridge.aar"))
+        }
     }
     if (moonshineEngine) {
         androidTestImplementation("ai.moonshine:moonshine-voice:0.1.6")

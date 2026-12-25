@@ -108,9 +108,9 @@ class EmbeddedTailscaleManager(
     }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + lifecycleDispatcher)
     private val bridgeFactory: (() -> TailnetBridge)? = bridgeFactory
-    // Internal (not private) so the debug-only lab relay extension in
-    // src/debug can read the same bridge-delivered/status state the
-    // removed release relay methods used; release code has no relay entry.
+    // Internal (not private) so the switch-on lab relay extension in
+    // src/remoteControlOn can read the same bridge-delivered/status state
+    // the removed relay methods used; switch-off code has no relay entry.
     internal val bridgeDelivered: Boolean = bridgePresent && bridgeFactory != null
     internal val nativeBridge: TailnetBridge by lazy {
         // Defense in depth: the gate guarantees START before this lazy runs.
@@ -703,9 +703,9 @@ class EmbeddedTailscaleManager(
         }
     }
 
-    // The lab tailnet relay entry points live only in src/debug
-    // (LabTailscaleRelay extensions); release builds have no relay method
-    // here at all. See docs/REMOTE-CONTROL.md.
+    // The lab tailnet relay entry points live only in src/remoteControlOn
+    // (LabTailscaleRelay extensions); switch-off builds have no relay
+    // method here at all. See docs/REMOTE-CONTROL.md.
 
     /**
      * Ensures a loopback SIP relay via the SOCKS5 plugin leg (#52 Slice A):

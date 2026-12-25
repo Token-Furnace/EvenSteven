@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Release-artifact guard: no remote-control classes or strings (#489).
 
-Remote control is a lab/debug-only testing feature (docs/REMOTE-CONTROL.md):
-the real implementation lives in :app's src/debug source set and the
-:feature-remotecontrol module, which release variants never put on their
-runtime classpath. This checker proves a built artifact stayed clean by
+Remote control is a lab-only testing feature (docs/REMOTE-CONTROL.md):
+the real implementation lives in :app's remoteControlOn source set and the
+:feature-remotecontrol module, which switch-off builds (the default,
+including every release/Play build) never put on their runtime classpath. This checker proves a built artifact stayed clean by
 scanning it for the identifiers below - class descriptors and method names
 in DEX, resource names/values in the resource table, and string constants
 anywhere else in the archive.
@@ -19,10 +19,11 @@ mention remote playback etc.
 Scope: every APK/AAB zip entry. Native libraries (*.so) are scanned for
 NATIVE_TOKENS only: Go keeps function and source file names in the binary,
 so the tailnet listener (tailscale-bridge/remote_control_listener.go, build
-tag "remotecontrol") shows up in the lab bridge and must not in a release.
+tag "remotecontrol") shows up in the lab bridge and must not in a switch-off build.
 
-Positive control: this checker must FAIL on a debug APK/AAB (which contains
-the real classes). CI runs both directions in the apks job.
+Positive control: this checker must FAIL on a switch-on APK/AAB (built
+with -PremoteControl=true, which contains the real classes). CI runs both
+directions: every release artifact must pass, the switch-on build must fail.
 
 Usage: python3 scripts/check_no_remote_control.py ARTIFACT...
 Exit: 0 = clean, 1 = remote-control token found, 2 = input error

@@ -279,8 +279,8 @@ user copies them to the clipboard (§7).
   browser requests to the privacy-policy and Tailscale-login URLs only
   when the user taps them; model file requests to `download.moonshine.ai`
   when the user sets up live captions; caption text to a paired remote-control
-  device during its session, if remote control is on (debug/lab builds
-  only; release builds ship no remote control) carrier SMS/MMS (proof flavour only, §4) via
+  device during its session, if remote control is on (switch-on lab
+  builds only; default builds ship no remote control) carrier SMS/MMS (proof flavour only, §4) via
   the mobile carrier when the default-SMS role is held. Citations: §2 rows.
 - **Stays local:** the user's own side of a call saved for a later write-up (#834);
   contacts and system call-log reads (except deletion of

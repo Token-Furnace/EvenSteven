@@ -4005,7 +4005,7 @@
         "toggle -> enable()/stopAll() and enabled marker file"
       ],
       "codePath": "SettingsSwitchRow(testTag = \"remote_control_enabled\") onCheckedChange",
-      "codeRef": "app/src/debug/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt#`LabSettingsBlock|call:SettingsSwitchRow|onCheckedChange={on->if(on)LabControl.allow(conte}`",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt#`LabSettingsBlock|call:SettingsSwitchRow|onCheckedChange={on->if(on)LabControl.allow(conte}`",
       "dataSource": "LabControlHolder.manager.state.isEnabled",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
