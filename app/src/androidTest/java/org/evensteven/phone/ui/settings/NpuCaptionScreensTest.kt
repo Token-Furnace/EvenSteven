@@ -3,11 +3,13 @@ package org.evensteven.phone.ui.settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -36,7 +38,8 @@ class NpuCaptionScreensTest {
             }
         }
         composeRule.onNodeWithTag("settings_npu_licence_agree").assertIsNotEnabled()
-        composeRule.onNodeWithTag("settings_npu_licence_box").performClick()
+        // The box is below the fold of the text on a small screen.
+        composeRule.onNodeWithTag("settings_npu_licence_box").performScrollTo().performClick().assertIsOn()
         composeRule.onNodeWithTag("settings_npu_licence_agree").performClick()
         assertEquals(1, agreed)
     }
