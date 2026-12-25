@@ -3167,8 +3167,15 @@ class UnifiedCallCoordinator(
         checkCallQuality(nowMs, snapshot)
         if (state != mediaLastState) {
             when (state) {
-                MediaHealthState.MEDIA_INTERRUPTED -> onSipLog("sip_media_interrupted")
-                MediaHealthState.RECOVERY_IN_PROGRESS -> onSipLog("sip_media_recovering")
+                MediaHealthState.MEDIA_INTERRUPTED -> {
+                    onSipLog("sip_media_interrupted")
+                    showMediaInterruptedBadge(info)
+                }
+                MediaHealthState.RECOVERY_IN_PROGRESS -> {
+                    onSipLog("sip_media_recovering")
+                    clearMediaInterruptedBadge(info)
+                }
+                MediaHealthState.ESTABLISHED -> clearMediaInterruptedBadge(info)
                 MediaHealthState.CONFIRMED_CONNECTION_LOSS -> onSipLog("sip_media_lost")
                 else -> {}
             }
@@ -4281,6 +4288,21 @@ class UnifiedCallCoordinator(
     override fun onRegistrationChanged(status: AccountStatus) {
         _accountStatuses.value = _accountStatuses.value + (status.accountId to status)
         SipForegroundService.updateStatusNotification(appContext)
+    }
+
+    /** #754: show the connection-lost words while media is interrupted. */
+    private fun showMediaInterruptedBadge(info: UnifiedCallInfo) {
+        val lostText = appContext.getString(R.string.in_call_connection_lost)
+        updateSipCallById(info.callId) { current ->
+            SipCallTransitions.mediaInterrupted(current, info.callId, lostText)
+        }
+    }
+
+    private fun clearMediaInterruptedBadge(info: UnifiedCallInfo) {
+        val lostText = appContext.getString(R.string.in_call_connection_lost)
+        updateSipCallById(info.callId) { current ->
+            if (current.detailBadge == lostText) current.copy(detailBadge = "") else current
+        }
     }
 
     override fun onIncomingCall(
