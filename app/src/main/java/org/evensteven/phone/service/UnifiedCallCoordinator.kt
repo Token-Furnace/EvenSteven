@@ -78,6 +78,7 @@ import org.evensteven.phone.messaging.ProviderSendPolicy
 import org.evensteven.phone.messaging.SipMessageOutcomePolicy
 import org.evensteven.phone.messaging.VoipMessageRepository
 import org.evensteven.phone.messaging.VoipMessageSendResult
+import org.evensteven.phone.model.FailedCallFacts
 import org.evensteven.phone.model.FailedCallTarget
 import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
@@ -905,6 +906,35 @@ class UnifiedCallCoordinator(
     @Volatile
     private var failedCallTarget: Pair<CauseChain, FailedCallTarget>? = null
 
+    /** True when [failure] is of a call placed with video (#833). */
+    fun placedWithVideo(failure: CauseChain): Boolean =
+        failedCallTarget?.takeIf { it.first === failure }?.second?.withVideo == true
+
+    /** What the app knew when the newest failure happened, paired with that failure ("More info"). */
+    @Volatile
+    private var failedCallFacts: Pair<CauseChain, FailedCallFacts>? = null
+
+    /** The app's own facts about [failure]; empty when there are none (#833 "More info"). */
+    fun failedCallFactsOf(failure: CauseChain): FailedCallFacts =
+        failedCallFacts?.takeIf { it.first === failure }?.second ?: FailedCallFacts()
+
+    /** Must never stop the message itself: a fact that can't be read is left out. */
+    private fun failedCallFactsFor(line: CallLineId?): FailedCallFacts {
+        val account = (line as? CallLineId.Sip)?.let { sipAccountRepository.getAccount(it.accountId) }
+        return FailedCallFacts(
+            line = runCatching { labelForLine(line) }.getOrNull()?.takeIf { it.isNotBlank() },
+            server = account?.let { "${it.domain}:${it.port}" },
+            connection = when {
+                account != null -> listOfNotNull(internetTypeNow(appContext), account.transport.label).joinToString(" · ")
+                // Without the SIM's own id it would be a guess about the other SIM.
+                line != null -> runCatching {
+                    simRepository.refreshSims().bindings.firstOrNull { it.descriptor.id == line }?.subscriptionId
+                }.getOrNull()?.let { mobileNetworkTypeNow(appContext, it) }
+                else -> null
+            },
+        )
+    }
+
     /** The call to repeat for [failure], or null when "Call again" must not be offered (#833). */
     fun callAgainTarget(failure: CauseChain): FailedCallTarget? =
         failedCallTarget?.takeIf { it.first === failure }?.second
@@ -920,7 +950,10 @@ class UnifiedCallCoordinator(
     /** Every ended call may report here; only a failure reaches the slot (#833). */
     fun reportCallFailure(chain: CauseChain, target: FailedCallTarget? = null) {
         // Set first, so the message never shows before its own target is known.
-        if (isFailureClass(chain)) failedCallTarget = target?.let { chain to it }
+        if (isFailureClass(chain)) {
+            failedCallTarget = target?.let { chain to it }
+            failedCallFacts = chain to failedCallFactsFor(target?.lineId)
+        }
         _lastCallFailure.update { pending -> pendingFailureAfter(pending, chain) }
     }
 
@@ -6003,13 +6036,19 @@ class UnifiedCallCoordinator(
             // ML Kit adds one PULL backend per mode with -PmlkitEngine.
             backendFactory = { backendContext ->
                 captionBackends(backendContext.sink) +
-                    mlKitBackends(
-                        context = appContext,
-                        sink = backendContext.sink,
-                        listener = backendContext.listener,
-                        generation = backendContext.generation,
-                        supported = captionsSupported,
-                    )
+                    // #834: an NPU-engine build runs no CPU speech engine
+                    // for live captions - ML Kit stays out there too.
+                    if (npuEngineBundled()) {
+                        emptyList()
+                    } else {
+                        mlKitBackends(
+                            context = appContext,
+                            sink = backendContext.sink,
+                            listener = backendContext.listener,
+                            generation = backendContext.generation,
+                            supported = captionsSupported,
+                        )
+                    }
             },
             requested = requestedCaptionBackend(),
             onLiveCaptions = { live ->
@@ -6092,8 +6131,12 @@ class UnifiedCallCoordinator(
      */
     private fun captionBackends(sink: CaptionSink): List<Transcriber> {
         if (!captionsSupported()) return emptyList()
+        // #834: with the NPU engine in the build, Moonshine is not
+        // offered at all - the :npu service is the only live engine.
+        if (npuEngineBundled()) return nemotronBackends(appContext, sink)
         return listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
-            moonshineBackends(appContext, sink)
+            moonshineBackends(appContext, sink) +
+            nemotronBackends(appContext, sink)
     }
 
     /** Preloads the caption model on a background thread while the call rings. */
@@ -6232,7 +6275,10 @@ class UnifiedCallCoordinator(
      * unavailable instead of being silently replaced.
      */
     private fun requestedCaptionBackend(): TranscriptionBackendId? =
-        when (settingsRepository.captionsEngine()) {
+        // #834: in an NPU-engine build a stored Moonshine/ML Kit choice
+        // cannot be honoured (those engines are not offered) - AUTO
+        // resolution picks the one NPU backend instead.
+        if (npuEngineBundled()) null else when (settingsRepository.captionsEngine()) {
             CaptionsEngine.AUTO -> null
             CaptionsEngine.MOONSHINE -> TranscriptionBackendId.MOONSHINE
             CaptionsEngine.MLKIT_BASIC -> TranscriptionBackendId.MLKIT_BASIC

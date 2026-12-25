@@ -153,9 +153,11 @@ class CaptionPipeline(
     private val queue = PcmTapQueue(callKey, capacityMs = capacityMs, nowMs = nowMs)
 
     /**
-     * #834: bound backend id for event annotation, captured once at [start]
-     * (the backend never changes mid-call). Null before start or when no
-     * backend was available - the event stays honest with engine=null.
+     * #834: bound backend id for event annotation. [start] captures it when a
+     * backend is already bound; [noteBoundBackend] updates it when a deferred
+     * AUTO candidate binds later, so events no longer carry engine=null while
+     * a backend is in fact bound. Null before start or when no backend was
+     * available - the event stays honest with engine=null.
      */
     @Volatile
     private var activeEngineId: String? = null
@@ -275,8 +277,10 @@ class CaptionPipeline(
             engine.onBackendAvailabilityChanged(backend)
             val bound = engine.activeBackend()
             if (bound != null) {
+                // noteBoundBackend is the single choke point for the id and the
+                // category-only log line; LIVE is set here exactly as before.
+                noteBoundBackend(bound)
                 store.setState(CaptionsState.LIVE)
-                logLine("captions engine=${captionEngineLogName(bound)} bound")
             }
         }
 
@@ -442,13 +446,16 @@ class CaptionPipeline(
         startedOnce.set(true)
         tapStarted(callKey)
         engine.start()
-        // #834: the bound backend never changes mid-call; capture it once for
-        // event annotation (null stays null - never a fabricated engine).
+        // #834: capture the bound backend for event annotation. When the
+        // backend is still pending this stays null; noteBoundBackend() fills
+        // it when the deferred candidate binds later (availability callback
+        // or the drain retry). Null stays null - never a fabricated engine.
         activeEngineId = engine.activeBackend()?.id?.name
-        // #834: ONE engine-identity line per call, at the single choke point
-        // every backend goes through (Moonshine, ML Kit, spike stubs, test
-        // fakes). Category-only: backend identity, never transcript text and
-        // never the call key.
+        // #834: engine-identity line at the single choke point every backend
+        // goes through (Moonshine, ML Kit, spike stubs, test fakes), plus one
+        // "bound" line when a deferred candidate binds after start.
+        // Category-only: backend identity, never transcript text and never
+        // the call key.
         logLine("captions engine=${captionEngineLogName(engine.activeBackend())} started")
         val hasConsumer = engine.activeBackend() != null || debugWavSink != null ||
             (captionsOn.get() && engine.canStillBind())
@@ -611,6 +618,10 @@ class CaptionPipeline(
                 // Non-blocking, rate-limited: give a deferred AUTO candidate a
                 // chance with its cached verdict before draining this pass.
                 engine.retryPending()
+                // #834: a deferred candidate can bind here; surface the actual
+                // backend for event annotation instead of the null captured
+                // at start(). (An engine fallback is the same bind path.)
+                noteBoundBackend(engine.activeBackend())
                 val stopping = !running.get()
                 val captionsLive = captionsOn.get() && decodes(direction)
                 if (!captionsLive && writer != null) {
@@ -739,6 +750,24 @@ class CaptionPipeline(
         return ClosedTranscript(segments = sanitized.segments, meta = meta)
     }
 
+
+    /**
+     * #834: record the backend the engine actually bound, so caption events
+     * carry a real engine id even when the bind happened after [start] (a
+     * deferred AUTO candidate whose async probe answered late). Does nothing
+     * when the backend is null or the id is already current, so the steady
+     * state and [start]'s "started" line stay quiet. Category-only log:
+     * backend identity, never transcript text and never the call key. The
+     * LIVE store transition stays in onBackendAvailabilityChanged (its
+     * captions-off behavior is untouched).
+     */
+    private fun noteBoundBackend(bound: Transcriber?) {
+        if (bound == null) return
+        val id = bound.id.name
+        if (id == activeEngineId) return
+        activeEngineId = id
+        logLine("captions engine=${captionEngineLogName(bound)} bound")
+    }
 
     /**
      * Spike-compatible key for legacy listener events that carry no utterance

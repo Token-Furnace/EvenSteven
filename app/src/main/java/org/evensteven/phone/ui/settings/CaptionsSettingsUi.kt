@@ -25,10 +25,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,6 +57,7 @@ internal val CAPTIONS_MODEL_MB: Int =
 @Composable
 internal fun CaptionsConsentDialog(
     downloadNeeded: Boolean,
+    npuPack: org.evensteven.phone.service.npucaption.NpuModelPack? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -70,6 +73,38 @@ internal fun CaptionsConsentDialog(
                         stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB),
                         modifier = Modifier.padding(top = 12.dp),
                     )
+                }
+                npuPack?.takeIf { !it.licence.needsAcceptance }?.let { pack ->
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val notice = remember(pack) {
+                        runCatching { org.evensteven.phone.service.npucaption.NpuCaptionModel.noticeText(context, pack) }
+                            .getOrDefault("")
+                    }
+                    var showLicence by rememberSaveable { mutableStateOf(false) }
+                    Text(
+                        stringResource(R.string.npu_consent_size, pack.totalMb),
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    if (pack.language == "en") {
+                        Text(
+                            stringResource(R.string.npu_consent_english_only),
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    Text(
+                        notice,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    TextButton(
+                        onClick = { showLicence = true },
+                        modifier = Modifier.testTag("settings_captions_consent_licence_link"),
+                    ) { Text(stringResource(R.string.npu_read_full_licence)) }
+                    if (showLicence) {
+                        val text = runCatching {
+                            org.evensteven.phone.service.npucaption.NpuCaptionModel.licenceText(context, pack)
+                        }.getOrDefault("")
+                        NpuLicenceViewer(name = pack.licence.id, text = text, onDismiss = { showLicence = false })
+                    }
                 }
             }
         },

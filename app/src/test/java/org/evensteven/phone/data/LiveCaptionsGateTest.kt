@@ -3,7 +3,12 @@ package org.evensteven.phone.data
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.evensteven.phone.BuildConfig
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,7 +25,19 @@ class LiveCaptionsGateTest {
 
     private fun repo(app: FakeAppContext, supported: Boolean) = SettingsRepository(
         app,
-        captionsSupported = { supported },
+        captionsSupportState = MutableStateFlow(
+            if (supported) LiveCaptionsSupport.State.SUPPORTED else LiveCaptionsSupport.State.UNSUPPORTED,
+        ),
+        captionsScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    )
+
+    private fun repoWithState(
+        app: FakeAppContext,
+        state: MutableStateFlow<LiveCaptionsSupport.State>,
+    ) = SettingsRepository(
+        app,
+        captionsSupportState = state,
+        captionsScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
     )
 
     @Test
@@ -101,6 +118,68 @@ class LiveCaptionsGateTest {
         assertTrue(repository.settings.value.captionsEnabled)
         assertTrue(repository.isCaptionsEnabled())
         assertTrue(settings(app).getBoolean("captions_enabled", false))
+    }
+
+    @Test
+    fun unknown_storedTrue_neverPersistsFalse_andStaysOffUntilKnown() {
+        val app = ctx()
+        settings(app).seed("captions_enabled", true)
+        val state = MutableStateFlow(LiveCaptionsSupport.State.UNKNOWN)
+        val repository = repoWithState(app, state)
+
+        // The stored choice survives untouched on disk and in memory,
+        // but captions do not run while the hardware check is unknown.
+        assertTrue(settings(app).getBoolean("captions_enabled", false))
+        assertTrue(repository.settings.value.captionsEnabled)
+        assertFalse(repository.isCaptionsEnabled())
+
+        // Turning on is refused while unknown - and writes nothing.
+        repository.setCaptionsEnabled(true)
+        assertTrue(settings(app).getBoolean("captions_enabled", false))
+        assertFalse(repository.isCaptionsEnabled())
+    }
+
+    @Test
+    fun unknownToUnsupported_persistsFalseWhenTheVerdictLands() {
+        val app = ctx()
+        settings(app).seed("captions_enabled", true)
+        val state = MutableStateFlow(LiveCaptionsSupport.State.UNKNOWN)
+        val repository = repoWithState(app, state)
+        assertTrue(settings(app).getBoolean("captions_enabled", false))
+
+        state.value = LiveCaptionsSupport.State.UNSUPPORTED
+
+        assertFalse(repository.settings.value.captionsEnabled)
+        assertFalse(repository.isCaptionsEnabled())
+        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+    }
+
+    @Test
+    fun unknownToSupported_keepsTheStoredTrueAndEnables() {
+        val app = ctx()
+        settings(app).seed("captions_enabled", true)
+        val state = MutableStateFlow(LiveCaptionsSupport.State.UNKNOWN)
+        val repository = repoWithState(app, state)
+        assertTrue(settings(app).getBoolean("captions_enabled", false))
+
+        state.value = LiveCaptionsSupport.State.SUPPORTED
+
+        assertTrue(repository.settings.value.captionsEnabled)
+        assertTrue(repository.isCaptionsEnabled())
+        assertTrue(settings(app).getBoolean("captions_enabled", false))
+    }
+
+    @Test
+    fun unknown_setFalseStillWorksAndPersists() {
+        val app = ctx()
+        settings(app).seed("captions_enabled", true)
+        val state = MutableStateFlow(LiveCaptionsSupport.State.UNKNOWN)
+        val repository = repoWithState(app, state)
+
+        repository.setCaptionsEnabled(false)
+
+        assertFalse(repository.settings.value.captionsEnabled)
+        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
     }
 
     private companion object {

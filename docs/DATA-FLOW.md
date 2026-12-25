@@ -15,24 +15,26 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **14** hosts:
+  `scripts/test_data_flow_inventory.py`). That finds **18** hosts:
   `creativecommons.org` (licence page of one suggested spam list; opens in the
   browser when the user taps it, the app sends nothing there),
   `curl.se`, `developer.android.com` (documentation links in a code comment,
-  never contacted), `download.moonshine.ai` (caption model, §2), `github.com`,
-  `listahu.org`, `raw.githubusercontent.com` (both only
+  never contacted), `download.moonshine.ai` (caption model, §2), `github.com`
+  (also the NPU caption model, §2, redirected to `release-assets.githubusercontent.com`), `huggingface.co` (licence notice of the Nemotron model, never contacted), `listahu.org`, `raw.githubusercontent.com` (both only
   for spam lists the user adds, #958), `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
-  `reports.aitokenfurnace.com` (§2),
-  `schemas.android.com`, `voip.ms`, `www.aitokenfurnace.com` (public
+  `repo1.maven.org` (developer build-script download of the pinned QNN runtime AAR, never by the app), `reports.aitokenfurnace.com` (§2),
+  `schemas.android.com`, `softwarecenter.qualcomm.com` (developer build-script Qualcomm header download, never by the app), `voip.ms`, `www.apache.org` (Apache licence text of the shipped sherpa notice, never contacted), `www.aitokenfurnace.com` (public
   privacy policy + contact form, owner decision 2026-12-18). (The `https://host[:port]` format literal moved to
   `:feature-push` with `PushModels.kt` in #19 slice 2, outside this scan
   scope; see the §2 `host` row. `unifiedpush.org` moved with
   `RaiseToForegroundService.kt` to `:feature-push-android` in #19 slice 2,
   also outside the `app/src/main` scan scope; see the §2 row.)
   `scripts/*.sh` contributes
-  **1** host, `github.com`, only inside developer build-script clone URLs
+  `github.com`, only inside developer build-script clone URLs
   (`scripts/build-baresip.sh:65-67`, fetched by `clone_pinned` at build time,
-  never by the app at runtime). A supplemental crude scan that also reads binary `.so` files
+  never by the app at runtime), plus the pinned-artifact downloads of
+  `scripts/build-sherpa-qnn.sh` (`repo1.maven.org`, `softwarecenter.qualcomm.com`,
+  fetched at build time by the release wiring, never by the app). A supplemental crude scan that also reads binary `.so` files
   finds one more string, `android.googlesource.com`, in
   `libmsamr.so`; it is listed in §2 as a non-source-text finding, not a
   contacted endpoint.
@@ -130,6 +132,7 @@ requires every manifest component to be mentioned here):
 | STUN (public-address discovery) | `stun.zadarma.com` | Set on the Linphone NAT policy (`DIRECT_WITH_STUN` media-NAT mode) when the account is neither plugin-relayed nor local/tailnet; the STUN service can see the device's IP/port | Yes — IP/port to that STUN service | `engine-linphone/src/main/kotlin/org/evensteven/phone/sip/LinphoneEngine.kt:851-875` (`:871`); `PRIVACY.md:15` |
 | Spam number lists (optional, none by default) | `https://raw.githubusercontent.com`, `https://listahu.org`, or an https address the user typed | Plain GET of the list after the user accepts the publisher's terms, then daily; no caller number, contact or account data is sent. The publisher sees the IP address. Numbers are checked on the phone; the copy stays in `filesDir/spam-lists` | Yes — the download request | `app/src/main/java/org/evensteven/phone/spamlist/SpamListCatalog.kt:30`; `app/src/main/java/org/evensteven/phone/spamlist/SpamListStore.kt:1` |
 | Live-caption speech model (optional, off by default; `-PmoonshineEngine` builds, #834) | `https://download.moonshine.ai` | GET requests for the 8 pinned model files (269 MB, SHA-256 checked), only on a phone with a supported NPU and after the user agrees in the consent dialog (shown when turning captions on or tapping Download model); Retry resumes an agreed download. Without a supported NPU no speech engine runs and no download is offered. Java's default User-Agent names the Android version and phone model. No audio, text, numbers or app identifiers | Yes — IP, file names, User-Agent to that host | `app/src/main/java/org/evensteven/phone/service/moonshine/MoonshineModelManifest.kt:26`; `app/src/main/java/org/evensteven/phone/service/moonshine/MoonshineModelProvisioner.kt:89` |
+| NPU caption model archive (optional, off by default; supported NPU phones, #834) | `https://github.com`, redirected to `https://release-assets.githubusercontent.com` | One GET of the pinned `.tar.bz2` archive with HTTP Range resume (424–443 MB, archive SHA-256 checked), only after the licence screen agrees and captions consent; unpack verifies every pinned file SHA-256 before the model directory is moved into place; Retry resumes. Java's default User-Agent names the Android version and phone model. No audio, text, numbers or app identifiers | Yes — IP, archive request, User-Agent to that host | `app/src/main/java/org/evensteven/phone/service/npucaption/NpuModelPack.kt` (address constants); `app/src/main/java/org/evensteven/phone/service/npucaption/NpuModelProvisioner.kt` (openHttp) |
 | Direct ntfy push (optional, off by default) | Default `https://ntfy.sh`; otherwise the user-entered ntfy server URL (any `http(s)` host) | Long-lived GET SSE stream to `<server>/<topic>/sse`; `Authorization: Bearer …` header only if a token is set; User-Agent `EvenSteven/1.2` | Yes — topic, bearer token (if set), IP to that server | `app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt:281`; `feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt:65-82`; `feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt:117-120`; `feature-push/src/main/kotlin/org/evensteven/phone/push/DirectNtfyClient.kt:61-71` |
 | UnifiedPush push (optional, off by default) | Distributor-supplied endpoint (no host is hard-coded); distributor discovered by the UnifiedPush REGISTER intent query in `:feature-push-android` (the `com.tailscale.ipn` package query in `:app` covers System Tailscale detection only, see that row) | Registration token/endpoint exchanged with the installed distributor; if RFC 8599 is enabled the endpoint is also placed in the SIP Contact parameters sent to the SIP registrar | Yes — endpoint/topic material to the chosen distributor, and to the SIP server if RFC 8599 is on (default off) | `feature-push-android/src/main/AndroidManifest.xml:13-16`; `feature-push-android/src/main/java/org/evensteven/phone/push/UnifiedPushProtocol.kt:34-73`; `feature-push/src/main/kotlin/org/evensteven/phone/push/PushModels.kt:127`; `app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:252-256` |
 | Embedded Tailscale (optional, off by default) | User-entered control URL, or blank (blank = tsnet library default; comment says "official Tailscale, or pass Headscale URL") | Device identity/authentication and tailnet coordination via the bundled `tsnet` bridge; SIP relayed over the tailnet to the account domain | Yes — to the chosen control plane / tailnet peers | `app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt:181-186`; `app/src/main/java/org/evensteven/phone/network/EmbeddedTailscaleManager.kt:271-272`; `tailscale-bridge/bridge.go:191` |
@@ -152,6 +155,7 @@ requires every manifest component to be mentioned here):
 | HTTP host found by grep but **not** an endpoint | `curl.se` | Provenance URL of the bundled Mozilla root list (`assets/ca/mozilla-cacert.pem` header and `assets/ca/BUNDLE-INFO.json`); fetched only by the developer script `scripts/update-ca-bundle.py`, never by the app | No | `app/src/main/assets/ca/BUNDLE-INFO.json` |
 | HTTP host found by grep but **not** an endpoint | `letsencrypt.org` | Provenance URLs of the SIP trust supplement roots (`assets/ca/BUNDLE-INFO.json`); fetched only by `scripts/update-ca-bundle.py`, never by the app | No | `app/src/main/assets/ca/BUNDLE-INFO.json` |
 | HTTP host found by grep but **not** an endpoint | `github.com` | Upstream source-attribution constant for the baresip native port (`https://github.com/baresip/baresip`); a compile-time provenance string, never fetched at runtime. (The scan also picks `github.com` up from developer build-script clone URLs in `scripts/build-baresip.sh:65-67`, fetched by `clone_pinned` at build time only) | No | `app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:290`; `scripts/build-baresip.sh:65-67` |
+| HTTP hosts found by grep but **not** endpoints | `huggingface.co`, `www.apache.org` | Links inside the shipped notices of the caption model and the sherpa-onnx licence (#834); plain text, the app never contacts them | No | `app/src/main/assets/licenses/nemotron-NOTICE.txt:2`; `app/src/main/assets/licenses/sherpa-onnx-APACHE-2.0.txt:4` |
 | Binary-only string (outside the text test scope) | `android.googlesource.com` | String embedded in `app/src/main/jniLibs/arm64-v8a/libmsamr.so` and `armeabi-v7a/libmsamr.so` (AMR plugin); no source-text reference | **UNKNOWN** — resolve by native-library string audit / runtime capture (U5) | `app/src/main/jniLibs/arm64-v8a/libmsamr.so` (binary string); crude binary grep only |
 
 The push wake-up stack (the direct-ntfy and UnifiedPush rows above, the
@@ -282,7 +286,8 @@ user copies them to the clipboard (§7).
   to the chosen Tailscale control plane when embedded Tailscale is on;
   browser requests to the privacy-policy and Tailscale-login URLs only
   when the user taps them; model file requests to `download.moonshine.ai`
-  when the user sets up live captions on a phone with a supported NPU; caption text to a paired remote-control
+  when the user sets up live captions on a phone with a supported NPU, and the NPU caption archive to
+  `github.com` only after its licence screen agrees; caption text to a paired remote-control
   device during its session, if remote control is on; carrier SMS/MMS (proof flavour only, §4) via
   the mobile carrier when the default-SMS role is held. Citations: §2 rows.
 - **Stays local:** contacts and system call-log reads (except deletion of
@@ -312,7 +317,7 @@ Nothing below is asserted; each item names what would resolve it.
 | U7 | Server-side retention/logging by each SIP provider, ntfy/UnifiedPush distributor, STUN operator, and Tailscale/Headscale control plane (including IP-derived approximate location) | Retention is the operator's practice, not in this tree; existing policy already warns it varies (`PRIVACY.md:12-15`) | Each operator's own policy/terms; maintainer review before naming any operator in the notice |
 | U8 | Default control-plane hostname used by tsnet when the control URL is blank, and contents of `tsnet-state/` | Default lives inside the Go `tailscale.com` library (`tailscale-bridge/go.mod:7`), not this source | tsnet library version audit + on-device inspection of `tsnet-state/` / capture |
 | U9 | BareSIP engine network behaviour if it were ever selected | Adapter is a candidate only; native port is injected | Variant record (U6) plus capture of any build that wires a native port |
-| U10 | Whether older call/message rows beyond the visible 300-entry recents list persist indefinitely in the shipped build, and any OEM backup behaviour despite `allowBackup=false` | Code shows `take(300)` for display; backup is manifest-disabled, but OEM/store behaviour is external | On-device test on the release candidate; full-backup/scoped-storage check |
+| U10 | Whether older call/message rows beyond the visible recents list persist indefinitely in the shipped build, and any OEM backup behaviour despite `allowBackup=false` | Calls: each history source keeps its newest `RECENTS_HISTORY_CAP` (2000) rows for display (#1296); messages keep their own `LIMIT 200`; backup is manifest-disabled, but OEM/store behaviour is external | On-device test on the release candidate; full-backup/scoped-storage check |
 
 | U11 | Whether a configured SOCKS5 signaling proxy is actually traversed, clamped, or dropped by the Linphone engine (§2 SOCKS5 row) | Route fields are logged as 'not applied by this engine' when `droppedOrClampedFields` is non-empty; the Linphone branch was not traced | Engine-branch trace + traffic capture with a SOCKS5 test account |
 | U12 | Whether `screening-core` or the screening service makes any network call or stores anything beyond the `evensteven_settings` screening policy (§3) | Module bodies were not audited for network/storage beyond the settings persistence point | screening-core audit + merged-manifest/traffic check on a screening-enabled build |
