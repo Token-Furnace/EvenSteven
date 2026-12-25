@@ -451,6 +451,11 @@ def discover_files(root):
     app_main = root / "app" / "src" / "main"
     if app_main.is_dir():
         bases.append(app_main)
+    # #remote-removal: the app-side remote-control sources moved to the gated
+    # full source set (lab builds); keep scanning them for accessibility rules.
+    remote_full = root / "app" / "src" / "remoteControlFull" / "java"
+    if remote_full.is_dir():
+        bases.append(remote_full)
     for child in sorted(root.glob("shell*")):
         if child.is_dir():
             main = child / "src" / "main"

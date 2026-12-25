@@ -31,8 +31,9 @@ import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import org.evensteven.phone.rcseam.EvenStevenCaption
+import org.evensteven.phone.rcseam.EvenStevenEvent
+import org.evensteven.phone.rcseam.EvenStevenEventSanitizer
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -109,7 +110,7 @@ class CaptionPipeline(
      * EvenStevenEvents emitter (master-switch gated); the default drops them
      * in tests and for callers that do not want the stream.
      */
-    private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
+    private val onCaptionEvent: (EvenStevenCaption) -> Unit = {},
     /** Which sides are captioned, and whether the own side is saved; see [setPlan]. */
     initialPlan: CaptionPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK),
     /** Where the own side goes under SAVE_FOR_LATER. Its owner commits or discards it. */
@@ -183,15 +184,15 @@ class CaptionPipeline(
             // event already says why, so the health alarm would only duplicate it.
             if (captionsOn.get() && activeEngineId != null) {
                 emitCaption(
-                    EvenStevenEvent.Caption(
+                    EvenStevenCaption(
                         tMono = 0L,
                         tWall = 0L,
                         screen = CAPTION_SCREEN,
                         call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
-                        kind = EvenStevenEvent.Caption.KIND_SPEECH_NO_TEXT,
+                        kind = EvenStevenCaption.KIND_SPEECH_NO_TEXT,
                         side = when (alarm.direction) {
-                            PcmTapDirection.NEAR -> EvenStevenEvent.Caption.SIDE_NEAR
-                            PcmTapDirection.FAR -> EvenStevenEvent.Caption.SIDE_FAR
+                            PcmTapDirection.NEAR -> EvenStevenCaption.SIDE_NEAR
+                            PcmTapDirection.FAR -> EvenStevenCaption.SIDE_FAR
                         },
                         startMs = store.callMs(alarm.windowStartMs),
                         endMs = store.callMs(alarm.windowEndMs),
@@ -211,19 +212,19 @@ class CaptionPipeline(
         onUpdate = onLiveCaptions,
         onCaptionEvent = { event ->
             when (event.kind) {
-                EvenStevenEvent.Caption.KIND_PARTIAL,
-                EvenStevenEvent.Caption.KIND_FINAL -> when (event.side) {
-                    EvenStevenEvent.Caption.SIDE_NEAR -> health.onText(PcmTapDirection.NEAR)
-                    EvenStevenEvent.Caption.SIDE_FAR -> health.onText(PcmTapDirection.FAR)
+                EvenStevenCaption.KIND_PARTIAL,
+                EvenStevenCaption.KIND_FINAL -> when (event.side) {
+                    EvenStevenCaption.SIDE_NEAR -> health.onText(PcmTapDirection.NEAR)
+                    EvenStevenCaption.SIDE_FAR -> health.onText(PcmTapDirection.FAR)
                 }
 
                 // Loss attribution only for gaps the store ACCEPTED, so the
                 // alarm's droppedMs/gapCount can never include a dropped event.
-                EvenStevenEvent.Caption.KIND_GAP,
-                EvenStevenEvent.Caption.KIND_ENGINE_STALLED -> when (event.side) {
-                    EvenStevenEvent.Caption.SIDE_NEAR ->
+                EvenStevenCaption.KIND_GAP,
+                EvenStevenCaption.KIND_ENGINE_STALLED -> when (event.side) {
+                    EvenStevenCaption.SIDE_NEAR ->
                         health.onGap(PcmTapDirection.NEAR, event.droppedMs ?: 0L)
-                    EvenStevenEvent.Caption.SIDE_FAR ->
+                    EvenStevenCaption.SIDE_FAR ->
                         health.onGap(PcmTapDirection.FAR, event.droppedMs ?: 0L)
                 }
             }
@@ -256,12 +257,12 @@ class CaptionPipeline(
                     UnavailableReason.AllBackends -> null to "all_backends"
                 }
                 emitCaption(
-                    EvenStevenEvent.Caption(
+                    EvenStevenCaption(
                         tMono = 0L,
                         tWall = 0L,
                         screen = CAPTION_SCREEN,
                         call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
-                        kind = EvenStevenEvent.Caption.KIND_ENGINE_STALLED,
+                        kind = EvenStevenCaption.KIND_ENGINE_STALLED,
                         reason = reasonToken,
                         engine = engine,
                     ),
@@ -817,10 +818,10 @@ class CaptionPipeline(
      * carry the backend's RTF when it measures one ([rtfForEvent]); every other
      * event keeps rtf=null - a text event is not an RTF measurement.
      */
-    private fun emitCaption(event: EvenStevenEvent.Caption) {
+    private fun emitCaption(event: EvenStevenCaption) {
         val annotated = event.copy(engine = event.engine ?: activeEngineId)
         val enriched =
-            if (annotated.kind == EvenStevenEvent.Caption.KIND_ENGINE_STALLED && annotated.rtf == null) {
+            if (annotated.kind == EvenStevenCaption.KIND_ENGINE_STALLED && annotated.rtf == null) {
                 annotated.copy(rtf = rtfForEvent(annotated.side))
             } else {
                 annotated
@@ -838,8 +839,8 @@ class CaptionPipeline(
     private fun rtfForEvent(side: String?): Float? {
         val snapshot = runCatching { engine.activeBackend()?.rtfSnapshot() }.getOrNull() ?: return null
         val value = when (side) {
-            EvenStevenEvent.Caption.SIDE_NEAR -> snapshot.near?.rtf
-            EvenStevenEvent.Caption.SIDE_FAR -> snapshot.far?.rtf
+            EvenStevenCaption.SIDE_NEAR -> snapshot.near?.rtf
+            EvenStevenCaption.SIDE_FAR -> snapshot.far?.rtf
             else -> snapshot.combined ?: snapshot.near?.rtf ?: snapshot.far?.rtf
         } ?: return null
         return value.takeIf { it.isFinite() }?.toFloat()

@@ -398,6 +398,17 @@ android {
                 // must stay .so-free (AGENTS.md, #44 dep-guard).
                 jniLibs.srcDir("../engine-baresip/src/main/jniLibs")
             }
+            // #remote-removal Play gate: the app-side remote-control package
+            // (org.evensteven.phone.remote) compiles only outside the Play
+            // bundle. Play (-PplayShip=true) compiles the no-op seam stubs in
+            // src/remoteControlStub instead, so entry-point call sites become
+            // no-ops while lab/debug builds keep the real implementation
+            // byte-identical (SeamAliases typealiases).
+            if (playShip) {
+                java.srcDir("src/remoteControlStub/java")
+            } else {
+                java.srcDir("src/remoteControlFull/java")
+            }
             // Issue #834: exactly one Moonshine catalog is on the source path.
             // Full: real PUSH backend (imports ai.moonshine.*, AAR present).
             // Stub: same function, empty list, no AAR import - so the default

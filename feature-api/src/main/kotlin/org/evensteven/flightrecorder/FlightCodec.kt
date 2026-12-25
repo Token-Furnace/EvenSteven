@@ -9,8 +9,8 @@ package org.evensteven.flightrecorder
  * `v,seq,wall,mono,boot,pid,src,code[,sub][,slot][,id],f`, optional keys
  * omitted when null, strings escaped per RFC 8259 (quotes, backslashes, every
  * control character U+0000..U+001F, lone surrogates as `\uXXXX` lowercase hex)
- * following the `escapeJsonString` pattern of
- * `org.evensteven.remotecontrol.RemoteControlAuditRingBuffer`.
+ * following the `escapeJsonString` pattern of the remote-control audit ring
+ * buffer's canonical-JSON writer (lab builds; the Play variant stubs it out).
  *
  * [parse] is the strict inverse for tests and for `flight.read` (slice 3):
  * same key set, types checked, unknown keys rejected.

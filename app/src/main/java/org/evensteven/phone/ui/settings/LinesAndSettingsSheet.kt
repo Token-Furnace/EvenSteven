@@ -56,7 +56,8 @@ import org.evensteven.feature.FeatureAction
 import org.evensteven.feature.FeatureReadModel
 import org.evensteven.feature.OptionalFeature
 import org.evensteven.phone.appseam.AppSeamMoonshineStub
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.rcseam.RcHostRegister
+import org.evensteven.phone.rcseam.rcSettingsRow
 import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.data.AppSettings
@@ -278,7 +279,7 @@ fun LinesAndSettingsSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         // bg-tests (#489 A): register this sheet window's host (see DialpadSheet).
-        RegisterRemoteControlHost(
+        RcHostRegister(
             activityName = "org.evensteven.phone.ui.MainActivity",
             activeTab = { null },
             openDialogs = { listOf("settings_sheet") },
@@ -662,43 +663,9 @@ fun LinesAndSettingsSheet(
                 FeatureSettingsSection(model = featureModel, onAction = onFeatureAction)
             }
 
-            // #489 W4: remote-control kill switch. Off ends any active
-            // session immediately (banner tap does the same). Pairing is
-            // via adb-provisioned keys in debug (RemoteControlKeyStore).
-            item(key = "remote_control", contentType = "settings_block") {
-                val rcState by sessionSeam.indicatorState.collectAsState()
-                val pairedKeyCount = remember {
-                    runCatching { app.remoteControlKeyStore.listKeys().size }
-                        .getOrDefault(0)
-                }
-                Column {
-                    SettingsSectionHeader(
-                        title = stringResource(R.string.remote_control_settings_title)
-                    )
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.remote_control_settings_title),
-                        subtitle = stringResource(R.string.remote_control_settings_subtitle),
-                        checked = rcState.isEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled) {
-                                sessionSeam.enable()
-                                // #489 W6: settings opt-in also arms the W1
-                                // listener (marker file = SFS keep-alive).
-                                killSwitch.optIn(context)
-                            } else {
-                                sessionSeam.stopAll()
-                                killSwitch.optOut()
-                            }
-                        },
-                        testTag = "remote_control_enabled"
-                    )
-                    Text(
-                        text = stringResource(R.string.remote_control_paired_keys, pairedKeyCount),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            // #remote-removal: the remote-control settings row lives behind the
+            // same Play gate (rcSettingsRow renders nothing in Play builds).
+            rcSettingsRow(sessionSeam = sessionSeam, killSwitch = killSwitch, app = app)
 
             if (showSipLogs) {
                 item(key = "sip_log_panel", contentType = "sip_logs") {

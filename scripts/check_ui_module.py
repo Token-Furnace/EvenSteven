@@ -83,7 +83,7 @@ SEAM_PROJECTS = (":core-model", ":feature-api", ":telecom-sim")
 # state lives in :feature-api (fakes import it too) and SeamNotificationTarget
 # imports telecom-sim's cellularActionUri.
 SEAM_ALLOWED_IMPORTS = (
-    "org.evensteven.remotecontrol.RemoteControlSessionIndicatorState",
+    "org.evensteven.phone.rcseam.RcIndicatorState",
     "org.evensteven.phone.telecom.cellularActionUri",
 )
 SEAM_IFACES = (

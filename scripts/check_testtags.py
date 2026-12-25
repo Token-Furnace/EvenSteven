@@ -608,7 +608,7 @@ def registry_findings(checker):
 
 def discover(root):
     sources = []
-    pats = [root / "app/src/main", *root.glob("shell*/src/main")]
+    pats = [root / "app/src/main", root / "app/src/remoteControlFull/java", *root.glob("shell*/src/main")]
     seen = set()
     for base in pats:
         if not base.is_dir():

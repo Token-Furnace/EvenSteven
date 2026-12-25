@@ -1741,7 +1741,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Opened by the Tailscale card Configure button (adjacent file included because the requested tailnet login/logout surface lives here). isRunning = EmbeddedTailscaleState.RUNNING controls Sign out visibility.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
+      "sourceRef": "app/src/remoteControlFull/java/org/evensteven/phone/rcseam/SettingsRow.kt#`rcSettingsRow|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
     },
     {
       "id": "embedded_tailscale_hostname_field",
@@ -1772,7 +1772,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Saved on Save; blank falls back to hostname 'evensteven' when starting the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
+      "sourceRef": "app/src/remoteControlFull/java/org/evensteven/phone/rcseam/SettingsRow.kt#`rcSettingsRow|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
     },
     {
       "id": "embedded_tailscale_auth_key_field",
@@ -1869,7 +1869,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Optional custom control/headscale URL; blank uses the default Tailscale control server.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
+      "sourceRef": "app/src/remoteControlFull/java/org/evensteven/phone/rcseam/SettingsRow.kt#`rcSettingsRow|call:SettingsSwitchRow|onCheckedChange={enabled->}`"
     },
     {
       "id": "embedded_tailscale_save_button",
@@ -1898,7 +1898,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Calls onSave(hostname, authKey, controlUrl) then dismisses; the sheet persists and restarts the node.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
+      "sourceRef": "app/src/remoteControlFull/java/org/evensteven/phone/rcseam/SettingsRow.kt#`rcSettingsRow|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog|call:Button|onClick={onSave(hostname,authKey,controlU}`"
       ]
@@ -1931,7 +1931,7 @@
         "parity": "engine-neutral"
       },
       "conditions": "Shown only while the embedded node is RUNNING; error-colored. Calls onLogout (disable + logout, deleting tsnet state) then dismisses.",
-      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
+      "sourceRef": "app/src/remoteControlFull/java/org/evensteven/phone/rcseam/SettingsRow.kt#`rcSettingsRow|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
       "codeRefAlso": [
         "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmbeddedTailscaleConfigDialog|call:TextButton|onClick={onLogout()}`"
       ]

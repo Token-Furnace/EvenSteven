@@ -1,8 +1,9 @@
 package org.evensteven.phone.diagnostics
 
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
-import org.evensteven.remotecontrol.EvenStevenTextDeduper
+import org.evensteven.phone.rcseam.EvenStevenPress
+import org.evensteven.phone.rcseam.EvenStevenEvent
+import org.evensteven.phone.rcseam.EvenStevenEventDispatcher
+import org.evensteven.phone.rcseam.EvenStevenTextDeduper
 
 /**
  * One place for the in-call UI's event decisions (issue #489), so the
@@ -51,13 +52,13 @@ object InCallEventSites {
 
     /**
      * Press of one in-call DTMF key. Carries the literal key
-     * [EvenStevenEvent.Press.DTMF_KEY] and never the dialed digit.
+     * [EvenStevenPress.DTMF_KEY] and never the dialed digit.
      */
     fun pressDtmf(dispatcher: EvenStevenEventDispatcher): EvenStevenEvent? =
         dispatcher.press(
             tag = "incall_dtmf_key",
             screen = SCREEN,
-            key = EvenStevenEvent.Press.DTMF_KEY,
+            key = EvenStevenPress.DTMF_KEY,
         )
 
     /** Press of a single-purpose button/row/opener; [before] is a phase/enabled summary. */

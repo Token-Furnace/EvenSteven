@@ -23,8 +23,8 @@ class RemoteControlAppServerTest {
     }
 
     private fun mainSource(): String = listOf(
-        File("src/main/java/org/evensteven/phone/remote/RemoteControlAppServer.kt"),
-        File("app/src/main/java/org/evensteven/phone/remote/RemoteControlAppServer.kt")
+        File("src/remoteControlFull/java/org/evensteven/phone/remote/RemoteControlAppServer.kt"),
+        File("app/src/remoteControlFull/java/org/evensteven/phone/remote/RemoteControlAppServer.kt")
     ).first { it.exists() }.readText()
 
     @Test

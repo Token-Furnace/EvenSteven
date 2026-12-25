@@ -28,9 +28,9 @@ GATE_FILES = (
     "app/src/main/java/org/evensteven/phone/diagnostics/EvenStevenEvents.kt",
     "app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt",
     "app/src/main/java/org/evensteven/phone/data/SettingsRepository.kt",
-    "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt",
+    "app/src/remoteControlFull/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt",
     "app/src/main/java/org/evensteven/phone/diagnostics/InCallEventSites.kt",
-    "feature-api/src/main/kotlin/org/evensteven/remotecontrol/EvenStevenEventRingBuffer.kt",
+    "feature-api/src/remoteControlFull/kotlin/org/evensteven/remotecontrol/EvenStevenEventRingBuffer.kt",
 )
 
 BUILD_TYPE_TOKENS = ("BuildConfig", "debugBuild", "isDebugBuild", "DEBUG_BUILD")
