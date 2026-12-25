@@ -3357,6 +3357,7 @@ class UnifiedCallCoordinator(
         val transportAlive = SipCallTransitions.transportCountsAlive(
             registeredNow = accountId != null &&
                 _accountStatuses.value[accountId]?.state == RegistrationState.REGISTERED,
+            answered = accountId?.let { _accountStatuses.value[it]?.answered == true } ?: false,
             lastRegisteredTransitionMs = accountId?.let { lastRegisteredTransitionMs[it] },
             nowMs = SystemClock.elapsedRealtime(),
         )
@@ -4617,15 +4618,17 @@ class UnifiedCallCoordinator(
     // ---------------------------------------------------------------- VoipEngineListener
 
     override fun onRegistrationChanged(status: AccountStatus) {
-        val previousState = _accountStatuses.value[status.accountId]?.state
+        val previousStatus = _accountStatuses.value[status.accountId]
+        val previousState = previousStatus?.state
+        val previousAnswered = previousStatus?.answered == true
         _accountStatuses.value = _accountStatuses.value + (status.accountId to status)
         SipForegroundService.updateStatusNotification(appContext)
         // #1227: only a transition INTO REGISTERED proves a fresh connection;
         // a refresh also reports REGISTERED and must not flush the debt early.
         // (The #755 branch's onRegistrationAnswered is the sharper signal once
         // it lands; the tracker's single-shot due-clear keeps that switch safe.)
-        if (status.state == RegistrationState.REGISTERED && previousState != RegistrationState.REGISTERED &&
-            status.answered
+        if (status.state == RegistrationState.REGISTERED && status.answered &&
+            !(previousState == RegistrationState.REGISTERED && previousAnswered)
         ) {
             lastRegisteredTransitionMs[status.accountId] = SystemClock.elapsedRealtime()
             // #1227 F4: engine callbacks arrive off-Main; the retry runs on

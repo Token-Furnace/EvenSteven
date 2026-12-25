@@ -1819,6 +1819,7 @@ class BaresipSipEngine(
                 // E1-held honest status when a dead episode is suppressed.
                 diagnostics?.registrationChanged(
                     "baresip", event.accountId, event.state, event.detail,
+                    answered = event.state == RegistrationState.REGISTERED,
                 )
                 val status = if (
                     entry != null &&

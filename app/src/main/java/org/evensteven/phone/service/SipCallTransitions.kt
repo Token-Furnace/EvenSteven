@@ -1385,11 +1385,14 @@ object SipCallTransitions {
      */
     fun transportCountsAlive(
         registeredNow: Boolean,
+        answered: Boolean,
         lastRegisteredTransitionMs: Long?,
         nowMs: Long,
         freshWindowMs: Long = REGISTRATION_FRESH_MS,
     ): Boolean {
-        if (!registeredNow) return false
+        // #1227: send-time REGISTERED (answered=false) is not server-said;
+        // it must not count the transport alive (BYE into a dead socket).
+        if (!registeredNow || !answered) return false
         val last = lastRegisteredTransitionMs ?: return true
         val age = nowMs - last
         return age in 0..freshWindowMs
