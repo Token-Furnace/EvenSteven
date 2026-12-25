@@ -68,8 +68,10 @@ internal fun SettingsSwitchRow(
         Spacer(Modifier.width(10.dp))
         // Title/subtitle are merged into the toggleable row stop (#1192), so the
         // Switch itself needs no name and no semantics of its own: TalkBack reads
-        // "<title> <subtitle>, switch, on/off" from the one row stop. The row
-        // above carries the optional testTag (merged node is the stop).
+        // "<title> <subtitle>, switch, on/off" from the one row stop. The same
+        // optional testTag is deliberately mirrored here: this is a registry
+        // file, whose interactive sites must carry a tag even when visual-only
+        // (untagged is not allowlistable there), and hosts look the row up by it.
         Switch(
             checked = checked,
             onCheckedChange = null,

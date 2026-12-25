@@ -179,7 +179,10 @@ class SemanticsRegressionTest {
         row.performClick()
         assertEquals(listOf(false), toggles)
         row.performClick()
-        assertEquals(listOf(false, true), toggles)
+        // Toggleable emits onValueChange(!checked) per click; this host keeps
+        // checked=true constant (no state feedback), so the second click
+        // emits false again rather than flipping back.
+        assertEquals(listOf(false, false), toggles)
     }
 
     @Test
