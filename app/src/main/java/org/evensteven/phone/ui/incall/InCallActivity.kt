@@ -159,6 +159,9 @@ class InCallActivity : ComponentActivity() {
 
             val primary = callState.primaryCall
             val currentPrimary by rememberUpdatedState(primary)
+            // #827: the SIM call waiting beside a live SIP primary; its
+            // Answer/Reject must target the live secondary, re-read at tap time.
+            val currentSecondary by rememberUpdatedState(callState.secondaryCall)
             // Keyed by call id: replacing the primary call clears the buffer,
             // while activity recreation restores it via rememberSaveable.
             var dtmfText by rememberSaveable(primary?.callId) { mutableStateOf("") }
@@ -409,6 +412,32 @@ class InCallActivity : ComponentActivity() {
                                 app.callCoordinator.getSipCallStats(callId)
                             } else {
                                 null
+                            }
+                        },
+                        // #827: the waiting-card actions act on the secondary
+                        // SIM call by id+transport, never on the SIP primary.
+                        // Answer holds SIP first (coordinator dispatch); decline
+                        // leaves the SIP call untouched.
+                        onAnswerWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.answerCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
+                            }
+                        },
+                        onDeclineWaiting = {
+                            val waiting = currentSecondary
+                            if (waiting != null &&
+                                waiting.transportType == CallTransportType.CELLULAR
+                            ) {
+                                app.callCoordinator.declineCurrentOrById(
+                                    waiting.callId,
+                                    waiting.transportType
+                                )
                             }
                         },
                         onSwap = {

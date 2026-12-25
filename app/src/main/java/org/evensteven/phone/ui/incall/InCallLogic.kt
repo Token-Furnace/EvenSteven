@@ -760,6 +760,25 @@ fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
     secondary != null
 
 /**
+ * #827: a SIM call ringing beside a live SIP call is shown as the call-waiting
+ * card over the SIP call (caller, SIM label, Answer/Reject) instead of the
+ * generic secondary banner. Answering parks SIP; rejecting or the caller
+ * giving up leaves SIP untouched. A held SIP primary is not live, so the
+ * ringing SIM call keeps the screen then (composer keeps it primary) and no
+ * card is needed.
+ */
+fun showsSimCallWaitingCard(
+    primaryTransport: CallTransportType?,
+    primaryPhase: CallPhase?,
+    secondary: SecondaryCallInfo?,
+): Boolean =
+    secondary != null &&
+        secondary.transportType == CallTransportType.CELLULAR &&
+        (secondary.phase == CallPhase.INCOMING || secondary.phase == CallPhase.RINGING) &&
+        primaryTransport == CallTransportType.SIP &&
+            primaryPhase == CallPhase.ACTIVE
+
+/**
  * #1050: Swap is offered while the secondary leg is not ringing. While
  * BOTH legs ring it stays available in flip-only mode (it changes which
  * call Answer/Decline act on; the planner never holds/resumes then).
@@ -1226,6 +1245,16 @@ object InCallLogic {
     /** Secondary/held-call banner is shown exactly when a secondary call exists. */
     fun showsSecondaryBanner(secondary: SecondaryCallInfo?): Boolean =
         org.evensteven.phone.ui.incall.showsSecondaryBanner(secondary)
+
+    /** #827: delegates to the top-level [showsSimCallWaitingCard]. */
+    fun showsSimCallWaitingCard(
+        primaryTransport: CallTransportType?,
+        primaryPhase: CallPhase?,
+        secondary: SecondaryCallInfo?,
+    ): Boolean =
+        org.evensteven.phone.ui.incall.showsSimCallWaitingCard(
+            primaryTransport, primaryPhase, secondary
+        )
 
     /** Delegates to the top-level [shouldShowVideoFailureBanner] (media item b). */
     fun shouldShowVideoFailureBanner(call: UnifiedCallInfo?): Boolean =
