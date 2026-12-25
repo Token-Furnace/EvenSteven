@@ -183,6 +183,40 @@ class RecentRowPresentationTest {
         )
     }
 
+    // ------------------------------------------------- #1293 row subtitle render
+
+    @Test
+    fun labeledRowSubtitleShowsPersonalLabelAndUnlabeledRowIsUnchanged() {
+        // Reproduces the #1293 seed record shape: visible +15550100 with a
+        // personal label "Neighbour" from caller_labels (number_key 15550100).
+        val labeled = record("+15550100", personalLabel = "Neighbour")
+        val labeledWord = recentPersonalLabel(labeled)
+        assertEquals("Neighbour", labeledWord)
+        val labeledSubtitle = buildRecentSubtitle(
+            lineLabel = labeled.lineLabel,
+            timeText = "10:00",
+            durationSec = labeled.durationSec,
+            sourceLabelWord = null,
+            numberAppend = recentNumberToAppend(labeled),
+            personalLabelWord = labeledWord
+        )
+        assertEquals("SIM 1 • Neighbour • 10:00 • 32s", labeledSubtitle)
+        assertTrue("row subtitle must carry the personal label word", labeledSubtitle.contains("Neighbour"))
+
+        // Same record without a personal label: output stays exactly as before.
+        val plain = record("+15550100")
+        assertNull(recentPersonalLabel(plain))
+        val plainSubtitle = buildRecentSubtitle(
+            lineLabel = plain.lineLabel,
+            timeText = "10:00",
+            durationSec = plain.durationSec,
+            sourceLabelWord = null,
+            numberAppend = recentNumberToAppend(plain),
+            personalLabelWord = recentPersonalLabel(plain)
+        )
+        assertEquals("SIM 1 • 10:00 • 32s", plainSubtitle)
+    }
+
     @Test
     fun personalLabelStaysAnnotationNeverTitle() {
         val labeled = record("Alice", source = CallerNameSource.CONTACT, personalLabel = "Spam?")

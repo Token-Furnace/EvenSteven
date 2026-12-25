@@ -355,49 +355,63 @@ private fun RecentRowItem(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // #833 b-fix3 defect 4: Recents FAILED row shows the verbatim
-                    // reason (main line exactly as reported) plus the small code
-                    // line, same layout as the dialog; stays until the user acts
-                    // (rows persist; no auto-dismiss). Non-failed rows keep null.
-                    if (reasonMain != null) {
+                if (personalLabel != null && subtitleText.isNotBlank()) {
+                    // #1293: render the computed presentation-contract subtitle
+                    // as-is when a personal label is present, so the row shows
+                    // `line • personal label • ...` (buildRecentSubtitle output).
+                    // Rows without a personal label keep the existing row below.
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (compact) 2 else 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // #833 b-fix3 defect 4: Recents FAILED row shows the verbatim
+                        // reason (main line exactly as reported) plus the small code
+                        // line, same layout as the dialog; stays until the user acts
+                        // (rows persist; no auto-dismiss). Non-failed rows keep null.
+                        if (reasonMain != null) {
+                            Text(
+                                text = reasonMain,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        if (reasonCode != null) {
+                            Text(
+                                text = reasonCode,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
                         Text(
-                            text = reasonMain,
+                            text = if (blockReason == null) timeWord else "$timeWord · $blockReason",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    if (reasonCode != null) {
-                        Text(
-                            text = reasonCode,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(
-                        text = if (blockReason == null) timeWord else "$timeWord · $blockReason",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (lineIndicator) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = rec.lineLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (lineIndicator) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = rec.lineLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

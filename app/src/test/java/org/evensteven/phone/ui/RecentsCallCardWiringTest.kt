@@ -47,6 +47,27 @@ class RecentsCallCardWiringTest {
     }
 
     @Test
+    fun rowRendersPersonalLabelSubtitleText() {
+        assertTrue(
+            "row must render the computed subtitleText (#1293)",
+            recentsSource.contains("text = subtitleText")
+        )
+        assertTrue(
+            "subtitle render is gated on a personal label so unlabeled rows stay unchanged",
+            recentsSource.contains("if (personalLabel != null && subtitleText.isNotBlank())")
+        )
+        val titleAt = recentsSource.indexOf("text = rowTitle")
+        val subtitleAt = recentsSource.indexOf("text = subtitleText")
+        assertTrue("subtitleText renders below the row title", titleAt >= 0 && subtitleAt > titleAt)
+        assertTrue(
+            "unlabeled rows keep existing reason/time/line rendering",
+            recentsSource.contains("if (reasonMain != null)") &&
+                recentsSource.contains("if (reasonCode != null)") &&
+                recentsSource.contains("if (lineIndicator)")
+        )
+    }
+
+    @Test
     fun cardActionsCarryCataloguedTags() {
         for (tag in listOf(
             "recents_call_card_contact_action",
