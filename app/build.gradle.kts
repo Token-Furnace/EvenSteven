@@ -44,7 +44,6 @@ val baresipNative = providers.gradleProperty("baresipNative").isPresent
 // :npu); there is no CPU engine. The model is not packaged: see NpuModelFiles.
 val npuCaptions = !engineFree && !fdroidWithoutAmr
 
-val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
 if (engineFree && baresipNative) {
     throw org.gradle.api.GradleException(
         "-PbaresipNative is incompatible with -PengineFree: an engine-free build has no baresip"
@@ -150,16 +149,6 @@ val remoteControl = when {
     remoteControlRaw.equals("false", ignoreCase = true) -> false
     else -> throw org.gradle.api.GradleException(
         "Invalid -PremoteControl value '$remoteControlRaw': use bare -PremoteControl, -PremoteControl=true or -PremoteControl=false"
-    )
-}
-if (remoteControl && smsProofShip) {
-    // A switch-on release candidate must never be publishable: the SMS
-    // ship build is a distribution artifact, so the combination is refused
-    // at configuration time (release/Play jobs additionally prove absence
-    // with scripts/check_no_remote_control.py on every release artifact).
-    throw org.gradle.api.GradleException(
-        "-PremoteControl=true is incompatible with -PsmsProofShip=true: " +
-            "a remote-control build must not be a ship candidate"
     )
 }
 if (remoteControl && !withEmbeddedTailscale) {
