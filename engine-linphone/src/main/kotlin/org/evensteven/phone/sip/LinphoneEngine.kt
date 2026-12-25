@@ -222,6 +222,11 @@ class LinphoneEngine(
     private var repairChangeMs = 0L
     private val repairCheck = Runnable { checkRepair() }
     private val repairSentKeys = HashSet<String>()
+    // #1314 fix (5): set when the really-broken disarm parked the sender because
+    // every waiting call's line Failed/Cleared; the line's registration Ok re-arms
+    // the ONE pass exactly once, so Failed->Ok recovery without a network
+    // transition still sends the owed repair pass. Cleared by any re-arm.
+    private var disarmedByRecovery = false
     // #1314 fix (4): emergency call keys (placed through makeEmergencyCall) - their
     // repair update never waits behind the settle window or the retry queue.
     private val emergencyByKey = HashSet<String>()
@@ -455,6 +460,18 @@ class LinphoneEngine(
         ) {
             if (closedFlag) return
             handleRegistration(account, state, message)
+            // #1314 fix (5): a sender parked by the really-broken disarm re-arms
+            // exactly once on registration Ok - Failed->Ok recovery owes the pass
+            // even without a network transition (recovery rungs refresh without
+            // one and registration Ok fires no onNetworkReachable). One-shot:
+            // the debt is consumed here; the settle window still gates the send
+            // and the epoch (repairChangeMs / repairSentKeys) is untouched, so
+            // one-per-change holds and already-sent calls are not re-sent.
+            if (!repairArmed && disarmedByRecovery && state == LinRegState.Ok) {
+                disarmedByRecovery = false
+                repairArmed = true
+                mainHandler.removeCallbacks(repairCheck)
+            }
             // #1314 fix (2): registration Ok (or any state) re-checks the armed
             // repair pass; the settle window still gates the send itself.
             mainHandler.post { checkRepair() }
@@ -1056,6 +1073,7 @@ class LinphoneEngine(
     private fun noteDefaultNetworkChange() {
         repairChangeMs = SystemClock.elapsedRealtime()
         repairArmed = true
+        disarmedByRecovery = false // fix (5): a new change owns a fresh epoch
         repairSentKeys.clear()
         mainHandler.removeCallbacks(repairCheck)
         mainHandler.post(repairCheck)
@@ -1106,8 +1124,14 @@ class LinphoneEngine(
             runCatching { acc.state }.getOrNull() in reallyBrokenStates
         }
         if (waiting.isNotEmpty() && waitingStuck.size == waiting.size) {
+            // fix (5): really-broken recovery is owed one re-arm - the line's
+            // registration Ok re-arms the sender one-shot, so Failed->Ok recovery
+            // without a network transition still sends the owed repair pass. The
+            // epoch bookkeeping stays (repairChangeMs / repairSentKeys untouched)
+            // so the re-armed pass keeps one-per-change and never re-sends a call
+            // already sent this epoch.
+            disarmedByRecovery = true
             repairArmed = false
-            repairSentKeys.clear()
             return
         }
         val unsentReady = ready.count { it !in repairSentKeys }
