@@ -144,6 +144,16 @@ var crlfPingWindow = 2 * time.Second
 // (guarded by mu; see setStateIfGen saw-loss semantics).
 var lossSeenSinceRunning bool
 
+// noteLossLocked records saw-loss bookkeeping under mu (caller holds mu):
+// a loss state entered after the last RUNNING arms the next RUNNING entry,
+// even across STARTING. Boot-time loss before the first RUNNING does not arm.
+func noteLossLocked(prev, state string) {
+	loss := state == "ERROR" || state == "STOPPED" || state == "NEEDS_LOGIN"
+	if loss && prev == "RUNNING" {
+		lossSeenSinceRunning = true
+	}
+}
+
 // UpdateInterfaces caches the current Android network interfaces JSON pushed from ConnectivityManager
 // and injects a netmon link-change event when interfaces change so MagicSock/DERP rebind cleanly.
 // Keeping this pushed from Android avoids any Go->Java JNI re-entry from background netmon goroutines.
@@ -476,6 +486,8 @@ func failServer(srv *tsnet.Server, myGen uint64, errMsg string) {
 		delete(relays, k)
 	}
 	stopRemoteControlRelayLocked()
+	prev := curState
+	noteLossLocked(prev, "ERROR")
 	curState = "ERROR"
 	curIP = ""
 	curLoginURL = ""
@@ -530,6 +542,8 @@ func Stop() {
 		delete(relays, k)
 	}
 	stopRemoteControlRelayLocked()
+	prev := curState
+	noteLossLocked(prev, "STOPPED")
 	curState = "STOPPED"
 	curIP = ""
 	curLoginURL = ""
@@ -1453,27 +1467,34 @@ func (r *sipRelayInstance) crlfEvaluate(sess *inboundFramedSession) bool {
 	if wait < 0 {
 		wait = 0
 	}
+	// Late-evaluate corner: a verdict already buffered wins even past the
+	// deadline instead of racing time.After(0).
 	select {
 	case res := <-ch:
-		sess.mu.Lock()
-		if sess.kickCh == ch {
-			// clear-on-consume: only if this is still the kick's channel; a
-			// newer kick may have replaced it — never clear a newer kick's.
-			sess.kickCh = nil
-			sess.kickDeadline = time.Time{}
-		}
-		sess.mu.Unlock()
+		clearKickChannel(sess, ch)
+		return res
+	default:
+	}
+	select {
+	case res := <-ch:
+		clearKickChannel(sess, ch)
 		return res
 	case <-time.After(wait):
-		sess.mu.Lock()
-		if sess.kickCh == ch {
-			sess.kickCh = nil
-			sess.kickDeadline = time.Time{}
-		}
-		sess.mu.Unlock()
+		clearKickChannel(sess, ch)
 		emitLog("SIP relay kept-leg check UNANSWERED remote=" + remoteAddrString(sess.remoteConn))
 		return false
 	}
+}
+
+// clearKickChannel clears the kick channel only if it is still this kick's
+// (a newer kick may have replaced it — never clear a newer kick's).
+func clearKickChannel(sess *inboundFramedSession, ch chan bool) {
+	sess.mu.Lock()
+	if sess.kickCh == ch {
+		sess.kickCh = nil
+		sess.kickDeadline = time.Time{}
+	}
+	sess.mu.Unlock()
 }
 
 // kickKeptLegPings sends the far-end CRLF ping on every kept plain-TCP/TLS leg
@@ -1631,14 +1652,8 @@ func setStateIfGen(myGen uint64, state, ip, loginURL, detail string) {
 		return
 	}
 	prev := curState
+	noteLossLocked(prev, state)
 	curState = state
-	loss := state == "ERROR" || state == "STOPPED" || state == "NEEDS_LOGIN"
-	if loss && prev == "RUNNING" {
-		// #1241 saw-loss semantics: a loss state entered after the last RUNNING
-		// arms the next RUNNING (even across STARTING). Boot-time loss before
-		// the first RUNNING (prev STARTING, no RUNNING yet) does not arm.
-		lossSeenSinceRunning = true
-	}
 	if state == "RUNNING" {
 		if lossSeenSinceRunning {
 			// #1241 tunnel-rebuilt signal: the tunnel itself was rebuilt after a

@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"tailscale.com/tsnet"
 )
 
 func fcheckHarness(t *testing.T) (*sipRelayInstance, net.Conn) {
@@ -96,6 +98,25 @@ func TestKeptLegCheckUnansweredFails(t *testing.T) {
 	}
 }
 
+func TestKeptLegsHealthyFailOrphansWiring(t *testing.T) {
+	old := crlfPingWindow
+	crlfPingWindow = 300 * time.Millisecond
+	defer func() { crlfPingWindow = old }()
+	inst, _ := fcheckHarness(t)
+	kickKeptLegPings()
+	time.Sleep(150 * time.Millisecond)
+	if KeptLegsHealthy() {
+		t.Fatalf("FAIL Wiring: production entry healthy on dead leg")
+	}
+	time.Sleep(400 * time.Millisecond)
+	inst.mu.Lock()
+	n := len(inst.orphanSessions)
+	inst.mu.Unlock()
+	if n == 0 {
+		t.Fatalf("FAIL Wiring: production entry did not orphan")
+	}
+}
+
 func TestKeptLegCheckAnsweredHealthy(t *testing.T) {
 	old := crlfPingWindow
 	crlfPingWindow = 2 * time.Second
@@ -141,11 +162,23 @@ func TestKeptLegSecondKickNoStaleVerdict(t *testing.T) {
 	base := runtime.NumGoroutine()
 	kickKeptLegPings()
 	time.Sleep(400 * time.Millisecond) // kick1 unanswered; verdict consumed or not
+	inst.mu.Lock()
 	sess := inst.inboundSessions[0]
+	inst.mu.Unlock()
 	_ = inst.crlfEvaluate(sess)
 	// kick2 answered -> verdict true despite kick1 false
 	crlfPingWindow = 2 * time.Second
 	kickKeptLegPings()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		sess.mu.Lock()
+		pending := sess.crlfPending && sess.crlfAnswered != nil
+		sess.mu.Unlock()
+		if pending {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if remote != nil {
 		_, _ = remote.Write([]byte("\r\n"))
 	}
@@ -205,6 +238,7 @@ func TestKeptLegEvaluateAfterKickNoStale(t *testing.T) {
 func TestTunnelRebuiltRestartArms(t *testing.T) {
 	mu.Lock()
 	gen := runGen
+	lossSeenSinceRunning = false
 	mu.Unlock()
 	tunnelRebuilt.Store(false)
 	setStateIfGen(gen, "STARTING", "", "", "")
@@ -220,6 +254,43 @@ func TestTunnelRebuiltRestartArms(t *testing.T) {
 	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
 	if !tunnelRebuilt.Load() {
 		t.Fatalf("RED RestartArms: ERROR->RUNNING did not arm")
+	}
+	tunnelRebuilt.Store(false)
+}
+
+func TestTunnelRebuiltFailServerArms(t *testing.T) {
+	mu.Lock()
+	gen := runGen
+	lossSeenSinceRunning = false
+	mu.Unlock()
+	tunnelRebuilt.Store(false)
+	setStateIfGen(gen, "STARTING", "", "", "")
+	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
+	failServer(&tsnet.Server{}, gen, "test failure")
+	setStateIfGen(gen, "STARTING", "", "", "")
+	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
+	if !tunnelRebuilt.Load() {
+		t.Fatalf("RED FailServerArms: failServer ERROR did not arm rebuild")
+	}
+	tunnelRebuilt.Store(false)
+}
+
+func TestTunnelRebuiltStopArms(t *testing.T) {
+	mu.Lock()
+	gen := runGen
+	lossSeenSinceRunning = false
+	mu.Unlock()
+	tunnelRebuilt.Store(false)
+	setStateIfGen(gen, "STARTING", "", "", "")
+	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
+	Stop()
+	mu.Lock()
+	gen = runGen
+	mu.Unlock()
+	setStateIfGen(gen, "STARTING", "", "", "")
+	setStateIfGen(gen, "RUNNING", "10.0.0.1", "", "")
+	if !tunnelRebuilt.Load() {
+		t.Fatalf("RED StopArms: Stop STOPPED did not arm rebuild")
 	}
 	tunnelRebuilt.Store(false)
 }
