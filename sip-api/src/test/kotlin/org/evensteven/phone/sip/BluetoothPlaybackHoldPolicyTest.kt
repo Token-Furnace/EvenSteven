@@ -71,14 +71,37 @@ class BluetoothPlaybackHoldPolicyTest {
         )
         assertTrue(
             BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
-                headsetAudioConnected = true, outputIsBluetooth = true
+                headsetAudioConnected = true, outputIsBluetooth = true, commDeviceIsBluetooth = true
+            )
+        )
+        // Android comm device not actually on Bluetooth yet: no release
+        // even with profile connected and SDK output selected (S25
+        // silent-by-luck gaps 114/127 ms on 2216aaf7c6).
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = true, outputIsBluetooth = true, commDeviceIsBluetooth = false
+            )
+        )
+        // Routed settle: 199 ms sustained is not enough, 200 ms is.
+        assertFalse(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = true, outputIsBluetooth = true,
+                commDeviceIsBluetooth = true, routedForMs = 199L
+            )
+        )
+        assertTrue(
+            BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
+                headsetAudioConnected = true, outputIsBluetooth = true,
+                commDeviceIsBluetooth = true,
+                routedForMs = BluetoothAudioRoutePolicy.PLAYBACK_HOLD_SETTLE_MS
             )
         )
         // LE Audio: profile never reports audio-connected; the BLE comm
         // device plus routed output releases instead of the limit.
         assertTrue(
             BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
-                headsetAudioConnected = false, outputIsBluetooth = true, commDeviceIsBleHeadset = true
+                headsetAudioConnected = false, outputIsBluetooth = true,
+                commDeviceIsBleHeadset = true, commDeviceIsBluetooth = true
             )
         )
         assertFalse(

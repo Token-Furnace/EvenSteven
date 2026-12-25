@@ -3403,6 +3403,7 @@ class LinphoneEngine(
     private fun schedulePlaybackHoldGate(key: String, call: Call) {
         playbackHoldTasks.remove(key)?.let { mainHandler.removeCallbacks(it) }
         val startedMs = playbackHold.startedMs(key) ?: return
+        var routedSinceMs = -1L
         lateinit var task: Runnable
         task = Runnable {
             if (!playbackHold.isHeld(key)) return@Runnable
@@ -3417,10 +3418,23 @@ class LinphoneEngine(
             // #831: profile-connected alone is not enough — the SDK output
             // must really be routed to Bluetooth first (S25 proof: profile
             // connected at 369 ms, output moved at 491 ms, ~50 ms leaked).
+            // Sustained-routed tracking: SDK output selection can flip
+            // before Android really closes the earpiece (S25: 114/127 ms
+            // gaps), so release needs the routed state held briefly.
+            val routedNow = outputIsBluetooth(call) && bluetoothCommDeviceActive() &&
+                (bluetoothAudioConnectedNow() || commDeviceIsBleHeadset())
+            if (routedNow) {
+                if (routedSinceMs < 0L) routedSinceMs = SystemClock.elapsedRealtime()
+            } else {
+                routedSinceMs = -1L
+            }
+            val routedForMs = if (routedSinceMs < 0L) 0L else SystemClock.elapsedRealtime() - routedSinceMs
             if (BluetoothAudioRoutePolicy.shouldReleasePlaybackHold(
                     headsetAudioConnected = bluetoothAudioConnectedNow(),
                     outputIsBluetooth = outputIsBluetooth(call),
-                    commDeviceIsBleHeadset = commDeviceIsBleHeadset()
+                    commDeviceIsBleHeadset = commDeviceIsBleHeadset(),
+                    commDeviceIsBluetooth = bluetoothCommDeviceActive(),
+                    routedForMs = routedForMs
                 )
             ) {
                 releaseLocalPlayback(key, "headset connected and routed")

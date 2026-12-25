@@ -305,6 +305,16 @@ object BluetoothAudioRoutePolicy {
     /** Playback-hold release poll cadence. */
     const val PLAYBACK_HOLD_POLL_MS: Long = 100L
 
+    /**
+     * How long the routed-to-Bluetooth state must hold before release.
+     * S25 on 2216aaf7c6: in 2/30 calls the hold ended 114/127 ms before
+     * Android actually closed the earpiece (silent by luck) — the SDK
+     * output selection flipped before the framework stream really
+     * moved. 200 ms of sustained routed state covers both observed
+     * gaps; the S25 retest measures whether it suffices.
+     */
+    const val PLAYBACK_HOLD_SETTLE_MS: Long = 200L
+
     /** Headset wanted for the outgoing playback hold: permission granted and an SCO/BLE device available to assert. */
     fun bluetoothWantedForHold(permissionGranted: Boolean, scoDeviceAvailable: Boolean): Boolean =
         permissionGranted && scoDeviceAvailable
@@ -322,12 +332,19 @@ object BluetoothAudioRoutePolicy {
      * Device proof (S25, c7f3fb952b): profile-connected alone released
      * 122 ms before the output actually moved to Bluetooth, leaking
      * ~50 ms of far-end sound on the earpiece (1/30 outgoing calls).
+     * Release additionally requires Android's comm device on Bluetooth,
+     * sustained routed for PLAYBACK_HOLD_SETTLE_MS (S25 on 2216aaf7c6:
+     * hold ended 114/127 ms before Android closed the earpiece in 2/30).
      */
     fun shouldReleasePlaybackHold(
         headsetAudioConnected: Boolean,
         outputIsBluetooth: Boolean,
-        commDeviceIsBleHeadset: Boolean = false
-    ): Boolean = outputIsBluetooth && (headsetAudioConnected || commDeviceIsBleHeadset)
+        commDeviceIsBleHeadset: Boolean = false,
+        commDeviceIsBluetooth: Boolean = false,
+        routedForMs: Long = PLAYBACK_HOLD_SETTLE_MS
+    ): Boolean = outputIsBluetooth && commDeviceIsBluetooth &&
+        (headsetAudioConnected || commDeviceIsBleHeadset) &&
+        routedForMs >= PLAYBACK_HOLD_SETTLE_MS
 
     /** Whether the hold has reached its limit and playback resumes wherever the call is. */
     fun playbackHoldExpired(elapsedMs: Long): Boolean = elapsedMs >= PLAYBACK_HOLD_LIMIT_MS
