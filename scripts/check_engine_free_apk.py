@@ -13,6 +13,9 @@ Guard families (parity with scripts/check_engine_free.py docstring):
      insensitive on the library name: AGP stores names as built and a
      repackaged case variant must still fail closed). moonshine ships
      libmoonshine.so + libmoonshine-jni.so, both caught by the prefix.
+     #834: the NPU captions payload joins the families - libqnn* (the four
+     Qualcomm runtime libraries) and libsherpa* (the sherpa engine), refused
+     with -PengineFree at configuration time and proven absent here.
   2. ServiceLoader registrations naming the Linphone engine must be absent.
      Rule kept simple, fail-closed: any entry under META-INF/services whose
      path contains "linphone" (any case), or whose content contains
@@ -49,7 +52,13 @@ import zipfile
 from pathlib import Path
 
 # lib/<abi>/<basename>.so payload families an engine-free APK must never carry.
-ENGINE_SO_PREFIXES = ("liblinphone", "libbaresip", "libmoonshine", "libonnxruntime")
+# #834: the NPU captions payload (Qualcomm runtime + sherpa engine) is refused
+# with -PengineFree at configuration time; these prefixes prove it was not
+# packaged anyway.
+ENGINE_SO_PREFIXES = (
+    "liblinphone", "libbaresip", "libmoonshine", "libonnxruntime",
+    "libqnn", "libsherpa",
+)
 # Absent-mode (post-#23) additionally forbids the bundled bridge gojni.
 FORBIDDEN_GOJNI = "libgojni.so"
 

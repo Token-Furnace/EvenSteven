@@ -209,6 +209,13 @@ class IncomingRingController(
 
     /** The ring settings of the line [call] is on, with the tone for unwanted callers if screening asked for it. */
     private fun settingsFor(call: RingCall): AccountRingSettings {
+        // #844 audit: an unidentifiable line must fall back to DEFAULT policy,
+        // never a repository lookup under a shared key (cross-line bleed).
+        if (call.accountKey == RingAccountKeys.SIM_UNKNOWN_REFUSED ||
+            call.accountKey == RingAccountKeys.SIP_UNKNOWN_REFUSED
+        ) {
+            return AccountRingSettings.DEFAULT
+        }
         val line = repository.get(call.accountKey)
         if (!call.screeningTone) return line
         return RingPolicy.withScreeningTone(line, repository.get(RingAccountKeys.SCREENING), readRingerMode())
