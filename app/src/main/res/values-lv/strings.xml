@@ -1044,8 +1044,8 @@
     <string name="sip_signin_no_answer">Nav pieteicies. Serveris neatbildēja</string>
     <string name="sip_signin_no_internet">Nav interneta</string>
     <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">Ko nozīmē SIP 401: serveris vēlas derīgu pieteikšanos. Ja tas atgriežas pēc pieteikšanās nosūtīšanas, serveris to nepieņēma.</string>
-    <string name="sip_signin_meaning_403">Ko nozīmē SIP 403: serveris saprata pieprasījumu, bet to atteica.</string>
-    <string name="sip_signin_meaning_404">Ko nozīmē SIP 404: šis konts serverī nepastāv vai serveris neapstrādā tā domēnu.</string>
-    <string name="sip_signin_meaning_503">Ko nozīmē SIP 503: serveris ir īslaicīgi nepieejams.</string>
+    <string name="sip_signin_meaning_401">SIP 401: Serveris vēlas derīgu pieteikšanos. Ja tas atgriežas pēc pieteikšanās nosūtīšanas, serveris to nepieņēma.</string>
+    <string name="sip_signin_meaning_403">SIP 403: Serveris saprata pieprasījumu, bet to atteica.</string>
+    <string name="sip_signin_meaning_404">SIP 404: Šis konts serverī nepastāv vai serveris neapstrādā tā domēnu.</string>
+    <string name="sip_signin_meaning_503">SIP 503: Serveris ir īslaicīgi nepieejams.</string>
 </resources>

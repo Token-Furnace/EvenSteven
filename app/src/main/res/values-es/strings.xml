@@ -1035,8 +1035,8 @@
     <string name="sip_signin_no_answer">No has iniciado sesión. El servidor no respondió</string>
     <string name="sip_signin_no_internet">Sin internet</string>
     <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">Qué significa SIP 401: el servidor quiere un inicio de sesión válido. Si esto vuelve después de enviar el inicio de sesión, el servidor no lo aceptó.</string>
-    <string name="sip_signin_meaning_403">Qué significa SIP 403: el servidor entendió la solicitud pero la rechazó.</string>
-    <string name="sip_signin_meaning_404">Qué significa SIP 404: esta cuenta no existe en el servidor, o el servidor no gestiona su dominio.</string>
-    <string name="sip_signin_meaning_503">Qué significa SIP 503: el servidor no está disponible temporalmente.</string>
+    <string name="sip_signin_meaning_401">SIP 401: El servidor quiere un inicio de sesión válido. Si esto vuelve después de enviar el inicio de sesión, el servidor no lo aceptó.</string>
+    <string name="sip_signin_meaning_403">SIP 403: El servidor entendió la solicitud pero la rechazó.</string>
+    <string name="sip_signin_meaning_404">SIP 404: Esta cuenta no existe en el servidor, o el servidor no gestiona su dominio.</string>
+    <string name="sip_signin_meaning_503">SIP 503: El servidor no está disponible temporalmente.</string>
 </resources>

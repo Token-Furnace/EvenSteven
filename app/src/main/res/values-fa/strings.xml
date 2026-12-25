@@ -1032,8 +1032,8 @@
     <string name="sip_signin_no_answer">وارد نشده‌اید. سرور پاسخ نداد</string>
     <string name="sip_signin_no_internet">بدون اینترنت</string>
     <string name="sip_signin_code">SIP %1$d</string>
-    <string name="sip_signin_meaning_401">معنی SIP 401: سرور یک ورود معتبر می‌خواهد. اگر این پس از ارسال ورود برگردد، سرور آن را نپذیرفت.</string>
-    <string name="sip_signin_meaning_403">معنی SIP 403: سرور درخواست را فهمید اما آن را رد کرد.</string>
-    <string name="sip_signin_meaning_404">معنی SIP 404: این حساب روی سرور وجود ندارد، یا سرور دامنه آن را مدیریت نمی‌کند.</string>
-    <string name="sip_signin_meaning_503">معنی SIP 503: سرور موقتاً در دسترس نیست.</string>
+    <string name="sip_signin_meaning_401">SIP 401: سرور یک ورود معتبر می‌خواهد. اگر این پس از ارسال ورود برگردد، سرور آن را نپذیرفت.</string>
+    <string name="sip_signin_meaning_403">SIP 403: سرور درخواست را فهمید اما آن را رد کرد.</string>
+    <string name="sip_signin_meaning_404">SIP 404: این حساب روی سرور وجود ندارد، یا سرور دامنه آن را مدیریت نمی‌کند.</string>
+    <string name="sip_signin_meaning_503">SIP 503: سرور موقتاً در دسترس نیست.</string>
 </resources>
