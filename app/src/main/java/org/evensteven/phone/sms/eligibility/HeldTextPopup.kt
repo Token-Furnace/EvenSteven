@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import org.evensteven.phone.R
+import org.evensteven.phone.ui.HeldTextRow
 import org.evensteven.phone.ui.MainActivity
 
 /**
@@ -36,7 +37,7 @@ internal object HeldTextPopup {
         }
     }
 
-    fun show(context: Context, sender: String, body: String, reason: String): Boolean = runCatching {
+    fun show(context: Context, sender: String, body: String, reason: String, rowId: Long = -1L): Boolean = runCatching {
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (!manager.areNotificationsEnabled()) return false
@@ -46,6 +47,11 @@ internal object HeldTextPopup {
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(MainActivity.EXTRA_OPEN_HELD_TEXT, true)
+                putExtra(HeldTextRow.EXTRA_SENDER, sender)
+                putExtra(HeldTextRow.EXTRA_BODY, body)
+                putExtra(HeldTextRow.EXTRA_REASON, reason)
+                putExtra(HeldTextRow.EXTRA_TRACE, reason)
+                putExtra(HeldTextRow.EXTRA_ROW_ID, rowId)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

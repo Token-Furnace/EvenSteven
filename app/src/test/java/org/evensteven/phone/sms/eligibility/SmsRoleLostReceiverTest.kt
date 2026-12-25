@@ -21,17 +21,17 @@ class SmsRoleLostReceiverTest {
 
     @Test
     fun lostPostsTheOneNotice() {
-        assertEquals(Action.POST, SmsRoleLostLogic.decide(changed, isDefault = false))
+        assertEquals(Action.POST, SmsRoleLostLogic.decide(changed, roleHeldFresh = false))
     }
 
     @Test
     fun regainedCancelsAndOtherActionsIgnored() {
-        assertEquals(Action.CANCEL, SmsRoleLostLogic.decide(changed, isDefault = true))
+        assertEquals(Action.CANCEL, SmsRoleLostLogic.decide(changed, roleHeldFresh = true))
         assertEquals(
             Action.IGNORE,
-            SmsRoleLostLogic.decide("android.provider.Telephony.SMS_DELIVER", isDefault = false),
+            SmsRoleLostLogic.decide("android.provider.Telephony.SMS_DELIVER", roleHeldFresh = false),
         )
-        assertEquals(Action.IGNORE, SmsRoleLostLogic.decide(null, isDefault = false))
+        assertEquals(Action.IGNORE, SmsRoleLostLogic.decide(null, roleHeldFresh = false))
     }
 
     private fun readSource(relative: String): String = listOf(
@@ -48,6 +48,10 @@ class SmsRoleLostReceiverTest {
         assertFalse(
             "no successor/other-app wording may remain",
             receiver.contains("sms_role_lost_notice_body"),
+        )
+        assertTrue(
+            "receiver re-verifies the role fresh, never trusts the extra",
+            receiver.contains("isSmsRoleHeld()"),
         )
         assertTrue("regaining the role cancels the notice", receiver.contains("manager.cancel(NOTIFICATION_TAG"))
         assertTrue("quiet notice stays off the sms_carrier channel", receiver.contains("const val CHANNEL_ID = \"sms_role\""))

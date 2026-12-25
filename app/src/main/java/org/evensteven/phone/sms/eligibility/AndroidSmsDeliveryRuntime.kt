@@ -468,8 +468,7 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     // "saved in EvenSteven" was NOT approved: the kept copy is rendered by no
     // screen, so the notice says the text can only be read here.
     val header = context.getString(R.string.notif_sms_not_saved) + "\n" + display
-    val small = reason.takeIf { it.isNotBlank() && it != STORE_SAVE_FAILED }
-        ?: context.getString(R.string.held_error_name)
+    val small = friendlyReason(reason) ?: context.getString(R.string.held_error_name)
     val moreInfo = small + "\n" +
         java.text.SimpleDateFormat.getDateTimeInstance().format(java.util.Date())
     val parts = UnsavedTextNotice.chunks(complete.message.body)
@@ -509,6 +508,16 @@ private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, re
     }
 }
 
+/** Map internal reason to a fixed small line: exception reasons become the
+ * exception class name only (message stripped); snake_case categories stay as
+ * the category itself; anything else falls back to null (Android gave no
+ * reason). Never raw exception text in the user notice. */
+private fun friendlyReason(reason: String): String? {
+    if (reason.isBlank() || reason == STORE_SAVE_FAILED) return null
+    val head = reason.substringBefore(':').takeIf { it.isNotBlank() } ?: return null
+    return head.take(60)
+}
+
 /**
  * App-start duty for held texts: deliveries whose provider insert failed
  * (journal attempted, no provider row, no storage notice recorded yet) are
@@ -517,6 +526,32 @@ private fun queueHeldText(context: Context, complete: IntakeOutcome.Complete, re
  * so the next start does not re-alert for the same text. Category-only
  * logging; bodies stay in the notices, never in logs.
  */
+/**
+ * Surface the held-text queue at app start: every queued text (its notice
+ * could not be posted) gets a heads-up notice whose tap opens the held-text
+ * dialog with sender, text, reason and row id; Close in the dialog removes
+ * the queue row (see MainActivity.heldDismiss).
+ */
+internal fun surfaceHeldQueue(context: Context) {
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        runCatching { HeldTextQueue.schema(sql) }
+        val rows = runCatching { HeldTextQueue.rows(sql) }.getOrDefault(emptyList())
+        for (row in rows) {
+            runCatching {
+                HeldTextPopup.show(context, row.sender, row.body, row.reason, row.id)
+            }
+        }
+    }
+}
+
+internal fun removeHeldTextRow(context: Context, id: Long) {
+    AndroidSmsProofDatabase(context).use { helper ->
+        val sql = SmsProofSqlDatabase(helper.writableDatabase)
+        runCatching { HeldTextQueue.remove(sql, id) }
+    }
+}
+
 internal fun notifyHeldTexts(context: Context) {
     AndroidSmsProofDatabase(context).use { helper ->
         val sql = SmsProofSqlDatabase(helper.writableDatabase)

@@ -488,7 +488,7 @@ internal class DurableSmsDelivery(
     private fun alertStorageFailure(reason: String, wireIdentity: String? = null) {
         // Always logged (category only, no payload): the reason must survive
         // even with flight recording off, so a beta tester can report it.
-        log.logSafely("STORAGE_FAILURE category=$reason")
+        log.logSafely("STORAGE_FAILURE category=${reason.substringBefore(':').substringBefore(' ') }")
         val outcome = runCatching { postStorageFailureAlert(reason) }
             .getOrElse { AlertOutcome.Suppressed("alert_post_failed") }
         when (outcome) {

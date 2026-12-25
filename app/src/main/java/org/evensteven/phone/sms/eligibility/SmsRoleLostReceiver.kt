@@ -29,9 +29,9 @@ internal object SmsRoleLostLogic {
         IGNORE,
     }
 
-    fun decide(action: String?, isDefault: Boolean): Action = when {
+    fun decide(action: String?, roleHeldFresh: Boolean): Action = when {
         action != Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED -> Action.IGNORE
-        isDefault -> Action.CANCEL
+        roleHeldFresh -> Action.CANCEL
         else -> Action.POST
     }
 }
@@ -49,9 +49,14 @@ internal object SmsRoleLostLogic {
  */
 class SmsRoleLostReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val isDefault = intent.getBooleanExtra(Telephony.Sms.Intents.EXTRA_IS_DEFAULT_SMS_APP, false)
+        // Never trust the intent extra alone: re-verify the actual role fresh
+        // (repo precedent DefaultDialerHelper), so a spoofed broadcast cannot
+        // post a false role-lost notice or cancel the genuine one.
+        val roleHeldFresh = runCatching {
+            org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
+        }.getOrDefault(false)
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        when (SmsRoleLostLogic.decide(intent.action, isDefault)) {
+        when (SmsRoleLostLogic.decide(intent.action, roleHeldFresh)) {
             SmsRoleLostLogic.Action.IGNORE -> return
             SmsRoleLostLogic.Action.CANCEL -> {
                 runCatching { manager.cancel(NOTIFICATION_TAG, NOTIFICATION_ID) }

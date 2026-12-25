@@ -252,10 +252,14 @@ class MainActivity : ComponentActivity() {
                         sharePending = shareRequest.collectAsState().value,
                         heldRow = heldTextRow.collectAsState().value,
                         heldDismiss = {
+                            val id = heldTextRow.value?.id ?: -1L
                             heldTextRow.value = null
                             showHeldTextDialog.value = false
+                            if (id >= 0) org.evensteven.phone.sms.eligibility.removeHeldTextRow(this@MainActivity, id)
                         },
                         onReportHeld = { showReportProblemHeld.value = true },
+                        showReportHeld = showReportProblemHeld.collectAsState().value,
+                        onCloseReportHeld = { showReportProblemHeld.value = false },
                         onConsumeIncomingEvent = { intentEvents.value = null },
                         onShareConsumed = {
                             shareRequest.value?.deliveryId?.let { shareRememberConsumed(it) }
@@ -377,6 +381,7 @@ class MainActivity : ComponentActivity() {
                 body = intent.getStringExtra(HeldTextRow.EXTRA_BODY).orEmpty(),
                 reason = intent.getStringExtra(HeldTextRow.EXTRA_REASON).orEmpty(),
                 trace = intent.getStringExtra(HeldTextRow.EXTRA_TRACE).orEmpty(),
+                id = intent.getLongExtra(HeldTextRow.EXTRA_ROW_ID, -1L),
             )
         }
     }
@@ -426,6 +431,8 @@ private fun EvenStevenMainScreen(
     heldRow: HeldTextRow? = null,
     heldDismiss: () -> Unit = {},
     onReportHeld: () -> Unit = {},
+    showReportHeld: Boolean = false,
+    onCloseReportHeld: () -> Unit = {},
     onConsumeIncomingEvent: () -> Unit,
     onShareConsumed: () -> Unit = {}
 ) {
@@ -2390,6 +2397,12 @@ private fun EvenStevenMainScreen(
             trace = held.trace,
             onReport = onReportHeld,
             onDismiss = heldDismiss,
+        )
+    }
+    if (showReportHeld) {
+        ReportProblemDialog(
+            startWithReview = false,
+            onDismiss = { onCloseReportHeld() },
         )
     }
 

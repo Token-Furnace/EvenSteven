@@ -418,6 +418,9 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // pending-download retry in loadHistory.
         Thread {
             runCatching {
+                org.evensteven.phone.sms.eligibility.surfaceHeldQueue(context.applicationContext)
+            }
+            runCatching {
                 org.evensteven.phone.sms.eligibility.notifyHeldTexts(context.applicationContext)
             }
         }.start()
