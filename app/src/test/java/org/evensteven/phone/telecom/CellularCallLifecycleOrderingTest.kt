@@ -90,8 +90,18 @@ class CellularCallLifecycleOrderingTest {
 
     @Test
     fun serviceTeardownStillReleasesEveryCallback() {
-        val teardown = source.substringAfter("fun onServiceDestroyed()").take(600)
-        assertTrue(teardown.contains("unregisterCallback"))
+        val teardown = source.substringAfter("fun onServiceDestroyed()").substringBefore("\n    fun ")
+        // Every registered callback must be unregistered at teardown: the
+        // per-call loop over callbacks/captureLingerCallbacks unregisters each
+        // entry exactly once, before the maps are cleared.
+        val registered = teardown.substringBefore("registered.forEach").count { it == '{' }
+        val unregs = teardown.substringAfter("callbacks.clear()").let { beforeClear ->
+            beforeClear.split("unregisterCallback(").size - 1
+        }
+        assertTrue("teardown must unregister every registered callback", unregs >= registered && registered > 0)
+        assertTrue("teardown must clear before returning", teardown.contains("callbacks.clear()"))
+        assertTrue("teardown must unregister capture linger callbacks too",
+            teardown.contains("captureLingerCallbacks.clear()") || teardown.contains("cb.unregisterCallback(cb)"))
     }
 
     // Issue #29 D1: the presentation gate must be decided before the first

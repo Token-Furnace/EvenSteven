@@ -372,6 +372,47 @@ object SipCallTransitions {
     }
 
     /**
+     * #1230 D1/D2 re-assert decision for one live SIP leg at a mute re-assert
+     * push site (the SIM-answer funnel and the handler's suppressed re-push).
+     * Pure seam: the coordinator executes the returned action, never both.
+     *
+     * Arms ([armed]) join per leg exactly as the funnel's guard reads them
+     * (isMuted / raced flip blessing / ring snapshot / muted-since-ring latch);
+     * [userUnmutedLongBefore] is that leg's genuine-unmute exclusion (its own
+     * sipLastUnmuteApplyAtMs stamp entry, outside the answer window). While a
+     * SIM call is answered/active ([simCallActive]) a service-wide push would
+     * mute the SIM leg (#1230 D1), so the re-assert stays local; the Telecom
+     * re-push is deferred until the SIM call ends and the gate reopens.
+     *
+     * Decision table:
+     *  - !armed || userUnmutedLongBefore -> NONE: nothing to re-assert.
+     *  - armed && simCallActive && legIsPrimary -> LOCAL_APPLY: re-assert the
+     *    SIP mute locally through applySipMute(true) (info publish +
+     *    engine.setMute; engine-global mic truth covers every live leg). The
+     *    local apply must not fake Telecom's ack: telecomAckedMuted stays
+     *    unchanged on this path.
+     *  - armed && simCallActive && !legIsPrimary -> NONE per leg: the secondary
+     *    leg rides the primary's engine-global local apply (its slot copy
+     *    follows front toggles via the applySipMute sync, #1230 D2) and no
+     *    per-leg push may fire while the gate is closed.
+     *  - armed && !simCallActive -> TELECOM_PUSH: re-establish Telecom's
+     *    mute=true through the connection push (the pre-#1230 seam, unchanged
+     *    when no SIM call is answered).
+     */
+    enum class MuteReassertAction { NONE, LOCAL_APPLY, TELECOM_PUSH }
+
+    fun decideMuteReassert(
+        legIsPrimary: Boolean,
+        armed: Boolean,
+        userUnmutedLongBefore: Boolean,
+        simCallActive: Boolean
+    ): MuteReassertAction {
+        if (!armed || userUnmutedLongBefore) return MuteReassertAction.NONE
+        if (!simCallActive) return MuteReassertAction.TELECOM_PUSH
+        return if (legIsPrimary) MuteReassertAction.LOCAL_APPLY else MuteReassertAction.NONE
+    }
+
+    /**
      * #599: window (ms) after an artefact-causing event (hold/resume, dial,
      * second-call accept, answer, route change) during which a Telecom
      * false re-delivery is dropped as an artefact. Matches the answer

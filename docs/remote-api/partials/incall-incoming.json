@@ -4012,6 +4012,35 @@
       "conditions": "shown only with the mic notice card; PROPOSED wording #1221 awaiting Shri",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={onAllowMic()}`",
       "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallActivity.kt#`onCreate`"
+    },
+    {
+      "id": "incall_mic_allowed_dead",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "mic_allowed_dead_card",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.mic_allowed_dead_title; R.string.mic_allowed_dead_body",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: RECORD_AUDIO granted mid-call but the capture reopen was refused (MicNoticeDecisions.showsAllowedDeadNotice)",
+        "value: title + body card in the header banner family, error container, testTag incall_mic_notice, no Allow button"
+      ],
+      "actions": [],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.micAllowedDeadCard",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "grant outcome MicReopenOutcome.REFUSED via InCallActivity micGrantReopenSeam",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/incall/MicNoticeDecisions.kt#`showsAllowedDeadNotice`",
+      "enginePaths": {
+        "baresip": "notice only; engine refusal Refused(UNSUPPORTED) drives it",
+        "linphone": "notice only on refusal (SDK error); invoked reopen clears",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "PROPOSED wording #1221 reopen Option B awaiting Shri; persists until the call ends, never claims sound",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`"
     }
   ]
 }
