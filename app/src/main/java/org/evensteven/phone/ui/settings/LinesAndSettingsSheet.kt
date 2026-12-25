@@ -157,7 +157,8 @@ fun LinesAndSettingsSheet(
     onSetSmsSavedSendersOnly: (Boolean) -> Unit,
     onRenameSim: (CallLineId.Sim, String) -> Unit,
     onAllowSimAccess: () -> Unit = {},
-    onSaveSipAccount: (SipAccount) -> Unit,
+    /** Returns false when the line could not be saved. */
+    onSaveSipAccount: (SipAccount) -> Boolean,
     onDeleteSipAccount: (String) -> Unit,
     onToggleSipAccount: (SipAccount, Boolean) -> Unit,
     onReconnectAllSip: () -> Unit,
@@ -781,14 +782,16 @@ fun LinesAndSettingsSheet(
             existing = editingSip,
             embeddedTailscaleEnabled = settings.embeddedTailscaleEnabled,
             onSave = { account ->
-                onSaveSipAccount(account)
-                // Ask once when a save first makes a line enabled (new account
-                // or a disabled one switched on): editor saves preserve the
-                // existing enabled flag, so editing an already-enabled line
-                // does not re-ask. The banner remains regardless.
+                val saved = onSaveSipAccount(account)
+                // The banner remains regardless.
                 if (
-                    account.enabled && editingSip?.enabled != true &&
-                    !isIgnoringBatteryOpt && !settings.batteryExemptionAsked
+                    BatteryExemptionPolicy.shouldAsk(
+                        saved = saved,
+                        enabled = account.enabled,
+                        wasEnabled = editingSip?.enabled == true,
+                        exempt = isIgnoringBatteryOpt,
+                        asked = settings.batteryExemptionAsked,
+                    )
                 ) {
                     showBatteryExemptionAsk = true
                 }

@@ -74,7 +74,7 @@ class BluetoothPreselectWiringTest {
         )
         assertTrue(
             "preselect must bail when no Bluetooth playback device is listed (no fallback/release mid-dial)",
-            preselectFn.contains("if (selection.output == null) return")
+            preselectFn.contains("if (selection.output == null) {")
         )
         assertTrue(
             "preselect must apply Bluetooth exactly once, non-retryable",
