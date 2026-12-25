@@ -115,7 +115,6 @@
     <string name="connection_wifi">„Wi-Fi“</string>
     <string name="connection_mobile_data">Mobilieji duomenys</string>
     <string name="call_again">Skambinti dar kartą</string>
-    <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
     <string name="dialpad_line_offline">%1$s neprisijungusi</string>
     <string name="dialpad_sim_no_service">%1$s neturi ryšio</string>
     <string name="dialpad_sim_airplane">%1$s: įjungtas lėktuvo režimas</string>
@@ -281,6 +280,7 @@
     <string name="sip_video_support_message">Sveiki, %1$s pagalba, įjunkite SIP vaizdo skambučius mano paskyroje. Kai siūlomas vaizdas, jūsų serveriai atsako %2$s. Ačiū.</string>
     <string name="sip_video_open_portal">Atidarykite pagalbos užklausą %1$s klientų portale ir įklijuokite šią žinutę.</string>
     <string name="ts_embedded_sign_in">Prisijungti</string>
+    <string name="ts_embedded_ask_new_signin">Prašyti naujo prisijungimo adreso</string>
     <string name="ts_embedded_login_explainer">Norėdami prisijungti prie Tailnet, atidarykite naršyklę arba nukopijuokite žemiau esančią nuorodą. Įrenginio prieglobos vardas ir valdymo URL nustatomi konfigūracijoje.</string>
     <string name="ts_embedded_copy">Kopijuoti</string>
     <string name="ts_embedded_configure">Nustatyti</string>
@@ -381,6 +381,7 @@
     <string name="msg_status_sending">Siunčiama</string>
     <string name="msg_status_sent">Išsiųsta</string>
     <string name="msg_status_delivered">Pristatyta</string>
+    <string name="msg_status_rejected">Atmestas</string>
     <string name="msg_status_failed">Nepavyko</string>
     <string name="msg_status_not_confirmed">Nepatvirtinta</string>
     <string name="notif_carrier_reply">Atsakyti</string>
@@ -805,13 +806,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Atsarginė kopija ir atkūrimas</string>
     <string name="backup_action_title">Kurti nustatymų atsarginę kopiją</string>
@@ -870,7 +864,7 @@
     <string name="captions_title">Tiesioginiai subtitrai</string>
     <string name="captions_subtitle">Kalbant paversti SIP skambučius tekstu ir išsaugoti tekstą su skambučiu</string>
     <string name="captions_consent_title">Įjungti tiesioginius subtitrus?</string>
-    <string name="captions_consent_body">Tai, ką jūs ir pašnekovas sakote per SIP skambučius, šiame telefone paverčiama tekstu ir saugoma su skambučiu, kol ištrinsite skambutį. Pašnekovui apie tai nepranešama. Pasakykite jam, o kur to reikalauja įstatymas, pirmiausia atsiklauskite.\n\nTekstas niekam nesiunčiamas. Jei įjungsite nuotolinį valdymą, susietas įrenginys galės jį perskaityti.</string>
+    <string name="captions_consent_body">Tai, ką jūs ir pašnekovas sakote per SIP skambučius, šiame telefone paverčiama tekstu ir saugoma su skambučiu, kol ištrinsite skambutį. Pašnekovui apie tai nepranešama. Pasakykite jam, o kur to reikalauja įstatymas, pirmiausia atsiklauskite.\n\nTekstas niekam nesiunčiamas.</string>
     <string name="captions_consent_confirm">Įjungti</string>
     <string name="captions_no_engine">Tiesioginių subtitrų nėra: kalbos variklis neparuoštas. Patikrinkite „Tiesioginiai subtitrai“ nustatymuose.</string>
     <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra: juos naudoja sulaikytas skambutis.</string>

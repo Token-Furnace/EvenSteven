@@ -115,7 +115,6 @@
     <string name="connection_wifi">WLAN</string>
     <string name="connection_mobile_data">Mobile Daten</string>
     <string name="call_again">Erneut anrufen</string>
-    <string name="route_err_remote_emergency">Notrufe sind über die Fernsteuerung gesperrt. Wähle direkt am Gerät.</string>
     <string name="dialpad_line_offline">%1$s ist offline</string>
     <string name="dialpad_sim_no_service">%1$s hat kein Netz</string>
     <string name="dialpad_sim_airplane">%1$s: Flugmodus ist eingeschaltet</string>
@@ -273,6 +272,7 @@
     <string name="sip_video_support_message">Hallo %1$s-Support, bitte aktivieren Sie SIP-Videoanrufe für mein Konto. Bei einem Videoangebot antworten Ihre Server mit %2$s. Danke.</string>
     <string name="sip_video_open_portal">Öffnen Sie ein Supportticket in Ihrem %1$s-Kundenportal und fügen Sie diese Nachricht ein.</string>
     <string name="ts_embedded_sign_in">Anmelden</string>
+    <string name="ts_embedded_ask_new_signin">Neue Anmeldeadresse anfordern</string>
     <string name="ts_embedded_login_explainer">Um dich bei deinem Tailnet anzumelden, öffne den Browser oder kopiere den Link unten. Gerätehostname und Steuerungs-URL werden in Konfigurieren festgelegt.</string>
     <string name="ts_embedded_copy">Kopieren</string>
     <string name="ts_embedded_configure">Konfigurieren</string>
@@ -371,6 +371,7 @@
     <string name="msg_status_sending">Wird gesendet</string>
     <string name="msg_status_sent">Gesendet</string>
     <string name="msg_status_delivered">Zugestellt</string>
+    <string name="msg_status_rejected">Abgelehnt</string>
     <string name="msg_status_failed">Fehlgeschlagen</string>
     <string name="msg_status_not_confirmed">Nicht bestätigt</string>
     <string name="notif_carrier_reply">Antworten</string>
@@ -789,13 +790,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Gesteuert über %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tippen, um Sitzung zu beenden</string>
-    <string name="remote_control_banner_cd">Fernsteuerung ist aktiv. Tippen, um die Sitzung zu beenden.</string>
-    <string name="remote_control_settings_title">Fernsteuerung</string>
-    <string name="remote_control_settings_subtitle">Wenn aktiviert, kann ein gekoppelter Controller diese App lesen und steuern. Sitzungen enden nach 5 Minuten Inaktivität. Ausschalten beendet jede aktive Sitzung.</string>
-    <string name="remote_control_paired_keys">Gekoppelte Controller-Schlüssel: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Sichern und wiederherstellen</string>
     <string name="backup_action_title">Einstellungen sichern</string>
@@ -854,7 +848,7 @@
     <string name="captions_title">Live-Untertitel</string>
     <string name="captions_subtitle">SIP-Anrufe beim Sprechen in Text umwandeln und den Text beim Anruf speichern</string>
     <string name="captions_consent_title">Live-Untertitel aktivieren?</string>
-    <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet. Wenn du die Fernsteuerung aktivierst, kann ein gekoppeltes Gerät ihn lesen.</string>
+    <string name="captions_consent_body">Was du und die andere Person bei SIP-Anrufen sagen, wird auf diesem Telefon in Text umgewandelt und beim Anruf gespeichert, bis du den Anruf löschst. Die andere Person wird nicht informiert. Sag es ihr, und frag vorher, wo das Gesetz es verlangt.\n\nDer Text wird an niemanden gesendet.</string>
     <string name="captions_consent_confirm">Aktivieren</string>
     <string name="captions_no_engine">Keine Live-Untertitel: Die Spracherkennung ist nicht bereit. Prüfe „Live-Untertitel“ in den Einstellungen.</string>
     <string name="captions_in_use_by_held_call">Keine Untertitel in diesem Anruf: Der gehaltene Anruf nutzt sie.</string>

@@ -115,7 +115,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">モバイルデータ</string>
     <string name="call_again">もう一度発信</string>
-    <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
     <string name="dialpad_line_offline">%1$s はオフラインです</string>
     <string name="dialpad_sim_no_service">%1$s は圏外です</string>
     <string name="dialpad_sim_airplane">%1$s: 機内モードがオンです</string>
@@ -269,6 +268,7 @@
     <string name="sip_video_support_message">%1$s サポート様、SIP ビデオ通話を私のアカウントで有効にしてください。ビデオが提案されると、サーバーから %2$s と返信されます。よろしくお願いします。</string>
     <string name="sip_video_open_portal">%1$s の顧客ポータルでサポートチケットを開き、このメッセージを貼り付けてください。</string>
     <string name="ts_embedded_sign_in">ログイン</string>
+    <string name="ts_embedded_ask_new_signin">新しいサインインアドレスを要求</string>
     <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
     <string name="ts_embedded_copy">コピー</string>
     <string name="ts_embedded_configure">設定</string>
@@ -366,6 +366,7 @@
     <string name="msg_status_sending">送信中</string>
     <string name="msg_status_sent">送信済み</string>
     <string name="msg_status_delivered">配達済み</string>
+    <string name="msg_status_rejected">拒否されました</string>
     <string name="msg_status_failed">失敗</string>
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">返信</string>
@@ -769,13 +770,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">%1$s 経由で制御中</string>
-    <string name="remote_control_banner_tap_to_end">タップしてセッションを終了</string>
-    <string name="remote_control_banner_cd">リモートコントロールが有効です。タップしてセッションを終了します。</string>
-    <string name="remote_control_settings_title">リモートコントロール</string>
-    <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
-    <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">バックアップと復元</string>
     <string name="backup_action_title">設定をバックアップ</string>
@@ -834,7 +828,7 @@
     <string name="captions_title">ライブ字幕</string>
     <string name="captions_subtitle">通話しながらSIP通話を文字に変換し、テキストを通話と一緒に保存します</string>
     <string name="captions_consent_title">ライブ字幕をオンにしますか？</string>
-    <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。リモートコントロールをオンにすると、ペア設定した端末がテキストを読めるようになります。</string>
+    <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。</string>
     <string name="captions_consent_confirm">オンにする</string>
     <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「ライブ字幕」を確認してください。</string>
     <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：保留中の通話が使用しています。</string>

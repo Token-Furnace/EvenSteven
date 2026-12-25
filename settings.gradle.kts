@@ -69,8 +69,35 @@ if (googlePush && providers.gradleProperty("fdroidWithoutAmr").orNull == "true")
             "F-Droid builds must not bundle Firebase/GMS (issue #708)"
     )
 }
+// Remote-control switch (#489): identical value semantics to -PgooglePush,
+// parsed again in app/build.gradle.kts (source sets remoteControlOn/Off,
+// module edge). Absent or
+// =false = OFF; bare -PremoteControl (empty value) and =true = ON (any
+// case); any other value is rejected here too, before any project is
+// configured, so -PshellOnly builds cannot bypass the fail-closed parse.
+val remoteControlRaw = providers.gradleProperty("remoteControl").orNull
+val remoteControl = when {
+    remoteControlRaw == null -> false
+    remoteControlRaw.isEmpty() -> true
+    remoteControlRaw.equals("true", ignoreCase = true) -> true
+    remoteControlRaw.equals("false", ignoreCase = true) -> false
+    else -> throw org.gradle.api.GradleException(
+        "Invalid -PremoteControl value '$remoteControlRaw': use bare -PremoteControl, -PremoteControl=true or -PremoteControl=false"
+    )
+}
+if (remoteControl && providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true") {
+    throw org.gradle.api.GradleException(
+        "-PremoteControl=true is incompatible with -PwithoutEmbeddedTailscale=true: " +
+            "the switch-on tailnet relay needs the bridge AAR"
+    )
+}
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
+    // Switch-on remote-control wire classes (#489), split out of
+    // :feature-api: :app depends on it only when -PremoteControl=true,
+    // so switch-off builds never put the jar on their runtime classpath
+    // (see docs/REMOTE-CONTROL.md). Full-app only, like :feature-api.
+    include(":feature-remotecontrol")
     // Android adapter layer for push (receiver/service/protocol): only in
     // the full app build, never the standalone shell.
     include(":feature-push-android")

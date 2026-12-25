@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug/lab-only strings: see docs/REMOTE-CONTROL.md -->
+<resources>
+    <string name="route_err_remote_emergency">遙控無法撥打緊急電話。請在本裝置上撥打。</string>
+    <string name="remote_control_caption_consent_note">如果您開啟遠端控制，已配對的裝置可以讀取這些文字。</string>
+    <string name="remote_control_banner">REMOTE CONTROL</string>
+    <string name="remote_control_banner_subtitle">透過 %1$s 控制</string>
+    <string name="remote_control_banner_tap_to_end">輕按結束工作階段</string>
+    <string name="remote_control_banner_cd">遠端控制已啟用。輕按以結束工作階段。</string>
+    <string name="remote_control_settings_title">遠端控制</string>
+    <string name="remote_control_settings_subtitle">開啟後，已配對的控制器可以讀取並操作此應用程式。工作階段在閒置 5 分鐘後逾時。關閉將結束任何作用中的工作階段。</string>
+    <string name="remote_control_paired_keys">已配對的控制器金鑰: %1$d</string>
+</resources>

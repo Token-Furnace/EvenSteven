@@ -10,7 +10,7 @@ import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.RtfSnapshot
 import org.evensteven.phone.sip.Transcriber
 import org.evensteven.phone.sip.TranscriptionBackendId
-import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.events.EvenStevenEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

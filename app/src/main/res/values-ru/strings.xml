@@ -121,7 +121,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Мобильные данные</string>
     <string name="call_again">Позвонить снова</string>
-    <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
     <string name="dialpad_line_offline">%1$s не в сети</string>
     <string name="dialpad_sim_no_service">%1$s: нет сети</string>
     <string name="dialpad_sim_airplane">%1$s: включён режим полёта</string>
@@ -294,6 +293,7 @@
     <string name="sip_video_support_message">Здравствуйте, поддержка %1$s, включите SIP-видеозвонки в моей учётной записи. Когда предлагается видео, ваши серверы отвечают %2$s. Спасибо.</string>
     <string name="sip_video_open_portal">Откройте обращение в службу поддержки в клиентском портале %1$s и вставьте это сообщение.</string>
     <string name="ts_embedded_sign_in">Войти</string>
+    <string name="ts_embedded_ask_new_signin">Запросить новый адрес входа</string>
     <string name="ts_embedded_login_explainer">Чтобы войти в свой Tailnet, откройте браузер или скопируйте ссылку ниже. Имя хоста устройства и URL контроллера задаются в настройках.</string>
     <string name="ts_embedded_copy">Копировать</string>
     <string name="ts_embedded_configure">Настроить</string>
@@ -394,6 +394,7 @@
     <string name="msg_status_sending">Отправка</string>
     <string name="msg_status_sent">Отправлено</string>
     <string name="msg_status_delivered">Доставлено</string>
+    <string name="msg_status_rejected">Отклонён</string>
     <string name="msg_status_failed">Не удалось</string>
     <string name="msg_status_not_confirmed">Не подтверждено</string>
     <string name="notif_carrier_reply">Ответить</string>
@@ -818,13 +819,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Управление через %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Нажмите, чтобы завершить сеанс</string>
-    <string name="remote_control_banner_cd">Дистанционное управление активно. Нажмите, чтобы завершить сеанс.</string>
-    <string name="remote_control_settings_title">Дистанционное управление</string>
-    <string name="remote_control_settings_subtitle">Когда включено, сопряжённый контроллер может читать и управлять этим приложением. Сеансы завершаются после 5 минут простоя. Отключение завершает любой активный сеанс.</string>
-    <string name="remote_control_paired_keys">Сопряжённые ключи контроллера: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Резервное копирование и восстановление</string>
     <string name="backup_action_title">Создать резервную копию настроек</string>
@@ -883,7 +877,7 @@
     <string name="captions_title">Живые субтитры</string>
     <string name="captions_subtitle">Преобразовывать звонки SIP в текст во время разговора и сохранять текст вместе со звонком</string>
     <string name="captions_consent_title">Включить живые субтитры?</string>
-    <string name="captions_consent_body">То, что говорите вы и собеседник во время звонков SIP, преобразуется в текст на этом телефоне и хранится вместе со звонком, пока вы не удалите звонок. Собеседника об этом не уведомляют. Скажите ему, а там, где этого требует закон, сначала спросите разрешения.\n\nТекст никому не отправляется. Если вы включите дистанционное управление, сопряжённое устройство сможет его прочитать.</string>
+    <string name="captions_consent_body">То, что говорите вы и собеседник во время звонков SIP, преобразуется в текст на этом телефоне и хранится вместе со звонком, пока вы не удалите звонок. Собеседника об этом не уведомляют. Скажите ему, а там, где этого требует закон, сначала спросите разрешения.\n\nТекст никому не отправляется.</string>
     <string name="captions_consent_confirm">Включить</string>
     <string name="captions_no_engine">Живых субтитров нет: речевой движок не готов. Проверьте «Живые субтитры» в настройках.</string>
     <string name="captions_in_use_by_held_call">В этом вызове нет субтитров: их использует вызов на удержании.</string>
