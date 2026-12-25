@@ -1,6 +1,7 @@
 package org.evensteven.phone.ui.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -61,6 +62,28 @@ class BatteryExemptionPolicyTest {
                 listResolvable = false,
             ),
         )
+    }
+
+    private fun ask(
+        saved: Boolean = true,
+        enabled: Boolean = true,
+        wasEnabled: Boolean = false,
+        exempt: Boolean = false,
+        asked: Boolean = false,
+    ) = BatteryExemptionPolicy.shouldAsk(saved, enabled, wasEnabled, exempt, asked)
+
+    @Test
+    fun `asks after a save that first enables a line`() = assertTrue(ask())
+
+    @Test
+    fun `a refused save does not use up the question`() = assertFalse(ask(saved = false))
+
+    @Test
+    fun `does not ask for a disabled or already enabled line, when exempt, or twice`() {
+        assertFalse(ask(enabled = false))
+        assertFalse(ask(wasEnabled = true))
+        assertFalse(ask(exempt = true))
+        assertFalse(ask(asked = true))
     }
 
     /** The real backup and restore: BatteryExemptionBackupInstrumentedTest. */
