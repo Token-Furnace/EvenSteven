@@ -226,14 +226,9 @@ def validate(root, tailscale=None):
         'gradleProperty("fdroidWithoutAmr")' in gradle and '== "true"' in gradle,
     )
     ok(
-        "recipe_never_enables_mlkit",
-        "mlkitEngine" not in recipe,
-        "F-Droid builds must never pass -PmlkitEngine (Google ML Kit, #834)",
-    )
-    ok(
-        "recipe_never_enables_moonshine",
-        "moonshineEngine" not in recipe,
-        "F-Droid builds must never pass -PmoonshineEngine (Moonshine AAR, #834)",
+        "fdroid_builds_have_no_npu_captions",
+        re.search(r"(?m)^val npuCaptions = !engineFree && !fdroidWithoutAmr$", gradle) is not None,
+        "F-Droid builds must never bundle the Qualcomm runtime files (#834)",
     )
     ok(
         "gradle_skips_amr_requirement_when_fdroid",

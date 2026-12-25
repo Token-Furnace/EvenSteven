@@ -7,13 +7,13 @@ import org.evensteven.phone.sip.PcmTapDirection
 import org.evensteven.phone.sip.RtfSnapshot
 
 /**
- * The pure-JVM heart of the Moonshine caption backend (#834): one
- * [LegDecoderCore] per direction sharing one keyed caption sink.
+ * The pure-JVM heart of the caption backend (#834): one [LegDecoderCore] per
+ * direction sharing one keyed caption sink. It was written for the Moonshine
+ * engine (removed in #1299) and keeps that name; the NPU engine uses it now.
  *
- * The native wrapper (in the `-PmoonshineEngine` source tree) supplies real
- * decoders; the JVM unit tests supply scripted fakes. Nothing here touches
- * Android or the Moonshine AAR, so the queue, gate, detector, pause machine,
- * coalescing and gap semantics are all testable deterministically.
+ * The NPU backend supplies real decoders; the JVM unit tests supply scripted
+ * fakes. Nothing here touches Android or an engine library, so the queue, gate,
+ * detector, pause machine, coalescing and gap semantics are all testable deterministically.
  */
 class MoonshineBackendCore(
     private val sink: CaptionSink,

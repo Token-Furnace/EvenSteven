@@ -42,6 +42,18 @@ object BatteryExemptionPolicy {
         listResolvable -> BatteryExemptionTarget.GENERAL_LIST
         else -> BatteryExemptionTarget.APP_DETAILS
     }
+
+    /**
+     * Whether to ask after an editor save: only when the save succeeded and
+     * first made a line enabled. A refused save must not use up the one question.
+     */
+    fun shouldAsk(
+        saved: Boolean,
+        enabled: Boolean,
+        wasEnabled: Boolean,
+        exempt: Boolean,
+        asked: Boolean,
+    ): Boolean = saved && enabled && !wasEnabled && !exempt && !asked
 }
 
 /** Android-backed battery-exemption facts and intent launching. */

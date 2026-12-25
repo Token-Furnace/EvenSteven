@@ -3,7 +3,6 @@ package org.evensteven.phone.remote
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -536,11 +535,9 @@ private fun semanticsRootOf(view: View): SemanticsNode? {
  * view; Android gives each its own window. Returns the attached ones that belong
  * to the same activity as [hostView], topmost first (attached, not VISIBLE: a
  * sheet over a stopped activity reports not-visible but stays readable).
- * Android 10+ (WindowInspector);
- * older versions see the activity window only.
+ * WindowInspector is API 29+ and the app floor is 33 (#851).
  */
 private fun overlayWindowsOf(hostView: View): List<RemoteControlWindow> {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
     val activity = hostView.context.findActivity() ?: return emptyList()
     return WindowInspector.getGlobalWindowViews()
         .filter { window ->
