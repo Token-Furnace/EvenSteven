@@ -1317,6 +1317,28 @@ object SipCallTransitions {
         info != null && info.phase == CallPhase.ACTIVE && !info.isOnHold && !info.holdPending
 
     /**
+     * #1227 follow-up: badge an ACTIVE call whose media went interrupted
+     * (watchdog MEDIA_INTERRUPTED) with the connection-lost words while the
+     * recovery window runs — previously only a log line, so the user saw a
+     * frozen picture with no hint for up to the confirmation window.
+     * Phase stays ACTIVE (media may still recover); null leaves state alone.
+     */
+    /**
+     * #754 wording split: an RTP-only interruption (RTCP still arriving)
+     * must not say "connection lost" — control packets prove the leg is up,
+     * only the sound stopped. A no-RTP-and-no-RTCP interruption keeps the
+     * connection-lost words. Final wording owned by shri-851 (#833/#864).
+     */
+    fun interruptedBadgeLabel(rtpOnlyInterrupt: Boolean, noSoundLabel: String, connectionLostLabel: String): String =
+        if (rtpOnlyInterrupt) noSoundLabel else connectionLostLabel
+
+    fun mediaInterrupted(current: UnifiedCallInfo?, callKey: String, label: String): UnifiedCallInfo? {
+        if (current == null || current.callId != callKey) return null
+        if (current.phase != CallPhase.ACTIVE) return null
+        return current.copy(detailBadge = label)
+    }
+
+    /**
      * Issue #754: the call is still up but no RTP/RTCP arrived from the peer
      * for the whole inactivity window. Move the visible state to
      * DISCONNECTING with the "connection lost" label before the coordinator
@@ -1487,6 +1509,62 @@ private fun SipCallTransitions.Blame.rowBlame(): String = when (this) {
     SipCallTransitions.Blame.phone -> "phone"
     SipCallTransitions.Blame.app -> "app"
     SipCallTransitions.Blame.none -> "none"
+}
+
+/**
+ * #754 F8a: the single interrupted-badge slot, keyed by callId.
+ *
+ * Remembers the badge value a call had before its interrupted badge was
+ * shown (and the exact shown text) so clear can restore it. Keying by
+ * callId is the leak guard: a slot left behind by a watchdog-ended call
+ * must never restore its saved badge into the NEXT call, and a show for a
+ * different call always starts a fresh slot. [reset] is called on
+ * watchdog stop; [clear] on recovery/hold-pause. Pure, host-testable.
+ */
+internal class MediaInterruptedBadgeSlot {
+    private var callId: String? = null
+    private var badgeBefore: String? = null
+    private var badgeShown: String? = null
+
+    /** True while [id]'s interrupted badge is believed on screen. */
+    fun isShownFor(id: String): Boolean = callId == id && badgeShown != null
+
+    /**
+     * Record [label] as shown on call [id] (whose current badge is
+     * [currentBadge]) and return the label to apply. A different call id
+     * starts a fresh slot; the same call re-showing keeps its original
+     * pre-interrupt badge.
+     */
+    fun show(id: String, currentBadge: String, label: String): String {
+        if (callId != id) {
+            callId = id
+            badgeBefore = currentBadge
+        }
+        badgeShown = label
+        return label
+    }
+
+    /**
+     * Badge value to restore on call [id] showing [currentBadge], or null
+     * to leave the badge unchanged. Always resets the slot when it belongs
+     * to [id] (and drops a stale slot belonging to an ended call).
+     */
+    fun clear(id: String, currentBadge: String): String? {
+        val restore = if (callId == id && badgeShown != null && currentBadge == badgeShown) {
+            badgeBefore.orEmpty()
+        } else {
+            null
+        }
+        reset()
+        return restore
+    }
+
+    /** Forget everything (watchdog stopped / call ended). */
+    fun reset() {
+        callId = null
+        badgeBefore = null
+        badgeShown = null
+    }
 }
 
 /** Last-confirmed snapshot captured when a pending local hold request is minted. */

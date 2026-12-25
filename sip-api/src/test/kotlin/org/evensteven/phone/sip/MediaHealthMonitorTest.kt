@@ -1,6 +1,7 @@
 package org.evensteven.phone.sip
 
 import org.evensteven.phone.model.SipCallStatsSnapshot
+import org.evensteven.phone.model.VideoStreamStats
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -31,7 +32,13 @@ class MediaHealthMonitorTest {
         packets: Long = 0L,
         bytes: Long = 0L,
         rtcp: Boolean = false,
-    ) = MediaActivitySample(rxPackets = packets, rxBytes = bytes, rtcpActive = rtcp)
+        videoPackets: Long? = null,
+    ) = MediaActivitySample(
+        rxPackets = packets,
+        rxBytes = bytes,
+        rtcpActive = rtcp,
+        videoRxPackets = videoPackets,
+    )
 
     @Test
     fun beforeStartNothingIsDecided() {
@@ -148,16 +155,95 @@ class MediaHealthMonitorTest {
     }
 
     @Test
-    fun rtcpAloneKeepsItEstablished() {
+    fun rtcpAloneInterruptsThenConfirmsAtRtpBound() {
+        // #754 F5 (replaces the 30 s first cut): RTCP alone must not keep an
+        // answered call alive forever, but a living silent far side (DTX,
+        // IVR wait, voicemail recording) is indistinguishable from a dead
+        // peer behind a PBX at this endpoint. The finite backstop is 180 s:
+        // warning (MEDIA_INTERRUPTED) at 12 s, no cut at the 30-60 s silent
+        // shapes, confirmed loss only at the bound.
         val m = monitor()
         m.start(0L)
         m.onSample(0L, sample(packets = 7, rtcp = true))
-        // RTP frozen but RTCP still arriving: must not confirm a loss.
         var now = 0L
-        repeat(60) {
+        repeat(11) {
             now += 1_000L
             assertEquals(MediaHealthState.ESTABLISHED, m.onSample(now, sample(packets = 7, rtcp = true)))
         }
+        repeat(168) {
+            now += 1_000L
+            assertEquals(MediaHealthState.MEDIA_INTERRUPTED, m.onSample(now, sample(packets = 7, rtcp = true)))
+        }
+        now += 1_000L
+        assertEquals(180_000L, now)
+        assertEquals(MediaHealthState.CONFIRMED_CONNECTION_LOSS, m.onSample(now, sample(packets = 7, rtcp = true)))
+    }
+
+    @Test
+    fun videoRtpAloneKeepsCallEstablishedUntilVideoStops() {
+        // #754 F6: the primary counter is audio-only on Linphone. Audio RTP
+        // frozen while video packets advance must stay ESTABLISHED; once
+        // video also stops (RTCP still arriving), the same finite RTP bound
+        // confirms from the last video packet.
+        val m = monitor()
+        m.start(0L)
+        m.onSample(0L, sample(packets = 7, rtcp = true, videoPackets = 100L))
+        var now = 0L
+        repeat(60) {
+            now += 1_000L
+            assertEquals(
+                MediaHealthState.ESTABLISHED,
+                m.onSample(now, sample(packets = 7, rtcp = true, videoPackets = 100L + now / 1_000L)),
+            )
+        }
+        // Video frozen at 160 from t=60s; RTCP continues. Interrupted at the
+        // 12 s RTP-absence mark (t=72s), confirmed at last-video + 180 s
+        // (t=240s): the bound is an absence duration, not an absolute time.
+        repeat(179) {
+            now += 1_000L
+            val expected = if (now < 72_000L) MediaHealthState.ESTABLISHED else MediaHealthState.MEDIA_INTERRUPTED
+            assertEquals("t=$now", expected, m.onSample(now, sample(packets = 7, rtcp = true, videoPackets = 160L)))
+        }
+        now += 1_000L
+        assertEquals(240_000L, now)
+        assertEquals(
+            MediaHealthState.CONFIRMED_CONNECTION_LOSS,
+            m.onSample(now, sample(packets = 7, rtcp = true, videoPackets = 160L)),
+        )
+    }
+
+    @Test
+    fun interruptedRtpOnlyDistinguishesRtcpAliveFromTotalAbsence() {
+        // #754 wording split cause flag: RTCP alive + RTP absent at the 12 s
+        // mark is RTP-only; no packets at all is not.
+        val rtcpAlive = monitor()
+        rtcpAlive.start(0L)
+        rtcpAlive.onSample(0L, sample(packets = 7, rtcp = true))
+        repeat(12) { rtcpAlive.onSample((it + 1) * 1_000L, sample(packets = 7, rtcp = true)) }
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, rtcpAlive.state())
+        assertEquals(true, rtcpAlive.interruptedRtpOnly())
+
+        val total = monitor()
+        total.start(0L)
+        total.onSample(0L, sample(packets = 7))
+        repeat(12) { total.onSample((it + 1) * 1_000L, sample(packets = 7)) }
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, total.state())
+        assertEquals(false, total.interruptedRtpOnly())
+
+        // RTP returns: the cause flag clears with the interruption.
+        total.onSample(13_000L, sample(packets = 8))
+        assertEquals(false, total.interruptedRtpOnly())
+    }
+
+    @Test
+    fun rtpResumesAfterRtcpOnlyInterruption() {
+        val m = monitor()
+        m.start(0L)
+        m.onSample(0L, sample(packets = 7, rtcp = true))
+        repeat(12) { now -> m.onSample((now + 1) * 1_000L, sample(packets = 7, rtcp = true)) }
+        assertEquals(MediaHealthState.MEDIA_INTERRUPTED, m.onSample(13_000L, sample(packets = 7, rtcp = true)))
+        assertEquals(MediaHealthState.RECOVERY_IN_PROGRESS, m.onSample(14_000L, sample(packets = 8, rtcp = true)))
+        assertEquals(MediaHealthState.ESTABLISHED, m.onSample(15_000L, sample(packets = 9, rtcp = true)))
     }
 
     @Test
@@ -248,11 +334,11 @@ class MediaHealthMonitorTest {
     fun rtcpFromTheFarSideCountsAsLiveness() {
         val m = monitor()
         m.start(0L)
-        // Known limitation, pinned: RTCP keeps a call alive even with zero RTP.
-        // If a middlebox answers RTCP for a dead far end, this policy cannot
-        // tell the source; PBX-side RTP timeout is the complementary defense.
+        // Peer that never sent RTP (sendonly announcement): the RTP-absence
+        // clock never arms, so RTCP alone keeps the call established even
+        // past the RTP-only bound (#754 guard, pinned past 180 s).
         var now = 0L
-        repeat(30) {
+        repeat(190) {
             now += 1_000L
             assertEquals(MediaHealthState.ESTABLISHED, m.onSample(now, sample(rtcp = true)))
         }
@@ -268,6 +354,7 @@ class MediaHealthMonitorTest {
         bytes: Int,
         rtcpKbps: Float = 0f,
         rtcpRecent: Boolean = false,
+        videoPackets: Long? = null,
     ) = SipCallStatsSnapshot(
         remotePeer = "", sipCallId = "", audioCodec = "PCMU", audioSampleRateHz = 8_000,
         videoCodec = "", encryption = "None", downloadKbps = 0f, uploadKbps = 0f,
@@ -275,6 +362,17 @@ class MediaHealthMonitorTest {
         lossRateRxPercent = 0f, lossRateTxPercent = 0f, discardedPackets = 0,
         jitterMs = 0f, roundTripMs = 0f, rtcpDownloadKbps = rtcpKbps,
         rtcpRecent = rtcpRecent,
+        videoStream = videoPackets?.let {
+            VideoStreamStats(
+                packetsReceived = it,
+                packetsSent = 0L,
+                downloadKbps = 0f,
+                uploadKbps = 0f,
+                lossRxPercent = 0f,
+                lossTxPercent = 0f,
+                jitterMs = 0f,
+            )
+        },
     )
 
     @Test
@@ -286,6 +384,20 @@ class MediaHealthMonitorTest {
         assertEquals(
             MediaActivitySample(rxPackets = 5L, rxBytes = 100L, rtcpActive = true),
             snapshot(packets = 5, bytes = 100, rtcpKbps = 2.5f).toMediaActivitySample(),
+        )
+    }
+
+    @Test
+    fun snapshotMapsVideoPacketsSeparatelyFromAudioCounters() {
+        // #754 F6: Linphone reports video packets in videoStream, not in the
+        // audio packetsRecv counter; both must reach the monitor.
+        assertEquals(
+            MediaActivitySample(rxPackets = 5L, rxBytes = 100L, rtcpActive = false, videoRxPackets = 123L),
+            snapshot(packets = 5, bytes = 100, videoPackets = 123L).toMediaActivitySample(),
+        )
+        assertEquals(
+            MediaActivitySample(rxPackets = 5L, rxBytes = 100L, rtcpActive = false, videoRxPackets = null),
+            snapshot(packets = 5, bytes = 100).toMediaActivitySample(),
         )
     }
 

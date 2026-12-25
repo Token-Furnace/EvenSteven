@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Solo audio: el hardware de vídeo de este teléfono no está disponible</string>
     <string name="in_call_video_no_shared_codec">Solo audio: los dos teléfonos no comparten un formato de vídeo utilizable</string>
     <string name="in_call_connection_lost">Conexión perdida</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Permiso de cámara denegado: el vídeo no se inició</string>
     <string name="mic_missing_notice_title">Microphone off</string>
