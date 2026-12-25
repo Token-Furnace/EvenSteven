@@ -235,6 +235,13 @@ internal fun PixelInCallScreen(
     /** #1221: allow the microphone (request, or App info when Android no longer asks). */
     onAllowMic: () -> Unit = {},
     /**
+     * #827: answer/reject the SIM call waiting beside this live SIP call.
+     * Defaulted so non-call hosts and tests stay unchanged; InCallActivity
+     * wires them to the secondary cellular call.
+     */
+    onAnswerWaiting: () -> Unit = {},
+    onDeclineWaiting: () -> Unit = {},
+    /**
      * #1221 reopen: true when the grant mid-call could not reopen capture
      * (Option B): the notice persists honestly until the call ends instead of
      * claiming sound; card without the Allow button (permission is granted).
@@ -538,8 +545,9 @@ internal fun PixelInCallScreen(
                     .then(if (transcript || askSlowPhone) Modifier else Modifier.heightIn(min = infoHeight)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Line & Quality Badge (SIM vs SIP clearly distinguished)
-                if (!(transcript && shortWindow)) Row(
+                // Top Line & Quality Badge (SIM vs SIP clearly distinguished).
+                // With the transcript showing, the words take the room (#50 banner included).
+                if (!transcript) Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -785,9 +793,83 @@ internal fun PixelInCallScreen(
                     VideoFailureBanner(call.videoFailure, call.videoFailureDetail)
                 }
 
-                // Secondary / Held Call Banner (Swap / Merge)
+                // #827: SIM call waiting beside the live SIP call: its own card
+                // over the live call (caller, SIM label, Answer/Reject), never
+                // the generic Swap banner. Answering parks SIP; rejecting or
+                // the caller giving up leaves the live call untouched.
                 val secondaryCall = secondary
-                if (InCallLogic.showsSecondaryBanner(secondaryCall)) {
+                if (InCallLogic.showsSimCallWaitingCard(call.transportType, call.phase, secondaryCall)) {
+                    val waitingInfo = secondaryCall!!
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .testTag("incall_call_waiting_card")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SimCard,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = waitingInfo.remoteName.ifBlank { waitingInfo.remoteNumber },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = stringResource(R.string.call_waiting),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.line_status_format,
+                                        stringResource(R.string.sim_badge),
+                                        waitingInfo.lineLabel
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    eventsSink.press(InCallTags.CALL_WAITING_DECLINE)
+                                    onDeclineWaiting()
+                                },
+                                modifier = Modifier.testTag(InCallTags.CALL_WAITING_DECLINE)
+                            ) {
+                                Text(stringResource(R.string.decline))
+                            }
+                            TextButton(
+                                onClick = {
+                                    eventsSink.press(InCallTags.CALL_WAITING_ANSWER)
+                                    onAnswerWaiting()
+                                },
+                                modifier = Modifier.testTag(InCallTags.CALL_WAITING_ANSWER)
+                            ) {
+                                Text(stringResource(R.string.answer))
+                            }
+                        }
+                    }
+                }
+
+                // Secondary / Held Call Banner (Swap / Merge)
+                if (!InCallLogic.showsSimCallWaitingCard(
+                        call.transportType, call.phase, secondaryCall
+                    ) && InCallLogic.showsSecondaryBanner(secondaryCall)) {
                     val secondaryInfo = secondaryCall!!
                     Spacer(Modifier.height(12.dp))
                     Surface(
@@ -2022,7 +2104,7 @@ private fun TranscriptSlot(onSpareHeight: (Int) -> Unit, content: @Composable ()
     }
 }
 
-private val TRANSCRIPT_MIN_HEIGHT = 72.dp
+private val TRANSCRIPT_MIN_HEIGHT = 160.dp
 private val TRANSCRIPT_GOOD_HEIGHT = 120.dp
 
 @Composable

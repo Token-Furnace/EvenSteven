@@ -140,6 +140,7 @@
     <string name="phase_dialing">מחייג…</string>
     <string name="phase_ringing">מצלצל…</string>
     <string name="phase_incoming">שיחה נכנסת</string>
+    <string name="call_waiting">שיחה ממתינה</string>
     <string name="phase_connecting">מתחבר…</string>
     <string name="phase_active">בשיחה</string>
     <string name="phase_on_hold">בהמתנה</string>
@@ -323,6 +324,7 @@
     <string name="messages_composer_picture">נשלח כהודעת תמונה אחת</string>
     <string name="msg_err_invalid_target">הזן כתובת SIP URI או מספר תקין</string>
     <string name="msg_err_empty_body">ההודעה לא יכולה להיות ריקה</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -352,6 +354,8 @@
     <string name="msgserver_failed">הצימוד נכשל. יש להציג קוד חדש ולנסות שוב.</string>
     <string name="mailbox_no_number">עדיין לא יכולות להגיע לכאן הודעות: יש להזין למעלה את מספר הטלפון בן 10 הספרות (DID) של הקו הזה.</string>
     <string name="mailbox_other_number">הגיעו הודעות למספר אחר והן לא הוצגו. יש לבדוק למעלה את מספר הטלפון בן 10 הספרות (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -370,6 +374,7 @@
     <string name="msg_status_not_confirmed">לא אושר</string>
     <string name="notif_carrier_reply">השב</string>
     <string name="notif_carrier_not_sent">לא נשלח: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -468,6 +473,9 @@
     <string name="battery_opt_title">אופטימיזציית סוללה פעילה</string>
     <string name="battery_opt_subtitle">החרג את EvenSteven מאופטימיזציית סוללה לשיחות SIP נכנסות אמינות</string>
     <string name="battery_opt_action">הגדרות</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
     <string name="sip_log_copy">העתק יומן</string>
@@ -734,6 +742,7 @@
     <string name="messages_mms_tap_to_retry">הקישו כדי לנסות שוב את ההורדה</string>
     <string name="messages_mms_picture_not_sent">לא ניתן היה לשלוח את התמונה</string>
     <string name="messages_mms_gif_still_notice">התמונה המונפשת גדולה מדי עבור ה-SIM; תישלח רק תמונה סטטית.</string>
+    <string name="messages_mms_video_too_large">הסרטון גדול מדי עבור ה-SIM; לא נשלח דבר.</string>
     <string name="messages_mms_group_reply_sender_only">הודעה קבוצתית, אבל המספר שלך אינו ידוע. התשובה תגיע רק לשולח.</string>
     <string name="messages_mms_picture_unavailable">התמונה אינה זמינה</string>
     <string name="messages_mms_picture_message">הודעת תמונה</string>
@@ -1007,7 +1016,6 @@
     <string name="counterjoin_offer_original">מקור</string>
     <string name="counterjoin_offer_replacement">חלופה</string>
     <string name="counterjoin_show_parts">הצגת החלקים המקוריים</string>
-    <string name="call_checking_security">בודק את האבטחה…</string>
     <string name="unencrypted_call_title">שיחה לא מוצפנת</string>
     <string name="unencrypted_call_audio">הקול בשיחה הזו אינו מוצפן.</string>
     <string name="unencrypted_call_sip_and_audio">SIP אינו מוצפן, וגם השיחה הזו אינה מוצפנת.</string>

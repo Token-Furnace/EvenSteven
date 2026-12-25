@@ -143,6 +143,7 @@
     <string name="phase_dialing">Calling…</string>
     <string name="phase_ringing">Ringing…</string>
     <string name="phase_incoming">Incoming call</string>
+    <string name="call_waiting">Call waiting</string>
     <string name="phase_connecting">Connecting…</string>
     <string name="phase_active">In call</string>
     <string name="phase_on_hold">On hold</string>
@@ -335,6 +336,7 @@
     <string name="messages_composer_picture">sent as one picture message</string>
     <string name="msg_err_invalid_target">Enter a valid SIP URI or number</string>
     <string name="msg_err_empty_body">Message cannot be empty</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -364,6 +366,8 @@
     <string name="msgserver_failed">Pairing failed. Show a new code and try again.</string>
     <string name="mailbox_no_number">No texts can arrive here yet: enter this line\'s 10-digit phone number (DID) above.</string>
     <string name="mailbox_other_number">Texts for another number arrived and were not shown. Check the 10-digit phone number (DID) above.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -382,6 +386,7 @@
     <string name="msg_status_not_confirmed">Not confirmed</string>
     <string name="notif_carrier_reply">Reply</string>
     <string name="notif_carrier_not_sent">Not sent: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -478,6 +483,9 @@
     <string name="battery_opt_title">Battery optimization active</string>
     <string name="battery_opt_subtitle">Exclude EvenSteven from battery optimization for reliable incoming SIP calls</string>
     <string name="battery_opt_action">Settings</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Full-screen calls are not allowed</string>
     <string name="fsi_explainer_subtitle">Allow full-screen incoming calls so the call screen can appear over the lock screen. Without this, answer from the notification.</string>
     <string name="sip_log_copy">Copy log</string>
@@ -755,6 +763,7 @@
     <string name="messages_mms_download_failed">Picture download failed</string>
     <string name="messages_mms_picture_not_sent">Picture could not be sent</string>
     <string name="messages_mms_gif_still_notice">The animated picture is too large for the SIM; only a still picture will go.</string>
+    <string name="messages_mms_video_too_large">The video is too large for the SIM; nothing was sent.</string>
     <string name="messages_mms_group_reply_sender_only">Group message, but your own number is unknown. A reply goes only to the sender.</string>
     <string name="messages_mms_picture_unavailable">Picture unavailable</string>
     <string name="messages_mms_picture_message">Picture message</string>
@@ -1012,7 +1021,6 @@
     <string name="exit_prompt_title">EvenSteven stopped unexpectedly</string>
     <string name="exit_prompt_body">A short report helps fix it. You can read it before anything is sent.</string>
     <string name="exit_prompt_not_now">Not now</string>
-    <string name="call_checking_security">Checking security…</string>
     <string name="unencrypted_call_title">UNENCRYPTED CALL</string>
     <string name="unencrypted_call_audio">The sound of this call is not encrypted.</string>
     <string name="unencrypted_call_sip_and_audio">SIP is not encrypted, and neither is this call.</string>

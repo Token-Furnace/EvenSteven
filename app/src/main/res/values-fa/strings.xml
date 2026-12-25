@@ -138,6 +138,7 @@
     <string name="phase_dialing">در حال شماره‌گیری…</string>
     <string name="phase_ringing">در حال زنگ خوردن…</string>
     <string name="phase_incoming">تماس ورودی</string>
+    <string name="call_waiting">تماس در انتظار</string>
     <string name="phase_connecting">در حال اتصال…</string>
     <string name="phase_active">در حال مکالمه</string>
     <string name="phase_on_hold">در انتظار</string>
@@ -314,6 +315,7 @@
     <string name="messages_composer_picture">به‌صورت یک پیام تصویری ارسال می‌شود</string>
     <string name="msg_err_invalid_target">یک نشانی SIP URI یا شماره معتبر وارد کنید</string>
     <string name="msg_err_empty_body">پیام نمی‌تواند خالی باشد</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -343,6 +345,8 @@
     <string name="msgserver_failed">جفت‌سازی ناموفق بود. کد تازه‌ای نشان دهید و دوباره تلاش کنید.</string>
     <string name="mailbox_no_number">هنوز پیامی نمی‌تواند به اینجا برسد: شماره تلفن ۱۰ رقمی (DID) این خط را در بالا وارد کنید.</string>
     <string name="mailbox_other_number">پیام‌هایی برای شماره دیگری رسید و نمایش داده نشد. شماره تلفن ۱۰ رقمی (DID) بالا را بررسی کنید.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -361,6 +365,7 @@
     <string name="msg_status_not_confirmed">تأییدنشده</string>
     <string name="notif_carrier_reply">پاسخ</string>
     <string name="notif_carrier_not_sent">ارسال نشد: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -457,6 +462,9 @@
     <string name="battery_opt_title">بهینه‌سازی باتری فعال است</string>
     <string name="battery_opt_subtitle">EvenSteven را از بهینه‌سازی باتری مستثنی کنید تا تماس‌های ورودی SIP پایدار بمانند</string>
     <string name="battery_opt_action">تنظیمات</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">تماس‌های ورودی نمی‌توانند از تمام صفحه استفاده کنند</string>
     <string name="fsi_explainer_subtitle">به تماس‌های ورودی اجازه دهید از تمام صفحه استفاده کنند تا صفحه تماس روی صفحه قفل ظاهر شود. در غیر این صورت از اعلان پاسخ دهید.</string>
     <string name="sip_log_copy">کپی گزارش</string>
@@ -713,6 +721,7 @@
     <string name="messages_mms_tap_to_retry">برای تلاش مجدد دانلود ضربه بزنید</string>
     <string name="messages_mms_picture_not_sent">ارسال تصویر ناموفق بود</string>
     <string name="messages_mms_gif_still_notice">تصویر متحرک برای سیم‌کارت بیش از حد بزرگ است؛ فقط یک تصویر ثابت ارسال می‌شود.</string>
+    <string name="messages_mms_video_too_large">ویدیو برای سیم‌کارت بیش از حد بزرگ است؛ چیزی ارسال نشد.</string>
     <string name="messages_mms_group_reply_sender_only">پیام گروهی است، اما شماره خود شما مشخص نیست. پاسخ فقط به فرستنده می‌رسد.</string>
     <string name="messages_mms_picture_unavailable">تصویر در دسترس نیست</string>
     <string name="messages_mms_picture_message">پیام تصویری</string>
@@ -986,7 +995,6 @@
     <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
     <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
     <string name="exit_prompt_not_now">اکنون نه</string>
-    <string name="call_checking_security">در حال بررسی امنیت…</string>
     <string name="unencrypted_call_title">تماس رمزنگاری‌نشده</string>
     <string name="unencrypted_call_audio">صدای این تماس رمزنگاری نشده است.</string>
     <string name="unencrypted_call_sip_and_audio">SIP رمزنگاری نشده است و این تماس هم رمزنگاری نشده است.</string>

@@ -224,7 +224,12 @@ object UnifiedCallActionPlanner {
         }
     }
 
-    fun shouldPauseSipOnCellularIncoming(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
+    /**
+     * #827: an active SIP call is parked only when the user answers the waiting
+     * SIM call, never when it merely rings. Ringing leaves SIP live both ways,
+     * with just the call-waiting tone.
+     */
+    fun shouldPauseSipOnCellularAnswer(sipPhase: CallPhase?, sipIsOnHold: Boolean): Boolean =
         sipPhase == CallPhase.ACTIVE && !sipIsOnHold
 
     fun shouldStopCustomRingback(cellPhase: CallPhase?): Boolean =

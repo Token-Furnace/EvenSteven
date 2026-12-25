@@ -137,6 +137,7 @@
     <string name="phase_dialing">撥號中…</string>
     <string name="phase_ringing">響鈴中…</string>
     <string name="phase_incoming">來電</string>
+    <string name="call_waiting">通話等待</string>
     <string name="phase_connecting">連線中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">暫停中</string>
@@ -309,6 +310,7 @@
     <string name="messages_composer_picture">以一則圖片訊息傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -338,6 +340,8 @@
     <string name="msgserver_failed">配對失敗。請顯示新代碼後再試一次。</string>
     <string name="mailbox_no_number">目前無法在此接收短訊：請在上方輸入此線路的 10 位數電話號碼 (DID)。</string>
     <string name="mailbox_other_number">收到傳給其他號碼的短訊，未予顯示。請檢查上方的 10 位數電話號碼 (DID)。</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -356,6 +360,7 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">回覆</string>
     <string name="notif_carrier_not_sent">未傳送: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -450,6 +455,9 @@
     <string name="battery_opt_title">已啟用電池優化</string>
     <string name="battery_opt_subtitle">將 EvenSteven 排除在電池優化之外，以確保穩定接收 SIP 來電</string>
     <string name="battery_opt_action">設定</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
     <string name="sip_log_copy">複製日誌</string>
@@ -701,6 +709,7 @@
     <string name="messages_mms_tap_to_retry">按一下重新下載圖片</string>
     <string name="messages_mms_picture_not_sent">圖片傳送失敗</string>
     <string name="messages_mms_gif_still_notice">動態圖片對於 SIM 卡過大，將只傳送靜態圖片。</string>
+    <string name="messages_mms_video_too_large">影片對於 SIM 卡過大，未傳送任何內容。</string>
     <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件人。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
@@ -974,7 +983,6 @@
     <string name="counterjoin_offer_original">原始內容</string>
     <string name="counterjoin_offer_replacement">替換內容</string>
     <string name="counterjoin_show_parts">顯示原始分段</string>
-    <string name="call_checking_security">正在檢查安全性…</string>
     <string name="unencrypted_call_title">未加密通話</string>
     <string name="unencrypted_call_audio">此通話的聲音未加密。</string>
     <string name="unencrypted_call_sip_and_audio">SIP 未加密，此通話亦未加密。</string>

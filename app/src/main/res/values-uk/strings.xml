@@ -140,6 +140,7 @@
     <string name="phase_dialing">Виклик…</string>
     <string name="phase_ringing">Гудки…</string>
     <string name="phase_incoming">Вхідний дзвінок</string>
+    <string name="call_waiting">Очікуваний виклик</string>
     <string name="phase_connecting">З’єднання…</string>
     <string name="phase_active">Триває розмова</string>
     <string name="phase_on_hold">На утриманні</string>
@@ -324,6 +325,7 @@
     <string name="messages_composer_picture">надсилається одним повідомленням із зображенням</string>
     <string name="msg_err_invalid_target">Введіть коректний SIP URI або номер</string>
     <string name="msg_err_empty_body">Повідомлення не може бути порожнім</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -353,6 +355,8 @@
     <string name="msgserver_failed">Не вдалося виконати сполучення. Покажіть новий код і спробуйте ще раз.</string>
     <string name="mailbox_no_number">Сюди поки не можуть надходити повідомлення: введіть вище 10-значний номер телефону (DID) цієї лінії.</string>
     <string name="mailbox_other_number">Надійшли повідомлення для іншого номера, їх не показано. Перевірте 10-значний номер телефону (DID) вище.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -371,6 +375,7 @@
     <string name="msg_status_not_confirmed">Не підтверджено</string>
     <string name="notif_carrier_reply">Відповісти</string>
     <string name="notif_carrier_not_sent">Не надіслано: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -471,6 +476,9 @@
     <string name="battery_opt_title">Увімкнено оптимізацію батареї</string>
     <string name="battery_opt_subtitle">Додайте EvenSteven у винятки для надійних вхідних SIP-дзвінків</string>
     <string name="battery_opt_action">Налаштування</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Вхідні дзвінки не можуть використовувати весь екран</string>
     <string name="fsi_explainer_subtitle">Дозвольте вхідні дзвінки на весь екран, щоб екран дзвінка показувався поверх екрана блокування. Без цього відповідайте на дзвінок зі сповіщення.</string>
     <string name="sip_log_copy">Копіювати лог</string>
@@ -737,6 +745,7 @@
     <string name="messages_mms_tap_to_retry">Торкніться, щоб повторити завантаження</string>
     <string name="messages_mms_picture_not_sent">Не вдалося надіслати фото</string>
     <string name="messages_mms_gif_still_notice">Анімоване зображення завелике для SIM-картки; буде надіслано лише статичне зображення.</string>
+    <string name="messages_mms_video_too_large">Відео занадто велике для SIM-картки; нічого не надіслано.</string>
     <string name="messages_mms_group_reply_sender_only">Групове повідомлення, але ваш власний номер невідомий. Відповідь отримає лише відправник.</string>
     <string name="messages_mms_picture_unavailable">Зображення недоступне</string>
     <string name="messages_mms_picture_message">Фотоповідомлення</string>
@@ -1010,7 +1019,6 @@
     <string name="counterjoin_offer_original">Оригінал</string>
     <string name="counterjoin_offer_replacement">Заміна</string>
     <string name="counterjoin_show_parts">Показати початкові частини</string>
-    <string name="call_checking_security">Перевірка безпеки…</string>
     <string name="unencrypted_call_title">НЕЗАШИФРОВАНИЙ ДЗВІНОК</string>
     <string name="unencrypted_call_audio">Звук цього дзвінка не зашифровано.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашифровано, і цей дзвінок також.</string>
