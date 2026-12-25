@@ -314,6 +314,7 @@ class SipDiagnostics(
         state: RegistrationState,
         detail: String,
         atMs: Long = nowMs(),
+        answered: Boolean = false,
     ) {
         val s = state(accountId)
         s.engine = engine
@@ -325,7 +326,9 @@ class SipDiagnostics(
         // success-only, so a run of failed re-registrations still shows a
         // fresh registration_age_ms distinct from signaling_success_age_ms.
         clock.mark(SipDiagMarker.REGISTRATION, atMs)
-        if (state == RegistrationState.REGISTERED) {
+        // #1227: success-only markers need a server answer; send-time
+        // REGISTERED (Refreshing) must never mark signaling success.
+        if (state == RegistrationState.REGISTERED && answered) {
             s.lastAcceptedAtMs = atMs
             clock.mark(SipDiagMarker.SIGNALING_SUCCESS, atMs)
             clock.mark(SipDiagMarker.TRANSPORT_ESTABLISHED, atMs)
@@ -349,12 +352,12 @@ class SipDiagnostics(
             classifyTransportFailure(detail)
         } else null
         val next = when {
-            state == RegistrationState.REGISTERED -> TransportState.OPENED
+            state == RegistrationState.REGISTERED && answered -> TransportState.OPENED
             failure != null -> failure.state
             else -> s.transport
         }
         val source = when {
-            state == RegistrationState.REGISTERED -> null
+            state == RegistrationState.REGISTERED && answered -> null
             failure != null -> failure.source
             else -> s.transportSource
         }

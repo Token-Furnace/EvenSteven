@@ -2086,7 +2086,7 @@ class BaresipSipEngineTest {
             ),
         )
         assertEquals(
-            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
+            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok", answered = true),
             listener.registrations.last(),
         )
     }
@@ -2115,7 +2115,7 @@ class BaresipSipEngineTest {
         engine.syncAccounts(listOf(account()))
         port.emit(BaresipNativePort.Event.Registration("acc-1", port.attempts.getValue("acc-1"), RegistrationState.REGISTERED, "ok"))
         assertEquals(
-            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok"),
+            AccountStatus("acc-1", RegistrationState.REGISTERED, "ok", answered = true),
             listener.registrations.last(),
         )
         port.emit(BaresipNativePort.Event.AudioDevicesChanged)
