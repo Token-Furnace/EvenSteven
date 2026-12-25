@@ -136,6 +136,7 @@
     <string name="phase_dialing">Soitetaan…</string>
     <string name="phase_ringing">Hälyttää…</string>
     <string name="phase_incoming">Saapuva puhelu</string>
+    <string name="call_waiting">Puhelu odottaa</string>
     <string name="phase_connecting">Yhdistetään…</string>
     <string name="phase_active">Puhelu käynnissä</string>
     <string name="phase_on_hold">Pidossa</string>
@@ -460,6 +461,9 @@
     <string name="battery_opt_title">Akun optimointi käytössä</string>
     <string name="battery_opt_subtitle">Ohita akun optimointi EvenStevenille luotettavia saapuvia SIP-puheluita varten</string>
     <string name="battery_opt_action">Asetukset</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Saapuvat puhelut eivät voi käyttää koko näyttöä</string>
     <string name="fsi_explainer_subtitle">Salli saapuvien puheluiden koko näytön käyttö, jotta puhelunäkymä voi näkyä lukitusnäytön päällä. Ilman tätä vastaa puheluun ilmoituksesta.</string>
     <string name="sip_log_copy">Kopioi loki</string>
@@ -990,7 +994,6 @@
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
-    <string name="call_checking_security">Tarkistetaan suojausta…</string>
     <string name="unencrypted_call_title">SALAAMATON PUHELU</string>
     <string name="unencrypted_call_audio">Tämän puhelun ääntä ei ole salattu.</string>
     <string name="unencrypted_call_sip_and_audio">SIP-yhteyttä ei ole salattu, eikä tätä puhelua.</string>

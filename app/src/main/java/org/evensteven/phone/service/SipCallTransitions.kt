@@ -292,10 +292,18 @@ object SipCallTransitions {
     ): UnifiedCallInfo? {
         if (current == null) return null
         if (current.callId != callKey) return current
+        // #50 early media: a negotiated-encryption report that arrives before
+        // the answer means far-end media already flows, so the outcome
+        // replaces CHECKING (plain -> CALL_UNENCRYPTED red banner, protected
+        // -> PROTECTED in ownProtection); mark the call pre-answer once,
+        // stickily.
+        val preAnswer = current.connectedAtMs == 0L &&
+            current.phase != CallPhase.ACTIVE && current.phase != CallPhase.ON_HOLD
         return current.copy(
             mediaEncryption = enc,
             encryptionVerified = verified,
-            zrtpSasToken = sas
+            zrtpSasToken = sas,
+            earlyMediaFlowing = current.earlyMediaFlowing || preAnswer
         )
     }
 

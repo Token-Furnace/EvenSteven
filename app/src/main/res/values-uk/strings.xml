@@ -138,6 +138,7 @@
     <string name="phase_dialing">Виклик…</string>
     <string name="phase_ringing">Гудки…</string>
     <string name="phase_incoming">Вхідний дзвінок</string>
+    <string name="call_waiting">Очікуваний виклик</string>
     <string name="phase_connecting">З’єднання…</string>
     <string name="phase_active">Триває розмова</string>
     <string name="phase_on_hold">На утриманні</string>
@@ -474,6 +475,9 @@
     <string name="battery_opt_title">Увімкнено оптимізацію батареї</string>
     <string name="battery_opt_subtitle">Додайте EvenSteven у винятки для надійних вхідних SIP-дзвінків</string>
     <string name="battery_opt_action">Налаштування</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Вхідні дзвінки не можуть використовувати весь екран</string>
     <string name="fsi_explainer_subtitle">Дозвольте вхідні дзвінки на весь екран, щоб екран дзвінка показувався поверх екрана блокування. Без цього відповідайте на дзвінок зі сповіщення.</string>
     <string name="sip_log_copy">Копіювати лог</string>
@@ -1014,7 +1018,6 @@
     <string name="counterjoin_offer_original">Оригінал</string>
     <string name="counterjoin_offer_replacement">Заміна</string>
     <string name="counterjoin_show_parts">Показати початкові частини</string>
-    <string name="call_checking_security">Перевірка безпеки…</string>
     <string name="unencrypted_call_title">НЕЗАШИФРОВАНИЙ ДЗВІНОК</string>
     <string name="unencrypted_call_audio">Звук цього дзвінка не зашифровано.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашифровано, і цей дзвінок також.</string>

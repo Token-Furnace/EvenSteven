@@ -135,6 +135,7 @@
     <string name="phase_dialing">撥號中…</string>
     <string name="phase_ringing">響鈴中…</string>
     <string name="phase_incoming">來電</string>
+    <string name="call_waiting">通話等待</string>
     <string name="phase_connecting">連線中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">保留中</string>
@@ -453,6 +454,9 @@
     <string name="battery_opt_title">已啟用電池最佳化</string>
     <string name="battery_opt_subtitle">將 EvenSteven 排除在電池最佳化之外，以確保穩定接收 SIP 來電</string>
     <string name="battery_opt_action">設定</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
     <string name="sip_log_copy">複製日誌</string>
@@ -978,7 +982,6 @@
     <string name="counterjoin_offer_original">原始內容</string>
     <string name="counterjoin_offer_replacement">替換內容</string>
     <string name="counterjoin_show_parts">顯示原始分段</string>
-    <string name="call_checking_security">正在檢查安全性…</string>
     <string name="unencrypted_call_title">未加密通話</string>
     <string name="unencrypted_call_audio">此通話的聲音未加密。</string>
     <string name="unencrypted_call_sip_and_audio">SIP 未加密，此通話也未加密。</string>

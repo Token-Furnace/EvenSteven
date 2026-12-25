@@ -138,6 +138,7 @@
     <string name="phase_dialing">Выклік…</string>
     <string name="phase_ringing">Гудкі…</string>
     <string name="phase_incoming">Уваходны званок</string>
+    <string name="call_waiting">Выклік чакае</string>
     <string name="phase_connecting">Злучэнне…</string>
     <string name="phase_active">Ідзе размова</string>
     <string name="phase_on_hold">На ўтрыманні</string>
@@ -474,6 +475,9 @@
     <string name="battery_opt_title">Уключана аптымізацыя батарэі</string>
     <string name="battery_opt_subtitle">Дадайце EvenSteven у выключэнні для надзейных уваходных SIP-званкоў</string>
     <string name="battery_opt_action">Налады</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Уваходныя званкі не могуць выкарыстоўваць увесь экран</string>
     <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
     <string name="sip_log_copy">Капіяваць лог</string>
@@ -1014,7 +1018,6 @@
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
-    <string name="call_checking_security">Праверка бяспекі…</string>
     <string name="unencrypted_call_title">НЕЗАШЫФРАВАНЫ ВЫКЛІК</string>
     <string name="unencrypted_call_audio">Гук гэтага выкліку не зашыфраваны.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашыфраваны, і гэты выклік таксама.</string>
