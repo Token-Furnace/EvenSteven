@@ -186,6 +186,39 @@ class UnifiedCallComposerTest {
         assertEquals(CallPhase.ACTIVE, state.secondaryCall?.phase)
     }
 
+    // #827: a SIM call ringing beside a live SIP call keeps SIP primary; the
+    // ringing SIM call is the secondary (call-waiting card). SIP is parked
+    // only when the user answers it.
+    @Test
+    fun compose_sipActiveCellRinging_primarySipSecondaryCellular() {
+        val cell = cellCall(phase = CallPhase.INCOMING, isIncoming = true)
+        val sip = sipCall(phase = CallPhase.ACTIVE)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip)
+
+        assertEquals(sip, state.primaryCall)
+        val secondary = state.secondaryCall
+        assertEquals("cell-1", secondary?.callId)
+        assertEquals(CallTransportType.CELLULAR, secondary?.transportType)
+        assertEquals(CallPhase.INCOMING, secondary?.phase)
+        assertEquals("+1555000102", secondary?.remoteNumber)
+        assertEquals("Personal SIM", secondary?.lineLabel)
+    }
+
+    // #827 boundary: a SIP call the user already parked is not live, so the
+    // ringing SIM call keeps the full incoming screen (existing #449 rule).
+    @Test
+    fun compose_sipOnHoldCellRinging_primaryCellular() {
+        val cell = cellCall(phase = CallPhase.INCOMING, isIncoming = true)
+        val sip = sipCall(phase = CallPhase.ON_HOLD)
+
+        val state = UnifiedCallComposer.compose(cell, null, sip)
+
+        assertEquals(cell, state.primaryCall)
+        assertEquals("sip-1", state.secondaryCall?.callId)
+        assertEquals(CallTransportType.SIP, state.secondaryCall?.transportType)
+    }
+
     // #449 regression: after a swap the held cellular leg stayed primary, so a
     // second Swap re-ran CELLULAR_HOLD_SIP_UNHOLD and left both legs ACTIVE.
     @Test
@@ -322,15 +355,17 @@ class UnifiedCallComposerTest {
     @Test
     fun compose_frontIgnoredOnceSipAnswered() {
         // Front id honoured only while BOTH legs ring; once SIP answers
-        // the ordinary rules take over (cellular ringing stays primary
-        // only via the else branch — front must not lift it).
+        // the ordinary rules take over. Since #827 those rules keep the
+        // active SIP call primary beside a ringing SIM call (the SIM call
+        // is the call-waiting secondary), so the front id no longer lifts
+        // the cellular leg either.
         val cell = cellCall(phase = CallPhase.INCOMING)
         val sip = sipCall(phase = CallPhase.ACTIVE)
 
         val state = UnifiedCallComposer.compose(cell, null, sip, ringingFrontCallId = "sip-1")
 
-        assertEquals("cell-1", state.primaryCall?.callId)
-        assertEquals("sip-1", state.secondaryCall?.callId)
+        assertEquals("sip-1", state.primaryCall?.callId)
+        assertEquals("cell-1", state.secondaryCall?.callId)
     }
 
     @Test
@@ -1028,25 +1063,25 @@ class UnifiedCallComposerTest {
     }
 
     // =========================================================================
-    // UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sipPhase, sipIsOnHold)
+    // UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(sipPhase, sipIsOnHold)
     // =========================================================================
 
     @Test
-    fun shouldPauseSipOnCellularIncoming_activeNonHold_true() {
+    fun shouldPauseSipOnCellularAnswer_activeNonHold_true() {
         assertTrue(
-            UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(CallPhase.ACTIVE, false)
+            UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(CallPhase.ACTIVE, false)
         )
     }
 
     @Test
-    fun shouldPauseSipOnCellularIncoming_activeOnHold_false() {
+    fun shouldPauseSipOnCellularAnswer_activeOnHold_false() {
         assertFalse(
-            UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(CallPhase.ACTIVE, true)
+            UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(CallPhase.ACTIVE, true)
         )
     }
 
     @Test
-    fun shouldPauseSipOnCellularIncoming_nonActivePhases_false() {
+    fun shouldPauseSipOnCellularAnswer_nonActivePhases_false() {
         for (phase in listOf(
             CallPhase.DIALING,
             CallPhase.RINGING,
@@ -1059,15 +1094,15 @@ class UnifiedCallComposerTest {
         )) {
             assertFalse(
                 "phase=$phase",
-                UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(phase, false)
+                UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(phase, false)
             )
         }
     }
 
     @Test
-    fun shouldPauseSipOnCellularIncoming_nullPhase_false() {
-        assertFalse(UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(null, false))
-        assertFalse(UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(null, true))
+    fun shouldPauseSipOnCellularAnswer_nullPhase_false() {
+        assertFalse(UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(null, false))
+        assertFalse(UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(null, true))
     }
 
     // =========================================================================
@@ -1369,5 +1404,20 @@ class UnifiedCallComposerTest {
         assertEquals(CallProtection.PROTECTED, merged.withMergedLegProtection(null).primaryCall?.protection)
         val separate = UnifiedCallState(primaryCall = secure)
         assertEquals(separate, separate.withMergedLegProtection(plain))
+    }
+
+    /** #50: once the other leg is gone, its stamp must not keep the survivor's banner red. */
+    @Test
+    fun mergedLegStampDoesNotOutliveTheOtherLeg() {
+        val secure = sipCall().copy(signalingEncrypted = true, mediaEncryption = SipMediaEncryption.SRTP)
+        val stale = UnifiedCallState(
+            primaryCall = secure.copy(
+                isConference = true,
+                mergedLegProtection = CallProtection.CALL_UNENCRYPTED,
+            ),
+        )
+        val cleared = stale.withMergedLegProtection(null)
+        assertEquals(null, cleared.primaryCall?.mergedLegProtection)
+        assertEquals(CallProtection.PROTECTED, cleared.primaryCall?.protection)
     }
 }
