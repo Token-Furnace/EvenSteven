@@ -1182,6 +1182,13 @@ class UnifiedCallLogRepository(
      * [MergedSeqOrdering.newKeysInAssignOrder] order, known pairs never
      * update, authoritative seqs are read back, and past the prune bound
      * non-visible rows are deleted. Refresh IO scope only, never main.
+     *
+     * #1321: within one source seq rises with source_id, cross-source the
+     * sources merge by time with a never-backwards per-source time, so old
+     * calls listed for the first time (past a raised cap) land among their
+     * own source instead of on top, and an already wrong database repairs
+     * itself: [MergedSeqOrdering.mergedCallSeqRepair] renumbers once, in
+     * ONE transaction below, and leaves nothing half-renumbered on abort.
      */
     private fun assignMergedCallSeqs(encounter: List<UnifiedCallRecord>): Map<MergedSeqKey, Long> {
         val encounterKeys = encounter.mapNotNull { it.mergedSeqKey() }
@@ -1209,6 +1216,48 @@ class UnifiedCallLogRepository(
             }
         }
         var seqs = readMergedCallSeqs()
+        // #1321: repair a broken table once, in ONE transaction (rollback on
+        // abort leaves no half-renumbered state). Empty plan = healthy.
+        val repair = MergedSeqOrdering.mergedCallSeqRepair(
+            seqs,
+            encounter.mapNotNull { row ->
+                row.mergedSeqKey()?.let { key -> key to row.timestampMs }
+            },
+            newKeys.toSet(),
+        )
+        if (repair.isNotEmpty()) {
+            db.beginTransaction()
+            try {
+                for ((key, newSeq) in repair) {
+                    db.update(
+                        "merged_call_seq",
+                        ContentValues().apply { put("seq", newSeq) },
+                        "source = ? AND source_id = ?",
+                        arrayOf(key.source, key.sourceId),
+                    )
+                }
+                // AUTOINCREMENT keeps handing out seqs above every renumbered
+                // row and never reuses a value a pruned row already had.
+                val tableMax = db.compileStatement(
+                    "SELECT COALESCE(MAX(seq), 0) FROM merged_call_seq"
+                ).use { it.simpleQueryForLong() }
+                val sequenceMax = runCatching {
+                    db.compileStatement(
+                        "SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'merged_call_seq'"
+                    ).use { it.simpleQueryForLong() }
+                }.getOrDefault(0L)
+                val next: Long = if (tableMax >= sequenceMax) tableMax else sequenceMax
+                db.execSQL("DELETE FROM sqlite_sequence WHERE name = 'merged_call_seq'")
+                db.execSQL(
+                    "INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)",
+                    arrayOf<Any>("merged_call_seq", next),
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            seqs = seqs + repair
+        }
         if (MergedSeqOrdering.shouldPrune(seqs.size)) {
             val stale = seqs.keys - encounterKeys.toSet()
             if (stale.isNotEmpty()) {
