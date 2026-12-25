@@ -192,7 +192,7 @@ class MainActivityNavCaptureTest {
          * handset and pre-grant every runtime permission the startup flow
          * (MainPermissionDecisions.startupPermissions) can request, so no
          * permission dialog covers the screen under test. Package name comes
-         * from the instrumentation target so the smsRoleProof flavor works.
+         * from the instrumentation target so the normal variant works.
          */
         @BeforeClass
         @JvmStatic

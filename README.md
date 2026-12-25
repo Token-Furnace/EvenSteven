@@ -43,7 +43,7 @@ tree ships today:
 | Tailscale bridge | Bundled (local AAR) | Built from source in the recipe build | None |
 | Push (UnifiedPush/ntfy) | UnifiedPush distributor + direct ntfy | Same as standard `:app` | None |
 | Firebase/GMS | Excluded (Gradle + manifest) | Excluded; also stripped from source Linphone | Absent |
-| SMS/carrier | Cellular calls via Telecom; carrier-SMS modules only in the debug `smsRoleProof` flavor | Same as standard `:app` | None shipped (designated base module only) |
+| SMS/carrier | Cellular calls via Telecom; carrier-SMS modules linked in every build | Same as standard `:app` | None shipped (designated base module only) |
 | Screening | Opt-in `CALL_SCREENING` role + in-app policy settings (see below) | Same as standard `:app` | Not included (`-PshellOnly` excludes it) |
 | Remote control (lab) | Switch-on lab builds only (`-PremoteControl=true`); **none in any default/release artifact** (see [docs/REMOTE-CONTROL.md](docs/REMOTE-CONTROL.md)) | None (recipe builds are default builds) | None |
 
@@ -73,8 +73,7 @@ excluded in `app/build.gradle.kts` and the Firebase service removed at
 manifest merge (`app/src/main/AndroidManifest.xml`); push contracts live in
 `:feature-push` and the Android adapter (`UnifiedPushProtocol`, receiver,
 raise service and notification manager) in `:feature-push-android`; carrier
-SMS modules are linked only by the debug-only `smsRoleProof` flavor
-(`app/build.gradle.kts`); the shell closure is
+SMS modules are linked in every build (`app/build.gradle.kts`); the shell closure is
 `:shell` -> `:shell-ui` -> `:shell-settings` with no permissions, roles or
 services in its manifest (`shell/build.gradle.kts`,
 `shell/src/main/AndroidManifest.xml`, `scripts/check_shell.py`), and
@@ -163,7 +162,7 @@ The #15 slices landed in
 [#410](https://github.com/WikiSteve/EvenSteven/pull/410).
 Bundled-vs-omitted capability reporting is implemented at runtime
 through `BundledFeatures` (#137/#275): the Gradle flags
-(`fdroidWithoutAmr`, `smsRoleProof`, `shellOnly`, `engineFree`) still decide what the
+(`fdroidWithoutAmr`, `shellOnly`, `engineFree`) still decide what the
 build contains, and the feature manager reports that build-time presence
 without downloading modules — real on-demand delivery remains #23.
 `-PengineFree` (presence, like `-PshellOnly`) drops `:engine-baresip`, the
