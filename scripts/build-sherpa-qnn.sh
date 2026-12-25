@@ -40,7 +40,7 @@ PIN_SHERPA_COMMIT=4d40f91e0ddedf4bc7937aee5a2ca5862785a745
 PIN_NDK=30.0.16248370
 PIN_CMAKE=3.31.6
 # Release pin of the produced folder: sherpa-qnn.aar must hash to this.
-PIN_SHERPA_QNN_AAR=935c9ba0cf81f46ab85e56d21317b278011a38e1b1279ff264f416350c7fe537
+PIN_SHERPA_QNN_AAR=ba75f2273ba0fa8716d27c72a49a49d1d300bc8fa95354a7db01d6870cdf1074
 # The four Qualcomm runtime libraries (app/build.gradle.kts nemotronNpuLibShas).
 declare -A PIN_LIBQNN=(
   [libQnnHtp.so]=ebf19c66128da2169176d298b30fcd149d14e2d03f96e629538e26f56b7e2d7d
@@ -210,10 +210,11 @@ export SHERPA_ONNXRUNTIME_LIB_DIR="$L/lib" SHERPA_ONNXRUNTIME_INCLUDE_DIR="$L/in
 B="$WORK/bq"
 mkdir "$B" || fail "$B exists: use a new work folder"
 # The source files put their own path into the library: map it, so that the
-# result does not depend on the folder it was built in.
+# result does not depend on the folder it was built in. As cmake options: the NDK's
+# toolchain file ignores CFLAGS and CXXFLAGS.
 MAP="-ffile-prefix-map=$(cd "$WORK" && pwd -P)=/build -ffile-prefix-map=$NDK=/ndk"
-export CFLAGS="$MAP" CXXFLAGS="$MAP"
 ( cd "$B" && "$CMAKE_BIN" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DCMAKE_C_FLAGS="$MAP" -DCMAKE_CXX_FLAGS="$MAP" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
     -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
     -DSHERPA_ONNX_ENABLE_TTS=OFF -DSHERPA_ONNX_ENABLE_SPEAKER_DIARIZATION=OFF -DSHERPA_ONNX_ENABLE_BINARY=OFF -DSHERPA_ONNX_ENABLE_PYTHON=OFF \
@@ -225,6 +226,7 @@ f="$(find "$B" -name libsherpa-onnx-jni.so | head -1)"
 [ -n "$f" ] || fail "build produced no libsherpa-onnx-jni.so"
 BUILT="$WORK/out/libsherpa-onnx-jni.so"
 "$LLVM_BIN/llvm-strip" -o "$BUILT" "$f"
+! LC_ALL=C grep -qaF "$(cd "$WORK" && pwd -P)" "$BUILT" || fail "the library still contains the path of the work folder"
 echo "stripped library: $BUILT ($(stat -c%s "$BUILT") bytes)"
 
 echo "== put the stripped library into the stock AAR in place of its arm64 one"

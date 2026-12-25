@@ -156,7 +156,7 @@ val npuCaptionsFolder = npuCaptionsRaw
 val nemotronNpu = npuCaptionsFolder != null
 val sherpaQnnAar = npuCaptionsFolder?.let { File(it, "sherpa-qnn.aar") }
 val npuLibsDir = npuCaptionsFolder?.let { File(it, "libs") }
-val sherpaQnnAarSha = "935c9ba0cf81f46ab85e56d21317b278011a38e1b1279ff264f416350c7fe537"
+val sherpaQnnAarSha = "ba75f2273ba0fa8716d27c72a49a49d1d300bc8fa95354a7db01d6870cdf1074"
 // The two lab flags of the unfinished feature are gone: passing them must
 // fail fast instead of silently dropping the switch (K23 pattern).
 if (providers.gradleProperty("nemotronSherpaAar").orNull != null ||
