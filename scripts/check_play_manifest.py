@@ -87,7 +87,7 @@ def check_backup(app):
 
 
 SMS_PERMISSIONS = [f"android.permission.{n}" for n in (
-    "READ_SMS", "RECEIVE_MMS", "RECEIVE_SMS", "RECEIVE_WAP_PUSH", "SEND_SMS", "WRITE_SMS")]
+    "READ_SMS", "RECEIVE_MMS", "RECEIVE_SMS", "RECEIVE_WAP_PUSH", "SEND_SMS")]
 SMS_SCHEMES = {"sms", "smsto", "mms", "mmsto"}
 # The four entry points Android and Play require of a default SMS app:
 # (tag, class, guard permission, action, schemes, MIME type).
