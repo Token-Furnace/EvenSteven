@@ -378,7 +378,7 @@ fun LinesAndSettingsSheet(
             item(key = "tailscale_card", contentType = "banner") {
                 TailscaleSettingsCard(
                     state = TailscaleCardState(
-                        embeddedAvailable = !org.evensteven.phone.BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
+                        embeddedAvailable = true,
                         embeddedEnabled = settings.embeddedTailscaleEnabled,
                         embeddedState = embeddedTailscaleStatus.state,
                         embeddedTailscaleIp = embeddedTailscaleStatus.tailscaleIp,

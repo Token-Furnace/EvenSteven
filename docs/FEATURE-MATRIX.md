@@ -14,7 +14,7 @@ SMS opt-ins (see `docs/SMS-NONPLAY-RELEASE.md`).
 | `fdroidWithoutAmr` | `false` | `BuildConfig.FDROID_WITHOUT_AMR`; 16 KiB gate stops requiring `libmsamr.so`; `AMR_CODEC` reported omitted. **Does not remove the library** — CI/recipe `rm` does that. |
 | `smsRoleProof` | `false` | Creates the only flavor (`smsRoleProof`, dimension `smsRoleScope`, appId suffix `.smsroleproof`), links `:sms-inbound/:sms-persistence/:sms-provider`, `BuildConfig.SMS_ROLE_PROOF`. |
 | `smsProofShip` | `false` | Requires `smsRoleProof` (configuration fails otherwise). Drops the appId suffix (ship installs as `org.evensteven.phone`) and enables the proof **release** variant. |
-| `withoutEmbeddedTailscale` | `false` | `BuildConfig.WITHOUT_EMBEDDED_TAILSCALE`; when `true` the gomobile bridge AAR, its source set, and the 16 KiB `libgojni.so` requirement are all omitted (CI selector `TS_STANDARD`/`TS_FDROID`, default bundled). |
+
 | `shellOnly` | absent | Presence-based (`-PshellOnly=false` still triggers): excludes `:app`, `:feature-api`, `:screening-core`, `:data`, `:sip-api`, `:telecom-sim`, `:engine-baresip`, `:sms-*` from the build. |
 
 ## Variants producible
@@ -38,7 +38,7 @@ Debug builds use the AGP debug signer.
 | AMR codec | Vendored (`libmsamr.so` both ABIs) but not registered by SDK 5.4.129, so not offered | Omitted (recipe deletes lib + sets property; filter hides AMR) | Vendored, not registered/offered | Vendored, not registered/offered | None (`:app` excluded) |
 | G.729 codec | Bundled (`libmsbcg729.so` both ABIs) | Built into the SDK from source (`ENABLE_G729`) | Bundled | Bundled | None |
 | SMS role proof | Absent (no flavor/permissions/components) | Absent (recipe sets neither property) | **Bundled** (flavor+release, main package, `-smsproof` versionName) | Only with `-PsmsRoleProof=true` (debug, `.smsroleproof` app) | None |
-| Embedded Tailscale | Bundled by default (CI `TS_STANDARD`; `aarless` omits AAR+bridge) | Bundled, built from source by recipe (CI `TS_FDROID`) | Bundled | Bundled | None |
+| Embedded Tailscale | Bundled (library always built) | Bundled, built from source by recipe | Bundled | Bundled | None |
 | Linphone engine | Bundled (SDK 5.4.129) | Bundled (source-built by recipe) | Bundled | Bundled | None |
 | Baresip engine (`:engine-baresip`) | Module linked, factory registered fail-closed; native payload not built/packaged by default | Same | Same | Same | Module excluded |
 | Push (UnifiedPush/ntfy) | Bundled (`:feature-push` unconditional), runtime toggles default off | Same | Same | Same | Not on shell classpath |
@@ -75,9 +75,9 @@ release with `-PabiSplits=true` (bundletool already grades AAB splits).
 - `fdroidWithoutAmr` is a reporting flag: it does not remove its payload
   by itself (AMR removal is the CI/recipe `rm`); the capability report can
   say "omitted" while the APK still contains the payload.
-  `withoutEmbeddedTailscale` is functional: `true` removes the AAR
-  dependency, the bridge source set, and the 16 KiB gojni requirement
-  at build time (verifiers then forbid instead of require).
+- The embedded Tailscale bridge is always built: the gomobile bridge AAR,
+  its source set, and the 16 KiB `libgojni.so` requirement are always
+  present, and verifiers require (never forbid) the library.
 - `libmsamr.so` is packaged in standard/direct builds, but SDK 5.4.129 does
   not register it (no public plugin-load API), so AMR/AMR-WB are not offered
   even though the library is present. `AudioCodecOffering.filterForBuild`

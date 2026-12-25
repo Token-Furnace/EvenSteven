@@ -62,9 +62,9 @@ class PackagedClassesSmsProofTests(unittest.TestCase):
             self.assertFalse(entry["over"])
 
     def test_base_mode_fails_on_libgojni_native(self):
-        # Issue #23: the tailscale-bridge family also counts the gomobile
-        # native payload name, so an AAR-less artifact check rejects any
-        # stray libgojni.so at the default ceiling 0.
+        # The tailscale-bridge family also counts the gomobile native
+        # payload name, so the engine-free base check rejects any stray
+        # libgojni.so at the default ceiling 0.
         with tempfile.TemporaryDirectory() as d:
             artifact = write_artifact(d, "base.apk", [
                 ("classes.dex", b"placeholder"),

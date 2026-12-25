@@ -19,8 +19,8 @@ enum class OptionalFeature {
 
     /**
      * Embedded Tailscale bridge (vendored Go AAR, #23). Reporting entry
-     * only in this slice: the AAR still ships in every current build
-     * (default bundled); Play on-demand delivery comes in follow-ups.
+     * only in this slice: the AAR ships in every build (always built);
+     * Play on-demand delivery comes in follow-ups.
      */
     TAILSCALE,
 }
@@ -34,9 +34,9 @@ enum class OptionalFeature {
  *   F-Droid recipe): AMR omitted.
  * - `smsRoleProof=true`: SMS proof modules bundled; otherwise omitted
  *   (standard builds ship only the feature-api contracts).
- * - `embeddedTailscaleBundled=true` (default, every current build):
- *   embedded Tailscale bundled; `false` (`-PwithoutEmbeddedTailscale=true`)
- *   reports it omitted — the AAR-exclusion build wiring is a #23 follow-up.
+ * - `embeddedTailscaleBundled=true` (default, every build): embedded
+ *   Tailscale bundled; `false` reports it omitted (absent-state reporting
+ *   only — the bridge library is always built now).
  */
 object BundledFeatures {
     fun bundledFeatures(

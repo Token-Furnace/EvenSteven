@@ -133,13 +133,7 @@ if (smsProofShip && !smsRoleProof) {
     )
 }
 
-// Issue #23: -PwithoutEmbeddedTailscale=true builds an AAR-less variant:
-// the gomobile adapter source set and the tailscale-bridge AAR dependency
-// are absent, and the 16K gate does not require libgojni.so. The runtime
-// reporting mirror (WITHOUT_EMBEDDED_TAILSCALE BuildConfig) is unchanged.
-val withoutEmbeddedTailscale =
-    providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true"
-val withEmbeddedTailscale = !withoutEmbeddedTailscale
+
 
 // Remote-control switch (#489, owner decision 2026-12-25 "one single main"):
 // -PremoteControl=true builds the lab remote-control feature (real
@@ -171,15 +165,6 @@ if (remoteControl && smsProofShip) {
     throw org.gradle.api.GradleException(
         "-PremoteControl=true is incompatible with -PsmsProofShip=true: " +
             "a remote-control build must not be a ship candidate"
-    )
-}
-if (remoteControl && !withEmbeddedTailscale) {
-    // The switch-on tailnet relay extension resolves org.evensteven.tsbridge
-    // from the bridge AAR, which AAR-less builds (#23) never put on the
-    // classpath. Fail closed instead of a broken switch-on compile.
-    throw org.gradle.api.GradleException(
-        "-PremoteControl=true is incompatible with -PwithoutEmbeddedTailscale=true: " +
-            "the switch-on tailnet relay needs the bridge AAR"
     )
 }
 
@@ -282,7 +267,6 @@ android {
         // Issue #25: runtime capability mirror of -PengineFree (presence).
         buildConfigField("boolean", "ENGINE_FREE", engineFree.toString())
         buildConfigField("boolean", "SMS_ROLE_PROOF", smsRoleProof.toString())
-        buildConfigField("boolean", "WITHOUT_EMBEDDED_TAILSCALE", withoutEmbeddedTailscale.toString())
 
         // Mirrors -PversionSuffix=off so tests can skip suffix-carry
         // assertions on opt-out (exact-match release/F-Droid) builds.
@@ -402,13 +386,11 @@ android {
             } else {
                 java.srcDir("src/nemotronStub/java")
             }
-            if (withEmbeddedTailscale) {
-                // Issue #23: gomobile bridge adapter in its own tree, present
-                // only in AAR builds (same absent-not-excluded rule as above):
-                // an AAR-less build must never see gomobile types at all.
-                java.srcDir("src/withTailscale/java")
-                resources.srcDir("src/withTailscale/resources")
-            }
+            // Issue #23: gomobile bridge adapter in its own tree. The bridge
+            // library is always built now, so its sources are always on the
+            // path (no AAR-less variant exists anymore).
+            java.srcDir("src/withTailscale/java")
+            resources.srcDir("src/withTailscale/resources")
             // Remote control (#489): exactly one LabControl tree is on the
             // source path, chosen by -PremoteControl at configuration time.
             // On: real seam + remote sources/strings (any build type).
@@ -688,22 +670,21 @@ dependencies {
     // `remotecontrol` Go tag); without that file a switch-on build falls
     // back to the standard one and only the tailnet leg of remote control
     // is missing (docs/REMOTE-CONTROL.md). Switch-off builds always get the
-    // standard one, without the listener. Absent entirely in AAR-less
-    // builds (#23, withEmbeddedTailscale).
-    if (withEmbeddedTailscale) {
-        if (remoteControl) {
-            implementation(files(
-                if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
-                else "libs/tailscale-bridge.aar"
-            ))
-        } else {
-            implementation(files("libs/tailscale-bridge.aar"))
-        }
+    // standard one, without the listener. The bridge library is always
+    // built now (no AAR-less variant exists anymore).
+    if (remoteControl) {
+        implementation(files(
+            if (file("libs/tailscale-bridge-lab.aar").exists()) "libs/tailscale-bridge-lab.aar"
+            else "libs/tailscale-bridge.aar"
+        ))
+    } else {
+        implementation(files("libs/tailscale-bridge.aar"))
     }
     if (npuCaptions && npuCaptionsProblem == null) {
         // Issue #834: the sherpa-onnx AAR built for the NPU, hash checked above.
         implementation(files(sherpaQnnAar))
     }
+
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
     testImplementation("org.json:json:20240303")
@@ -773,7 +754,6 @@ androidComponents.onVariants { variant ->
         val verifierScript = rootProject.file("scripts/verify-16k-apk.py")
         inputs.property("abis", shippedAbis)
         inputs.property("fdroidWithoutAmr", fdroidWithoutAmr)
-        inputs.property("withoutEmbeddedTailscale", withoutEmbeddedTailscale)
         inputs.files(nativeInputs)
         inputs.files(checkerScript, verifierScript)
         inputs.files(variant.sources.jniLibs!!.all)
@@ -783,11 +763,9 @@ androidComponents.onVariants { variant ->
             val command = mutableListOf("python3", checkerScript.absolutePath)
             val shipped64 = shippedAbis.filter { it == "arm64-v8a" || it == "x86_64" }
             command += listOf("--abi", shipped64.joinToString(","))
-            if (withEmbeddedTailscale) {
-                command += listOf("--require-lib", "libgojni.so")
-            } else {
-                command += listOf("--forbid-lib", "libgojni.so")
-            }
+            // The bridge library is always built, so libgojni.so is always
+            // required (no AAR-less variant exists anymore).
+            command += listOf("--require-lib", "libgojni.so")
             // libsqlcipher.so is BASE in every variant (check_base_modules.py) — require it like libgojni.
             command += listOf("--require-lib", "libsqlcipher.so")
             if (!fdroidWithoutAmr && "arm64-v8a" in shipped64) {

@@ -26,7 +26,7 @@ ENGINE = (
 FLAGS = (
     ("FDROID_WITHOUT_AMR", "fdroidWithoutAmr", "fdroidWithoutAmr"),
     ("SMS_ROLE_PROOF", "smsRoleProof", "smsRoleProof"),
-    ("WITHOUT_EMBEDDED_TAILSCALE", "withoutEmbeddedTailscale", "withoutEmbeddedTailscale"),
+
 )
 
 
@@ -87,13 +87,6 @@ class FeatureFlags(unittest.TestCase):
         found = problems(mutated, self.provider)
         self.assertTrue(found, "hardcoded false must fail the guard")
         self.assertTrue(any("FDROID_WITHOUT_AMR" in p for p in found), found)
-
-    def test_hardcoded_false_tailscale_field_fails(self):
-        mutated = self.gradle.replace("withoutEmbeddedTailscale.toString()", "false")
-        self.assertNotEqual(mutated, self.gradle)
-        found = problems(mutated, self.provider)
-        self.assertTrue(found, "hardcoded false must fail the guard")
-        self.assertTrue(any("WITHOUT_EMBEDDED_TAILSCALE" in p for p in found), found)
 
     def test_hardcoded_false_sms_field_fails(self):
         mutated = self.gradle.replace("smsRoleProof.toString()", "false")

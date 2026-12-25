@@ -56,12 +56,6 @@ val remoteControl = when {
         "Invalid -PremoteControl value '$remoteControlRaw': use bare -PremoteControl, -PremoteControl=true or -PremoteControl=false"
     )
 }
-if (remoteControl && providers.gradleProperty("withoutEmbeddedTailscale").orNull == "true") {
-    throw org.gradle.api.GradleException(
-        "-PremoteControl=true is incompatible with -PwithoutEmbeddedTailscale=true: " +
-            "the switch-on tailnet relay needs the bridge AAR"
-    )
-}
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
     // Switch-on remote-control wire classes (#489), split out of
