@@ -74,6 +74,21 @@ object FgsTypePolicy {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
     }
 
+    /**
+     * Whether a startForeground failure is Android refusing the type for
+     * a background/off-screen start (issue #2, emulator API 36): the
+     * SecurityException older releases throw for microphone/camera types,
+     * or ForegroundServiceStartNotAllowedException (an
+     * IllegalStateException) where the platform routes the refusal there
+     * instead. Name-based (matching recordFgsFailure's cause category) so
+     * host tests need no API-31 class reference. Other failures are NOT
+     * type refusals: never retry those with a different mask.
+     */
+    fun isStartRefused(causeCategory: String?): Boolean = when (causeCategory) {
+        "SecurityException", "ForegroundServiceStartNotAllowedException" -> true
+        else -> false
+    }
+
     fun hasMicrophone(mask: Int): Boolean = mask and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0
 
     /** What is left of [mask] when Android refuses the microphone type to a call that starts off screen. */
