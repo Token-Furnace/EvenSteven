@@ -1013,7 +1013,6 @@
     <string name="counterjoin_offer_original">Originalas</string>
     <string name="counterjoin_offer_replacement">Pakaitalas</string>
     <string name="counterjoin_show_parts">Rodyti pradines dalis</string>
-    <string name="call_checking_security">Tikrinama sauga…</string>
     <string name="unencrypted_call_title">NEŠIFRUOTAS SKAMBUTIS</string>
     <string name="unencrypted_call_audio">Šio skambučio garsas nešifruojamas.</string>
     <string name="unencrypted_call_sip_and_audio">SIP nešifruojamas, šis skambutis taip pat.</string>
