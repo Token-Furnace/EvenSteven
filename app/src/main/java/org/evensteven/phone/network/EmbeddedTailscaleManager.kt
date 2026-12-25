@@ -6,7 +6,6 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -69,6 +68,26 @@ internal fun relayReadyListener(
 ): TailnetBridge.RelayReadyListener = object : TailnetBridge.RelayReadyListener {
     override fun onRelayReady(key: String) {
         post { onReady(key) }
+    }
+}
+
+/**
+ * Passes each wrong-certificate-date event to [onFailure] once, through [post],
+ * discarding stale completions via [stale].
+ *
+ * Kept outside the manager on purpose (#1274, same mistake as #1256): written
+ * inline, `onRelaySetupDateFailure(key, code)` meant the listener's own method,
+ * so one event posted itself to the main thread for ever and the app was never
+ * told. One event must lead to exactly one delivery, empty queue afterwards.
+ */
+internal fun relayDateFailureListener(
+    post: (() -> Unit) -> Unit,
+    onFailure: (String, Int) -> Unit,
+    stale: (String) -> Boolean,
+): TailnetBridge.RelayDateFailureListener = object : TailnetBridge.RelayDateFailureListener {
+    override fun onRelaySetupDateFailure(key: String, code: Int) {
+        if (stale(key)) return
+        post { onFailure(key, code) }
     }
 }
 
@@ -390,7 +409,9 @@ class EmbeddedTailscaleManager(
                     val hostAddr = la.address?.hostAddress?.substringBefore('%') ?: return@forEach
                     addrsArr.put("$hostAddr/${la.prefixLength}")
                 }
-                val mtu = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && lp.mtu > 0) lp.mtu else 1500
+                // minSdk 33 (#851): LinkProperties.mtu is API 29+, so only the
+                // "unset" (0) case still needs the 1500 default.
+                val mtu = if (lp.mtu > 0) lp.mtu else 1500
                 arr.put(
                     JSONObject().apply {
                         put("name", ifName)
@@ -603,11 +624,12 @@ class EmbeddedTailscaleManager(
      * relay and re-probes it, so a certificate rotated expired on a live
      * reused relay surfaces fail-closed (#598 residual) instead of a
      * silently cached port.
-     * On a remote certificate-date failure the bridge returns the
-     * negative [SocksTurnRelayPolicy] setup codes (-2/-3, issue #598
-     * parity with the SOCKS legs); those are passed through verbatim
-     * (never usable ports) so the engine gate renders the dedicated
-     * clock-skew refusal instead of the generic offline detail.
+     * On a remote certificate failure the bridge returns the
+     * negative [SocksTurnRelayPolicy] setup codes (-2/-3 date, issue #598
+     * parity with the SOCKS legs; -4 certificate not trusted, issue
+     * #1116); those are passed through verbatim (never usable ports) so
+     * the engine gate renders the dedicated refusal instead of the
+     * generic offline detail.
      */
     fun ensureSipRelay(remoteHost: String, remotePort: Int, transport: String): Int? {
         if (!bridge.isActive) return null
@@ -646,6 +668,7 @@ class EmbeddedTailscaleManager(
         return when (port) {
             SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
             SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED,
             -> port
             else -> null
         }
@@ -669,12 +692,11 @@ class EmbeddedTailscaleManager(
         if (!dateFailureListenerInstalled.compareAndSet(false, true)) return
         runCatching {
             nativeBridge.installRelayDateFailureListener(
-                object : TailnetBridge.RelayDateFailureListener {
-                    override fun onRelaySetupDateFailure(key: String, code: Int) {
-                        if (relayDateFailureStale(relayEnsureEpoch, relayTestEpoch, key)) return
-                        mainHandler.post { onRelaySetupDateFailure(key, code) }
-                    }
-                }
+                relayDateFailureListener(
+                    post = { mainHandler.post(it) },
+                    onFailure = onRelaySetupDateFailure,
+                    stale = { key -> relayDateFailureStale(relayEnsureEpoch, relayTestEpoch, key) },
+                )
             )
         }.onFailure {
             dateFailureListenerInstalled.set(false)

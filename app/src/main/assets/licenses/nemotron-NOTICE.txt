@@ -1,0 +1,3 @@
+Nemotron 3.5 ASR Streaming 0.6B by NVIDIA Corporation, licensed under the OpenMDW License Agreement 1.1
+Upstream: https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b
+Full licence text: OPENMDW-1.1.txt shipped with this app.

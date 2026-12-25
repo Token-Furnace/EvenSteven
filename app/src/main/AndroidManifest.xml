@@ -211,12 +211,6 @@
                 android:value="Keeps the user's SIP account registered with their own provider so incoming VoIP calls ring." />
         </service>
 
-        <!-- #834: writes up the saved own side after a call. On-device only. -->
-        <service
-            android:name=".service.NearWriteUpJobService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
         <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
@@ -249,13 +243,6 @@
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
             tools:node="remove" />
 
-        <!-- #834: the Moonshine library's own microphone prompt is never used.
-             The class exists only in builds with the engine, hence the ignore. -->
-        <activity
-            android:name="ai.moonshine.voice.MicrophonePermissionActivity"
-            tools:ignore="MissingClass"
-            tools:node="remove" />
-
         <!-- Emergency fallback activity -->
         <activity
             android:name=".ui.EmergencyFallbackActivity"
@@ -265,5 +252,21 @@
             android:finishOnTaskLaunch="false"
             android:theme="@style/Theme.EvenSteven.Transparent"
         />
+
+        <!-- #834: the live-caption engine, in its own :npu process of this app
+             (same signing identity, so no permission is needed); EvenStevenApp
+             returns early there. Engine-free and F-Droid builds have no such
+             class and remove the entry (src/nemotronStub), hence the ignore. -->
+        <service
+            android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
+            android:exported="false"
+            android:process=":npu"
+            tools:ignore="MissingClass" />
+        <!-- libQnnHtpV79Stub.so needs libcdsprpc.so. Undeclared, the linker hides
+             it (targetSdk 36) and the :npu process dies at its start. The manifest
+             merger cannot remove this line; without captions nothing loads it. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
     </application>
 </manifest>

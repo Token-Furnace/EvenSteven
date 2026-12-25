@@ -75,7 +75,9 @@ class ScreeningUiWiring(unittest.TestCase):
 
     def test_role_offer_banner_gating(self):
         self.assertIn("fun CallScreeningBanner", NETWORK)
-        self.assertIn("ScreeningRoleAction.UNAVAILABLE", NETWORK)
+        # Floor 33 (#851): the unsupported-SDK branch is gone; pinned absent
+        # so it cannot be reintroduced.
+        self.assertNotIn("ScreeningRoleAction.UNAVAILABLE", NETWORK)
         self.assertIn("ScreeningRoleAction.ALREADY_HELD", NETWORK)
         # Button shows for both request paths; same reused CTA string.
         self.assertIn("ScreeningRoleAction.REQUEST_SCREENING", NETWORK)
@@ -215,7 +217,7 @@ class ScreeningUiWiring(unittest.TestCase):
                     if ".push." in name or name.endswith(
                             ("UnifiedPushReceiver", "RaiseToForegroundService",
                              # #958 daily refresh of the user's spam lists.
-                             "SpamListRefreshJob")):
+                             "SpamListRefreshJob")) or name == ".service.NearWriteUpJobService":
                         app.remove(node)
             for activity in app.findall("activity"):
                 if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":

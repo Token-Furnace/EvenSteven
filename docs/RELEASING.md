@@ -236,7 +236,12 @@ GitHub never builds or signs the published APKs.
 ```sh
 git checkout --detach vX.Y.Z && git status --porcelain   # must be empty
 # With the two report certificate settings from section 9, or there is no Send button.
-gradle clean :app:assembleRelease -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
+# Every build except engine-free and F-Droid carries the live caption engine.
+# This script fills app/npu-captions (every file is checked against a pinned
+# hash); without it Gradle stops.
+sdkmanager "ndk;30.0.16248370" "cmake;3.31.6"   # once; the script refuses other versions
+bash scripts/build-sherpa-qnn.sh
+gradle clean :app:assembleRelease -PabiSplits=true --no-daemon --console=plain
 # non-Play SMS asset, only when its ship gates pass AND its versionCode
 # offsets are fixed (section 1, "SMS asset"):
 gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true -PabiSplits=true --no-daemon --console=plain
@@ -244,17 +249,20 @@ gradle :app:assembleSmsRoleProofRelease -PsmsRoleProof=true -PsmsProofShip=true 
 
 - [ ] Rename to `evensteven-X.Y.Z-<abi>.apk` (`universal`, `arm64-v8a`,
       `armeabi-v7a`) and, for SMS, the name in SMS-NONPLAY-RELEASE.md.
-- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so --require-lib libmoonshine.so --require-lib libmoonshine-jni.so --require-lib libonnxruntime.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
-      on the signed universal and arm64 APKs of the standard release
-      (CI: "Build and verify captions release splits"). `-PmoonshineEngine`
-      and `-PlinphoneTapNative` add live captions (issue #834); without
-      both, captions cannot work in the published app.
-- [ ] The same command without the four `libmoonshine*`, `libonnxruntime`
-      and `libevensteven_tap` requirements (engine-free: also without
-      `libevensteven_codecs` and `liblinphone.so`) for, when built, the non-Play
-      SMS ship splits (CI: "Verify non-Play SMS ship splits (16 KiB)") and
-      the engine-free release splits (CI: "Build and verify engine-free
-      release splits"). Those builds do not carry captions.
+- [ ] `python3 scripts/verify-16k-apk.py --abi arm64-v8a --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so --require-lib libQnnSystem.so --require-lib libQnnHtpV79Stub.so --require-lib libevensteven_tap.so --require-lib libevensteven_codecs.so --require-zipalign <apk>`
+      on the signed universal and arm64 APKs, the non-Play SMS ones included
+      (CI: "Build and verify published release splits" and "Verify non-Play SMS
+      ship splits (16 KiB)"). `libQnnHtpV79Skel.so` is the Hexagon DSP skeleton,
+      not an Android library, so it is not required.
+- [ ] `python3 scripts/check_npu_captions_apk.py <apk> --expect on` on the same
+      APKs (CI runs it after the 16 KiB gate): the four libQnn files and
+      libsherpa-onnx-jni.so sit in lib/arm64-v8a with the pinned hashes and
+      nowhere else, no libmoonshine*, no libonnxruntime*, and the licence and
+      notice assets are present. Engine-free and F-Droid APKs: `--expect off`.
+- [ ] When built, the engine-free release splits: the same verify-16k command
+      without `libsherpa-onnx-jni.so`, `libQnn*`, `libevensteven_tap`,
+      `libevensteven_codecs` and `liblinphone.so` (CI: "Build and verify
+      engine-free release splits").
 - [ ] `apksigner verify --verbose --print-certs <apk>` on every APK. The
       signer SHA-256 must equal the release certificate digest (section 9).
       Without `keystore.properties` Gradle silently builds an unsigned

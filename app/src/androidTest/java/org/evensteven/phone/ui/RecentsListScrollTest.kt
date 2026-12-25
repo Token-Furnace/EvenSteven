@@ -79,7 +79,9 @@ class RecentsListScrollTest {
                 onClearSelection = {},
                 onDeleteSelected = {},
                 onOpenCard = {},
-                onClearSip = {}
+                onClearSip = {},
+                truncated = false,
+                truncatedCap = 2000
             )
         }
     }
