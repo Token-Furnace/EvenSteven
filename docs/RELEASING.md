@@ -240,6 +240,7 @@ git checkout --detach vX.Y.Z && git status --porcelain   # must be empty
 # (scripts/build-sherpa-qnn.sh OUTDIR, hash-pinned, prints the SHA-256s) and
 # pass it with the one switch. Without -PnpuCaptions the app ships no
 # captions engine at all.
+sdkmanager "ndk;30.0.16248370" "cmake;3.31.6"   # once; the script refuses other versions
 bash scripts/build-sherpa-qnn.sh "$HOME/npu-captions"
 gradle clean :app:assembleRelease -PabiSplits=true -PnpuCaptions="$HOME/npu-captions" -PlinphoneTapNative --no-daemon --console=plain
 # the same build without live captions (no NPU engine bundled at all) simply

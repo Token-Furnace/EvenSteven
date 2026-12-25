@@ -310,6 +310,13 @@ jobs:
           path: ${{ runner.temp }}/npu-captions
           key: sherpa-qnn-${{ hashFiles('scripts/build-sherpa-qnn.sh') }}
 
+      - name: Install the pinned NDK and cmake for it
+        if: steps.sherpa.outputs.cache-hit != 'true'
+        # The versions pinned in scripts/build-sherpa-qnn.sh.
+        run: |
+          SDKMANAGER="$(ls "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          "$SDKMANAGER" --install "ndk;30.0.16248370" "cmake;3.31.6" > /dev/null
+
       - name: Build the NPU captions folder (scripts/build-sherpa-qnn.sh)
         if: steps.sherpa.outputs.cache-hit != 'true'
         run: bash scripts/build-sherpa-qnn.sh "$RUNNER_TEMP/npu-captions"

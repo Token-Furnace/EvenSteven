@@ -26,7 +26,7 @@
 # Usage: build-sherpa-qnn.sh OUTDIR [--print-only]
 #   --print-only  print the SHA-256 of the results without failing on a pin
 #                 mismatch (first run records the hashes)
-# Env: ANDROID_HOME (SDK), ANDROID_NDK_HOME or SDK ndk/30.0.16248370,
+# Env: ANDROID_HOME (SDK) with ndk/30.0.16248370, else ANDROID_NDK_HOME,
 #      SHERPA_QNN_WORK (default: a fresh dir under OUTDIR.parent/.work)
 set -euo pipefail
 
@@ -85,15 +85,16 @@ get() { # url dest
 echo "== toolchain"
 S="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
 [ -d "$S" ] || fail "Android SDK not found at $S (set ANDROID_HOME)"
-NDK="${ANDROID_NDK_HOME:-$(ls -d "$S"/ndk/* 2>/dev/null | sort -V | tail -1)}"
-[ -n "$NDK" ] && [ -d "$NDK" ] || fail "NDK not found under $S/ndk"
+# The pinned NDK first: ANDROID_NDK_HOME often names another one (GitHub's runners).
+NDK="$S/ndk/$PIN_NDK"
+[ -d "$NDK" ] || NDK="${ANDROID_NDK_HOME:-}"
+[ -n "$NDK" ] && [ -d "$NDK" ] || fail "NDK $PIN_NDK not found; install it: sdkmanager 'ndk;$PIN_NDK' 'cmake;$PIN_CMAKE'"
 NDK_REV="$(awk -F'= *' '/^Pkg.Revision/{print $2}' "$NDK/source.properties" 2>/dev/null || true)"
-[ "$NDK_REV" = "$PIN_NDK" ] || fail "NDK revision '$NDK_REV' != pinned $PIN_NDK (native2.log); refusing drift"
+[ "$NDK_REV" = "$PIN_NDK" ] || fail "NDK revision '$NDK_REV' != pinned $PIN_NDK (native2.log); refusing drift; install it: sdkmanager 'ndk;$PIN_NDK'"
 LLVM_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 [ -x "$LLVM_BIN/llvm-strip" ] || fail "llvm-strip not found under $LLVM_BIN"
 CMAKE_BIN="$(ls "$S"/cmake/$PIN_CMAKE/bin/cmake 2>/dev/null | head -1)"
-[ -n "$CMAKE_BIN" ] || CMAKE_BIN="$(command -v cmake || true)"
-[ -n "$CMAKE_BIN" ] || fail "cmake $PIN_CMAKE not found (SDK cmake or PATH)"
+[ -n "$CMAKE_BIN" ] || fail "cmake $PIN_CMAKE not found under $S/cmake; install it: sdkmanager 'cmake;$PIN_CMAKE'"
 echo "ndk=$NDK_REV cmake=$("$CMAKE_BIN" --version | head -1)"
 
 echo "== sherpa source (pinned commit)"
