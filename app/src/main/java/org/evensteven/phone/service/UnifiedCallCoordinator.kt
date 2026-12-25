@@ -3350,9 +3350,16 @@ class UnifiedCallCoordinator(
         Toast.makeText(appContext, lostText, Toast.LENGTH_LONG).show()
         recordPendingBye(info)
         val accountId = (info.lineId as? CallLineId.Sip)?.accountId
-        val transportAlive =
-            accountId != null &&
-                _accountStatuses.value[accountId]?.state == RegistrationState.REGISTERED
+        // #1227 F7: a stale REGISTERED snapshot is not proof of a live
+        // transport (silent socket death outruns the status callback).
+        // Only a fresh REGISTERED transition counts as alive; otherwise
+        // the first hangup is deferred below (RFC 3261 section 12/15.1).
+        val transportAlive = SipCallTransitions.transportCountsAlive(
+            registeredNow = accountId != null &&
+                _accountStatuses.value[accountId]?.state == RegistrationState.REGISTERED,
+            lastRegisteredTransitionMs = accountId?.let { lastRegisteredTransitionMs[it] },
+            nowMs = SystemClock.elapsedRealtime(),
+        )
         if (transportAlive) {
             requestSipEnd(info.callId, DisconnectCause.ERROR, reasonText = lostText)
         } else {
@@ -3367,6 +3374,21 @@ class UnifiedCallCoordinator(
             // locally now (best-effort; offline the hold re-INVITE cannot be
             // delivered, but the local pause stops transmission regardless).
             engine?.setHold(info.callId, true)
+            // #1227 F2: pause alone is engine-dependent for capture; mute
+            // stops mic send on both engines. Video send stops with the
+            // pause. The engines reset mute per call start, so this cannot
+            // leak into a later call.
+            engine?.setMute(true)
+            // #1227 F1: stash the ending call's facts BEFORE the local
+            // finish clears it, so the Recents row is still written exactly
+            // once when the deferred BYE finally ends the dialog (or when
+            // the tracker discharges without a callback).
+            deferredEndHistory[info.callId] = sipCallById(info.callId) ?: info
+            // #1227 F1: write the Recents row exactly once, here — the later
+            // engine onCallEnded finds no active call (cleared below) and
+            // would early-return without a row. The stash is consumed by
+            // that late callback so nothing double-writes.
+            writeDeferredEndHistoryRow(info.callId, lostText)
             finishSipEndLocally(info.callId, DisconnectCause.ERROR, lostText)
         }
     }
@@ -3396,6 +3418,19 @@ class UnifiedCallCoordinator(
     // #1227: BYEs owed for calls the media watchdog ended while the network
     // was gone; retried once the account registers again (see PendingBye).
     private val pendingByes = PendingByeTracker()
+
+    // #1227 F1: history snapshot of a locally finished call whose engine
+    // callback has not arrived yet (deferred BYE). Consumed exactly once —
+    // by the late onCallEnded, or by the tracker discharge paths — so the
+    // Recents row is written even though the active call was already
+    // cleared at local finish. ConcurrentHashMap: written on the watchdog
+    // (Main) path, read on engine callback threads.
+    private val deferredEndHistory = ConcurrentHashMap<String, UnifiedCallInfo>()
+
+    // #1227 F7: last transition INTO REGISTERED per account (elapsedRealtime),
+    // stamped in onRegistrationChanged; read at media-loss time. See
+    // SipCallTransitions.transportCountsAlive.
+    private val lastRegisteredTransitionMs = ConcurrentHashMap<String, Long>()
 
     private val sipEnds = SipEndRequests { check ->
         scope.launch {
@@ -3473,6 +3508,43 @@ class UnifiedCallCoordinator(
             reason = boundedText,
         )
         clearSipActiveCall(callId)
+    }
+
+    /**
+     * #1227 F1: history row for a call finished locally while the BYE was
+     * deferred (offline media-loss end). classifyEnded with mediaLost=true,
+     * cause ERROR and the connection-lost text so the row says FAILED with
+     * the honest reason; the later engine callback finds no active call and
+     * must not double-write (the stash is consumed there instead).
+     */
+    private fun writeDeferredEndHistoryRow(callId: String, lostText: String) {
+        val snap = deferredEndHistory[callId] ?: return
+        val nowMs = System.currentTimeMillis()
+        val ended = SipCallTransitions.classifyEnded(
+            snap,
+            nowMs,
+            SipCallTransitions.EndedCause.OTHER,
+            elapsedEndMs = SystemClock.elapsedRealtime(),
+            endReason = SipEndReason.parse(""),
+            locallyEnded = true,
+            disconnectCause = DisconnectCause.ERROR,
+            mediaLost = true,
+            localReasonText = lostText,
+        )
+        val accountId = (snap.lineId as? CallLineId.Sip)?.accountId.orEmpty()
+        callLogRepository.addSipCallRecord(
+            remoteNumber = snap.remoteNumber,
+            remoteName = snap.remoteName,
+            accountId = accountId,
+            accountLabel = snap.lineLabel,
+            direction = ended.direction,
+            timestampMs = nowMs,
+            durationSec = ended.durationSec,
+            nameSource = snap.nameSource,
+            causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim),
+        )
+        // Consume: a late onCallEnded for this key no-ops on the stash.
+        deferredEndHistory.remove(callId)
     }
 
     private fun requestSipEnd(callId: String, cause: Int, reasonText: String? = null) {
@@ -4538,7 +4610,10 @@ class UnifiedCallCoordinator(
         // (The #755 branch's onRegistrationAnswered is the sharper signal once
         // it lands; the tracker's single-shot due-clear keeps that switch safe.)
         if (status.state == RegistrationState.REGISTERED && previousState != RegistrationState.REGISTERED) {
-            retryPendingByes(status.accountId)
+            lastRegisteredTransitionMs[status.accountId] = SystemClock.elapsedRealtime()
+            // #1227 F4: engine callbacks arrive off-Main; the retry runs on
+            // the coordinator scope, never inline on this thread.
+            scope.launch { retryPendingByes(status.accountId) }
         }
     }
 
@@ -4555,27 +4630,90 @@ class UnifiedCallCoordinator(
         pendingByes.record(info.callId, accountId, SystemClock.elapsedRealtime())
         scope.launch {
             delay(PendingByeTracker.WINDOW_MS)
-            if (pendingByes.expire(SystemClock.elapsedRealtime()).contains(info.callId)) {
-                val owner = engine
-                if (owner != null && owner.hasCall(info.callId)) {
-                    owner.hangup(info.callId)
-                    onSipLog("sip_bye_retry_expired_sent")
-                } else {
-                    onSipLog("sip_bye_retry_expired")
-                }
+            retryExpiredByes(SystemClock.elapsedRealtime())
+        }
+        // #1227 c): a call that recovered before the retry must never be
+        // BYEd. The watchdog stopped at local finish, so probe the engine
+        // stats for fresh received RTP; advancing counters mean the dialog
+        // is live again — cancel the debt without a hangup (RFC 3261 15.1:
+        // BYE for a live dialog would end a working call).
+        scope.launch { watchDeferredCallRecovery(info.callId) }
+    }
+
+    private suspend fun watchDeferredCallRecovery(callId: String) {
+        var baselinePackets: Long? = null
+        var baselineBytes: Long? = null
+        repeat((PendingByeTracker.WINDOW_MS / 5_000L).toInt()) {
+            delay(5_000L)
+            if (!pendingByes.hasPending(callId)) return@repeat
+            val owner = engine ?: return@repeat
+            if (!owner.hasCall(callId)) return@repeat
+            val stats = owner.getCallStats(callId) ?: return@repeat
+            val packets = stats.packetsRecv.toLong()
+            val bytes = stats.bytesRecv.toLong()
+            if (baselinePackets == null) {
+                baselinePackets = packets
+                baselineBytes = bytes
+            } else if (packets != baselinePackets || bytes != baselineBytes) {
+                pendingByes.confirmDone(callId)
+                onSipLog("sip_bye_retry_call_alive")
+                return@repeat
             }
         }
     }
 
+    /**
+     * #1227 F3: one retry attempt for [callId]; the debt is discharged only
+     * when the engine accepted the hangup (Boolean true) or the dialog is
+     * already gone (!hasCall). A refused hangup re-queues via [deferRetry]
+     * so the next registration transition retries; nothing is dropped
+     * single-shot. Never BYE twice: success confirms once, idempotent.
+     */
+    private fun attemptPendingBye(callId: String): Boolean {
+        val owner = engine ?: return false
+        if (!owner.hasCall(callId)) {
+            pendingByes.confirmDone(callId)
+            onSipLog("sip_bye_retry_no_call")
+            return true
+        }
+        val accepted = runCatching { owner.hangup(callId) }.getOrDefault(false)
+        if (accepted) {
+            pendingByes.confirmDone(callId)
+            onSipLog("sip_bye_retry_sent")
+            return true
+        }
+        pendingByes.deferRetry(callId, SystemClock.elapsedRealtime())
+        onSipLog("sip_bye_retry_refused")
+        return false
+    }
+
     private fun retryPendingByes(accountId: String) {
         val due = pendingByes.dueForRegistration(accountId, SystemClock.elapsedRealtime())
-        val owner = engine
-        for (callId in due) {
-            if (owner != null && owner.hasCall(callId)) {
-                owner.hangup(callId)
-                onSipLog("sip_bye_retry_sent")
-            } else {
-                onSipLog("sip_bye_retry_no_call")
+        for (callId in due) attemptPendingBye(callId)
+    }
+
+    /**
+     * #1227 F3 expiry: past the window the debt retries the final hangup a
+     * bounded number of times (extension grants) before giving up honestly.
+     */
+    private fun retryExpiredByes(nowMs: Long) {
+        val expired = pendingByes.allPending().filter { pendingByes.pastDeadline(it, nowMs) }
+        for (callId in expired) {
+            if (attemptPendingBye(callId)) continue
+            // Refused at expiry: grant bounded extensions, then give up.
+            val failures = pendingByes.failureCount(callId)
+            if (failures >= 3) {
+                pendingByes.confirmDone(callId)
+                onSipLog("sip_bye_retry_expired_giveup")
+                continue
+            }
+            pendingByes.extendDeadline(
+                callId, SystemClock.elapsedRealtime() + PendingByeTracker.EXPIRY_EXTENSION_MS
+            )
+            onSipLog("sip_bye_retry_expired_extend")
+            scope.launch {
+                delay(PendingByeTracker.EXPIRY_EXTENSION_MS)
+                retryExpiredByes(SystemClock.elapsedRealtime())
             }
         }
     }

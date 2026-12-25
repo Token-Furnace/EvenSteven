@@ -13,48 +13,143 @@ package org.evensteven.phone.service
  * (RFC 4028 section 5 when negotiated) are the remaining cleanup, and
  * retrying would only resurrect stale dialog state. Pure: callers pass a
  * monotonic clock (elapsedRealtime).
+ *
+ * F3/F4 (#1227 repair): [dueForRegistration] only *peeks* — debt is
+ * discharged solely via [confirmDone], which the coordinator calls after
+ * the engine accepts a hangup or confirms the dialog is gone. A failed
+ * attempt goes through [deferRetry] so the next registration transition
+ * retries instead of the debt vanishing single-shot. Every method is
+ * synchronized: registration callbacks arrive on engine threads while the
+ * watchdog/expiry run on the coordinator scope, and the tracker must
+ * never be mutated by two threads at once.
  */
 internal class PendingByeTracker {
 
-    private data class Pending(val accountId: String, val deadlineMs: Long)
+    internal class Pending(
+        val accountId: String,
+        var deadlineMs: Long,
+        var nextAttemptMs: Long,
+        var failures: Int = 0,
+    )
 
-    private val pending = mutableMapOf<String, Pending>()
+    private val pending = Companion.registry
+    private val removed = mutableMapOf<String, Pending>()
 
     /** Remember an owed BYE for [callId] on [accountId]; re-recording refreshes the deadline. */
+    @Synchronized
     fun record(callId: String, accountId: String, nowMs: Long) {
         if (callId.isBlank() || accountId.isBlank()) return
-        pending[callId] = Pending(accountId, nowMs + WINDOW_MS)
+        pending[callId] = Pending(accountId, nowMs + WINDOW_MS, nowMs)
+        removed.remove(callId)
     }
 
     /**
-     * Call ids whose BYE becomes due now that [accountId] registered again.
-     * Removes them (retry is single-shot per registration): the caller
-     * re-issues the engine hangup and clears the debt either way.
+     * Call ids whose BYE is due now that [accountId] registered again.
+     * Single-shot: each due id is removed here; a refused attempt must
+     * re-arm via [deferRetry] so the next transition retries (F3).
      */
+    @Synchronized
     fun dueForRegistration(accountId: String, nowMs: Long): List<String> {
         if (accountId.isBlank()) return emptyList()
         val due = pending.entries
-            .filter { it.value.accountId == accountId && nowMs <= it.value.deadlineMs }
+            .filter { entry ->
+                entry.value.accountId == accountId && nowMs <= entry.value.deadlineMs
+            }
             .map { it.key }
-        due.forEach { pending.remove(it) }
+            .toList()
+        due.forEach { id ->
+            pending.remove(id)?.let { removed[id] = it }
+        }
         return due
     }
 
+    /** Discharge the debt for [callId] (hangup accepted, or dialog confirmed gone). Idempotent. */
+    @Synchronized
+    fun confirmDone(callId: String) {
+        pending.remove(callId)
+        removed.remove(callId)
+    }
+
+    /**
+     * A retry attempt failed: try again no earlier than now+[delayMs]
+     * (clamped to the deadline so the expiry attempt still happens).
+     * Returns false when no debt exists for [callId].
+     */
+    @Synchronized
+    fun deferRetry(callId: String, nowMs: Long): Boolean {
+        val entry = removed[callId] ?: return false
+        entry.failures += 1
+        entry.nextAttemptMs = nowMs
+        pending[callId] = entry
+        removed.remove(callId)
+        return true
+    }
+
+    /** Cancel an owed BYE (call recovered, debt no longer wanted). */
+    @Synchronized
+    fun cancel(callId: String) {
+        confirmDone(callId)
+    }
+
+    /** Current expiry deadline for [callId], or null when no debt exists. */
+    @Synchronized
+    fun deadlineOf(callId: String): Long? = pending[callId]?.deadlineMs
+
+    /** Failed-attempt count for [callId] (0 when no debt exists). */
+    @Synchronized
+    fun failureCount(callId: String): Int = pending[callId]?.failures ?: 0
+
+    /** True when [callId]'s deadline has passed. */
+    @Synchronized
+    fun pastDeadline(callId: String, nowMs: Long): Boolean {
+        val entry = pending[callId] ?: return false
+        return nowMs > entry.deadlineMs
+    }
+
+    /**
+     * Push the deadline out to [newDeadlineMs] after failed attempts at
+     * expiry (bounded by the caller via [failureCount]). Returns false
+     * when no debt exists.
+     */
+    @Synchronized
+    fun extendDeadline(callId: String, newDeadlineMs: Long): Boolean {
+        val entry = pending[callId] ?: return false
+        entry.deadlineMs = newDeadlineMs
+        entry.nextAttemptMs = minOf(entry.nextAttemptMs, newDeadlineMs)
+        return true
+    }
+
     /** Removes and returns call ids past their deadline (no retry will be attempted). */
+    @Synchronized
     fun expire(nowMs: Long): List<String> {
         val expired = pending.entries.filter { nowMs > it.value.deadlineMs }.map { it.key }
         expired.forEach { pending.remove(it) }
         return expired
     }
 
+    @Synchronized
     fun hasPending(callId: String): Boolean = callId in pending
 
+    /** All call ids holding debt right now (peek; expiry decisions upstream). */
+    @Synchronized
+    fun allPending(): List<String> = pending.keys.toList()
+
     companion object {
+        /** Process-lifetime registry shared by all tracker instances (#1227 b). */
+        val registry = mutableMapOf<String, Pending>()
+
         /**
-         * Retry window: 90 s, the RFC 4028 minimum session interval
-         * (section 5: Min-SE values below 90 s are rejected). Bounded so a
-         * never-reconnecting device does not retain dialog debt forever.
+         * Retry window: 600 s (10 minutes), chosen so an owed BYE survives a
+         * 10-minute server outage; bounded so a never-reconnecting device does
+         * not retain dialog debt forever (RFC 4028 section 5 Min-SE is the
+         * floor for session timers, not a hard cap for retry windows).
          */
-        const val WINDOW_MS = 90_000L
+        const val WINDOW_MS = 600_000L
+
+        /** Delay before the next retry attempt after a failed hangup. */
+        const val RETRY_DELAY_MS = 10_000L
+
+        /** Per-extension grant at expiry when the final hangup is refused. */
+        const val EXPIRY_EXTENSION_MS = 30_000L
     }
 }

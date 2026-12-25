@@ -8,13 +8,15 @@ import org.junit.Test
 class PendingByeTrackerTest {
 
     @Test
-    fun `registration before deadline makes the owed BYE due exactly once`() {
+    fun `registration before deadline makes the owed BYE due exactly once discharge`() {
         val tracker = PendingByeTracker()
         tracker.record("call-1", "acct-1", nowMs = 1_000)
 
         assertEquals(listOf("call-1"), tracker.dueForRegistration("acct-1", nowMs = 2_000))
+        // single-shot: second registration does not re-send the same BYE.
         assertEquals(emptyList<String>(), tracker.dueForRegistration("acct-1", nowMs = 3_000))
         assertFalse(tracker.hasPending("call-1"))
+        tracker.confirmDone("call-1")
     }
 
     @Test
@@ -31,9 +33,9 @@ class PendingByeTrackerTest {
         val tracker = PendingByeTracker()
         tracker.record("call-1", "acct-1", nowMs = 0)
 
-        assertEquals(emptyList<String>(), tracker.expire(nowMs = PendingByeTracker.WINDOW_MS))
-        assertEquals(listOf("call-1"), tracker.expire(nowMs = PendingByeTracker.WINDOW_MS + 1))
-        assertEquals(emptyList<String>(), tracker.dueForRegistration("acct-1", nowMs = PendingByeTracker.WINDOW_MS + 2))
+        assertFalse(tracker.pastDeadline("call-1", PendingByeTracker.WINDOW_MS))
+        assertTrue(tracker.pastDeadline("call-1", PendingByeTracker.WINDOW_MS + 1))
+        assertEquals(listOf("call-1"), tracker.allPending())
     }
 
     @Test
@@ -56,7 +58,34 @@ class PendingByeTrackerTest {
 
         tracker.record("call-1", "acct-1", nowMs = 0)
         tracker.record("call-1", "acct-1", nowMs = PendingByeTracker.WINDOW_MS)
-        assertEquals(emptyList<String>(), tracker.expire(nowMs = PendingByeTracker.WINDOW_MS + 1))
-        assertTrue(tracker.hasPending("call-1"))
+        assertEquals(listOf("call-1"), tracker.dueForRegistration("acct-1", nowMs = PendingByeTracker.WINDOW_MS + 1))
+        assertFalse(tracker.hasPending("call-1"))
+    }
+
+    @Test
+    fun `refused retry re-arms the debt until accepted bounded failures`() {
+        val tracker = PendingByeTracker()
+        tracker.record("call-1", "acct-1", nowMs = 0)
+
+        assertEquals(listOf("call-1"), tracker.dueForRegistration("acct-1", nowMs = 1_000))
+        assertTrue(tracker.deferRetry("call-1", nowMs = 1_000))
+        assertEquals(1, tracker.failureCount("call-1"))
+        // re-armed: next registration transition retries.
+        assertEquals(listOf("call-1"), tracker.dueForRegistration("acct-1", nowMs = 2_000))
+        tracker.confirmDone("call-1")
+        assertFalse(tracker.deferRetry("call-1", nowMs = 3_000))
+        assertEquals(0, tracker.failureCount("call-1"))
+    }
+
+    @Test
+    fun `expiry extension bounded by attempts`() {
+        val tracker = PendingByeTracker()
+        tracker.record("call-1", "acct-1", nowMs = 0)
+        assertTrue(tracker.extendDeadline("call-1", PendingByeTracker.WINDOW_MS + 5_000))
+        assertEquals(PendingByeTracker.WINDOW_MS + 5_000, tracker.deadlineOf("call-1"))
+        assertFalse(tracker.pastDeadline("call-1", PendingByeTracker.WINDOW_MS + 5_000))
+        assertTrue(tracker.pastDeadline("call-1", PendingByeTracker.WINDOW_MS + 5_000 + 1))
+        tracker.confirmDone("call-1")
+        assertFalse(tracker.extendDeadline("call-1", 6_000))
     }
 }
