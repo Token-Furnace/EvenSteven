@@ -1219,6 +1219,7 @@ private fun EvenStevenMainScreen(
                                             Modifier
                                         }
                                     )
+                                )
                                 if (compactSearch && searchQuery.isNotEmpty()) {
                                     IconButton(
                                         onClick = { searchQuery = "" },
