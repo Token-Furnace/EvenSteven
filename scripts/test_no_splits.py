@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -189,17 +190,8 @@ jobs:
         self.assert_problem("googlePush")
 
     def test_temporary_entry_unused_fails(self):
-        p = self.root / "settings.gradle.kts"
-        text = p.read_text(encoding="utf-8")
-        p.write_text(text.replace('providers.gradleProperty("smsProofShip")',
-                                  'providers.gradleProperty("zzzRemoved")'),
-                     encoding="utf-8")
-        q = self.root / "app" / "build.gradle.kts"
-        text = q.read_text(encoding="utf-8")
-        q.write_text(text.replace('providers.gradleProperty("smsProofShip")',
-                                  'providers.gradleProperty("zzzRemoved")'),
-                     encoding="utf-8")
-        self.assert_problem("smsProofShip")
+        with mock.patch.dict(ns.TEMPORARY, {"tmpFixtureSwitch": "test only"}):
+            self.assert_problem("tmpFixtureSwitch")
 
 
 if __name__ == "__main__":
