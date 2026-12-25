@@ -3362,6 +3362,11 @@ class UnifiedCallCoordinator(
             // far leg persisted). Finish locally now; the owed BYE goes out on
             // re-registration (or at the tracker deadline) via retryPendingByes.
             onSipLog("sip_bye_deferred_offline")
+            // #1227 pt2: stop capture/egress at once. The dialog survives in
+            // the stack until the deferred BYE, so pause the engine call
+            // locally now (best-effort; offline the hold re-INVITE cannot be
+            // delivered, but the local pause stops transmission regardless).
+            engine?.setHold(info.callId, true)
             finishSipEndLocally(info.callId, DisconnectCause.ERROR, lostText)
         }
     }
