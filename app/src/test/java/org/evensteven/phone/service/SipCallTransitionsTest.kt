@@ -582,6 +582,34 @@ class SipCallTransitionsTest {
         )
     }
 
+    @Test
+    fun encryption_whileUnansweredMarksEarlyMediaFlowingSticky() {
+        val current = sipCall(phase = CallPhase.RINGING)
+
+        val updated = SipCallTransitions.encryption(
+            current, callId, SipMediaEncryption.NONE, false, ""
+        )
+
+        assertEquals(true, updated?.earlyMediaFlowing)
+        // A later publication keeps the marker (sticky) pre-answer.
+        val again = SipCallTransitions.encryption(
+            updated!!, callId, SipMediaEncryption.SRTP, true, "SAS"
+        )
+        assertEquals(true, again?.earlyMediaFlowing)
+        assertEquals(SipMediaEncryption.SRTP, again?.mediaEncryption)
+    }
+
+    @Test
+    fun encryption_whileAnsweredDoesNotMarkEarlyMediaFlowing() {
+        val current = sipCall(phase = CallPhase.ACTIVE, connectedAtMs = 5L)
+
+        val updated = SipCallTransitions.encryption(
+            current, callId, SipMediaEncryption.NONE, false, ""
+        )
+
+        assertEquals(false, updated?.earlyMediaFlowing)
+    }
+
     // =========================================================================
     // answer(current, callId, canVideo); canVideo = requested && permission,
     // combined by the caller exactly as the original answerSipCall did.
@@ -3620,6 +3648,33 @@ class SipCallTransitionsTest {
     }
 
     @Test
+    fun classifyEnded_answeredThenPeerBye_outgoingWithoutFailureText() {
+        // RFC 3261 section 15: the engine reports a peer BYE without a SIP code.
+        val bye = SipEndReason.parse("Call ended")
+
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = bye
+        )
+
+        assertEquals(CallDirection.OUTGOING, ended.direction)
+        assertFalse(ended.failed)
+        assertNull(ended.failureCodeLine)
+        assertEquals(SipCallTransitions.TelecomDisconnectText(), SipCallTransitions.telecomDisconnectText(bye))
+    }
+
+    @Test
+    fun classifyEnded_answeredThenSignallingLost_failed() {
+        // A blanket "answered means not failed" rule would hide these.
+        for (text in listOf("SIP 503 IO error", "SIP 408 Request timeout", "SIP 481 Call Does Not Exist")) {
+            val ended = SipCallTransitions.classifyEnded(
+                outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = SipEndReason.parse(text)
+            )
+            assertEquals(text, CallDirection.FAILED, ended.direction)
+            assertTrue(text, ended.failed)
+        }
+    }
+
+    @Test
     fun classifyEnded_answeredQ850Cause0SuppressedText_notFailed() {
         // #1102: answered BYE Q.850 cause=0 reaches the coordinator as
         // code-less suppressed text -> normal outgoing, not FAILED.
@@ -3669,6 +3724,31 @@ class SipCallTransitionsTest {
 
         assertEquals(CallDirection.FAILED, ended.direction)
         assertTrue(ended.failed)
+    }
+
+    @Test
+    fun classifyEnded_connectionLostMidCall_rowSaysSoLikeTheMessage() {
+        // Emulator, 23 December 2026: the message said "Connection lost", the
+        // Recents row "Call not connected", although the call had connected.
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 100_000L), 165_000L, endReason = SipEndReason.parse("Call ended"),
+            mediaLost = true, disconnectCause = DisconnectCause.ERROR, localReasonText = "Connection lost"
+        )
+        assertEquals("Connection lost", ended.failureReasonMain)
+        assertEquals("Connection lost", CallFailureDisplay.lines(
+            ended.failureFields, CallTransportType.SIP,
+            CallFailureDisplay.Words("Call not connected", "Call declined", "Number not found")).main)
+        assertEquals("code 1", ended.failureCodeLine)
+    }
+
+    @Test
+    fun classifyEnded_finalSipCode_keepsTheReportedPhraseOverOurOwnText() {
+        val ended = SipCallTransitions.classifyEnded(
+            outgoingSip(connectedAtMs = 0L), 165_000L, endReason = SipEndReason.parse("SIP 486 Busy Here"),
+            localReasonText = "Connection lost"
+        )
+        assertEquals("Busy Here", ended.failureReasonMain)
+        assertNull(ended.failureFields?.telecomDescription)
     }
 
     @Test

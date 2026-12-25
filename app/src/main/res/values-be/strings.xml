@@ -92,10 +92,19 @@
     <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">Выклік адхілены: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Выклік ад %1$s адхілены: гэтая лінія патрабуе шыфравання, а абанент яго не прапанаваў.</string>
     <string name="route_err_cellular_failed">Не ўдалося здзейсніць выклік праз SIM у Android Telecom.</string>
-    <string name="call_fail_title_failed">Выклік не ўдаўся</string>
+    <string name="call_not_connected">Выклік не злучаны</string>
+    <string name="call_declined">Выклік адхілены</string>
+    <string name="call_number_not_found">Нумар не знойдзены</string>
+    <string name="call_failure_more_info">Падрабязней</string>
+    <string name="call_failure_network_said">Адказ сеткі: %1$s</string>
+    <string name="call_failure_android_said">Адказ Android: %1$s</string>
+    <string name="call_again">Патэлефанаваць зноў</string>
     <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
     <string name="dialpad_line_offline">%1$s не ў сетцы</string>
     <string name="dialpad_sim_no_service">%1$s не мае сеткі</string>
@@ -130,6 +139,7 @@
     <string name="phase_dialing">Выклік…</string>
     <string name="phase_ringing">Гудкі…</string>
     <string name="phase_incoming">Уваходны званок</string>
+    <string name="call_waiting">Выклік чакае</string>
     <string name="phase_connecting">Злучэнне…</string>
     <string name="phase_active">Ідзе размова</string>
     <string name="phase_on_hold">На ўтрыманні</string>
@@ -296,6 +306,8 @@
     <string name="messages_no_sip_hint">Уключыце і зарэгіструйце SIP-акаўнт у Наладах для абмену паведамленнямі</string>
     <string name="messages_new">Новае SIP-паведамленне</string>
     <string name="messages_from_account">Адправіць праз SIP-акаўнт</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI або нумар (напр. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Паведамленне</string>
     <string name="messages_send">Адправіць</string>
@@ -312,6 +324,7 @@
     <string name="messages_composer_picture">адпраўляецца адным паведамленнем з выявай</string>
     <string name="msg_err_invalid_target">Увядзіце карэктны SIP URI або нумар</string>
     <string name="msg_err_empty_body">Паведамленне не можа быць пустым</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -341,6 +354,8 @@
     <string name="msgserver_failed">Не ўдалося выканаць спалучэнне. Пакажыце новы код і паспрабуйце яшчэ раз.</string>
     <string name="mailbox_no_number">Сюды пакуль не могуць прыходзіць паведамленні: увядзіце вышэй 10-значны нумар тэлефона (DID) гэтай лініі.</string>
     <string name="mailbox_other_number">Прыйшлі паведамленні для іншага нумара, яны не паказаны. Праверце 10-значны нумар тэлефона (DID) вышэй.</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -359,6 +374,7 @@
     <string name="msg_status_not_confirmed">Не пацверджана</string>
     <string name="notif_carrier_reply">Адказаць</string>
     <string name="notif_carrier_not_sent">Не адпраўлена: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -459,6 +475,9 @@
     <string name="battery_opt_title">Уключана аптымізацыя батарэі</string>
     <string name="battery_opt_subtitle">Дадайце EvenSteven у выключэнні для надзейных уваходных SIP-званкоў</string>
     <string name="battery_opt_action">Налады</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Уваходныя званкі не могуць выкарыстоўваць увесь экран</string>
     <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
     <string name="sip_log_copy">Капіяваць лог</string>
@@ -725,6 +744,7 @@
     <string name="messages_mms_tap_to_retry">Націсніце, каб паўтарыць спампоўку</string>
     <string name="messages_mms_picture_not_sent">Фота нельга даслаць</string>
     <string name="messages_mms_gif_still_notice">Анімаваны малюнак занадта вялікі для SIM; будзе адпраўлены толькі нерухомы малюнак.</string>
+    <string name="messages_mms_video_too_large">Відэа занадта вялікае для SIM; нічога не адпраўлена.</string>
     <string name="messages_mms_group_reply_sender_only">Групавое паведамленне, але ваш уласны нумар невядомы. Адказ атрымае толькі адпраўнік.</string>
     <string name="messages_mms_picture_unavailable">Фота недаступнае</string>
     <string name="messages_mms_picture_message">Фотапаведамленне</string>
@@ -998,7 +1018,6 @@
     <string name="exit_prompt_title">EvenSteven нечакана спыніўся</string>
     <string name="exit_prompt_body">Кароткая справаздача дапаможа гэта выправіць. Вы можаце прачытаць яе перад адпраўкай.</string>
     <string name="exit_prompt_not_now">Не зараз</string>
-    <string name="call_checking_security">Праверка бяспекі…</string>
     <string name="unencrypted_call_title">НЕЗАШЫФРАВАНЫ ВЫКЛІК</string>
     <string name="unencrypted_call_audio">Гук гэтага выкліку не зашыфраваны.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашыфраваны, і гэты выклік таксама.</string>

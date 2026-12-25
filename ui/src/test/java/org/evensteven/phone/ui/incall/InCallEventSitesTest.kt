@@ -1,4 +1,4 @@
-package org.evensteven.phone.diagnostics
+package org.evensteven.phone.ui.incall
 
 import org.evensteven.remotecontrol.EvenStevenEvent
 import org.evensteven.remotecontrol.EvenStevenEventDispatcher
