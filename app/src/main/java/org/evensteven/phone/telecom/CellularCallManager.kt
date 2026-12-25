@@ -119,6 +119,15 @@ class CellularCallManager(
     // every answerer, so the #1207 answer-window guard must arm on this
     // platform transition too, not only in the app's own Answer funnel.
     private val onSimCallAnswered: () -> Unit = {},
+    // #1230 gap B: ring-time mute-arm seeding (snapshot + muted-since-ring
+    // latch) for an incoming SIM call, regardless of quiet/silent screening.
+    // Seeding must exist before the answer funnel can fire, so it runs even
+    // where the pause-gated callback below is skipped for quiet calls.
+    private val onSimRingMuteSeed: () -> Unit = {},
+    // #1230 gap A hygiene: the tracked SIM call stopped ringing without an
+    // answer (declined, missed, caller hung up), so its ring-time arms never
+    // reach the funnel and must not go stale until the next ring.
+    private val onSimRingEnded: () -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val dtmf = CellularDtmf<Call>(
@@ -257,6 +266,15 @@ class CellularCallManager(
     private val simCallAnswerFired = HashSet<Call>()
 
     /**
+     * #1230 gap A hygiene: tracked calls that were seen ringing. A ringing call
+     * that is released without the answer funnel having fired ended without an
+     * answer (declined, missed, caller hung up), so its ring-time mute arms are
+     * cleared through [onSimRingEnded] instead of going stale. Entries die with
+     * the call (releaseCall), like the other per-call maps.
+     */
+    private val simCallRangSeen = HashSet<Call>()
+
+    /**
      * 3-layer isolation guard: ensures self-managed SIP calls can NEVER be double-handled
      * as cellular calls by EvenStevenInCallService.
      */
@@ -291,6 +309,13 @@ class CellularCallManager(
         callIds[call] = callId
         incomingCallFlags[call] = call.stateCompat() == Call.STATE_RINGING // #833 B2 fallback direction
         simCallPrevStates[call] = call.stateCompat()
+        // #1230 gap B: seed the ring-time mute arms (snapshot + muted-since-ring
+        // latch) for every incoming SIM call regardless of quiet/silent
+        // screening, BEFORE the already-answered-at-add funnel below can fire
+        // (a quiet call never reaches the !quiet gate at the pause site below,
+        // and refreshState's late pause re-arms after the funnel). Outgoing
+        // calls never seed: the answer flip is incoming-answered only.
+        if (isIncomingSimCall(call) || call.stateCompat() == Call.STATE_RINGING) onSimRingMuteSeed()
         // #1230: a call added already answered (quiet call answered on a watch
         // or headset shows up now) never saw a ringing state here: fire the
         // platform answer funnel once for it too, whoever answered it.
@@ -400,6 +425,10 @@ class CellularCallManager(
         simCallPrevStates[c] = newState
         if (c.parent != null) return
         if (!isIncomingSimCall(c)) return
+        // #1230 gap A hygiene: remember every tracked incoming call seen
+        // ringing (at add or on a later ringing transition) so its release
+        // without an answer can clear the ring-time mute arms.
+        if (newState == Call.STATE_RINGING) simCallRangSeen.add(c)
         if (newState !in ANSWERED_STATES) return
         if (!fromAdd && prev != Call.STATE_RINGING) return
         if (simCallAnswerFired.add(c)) onSimCallAnswered()
@@ -409,6 +438,27 @@ class CellularCallManager(
         val details = c.details
         if (details != null) return captureIsIncoming(c, details)
         return incomingCallFlags[c] == true
+    }
+
+    /**
+     * #1230 gap A: a tracked incoming SIM call is still ringing or unanswered
+     * (not yet ACTIVE/HOLDING, not disconnected/disconnecting) — the window in
+     * which a mute=true apply to the SIP primary must arm the muted-since-ring
+     * latch. Reads the tracked calls directly, NOT the display snapshot: quiet
+     * or silent-screened calls are filtered out of the snapshot's primary, so
+     * the snapshot alone cannot see them ringing. Outgoing calls never open the
+     * window: the answer flip is incoming-answered only.
+     */
+    fun simCallRingingOrUnanswered(): Boolean {
+        for (call in calls) {
+            if (call.parent != null) continue
+            if (!isIncomingSimCall(call) && call.stateCompat() != Call.STATE_RINGING) continue
+            val state = call.stateCompat()
+            if (state !in ANSWERED_STATES &&
+                state != Call.STATE_DISCONNECTED && state != Call.STATE_DISCONNECTING
+            ) return true
+        }
+        return false
     }
 
     /** The SIM [call] is on, or while that is not known every SIM it may be on. */
@@ -440,6 +490,16 @@ class CellularCallManager(
      */
     private fun releaseCall(call: Call): Boolean {
         cancelFinalCaptureAttempt(call) // #833 svc-e R4: bound window ends with release.
+        // #1230 gap A hygiene: a tracked incoming call that was seen ringing and
+        // is released without the answer funnel having fired (declined, missed,
+        // caller hung up while ringing) ends its ring without an answer: its
+        // ring-time mute arms must not go stale until the next ring.
+        if (call.parent == null &&
+            simCallRangSeen.contains(call) &&
+            !simCallAnswerFired.contains(call)
+        ) {
+            onSimRingEnded()
+        }
         val callback = callbacks.remove(call) ?: return false
         val callKey = callIds[call]
         dtmf.disconnected(call)
@@ -449,6 +509,7 @@ class CellularCallManager(
         callIds.remove(call)
         screened.remove(call)
         simCallPrevStates.remove(call)
+        simCallRangSeen.remove(call)
         simCallAnswerFired.remove(call)
         callDisconnectCauses.remove(call) // #833 svc-e: per-call capture dies with the call.
         connectedElapsedStamps.remove(call)

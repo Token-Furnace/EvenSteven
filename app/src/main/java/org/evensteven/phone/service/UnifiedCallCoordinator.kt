@@ -314,7 +314,35 @@ class UnifiedCallCoordinator(
         incomingRing = incomingRing,
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
-        onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
+        onCellularIncomingWhileSipActive = {
+            pauseActiveSipCallIfAny()
+            // #1230 snapshot the muted SIP primary at SIM-ring time: the answer
+            // flip's marker blessing is consumed by the connection delivery
+            // before the platform transition callback arrives, so the funnel
+            // cannot rely on the marker alone to re-assert the user's mute.
+            simRingMutedSipCallIds = listOfNotNull(_sipActiveCall.value)
+                .filter { it.isMuted }.map { it.callId }.toSet()
+            // #1230 gap A: the muted-since-ring latch is seeded at ring time
+            // too, with the snapshot ids, so a mute established after this
+            // snapshot still arms the re-assert.
+            seedMutedSinceRingLatch(simRingMutedSipCallIds)
+        },
+        // #1230 gap B: ring-time mute-arm seeding for every incoming SIM call,
+        // quiet or silent screening included (the !quiet gate below skips the
+        // whole pause+snapshot callback for quiet calls, and refreshState's
+        // late pause re-arms after the answer funnel). Pause stays
+        // quiet-gated inside onCellularIncomingWhileSipActive; this seed
+        // carries no pause.
+        onSimRingMuteSeed = {
+            val mutedIds = listOfNotNull(_sipActiveCall.value)
+                .filter { it.isMuted }.map { it.callId }.toSet()
+            simRingMutedSipCallIds = mutedIds
+            seedMutedSinceRingLatch(mutedIds)
+        },
+        // #1230 gap A hygiene: a SIM call that stopped ringing without an
+        // answer never reaches the funnel, so its ring-time arms are cleared
+        // here instead of going stale until the next ring.
+        onSimRingEnded = { clearSimRingMuteArms() },
         sipRings = { _sipActiveCall.value?.ringsAloud == true },
         screeningOf = { createdMs, line ->
             val app = EvenStevenApp.instance
@@ -1477,29 +1505,74 @@ class UnifiedCallCoordinator(
      * Answer funnel ([answerCurrentOrById] CELLULAR branch), so the guard must
      * arm here too, on the platform call-state transition every answerer
      * produces, mirroring the app-funnel entry order exactly (rc-actions
-     * option B, verdict 00:24Z); the existing bounded suppressed re-push seam
-     * re-asserts the user's mute on the answer's artefact re-deliveries
-     * inside the window (InCallService.setMuted docs: "Sets the microphone mute
-     * state. When this request is honored, there will be change to the
-     * `getCallAudioState()`"; state = "true if the microphone should be muted;
-     * false otherwise").
+     * option B, verdict 00:24Z): clear the genuine-unmute origin stamp
+     * (capturing its raced flip blessing first), stamp the artefact event,
+     * arm the #1207 cooldown when not already open, then guardedly re-assert
+     * the user's mute on the muted SIP primary (InCallService.setMuted docs:
+     * "Sets the microphone mute state. When this request is honored, there will
+     * be change to the `getCallAudioState()`"; state = "true if the
+     * microphone should be muted; false otherwise"). The push is scoped to the
+     * primary SIP connection only — never service-wide: a service-wide
+     * re-push would mute the answered SIM leg and trip session-latch side
+     * effects (rc-actions rejected option C). Arms consumed by the guarded
+     * re-assert: the call muted right now, the raced flip blessing, the
+     * muted-at-SIM-ring snapshot ([simRingMutedSipCallIds]) and the
+     * muted-since-ring latch ([mutedSinceRingSipCallIds]); a genuine unmute
+     * that landed well before the answer ([sipLastUnmuteApplyAtMs], outside
+     * the answer window) wins over every arm.
      */
     fun onSimCallAnsweredTransition() {
         val primary = _sipActiveCall.value ?: return
+        // No SIP call: keep the ring-time arms until the SIM ring ends without
+        // an answer clears them (ring-end clear covers this answer-less path).
         if (primary.phase == CallPhase.ENDED || primary.phase == CallPhase.DISCONNECTING ||
             primary.phase == CallPhase.IDLE
-        ) return
+        ) {
+            // #1230 hygiene: this answer can never re-assert an ended/idle SIP
+            // call; do not leave the ring-time arms stale until the next ring.
+            clearSimRingMuteArms()
+            return
+        }
+        // The platform flip's service-wide true->false echo may have raced ahead
+        // of this transition callback and blessed the genuine-unmute origin
+        // stamp: capture it before the clear so the guarded re-assert below
+        // still fires (#1178-cand2 per-leg scoping: only a stamp naming this
+        // very leg inside the window is the answer flip's blessing).
+        val origin = telecomUnmuteOrigin
+        val flipBlessed = origin != null &&
+            origin.callId == primary.callId &&
+            SystemClock.elapsedRealtime() - origin.atMs < AnswerFlipCooldown.WINDOW_MS
         // #1230 rc-actions option B (verdict 00:24Z): mirror the app-funnel
         // answer-entry guard order exactly — clear the genuine-unmute origin
         // stamp, stamp the artefact event, arm the #1207 cooldown when not
-        // already open — consumers unchanged (the existing bounded suppressed
-        // re-push seam re-asserts on the answer's artefact re-deliveries inside
-        // the window). No service-wide re-push here: it would mute the answered
-        // SIM leg and trip session-latch side effects (rc-actions rejected
-        // option C).
+        // already open. Consumers unchanged.
         telecomUnmuteOrigin = null
         markTelecomMuteArtefactEvent()
         if (!AnswerFlipCooldown.open(SystemClock.elapsedRealtime())) AnswerFlipCooldown.arm()
+        if (sipConnections[primary.callId] == null) {
+            // #1230 hygiene: without the connection no re-assert push is
+            // possible; do not leave the ring-time arms stale until the next
+            // ring.
+            clearSimRingMuteArms()
+            return
+        }
+        val mutedAtSimRing = primary.callId in simRingMutedSipCallIds
+        val mutedSinceRing = primary.callId in mutedSinceRingSipCallIds
+        simRingMutedSipCallIds = emptySet()
+        mutedSinceRingSipCallIds = emptySet()
+        // A genuine user unmute that landed well before this answer (outside
+        // the answer window) must win: do not re-mute a call the user unmuted
+        // on purpose. Inside the window a racing unmute is dropped fail-safe
+        // (#1207 semantics; the user re-toggles).
+        val userUnmutedLongBefore =
+            !primary.isMuted && !flipBlessed &&
+                sipLastUnmuteApplyAtMs[primary.callId]?.let { SystemClock.elapsedRealtime() - it > AnswerFlipCooldown.WINDOW_MS } == true
+        // Guarded re-assert, scoped to the primary SIP connection only — never
+        // service-wide (a service-wide re-push would mute the answered SIM leg
+        // and trip session-latch side effects; rc-actions rejected option C).
+        if ((primary.isMuted || flipBlessed || mutedAtSimRing || mutedSinceRing) &&
+            !userUnmutedLongBefore
+        ) sipConnections[primary.callId]?.setMuted(true)
     }
 
     fun declineCurrentOrById(callId: String? = null, transportHint: CallTransportType? = null) {
@@ -3520,8 +3593,50 @@ class UnifiedCallCoordinator(
      */
     private var lastTelecomMuteArtefactAtMs: Long? = null
 
+    /**
+     * #1230: call ids of the muted SIP primary when the SIM call rang in.
+     * The answer flip's service-wide true->false echo blesses the
+     * genuine-unmute marker, but the SIP connection's Telecom false
+     * delivery consumes that blessing (and applies the unmute) before the
+     * platform ringing->answered transition callback reaches the funnel,
+     * so the marker alone cannot arm the re-assert. The ring-time snapshot
+     * remembers whose mute the user still owns when the SIM call is
+     * answered outside the app funnel. Seeded at ring time (the pause
+     * callback and the quiet-independent [onSimRingMuteSeed]) and consumed
+     * by the funnel exactly like the muted-since-ring latch.
+     */
+    private var simRingMutedSipCallIds: Set<String> = emptySet()
+
+    /**
+     * #1230 gap A: call ids muted since the SIM call rang in — the ring-time
+     * snapshot ([simRingMutedSipCallIds]) plus every mute=true applied to the
+     * SIP primary while the SIM call still rings or is unanswered. The answer
+     * flip's artefact false can consume the blessing and apply the unmute
+     * before the platform transition callback reaches the funnel, leaving
+     * isMuted=false, flipBlessed=false and an empty ring snapshot; the latch
+     * still remembers whose mute the user owned during the ring. Seeded at
+     * ring snapshot time with the snapshot ids and on every mute=true apply
+     * while [cellularCallManager.simCallRingingOrUnanswered]; consumed by the
+     * funnel exactly like the snapshot.
+     */
+    private var mutedSinceRingSipCallIds: Set<String> = emptySet()
+
+    /** #1230: elapsedRealtime of the last applied genuine unmute off a muted SIP call, per call id. */
+    private val sipLastUnmuteApplyAtMs = HashMap<String, Long>()
+
     private fun markTelecomMuteArtefactEvent() {
         lastTelecomMuteArtefactAtMs = SystemClock.elapsedRealtime()
+    }
+
+    /** #1230 gap A: widen the muted-since-ring latch with [ids] (set union). */
+    private fun seedMutedSinceRingLatch(ids: Set<String>) {
+        mutedSinceRingSipCallIds = mutedSinceRingSipCallIds + ids
+    }
+
+    /** #1230: drop every ring-time mute arm (snapshot + muted-since-ring latch). */
+    private fun clearSimRingMuteArms() {
+        simRingMutedSipCallIds = emptySet()
+        mutedSinceRingSipCallIds = emptySet()
     }
 
     fun onInCallServiceUnmuteEcho() {
@@ -3615,6 +3730,28 @@ class UnifiedCallCoordinator(
             engine?.setMute(updated.isMuted)
             pipeline?.setNearMuted(false)
         }
+        // #1230 gap A: a mute=true applied to the SIP primary while a SIM call
+        // still rings or is unanswered arms the muted-since-ring latch even when
+        // the mute landed after the ring snapshot. Both seeding origins funnel
+        // through here — the app toggle's true-apply (toggleSipMute ->
+        // applySipMute(true)) and a Telecom-originated true-apply
+        // (onSipTelecomMuteUpdated muted=true -> applySipMute(true)); equal
+        // echoes return at the transition guard above, so only a real
+        // muted->true transition arms.
+        if (muted && cellularCallManager.simCallRingingOrUnanswered()) {
+            mutedSinceRingSipCallIds = mutedSinceRingSipCallIds + updated.callId
+        }
+        // #1230 gap C: every genuine unmute applied off a muted SIP call is
+        // stamped at this single apply site whatever its origin — app toggle
+        // unmute (toggleSipMute -> applySipMute(false)), Telecom-originated
+        // unmute and the artefact-window unmute (onSipTelecomMuteUpdated ->
+        // applySipMute(muted)) — replacing the former Telecom-only record at
+        // the handler's apply site. The funnel's userUnmutedLongBefore
+        // exclusion then protects a genuine app unmute that landed well
+        // before the SIM answer (outside the answer window a racing unmute is
+        // dropped fail-safe and the user re-toggles). The transition guard
+        // above means muted=false only reaches here off a muted call.
+        if (!muted && info.isMuted) sipLastUnmuteApplyAtMs[updated.callId] = SystemClock.elapsedRealtime()
     }
 
     /**
