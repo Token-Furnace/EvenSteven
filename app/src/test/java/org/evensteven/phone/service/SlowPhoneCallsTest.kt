@@ -1,6 +1,5 @@
 package org.evensteven.phone.service
 
-import java.util.concurrent.CopyOnWriteArrayList
 import org.evensteven.phone.model.CallPhase
 import org.evensteven.phone.model.CallTransportType
 import org.evensteven.phone.model.CaptionDirection
@@ -17,50 +16,22 @@ import org.evensteven.phone.model.UnifiedCallInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** #834: which call saves the own side, what the call screen may promise, and who deletes the audio. */
+/** #834: which call is captioned how on a slow phone. */
 class SlowPhoneCallsTest {
 
-    private class Saved(val callKey: String) : NearAudioWriter {
-        var discarded = false
-        val rows = mutableListOf<Long>()
-        override fun append(tMs: Long, samples: ShortArray) = Unit
-        override fun bind(callRowId: Long) = Unit
-        override fun commit(callRowId: Long) {
-            rows += callRowId
-        }
-        override fun discard() {
-            discarded = true
-        }
-    }
-
     private var choice = SlowPhoneCaptions.ASK
-    private val opened = CopyOnWriteArrayList<Saved>()
-    private val calls = SlowPhoneCalls({ choice }, { key -> Saved(key).also { opened += it } })
+    private val calls = SlowPhoneCalls({ choice })
 
     private fun shown(callKey: String) = calls.plans.value[callKey]
 
     @Test
-    fun `before an answer nothing is opened and the question is asked`() {
+    fun `before an answer the question is asked`() {
         calls.begin("a", CaptionSpeed.SLOW)
         assertEquals(NearCaptions.NONE, calls.wanted("a")?.near)
         assertTrue(shown("a")!!.ask)
-        assertTrue(opened.isEmpty())
-    }
-
-    @Test
-    fun `option 1 is only promised while audio is really being saved`() {
-        choice = SlowPhoneCaptions.MY_SIDE_LATER
-        calls.begin("a", CaptionSpeed.SLOW)
-        assertEquals(NearCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
-        assertEquals(NearCaptions.NONE, shown("a")?.near)
-        calls.onNearSaving("a", true)
-        assertEquals(NearCaptions.SAVE_FOR_LATER, shown("a")?.near)
-        calls.onNearSaving("a", false)
-        assertEquals(NearCaptions.NONE, shown("a")?.near)
     }
 
     @Test
@@ -70,55 +41,16 @@ class SlowPhoneCallsTest {
         calls.onFellBehind("a")
         assertTrue(shown("a")!!.ask)
         assertEquals(NearCaptions.NONE, calls.wanted("a")?.near)
-        choice = SlowPhoneCaptions.MY_SIDE_LATER
+        choice = SlowPhoneCaptions.OTHER_PERSON_ONLY
         calls.onChoiceChanged()
-        assertEquals(NearCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
-        assertFalse(shown("a")!!.ask)
-    }
-
-    @Test
-    fun `deleting the saved audio stops saving until the user chooses again`() {
-        choice = SlowPhoneCaptions.MY_SIDE_LATER
-        calls.begin("a", CaptionSpeed.SLOW)
-        calls.onNearSaving("a", true)
-        calls.stopSaving()
         assertEquals(NearCaptions.NONE, calls.wanted("a")?.near)
-        assertEquals(NearCaptions.NONE, shown("a")?.near)
-        calls.onChoiceChanged()
-        assertEquals(NearCaptions.SAVE_FOR_LATER, calls.wanted("a")?.near)
-        assertEquals("not promised before it is saved again", NearCaptions.NONE, shown("a")?.near)
-    }
-
-    @Test
-    fun `each call row gets the audio of its own call, once`() {
-        val a = calls.begin("a", CaptionSpeed.SLOW)
-        val b = calls.begin("b", CaptionSpeed.SLOW)
-        assertTrue(a.startSaving() && b.startSaving())
-        calls.end("a")
-        assertNull(shown("a"))
-        assertSame(a, calls.takeAudio("a"))
-        assertNull(calls.takeAudio("a"))
-        a.commit(7)
-        assertEquals(listOf(7L), opened.single { it.callKey == "a" }.rows)
-        assertTrue(opened.single { it.callKey == "b" }.rows.isEmpty())
-    }
-
-    @Test
-    fun `audio without a call row is deleted, claimed and newer audio is not`() {
-        calls.begin("a", CaptionSpeed.SLOW).startSaving()
-        calls.begin("b", CaptionSpeed.SLOW).startSaving()
-        val unclaimed = calls.unclaimedAudio()
-        calls.takeAudio("a")
-        calls.begin("c", CaptionSpeed.SLOW).startSaving()
-        calls.discardUnclaimed(unclaimed)
-        assertEquals(listOf("b"), opened.filter { it.discarded }.map { it.callKey })
+        assertFalse(shown("a")!!.ask)
     }
 
     @Test
     fun `late signals of an ended call bring nothing back`() {
         calls.begin("a", CaptionSpeed.SLOW)
         calls.end("a")
-        calls.onNearSaving("a", true)
         calls.onFellBehind("a")
         assertNull(shown("a"))
         assertNull(calls.wanted("a"))
@@ -165,7 +97,7 @@ class SlowPhoneCallsTest {
     }
 
     @Test
-    fun `captions, and with them saving, never start in a conference`() {
+    fun `captions never start in a conference`() {
         val call = call(CallPhase.ACTIVE)
         assertTrue(SlowPhoneCalls.mayStart("a", call))
         assertTrue(SlowPhoneCalls.mayStart("a", null))

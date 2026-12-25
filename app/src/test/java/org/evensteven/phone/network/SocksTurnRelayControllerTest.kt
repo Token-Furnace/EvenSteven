@@ -185,6 +185,39 @@ class SocksTurnRelayControllerTest {
     }
 
     @Test
+    fun tlsCertTrustCodePassesThroughBothLegs() {
+        // Issue #1116: bridge -4 (certificate not trusted) reaches the
+        // caller verbatim on both legs so admission maps it to the trust
+        // refusal; -1 stays null.
+        val bridge = FakeTailnetBridge()
+        val controller = SocksTurnRelayController(
+            bridgeDelivered = true,
+            bridgeProvider = { bridge },
+            caCertPathProvider = { "" },
+            ensureNetworkMonitor = { },
+            mainPoster = { it.run() },
+        )
+
+        bridge.nextSocksPort = SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED.toLong()
+        assertEquals(
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED,
+            controller.ensureSocksSipRelay(
+                "socks.example", 443, "u", "p", true, "sip.example", 5061,
+            ),
+        )
+
+        bridge.nextSocksTurnPort = SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED.toLong()
+        assertEquals(
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED,
+            controller.ensureSocksTurnSipRelay(
+                "socks.example", 443, "u", "p", true, "sip.example", 5061,
+                "turn.example", 443, "tu", "tp", "turn.example", "TLS",
+            ),
+        )
+        assertFalse(controller.hasActiveRelays)
+    }
+
+    @Test
     fun invalidParametersFailClosedWithoutCallingBridge() {
         val bridge = FakeTailnetBridge()
         var monitorCalls = 0

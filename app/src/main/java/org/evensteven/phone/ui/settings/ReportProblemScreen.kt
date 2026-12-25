@@ -52,6 +52,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.evensteven.phone.BuildConfig
 import org.evensteven.phone.R
 import org.evensteven.phone.report.CrashCapture
@@ -68,6 +71,7 @@ import org.evensteven.phone.report.ReportIntake
 import org.evensteven.phone.report.ReportOutcome
 import org.evensteven.phone.report.ReportSending
 import org.evensteven.phone.report.ReportText
+import org.evensteven.phone.report.StoppedCall
 
 /** Long enough to describe a problem, short enough for a mail or an issue. */
 private const val MAX_FIELD_LENGTH = 1_000
@@ -81,7 +85,11 @@ private fun limited(typed: String) =
  * it to an app of the user's choice. Sending is only possible from the review step.
  */
 @Composable
-fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit) {
+fun ReportProblemDialog(
+    startWithReview: Boolean = false,
+    stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val store = remember { ReportDraftStore.of(context) }
     var crash by remember { mutableStateOf(LastFailure.read(CrashCapture.crashDir(context))) }
@@ -97,6 +105,14 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
     // The last report sent, in case Android ends the app's process before the answer is seen.
     var sentText by rememberSaveable { mutableStateOf("") }
     var sentEmail by rememberSaveable { mutableStateOf<String?>(null) }
+    // #851 Telemetry 2: stopped calls ride along; read off the main thread.
+    var stoppedCalls by remember { mutableStateOf(emptyList<StoppedCall>()) }
+    LaunchedEffect(Unit) {
+        stoppedCalls = withContext(Dispatchers.IO) {
+            runCatching { stoppedCallsProvider() }
+                .getOrDefault(emptyList())
+        }
+    }
 
     fun fill(draft: ReportDraft?) {
         draftId = draft?.id.orEmpty()
@@ -132,6 +148,7 @@ fun ReportProblemDialog(startWithReview: Boolean = false, onDismiss: () -> Unit)
                             ReportInput(description, steps, expected),
                             reportEnvironment(),
                             crash.takeIf { includeCrash },
+                            stoppedCalls,
                         ),
                         // After a lost process nobody knows how the attempt ended.
                         restored = ReportAttempt(

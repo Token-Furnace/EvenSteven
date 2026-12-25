@@ -319,7 +319,7 @@ class EngineFreeBoundary(unittest.TestCase):
 
     def test_unguarded_jniLibs_srcDir_fails(self):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked-jni")\n')
-        self.assert_problem("jniLibs.srcDir outside the baresipNative guard")
+        self.assert_problem("jniLibs.srcDir outside the baresipNative/nemotronNpu guard")
 
     def test_unguarded_native_cmake_path_fails(self):
         self.append(
@@ -566,7 +566,7 @@ class EngineFreeBoundary(unittest.TestCase):
 
     def test_e_jnilibs_real_unguarded_still_fails(self):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked")\n')
-        self.assert_problem("jniLibs.srcDir outside the baresipNative guard")
+        self.assert_problem("jniLibs.srcDir outside the baresipNative/nemotronNpu guard")
 
     # --- #25 audit false negatives (2026-12-20 triple-check) -----------------
 
