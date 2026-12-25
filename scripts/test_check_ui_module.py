@@ -458,7 +458,7 @@ class UiModuleBoundary(unittest.TestCase):
             f"{UI_HOME}/seam/EvenStevenEventSinkSeam.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\n"
-            "import org.evensteven.remotecontrol.EvenStevenTextDeduper",
+            "import org.evensteven.events.EvenStevenTextDeduper",
         )
         self.assertEqual(uimod.problems(self.root), [])
 
@@ -467,7 +467,7 @@ class UiModuleBoundary(unittest.TestCase):
             f"{UI_HOME}/seam/EvenStevenEventSinkSeam.kt",
             "package org.evensteven.phone.ui.seam",
             "package org.evensteven.phone.ui.seam\n"
-            "import org.evensteven.remotecontrol.EvenStevenTextDeduperX",
+            "import org.evensteven.events.EvenStevenTextDeduperX",
         )
         self.assertNotEqual(uimod.problems(self.root), [])
 
