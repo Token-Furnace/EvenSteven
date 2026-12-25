@@ -29,7 +29,7 @@ class SettingsFamilySeamFakesTest {
         val setTopic = mutableListOf<Pair<String, String?>>()
         val setDid = mutableListOf<Pair<String, String?>>()
         val setToken = mutableListOf<Pair<String, String?>>()
-        val setRelay = mutableListOf<Pair<String, SeamRelayConfig?>>>()
+        val setRelay = mutableListOf<Pair<String, SeamRelayConfig?>>()
         override val storeClosed: StateFlow<Boolean> = MutableStateFlow(closed)
         override val storeLost: StateFlow<Boolean> = MutableStateFlow(lost)
         override fun getAccounts(): List<SipAccount> = emptyList()
@@ -252,7 +252,7 @@ class SettingsFamilySeamFakesTest {
     fun callCoordinatorSeam_branches() {
         val fake = FakeCallCoordinatorSeam()
         fake.syncSipAccounts(emptyList())
-        fake.syncSipAccounts(listOf(SipAccount(id = "a1")))
+        fake.syncSipAccounts(listOf(SipAccount(id = "a1", displayName = "A", username = "a", password = "p", domain = "example.invalid")))
         assertEquals(2, fake.synced.size)
         assertTrue(fake.synced[1].single().id == "a1")
     }
