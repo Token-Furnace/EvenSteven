@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">שמע בלבד - חומרת הווידאו של הטלפון הזה אינה זמינה</string>
     <string name="in_call_video_no_shared_codec">שמע בלבד - לשני הטלפונים אין פורמט וידאו משותף שמיש</string>
     <string name="in_call_connection_lost">החיבור אבד</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
     <string name="mic_missing_notice_title">Microphone off</string>

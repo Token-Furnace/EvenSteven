@@ -74,6 +74,10 @@ class SettingsRepository(
     private val captionsSupportState: StateFlow<LiveCaptionsSupport.State> = LiveCaptionsSupport.state,
     private val captionsScope: CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    // The test recorder writes both sides of a call as plain audio files. A
+    // release build ignores its switch, also one saved by an earlier lab build.
+    // Off unless the caller allows it; EvenStevenApp does so in lab builds only.
+    private val transcriptTapAllowed: Boolean = false,
 ) {
 
     private fun captionsState(): LiveCaptionsSupport.State =
@@ -130,6 +134,7 @@ class SettingsRepository(
         // codec; AppSettings defaults stay fail-open until a writer lands.
         val sms = SmsScreeningConfigCodec.decode(smsPrefs.all.filterValues { it != null })
         val snapshot = base.copy(
+            transcriptTapEnabled = transcriptTapAllowed && base.transcriptTapEnabled,
             screeningEnabled = screening.enabled,
             screeningActions = screening.actions,
             screeningForeignPrefixes = screening.foreignPrefixes,
@@ -491,6 +496,7 @@ class SettingsRepository(
     }
 
     fun setTranscriptTapEnabled(enabled: Boolean) {
+        if (!transcriptTapAllowed) return
         prefs.edit().putBoolean(KEY_TRANSCRIPT_TAP, enabled).apply()
         _settings.value = _settings.value.copy(transcriptTapEnabled = enabled)
     }
