@@ -25,6 +25,9 @@ object SipMessageOutcomePolicy {
         /** The engine saw a final error; [detail] is its SIP code/phrase text. */
         data class Failed(val detail: String) : Outcome
 
+        /** The provider refused the message; [detail] is its own words, byte for byte. */
+        data class Refused(val detail: String) : Outcome
+
         /** No verdict arrived (deadline expired, or the app restarted). */
         data object NotConfirmed : Outcome
     }
@@ -51,6 +54,14 @@ object SipMessageOutcomePolicy {
                 VoipMessageStatus.QUEUED,
                 VoipMessageStatus.SENDING,
                 VoipMessageStatus.UNKNOWN -> Update(VoipMessageStatus.FAILED, outcome.detail)
+                else -> null
+            }
+            is Outcome.Refused -> when (current) {
+                VoipMessageStatus.QUEUED,
+                VoipMessageStatus.SENDING,
+                VoipMessageStatus.UNKNOWN -> Update(VoipMessageStatus.REJECTED, outcome.detail)
+                // A provider refusal is definitive: a settled rejection is never
+                // rewritten by a later or out-of-order report, and never turns SENT.
                 else -> null
             }
             is Outcome.NotConfirmed -> when (current) {

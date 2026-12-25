@@ -493,7 +493,9 @@ private fun MessageBubble(
                             item.canRetry -> {
                                 Icon(
                                     Icons.Rounded.ErrorOutline,
-                                    contentDescription = stringResource(R.string.msg_status_failed),
+                                    contentDescription = stringResource(
+                                        if (item.status == MessageStatusKind.REJECTED) R.string.msg_status_rejected else R.string.msg_status_failed
+                                    ),
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.error
                                 )

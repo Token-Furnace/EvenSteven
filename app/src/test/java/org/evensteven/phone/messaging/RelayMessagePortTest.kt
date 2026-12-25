@@ -90,11 +90,13 @@ class RelayMessagePortTest {
         assertEquals(ProviderSendOutcome.Answered(ProviderStatus.ACCEPTED), port.send(message))
         assertTrue(requests.single().contains("\"data\":\"AQID\""))
         code = 422
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_REFUSED), port.send(message))
+        body = """{"error":"relay refused it"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "relay refused it"), port.send(message))
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
         code = 401
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_AUTH_REFUSED), port.send(message))
+        body = """{"error":"bad token"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "bad token"), port.send(message))
     }
 
     @Test
@@ -107,9 +109,11 @@ class RelayMessagePortTest {
         // ruled out there, and REFUSED would invite a duplicate resend.
         val message = ProviderOutgoing("relay-out:401", "2265550199", "hi", emptyList())
         code = 401
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_AUTH_REFUSED), port.send(message))
+        body = """{"error":"bad token"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "bad token"), port.send(message))
         code = 403
-        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, ProviderSendAttempts.RELAY_AUTH_REFUSED), port.send(message))
+        body = """{"error":"forbidden"}""".toByteArray()
+        assertEquals(ProviderSendOutcome.Answered(ProviderStatus.REFUSED, "forbidden"), port.send(message))
         code = 502
         assertEquals(ProviderSendOutcome.NoAnswer, port.send(message))
         code = 200

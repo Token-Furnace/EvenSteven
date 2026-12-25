@@ -983,12 +983,19 @@ class VoipMessageRepository(context: Context) : VoipMessageStore {
                 SipMessageOutcomePolicy.Outcome.Accepted
             VoipMessageStatus.FAILED ->
                 SipMessageOutcomePolicy.Outcome.Failed(errorDetail)
+            VoipMessageStatus.REJECTED ->
+                SipMessageOutcomePolicy.Outcome.Refused(errorDetail)
             VoipMessageStatus.UNKNOWN ->
                 SipMessageOutcomePolicy.Outcome.NotConfirmed
             else -> return null
         }
         val update = SipMessageOutcomePolicy.decide(row.status, outcome) ?: return null
-        return update.status to update.errorDetail
+        // A wordless refusal report must not erase the provider's words already
+        // stored for this try (#757): keep them, show the refusal, never Sent.
+        val detail = if (update.status == VoipMessageStatus.REJECTED && update.errorDetail.isBlank() && row.errorDetail.isNotEmpty()) {
+            row.errorDetail
+        } else update.errorDetail
+        return update.status to detail
     }
 
     /** Row write; the caller holds [statusLock]. */
