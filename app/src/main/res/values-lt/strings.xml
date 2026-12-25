@@ -379,6 +379,7 @@
     <string name="msg_status_sending">Siunčiama</string>
     <string name="msg_status_sent">Išsiųsta</string>
     <string name="msg_status_delivered">Pristatyta</string>
+    <string name="msg_status_rejected">Atmestas</string>
     <string name="msg_status_failed">Nepavyko</string>
     <string name="msg_status_not_confirmed">Nepatvirtinta</string>
     <string name="notif_carrier_reply">Atsakyti</string>

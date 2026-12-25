@@ -773,10 +773,15 @@ class LinphoneEngine(
                         val phrase = err?.phrase.orEmpty()
                         val detail = buildString {
                             if (code > 0) append("SIP $code ")
-                            append(phrase.ifBlank { "Delivery failed" })
+                            append(phrase)
                         }.trim()
                         log("SIP MESSAGE failed: SIP $code")
-                        listener.onSipMessageStateChanged(trackedId, VoipMessageStatus.FAILED, detail)
+                        // The provider refused the message and said so: REJECTED with its
+                        // own words, byte for byte. Without a SIP answer there is nothing
+                        // provider-attributed: keep the plain FAILED outcome and never invent
+                        // provider words ("Delivery failed" was an invention).
+                        val status = if (code > 0) VoipMessageStatus.REJECTED else VoipMessageStatus.FAILED
+                        listener.onSipMessageStateChanged(trackedId, status, detail)
                         runCatching { message.removeListener(this) }
                         outgoingMessages.remove(trackedId)
                     }

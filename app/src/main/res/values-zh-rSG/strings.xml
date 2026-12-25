@@ -364,6 +364,7 @@
     <string name="msg_status_sending">发送中</string>
     <string name="msg_status_sent">已发送</string>
     <string name="msg_status_delivered">已送达</string>
+    <string name="msg_status_rejected">被拒绝</string>
     <string name="msg_status_failed">失败</string>
     <string name="msg_status_not_confirmed">未确认</string>
     <string name="notif_carrier_reply">回复</string>

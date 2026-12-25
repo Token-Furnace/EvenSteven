@@ -389,6 +389,7 @@
     <string name="msg_status_sending">جارٍ الإرسال</string>
     <string name="msg_status_sent">تم الإرسال</string>
     <string name="msg_status_delivered">تم التسليم</string>
+    <string name="msg_status_rejected">مرفوض</string>
     <string name="msg_status_failed">فشل</string>
     <string name="msg_status_not_confirmed">غير مؤكد</string>
     <string name="notif_carrier_reply">رد</string>
