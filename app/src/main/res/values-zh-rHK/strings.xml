@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">僅音訊 - 此手機的視訊硬件無法使用</string>
     <string name="in_call_video_no_shared_codec">僅音訊 - 兩部手機沒有可用的共同視訊格式</string>
     <string name="in_call_connection_lost">連線已中斷</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
     <string name="mic_missing_notice_title">Microphone off</string>
