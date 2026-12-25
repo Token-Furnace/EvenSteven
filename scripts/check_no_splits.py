@@ -83,15 +83,10 @@ ALLOWED = {
 }
 
 # ---------------------------------------------------------------------------
-# REMOVE_IN_1299: arch-split PR2 removes these switches together with their
-# uses; the entries go with them (unused-entry rule enforces the shrink).
+# REMOVE_IN_1299: all PR2 switch removals landed with this PR; the entries
+# went with their switches (unused-entry rule enforces the shrink).
 # ---------------------------------------------------------------------------
-REMOVE_IN_1299 = {
-    "googlePush": "PR2 removes switch+module gating; entry drops with property",
-    "withoutEmbeddedTailscale": "PR2 removes switch+CI legs; entry drops with property",
-    "fdroidWithoutAmr": "PR2 removes switch+recipe leg; entry drops with property",
-    "baresipNative": "PR2 removes switch+packaging+CI+docs; engine source/Settings entry stay (media popup #1300)",
-}
+REMOVE_IN_1299 = {}
 
 # ---------------------------------------------------------------------------
 # TEMPORARY: owned switches that still gate today; each drops when its owner
