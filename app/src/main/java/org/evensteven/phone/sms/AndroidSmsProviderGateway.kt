@@ -19,9 +19,9 @@ import org.evensteven.smspersistence.StoredMessage
 /**
  * Android adapter for the role-gated SMS provider boundary.
  *
- * No permission or component is declared in the manifest: the platform grants
- * SMS provider access to the default SMS app, which is exactly what
- * [AndroidSmsRoleGate] checks. Compiled by the :app module.
+ * No provider-surface permission is needed: the platform grants SMS provider
+ * access to the default SMS app, which is exactly what [AndroidSmsRoleGate]
+ * checks. Compiled by the :app module in every build.
  */
 class AndroidSmsRoleGate(private val context: Context) : SmsRoleGate {
 

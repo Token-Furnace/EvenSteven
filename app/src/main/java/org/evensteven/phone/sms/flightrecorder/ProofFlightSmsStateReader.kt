@@ -14,7 +14,7 @@ import org.evensteven.phone.flightrecorder.FlightSmsPackage
 import org.evensteven.phone.flightrecorder.FlightSmsStateReader
 import org.evensteven.phone.flightrecorder.HooksBroadcastReceiver
 
-/** Read-only carrier SMS state for the flight recorder; compiled into smsRoleProof builds only. */
+/** Read-only carrier SMS state for the flight recorder; part of the normal app. */
 class ProofFlightSmsStateReader : FlightSmsStateReader {
 
     override fun roleHeld(context: Context): Boolean? {

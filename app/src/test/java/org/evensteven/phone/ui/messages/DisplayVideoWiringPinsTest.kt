@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * Issue #1151 receive-display wiring pins (no Compose host harness here,
- * precedent: source pins in the smsRoleProof tests): a carrier MMS video part
+ * precedent: source pins in the carrier SMS tests): a carrier MMS video part
  * renders as an attachment row that opens through a VIEW intent, the caption
  * text keeps rendering, and picture-only/text-only rows are untouched.
  */

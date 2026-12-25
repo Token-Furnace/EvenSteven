@@ -4,10 +4,9 @@ import android.content.Context
 import android.telephony.SmsManager
 
 /**
- * Reads the carrier-configured maximum message size. Lives in the
- * smsRoleProof source set only (registered in
+ * Reads the carrier-configured maximum message size (registered in
  * `META-INF/services/org.evensteven.phone.ui.messages.CarrierMessageSizeCap`);
- * release sources must not touch carrier telephony APIs directly.
+ * carrier config reads stay confined to this cap reader.
  */
 class CarrierMessageSizeCapProof : CarrierMessageSizeCap {
     override fun capBytes(context: Context, subscriptionId: Int): Int? = runCatching {

@@ -18,7 +18,7 @@ Repo: https://github.com/WikiSteve/EvenSteven.git
 
 Builds:
   - versionName: 1.1.9-dev
-    versionCode: 12
+    versionCode: 15
     disable: Awaiting first EvenSteven release
     commit: c266ecae7431416f1d52123d28fe2e7364b8737b
     subdir: app
@@ -84,4 +84,4 @@ AutoUpdateMode: Version
 UpdateCheckMode: Tags
 UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
 CurrentVersion: 1.1.9-dev
-CurrentVersionCode: 12
+CurrentVersionCode: 15

@@ -12,7 +12,7 @@ import org.evensteven.smsprovider.smsRoleSnapshotOf
 
 /**
  * Read-only Android producer of [SmsRoleSnapshot] for the SMS role (issue
- * #38 F2, proof flavour only).
+ * #38 F2, part of the normal app).
  *
  * On API 29+ it observes [RoleManager.isRoleAvailable] and
  * [RoleManager.isRoleHeld] for `ROLE_SMS`; it never requests the role. A
@@ -22,9 +22,9 @@ import org.evensteven.smsprovider.smsRoleSnapshotOf
  * the role is unsupported and `RoleManager` is never touched.
  *
  * `permissionsGranted` requires both `RECEIVE_SMS` and `SEND_SMS` to be
- * granted; the proof manifest declares neither, so this honestly reports
- * `false` there. An exception from the permission check is likewise an
- * observation failure.
+ * granted; the manifest declares them as the role-eligible surface, and
+ * Android grants them together with the default-SMS role. An exception
+ * from the permission check is likewise an observation failure.
  *
  * [SmsRoleSnapshot.wasHeld] memory is in-process only: a shared
  * [AtomicBoolean] is set whenever the role is observed held and survives

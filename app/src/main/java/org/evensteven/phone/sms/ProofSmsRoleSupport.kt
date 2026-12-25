@@ -8,9 +8,9 @@ import org.evensteven.phone.sms.eligibility.AndroidSmsRoleSnapshotProducer
 import org.evensteven.smsprovider.SmsRoleSnapshot
 
 /**
- * Proof-flavor [SmsRoleSupport] (#38/#39 activation slice). Registered via
- * META-INF/services in the smsRoleProof source set; absent in release
- * builds, where the holder answers UNAVAILABLE without touching RoleManager.
+ * Carrier-SMS [SmsRoleSupport] (#38/#39 activation slice). Registered via
+ * META-INF/services in every build; without it the holder answers
+ * UNAVAILABLE without touching RoleManager.
  */
 class ProofSmsRoleSupport : SmsRoleSupport {
 

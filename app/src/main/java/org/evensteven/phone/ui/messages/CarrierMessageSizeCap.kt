@@ -6,9 +6,8 @@ import java.util.ServiceLoader
 /**
  * Carrier message-size cap seam (#1150), same pattern as
  * [org.evensteven.phone.flightrecorder.FlightSmsStateReader]: the only
- * implementation lives in the smsRoleProof source set, which is the only
- * build allowed to read carrier config. Other builds find no
- * implementation and the caller falls back to the default cap.
+ * implementation reads carrier config in every build now; the caller
+ * falls back to the default cap when it reports none.
  */
 interface CarrierMessageSizeCap {
     /** The carrier-configured maximum carrier message size in bytes, or null when it cannot be read. */
