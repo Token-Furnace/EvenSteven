@@ -64,6 +64,9 @@ class NpuTranscriber(
     @Volatile private var npuCore: MoonshineBackendCore? = null
     @Volatile private var npuDecoders: Map<PcmTapDirection, NpuNemotronDecoder>? = null
     private var npuLoop: TwoSideLoop? = null
+
+    /** One for the whole call, so the retry's decoders carry on with the line numbers. */
+    private val decoderSource = NpuDecoders(policy)
     private var npuThread: Thread? = null
     private var retryThread: Thread? = null
     private var lastLoadSeq = 0L
@@ -250,9 +253,7 @@ class NpuTranscriber(
 
     /** Creates decoders/core/threads for [sess] if it is the live, ready session. Caller holds no lock. */
     private fun startDecoders(sess: NpuSession): Boolean {
-        val decoders = PcmTapDirection.entries.associateWith { direction ->
-            NpuNemotronDecoder(direction, sess, policy)
-        }
+        val decoders = decoderSource.create(sess)
         val core = MoonshineBackendCore(
             sink = sink,
             decoderFactory = { decoders.getValue(it) },

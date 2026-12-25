@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.evensteven.phone.service.nemotron.NpuRetryPolicy
 
 /**
- * The binder client of the lab NPU service (#834): handshake, one bounded
+ * The binder client of the NPU captions service (#834): handshake, one bounded
  * sending queue on its own thread, and an inbox the decoder thread drains.
  *
  * Nothing here runs on a call audio thread: the drain thread only enqueues
@@ -36,7 +36,7 @@ internal class NpuSession(
     context: Context,
     private val policy: NpuRetryPolicy,
     private val log: (String) -> Unit,
-) {
+) : NpuSideLink {
     data class TextMsg(val text: String, val passes: Long, val epoch: Int)
 
     private val appContext: Context = context.applicationContext
@@ -50,9 +50,9 @@ internal class NpuSession(
     private val errorsBySide = arrayOf(ArrayDeque<String>(), ArrayDeque<String>())
     private val finishedBySide = LongArray(2)
 
-    @Volatile var binderDead: Boolean = false
+    @Volatile override var binderDead: Boolean = false
         private set
-    @Volatile var opened: Boolean = false
+    @Volatile override var opened: Boolean = false
         private set
     @Volatile var latestLoad: Double = 0.0
         private set
@@ -235,7 +235,7 @@ internal class NpuSession(
     }
 
     /** Enqueues one audio chunk for [side]; never blocks. False means it was dropped (counted). */
-    fun enqueueAudio(side: Int, pcm: ByteArray, rateHz: Int): Boolean {
+    override fun enqueueAudio(side: Int, pcm: ByteArray, rateHz: Int): Boolean {
         if (closedFlag.get() || binderDead) return false
         val msg = message(NpuProtocol.MSG_AUDIO) {
             data.putInt(NpuProtocol.KEY_SIDE, side)
@@ -254,7 +254,7 @@ internal class NpuSession(
     }
 
     /** Enqueues a control message (flush, reset); evicts the oldest audio instead of growing. */
-    fun enqueueControl(what: Int, side: Int, mode: Int = 0) {
+    override fun enqueueControl(what: Int, side: Int, mode: Int) {
         if (closedFlag.get() || binderDead) return
         val msg = message(what) {
             data.putInt(NpuProtocol.KEY_SIDE, side)
@@ -277,7 +277,7 @@ internal class NpuSession(
     }
 
     /** Drains the text passes received for [side], oldest first. Decoder thread only. */
-    fun pollText(side: Int): List<TextMsg> = synchronized(sync) {
+    override fun pollText(side: Int): List<TextMsg> = synchronized(sync) {
         val inbox = textBySide[side]
         val drained = inbox.toList()
         inbox.clear()
@@ -285,14 +285,14 @@ internal class NpuSession(
     }
 
     /** The oldest pending error category for [side], or null. Decoder thread only. */
-    fun pollError(side: Int): String? = synchronized(sync) {
+    override fun pollError(side: Int): String? = synchronized(sync) {
         errorsBySide[side].removeFirstOrNull()
     }
 
-    fun finishedSeq(side: Int): Long = synchronized(sync) { finishedBySide[side] }
+    override fun finishedSeq(side: Int): Long = synchronized(sync) { finishedBySide[side] }
 
     /** Drops everything received for [side] so far (its stream is being restarted). */
-    fun clearSide(side: Int) = synchronized(sync) {
+    override fun clearSide(side: Int) = synchronized(sync) {
         textBySide[side].clear()
         errorsBySide[side].clear()
     }
@@ -305,7 +305,7 @@ internal class NpuSession(
         unsentBySide[side] > 0 || outQueue.any { it.isAudio && it.side == side }
     }
 
-    fun isClosed(): Boolean = closedFlag.get()
+    override fun isClosed(): Boolean = closedFlag.get()
 
     /**
      * Best-effort CLOSE, then stop this session's threads. Idempotent.

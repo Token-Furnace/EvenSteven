@@ -3,6 +3,7 @@ package org.evensteven.phone.service
 import android.os.SystemClock
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicLong
 import org.evensteven.phone.service.moonshine.MoonshineDecoder
 import org.evensteven.phone.service.moonshine.MoonshineEvent
 import org.evensteven.phone.service.nemotron.NemotronTuning
@@ -10,7 +11,7 @@ import org.evensteven.phone.service.nemotron.NpuRetryPolicy
 import org.evensteven.phone.sip.PcmTapDirection
 
 /**
- * One call side of the lab NPU service (#834), seen through the
+ * One call side of the NPU captions service (#834), seen through the
  * [MoonshineDecoder] seam. Audio is enqueued to the binder (never a
  * binder call from here) and the service's growing text is applied pass
  * by pass when [poll] runs - on the caption decoder thread, so line
@@ -20,8 +21,10 @@ import org.evensteven.phone.sip.PcmTapDirection
  */
 internal class NpuNemotronDecoder(
     private val direction: PcmTapDirection,
-    private val session: NpuSession,
+    private val session: NpuSideLink,
     private val policy: NpuRetryPolicy,
+    /** The last line number used on this side in this call, see [NpuDecoders]. */
+    private val lineNumbers: AtomicLong,
 ) : MoonshineDecoder {
 
     private val side: Int = if (direction == PcmTapDirection.NEAR) NpuProtocol.SIDE_NEAR else NpuProtocol.SIDE_FAR
@@ -182,7 +185,7 @@ internal class NpuNemotronDecoder(
             listener?.invoke(MoonshineEvent.LineTextChanged(lineId, text))
         } else {
             lineOpen = true
-            listener?.invoke(MoonshineEvent.LineStarted(++lineId, text))
+            listener?.invoke(MoonshineEvent.LineStarted(nextLine(), text))
         }
     }
 
@@ -191,10 +194,15 @@ internal class NpuNemotronDecoder(
         val done = line(text)
         lineStart = text.length
         if (done.isNotEmpty()) {
-            if (!lineOpen) lineId++
+            if (!lineOpen) nextLine()
             listener?.invoke(MoonshineEvent.LineCompleted(lineId, done))
         }
         lineOpen = false
+    }
+
+    private fun nextLine(): Long {
+        lineId = lineNumbers.incrementAndGet()
+        return lineId
     }
 
     private fun resetLocalLine() {
