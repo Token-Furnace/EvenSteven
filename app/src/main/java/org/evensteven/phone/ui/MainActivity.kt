@@ -146,9 +146,6 @@ import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
 import org.evensteven.phone.appseam.AppSeamProviderMessages
 import org.evensteven.phone.appseam.AppSeamPushUi
-import org.evensteven.phone.appseam.AppSeamRemoteControlKey
-import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
-import org.evensteven.phone.appseam.AppSeamRemoteControlSession
 import org.evensteven.phone.appseam.AppSeamRingSettings
 import org.evensteven.phone.appseam.AppSeamSettings
 import org.evensteven.phone.appseam.AppSeamSipAccount
@@ -209,7 +206,9 @@ import org.evensteven.phone.ui.messages.SmsRoleLostNotice
 import org.evensteven.phone.ui.messages.simOrPhoneAccountsExist
 import org.evensteven.phone.ui.messages.plain
 import org.evensteven.phone.ui.messages.simLossFailure
-import org.evensteven.phone.remote.RegisterRemoteControlHost
+import org.evensteven.phone.labcontrol.LabBanner
+import org.evensteven.phone.labcontrol.LabControl
+import org.evensteven.phone.labcontrol.RegisterLabHost
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.SipCaller
 import org.evensteven.phone.ui.settings.rejectingOnAllLines
@@ -429,8 +428,6 @@ private fun EvenStevenMainScreen(
     // CauseChainFailureGate KDoc). A ringing or running call comes first: the
     // message waits in its slot and opens here once no call is left.
     val failurePresent = isFailureClass(callFailure) && !callState.hasActiveCall
-    // #489 W4: REMOTE CONTROL banner state (visible only during a session).
-    val remoteControlState by app.remoteControlSessionManager.state.collectAsState()
     val sipConversations by app.voipMessageRepository.conversations.collectAsState()
     val totalUnreadMessages by app.voipMessageRepository.totalUnreadCount.collectAsState()
     val messagesVersion by app.voipMessageRepository.messagesVersion.collectAsState()
@@ -662,10 +659,10 @@ private fun EvenStevenMainScreen(
         selectedRecentKeys = next.selectedRecentKeys
     }
 
-    // #489 W2: register this composition as the remote-control seen host.
-    // Tab/dialog lambdas are re-read at capture time (rememberUpdatedState
-    // in RegisterRemoteControlHost), so no re-registration on state change.
-    RegisterRemoteControlHost(
+    // Lab seen host registration (no-op in switch-off builds; real in switch-on builds of any build type).
+    // Tab/dialog lambdas are re-read at capture time, so no
+    // re-registration on state change.
+    RegisterLabHost(
         activityName = "org.evensteven.phone.ui.MainActivity",
         activeTab = { MainTab.fromIndex(selectedTab).name.lowercase() },
         openDialogs = {
@@ -905,11 +902,11 @@ private fun EvenStevenMainScreen(
                 hasEnabledSip = sipAccounts.any { it.enabled },
                 embeddedTsEnabled = settings.embeddedTailscaleEnabled
             ) ||
-            // #489: remote-control marker (adb/settings provisioning) also
-            // arms the service — its onCreate hosts the loopback server.
-            // Started from foreground activity context (FGS allowed);
-            // the Application.onCreate attempt alone can be denied.
-            org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(context.filesDir)
+            // Lab marker (adb/settings provisioning, switch-on builds)
+            // also arms the service — its onCreate hosts the loopback
+            // server. Started from foreground activity context (FGS
+            // allowed); the Application.onCreate attempt alone can be denied.
+            LabControl.isEnabled(context.filesDir)
         ) {
             SipForegroundService.start(context)
         }
@@ -1169,12 +1166,10 @@ private fun EvenStevenMainScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                // #489 W4: REMOTE CONTROL banner — first child so it is above
-                // search/banners; renders nothing unless a session is active.
-                org.evensteven.phone.remote.RemoteControlIndicatorBanner(
-                    state = remoteControlState,
-                    onTapToEnd = { app.remoteControlSessionManager.stopAll() }
-                )
+                // Lab banner — first child so it is above search/banners;
+                // renders nothing unless a lab session is active (and
+                // nothing at all in release builds).
+                LabBanner()
                 // Compact search row (#8 slice 6): threshold on the Surface width;
                 // 308dp here == 340dp screen width (topBar Column pads 16dp/side),
                 // so <340dp screens compact and >=360dp phones are unchanged.
@@ -1942,8 +1937,6 @@ private fun EvenStevenMainScreen(
             onDismiss = { showSettingsSheet = false },
             foregroundStarter = AppSeamForegroundServiceStarter,
             fsiCompat = AppSeamCanUseFullScreenIntent,
-            killSwitch = AppSeamRemoteControlKillSwitch,
-            sessionSeam = AppSeamRemoteControlSession,
             eventsSink = AppSeamEvenStevenEventSink,
             sipAccountSeam = AppSeamSipAccount,
             providerMessagesSeam = AppSeamProviderMessages,
@@ -1952,7 +1945,6 @@ private fun EvenStevenMainScreen(
             stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() },
             pushUiSeam = AppSeamPushUi,
             callCoordinatorSeam = AppSeamCallCoordinator,
-            remoteControlKeySeam = AppSeamRemoteControlKey,
             spamListsSeam = AppSeamSpamLists,
             backupSeam = AppSeamBackup
         )

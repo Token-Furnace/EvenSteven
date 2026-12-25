@@ -21,6 +21,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_AAR="${ROOT_DIR}/app/libs/tailscale-bridge.aar"
+LAB_AAR="${ROOT_DIR}/app/libs/tailscale-bridge-lab.aar"
 
 # --- 16K alignment gate ---------------------------------------------------
 NDK_REVISION="$(awk -F'= *' '/^Pkg.Revision/{print $2}' "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME}/source.properties")"
@@ -55,16 +56,25 @@ cd "${ROOT_DIR}/tailscale-bridge"
 
 go test -v ./...
 
-gomobile bind \
-  -target="android/arm64,android/arm" \
-  -androidapi 26 \
-  -javapkg="org.evensteven" \
-  -trimpath \
-  -tags="ts_omit_logtail,ts_omit_ssh,ts_omit_taildrop,ts_omit_webclient,ts_omit_serve,ts_omit_drive,ts_omit_capture,ts_omit_bird,ts_omit_kube,ts_omit_aws,ts_omit_completion,ts_omit_tap" \
-  -ldflags="-s -w -buildid=" \
-  -o "${OUT_AAR}" \
-  .
+# bind OUT [EXTRA_TAGS]
+bind() {
+  gomobile bind \
+    -target="android/arm64,android/arm" \
+    -androidapi 26 \
+    -javapkg="org.evensteven" \
+    -trimpath \
+    -tags="ts_omit_logtail,ts_omit_ssh,ts_omit_taildrop,ts_omit_webclient,ts_omit_serve,ts_omit_drive,ts_omit_capture,ts_omit_bird,ts_omit_kube,ts_omit_aws,ts_omit_completion,ts_omit_tap${2:-}" \
+    -ldflags="-s -w -buildid=" \
+    -o "$1" \
+    .
+}
 
-rm -f "${ROOT_DIR}/app/libs/tailscale-bridge-sources.jar"
-echo "Built ${OUT_AAR}"
-sha256sum "${OUT_AAR}"
+# Standard bridge: the only one release builds use. It has no remote control.
+bind "${OUT_AAR}"
+# Lab bridge: adds the remote-control tailnet listener. Only debug builds use
+# it (docs/REMOTE-CONTROL.md).
+bind "${LAB_AAR}" ",remotecontrol"
+
+rm -f "${ROOT_DIR}/app/libs/tailscale-bridge-sources.jar" "${ROOT_DIR}/app/libs/tailscale-bridge-lab-sources.jar"
+echo "Built ${OUT_AAR} and ${LAB_AAR}"
+sha256sum "${OUT_AAR}" "${LAB_AAR}"

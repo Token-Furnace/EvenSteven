@@ -1,10 +1,10 @@
 package org.evensteven.phone.ui.incall
 
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventDispatcher
-import org.evensteven.remotecontrol.EvenStevenEventJson
-import org.evensteven.remotecontrol.EvenStevenEventSink
-import org.evensteven.remotecontrol.EvenStevenTextDeduper
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventDispatcher
+import org.evensteven.events.EvenStevenEventJson
+import org.evensteven.events.EvenStevenEventSink
+import org.evensteven.events.EvenStevenTextDeduper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -150,7 +150,7 @@ class InCallEventSitesTest {
             // have no schema field at all (see EvenStevenEvent KDoc).
             "message from +1 (555) 123-4567: 1234 Main St",
             "sip alice.smith@example.org",
-            "line ${org.evensteven.remotecontrol.EvenStevenEventSanitizer.sanitizeLineLabel("Steve's SIP", "sip")}",
+            "line ${org.evensteven.events.EvenStevenEventSanitizer.sanitizeLineLabel("Steve's SIP", "sip")}",
         )
         for (input in inputs) {
             d.text("toast", input)
@@ -168,8 +168,8 @@ class InCallEventSitesTest {
     fun non_lab_line_label_never_appears() {
         val sink = RecordingSink()
         val d = dispatcher(sink)
-        d.text("toast", org.evensteven.remotecontrol.EvenStevenEventSanitizer.sanitizeLineLabel("Steve's SIP", "sip"))
-        d.text("toast", org.evensteven.remotecontrol.EvenStevenEventSanitizer.sanitizeLineLabel("Lab Test 1", "sip"))
+        d.text("toast", org.evensteven.events.EvenStevenEventSanitizer.sanitizeLineLabel("Steve's SIP", "sip"))
+        d.text("toast", org.evensteven.events.EvenStevenEventSanitizer.sanitizeLineLabel("Lab Test 1", "sip"))
         val texts = sink.events.map { (it as EvenStevenEvent.Text).text }
         assertEquals(listOf("sip", "Lab Test 1"), texts)
     }
