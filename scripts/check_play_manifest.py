@@ -107,7 +107,9 @@ SMS_ACTIONS = {row[3] for row in SMS_COMPONENTS} | {
 
 def permissions_for(mode):
     """Exact permission list: the Play bundle ("sms", docs/PLAY-BUNDLE.md) or any other release."""
-    return sorted(PERMISSIONS + SMS_PERMISSIONS) if mode == "sms" else PERMISSIONS
+    if mode == "sms":
+        return sorted(set(PERMISSIONS) | set(SMS_PERMISSIONS))
+    return PERMISSIONS
 
 
 def check_sms_components(app, mode):

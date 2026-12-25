@@ -52,9 +52,10 @@ class Manifest(unittest.TestCase):
         check(self.root)
 
     def add_sms(self):
-        """The SMS bundle: six permissions and the four default-SMS entry points."""
+        """The SMS bundle: the SMS permissions missing from the baseline and the four default-SMS entry points."""
         for name in SMS_PERMISSIONS:
-            ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
+            if name not in PERMISSIONS:
+                ET.SubElement(self.root, "uses-permission").set(ANDROID + "name", name)
         app, nodes = self.root.find("application"), {}
         for tag, cls, guard, action, schemes, mime in SMS_COMPONENTS:
             node = nodes[cls] = ET.SubElement(app, tag, {
