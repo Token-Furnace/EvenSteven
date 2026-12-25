@@ -4015,13 +4015,29 @@ class UnifiedCallCoordinator(
         }
     }
 
+    /**
+     * #844 audit: the ring key for one SIP leg. A failed cast or blank id must
+     * never fall back to the shared `sip:` prefix key (blank accountId would
+     * produce `RingAccountKeys.sip("") == "sip:"`), which would bleed stored
+     * settings across SIP accounts. The fallback is a per-call marker; the
+     * ring decision must treat it as DEFAULT policy without a repository
+     * lookup (never another account's stored settings).
+     */
+    private fun sipRingAccountKey(call: UnifiedCallInfo): String {
+        val accountId = (call.lineId as? CallLineId.Sip)?.accountId
+        if (!accountId.isNullOrBlank()) return RingAccountKeys.sip(accountId)
+        return RingAccountKeys.SIP_UNKNOWN_REFUSED
+    }
+
+
+
     /** #844: the SIP legs as the ring decision needs them. */
     private fun sipRingCalls(): List<RingCall> =
         listOfNotNull(_sipActiveCall.value, _sipSecondaryLeg.value).map { call ->
             RingCall(
                 owner = SIP_RING_OWNER_PREFIX + call.callId,
                 transport = RingTransport.SIP,
-                accountKey = RingAccountKeys.sip((call.lineId as? CallLineId.Sip)?.accountId.orEmpty()),
+                accountKey = sipRingAccountKey(call),
                 lineLabel = call.lineLabel,
                 ringing = call.isIncoming && call.phase == CallPhase.INCOMING,
                 occupancy = RingPolicy.occupancy(
@@ -6131,7 +6147,14 @@ class UnifiedCallCoordinator(
         }
     }
 
-    private companion object {
+    companion object {
+        /** Pure form of [sipRingAccountKey] for tests: blank/null => refused marker, never "sip:". */
+        fun sipRingAccountKeyPure(lineId: CallLineId?): String {
+            val accountId = (lineId as? CallLineId.Sip)?.accountId
+            if (!accountId.isNullOrBlank()) return RingAccountKeys.sip(accountId)
+            return RingAccountKeys.SIP_UNKNOWN_REFUSED
+        }
+
         private const val QUALITY_LOG_TICKS = 5
 
         /** Short: this holds up ringing. */

@@ -85,6 +85,15 @@ import java.util.UUID
  * Manages cellular (GSM / VoLTE / VoWiFi / CDMA) calls received from Android's InCallService.
  * Strictly ignores EvenSteven's own self-managed SIP calls.
  */
+/** Handle-free projection of one bound SIM line for [ringKeyForSimPure]. */
+data class BindingProjection(
+    val descriptorId: CallLineId.Sim,
+    val handleId: String,
+    val descriptorHandleId: String,
+    val subscriptionId: Int?,
+    val slotIndex: Int,
+)
+
 class CellularCallManager(
     private val context: Context,
     private val simRepository: SimRepository,
@@ -1061,7 +1070,7 @@ class CellularCallManager(
         RingCall(
             owner = CELL_RING_OWNER_PREFIX + id,
             transport = RingTransport.CELLULAR,
-            accountKey = ringAccountKey(call.details?.accountHandle?.let(::simLineId)),
+            accountKey = ringKeyForSim(call.details?.accountHandle?.let(::simLineId)),
             lineLabel = simRepository.resolveLabelForHandle(call.details?.accountHandle),
             ringing = state == Call.STATE_RINGING,
             occupancy = when (state) {
@@ -1095,17 +1104,33 @@ class CellularCallManager(
     /**
      * The key is the subscription id from the bound SIM line, falling back to
      * slot index / handle id when the subscription id is unavailable.
+     *
+     * Two guarantees against cross-line bleed (#844 audit):
+     * 1. the binding is matched by descriptor id FIRST and by handle equality
+     *    SECOND (a handle can be reassigned without changing its id, and the
+     *    inventory may load after the call), so the ring-time key always
+     *    equals the UI/persisted key when the line is identifiable;
+     * 2. an unidentifiable call NEVER resolves to the shared `sim:unknown`
+     *    key: [RingAccountKeys.sim] fallbacks collapse to it when every
+     *    field is null, which would let one SIM's miss write settings under
+     *    a key another SIM's miss reads. Here the fallback is the handle
+     *    quadruple itself (distinct per line even unbindable); when even
+     *    that is absent the caller must treat the decision as DEFAULT policy,
+     *    never a repository lookup under `sim:unknown`.
      */
-    private fun ringAccountKey(simId: CallLineId.Sim?): String {
-        val binding = simId?.let { id ->
-            simRepository.inventory.value.bindings.firstOrNull { it.descriptor.id == id }
-        }
-        return RingAccountKeys.sim(
-            subscriptionId = binding?.subscriptionId,
-            slotIndex = binding?.descriptor?.slotIndex,
-            handleId = simId?.handleId,
+    private fun ringKeyForSim(simId: CallLineId.Sim?): String =
+        ringKeyForSimPure(
+            simId = simId,
+            bindings = simRepository.inventory.value.bindings.map { binding ->
+                BindingProjection(
+                    descriptorId = binding.descriptor.id,
+                    handleId = binding.handle.id,
+                    descriptorHandleId = binding.descriptor.id.handleId,
+                    subscriptionId = binding.subscriptionId,
+                    slotIndex = binding.descriptor.slotIndex,
+                )
+            },
         )
-    }
 
     /** #844: the platform asked to silence the ringer (volume-down/system UI). */
     fun onSilenceRingerRequested() =
@@ -1740,6 +1765,43 @@ class CellularCallManager(
     }
 
     companion object {
+    /**
+     * Pure ring-key resolution (#844 audit Gap 1): descriptor-id match first,
+     * handle-equality second pass (a handle can be reassigned without changing
+     * its id; the inventory may load after the call), never the shared
+     * `sim:unknown` collapse for an identifiable line.
+     *
+     * [bindings] is projected to (descriptorId, handleId, subscriptionId,
+     * slotIndex) so the pure function carries no Android types.
+     */
+        fun ringKeyForSimPure(
+            simId: CallLineId.Sim?,
+            bindings: List<BindingProjection>,
+        ): String {
+            val binding = simId?.let { id ->
+                bindings.firstOrNull { it.descriptorId == id }
+                    ?: bindings.firstOrNull { it.handleId == id.handleId }
+            }
+            if (binding != null) {
+                return RingAccountKeys.sim(
+                    subscriptionId = binding.subscriptionId,
+                    slotIndex = binding.slotIndex,
+                    handleId = binding.descriptorHandleId,
+                )
+            }
+            // Unbindable but identifiable line: keep it per-line distinct instead of
+            // collapsing every unbindable SIM onto one shared key.
+            simId?.handleId?.takeIf { it.isNotBlank() }?.let { handleId ->
+                return RingAccountKeys.sim(
+                    subscriptionId = null,
+                    slotIndex = null,
+                    handleId = handleId,
+                )
+            }
+            // Truly unidentifiable: the caller must fail to DEFAULT policy.
+            return RingAccountKeys.SIM_UNKNOWN_REFUSED
+        }
+
         private val ANSWERED_STATES = setOf(Call.STATE_ACTIVE, Call.STATE_HOLDING)
         private const val TAG = "CellularCallManager"
         private const val CHANNEL_CELL_INCOMING = "cellular_incoming_call"
