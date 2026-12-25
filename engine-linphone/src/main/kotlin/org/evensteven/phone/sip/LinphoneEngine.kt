@@ -4690,6 +4690,9 @@ class LinphoneEngine(
                 if (pendingVideoUpgradeKeys.remove(key) && key in connectedKeys) {
                     listener.onSipVideoUpgradeRejected(key, reason)
                 }
+                // #595 case 8: the peer hung up while our video prompt was
+                // open; clear the offer so the screen does not keep it ~25 s.
+                emitVideoState(key, call, incomingVideoOffer = false)
                 finishCall(key, reason)
             }
 
@@ -4698,6 +4701,8 @@ class LinphoneEngine(
                     unbindTap(key)
                     // #819: unarm at call end (registry-clear only; see Paused).
                     unarmKeyFrameRequests(call)
+                    // #595 case 8: clear the offer on the released path too.
+                    emitVideoState(key, call, incomingVideoOffer = false)
                     // #532: a bare Released used to collapse to the generic
                     // message and lose the final response. errorInfo is
                     // still on the call here, so keep the code+phrase.
