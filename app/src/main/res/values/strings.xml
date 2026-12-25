@@ -38,6 +38,7 @@
     <string name="remove">Remove</string>
     <string name="favorites_empty">Add frequent numbers or PBX extensions\nfor one-tap calling</string>
     <string name="recents_empty">Call history is empty</string>
+    <string name="recents_truncated_footer">Only the newest %1$s calls are shown — older calls are still saved</string>
     <string name="recents_time_just_now">Just now</string>
     <string name="recents_time_minutes">%dm</string>
     <string name="recents_time_hours">%dh</string>

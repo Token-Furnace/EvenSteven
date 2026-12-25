@@ -34,6 +34,7 @@
     <string name="remove">إزالة</string>
     <string name="favorites_empty">أضف الأرقام المتكررة أو التحويلات الداخلية\nللاتصال بلمسة واحدة</string>
     <string name="recents_empty">سجل المكالمات فارغ</string>
+    <string name="recents_truncated_footer">تظهر أحدث %1$s مكالمة فقط — المكالمات الأقدم ما زالت محفوظة</string>
     <string name="clear_sip_logs">مسح SIP</string>
     <string name="add_to_favorites">إضافة للمفضلة</string>
     <string name="call">اتصال</string>

@@ -34,6 +34,7 @@
     <string name="remove">移除</string>
     <string name="favorites_empty">添加常用号码或内线分机\n一键快速拨号</string>
     <string name="recents_empty">通话记录为空</string>
+    <string name="recents_truncated_footer">仅显示最新的 %1$s 个通话 — 更早的通话仍会保存</string>
     <string name="clear_sip_logs">清除 SIP</string>
     <string name="add_to_favorites">添加到收藏</string>
     <string name="call">拨打</string>

@@ -34,6 +34,7 @@
     <string name="remove">Entfernen</string>
     <string name="favorites_empty">Häufige Nummern oder Nebenstellen\nfür Schnellwahl hinzufügen</string>
     <string name="recents_empty">Anrufliste ist leer</string>
+    <string name="recents_truncated_footer">Nur die neuesten %1$s Anrufe werden angezeigt — ältere Anrufe bleiben gespeichert</string>
     <string name="clear_sip_logs">SIP leeren</string>
     <string name="add_to_favorites">Zu Favoriten</string>
     <string name="call">Anrufen</string>

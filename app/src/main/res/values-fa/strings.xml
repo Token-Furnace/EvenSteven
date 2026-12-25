@@ -34,6 +34,7 @@
     <string name="remove">حذف</string>
     <string name="favorites_empty">شماره‌های پرتکرار یا داخلی‌های PBX را\nبرای تماس سریع اضافه کنید</string>
     <string name="recents_empty">تاریخچه تماس خالی است</string>
+    <string name="recents_truncated_footer">فقط %1$s تماس جدیدتر نشان داده می‌شود — تماس‌های قدیمی‌تر همچنان ذخیره شده‌اند</string>
     <string name="clear_sip_logs">پاک کردن SIP</string>
     <string name="add_to_favorites">افزودن به موردعلاقه‌ها</string>
     <string name="call">تماس</string>

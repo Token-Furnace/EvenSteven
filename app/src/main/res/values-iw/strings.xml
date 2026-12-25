@@ -34,6 +34,7 @@
     <string name="remove">הסר</string>
     <string name="favorites_empty">הוסף מספרים תכופים או שלוחות PBX\nלחיוג בנגיעה אחת</string>
     <string name="recents_empty">היסטוריית השיחות ריקה</string>
+    <string name="recents_truncated_footer">מוצגות רק %1$s השיחות החדשות ביותר — שיחות ישנות יותר עדיין שמורות</string>
     <string name="clear_sip_logs">נקה SIP</string>
     <string name="add_to_favorites">הוסף למועדפים</string>
     <string name="call">התקשר</string>

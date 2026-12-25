@@ -397,6 +397,7 @@ private fun EvenStevenMainScreen(
     val availableLines by app.callCoordinator.availableLines.collectAsState()
     val callState by app.callCoordinator.callState.collectAsState()
     val callLogs by app.callLogRepository.callLogs.collectAsState()
+    val callLogsTruncated by app.callLogRepository.callLogsTruncated.collectAsState()
     val favorites by app.callLogRepository.favorites.collectAsState()
     val legacyHistoryStranded by app.callLogRepository.legacyHistoryStranded.collectAsState()
     var legacyNoticeClosed by rememberSaveable { mutableStateOf(false) }
@@ -1588,7 +1589,9 @@ private fun EvenStevenMainScreen(
                         applyNav(snapshotNav().clearRecentSelection())
                     },
                     onOpenCard = { rec -> selectedCallForCard = rec },
-                    onClearSip = { app.callLogRepository.clearSipCallLogs() }
+                    onClearSip = { app.callLogRepository.clearSipCallLogs() },
+                    truncated = callLogsTruncated,
+                    truncatedCap = app.callLogRepository.recentsHistoryCap
                 )
 
                 MainTab.CONTACTS -> ContactsTab(

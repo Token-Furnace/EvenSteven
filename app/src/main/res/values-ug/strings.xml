@@ -34,6 +34,7 @@
     <string name="remove">ئۆچۈرۈش</string>
     <string name="favorites_empty">كۆپ ئىشلىتىدىغان نومۇر ياكى ئىچكى PBX نومۇرلىرىنى\nبىر بېسىش بىلەن ئۇرۇش ئۈچۈن قوشۇڭ</string>
     <string name="recents_empty">تېلېفون خاتىرىسى بوش</string>
+    <string name="recents_truncated_footer">ئەڭ يېڭى %1$s چاقىرىقلا كۆرسىتىلىدۇ — كونىراق چاقىرىقلار ساقلىنىۋاتىدۇ</string>
     <string name="clear_sip_logs">SIP تازىلاش</string>
     <string name="add_to_favorites">ساقلانغانلارغا قوشۇش</string>
     <string name="call">تېلېفون قىلىش</string>
