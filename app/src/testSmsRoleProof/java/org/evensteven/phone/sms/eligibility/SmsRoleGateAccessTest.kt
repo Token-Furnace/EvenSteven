@@ -25,10 +25,10 @@ class SmsRoleGateAccessTest {
         assertTrue("startObserving must exist", start >= 0)
         val gate = src.indexOf("val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }", start)
         val observer = src.indexOf("val observer = object", start)
-        val registerSites = src.split("\n").count { it.contains("state.registerObservers(observer)") }
+        val registerSites = src.split("\n").count { it.contains("registerContentObserver") }
         assertTrue(
             "registration must be gated by role-held and deferred until held (sites=$registerSites)",
-            observer > start && gate > observer && registerSites >= 2,
+            observer > start && gate > observer && registerSites >= 3,
         )
         val recheck = src.indexOf("if (!AndroidSmsRoleGate(context).isSmsRoleHeld())", start)
         val fire = src.indexOf("onChange()", recheck)

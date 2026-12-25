@@ -440,11 +440,21 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // no-op, watch for the role returning and register then, so texts
         // arriving after a regain are seen without an activity restart.
         // Main's three URIs (Sms, Mms, mms-sms) are kept, all gated together.
+        fun registerAll() {
+            context.contentResolver.registerContentObserver(
+                Telephony.Sms.CONTENT_URI, true, observer,
+            )
+            context.contentResolver.registerContentObserver(
+                Telephony.Mms.CONTENT_URI, true, observer,
+            )
+            context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
+            state.markRegistered()
+        }
         val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
         if (heldAtStart) {
-            state.registerObservers(observer)
+            registerAll()
         } else {
-            state.armRegainWatcher { state.registerObservers(observer) }
+            state.armRegainWatcher { registerAll() }
         }
         return AutoCloseable { state.close(observer) }
     }
