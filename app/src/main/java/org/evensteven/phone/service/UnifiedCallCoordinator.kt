@@ -459,6 +459,19 @@ class UnifiedCallCoordinator(
     // Stale/duplicate rejections and call-end cleanup live in the tracker.
     private val videoToggles = SipVideoToggleTracker()
 
+    // #750 Part B follow-up (C1): the last videoEnabled a call's slot published
+    // before a #840 slot-loss rebuild. The rebuild carries this pin (the
+    // INVITE/dial verdict the call published) instead of live-reading the
+    // account repository, which a mid-call Settings edit can flip under a
+    // live video call. Keyed by call id; cleared when the call ends.
+    private val lastPublishedVideoEnabled = mutableMapOf<String, Boolean>()
+
+    // #750 Part B follow-up (B2): per-call offer-epoch latch so the remote
+    // video offer auto-decline goes out once per offer epoch even when the
+    // engine re-reports the same offer (retransmit). Cleared when the offer
+    // flag reports false and when the call ends.
+    private val offerDeclineLatches = mutableMapOf<String, SipCallTransitions.OfferDeclineLatch>()
+
     // #449/#462: cross-transport continuations live in CrossTransportHoldTracker
     // (mirrors PendingHoldRequests): the second leg is never touched until the
     // first leg's hold is confirmed (or observed ON_HOLD for Telecom), and a
@@ -2923,6 +2936,10 @@ class UnifiedCallCoordinator(
                 canSwitchCamera = eng.canSwitchCamera(),
                 engineCanHold = eng.canHold() // #57: capability pre-gate
             )
+            // #750 Part B follow-up (C1): the dial pin is this call's published
+            // verdict; a #840 slot-loss rebuild must carry it, not re-read the
+            // account (a mid-call Settings edit must not stop a live video call).
+            lastPublishedVideoEnabled[outgoingInfo.callId] = outgoingInfo.videoEnabled
             if (asSecondaryLeg && _sipActiveCall.value != null && _sipSecondaryLeg.value == null) {
                 _sipSecondaryLeg.value = outgoingInfo
                 onSipLog("sip_merge_stage_started")
@@ -4135,11 +4152,14 @@ class UnifiedCallCoordinator(
             availableCaptureRoutes = engine?.availableCaptureRoutes()
                 ?: setOf(AudioRoute.EARPIECE, AudioRoute.SPEAKER),
             engineCanHold = engine?.canHold() ?: true,
-            // #750 Part B: the rebuilt snapshot must keep the account's video
-            // permission, or a #840 slot-loss rebuild would publish videoEnabled=false
-            // and wrongly grey/hide/refuse video on a video-enabled account.
-            // Fail-closed false only when the account is unknown or really off.
-            videoEnabled = account?.videoEnabled ?: false
+            // #750 Part B follow-up (C1): carry the lost slot's last published
+            // videoEnabled - the INVITE/dial verdict the call itself published -
+            // into the rebuild instead of live-reading the account repository:
+            // a mid-call Settings edit must not stop a live video call's picture
+            // (switch edited off) nor change the INVITE verdict (edited on) at a
+            // #840 slot-loss rebuild. Fail-closed false only when the call never
+            // published a pin.
+            videoEnabled = lastPublishedVideoEnabled[callKey] ?: false
         )
         publishSipCall(callKey, info)
         return sipCallById(callKey)
@@ -4151,6 +4171,9 @@ class UnifiedCallCoordinator(
         } else {
             _sipActiveCall.value = info
         }
+        // #750 Part B follow-up (C1): every published slot updates the pin a
+        // slot-loss rebuild must carry (transitions copy it unchanged).
+        lastPublishedVideoEnabled[callId] = info.videoEnabled
     }
 
     /**
@@ -4721,6 +4744,10 @@ class UnifiedCallCoordinator(
         )
         if (quietSip != null) leaveQuietSipCall(quietSip)
         _sipActiveCall.value = callInfo
+        // #750 Part B follow-up (C1): the INVITE verdict this call published is
+        // its pin; a #840 slot-loss rebuild must carry it, not re-read the
+        // account (a mid-call Settings edit must not change the INVITE verdict).
+        lastPublishedVideoEnabled[callKey] = callInfo.videoEnabled
         if (!SipForegroundService.start(appContext)) {
             Log.w(TAG, "fgs_start_denied state=incoming")
         }
@@ -5138,6 +5165,9 @@ class UnifiedCallCoordinator(
         // additive tombstone add itself is unchanged.
         val alreadyEnded = endedSipCallKeys.contains(callKey)
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
+        // #750 Part B follow-up: per-call follow-up state dies with the call.
+        lastPublishedVideoEnabled.remove(callKey)
+        offerDeclineLatches.remove(callKey)
         // #834: stop this call's captions pipeline (bounded drain runs on its
         // drain threads, never here); the finished transcript goes with the
         // call-history row written below.
@@ -5613,6 +5643,10 @@ class UnifiedCallCoordinator(
         // RFC 3264 section 6 allows rejecting the offered video stream while the
         // audio stream carries on.
         val declineOffer = SipCallTransitions.shouldDeclineVideoOffer(info, incomingVideoOffer)
+        // #750 Part B follow-up (B2): the offer epoch ends when the flag reports
+        // false; reset early so even a skipped publish path cannot keep a stale
+        // latch across epochs.
+        if (!incomingVideoOffer) offerDeclineLatches.remove(callKey)
         val result = SipCallTransitions.videoState(
             current = info,
             callKey = callKey,
@@ -5636,7 +5670,16 @@ class UnifiedCallCoordinator(
             }
         }
         // After publishing: the engine may call back into this function at once.
-        if (declineOffer) engine?.respondToRemoteVideoUpgrade(callKey, false)
+        // #750 Part B follow-up (B2): one refusal per offer epoch. The engine
+        // can re-report the same incoming video offer (retransmit) after the
+        // auto-decline was sent; the per-call latch sends it once per epoch
+        // (reset above when the offer flag reports false again).
+        if (declineOffer) {
+            val latch = offerDeclineLatches[callKey] ?: SipCallTransitions.OfferDeclineLatch()
+            val (sendDecline, nextLatch) = latch.report(incomingVideoOffer, declineOffer)
+            offerDeclineLatches[callKey] = nextLatch
+            if (sendDecline) engine?.respondToRemoteVideoUpgrade(callKey, false)
+        }
     }
 
     /**

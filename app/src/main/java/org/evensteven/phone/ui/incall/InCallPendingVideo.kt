@@ -44,11 +44,24 @@ data class PendingVideoRequest(
      * CAMERA was denied: the user still said "answer", so this call is answered
      * with audio. RFC 3264 section 6 allows that: "To reject an offered stream,
      * the port number in the corresponding stream in the answer MUST be set to
-     * zero", while the other streams are accepted. A denied in-call toggle or
-     * remote upgrade, or a request for another call, only shows the message.
+     * zero", while the other streams are accepted. A denied in-call toggle, or
+     * a request for another call, only shows the message; a denied remote
+     * upgrade accept answers the offer with the refusal ([refusesRemoteUpgradeOnDenial]).
      */
     fun answersWithAudioOnDenial(currentCallId: String?, currentTransport: CallTransportType?): Boolean =
         action == PendingVideoAction.ANSWER_WITH_VIDEO && canRunFor(currentCallId, currentTransport)
+
+    /**
+     * Issue #750 Part B follow-up (G2): CAMERA was denied while ACCEPTING the
+     * remote video upgrade request. The user said yes to the offer but the
+     * camera cannot join, so the offer itself is answered with the refusal
+     * (respondToRemoteVideoUpgrade(false)) instead of staying unanswered while
+     * the banner cleared - the remote keeps waiting on a request nobody
+     * answered. A denied toggle or video answer keeps its own behaviour; a
+     * request for another call never refuses that call's offer.
+     */
+    fun refusesRemoteUpgradeOnDenial(currentCallId: String?, currentTransport: CallTransportType?): Boolean =
+        action == PendingVideoAction.ACCEPT_REMOTE_UPGRADE && canRunFor(currentCallId, currentTransport)
 
     companion object {
         /**
