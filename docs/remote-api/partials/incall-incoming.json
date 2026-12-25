@@ -385,6 +385,112 @@
       "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo`; app/src/main/java/org/evensteven/phone/service/UnifiedCallCoordinator.kt#`reportCallError`"
     },
     {
+      "id": "incall_call_waiting_card",
+      "parent": "incall_screen",
+      "kind": "banner",
+      "role": "sim_call_waiting_answer_or_reject",
+      "label": {
+        "text": "waitingInfo.remoteName.ifBlank { waitingInfo.remoteNumber }",
+        "stringResource": "R.string.call_waiting",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "lineStatusFormatResource": "R.string.line_status_format",
+        "simBadgeResource": "R.string.sim_badge"
+      },
+      "states": [
+        "visible-when: secondary is a ringing CELLULAR call beside an ACTIVE SIP primary (InCallLogic.showsSimCallWaitingCard)",
+        "value: <name or number>; Call waiting; SIM • <lineLabel>"
+      ],
+      "actions": [
+        "answer_sim_call",
+        "reject_sim_call"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.callWaitingCard",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "CallCoordinator.callState.secondaryCall (SecondaryCallInfo, CELLULAR ringing)",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo`",
+      "enginePaths": {
+        "baresip": "answering parks the SIP call through the engine hold; rejecting leaves it live",
+        "linphone": "answering pauses the SIP call through Linphone; rejecting leaves it live",
+        "parity": "engine-neutral",
+        "parityNote": "#827: ringing never parks SIP; answer parks it, reject/give-up leaves it untouched"
+      },
+      "conditions": "InCallLogic.showsSimCallWaitingCard(primary SIP ACTIVE, secondary CELLULAR INCOMING/RINGING).",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo` (SecondaryCallInfo)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={eventsSink.press(InCallTags.CALL}~1`",
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={eventsSink.press(InCallTags.CALL}~2`"
+      ]
+    },
+    {
+      "id": "incall_call_waiting_decline_button",
+      "parent": "incall_call_waiting_card",
+      "kind": "button",
+      "role": "reject_waiting_sim_call",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.decline",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.callWaitingCard.reject_waiting_sim_call",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "CallCoordinator.callState.secondaryCall (SecondaryCallInfo, CELLULAR ringing)",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo`",
+      "enginePaths": {
+        "baresip": "answer: coordinator parks SIP then answers the SIM call; reject: Telecom rejects the SIM call",
+        "linphone": "same coordinator/Telecom path; SIP pause/resume through Linphone",
+        "parity": "identical",
+        "parityNote": "#827 waiting-card actions on the secondary SIM call by id+transport"
+      },
+      "conditions": "Visible on the SIM call-waiting card; declines the waiting SIM call, SIP call untouched.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo` (SecondaryCallInfo)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={eventsSink.press(InCallTags.CALL}~1`"
+      ]
+    },
+    {
+      "id": "incall_call_waiting_answer_button",
+      "parent": "incall_call_waiting_card",
+      "kind": "button",
+      "role": "answer_waiting_sim_call",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.answer",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [],
+      "actions": [
+        "tap"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#PixelInCallScreen.callWaitingCard.answer_waiting_sim_call",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataSource": "CallCoordinator.callState.secondaryCall (SecondaryCallInfo, CELLULAR ringing)",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo`",
+      "enginePaths": {
+        "baresip": "answer: coordinator parks SIP then answers the SIM call; reject: Telecom rejects the SIM call",
+        "linphone": "same coordinator/Telecom path; SIP pause/resume through Linphone",
+        "parity": "identical",
+        "parityNote": "#827 waiting-card actions on the secondary SIM call by id+transport"
+      },
+      "conditions": "Visible on the SIM call-waiting card; answers the waiting SIM call and parks the SIP call.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "sourceRefAlso": "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen`",
+      "dataRefAlso": "core-model/src/main/kotlin/org/evensteven/phone/model/UnifiedCallInfo.kt#`UnifiedCallInfo` (SecondaryCallInfo)",
+      "codeRefAlso": [
+        "app/src/main/java/org/evensteven/phone/ui/incall/InCallScreen.kt#`PixelInCallScreen|call:TextButton|onClick={eventsSink.press(InCallTags.CALL}~2`"
+      ]
+    },
+    {
       "id": "incall_caller_name",
       "parent": "incall_screen",
       "kind": "text",

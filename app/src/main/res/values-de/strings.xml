@@ -136,6 +136,7 @@
     <string name="phase_dialing">Wählt…</string>
     <string name="phase_ringing">Klingelt…</string>
     <string name="phase_incoming">Eingehender Anruf</string>
+    <string name="call_waiting">Anruf wartet</string>
     <string name="phase_connecting">Verbindet…</string>
     <string name="phase_active">Im Gespräch</string>
     <string name="phase_on_hold">Gehalten</string>

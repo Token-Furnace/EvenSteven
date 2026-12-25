@@ -314,7 +314,7 @@ class UnifiedCallCoordinator(
         incomingRing = incomingRing,
         glyphManager = glyphManager,
         onCallLogDirty = { callLogRepository.refreshAll() },
-        onCellularIncomingWhileSipActive = { pauseActiveSipCallIfAny() },
+        onCellularAnsweredWhileSipActive = { pauseActiveSipCallIfAny() },
         sipRings = { _sipActiveCall.value?.ringsAloud == true },
         screeningOf = { createdMs, line ->
             val app = EvenStevenApp.instance
@@ -426,9 +426,10 @@ class UnifiedCallCoordinator(
 
     private val pendingSipOutgoing = PendingSipOutgoing(SystemClock::elapsedRealtime)
     /**
-     * #844: the SIP call the app put on hold for an incoming SIM call; the user
-     * did not, and may still have the phone at the ear. Until it is resumed, or
-     * the user parks it or the SIM call.
+     * #844/#827: the SIP call the app put on hold because the user answered a
+     * waiting SIM call; the user did not park it themselves. Set only at answer
+     * time, never when the SIM call merely rings. Until it is resumed, or the
+     * user parks it or the SIM call.
      */
     private var sipParkedByApp: String? = null
 
@@ -778,6 +779,16 @@ class UnifiedCallCoordinator(
                     )
                 ) {
                     sipParkedByApp = null
+                }
+                // #827: a SIM call answered outside the app (Bluetooth headset,
+                // watch, system UI) shows up here as ringing -> ACTIVE for the
+                // same call. Only now does SIP make way; the app's own answers
+                // already parked it in answerCurrentOrById, and the planner
+                // guard makes this second call a no-op in that case.
+                if (cell != null && cell.callId == previousId &&
+                    isCellularAnswerTransition(lastCellularPhase, cell.phase)
+                ) {
+                    pauseActiveSipCallIfAny()
                 }
                 lastCellularPhase = cell?.phase
                 // #462: observed cellular ON_HOLD confirms swap continuations
@@ -1453,6 +1464,12 @@ class UnifiedCallCoordinator(
                 // artefact (see onInCallServiceUnmuteEcho); the window settles
                 // on the answer's first primary-leg re-delivery.
                 AnswerFlipCooldown.arm()
+                // #827: answering is the moment SIP goes on hold. While the SIM
+                // call only rang, SIP stayed live; parking it here (before the
+                // cellular answer dispatch) keeps one live call at a time on
+                // the audio path. No-op when no SIP call is active or it is
+                // already held.
+                pauseActiveSipCallIfAny()
                 cellularCallManager.answer(callId)
             }
             CallTransportType.SIP -> {
@@ -3689,6 +3706,19 @@ class UnifiedCallCoordinator(
             onSipLog("SIP $operation failed: not accepted")
             return false
         }
+        // #827: Telecom may ask this connection to hold merely because a SIM
+        // call is ringing. That must not silence the live SIP call: refuse it
+        // while the SIM call only rings. Answering the SIM call parks SIP via
+        // the answer dispatch / snapshot transition instead.
+        if (isTelecomHoldWhileSimRinging(
+                telecomRequested = source != null,
+                hold = hold,
+                cellularPhase = cellularCallManager.snapshot.value.primary?.phase
+            )
+        ) {
+            onSipLog("SIP $operation refused: Telecom hold while SIM ringing")
+            return false
+        }
         // #844: a hold that Telecom did not ask for is the user's own.
         if (hold && source == null) sipParkedByApp = null
 
@@ -4006,9 +4036,17 @@ class UnifiedCallCoordinator(
             )
         }
 
+    /**
+     * #827: park the active SIP call because a SIM call was answered. Called
+     * from the app's answer dispatch, from the snapshot answer transition
+     * (answers made outside the app: headset, watch, system UI) and from the
+     * quiet-call answer path in CellularCallManager. Never called for a SIM
+     * call that is only ringing: SIP then stays live both ways and the caller
+     * hears only the call-waiting tone from [IncomingRingController].
+     */
     private fun pauseActiveSipCallIfAny() {
         val sip = _sipActiveCall.value ?: return
-        if (UnifiedCallActionPlanner.shouldPauseSipOnCellularIncoming(sip.phase, sip.isOnHold)) {
+        if (UnifiedCallActionPlanner.shouldPauseSipOnCellularAnswer(sip.phase, sip.isOnHold)) {
             // A second SIM call can come in before our own hold for the first is confirmed.
             val userIsParkingIt = sip.localHold == LocalHoldState.PENDING_HOLD && sipParkedByApp != sip.callId
             if (setSipHold(sip.callId, true) && !userIsParkingIt) sipParkedByApp = sip.callId
@@ -4767,6 +4805,19 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: info.availableRoutes,
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: info.availableCaptureRoutes
         ) ?: return
+        // #851 Telemetry 2: the call is in flight from here; trace it before
+        // anything can end it. Fire and forget, never into the call path.
+        callLogRepository.traceSipCallConnect(
+            callId = callKey,
+            remoteNumber = info.remoteNumber,
+            remoteName = info.remoteName,
+            accountId = (info.lineId as? CallLineId.Sip)?.accountId ?: "",
+            accountLabel = info.lineLabel,
+            direction = if (info.isIncoming) CallDirection.INCOMING else CallDirection.OUTGOING,
+            nameSource = info.nameSource,
+            isIncoming = info.isIncoming,
+            connectedAtMs = updated.connectedAtMs,
+        )
         CustomRingbackManager.stop()
         if (info.connectedAtMs <= 0L && !updated.isOnHold && !updated.holdPending) {
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
@@ -5146,6 +5197,8 @@ class UnifiedCallCoordinator(
             publishNoFinalResponseClass(
                 callKey, secondaryInfo, reason, failureGate, locallyEnded, mediaLostEnd
             )
+            // #851 Telemetry 2: the secondary leg ended normally; spend its trace.
+            callLogRepository.clearSipCallTrace(callKey)
             postPendingEmergencyRetry()
             return
         }
@@ -5154,6 +5207,8 @@ class UnifiedCallCoordinator(
             clearProvisional(callKey)
             // No call row, so nothing may own the saved audio.
             if (nearAudio != null) scope.launch(Dispatchers.IO) { nearAudio.discard() }
+            // #851 Telemetry 2: an untracked end still spends any trace of this call.
+            callLogRepository.clearSipCallTrace(callKey)
             postPendingEmergencyRetry()
             return
         }
@@ -5230,6 +5285,8 @@ class UnifiedCallCoordinator(
                 publishNoFinalResponseClass(
                     callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
                 )
+                // #851 Telemetry 2: the primary leg ended although the conference lives on.
+                callLogRepository.clearSipCallTrace(callKey)
                 postPendingEmergencyRetry()
                 return
             }
@@ -5237,6 +5294,8 @@ class UnifiedCallCoordinator(
                 _sipActiveCall.value = updatedPrimary
             }
         }
+        // #851 Telemetry 2: the call ended normally; spend its trace row.
+        callLogRepository.clearSipCallTrace(callKey)
         clearSipActiveCall(callKey)
         if (audioRedial) {
             val msg = withSipReason(
