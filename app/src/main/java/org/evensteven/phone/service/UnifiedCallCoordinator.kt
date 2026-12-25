@@ -2097,7 +2097,14 @@ class UnifiedCallCoordinator(
                     val unavailableKey = Triple(rawChoice != null, rawChoice, availableEngines)
                     if (unavailableKey != lastUnavailableSelectionKey) {
                         lastUnavailableSelectionKey = unavailableKey
-                        surfaceEngineUnavailable()
+                        if (wasBaresipFallbackActive) {
+                            // #1300: keep the fallback notice, not the
+                            // generic unavailable error, while saved
+                            // BARESIP falls back (re-entry latch).
+                            _sipEngineError.value = baresipFallbackNotice ?: appContext.getString(R.string.sip_engine_baresip_fallback_notice)
+                        } else {
+                            surfaceEngineUnavailable()
+                        }
                     }
                 } else {
                     // Requested kind is available: drop any stale error.
@@ -2132,7 +2139,14 @@ class UnifiedCallCoordinator(
                 lastEngineSwitchDecisionKey = null
                 // Requested kind is the running one: no pending error.
                 lastUnavailableSelectionKey = null
-                _sipEngineError.value = null
+                if (wasBaresipFallbackActive) {
+                    // #1300: the fallback notice must survive re-entries
+                    // while the saved choice still says BARESIP: do not
+                    // overwrite it with the generic unavailable error.
+                    _sipEngineError.value = baresipFallbackNotice ?: appContext.getString(R.string.sip_engine_baresip_fallback_notice)
+                } else {
+                    _sipEngineError.value = null
+                }
                 return existing
             }
         }
@@ -2148,6 +2162,13 @@ class UnifiedCallCoordinator(
         // so the line registers instead of staying silently offline.
         val availableEngines = engineFactoryRegistry.availableKinds
         val rawChoice = settingsRepository.current.sipEngineChoiceRaw
+        if (EngineChoiceParser.parse(rawChoice) != SipEngineKind.BARESIP) {
+            // #1300: fallback latch belongs only to a saved BARESIP
+            // choice; anything else (or none) clears it so the real
+            // unavailable error can surface again.
+            wasBaresipFallbackActive = false
+            baresipFallbackNotice = null
+        }
         // Issue #46 fix D wiring: bind listener to this specific engine instance.
         // The captured var is assigned only after construction returns, so any
         // callback arriving before assignment sees null and is dropped safely.
@@ -2167,6 +2188,8 @@ class UnifiedCallCoordinator(
             engineLogToken = EngineSelection.logToken(created.kind)
             lastUnavailableSelectionKey = null
             lastEngineSwitchDecisionKey = null
+            wasBaresipFallbackActive = false
+            baresipFallbackNotice = null
             onSipLog("engine=${engineLogToken}")
             val savedCodecs = settingsRepository.current.audioCodecPreferences
             if (savedCodecs.isNotEmpty()) {
@@ -2236,10 +2259,17 @@ class UnifiedCallCoordinator(
     /** #1300: visible notice after the saved-BARESIP -> default fallback in ensureEngine. */
     private fun surfaceBaresipFallbackNotice() {
         val msg = appContext.getString(R.string.sip_engine_baresip_fallback_notice)
+        baresipFallbackNotice = msg
+        wasBaresipFallbackActive = true
         engineInitError = null
         _sipEngineError.value = msg
         onSipLog("engine fallback: baresip unavailable, using linphone")
     }
+
+    // #1300: saved-BARESIP fallback latch — notice text + active flag so
+    // re-entries keep the fallback notice instead of the generic error.
+    private var baresipFallbackNotice: String? = null
+    private var wasBaresipFallbackActive: Boolean = false
 
     /**
      * Publishes the existing localized unavailable/construction message to
