@@ -24,17 +24,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import org.evensteven.phone.EvenStevenApp
 import org.evensteven.phone.R
 import org.evensteven.phone.model.SipAccount
+import org.evensteven.phone.ui.seam.ProviderMessagesSeam
+import org.evensteven.phone.ui.seam.SipAccountSeam
 
 /** voip.ms 3CX sending token for a voip.ms line: store/clear only, never displayed (#738 D1). */
 @Composable
-internal fun VoipMsTokenRow(account: SipAccount) {
+internal fun VoipMsTokenRow(account: SipAccount, sipAccounts: SipAccountSeam, providerMessages: ProviderMessagesSeam) {
     if (!isVoipMs(account.domain)) return
-    val app = EvenStevenApp.instance
     var storedToken by remember(account.id) {
-        mutableStateOf(app.sipAccountRepository.getVoipMsTokens()[account.id])
+        mutableStateOf(sipAccounts.voipMsToken(account.id))
     }
     var tokenInput by remember(account.id) { mutableStateOf("") }
     var showToken by remember(account.id) { mutableStateOf(false) }
@@ -82,8 +82,8 @@ internal fun VoipMsTokenRow(account: SipAccount) {
                 enabled = canSaveVoipMsToken(tokenInput),
                 onClick = {
                     val trimmed = tokenInput.trim()
-                    app.sipAccountRepository.setVoipMsToken(account.id, trimmed)
-                    app.providerMessages.sourceChanged(account.id)
+                    sipAccounts.setVoipMsToken(account.id, trimmed)
+                    providerMessages.sourceChanged(account.id)
                     storedToken = trimmed
                     tokenInput = ""
                 },
@@ -92,11 +92,11 @@ internal fun VoipMsTokenRow(account: SipAccount) {
             if (voipMsTokenIsSet(storedToken)) {
                 TextButton(
                     onClick = {
-                        app.sipAccountRepository.setVoipMsToken(account.id, null)
+                        sipAccounts.setVoipMsToken(account.id, null)
                         storedToken = null
                         tokenInput = ""
-                        app.providerMessages.invalidatePort(account.id)
-                        app.providerMessages.sourceChanged(account.id)
+                        providerMessages.invalidatePort(account.id)
+                        providerMessages.sourceChanged(account.id)
                     },
                     modifier = Modifier.testTag("voipms_token_remove"),
                 ) { Text(stringResource(R.string.remove)) }

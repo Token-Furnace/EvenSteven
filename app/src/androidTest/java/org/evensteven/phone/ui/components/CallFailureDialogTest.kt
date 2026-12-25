@@ -47,6 +47,7 @@ class CallFailureDialogTest {
     private fun setDialog(
         verdict: FailureVerdict,
         onDismiss: () -> Unit = {},
+        onCallAgain: (() -> Unit)? = null,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -54,6 +55,7 @@ class CallFailureDialogTest {
                     CallFailureDialog(
                         verdict = verdict,
                         onDismiss = onDismiss,
+                        onCallAgain = onCallAgain,
                     )
                 }
             }
@@ -78,39 +80,19 @@ class CallFailureDialogTest {
     // ---- dialog strings: title per blame, body main line, code small line, close always ----
 
     @Test
-    fun title_farEnd_neutralTitle_noMainDuplicate() {
+    fun title_farEnd_reasonIsTheTitle_shownOnce() {
         val msg = "603 Decline"
         setDialog(failure(message = msg, blame = FailureBlame.farEnd))
         composeRule.onNodeWithText(msg).assertIsDisplayed()
         assertEquals("title must not duplicate the main line", 1, nodeCount(msg))
-        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
-    fun title_network_neutralTitle_noMainDuplicate() {
+    fun title_network_reasonIsTheTitle_shownOnce() {
         val msg = "Service Unavailable"
         setDialog(failure(message = msg, blame = FailureBlame.network))
         composeRule.onNodeWithText(msg).assertIsDisplayed()
         assertEquals("title must not duplicate the main line", 1, nodeCount(msg))
-        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
-    }
-
-    @Test
-    fun title_phone_neutralTitle() {
-        setDialog(failure(blame = FailureBlame.phone))
-        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
-    }
-
-    @Test
-    fun title_app_neutralTitle() {
-        setDialog(failure(blame = FailureBlame.app))
-        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
-    }
-
-    @Test
-    fun title_none_fallsBackToNeutralTitle() {
-        setDialog(failure(blame = FailureBlame.none))
-        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test
@@ -145,6 +127,61 @@ class CallFailureDialogTest {
         assertEquals("NO Retry button on the first fix (Shri recorded)", 0, nodeCount(str(R.string.retry_button)))
     }
 
+    @Test
+    fun callAgain_absentUnlessOffered() {
+        setDialog(failure())
+        assertEquals(0, nodeCount(str(R.string.call_again)))
+    }
+
+    @Test
+    fun callAgain_callsOnlyWhenTapped_andCloseNeverCalls() {
+        var calls = 0
+        var dismisses = 0
+        setDialog(failure(), onDismiss = { dismisses++ }, onCallAgain = { calls++ })
+        composeRule.onNodeWithText(str(R.string.close)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("close never calls", 0, calls)
+        assertEquals(1, dismisses)
+        composeRule.onNodeWithText(str(R.string.call_again)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("one tap, one call", 1, calls)
+        assertEquals(1, dismisses)
+    }
+
+    @Test
+    fun moreInfo_showsWhatNetworkAndAndroidSaid_afterOneTap() {
+        val network = context.getString(R.string.call_failure_network_said, "Not Found")
+        val android = context.getString(R.string.call_failure_android_said, "Number not valid")
+        setDialog(failure("Call not connected", "Not Found · SIP 404")
+            .copy(networkSaid = "Not Found", androidSaid = "Number not valid", details = listOf("Line: Office")))
+        assertEquals(0, nodeCount(android))
+        composeRule.onNodeWithText(str(R.string.call_failure_more_info)).performClick()
+        composeRule.onNodeWithText(network).assertIsDisplayed()
+        composeRule.onNodeWithText(android).assertIsDisplayed()
+        composeRule.onNodeWithText("Line: Office").assertIsDisplayed()
+        assertEquals(0, nodeCount(str(R.string.call_failure_more_info)))
+    }
+
+    @Test
+    fun moreInfo_reachableWhenExactCodeBlank_butReceivedTextLeftOut() {
+        // #833 audit: blank exactCode must not hide More info when received
+        // text is not in the two lines.
+        val network = context.getString(R.string.call_failure_network_said, "Carrier refused this call")
+        setDialog(
+            failure("Call not connected", "")
+                .copy(networkSaid = "Carrier refused this call")
+        )
+        composeRule.onNodeWithText(str(R.string.call_failure_more_info)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.call_failure_more_info)).performClick()
+        composeRule.onNodeWithText(network).assertIsDisplayed()
+    }
+
+    @Test
+    fun moreInfo_absentWhenNothingIsLeftOut() {
+        setDialog(failure("Busy Here", "SIP 486").copy(serverSaid = "Busy Here"))
+        assertEquals(0, nodeCount(str(R.string.call_failure_more_info)))
+    }
+
     // ---- b-fix3 red-on-old-code behavioural pins ----
 
     @Test
@@ -155,7 +192,6 @@ class CallFailureDialogTest {
         composeRule.onNodeWithText(msg).assertIsDisplayed()
         assertEquals("code must appear exactly once", 1, nodeCount(code))
         assertEquals("reason must not duplicate into title", 1, nodeCount(msg))
-        composeRule.onNodeWithText(str(R.string.call_fail_title_failed)).assertIsDisplayed()
     }
 
     @Test

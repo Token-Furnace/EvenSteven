@@ -13,6 +13,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Direct battery-exemption dialog (Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).
+         Google's declaration table for this permission accepts calling/UVoIP apps that cannot
+         use FCM: a third-party SIP registrar cannot receive pushes, so incoming calls must be
+         able to ring while the phone sleeps in Doze (registration refresh, RFC 3261 section 10). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -206,12 +211,6 @@
                 android:value="Keeps the user's SIP account registered with their own provider so incoming VoIP calls ring." />
         </service>
 
-        <!-- #834: writes up the saved own side after a call. On-device only. -->
-        <service
-            android:name=".service.NearWriteUpJobService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
         <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
@@ -244,13 +243,6 @@
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
             tools:node="remove" />
 
-        <!-- #834: the Moonshine library's own microphone prompt is never used.
-             The class exists only in builds with the engine, hence the ignore. -->
-        <activity
-            android:name="ai.moonshine.voice.MicrophonePermissionActivity"
-            tools:ignore="MissingClass"
-            tools:node="remove" />
-
         <!-- Emergency fallback activity -->
         <activity
             android:name=".ui.EmergencyFallbackActivity"
@@ -260,5 +252,21 @@
             android:finishOnTaskLaunch="false"
             android:theme="@style/Theme.EvenSteven.Transparent"
         />
+
+        <!-- #834: the live-caption engine, in its own :npu process of this app
+             (same signing identity, so no permission is needed); EvenStevenApp
+             returns early there. Engine-free and F-Droid builds have no such
+             class and remove the entry (src/nemotronStub), hence the ignore. -->
+        <service
+            android:name="org.evensteven.phone.service.npu.NpuCaptionsService"
+            android:exported="false"
+            android:process=":npu"
+            tools:ignore="MissingClass" />
+        <!-- libQnnHtpV79Stub.so needs libcdsprpc.so. Undeclared, the linker hides
+             it (targetSdk 36) and the :npu process dies at its start. The manifest
+             merger cannot remove this line; without captions nothing loads it. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
     </application>
 </manifest>

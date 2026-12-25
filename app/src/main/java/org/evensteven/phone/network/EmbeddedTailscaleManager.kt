@@ -6,7 +6,6 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -33,6 +32,7 @@ import org.evensteven.feature.TailnetBridge
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class EmbeddedTailscaleState {
     STOPPED,
@@ -56,6 +56,42 @@ data class EmbeddedTailscaleStatus(
 }
 
 /**
+ * Passes each relay-ready event to [onReady] once, through [post].
+ *
+ * Kept outside the manager on purpose (#1256): written inline, `onRelayReady(key)`
+ * meant the listener's own method, so one event posted itself to the main
+ * thread for ever and kept a processor core busy.
+ */
+internal fun relayReadyListener(
+    post: (() -> Unit) -> Unit,
+    onReady: (String) -> Unit,
+): TailnetBridge.RelayReadyListener = object : TailnetBridge.RelayReadyListener {
+    override fun onRelayReady(key: String) {
+        post { onReady(key) }
+    }
+}
+
+/**
+ * Passes each wrong-certificate-date event to [onFailure] once, through [post],
+ * discarding stale completions via [stale].
+ *
+ * Kept outside the manager on purpose (#1274, same mistake as #1256): written
+ * inline, `onRelaySetupDateFailure(key, code)` meant the listener's own method,
+ * so one event posted itself to the main thread for ever and the app was never
+ * told. One event must lead to exactly one delivery, empty queue afterwards.
+ */
+internal fun relayDateFailureListener(
+    post: (() -> Unit) -> Unit,
+    onFailure: (String, Int) -> Unit,
+    stale: (String) -> Boolean,
+): TailnetBridge.RelayDateFailureListener = object : TailnetBridge.RelayDateFailureListener {
+    override fun onRelaySetupDateFailure(key: String, code: Int) {
+        if (stale(key)) return
+        post { onFailure(key, code) }
+    }
+}
+
+/**
  * Manages the embedded userspace Tailscale node (tsnet via gomobile) inside EvenSteven.
  * Does NOT use Android's VpnService slot, allowing users to run another VPN app simultaneously.
  */
@@ -68,6 +104,13 @@ class EmbeddedTailscaleManager(
     private val onNetworkRecovered: () -> Unit = {},
     private val onSocksTurnRebound: (String) -> Unit = {},
     private val onSocksTurnMediaFailed: (String, String) -> Unit = { _, _ -> },
+    // #1209: async relay-setup certificate-date verdict (bridge test connection
+    // runs off-thread); default no-op keeps absent-bridge builds compiling.
+    private val onRelaySetupDateFailure: (String, Int) -> Unit = { _, _ -> },
+    // #1209 first-dial follow-up: remote-leg ready diagnostics only; the bridge
+    // queues the first connection on readiness itself, so no auto re-register
+    // here (double-REGISTER guard).
+    private val onRelayReady: (String) -> Unit = {},
     // Null factory or bridgePresent == false means the gomobile bridge is
     // absent (feature split not delivered, or an AAR-less #23 build where
     // EvenStevenApp discovers no provider); only
@@ -95,6 +138,14 @@ class EmbeddedTailscaleManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val stateDir: File = File(appContext.filesDir, "tsnet-state")
     private val relayPorts = ConcurrentHashMap<String, Int>()
+    // #1209: epoch guarding async relay-setup test completions. Bumped on
+    // stop/start/state-loss; per-key last-seen epoch lets a completion that
+    // raced a relay change discard itself as stale.
+    @Volatile
+    private var relayTestEpoch = 0
+    private val relayEnsureEpoch = ConcurrentHashMap<String, Int>()
+    private val dateFailureListenerInstalled = AtomicBoolean(false)
+    private val readyListenerInstalled = AtomicBoolean(false)
     private val socksTurnController = SocksTurnRelayController(
         bridgeDelivered = bridgeDelivered,
         bridgeProvider = { nativeBridge },
@@ -212,6 +263,7 @@ class EmbeddedTailscaleManager(
                             delay(TRANSIENT_GRACE_MS)
                             if (_status.value.state != EmbeddedTailscaleState.RUNNING && lastRunning) {
                                 relayPorts.clear()
+                                bumpRelayTestEpoch()
                                 lastRunning = false
                                 mainHandler.post { onRunningChanged(false) }
                             }
@@ -222,6 +274,7 @@ class EmbeddedTailscaleManager(
                 EmbeddedTailscaleState.ERROR -> {
                     transientDropJob?.cancel()
                     relayPorts.clear()
+                    bumpRelayTestEpoch()
                     if (lastRunning) {
                         lastRunning = false
                         mainHandler.post { onRunningChanged(false) }
@@ -233,6 +286,7 @@ class EmbeddedTailscaleManager(
                 EmbeddedTailscaleState.NEEDS_LOGIN -> {
                     transientDropJob?.cancel()
                     relayPorts.clear()
+                    bumpRelayTestEpoch()
                     if (lastRunning) {
                         lastRunning = false
                         mainHandler.post { onRunningChanged(false) }
@@ -355,7 +409,9 @@ class EmbeddedTailscaleManager(
                     val hostAddr = la.address?.hostAddress?.substringBefore('%') ?: return@forEach
                     addrsArr.put("$hostAddr/${la.prefixLength}")
                 }
-                val mtu = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && lp.mtu > 0) lp.mtu else 1500
+                // minSdk 33 (#851): LinkProperties.mtu is API 29+, so only the
+                // "unset" (0) case still needs the 1500 default.
+                val mtu = if (lp.mtu > 0) lp.mtu else 1500
                 arr.put(
                     JSONObject().apply {
                         put("name", ifName)
@@ -481,6 +537,7 @@ class EmbeddedTailscaleManager(
         networkRefreshJob?.cancel()
         reconnectAttempt = 0
         relayPorts.clear()
+        bumpRelayTestEpoch()
         scope.launch {
             stopBridge()
         }
@@ -495,6 +552,7 @@ class EmbeddedTailscaleManager(
         networkRefreshJob?.cancel()
         reconnectAttempt = 0
         relayPorts.clear()
+        bumpRelayTestEpoch()
         scope.launch {
             stopBridge(logout = true)
             runCatching { stateDir.deleteRecursively() }
@@ -527,6 +585,7 @@ class EmbeddedTailscaleManager(
             networkRefreshJob?.cancel()
             reconnectAttempt = 0
             relayPorts.clear()
+            bumpRelayTestEpoch()
             NodeStateReplacement.run(
                 file = nodeStateFile,
                 bytes = bytes,
@@ -549,6 +608,7 @@ class EmbeddedTailscaleManager(
         networkRefreshJob?.cancel()
         reconnectAttempt = 0
         relayPorts.clear()
+        bumpRelayTestEpoch()
         scope.launch {
             stopBridge()
             if (enabled) {
@@ -564,14 +624,16 @@ class EmbeddedTailscaleManager(
      * relay and re-probes it, so a certificate rotated expired on a live
      * reused relay surfaces fail-closed (#598 residual) instead of a
      * silently cached port.
-     * On a remote certificate-date failure the bridge returns the
-     * negative [SocksTurnRelayPolicy] setup codes (-2/-3, issue #598
-     * parity with the SOCKS legs); those are passed through verbatim
-     * (never usable ports) so the engine gate renders the dedicated
-     * clock-skew refusal instead of the generic offline detail.
+     * On a remote certificate failure the bridge returns the
+     * negative [SocksTurnRelayPolicy] setup codes (-2/-3 date, issue #598
+     * parity with the SOCKS legs; -4 certificate not trusted, issue
+     * #1116); those are passed through verbatim (never usable ports) so
+     * the engine gate renders the dedicated refusal instead of the
+     * generic offline detail.
      */
     fun ensureSipRelay(remoteHost: String, remotePort: Int, transport: String): Int? {
         if (!bridge.isActive) return null
+        installRelayDateFailureListenerOnce()
         val st = _status.value.state
         if (st != EmbeddedTailscaleState.RUNNING && st != EmbeddedTailscaleState.STARTING) return null
         val host = remoteHost.trim()
@@ -583,6 +645,7 @@ class EmbeddedTailscaleManager(
         }
         val key = "${host.lowercase()}:$remotePort:$normalizedTransport"
         if (st != EmbeddedTailscaleState.RUNNING) return null
+        relayEnsureEpoch[key] = relayTestEpoch
 
         // Same root list LinphoneEngine trusts (#499): system store + bundled
         // Mozilla roots + supplement, plus the lab CA in debug builds. The
@@ -605,8 +668,57 @@ class EmbeddedTailscaleManager(
         return when (port) {
             SocksTurnRelayPolicy.SETUP_TLS_CERT_EXPIRED,
             SocksTurnRelayPolicy.SETUP_TLS_CERT_NOT_YET_VALID,
+            SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED,
             -> port
             else -> null
+        }
+    }
+
+    /** #1209: stop/start or state loss invalidates in-flight test completions. */
+    private fun bumpRelayTestEpoch() {
+        relayTestEpoch++
+        relayEnsureEpoch.clear()
+    }
+
+    /**
+     * #1209: installs the async relay-setup certificate-date listener once.
+     * The bridge's test connection runs off the main thread; a wrong-date
+     * verdict arrives here when the test completes and must still surface as
+     * the dedicated clock-skew refusal (#598 semantics) — unless stop/start
+     * or a relay change raced the completion (epoch guard discards stale).
+     */
+    private fun installRelayDateFailureListenerOnce() {
+        if (!bridgeDelivered) return
+        if (!dateFailureListenerInstalled.compareAndSet(false, true)) return
+        runCatching {
+            nativeBridge.installRelayDateFailureListener(
+                relayDateFailureListener(
+                    post = { mainHandler.post(it) },
+                    onFailure = onRelaySetupDateFailure,
+                    stale = { key -> relayDateFailureStale(relayEnsureEpoch, relayTestEpoch, key) },
+                )
+            )
+        }.onFailure {
+            dateFailureListenerInstalled.set(false)
+        }
+        installRelayReadyListenerOnce()
+    }
+
+    /**
+     * #1209 first-dial follow-up: remote-leg ready diagnostics listener, once.
+     * Deliberately no auto re-register: the bridge already queues the first
+     * loopback connection on readiness, and a wake here would double REGISTER
+     * with the engine's own retry ladder.
+     */
+    private fun installRelayReadyListenerOnce() {
+        if (!bridgeDelivered) return
+        if (!readyListenerInstalled.compareAndSet(false, true)) return
+        runCatching {
+            nativeBridge.installRelayReadyListener(
+                relayReadyListener({ mainHandler.post(it) }, onRelayReady)
+            )
+        }.onFailure {
+            readyListenerInstalled.set(false)
         }
     }
 

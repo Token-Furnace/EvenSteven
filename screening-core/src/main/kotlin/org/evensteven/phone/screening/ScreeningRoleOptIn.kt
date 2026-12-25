@@ -1,9 +1,6 @@
 package org.evensteven.phone.screening
 
 enum class ScreeningOptInState {
-    /** SDK below 29: no screening role exists. */
-    UNSUPPORTED,
-
     /** Role available (or reported available) but not held: requestable in-app. */
     DENIED,
 
@@ -22,12 +19,11 @@ enum class ScreeningOptInState {
 /**
  * Independent CALL_SCREENING role opt-in helper.
  *
- * - SDK 29+ only: below that the state is [ScreeningOptInState.UNSUPPORTED]
- *   and no intent is ever produced. Held wins over availability (Samsung
- *   reports isRoleAvailable=false for a held/grantable role).
+ * - RoleManager is API 29+ and the app floor is 33 (#851), so the role model
+ *   is always supported. Held wins over availability (Samsung reports
+ *   isRoleAvailable=false for a held/grantable role).
  * - Never launches anything by itself: [requestIntent] is only called after an
- *   explicit user tap, and it returns null when unsupported, unavailable
- *   or already granted.
+ *   explicit user tap, and it returns null when unavailable or already granted.
  * - The caller rechecks with [onActivityResult] after the role dialog and with
  *   [onResume] when the screen resumes.
  * - The phone/SMS/dialer roles are separate system roles: holding or losing
@@ -36,24 +32,17 @@ enum class ScreeningOptInState {
  */
 class ScreeningRoleOptIn(private val gateway: RoleGateway) {
 
-    /** SDK-level support only; availability is reported separately in [state]. */
-    val isSupported: Boolean
-        get() = gateway.sdkInt >= MIN_SDK
-
     fun state(): ScreeningOptInState = when {
-        !isSupported -> ScreeningOptInState.UNSUPPORTED
         gateway.isRoleHeld(ROLE_CALL_SCREENING) -> ScreeningOptInState.GRANTED
         gateway.isRoleAvailable(ROLE_CALL_SCREENING) -> ScreeningOptInState.DENIED
         else -> ScreeningOptInState.DENIED_VIA_SETTINGS
     }
 
     /**
-     * Intent for an explicit tap only; null when unsupported, unavailable
-     * (never create a request intent the platform reports as unavailable)
-     * or already granted.
+     * Intent for an explicit tap only; null when unavailable (never create a
+     * request intent the platform reports as unavailable) or already granted.
      */
     fun requestIntent(): Any? {
-        if (!isSupported) return null
         if (!gateway.isRoleAvailable(ROLE_CALL_SCREENING)) return null
         if (gateway.isRoleHeld(ROLE_CALL_SCREENING)) return null
         return gateway.createRequestIntent(ROLE_CALL_SCREENING)
@@ -77,7 +66,6 @@ class ScreeningRoleOptIn(private val gateway: RoleGateway) {
     fun smsRoleHeld(): Boolean = gateway.isRoleHeld(ROLE_SMS)
 
     companion object {
-        const val MIN_SDK = 29
         const val ROLE_CALL_SCREENING = "android.app.role.CALL_SCREENING"
         const val ROLE_DIALER = "android.app.role.DIALER"
         const val ROLE_SMS = "android.app.role.SMS"

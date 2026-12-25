@@ -7,6 +7,9 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Google's Maven Central mirror first: repo.maven.apache.org rate-limits (429) under CI load;
+        // the mirror serves identical artifacts, so checksum/dependency verification is unchanged.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -16,6 +19,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
         maven {
             url = uri("https://download.linphone.org/maven_repository/")
@@ -63,28 +67,6 @@ if (googlePush && providers.gradleProperty("fdroidWithoutAmr").orNull == "true")
     throw org.gradle.api.GradleException(
         "-PgooglePush (bare/true) is incompatible with -PfdroidWithoutAmr=true: " +
             "F-Droid builds must not bundle Firebase/GMS (issue #708)"
-    )
-}
-// Optional ML Kit captions engine (#834): presence semantics, parsed again in
-// app/build.gradle.kts (source sets mlkitFull/mlkitStub, no separate module;
-// pinned by scripts/test_feature_flags.py). Bare -PmlkitEngine and
-// -PmlkitEngine=<any value> are ON (isPresent, like engineFree); omit the
-// property entirely to disable -- =false does NOT disable it. Rejected here,
-// before any project configures, together with engineFree and with the
-// F-Droid recipe's fdroidWithoutAmr=true (F-Droid forbids Google deps); the
-// app module repeats both rejections beside its mlkitEngine val so either
-// copy alone is a pinned, fail-closed guard.
-val mlkitEngine = providers.gradleProperty("mlkitEngine").isPresent
-if (mlkitEngine && providers.gradleProperty("engineFree").isPresent) {
-    throw org.gradle.api.GradleException(
-        "-PmlkitEngine is incompatible with -PengineFree: " +
-            "ML Kit captions require the full engine build (issue #834)"
-    )
-}
-if (mlkitEngine && providers.gradleProperty("fdroidWithoutAmr").orNull == "true") {
-    throw org.gradle.api.GradleException(
-        "-PmlkitEngine is incompatible with -PfdroidWithoutAmr=true: " +
-            "F-Droid builds must not bundle Google ML Kit (issue #834)"
     )
 }
 if (!providers.gradleProperty("shellOnly").isPresent) {
