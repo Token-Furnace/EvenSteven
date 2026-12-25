@@ -43,7 +43,7 @@ class LabControlOnTest {
     @Test
     fun deletedSeamsStayAbsentWhenSwitchOnToo() {
         // The former :ui seams and appseam impls were deleted outright
-        // (debug settings block uses the holder directly).
+        // (switch-on settings block uses the holder directly).
         for (name in listOf(
             "org.evensteven.phone.ui.seam.RemoteControlKillSwitch",
             "org.evensteven.phone.ui.seam.RemoteControlSessionSeam",

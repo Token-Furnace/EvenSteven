@@ -3973,7 +3973,7 @@
         "paired_key_count"
       ],
       "actions": [],
-      "codePath": "item(key = \"lab_control\") LabSettingsBlock() Column (debug builds): SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
+      "codePath": "item(key = \"lab_control\") LabSettingsBlock() Column (switch-on builds): SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "dataSource": "RemoteControlSessionManager.state.isEnabled via LabControlHolder; RemoteControlKeyStore.listKeys().size via LabControlHolder.keyStore",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
@@ -3982,7 +3982,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Debug/lab builds only, in the settings sheet (feature block); absent in release builds",
+      "conditions": "Switch-on lab builds only, in the settings sheet (feature block); absent in switch-off builds",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -4013,7 +4013,7 @@
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Debug/lab builds only, in the remote-control settings block",
+      "conditions": "Switch-on lab builds only, in the remote-control settings block",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {

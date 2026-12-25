@@ -211,7 +211,7 @@ class SipForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Lab rebind: a session stop closes the listener while the
         // provisioning marker stays; re-start here so the next API leg
-        // re-binds. No-op in release (marker never read there).
+        // re-binds. No-op in switch-off builds (marker never read there).
         LabControl.startIfMarked(this)
         return START_STICKY
     }
@@ -251,7 +251,7 @@ class SipForegroundService : Service() {
         }
         // Lab server stops BEFORE the embedded tailnet (below), so no
         // tsnet-proxied connection can reach a live listener after the
-        // node goes down. No-op in release.
+        // node goes down. No-op in switch-off builds.
         LabControl.stopServer()
         unregisterNetworkRecoveryCallback()
         releaseWifiLock()

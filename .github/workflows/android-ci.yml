@@ -447,7 +447,9 @@ jobs:
           gradle :app:testDebugUnitTest :feature-remotecontrol:test -PremoteControl=true --no-daemon --console=plain
           gradle :app:testReleaseUnitTest -PremoteControl=true --no-daemon --console=plain \
             --tests '*LabControlOn*' --tests '*RemoteControl*' \
-            --tests '*SeenStateMapper*' --tests '*Sip532*'
+            --tests '*SeenStateMapper*' --tests '*Sip532*' \
+            --tests '*EventsPollPayload*' --tests '*RemoteEmergencyGuard*' \
+            --tests '*LabControlWiring*'
 
       - name: Switch-on debug APK is the guard positive control
         run: |

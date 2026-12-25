@@ -294,7 +294,7 @@ val remoteControl = when {
     remoteControlRaw.equals("true", ignoreCase = true) -> true
     remoteControlRaw.equals("false", ignoreCase = true) -> false
     else -> throw org.gradle.api.GradleException(
-        "Invalid -PremoteControl value '$remoteControlRaw': use -PremoteControl=true or -PremoteControl=false"
+        "Invalid -PremoteControl value '$remoteControlRaw': use bare -PremoteControl, -PremoteControl=true or -PremoteControl=false"
     )
 }
 if (remoteControl && smsProofShip) {

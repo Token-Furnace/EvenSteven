@@ -93,7 +93,7 @@ ENGINE_MARKERS = ("linphone", "baresip", "LinphoneEngine", "BaresipEngine")
 # decls moved out of app-only packages. project() deps outside this literal
 # allowlist resurrect the app coupling (check 5). :telecom-sim lands with the
 # slice3 integration commit (SeamNotificationTarget's cellularActionUri).
-# The former remote-control seams moved to switch-on app code and are
+# The former remote-control seams were deleted outright and are
 # gone from :ui (docs/REMOTE-CONTROL.md).
 SEAM_PROJECTS = (":core-model", ":feature-api", ":telecom-sim")
 # Exact fully-qualified symbols :ui seam files may import outside

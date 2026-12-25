@@ -642,7 +642,7 @@ private fun EvenStevenMainScreen(
         selectedRecentKeys = next.selectedRecentKeys
     }
 
-    // Lab/debug seen host registration (no-op in release variants).
+    // Lab seen host registration (no-op in switch-off builds; real in switch-on builds of any build type).
     // Tab/dialog lambdas are re-read at capture time, so no
     // re-registration on state change.
     RegisterLabHost(
@@ -885,7 +885,7 @@ private fun EvenStevenMainScreen(
                 hasEnabledSip = sipAccounts.any { it.enabled },
                 embeddedTsEnabled = settings.embeddedTailscaleEnabled
             ) ||
-            // Lab marker (adb/settings provisioning, debug builds only)
+            // Lab marker (adb/settings provisioning, switch-on builds)
             // also arms the service — its onCreate hosts the loopback
             // server. Started from foreground activity context (FGS
             // allowed); the Application.onCreate attempt alone can be denied.

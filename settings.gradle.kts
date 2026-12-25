@@ -71,7 +71,7 @@ if (googlePush && providers.gradleProperty("fdroidWithoutAmr").orNull == "true")
 }
 // Remote-control switch (#489): identical value semantics to -PgooglePush,
 // parsed again in app/build.gradle.kts (source sets remoteControlOn/Off,
-// module edge) and pinned by scripts/test_feature_flags.py. Absent or
+// module edge). Absent or
 // =false = OFF; bare -PremoteControl (empty value) and =true = ON (any
 // case); any other value is rejected here too, before any project is
 // configured, so -PshellOnly builds cannot bypass the fail-closed parse.
@@ -115,10 +115,10 @@ if (mlkitEngine && providers.gradleProperty("fdroidWithoutAmr").orNull == "true"
 }
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
-    // Lab/debug-only remote-control wire classes (#489), split out of
-    // :feature-api: :app consumes this module with debugImplementation
-    // only, so no release variant puts it on its runtime classpath (see
-    // docs/REMOTE-CONTROL.md). Full-app only, like :feature-api.
+    // Switch-on remote-control wire classes (#489), split out of
+    // :feature-api: :app depends on it only when -PremoteControl=true,
+    // so switch-off builds never put the jar on their runtime classpath
+    // (see docs/REMOTE-CONTROL.md). Full-app only, like :feature-api.
     include(":feature-remotecontrol")
     // Android adapter layer for push (receiver/service/protocol): only in
     // the full app build, never the standalone shell.

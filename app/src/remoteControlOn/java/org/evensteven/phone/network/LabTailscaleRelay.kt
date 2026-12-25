@@ -3,11 +3,12 @@ package org.evensteven.phone.network
 import org.evensteven.tsbridge.Tsbridge
 
 /**
- * Debug/lab-only tailnet relay for the remote-control listener (#489 W5),
+ * Switch-on tailnet relay for the remote-control listener (#489 W5),
  * moved here from [EmbeddedTailscaleManager] so switch-off builds carry no
  * relay entry point. The native functions exist only in the lab bridge
  * (`tailscale-bridge-lab.aar`, Go build tag `remotecontrol`). They are
- * looked up by name so that debug also builds with the standard bridge;
+ * looked up by name so that a switch-on build without the lab library also
+ * builds with the standard bridge;
  * then there is no tailnet leg and [ensureLabRelay] returns null.
  */
 
