@@ -469,6 +469,9 @@
     <string name="battery_opt_title">Aku optimeerimine on aktiivne</string>
     <string name="battery_opt_subtitle">Lisa EvenSteven eranditesse usaldusväärsete sissetulevate SIP-kõnede jaoks</string>
     <string name="battery_opt_action">Seaded</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Sissetulevad kõned ei saa kasutada täisekraani</string>
     <string name="fsi_explainer_subtitle">Luba sissetulevate kõnede täisekraan, et kõnekuva saaks ilmuda lukustuskuva kohale. Ilma selleta vasta kõnele teavituse kaudu.</string>
     <string name="sip_log_copy">Kopeeri logi</string>

@@ -9,9 +9,9 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 ## Method and counts
 
 - Permissions: every `android.permission.*` string in
-  `app/src/main/AndroidManifest.xml`. **25** `<uses-permission>` entries
-  (lines 6–37), plus **4** service-binding `android:permission=` strings
-  (lines 147, 153, 166, 179) = **29** distinct verbatim strings, all listed in §1.
+  `app/src/main/AndroidManifest.xml`. **26** `<uses-permission>` entries
+  (lines 6–43), plus **4** service-binding `android:permission=` strings
+  (lines 147, 153, 166, 179) = **30** distinct verbatim strings, all listed in §1.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
@@ -67,6 +67,7 @@ call, see §2–§5).
 | Contacts and call log | `android.permission.READ_CALL_LOG` | Read Android system call history (only exercised as default phone app) | No | `app/src/main/AndroidManifest.xml:23`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:469`; `ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:27-34` |
 | Contacts and call log | `android.permission.WRITE_CALL_LOG` | Delete call-log entries the user selects (system records) | No (deletion is local to the device's call-log provider) | `app/src/main/AndroidManifest.xml:24`; `app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt:219-224` |
 | Notifications, wake and boot | `android.permission.POST_NOTIFICATIONS` | Incoming/ongoing call and message notifications (Android 13+) | No — posted locally; content may be shown on the lock screen (§7) | `app/src/main/AndroidManifest.xml:15`; `ui/src/main/java/org/evensteven/phone/ui/MainPermissionDecisions.kt:12-14`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:230` |
+| Notifications, wake and boot | `android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | User-confirmed direct battery-exemption dialog so incoming SIP calls can ring while the phone sleeps (Doze) | No — system dialog only; nothing leaves the device | `app/src/main/AndroidManifest.xml:20` |
 | Notifications, wake and boot | `android.permission.USE_FULL_SCREEN_INTENT` | Full-screen incoming-call UI | No | `app/src/main/AndroidManifest.xml:16`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:344` |
 | Notifications, wake and boot | `android.permission.WAKE_LOCK` | Keep device awake for calls/notifications | No | `app/src/main/AndroidManifest.xml:13` |
 | Notifications, wake and boot | `android.permission.VIBRATE` | Vibration patterns for alerts | No | `app/src/main/AndroidManifest.xml:14`; `app/src/main/java/org/evensteven/phone/service/SipForegroundService.kt:232` |
@@ -88,10 +89,12 @@ no location permission, and no carrier-SMS permission in `app/src/main`
 RECEIVE_SMS` returns no matches; the optional `smsRoleProof` flavour is
 off by default, `app/build.gradle.kts:25` and `app/build.gradle.kts:165-168`).
 Library-merged permissions reported by Play tooling
-(`scripts/play-permissions.txt:1-27`, e.g. `ACCESS_NOTIFICATION_POLICY`,
-`BLUETOOTH`, `CHANGE_WIFI_MULTICAST_STATE`) are **not** declared in the main
-manifest above and must be rechecked against a merged manifest — **UNKNOWN**
-U4 in §9.
+(`scripts/play-permissions.txt:1-29` — 28 `android.permission.*` entries
+plus the custom `org.evensteven.phone.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`;
+e.g. `ACCESS_NOTIFICATION_POLICY`, `BLUETOOTH`,
+`CHANGE_WIFI_MULTICAST_STATE` are **not** declared in the main manifest above
+(`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` is main-declared, row above) and must
+be rechecked against a merged manifest — **UNKNOWN** U4 in §9.
 
 ### Declared components scoped in this inventory
 

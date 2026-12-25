@@ -25,12 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -221,6 +223,7 @@ fun LinesAndSettingsSheet(
     var showReportProblem by rememberSaveable { mutableStateOf(false) }
     var showEmbeddedTsConfig by remember { mutableStateOf(false) }
     var showPushConfig by remember { mutableStateOf(false) }
+    var showBatteryExemptionAsk by rememberSaveable { mutableStateOf(false) }
     val app = remember { EvenStevenApp.instance }
     // #844: per-account ring settings for the line cards + ring editor.
     val ringSettings by app.ringSettingsRepository.settings.collectAsState()
@@ -346,23 +349,7 @@ fun LinesAndSettingsSheet(
             if (sipAccounts.any { it.enabled } && !isIgnoringBatteryOpt) {
                 item(key = "battery_opt_banner", contentType = "banner") {
                     BatteryOptimizationBanner(
-                        onOpenBatterySettings = {
-                            val opened = runCatching {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                )
-                            }.isSuccess
-                            if (!opened) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                            Uri.fromParts("package", context.packageName, null)
-                                        )
-                                    )
-                                }
-                            }
-                        }
+                        onOpenBatterySettings = { BatteryExemption.open(context) }
                     )
                 }
             }
@@ -808,6 +795,16 @@ fun LinesAndSettingsSheet(
             embeddedTailscaleEnabled = settings.embeddedTailscaleEnabled,
             onSave = { account ->
                 onSaveSipAccount(account)
+                // Ask once when a save first makes a line enabled (new account
+                // or a disabled one switched on): editor saves preserve the
+                // existing enabled flag, so editing an already-enabled line
+                // does not re-ask. The banner remains regardless.
+                if (
+                    account.enabled && editingSip?.enabled != true &&
+                    !isIgnoringBatteryOpt && !settings.batteryExemptionAsked
+                ) {
+                    showBatteryExemptionAsk = true
+                }
                 isCreatingSip = false
                 editingSip = null
             },
@@ -815,6 +812,40 @@ fun LinesAndSettingsSheet(
                 isCreatingSip = false
                 editingSip = null
             }
+        )
+    }
+
+    if (showBatteryExemptionAsk) {
+        AlertDialog(
+            onDismissRequest = {
+                app.settingsRepository.setBatteryExemptionAsked()
+                showBatteryExemptionAsk = false
+            },
+            title = { Text(stringResource(R.string.battery_exemption_ask_title)) },
+            text = { Text(stringResource(R.string.battery_exemption_ask_body)) },
+            confirmButton = {
+                TextButton(
+                    modifier = Modifier.testTag("battery_exemption_allow_button"),
+                    onClick = {
+                        app.settingsRepository.setBatteryExemptionAsked()
+                        showBatteryExemptionAsk = false
+                        BatteryExemption.open(context)
+                    },
+                ) {
+                    Text(stringResource(R.string.allow))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    modifier = Modifier.testTag("battery_exemption_not_now_button"),
+                    onClick = {
+                        app.settingsRepository.setBatteryExemptionAsked()
+                        showBatteryExemptionAsk = false
+                    },
+                ) {
+                    Text(stringResource(R.string.exit_prompt_not_now))
+                }
+            },
         )
     }
 

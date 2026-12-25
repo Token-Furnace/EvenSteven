@@ -240,6 +240,12 @@ class SettingsRepository(context: Context) {
         )
     }
 
+    /** Remembers that the battery-exemption ask-once prompt was answered (Task B). */
+    fun setBatteryExemptionAsked() {
+        prefs.edit().putBoolean(KEY_BATTERY_EXEMPTION_ASKED, SettingsValueEncoder.encodeBoolean(true)).apply()
+        _settings.value = _settings.value.copy(batteryExemptionAsked = true)
+    }
+
     /** Remembers the new-message composer's sender across restarts (#820). */
     fun setLastMessageSender(senderId: String) {
         prefs.edit().putString(KEY_LAST_MESSAGE_SENDER, SettingsValueEncoder.encodeString(senderId)).apply()
@@ -1187,6 +1193,7 @@ class SettingsRepository(context: Context) {
         private const val KEY_AUDIO_CODECS = SettingsSnapshotMapper.KEY_AUDIO_CODECS
         private const val KEY_SELECTED_LINE = SettingsSnapshotMapper.KEY_SELECTED_LINE
         private const val KEY_HAS_EVER_SELECTED = SettingsSnapshotMapper.KEY_HAS_EVER_SELECTED
+        private const val KEY_BATTERY_EXEMPTION_ASKED = SettingsSnapshotMapper.KEY_BATTERY_EXEMPTION_ASKED
         private const val KEY_LAST_MESSAGE_SENDER = SettingsSnapshotMapper.KEY_LAST_MESSAGE_SENDER
         private const val KEY_AUTO_START_BOOT = SettingsSnapshotMapper.KEY_AUTO_START_BOOT
         private const val KEY_GLYPH_ENABLED = SettingsSnapshotMapper.KEY_GLYPH_ENABLED
@@ -1234,6 +1241,8 @@ class SettingsRepository(context: Context) {
             KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING,
             // A restore must not close the after-emergency window, nor a backup carry it.
             KEY_LAST_EMERGENCY_CALL_MS,
+            // Android's battery exemption belongs to this phone: a restored one must still ask.
+            KEY_BATTERY_EXEMPTION_ASKED,
         )
 
         private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "$KEY_PUSH_UP_TOKEN:$pkg"
