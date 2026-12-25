@@ -44,14 +44,17 @@ class PendingByeTrackerGapTest {
     }
 
     @Test
-    fun trackerPersistsAcrossProcessRestart() {
-        val beforeRestart = PendingByeTracker()
-        beforeRestart.record("call-restart", "acct-1", nowMs = 0L)
-        val afterRestart = PendingByeTracker()
+    fun trackerSameProcessRegistrySharedAcrossInstances() {
+        // Same process only: a new tracker instance sees debts recorded by
+        // another instance through the shared registry. Restart persistence
+        // is NOT required by #1227 (follow-up; debt is lost on process death
+        // and the app restart case is disclosed in the PR).
+        val first = PendingByeTracker()
+        first.record("call-shared", "acct-1", nowMs = 0L)
+        val second = PendingByeTracker()
         assertEquals(
-            "PendingByeTracker must be persisted/restored across an app restart",
-            listOf("call-restart"),
-            afterRestart.dueForRegistration("acct-1", 60_000L),
+            listOf("call-shared"),
+            second.dueForRegistration("acct-1", 60_000L),
         )
     }
 

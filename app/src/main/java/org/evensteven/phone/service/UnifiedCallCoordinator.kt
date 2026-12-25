@@ -4720,8 +4720,23 @@ class UnifiedCallCoordinator(
      * single-shot. Never BYE twice: success confirms once, idempotent.
      */
     private fun attemptPendingBye(callId: String): Boolean {
-        val owner = engine ?: return false
-        if (!owner.hasCall(callId)) {
+        val owner = engine
+        if (owner == null) {
+            // #1227 review (b): the debt left the pending map when it became
+            // due; re-arm it so a transient engine absence cannot orphan the
+            // removed stash and drop the BYE forever.
+            pendingByes.deferRetry(callId, SystemClock.elapsedRealtime())
+            onSipLog("sip_bye_retry_refused_engine_gone")
+            return false
+        }
+        val probe = runCatching { owner.hasCall(callId) }
+        if (probe.isFailure) {
+            // engine threw while probing: unknown, re-arm instead of discharge.
+            pendingByes.deferRetry(callId, SystemClock.elapsedRealtime())
+            onSipLog("sip_bye_retry_refused_probe_error")
+            return false
+        }
+        if (!probe.getOrDefault(false)) {
             pendingByes.confirmDone(callId)
             onSipLog("sip_bye_retry_no_call")
             return true

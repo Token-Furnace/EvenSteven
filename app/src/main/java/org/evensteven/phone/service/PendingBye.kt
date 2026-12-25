@@ -28,7 +28,6 @@ internal class PendingByeTracker {
     internal class Pending(
         val accountId: String,
         var deadlineMs: Long,
-        var nextAttemptMs: Long,
         var failures: Int = 0,
     )
 
@@ -39,7 +38,7 @@ internal class PendingByeTracker {
     @Synchronized
     fun record(callId: String, accountId: String, nowMs: Long) {
         if (callId.isBlank() || accountId.isBlank()) return
-        pending[callId] = Pending(accountId, nowMs + WINDOW_MS, nowMs)
+        pending[callId] = Pending(accountId, nowMs + WINDOW_MS)
         removed.remove(callId)
     }
 
@@ -71,15 +70,13 @@ internal class PendingByeTracker {
     }
 
     /**
-     * A retry attempt failed: try again no earlier than now+[delayMs]
-     * (clamped to the deadline so the expiry attempt still happens).
-     * Returns false when no debt exists for [callId].
+     * A retry attempt failed: re-arm the debt so the next registration
+     * transition retries. Returns false when no debt exists for [callId].
      */
     @Synchronized
     fun deferRetry(callId: String, nowMs: Long): Boolean {
         val entry = removed[callId] ?: pending[callId] ?: return false
         entry.failures += 1
-        entry.nextAttemptMs = nowMs
         pending[callId] = entry
         removed.remove(callId)
         return true
@@ -109,7 +106,6 @@ internal class PendingByeTracker {
     fun extendDeadline(callId: String, newDeadlineMs: Long): Boolean {
         val entry = pending[callId] ?: return false
         entry.deadlineMs = newDeadlineMs
-        entry.nextAttemptMs = minOf(entry.nextAttemptMs, newDeadlineMs)
         return true
     }
 
@@ -129,7 +125,8 @@ internal class PendingByeTracker {
     fun allPending(): List<String> = pending.keys.toList()
 
     companion object {
-        /** Process-lifetime registry shared by all tracker instances (#1227 b). */
+        /** Same-process registry shared by tracker instances; restart
+         * persistence is a follow-up, not required by #1227. */
         val registry = mutableMapOf<String, Pending>()
 
         /**
@@ -139,9 +136,6 @@ internal class PendingByeTracker {
          * floor for session timers, not a hard cap for retry windows).
          */
         const val WINDOW_MS = 600_000L
-
-        /** Delay before the next retry attempt after a failed hangup. */
-        const val RETRY_DELAY_MS = 10_000L
 
         /** Per-extension grant at expiry when the final hangup is refused. */
         const val EXPIRY_EXTENSION_MS = 30_000L

@@ -450,4 +450,22 @@ class Coordinator1227RefreshProofByeTest {
         assertFalse("new active call not owed", tracker.hasPending("new-call"))
         tracker.confirmDone("old-call")
     }
+
+    @Test
+    fun engineNullBetweenDueAndRetryRearmsDebt_noOrphan() {
+        val coord = coordinatorSource
+        val attempt = extractFunction(coord, "private fun attemptPendingBye(callId: String)")
+        // owner null: re-arm before returning false (review b orphan).
+        assertTrue(attempt.contains("pendingByes.deferRetry(callId, SystemClock.elapsedRealtime())"))
+        assertTrue(attempt.contains("sip_bye_retry_refused_engine_gone"))
+        assertTrue(attempt.contains("sip_bye_retry_refused_probe_error"))
+        // tracker-level: due moves pending->removed; deferRetry re-arms from removed.
+        val tracker = PendingByeTracker()
+        tracker.record("orphan-call", "acct-1", nowMs = 0L)
+        assertEquals(listOf("orphan-call"), tracker.dueForRegistration("acct-1", 10_000L))
+        assertFalse(tracker.hasPending("orphan-call"))
+        assertTrue(tracker.deferRetry("orphan-call", nowMs = 11_000L))
+        assertTrue(tracker.hasPending("orphan-call"))
+        tracker.confirmDone("orphan-call")
+    }
 }
