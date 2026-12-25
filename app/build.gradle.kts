@@ -133,8 +133,6 @@ val remoteControl = when {
         "Invalid -PremoteControl value '$remoteControlRaw': use bare -PremoteControl, -PremoteControl=true or -PremoteControl=false"
     )
 }
-    )
-}
 
 // APK splits and the pre-build check must agree on the ABIs we ship.
 val shippedAbis = listOf("arm64-v8a", "armeabi-v7a")
