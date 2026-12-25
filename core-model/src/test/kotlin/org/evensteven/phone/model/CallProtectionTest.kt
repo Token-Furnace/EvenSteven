@@ -9,10 +9,11 @@ class CallProtectionTest {
         tls: Boolean,
         media: SipMediaEncryption,
         phase: CallPhase = CallPhase.ACTIVE,
+        earlyMedia: Boolean = false,
     ) = UnifiedCallInfo(
         callId = "c", transportType = CallTransportType.SIP, lineId = null, lineLabel = "",
         remoteNumber = "", remoteName = "", isIncoming = false, phase = phase,
-        signalingEncrypted = tls, mediaEncryption = media,
+        signalingEncrypted = tls, mediaEncryption = media, earlyMediaFlowing = earlyMedia,
     )
 
     @Test fun onlyTlsWithNegotiatedMediaEncryptionIsProtected() {
@@ -43,6 +44,41 @@ class CallProtectionTest {
             assertEquals(
                 CallProtection.SIP_AND_CALL_UNENCRYPTED,
                 sip(false, SipMediaEncryption.NONE, phase).protection,
+            )
+        }
+    }
+
+    @Test fun earlyMediaBeforeTheAnswerReplacesCheckingWithTheNegotiatedOutcome() {
+        listOf(CallPhase.DIALING, CallPhase.RINGING, CallPhase.INCOMING, CallPhase.CONNECTING).forEach { phase ->
+            // plain far-end sound while ringing -> red UNENCRYPTED pre-answer
+            assertEquals(
+                CallProtection.CALL_UNENCRYPTED,
+                sip(true, SipMediaEncryption.NONE, phase, earlyMedia = true).protection,
+            )
+            // protected far-end sound while ringing -> nothing
+            SipMediaEncryption.entries.filter { it != SipMediaEncryption.NONE }.forEach { media ->
+                assertEquals(
+                    CallProtection.PROTECTED,
+                    sip(true, media, phase, earlyMedia = true).protection,
+                )
+            }
+            // SIP plain stays red while ringing with early media too
+            assertEquals(
+                CallProtection.SIP_AND_CALL_UNENCRYPTED,
+                sip(false, SipMediaEncryption.NONE, phase, earlyMedia = true).protection,
+            )
+        }
+    }
+
+    @Test fun earlyMediaOnceAnsweredStillCountsUnknownAsUnencrypted() {
+        listOf(CallPhase.ACTIVE, CallPhase.ON_HOLD).forEach { phase ->
+            assertEquals(
+                CallProtection.CALL_UNENCRYPTED,
+                sip(true, SipMediaEncryption.NONE, phase, earlyMedia = true).protection,
+            )
+            assertEquals(
+                CallProtection.PROTECTED,
+                sip(true, SipMediaEncryption.SRTP, phase, earlyMedia = true).protection,
             )
         }
     }
