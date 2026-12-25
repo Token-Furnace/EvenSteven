@@ -236,6 +236,11 @@ def validate(root, tailscale=None):
         "F-Droid builds must never pass -PmoonshineEngine (Moonshine AAR, #834)",
     )
     ok(
+        "recipe_never_enables_npu_captions",
+        "npuCaptions" not in recipe,
+        "F-Droid builds must never pass -PnpuCaptions (Qualcomm runtime files, #834)",
+    )
+    ok(
         "gradle_skips_amr_requirement_when_fdroid",
         "!fdroidWithoutAmr" in gradle
         and "--require-lib" in gradle

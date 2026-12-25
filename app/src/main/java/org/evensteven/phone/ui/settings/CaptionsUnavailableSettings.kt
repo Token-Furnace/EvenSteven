@@ -24,14 +24,7 @@ import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
  */
 @Composable
 internal fun CaptionsUnavailableSettings() {
-    val context = LocalContext.current
     var showNpu by rememberSaveable { mutableStateOf(false) }
-    var oldModelMb by remember { mutableStateOf<Int?>(null) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(Unit) {
-        oldModelMb = withContext(Dispatchers.IO) { oldModelMegabytes(context) }
-    }
 
     CaptionsUnavailableRow(
         title = stringResource(R.string.captions_title),
@@ -42,6 +35,24 @@ internal fun CaptionsUnavailableSettings() {
     if (showNpu) {
         CaptionsNpuDialog(onDismiss = { showNpu = false })
     }
+    CaptionsOldMoonshineModelRow()
+}
+
+/**
+ * The removal row for the old Moonshine model (#834): shown on every
+ * phone that still has the folder, supported NPU or not, because the
+ * model is unused now and freeing it is always the user's tap.
+ */
+@Composable
+internal fun CaptionsOldMoonshineModelRow() {
+    val context = LocalContext.current
+    var oldModelMb by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        oldModelMb = withContext(Dispatchers.IO) { oldModelMegabytes(context) }
+    }
+
     oldModelMb?.let { mb ->
         CaptionsOldModelRow(
             sizeMb = mb,

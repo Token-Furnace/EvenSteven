@@ -412,6 +412,13 @@ class EvenStevenApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Issue #834: the :npu process hosts only the NPU captions
+        // service (src/nemotronNpu). Return before anything else here is
+        // started: no SIP engines, push, notifications, repositories or
+        // databases, no phone-account registration, no caption probing.
+        // Code in that process must use applicationContext only, never
+        // instance or any lateinit field above.
+        if (isNpuProcess()) return
         instance = this
         // Issue #828: does nothing until the user opted in. Synchronous so the
         // prompt is ready before MainActivity.onStart asks for it.
@@ -435,6 +442,12 @@ class EvenStevenApp : Application() {
             IntentFilter(Intent.ACTION_SCREEN_OFF),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        // #834: start the NPU hardware check off the main thread before
+        // the repository reads the gate - a cheap-gate failure is known
+        // unsupported at once, a pass stays unknown until the :npu
+        // driver probe lands (the repository must not persist off for
+        // unknown), and a build without the engine never probes.
+        LiveCaptionsSupport.startCheck(this)
         settingsRepository = SettingsRepository(this, transcriptTapAllowed = BuildConfig.DEBUG)
         // #844: per-account ring settings (each SIP account / SIM), read by
         // the incoming-ring controller and the settings sheet.
@@ -805,15 +818,18 @@ class EvenStevenApp : Application() {
         providerMessages.forget(gone)
     }
 
-    /** True when this process is the app's main process (single-writer guard). */
-    private fun isMainProcess(): Boolean {
-        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    private fun currentProcessName(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
         } else {
             applicationInfo.processName
         }
-        return name == packageName
-    }
+
+    /** True when this process is the app's main process (single-writer guard). */
+    private fun isMainProcess(): Boolean = currentProcessName() == packageName
+
+    /** True in the NPU captions process (#834, `-PnpuCaptions` builds only). */
+    private fun isNpuProcess(): Boolean = currentProcessName() == "$packageName:npu"
 
     companion object {
         private const val TAG = "EvenStevenApp"

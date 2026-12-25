@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.io.RandomAccessFile
 import org.evensteven.phone.R
 import org.evensteven.phone.appseam.AppSeamMoonshineStub
 import org.evensteven.phone.model.CaptionSpeed
@@ -32,7 +33,10 @@ import org.evensteven.phone.model.DialpadSkin
 import androidx.compose.ui.test.assertIsSelected
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.ThemeMode
+import org.evensteven.phone.service.npucaption.NpuCaptionModel
+import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -272,5 +276,78 @@ class CaptionsSettingsUiTest {
         } finally {
             folder.deleteRecursively()
         }
+    }
+
+    /** A model that was installed before the app started: no download ran, so only the removal itself can tell the page. */
+    @Test
+    fun npuModelRemoved_downloadButtonIsBackOnTheSamePage() {
+        val pack = NpuModelPacks.selected()
+        val dir = NpuCaptionModel.modelDir(context, pack)
+        assumeFalse("a real model is installed; this test would remove it", dir.exists())
+        dir.mkdirs()
+        try {
+            // Sparse files: the right names and sizes, no content.
+            pack.files.forEach { file ->
+                val target = File(dir, file.name)
+                target.parentFile?.mkdirs()
+                RandomAccessFile(target, "rw").use { it.setLength(file.bytes) }
+            }
+            File(dir, ".staged").writeText(pack.id)
+            composeRule.setContent {
+                MaterialTheme {
+                    // As in the app: the section is taller than the screen and scrolls.
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        AppearanceSettingsSection(
+                            state = AppearanceSectionState(
+                                themeMode = ThemeMode.SYSTEM,
+                                dialpadSkin = DialpadSkin.MATERIAL_PILLS,
+                                dynamicColor = false,
+                                showDynamicColor = false,
+                                customRingbackEnabled = false,
+                                customRingbackHasPath = false,
+                                customRingbackName = null,
+                                autoStartSipOnBoot = false,
+                                nothingGlyphEnabled = false,
+                            ),
+                            onSetThemeMode = {},
+                            onSetDialpadSkin = {},
+                            onSetDynamicColor = {},
+                            onCustomRingbackToggled = {},
+                            onPickRingbackClick = {},
+                            onResetRingback = {},
+                            onOpenAudioCodecs = {},
+                            onSetAutoStartSip = {},
+                            onSetGlyphEnabled = {},
+                            onSetRecordingConsentEnabled = {},
+                            captionsEnabled = false,
+                            onSetCaptionsEnabled = {},
+                            onShowFaq = {},
+                            onShowPrivacyNotice = {},
+                            showSipLogs = false,
+                            onToggleSipLogs = {},
+                            moonshineFlag = AppSeamMoonshineStub,
+                            captionsSupported = { true },
+                            npuEngine = true,
+                            npuBlock = { NpuCaptionSettingsSection() },
+                        )
+                    }
+                }
+            }
+
+            waitForCount("settings_npu_block_remove", 1)
+            waitForCount("settings_npu_download_model", 0)
+            composeRule.onNodeWithTag("settings_npu_block_remove").performScrollTo().performClick()
+            composeRule.onNodeWithTag("settings_npu_remove_confirm_remove").performClick()
+
+            waitForCount("settings_npu_block_remove", 0)
+            waitForCount("settings_npu_download_model", 1)
+            composeRule.onNodeWithTag("settings_npu_download_model").performScrollTo().assertIsDisplayed()
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun waitForCount(tag: String, count: Int) = composeRule.waitUntil(10_000) {
+        composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().size == count
     }
 }
