@@ -1,0 +1,6 @@
+es-ship run: CT330 on pve2, $HOME/es-run/wt-851-minsdk33-495373c9; 3 changed files sent (0.0 MB), 0 removed
+es-ship: no memory for a build on the host of CT330: 18326 MiB available, 13314 promised to the containers there, 6 GiB must stay free
+es-ship run: app/build/outputs/apk/debug did not come back: tar: app/build/outputs/apk/debug: Cannot stat: No such file or directory
+tar: Exiting with failure status due to previous errors
+
+es-ship run: exit 113 after 11 s
