@@ -708,6 +708,8 @@ class SettingsRepository(context: Context) {
             KEY_EMBEDDED_TS_RESTORED_SIGNIN_PENDING,
             // A restore must not close the after-emergency window, nor a backup carry it.
             KEY_LAST_EMERGENCY_CALL_MS,
+            // Android's battery exemption belongs to this phone: a restored one must still ask.
+            KEY_BATTERY_EXEMPTION_ASKED,
         )
 
         private fun KEY_PUSH_UP_TOKEN_PER_DISTRIBUTOR(pkg: String): String = "$KEY_PUSH_UP_TOKEN:$pkg"

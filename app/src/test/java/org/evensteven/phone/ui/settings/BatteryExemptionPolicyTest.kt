@@ -1,7 +1,9 @@
 package org.evensteven.phone.ui.settings
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class BatteryExemptionPolicyTest {
 
@@ -59,5 +61,14 @@ class BatteryExemptionPolicyTest {
                 listResolvable = false,
             ),
         )
+    }
+
+    /** The real backup and restore: BatteryExemptionBackupInstrumentedTest. */
+    @Test
+    fun `the answer is neither backed up nor taken from a backup`() {
+        val file = listOf(File("src/main/java"), File("app/src/main/java")).first(File::isDirectory)
+            .resolve("org/evensteven/phone/data/SettingsRepository.kt")
+        val keys = file.readText().substringAfter("DEVICE_ONLY_KEYS = setOf(").substringBefore("\n        )")
+        assertTrue(keys.contains("KEY_BATTERY_EXEMPTION_ASKED,"))
     }
 }
