@@ -243,13 +243,6 @@
             android:name="org.linphone.core.tools.firebase.FirebaseMessaging"
             tools:node="remove" />
 
-        <!-- #834: the Moonshine library's own microphone prompt is never used.
-             The class exists only in builds with the engine, hence the ignore. -->
-        <activity
-            android:name="ai.moonshine.voice.MicrophonePermissionActivity"
-            tools:ignore="MissingClass"
-            tools:node="remove" />
-
         <!-- Emergency fallback activity -->
         <activity
             android:name=".ui.EmergencyFallbackActivity"

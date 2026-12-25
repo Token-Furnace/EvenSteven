@@ -91,6 +91,23 @@ class NpuModelDownloaderTest {
     }
 
     @Test
+    fun freshInstall_noModelsFolderYet_downloads() {
+        // The real free-space question: a missing folder answers 0 bytes.
+        val models = File(tmp.root, "files/models")
+        val outcome = NpuModelDownloader(server(), pack())
+            .download(File(models, "archive.tar.bz2"), File(models, "npu"))
+        assertEquals(NpuModelDownloader.Outcome.Ready, outcome)
+    }
+
+    @Test
+    fun folderCannotBeMade_isAStorageFault() {
+        val file = File(tmp.root, "files").apply { writeText("not a folder") }
+        val outcome = NpuModelDownloader(server(), pack())
+            .download(File(file, "models/archive.tar.bz2"), File(file, "models/npu"))
+        assertEquals(NpuModelDownloader.Outcome.Failed(NpuModelDownloader.Reason.STORAGE), outcome)
+    }
+
+    @Test
     fun failedWriteWhileUnpacking_isNotCalledACorruptArchive() {
         for ((left, reason) in listOf(
             0L to NpuModelDownloader.Reason.NO_SPACE,

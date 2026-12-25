@@ -68,6 +68,8 @@ class NpuModelDownloader(
         if (pack.licence.needsAcceptance && !accepted) return Outcome.Failed(Reason.ACCEPTANCE)
         if (staged(dir, pack)) return Outcome.Ready
         val parent = archive.parentFile ?: archive
+        // A folder that does not exist yet reports no free space at all.
+        if (!parent.mkdirs() && !parent.isDirectory) return Outcome.Failed(Reason.STORAGE)
         if (freeBytes(parent) < FREE_SPACE_BYTES) return Outcome.Failed(Reason.NO_SPACE)
         val fetch = fetchArchive(archive, isCancelled, onProgress)
         if (fetch != null) return fetch
@@ -86,7 +88,7 @@ class NpuModelDownloader(
     ): Outcome? {
         // Unpacking failed or was cancelled last time: no second download.
         if (archive.length() == pack.archiveBytes && sha256(archive) == pack.archiveSha256) return null
-        val part = File(archive.parentFile, archive.name + ".part")
+        val part = partFile(archive)
         if (part.length() > pack.archiveBytes) part.delete()
         if (part.length() < pack.archiveBytes) {
             val body = try {
@@ -138,7 +140,7 @@ class NpuModelDownloader(
     }
 
     private fun unpack(archive: File, dir: File, isCancelled: () -> Boolean): Outcome? {
-        val stage = File(dir.parentFile, ".npu-stage-${pack.id}")
+        val stage = stageDir(dir, pack)
         stage.deleteRecursively()
         if (!stage.mkdirs()) return Outcome.Failed(Reason.STORAGE)
         try {
@@ -209,6 +211,10 @@ class NpuModelDownloader(
     }
 
     companion object {
+        internal fun partFile(archive: File) = File(archive.parentFile, archive.name + ".part")
+
+        internal fun stageDir(dir: File, pack: NpuModelPack) = File(dir.parentFile, ".npu-stage-${pack.id}")
+
         fun staged(dir: File, pack: NpuModelPack): Boolean {
             val sentinel = File(dir, ".staged")
             if (!sentinel.isFile || sentinel.readText() != pack.id) return false

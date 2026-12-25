@@ -17,8 +17,9 @@ app/libs/*.aar
 app/libs/*.jar
 # Staged by scripts/build-baresip.sh; never commit native payloads to base.
 engine-baresip/src/main/jniLibs/
-# #834: Qualcomm runtime libraries are staged only via
-# -PnpuCaptions=/folder/libs and must never be committed (proprietary).
+# #834: the live caption engine, filled by scripts/build-sherpa-qnn.sh. It holds
+# Qualcomm's proprietary libraries: never commit them.
+app/npu-captions/
 libQnn*.so
 .DS_Store
 Thumbs.db

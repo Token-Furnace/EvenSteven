@@ -4,7 +4,7 @@
 scripts/check_npu_captions_apk.py APK --expect on|off proves what the release
 APK actually carries, after Gradle ran:
 
-  --expect on   the release build with -PnpuCaptions=/folder: the four pinned
+  --expect on   every build except engine-free and F-Droid: the four pinned
                 libQnn files and libsherpa-onnx-jni.so are in lib/arm64-v8a
                 with the pinned hashes and nowhere else (no other ABI, no
                 other zip path), no libmoonshine*, no libonnxruntime*, and
@@ -50,7 +50,7 @@ LICENCE_ASSETS = (
     "assets/licenses/nemotron-en-NOTICE.txt",
     "assets/licenses/sherpa-onnx-APACHE-2.0.txt",
     "assets/licenses/qnn-runtime-NOTICE.txt",
-    "assets/licenses/qnn-NOTICE-full.txt",  # staged from the -PnpuCaptions folder
+    "assets/licenses/qnn-NOTICE-full.txt",  # staged from app/npu-captions
     "assets/licenses/onnxruntime-MIT.txt",
 )
 

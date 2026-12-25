@@ -109,6 +109,7 @@ class InCallActivity : ComponentActivity() {
             // survives lock/background/rotation); filtered to the primary call.
             val liveCaptions by app.callCoordinator.liveCaptions.collectAsState()
             val captionPlans by app.callCoordinator.captionPlans.collectAsState()
+            val noCaptionsReasons by app.callCoordinator.noCaptionsReasons.collectAsState()
             // #56: actual Android audio route sampled while a SIP call exists;
             // null sides keep the engine-confirmed values.
             val actualAudioRoutes by app.callCoordinator.actualAudioRoutes.collectAsState()
@@ -571,6 +572,10 @@ class InCallActivity : ComponentActivity() {
                         },
                         presentationAllowsName = primary.callerNameAllowsName,
                         captions = liveCaptions?.takeIf { it.callKey == primary.callId },
+                        // Not when captions are off, for all calls or by the slow-phone choice.
+                        noCaptions = noCaptionsReasons[primary.callId]?.takeIf {
+                            settings.captionsEnabled && captionPlans[primary.callId]?.far != false
+                        },
                         eventsSink = eventsSink
                     )
                 }
