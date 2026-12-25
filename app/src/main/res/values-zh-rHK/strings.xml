@@ -135,6 +135,7 @@
     <string name="phase_dialing">撥號中…</string>
     <string name="phase_ringing">響鈴中…</string>
     <string name="phase_incoming">來電</string>
+    <string name="call_waiting">通話等待</string>
     <string name="phase_connecting">連線中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">暫停中</string>
@@ -980,7 +981,6 @@
     <string name="counterjoin_offer_original">原始內容</string>
     <string name="counterjoin_offer_replacement">替換內容</string>
     <string name="counterjoin_show_parts">顯示原始分段</string>
-    <string name="call_checking_security">正在檢查安全性…</string>
     <string name="unencrypted_call_title">未加密通話</string>
     <string name="unencrypted_call_audio">此通話的聲音未加密。</string>
     <string name="unencrypted_call_sip_and_audio">SIP 未加密，此通話亦未加密。</string>

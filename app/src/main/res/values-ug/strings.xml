@@ -136,6 +136,7 @@
     <string name="phase_dialing">ئۇرۇۋاتىدۇ…</string>
     <string name="phase_ringing">سايراۋاتىدۇ…</string>
     <string name="phase_incoming">كەلگەن تېلېفون</string>
+    <string name="call_waiting">كۆتۈۋاتقان چاقىرىق</string>
     <string name="phase_connecting">ئۇلىنىۋاتىدۇ…</string>
     <string name="phase_active">سۆزلىشىۋاتىدۇ</string>
     <string name="phase_on_hold">كۈتۈش ھالىتىدە</string>
@@ -992,7 +993,6 @@
     <string name="counterjoin_offer_original">ئەسلى</string>
     <string name="counterjoin_offer_replacement">ئالماشتۇرۇلغان</string>
     <string name="counterjoin_show_parts">ئەسلى بۆلەكلەرنى كۆرسەت</string>
-    <string name="call_checking_security">بىخەتەرلىك تەكشۈرۈلۈۋاتىدۇ…</string>
     <string name="unencrypted_call_title">شىفىرلانمىغان چاقىرىق</string>
     <string name="unencrypted_call_audio">بۇ چاقىرىقنىڭ ئاۋازى شىفىرلانمىغان.</string>
     <string name="unencrypted_call_sip_and_audio">SIP شىفىرلانمىغان، بۇ چاقىرىقمۇ شىفىرلانمىغان.</string>

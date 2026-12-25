@@ -138,6 +138,7 @@
     <string name="phase_dialing">מחייג…</string>
     <string name="phase_ringing">מצלצל…</string>
     <string name="phase_incoming">שיחה נכנסת</string>
+    <string name="call_waiting">שיחה ממתינה</string>
     <string name="phase_connecting">מתחבר…</string>
     <string name="phase_active">בשיחה</string>
     <string name="phase_on_hold">בהמתנה</string>
@@ -1013,7 +1014,6 @@
     <string name="counterjoin_offer_original">מקור</string>
     <string name="counterjoin_offer_replacement">חלופה</string>
     <string name="counterjoin_show_parts">הצגת החלקים המקוריים</string>
-    <string name="call_checking_security">בודק את האבטחה…</string>
     <string name="unencrypted_call_title">שיחה לא מוצפנת</string>
     <string name="unencrypted_call_audio">הקול בשיחה הזו אינו מוצפן.</string>
     <string name="unencrypted_call_sip_and_audio">SIP אינו מוצפן, וגם השיחה הזו אינה מוצפנת.</string>

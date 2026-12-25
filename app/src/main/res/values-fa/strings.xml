@@ -136,6 +136,7 @@
     <string name="phase_dialing">در حال شماره‌گیری…</string>
     <string name="phase_ringing">در حال زنگ خوردن…</string>
     <string name="phase_incoming">تماس ورودی</string>
+    <string name="call_waiting">تماس در انتظار</string>
     <string name="phase_connecting">در حال اتصال…</string>
     <string name="phase_active">در حال مکالمه</string>
     <string name="phase_on_hold">در انتظار</string>
@@ -992,7 +993,6 @@
     <string name="exit_prompt_title">EvenSteven به‌طور غیرمنتظره متوقف شد</string>
     <string name="exit_prompt_body">یک گزارش کوتاه به رفع آن کمک می‌کند. پیش از ارسال هر چیزی می‌توانید آن را بخوانید.</string>
     <string name="exit_prompt_not_now">اکنون نه</string>
-    <string name="call_checking_security">در حال بررسی امنیت…</string>
     <string name="unencrypted_call_title">تماس رمزنگاری‌نشده</string>
     <string name="unencrypted_call_audio">صدای این تماس رمزنگاری نشده است.</string>
     <string name="unencrypted_call_sip_and_audio">SIP رمزنگاری نشده است و این تماس هم رمزنگاری نشده است.</string>

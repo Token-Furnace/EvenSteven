@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import java.io.File
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -276,6 +277,13 @@ fun seedNewMessageUiState(fresh: NewMessageUiState, record: DialogDraftRecord?):
             draftStarted = true,
         )
     }
+
+/** #1152 round4: delete only this delivery's unique cache file(s); never a prefix-wide sweep. */
+private fun scopedShareCacheClear(context: Context, prefix: String) {
+    runCatching {
+        File(context.cacheDir, "mms").listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+    }
+}
 
 /** What to store of this dialog: only a started draft, and not one that is being sent. */
 fun NewMessageUiState.draftRecordOrNull(): DialogDraftRecord? =
@@ -1073,7 +1081,12 @@ fun NewSipMessageDialog(
     onSend: (accountId: String, target: String, body: String, pictureUri: String?, onResult: (VoipMessageSendResult) -> Boolean) -> Unit,
     onOpenThread: (accountId: String, target: String, threadKey: String) -> Unit,
     onDismiss: () -> Unit,
-    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current)
+    store: ComposerSimLossStore = PrefsComposerSimLossStore(LocalContext.current),
+    /** #1152: a shared picture pre-attached at open; nothing leaves until Send. */
+    initialPictureUri: String? = null,
+    initialCaption: String? = null,
+    /** #1152 round3: this share delivery's id; marks share-initiated even without fields. */
+    initialShareId: String? = null
 ) {
     val withCounterJoinOffer = rememberCounterJoinOffer(org.evensteven.phone.EvenStevenApp.instance)
     val dialogContext = LocalContext.current
@@ -1106,15 +1119,44 @@ fun NewSipMessageDialog(
         record = store.dialogRecord(),
     )
 
+    /** #1152: a share pre-attaches its picture and carries its caption words into a fresh dialog. */
+    fun seededDialogState(): NewMessageUiState {
+        // #1152 D4: a share-initiated dialog starts fresh — empty recipient, caption
+        // words in the body — regardless of any stored draft; normal dialogs keep
+        // the draft restore unchanged.
+        val shareInitiated = initialPictureUri != null || initialCaption != null || initialShareId != null
+        val base = if (shareInitiated) {
+            seedNewMessageUiState(
+                fresh = withComposerSender(initialNewMessageUiState(sipAccounts, sipStatuses, ""), senderId),
+                record = null,
+            )
+        } else {
+            seedDialogUiState()
+        }
+        var out = base
+        if (initialPictureUri != null) {
+            out = out.copy(attachedPicture = initialPictureUri, draftStarted = true)
+        }
+        if (initialCaption != null && out.body.isBlank()) {
+            out = out.copy(body = initialCaption)
+        }
+        return out
+    }
+
+    // #1152 D2: the saveable dialog state is keyed on the share identity, so a NEW
+    // share (different uri, words or delivery) re-seeds fresh and the latest share
+    // wins visibly; the same identity resharing an open dialog keeps its state.
+    val shareIdentity = (initialPictureUri ?: "") + "|" + (initialCaption ?: "") + "|" + (initialShareId ?: "")
     var uiState by rememberSaveable(
+        shareIdentity,
         stateSaver = Saver(
             save = { it.encodeNewMessageUiSaveable() },
             restore = {
-                (decodeNewMessageUiSaveable(it) ?: seedDialogUiState()).copy(sending = sendToken != null)
+                (decodeNewMessageUiSaveable(it) ?: seededDialogState()).copy(sending = sendToken != null)
             }
         )
     ) {
-        mutableStateOf(seedDialogUiState())
+        mutableStateOf(seededDialogState())
     }
     // Original: target was remember(initialTarget) — reset on change, other fields kept.
     // Blank initialTarget never clobbers a restart-restored recipient (Refs #41 persistence leg).
@@ -1141,17 +1183,28 @@ fun NewSipMessageDialog(
         onDismiss()
     }
 
+    /** #1152 round5: this delivery's unique cache prefix; null outside a share. */
+    val sharePrefix = initialShareId?.take(12)?.let { "share_picture_${it}." }
+
+    fun clearShareScopedTerminal() {
+        sharePrefix?.let { scopedShareCacheClear(dialogContext, it) }
+    }
+
     val onSent: (NewMessageSendPayload, VoipMessageSendResult) -> Boolean = { payload, res ->
         sendToken = null
         when (res) {
             is VoipMessageSendResult.Dispatched -> {
                 onOpenThread(payload.accountId, payload.target, res.threadKey)
+                // #1152 round5: terminal send — outcome settled and read done, so the
+                // share cache file goes now (immediate, no hook); retryable failure below keeps it.
+                clearShareScopedTerminal()
                 dismissWithClear()
                 true
             }
             is VoipMessageSendResult.Failed -> if (res.mayHaveLeft) {
                 // Staying open would invite a second copy; the thread shows the text as not confirmed.
                 if (res.storedInThread) onOpenThread(payload.accountId, payload.target, "")
+                clearShareScopedTerminal()
                 dismissWithClear()
                 false
             } else {
@@ -1283,7 +1336,19 @@ fun NewSipMessageDialog(
             }
         },
         onDismiss = {
-            sendToken?.let(NewMessageSends.shared::forget)
+            // #1152 round4: evaluate before forget — a forgotten send still settles,
+            // so an in-flight send defers its cache clear to that settle.
+            val token = sendToken
+            val deliveryPrefix = initialShareId?.take(12)?.let { "share_picture_${it}." }
+            val outstanding = token != null && NewMessageSends.shared.isOutstanding(token)
+            if (outstanding) {
+                NewMessageSends.shared.onTokenSettle(token) {
+                    deliveryPrefix?.let { scopedShareCacheClear(dialogContext, it) }
+                }
+            } else {
+                deliveryPrefix?.let { scopedShareCacheClear(dialogContext, it) }
+            }
+            token?.let(NewMessageSends.shared::forget)
             dismissWithClear()
         },
         showAddPicture = pictureLineReady(uiState.selectedAccountId),

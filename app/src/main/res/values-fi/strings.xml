@@ -136,6 +136,7 @@
     <string name="phase_dialing">Soitetaan…</string>
     <string name="phase_ringing">Hälyttää…</string>
     <string name="phase_incoming">Saapuva puhelu</string>
+    <string name="call_waiting">Puhelu odottaa</string>
     <string name="phase_connecting">Yhdistetään…</string>
     <string name="phase_active">Puhelu käynnissä</string>
     <string name="phase_on_hold">Pidossa</string>
@@ -992,7 +993,6 @@
     <string name="exit_prompt_title">EvenSteven pysähtyi odottamatta</string>
     <string name="exit_prompt_body">Lyhyt raportti auttaa korjaamaan vian. Voit lukea sen ennen kuin mitään lähetetään.</string>
     <string name="exit_prompt_not_now">Ei nyt</string>
-    <string name="call_checking_security">Tarkistetaan suojausta…</string>
     <string name="unencrypted_call_title">SALAAMATON PUHELU</string>
     <string name="unencrypted_call_audio">Tämän puhelun ääntä ei ole salattu.</string>
     <string name="unencrypted_call_sip_and_audio">SIP-yhteyttä ei ole salattu, eikä tätä puhelua.</string>

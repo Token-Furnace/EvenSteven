@@ -146,6 +146,7 @@
     <string name="phase_dialing">Вызов…</string>
     <string name="phase_ringing">Гудки…</string>
     <string name="phase_incoming">Входящий звонок</string>
+    <string name="call_waiting">Ожидающий вызов</string>
     <string name="phase_connecting">Соединение…</string>
     <string name="phase_active">Идёт разговор</string>
     <string name="phase_on_hold">На удержании</string>
@@ -1029,7 +1030,6 @@
     <string name="counterjoin_offer_original">Оригинал</string>
     <string name="counterjoin_offer_replacement">Замена</string>
     <string name="counterjoin_show_parts">Показать исходные части</string>
-    <string name="call_checking_security">Проверка безопасности…</string>
     <string name="unencrypted_call_title">НЕЗАШИФРОВАННЫЙ ЗВОНОК</string>
     <string name="unencrypted_call_audio">Звук этого звонка не зашифрован.</string>
     <string name="unencrypted_call_sip_and_audio">SIP не зашифрован, и этот звонок тоже.</string>
