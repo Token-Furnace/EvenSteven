@@ -641,6 +641,10 @@ class BaresipSipEngine(
                                 (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
                                 " signalingProxyType" +
                                 org.evensteven.phone.sip.CertDateClockSkew.detailSuffix(admission.certDateCause)
+                        SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED ->
+                            "signaling proxy unavailable in this engine: " +
+                                (routeResult.proxy?.type?.name ?: SignalingProxyType.SOCKS5.name) +
+                                " signalingProxyType (Server certificate not trusted)"
                     }
                 }
             }

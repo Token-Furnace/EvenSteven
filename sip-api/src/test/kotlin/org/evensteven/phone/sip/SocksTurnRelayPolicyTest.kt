@@ -138,6 +138,46 @@ class SocksTurnRelayPolicyTest {
     }
 
     @Test
+    fun tlsCertTrustProviderCodeMapsToTrustRefusal() {
+        // Issue #1116 Go leg: bridge setup code -4 maps to the dedicated
+        // TLS_CERT_UNTRUSTED refusal without a date cause, in BOTH plugin
+        // branches, checked before the generic refusal; -1 stays generic.
+        val signalingOnly = socksTurnAccount(policy = MediaRelayPolicy.OFF)
+        val signalingRoute = SignalingRoute.resolve(signalingOnly) as SignalingRoute.Spec
+        val untrustedSignaling = SocksTurnRelayPolicy.admit(
+            account = signalingOnly,
+            route = signalingRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED },
+            socksTurnRelayProvider = { 5123 },
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                kind = SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED,
+                fields = setOf("signalingProxyType"),
+            ),
+            untrustedSignaling,
+        )
+
+        val turnAcc = socksTurnAccount()
+        val turnRoute = SignalingRoute.resolve(turnAcc) as SignalingRoute.Spec
+        val untrustedTurn = SocksTurnRelayPolicy.admit(
+            account = turnAcc,
+            route = turnRoute,
+            nativeTurnRelayCapable = false,
+            socksRelayProvider = { 5001 },
+            socksTurnRelayProvider = { SocksTurnRelayPolicy.SETUP_TLS_CERT_UNTRUSTED },
+        )
+        assertEquals(
+            SocksTurnRelayPolicy.Admission.Refused(
+                kind = SocksTurnRelayPolicy.RefusalKind.TLS_CERT_UNTRUSTED,
+                fields = setOf("signalingProxyType"),
+            ),
+            untrustedTurn,
+        )
+    }
+
+    @Test
     fun invalidOrBlankTurnRefusesBeforeCallingAnyProvider() {
         for ((acc, expectedFields) in listOf(
             socksTurnAccount(turnHost = "") to setOf("turnRelayHost"),

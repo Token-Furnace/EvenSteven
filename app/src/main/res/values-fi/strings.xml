@@ -148,6 +148,7 @@
     <string name="reg_registered">Verkossa</string>
     <string name="reg_error">Virhe</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Pois päältä</string>
 
