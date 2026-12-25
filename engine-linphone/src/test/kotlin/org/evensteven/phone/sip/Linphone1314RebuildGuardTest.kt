@@ -10,8 +10,8 @@ import org.junit.Test
  * reconnect-guard source pins; the two families tested the same guard, one
  * family kept - the planner-mandatory syncAccounts remove/re-add-while-call-
  * update-open seam owns the name). Pure seams [churnDeferredWhileCallRunning],
- * [recoveryEligibleWhileUpdateOpen], [registrationReallyBrokenState] and
- * [rebuildDecisionUnderCall]; RED on clean main where the helpers do not exist.
+ * [recoveryEligibleWhileUpdateOpen] and [registrationReallyBrokenState]; RED on
+ * clean main where the helpers do not exist.
  */
 class Linphone1314RebuildGuardTest {
 

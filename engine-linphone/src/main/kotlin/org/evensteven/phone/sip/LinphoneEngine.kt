@@ -1229,7 +1229,8 @@ class LinphoneEngine(
         // flight, or the remove/re-add blip's fresh account) or momentarily
         // None must not be treated as broken: re-running transport recovery
         // closes the connection the re-INVITE waits on (RFC 3261 section 14.2).
-        // Really broken lines (Failed/Cleared) still recover mid-call.
+        // Really broken lines (Failed, settle D) still recover mid-call; Cleared is
+        // a clean unregister and is excluded like the still-trying states.
         val updateOpen = callUpdateOpen()
         val needRecovery = accounts.entries
             .filter { (_, acc) ->
