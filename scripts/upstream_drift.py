@@ -26,7 +26,8 @@ MAVEN = (
 )
 
 
-def fetch(url, data=None, method=None):
+def fetch_page(url, data=None, method=None):
+    """(body, Link header): pagination needs the headers, not just the body."""
     headers = {"User-Agent": "upstream-drift"}
     token = os.environ.get("GH_TOKEN")
     if token and url.startswith("https://api.github.com/"):
@@ -34,21 +35,66 @@ def fetch(url, data=None, method=None):
     body = None if data is None else json.dumps(data).encode()
     request = urllib.request.Request(url, body, headers, method=method)
     with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read().decode()
+        return response.read().decode(), response.headers.get("Link", "")
+
+
+def fetch(url, data=None, method=None):
+    return fetch_page(url, data, method)[0]
 
 
 def api(path, data=None, method=None):
     return json.loads(fetch("https://api.github.com/" + path, data, method))
 
 
+def link_next(link):
+    found = re.search(r'<([^>]+)>;\s*rel="next"', link or "")
+    return found.group(1) if found else None
+
+
+def api_paginated(path):
+    """Every item of a list endpoint, following Link rel="next" pages."""
+    items = []
+    url = "https://api.github.com/" + path
+    while url:
+        text, link = fetch_page(url)
+        items += json.loads(text)
+        url = link_next(link)
+    return items
+
+
+def compare_commits(path):
+    """(ahead_by, every commit) of a compare endpoint, page by page."""
+    commits = []
+    ahead_by = 0
+    url = "https://api.github.com/" + path
+    while url:
+        text, link = fetch_page(url)
+        page = json.loads(text)
+        ahead_by = page["ahead_by"]
+        commits += page["commits"]
+        url = link_next(link) if len(commits) < ahead_by else None
+    return ahead_by, commits
+
+
 def numbers(version):
     return [int(n) for n in re.findall(r"\d+", version)]
+
+
+def version_key(version):
+    """Semver-like precedence: a pre-release is older than its stable release.
+
+    Build metadata (+...) does not count. Without this, 1.0.0-beta1 (numbers
+    [1, 0, 0, 1]) compared newer than the stable 1.0.0 ([1, 0, 0]).
+    """
+    release, _, prerelease = version.partition("-")
+    prerelease = prerelease.split("+")[0]
+    return (numbers(release.split("+")[0]), 1 if not prerelease else 0)
 
 
 def newest(versions):
     """Newest release; pre-releases and other odd suffixes are ignored."""
     stable = [v for v in versions if re.fullmatch(r"v?\d+(\.\d+)*", v)]
-    return max(stable, key=numbers) if stable else None
+    return max(stable, key=version_key) if stable else None
 
 
 def safe(text):
@@ -109,7 +155,7 @@ def dependency_rows(root):
         except (OSError, ValueError, KeyError):
             unchecked.append(label)
             return
-        if latest and numbers(latest) > numbers(current):
+        if latest and version_key(latest) > version_key(current):
             rows.append((label, current, latest))
 
     for (group, name), version in sorted(maven_pins(root).items()):
@@ -125,10 +171,14 @@ def dependency_rows(root):
     check("Gradle wrapper", re.search(r"gradle-([\d.]+)-", wrapper).group(1),
           lambda: json.loads(fetch("https://services.gradle.org/versions/current"))["version"])
     for repo, tag in native_pins(root):
-        prefix, current = re.fullmatch(r"(\D*)([\d.]+)", tag).groups()
+        parsed = re.fullmatch(r"(\D*)([\d.]+)", tag)
+        if parsed is None:
+            unchecked.append("%s (tag %r)" % (repo, tag))
+            continue
+        prefix, current = parsed.groups()
 
         def tags(series=None, repo=repo, prefix=prefix):
-            refs = api("repos/%s/git/matching-refs/tags/%s" % (repo, prefix or "v"))
+            refs = api_paginated("repos/%s/git/matching-refs/tags/%s" % (repo, prefix or "v"))
             names = [r["ref"].rsplit("/", 1)[1][len(prefix):] for r in refs]
             return newest([n for n in names
                            if series is None or numbers(n)[:2] == series])
@@ -139,24 +189,35 @@ def dependency_rows(root):
 
 
 def upstream_commits(baseline):
-    """{branch: (ahead count, [(sha, subject)])} for branches ahead of baseline."""
+    """{branch: (ahead count, [(sha, subject)], head sha)} for branches ahead.
+
+    Every compare page is read (the endpoint paginates its commits), and the
+    head sha comes from the branch itself: the last listed commit need not be
+    the head when a page is truncated, which would freeze the news marker.
+    """
     result = {}
-    for branch in api("repos/%s/branches?per_page=100" % UPSTREAM):
-        compare = api("repos/%s/compare/%s...%s" % (UPSTREAM, baseline, branch["commit"]["sha"]))
-        if compare["ahead_by"]:
-            result[branch["name"]] = (compare["ahead_by"], [
+    branches = api_paginated("repos/%s/branches?per_page=100" % UPSTREAM)
+    for branch in branches:
+        head = branch["commit"]["sha"]
+        ahead_by, commits = compare_commits(
+            "repos/%s/compare/%s...%s?per_page=100" % (UPSTREAM, baseline, head))
+        if ahead_by:
+            result[branch["name"]] = (ahead_by, [
                 (c["sha"][:9], c["commit"]["message"].splitlines()[0] if c["commit"]["message"] else "")
-                for c in compare["commits"][-50:]])
+                for c in commits[-50:]], head[:9])
     return result
 
 
 def render(baseline, commits, rows, unchecked):
-    heads = ",".join(sorted(c[-1][0] for _, c in commits.values() if c))
+    heads = ",".join(sorted(
+        entry[2] if len(entry) > 2 else entry[1][-1][0]
+        for entry in commits.values() if entry[1]))
     out = [MARKER, "<!-- upstream-heads: %s -->" % heads,
            "## NovaDialer since `%s`" % baseline[:9], ""]
     if not commits:
         out.append("No new commits on any upstream branch.")
-    for branch, (ahead, listed) in sorted(commits.items()):
+    for branch, entry in sorted(commits.items()):
+        ahead, listed = entry[0], entry[1]
         out += ["### %s: %d commit(s)" % (safe(branch), ahead), ""]
         out += ["- [`%s`](https://github.com/%s/commit/%s) %s" % (sha, UPSTREAM, sha, safe(subject))
                 for sha, subject in listed]
