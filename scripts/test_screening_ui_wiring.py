@@ -217,7 +217,7 @@ class ScreeningUiWiring(unittest.TestCase):
                     if ".push." in name or name.endswith(
                             ("UnifiedPushReceiver", "RaiseToForegroundService",
                              # #958 daily refresh of the user's spam lists.
-                             "SpamListRefreshJob")):
+                             "SpamListRefreshJob")) or name == ".service.NearWriteUpJobService":
                         app.remove(node)
             for activity in app.findall("activity"):
                 if activity.get(ANDROID + "name") == ".ui.incall.InCallActivity":

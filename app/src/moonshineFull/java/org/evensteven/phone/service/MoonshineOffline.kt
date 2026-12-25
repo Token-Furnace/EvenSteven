@@ -11,30 +11,10 @@ import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.service.moonshine.MoonshineModelManifest
 import org.evensteven.phone.service.moonshine.MoonshineModelStager
 import org.evensteven.phone.service.moonshine.MoonshineSpeedCheck
-import org.evensteven.phone.service.moonshine.MoonshineWriteUp
 import org.evensteven.phone.sip.PcmTapDirection
-
-/** The engine for own sides that were saved during a call (#834); the stub build has none. */
-fun nearWriteUpEngine(context: Context): NearWriteUpEngine? = MoonshineWriteUpEngine(context.applicationContext)
 
 /** The speed check of this build's caption engine (#834); the stub build has none. */
 fun captionSpeedCheck(context: Context): CaptionSpeedCheck? = MoonshineCaptionSpeedCheck(context.applicationContext)
-
-/** Loads the model for each write-up and frees it afterwards: a call may need the memory. */
-private class MoonshineWriteUpEngine(private val context: Context) : NearWriteUpEngine {
-    override fun transcribe(audio: Sequence<TimedPcm>, cancelled: () -> Boolean): WriteUpResult {
-        val native = loadMoonshine(context, NativeMoonshineEngine.LOAD_TIMEOUT_MS, cancelled)
-            ?: return if (cancelled()) WriteUpResult.Cancelled else WriteUpResult.Failed("model not loaded")
-        native.decoderStarted()
-        return try {
-            MoonshineWriteUp(NativeMoonshineDecoder(native, PcmTapDirection.NEAR)).transcribe(audio, cancelled)
-        } finally {
-            native.requestClose()
-            native.decoderExited()
-        }
-    }
-}
-
 /**
  * Bundled input: 2.7 s of synthetic English speech (piper en_US-lessac-medium,
  * MIT; the audio of the instrumented tests), played twice on each side. Real
@@ -120,7 +100,7 @@ private fun loadMoonshine(context: Context, timeoutMs: Long, cancelled: () -> Bo
 
 private val stagingLock = Any()
 
-/** One at a time: a call and a check or write-up must not write the same model files at once. */
+/** One at a time: a call and a check must not write the same model files at once. */
 internal fun stageMoonshineModel(files: MoonshineModelFiles): MoonshineModelStager.Outcome =
     synchronized(stagingLock) { files.stage() }
 

@@ -279,7 +279,7 @@ jobs:
     needs: [proof, bridge]
     if: ${{ always() && (github.event_name != 'push' || needs.proof.outputs.proven != 'true') && needs.bridge.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -303,21 +303,55 @@ jobs:
         with:
           gradle-version: '8.14.9'
 
+      - name: Restore the NPU captions folder built by the same script
+        id: sherpa
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/npu-captions
+          key: sherpa-qnn-${{ hashFiles('scripts/build-sherpa-qnn.sh') }}
+
+      - name: Install the pinned NDK and cmake for it
+        if: steps.sherpa.outputs.cache-hit != 'true'
+        # The versions pinned in scripts/build-sherpa-qnn.sh.
+        run: |
+          SDKMANAGER="$(ls "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          "$SDKMANAGER" --install "ndk;30.0.16248370" "cmake;3.31.6" > /dev/null
+
+      - name: Build the NPU captions folder (scripts/build-sherpa-qnn.sh)
+        if: steps.sherpa.outputs.cache-hit != 'true'
+        run: bash scripts/build-sherpa-qnn.sh "$RUNNER_TEMP/npu-captions"
+
+      - name: Save the NPU captions folder for later runs
+        if: steps.sherpa.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/npu-captions
+          key: sherpa-qnn-${{ hashFiles('scripts/build-sherpa-qnn.sh') }}
+
       - name: "Build and verify the published-release flags (R8, issue #834)"
         # The build command of docs/RELEASING.md section 4. Own runner: it
         # writes the same output paths as the default-flag build, which the
-        # apks job keeps proving on its own.
+        # apks job keeps proving on its own. The NPU captions switch carries
+        # the Qualcomm runtime files and the QNN sherpa engine.
         run: |
-          gradle :app:assembleRelease -PabiSplits=true -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
+          gradle :app:assembleRelease -PabiSplits=true -PnpuCaptions="$RUNNER_TEMP/npu-captions" -PlinphoneTapNative --no-daemon --console=plain
           export ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
           test -n "$ZIPALIGN"
           for abi in universal arm64-v8a; do
             python3 scripts/verify-16k-apk.py --abi arm64-v8a \
               --require-lib libgojni.so --require-lib libmsamr.so --require-lib liblinphone.so \
-              --require-lib libmoonshine.so --require-lib libmoonshine-jni.so \
-              --require-lib libonnxruntime.so --require-lib libevensteven_tap.so \
+              --require-lib libsherpa-onnx-jni.so --require-lib libQnnHtp.so \
+              --require-lib libQnnSystem.so --require-lib libQnnHtpV79Stub.so \
+              --require-lib libevensteven_tap.so \
               --require-lib libevensteven_codecs.so \
               --require-zipalign "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
+          done
+          # libQnnHtpV79Skel.so is the Hexagon DSP skeleton, not an Android
+          # library: verify-16k-apk.py exempts it (is_hexagon_skel), so it is
+          # deliberately not required above.
+          for abi in universal arm64-v8a; do
+            python3 scripts/check_npu_captions_apk.py --expect on \
+              "app/build/outputs/apk/release/app-${abi}-release-unsigned.apk"
           done
 
   lint-debug:
@@ -589,6 +623,10 @@ jobs:
             --require-lib libgojni.so --require-lib libmsamr.so \
             --require-zipalign app/build/outputs/apk/release/app-universal-release-unsigned.apk
           "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
+          python3 scripts/check_npu_captions_apk.py --expect off \
+            app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk \
+            app/build/outputs/apk/release/app-universal-release-unsigned.apk \
+            app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned.apk
 
   enginefree-apk:
     name: Build engine-free debug APK + packaged payload check (#25)
@@ -632,8 +670,11 @@ jobs:
       - name: Check packaged engine payloads are absent (#25 owed (b))
         # scripts/check_engine_free_apk.py fails closed on any packaged
         # engine payload (liblinphone*/libbaresip*/libmoonshine*/libonnxruntime*,
-        # linphone ServiceLoader registrations); exit 1 VIOLATION, 2 input error.
-        run: python3 scripts/check_engine_free_apk.py app/build/outputs/apk/debug/app-debug.apk
+        # libqnn*/libsherpa*, linphone ServiceLoader registrations); exit 1
+        # VIOLATION, 2 input error.
+        run: |
+          python3 scripts/check_engine_free_apk.py app/build/outputs/apk/debug/app-debug.apk
+          python3 scripts/check_npu_captions_apk.py --expect off app/build/outputs/apk/debug/app-debug.apk
 
   sms-proof:
     name: SMS proof build, tests & ship candidate
@@ -798,6 +839,7 @@ jobs:
           mkdir -p fdroid-dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk fdroid-dist/no-amr-smoke-unsigned.apk
           WITHOUT_EMBEDDED_TAILSCALE=$([ "$TS_FDROID" = aarless ] && echo true || echo false) bash scripts/check-distribution.sh fdroid-dist/no-amr-smoke-unsigned.apk fdroid
+          python3 scripts/check_npu_captions_apk.py --expect off fdroid-dist/no-amr-smoke-unsigned.apk
 
       - name: Upload F-Droid no-AMR smoke APK (for assemble-dist)
         uses: actions/upload-artifact@v7

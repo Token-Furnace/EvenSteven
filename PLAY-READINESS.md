@@ -31,12 +31,15 @@ A passing CI run alone cannot authorize publication.
   `microphone` type question on Android 14+ with a device build. Do not ship
   recording enabled-by-default in any variant.
 - [ ] Live-caption-specific (issue #834), for builds with
-  `-PmoonshineEngine`: confirm the Data safety answers for on-device speech
-  recognition, stored call text, the one-time model download from
-  `download.moonshine.ai` (IP address and Android User-Agent reach that host)
-  and reading captions over remote control; verify the in-app consent dialog.
-  Also cover the encrypted audio of the user's own side that is stored until it
-  is written up (slow phones, only after the user chooses it).
+  `-PnpuCaptions=/folder` (the published captions release; test builds with
+  `-PmoonshineEngine` download from `download.moonshine.ai`): confirm the Data
+  safety answers for on-device speech recognition, stored call text, the
+  one-time model download from the pinned model archive hosts (`github.com`,
+  redirected to `release-assets.githubusercontent.com`; IP address and Android
+  User-Agent reach that host) and reading captions over remote control; verify
+  the in-app consent dialog.
+  EvenSteven does not save call audio for a later write-up; audio saved by an
+  older version is deleted when the new version first starts.
   Do not ship captions enabled by default in a release build.
 - [ ] Problem-report-specific (issue #828), Data safety answers before release.
   All are optional and user-initiated (nothing leaves the phone without a tap):
@@ -116,10 +119,14 @@ issues, CI, prompts and release records.
    python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
    ```
 
-   The 28 initial permissions in `scripts/play-permissions.txt` describe the
+   The 29 initial permissions in `scripts/play-permissions.txt` describe the
    existing build. They do not establish Play approval. Review each change
    against current policy, purpose, role, runtime tests and disclosures before
    editing that list. Review scoped permissions explicitly in the checker.
+   `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: declare in Play Console under the
+   calling/UVoIP category for apps that cannot use FCM (third-party SIP
+   registration); it is used only for the user-confirmed battery-exemption
+   dialog so incoming SIP calls can ring while the phone sleeps.
    Use bundletool to validate the actual AAB and dump each module manifest.
    Compare package, version, permissions and delivery conditions to the review.
 3. Before first enrollment, confirm the developer's permanent app signing

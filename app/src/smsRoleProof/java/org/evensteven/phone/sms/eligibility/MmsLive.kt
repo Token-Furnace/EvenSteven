@@ -286,6 +286,8 @@ internal object MmsLive {
             return false
         }
         if (silent) quiet.add(row) else quiet.remove(row)
+        // A tap or a re-push starts afresh: the bubble says waiting again. Our own silent retries leave a failure on show.
+        if (!silent) markDownload(c, row, failed = false)
         // Monotonic stamp: immune to wall-clock jumps (issue #607).
         lastAttempt[row] = SystemClock.elapsedRealtime()
         val f = file(c)
@@ -345,8 +347,25 @@ internal object MmsLive {
         postCarrierAlert(c, sub, people.joinToString(";") { shown(c, it) }, shown(c, from), body, failureNotice)
     }
 
+    /**
+     * Keeps a failed download on the waiting row itself (the existing resp_st
+     * column), so the conversation can say so, also after a restart. Clearing
+     * only touches a row that carries the mark.
+     */
+    private fun markDownload(c: Context, row: Long, failed: Boolean) {
+        runCatching {
+            val values = ContentValues().apply {
+                if (failed) put(Telephony.BaseMmsColumns.RESPONSE_STATUS, MmsRules.DOWNLOAD_FAILED_RESP)
+                else putNull(Telephony.BaseMmsColumns.RESPONSE_STATUS)
+            }
+            val where = if (failed) "m_type=130" else "m_type=130 AND ${Telephony.BaseMmsColumns.RESPONSE_STATUS}=${MmsRules.DOWNLOAD_FAILED_RESP}"
+            c.contentResolver.update(ContentUris.withAppendedId(MMS, row), values, where, null)
+        }.onFailure { log("FETCH category=mark_failed ${it.javaClass.simpleName}") }
+    }
+
     /** Owner-visible failure alert for a pending (m_type=130) download row. */
     private fun notifyDownloadFailed(c: Context, row: Long, sub: Int) {
+        markDownload(c, row, failed = true)
         if (row in quiet) return
         val from = people(c, row).from ?: MmsRules.UNKNOWN_SENDER
         alert(c, sub, from, listOf(from), c.getString(R.string.messages_mms_download_failed), failureNotice = true)
@@ -640,9 +659,12 @@ internal object MmsLive {
                 if (from != null && peers.size > 1) text = "${shown(c, from)}: $text"
                 // Shown as one-to-one because we cannot tell which recipient we are: say so.
                 if (from != null && MmsRules.groupUnresolved(who.to, who.cc, own)) text = listOf(text, c.getString(R.string.messages_mms_group_reply_sender_only)).filter(String::isNotBlank).joinToString("\n\n")
-                if (q.getInt(4) == 130) text = c.getString(R.string.messages_mms_picture_not_downloaded)
-                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
                 val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
+                if (q.getInt(4) == 130) text = c.getString(
+                    if (MmsRules.downloadFailed(q.getInt(4), respSt)) R.string.messages_mms_download_failed
+                    else R.string.messages_mms_picture_not_downloaded,
+                )
+                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
                 if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
         } }.orEmpty()
