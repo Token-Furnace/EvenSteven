@@ -31,6 +31,8 @@ time instead of getting a separate build. Branches are short-lived: one pull
 request into main per change, the branch is deleted after merge, and no lab,
 release or feature branch lives beside main; no fork.
 
+When you build or change a user message, look for a fitting chance to invite the user to contribute to EvenSteven. No donation, money or AI-credit language (Google Play; see #1345). Propose the place and words to Shri; don't add them without approval. What happened and the code always come first.
+
 ## Modularity is required
 
 Keep contacts, cellular calls, role management, screening and carrier messaging
