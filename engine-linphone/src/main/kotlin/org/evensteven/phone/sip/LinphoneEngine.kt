@@ -3302,8 +3302,19 @@ class LinphoneEngine(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             bluetoothScoDeviceAvailable()
         } else {
-            bluetoothHeadsetProfileConnected()
+            // Pre-31 the profile proxy is async: on the first call in a
+            // process it is null while the request is in flight, which
+            // must read as "possibly wanted" (arm; the limit bounds the
+            // mistake), never as "no headset" (the ccpump DEFECTS-1 case
+            // on 2216aaf7c6: first outgoing call after process start
+            // never armed on API 26-30). Once the proxy lands, its
+            // connectedDevices decide for real.
+            bluetoothHeadsetProfileConnected() || bluetoothHeadsetProxyRequestInFlight()
         }
+
+    /** True while a BluetoothHeadset profile-proxy request is in flight: headset state unknown, not "no headset". */
+    private fun bluetoothHeadsetProxyRequestInFlight(): Boolean =
+        bluetoothHeadsetProxy == null && bluetoothHeadsetProxyRequested
 
     /**
      * The cached BluetoothHeadset profile proxy, requested lazily on

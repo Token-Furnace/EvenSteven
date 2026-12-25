@@ -139,6 +139,24 @@ class BluetoothPlaybackHoldWiringTest {
     }
 
     @Test
+    fun pre31ProxyInFlightCountsAsPossiblyWanted() {
+        // ccpump DEFECTS-1 on 2216aaf7c6: pre-API31 the BluetoothHeadset
+        // proxy is async; null-on-first-use must not read as "no headset".
+        val scoFn = body(
+            engine,
+            "private fun scoDeviceAvailableForHold(): Boolean",
+            "private fun bluetoothHeadsetProxyOrNull()"
+        )
+        assertTrue(scoFn.contains("bluetoothHeadsetProxyRequestInFlight()"))
+        val inFlightFn = body(
+            engine,
+            "private fun bluetoothHeadsetProxyRequestInFlight(): Boolean",
+            "private fun bluetoothHeadsetProxyOrNull()"
+        )
+        assertTrue(inFlightFn.contains("bluetoothHeadsetProxy == null && bluetoothHeadsetProxyRequested"))
+    }
+
+    @Test
     fun preselectBailIsLogged() {
         val preselectFn = body(engine, "private fun preselectBluetoothDevices(key: String, call: Call) {", "private fun applyAudioRoute(")
         assertTrue(preselectFn.contains("bluetooth preselect skipped: no BT output listed"))
