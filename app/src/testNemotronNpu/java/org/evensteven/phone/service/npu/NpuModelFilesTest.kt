@@ -9,10 +9,15 @@ import org.evensteven.phone.service.npucaption.NpuModelPacks
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pinned model-file sizes and directory of the lab NPU service (#834). */
+/** Pinned model-file sizes and directory of the NPU captions service (#834). */
 class NpuModelFilesTest {
 
-    private fun filesWith(overrideName: String? = null, overrideBytes: Long? = null, skip: String? = null): NpuModelFiles {
+    private fun filesWith(
+        overrideName: String? = null,
+        overrideBytes: Long? = null,
+        skip: String? = null,
+        marker: String? = NpuModelPacks.selected().id,
+    ): NpuModelFiles {
         val root = Files.createTempDirectory("npu-models").toFile()
         val files = NpuModelFiles(root)
         files.dir.mkdirs()
@@ -21,6 +26,7 @@ class NpuModelFilesTest {
             val size = if (file.name == overrideName) overrideBytes ?: file.bytes else file.bytes
             RandomAccessFile(File(files.dir, file.name), "rw").use { it.setLength(size) }
         }
+        if (marker != null) File(files.dir, ".staged").writeText(marker)
         return files
     }
 
@@ -37,6 +43,13 @@ class NpuModelFilesTest {
     fun oneByteShortEncoderIsRefused() {
         val encoder = NpuModelFiles.FILES.first { it.name == NpuModelFiles.ENCODER_BIN }
         assertFalse(filesWith(encoder.name, encoder.bytes - 1).present())
+    }
+
+    /** S25, 2026-12-25: files copied by hand passed here and then failed in the :npu process. */
+    @Test
+    fun completeFilesWithoutTheMarkerAreRefusedBeforeTheNpuProcessStarts() {
+        assertFalse(filesWith(marker = null).present())
+        assertFalse(filesWith(marker = NpuModelPacks.selected().id + "\n").present())
     }
 
     @Test
