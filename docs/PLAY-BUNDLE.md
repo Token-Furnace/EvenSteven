@@ -13,13 +13,10 @@ release build.
 ## Build
 
 ```sh
-gradle :app:bundleRelease -PmoonshineEngine -PlinphoneTapNative
+gradle :app:bundleRelease :app:testReleaseUnitTest
 ```
 
-`-PmoonshineEngine` and `-PlinphoneTapNative` disappear with the captions-switch
-clean-up; then the command is just `gradle :app:bundleRelease`. CI runs the
-release unit tests next to the bundle build, without those flags, so the tests
-cover another build than the bundle.
+CI runs the release unit tests in the same gradle call as the bundle build.
 
 `-PabiSplits` must not be combined with the bundle: Gradle refuses a bundle
 with APK splits, and Play splits the bundle by ABI itself. The version code is

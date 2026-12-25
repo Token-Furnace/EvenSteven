@@ -337,8 +337,7 @@ jobs:
 
       - name: "Build and verify the Google Play bundle (docs/PLAY-BUNDLE.md)"
         run: |
-          gradle :app:bundleRelease -PmoonshineEngine -PlinphoneTapNative --no-daemon --console=plain
-          gradle :app:testReleaseUnitTest --no-daemon --console=plain
+          gradle :app:bundleRelease :app:testReleaseUnitTest --no-daemon --console=plain
           python3 scripts/check_play_manifest.py --mode sms \
             app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
           BUNDLETOOL_VERSION=1.18.3
