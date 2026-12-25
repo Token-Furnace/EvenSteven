@@ -14,9 +14,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // Unchanged for this slice: the minSdk 33 bump is a separate PR
-        // (Steve's no-back-compat decision, #851).
-        minSdk = 26
+        // Steve's no-back-compat decision (#851): the whole app is API 33+.
+        minSdk = 33
     }
 
     compileOptions {

@@ -67,7 +67,6 @@ import org.evensteven.phone.model.AccountStatus
 import org.evensteven.phone.model.AudioCodecInfo
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.SlowPhoneCaptions
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
@@ -91,7 +90,6 @@ import org.evensteven.phone.ui.ring.RingTone
 import org.evensteven.phone.service.SipEngineSettingsState
 import org.evensteven.phone.ui.seam.CanUseFullScreenIntent
 import org.evensteven.phone.ui.seam.ForegroundServiceStarter
-import org.evensteven.phone.ui.seam.MoonshineBundledFlag
 import org.evensteven.phone.ui.seam.shouldShowFsiExplainer
 import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 import org.evensteven.phone.ui.seam.BackupSeam
@@ -195,9 +193,7 @@ fun LinesAndSettingsSheet(
     onSetGlyphEnabled: (Boolean) -> Unit,
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
     onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
-    onSetCaptionsEngine: (CaptionsEngine) -> Unit = {}, // #834 captions engine choice
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
-    onCheckCaptionSpeed: (() -> Unit)? = null,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
     onDeleteRecording: (String) -> Unit = {},
@@ -215,7 +211,6 @@ fun LinesAndSettingsSheet(
     callCoordinatorSeam: CallCoordinatorSeam,
     spamListsSeam: SpamListsSeam,
     backupSeam: BackupSeam,
-    moonshineFlag: MoonshineBundledFlag,
     stoppedCallsProvider: () -> List<StoppedCall> = { emptyList() },
 ) {
     val context = LocalContext.current
@@ -604,7 +599,6 @@ fun LinesAndSettingsSheet(
                         themeMode = settings.themeMode,
                         dialpadSkin = settings.dialpadSkin,
                         dynamicColor = settings.dynamicColor,
-                        showDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                         customRingbackEnabled = settings.customRingbackEnabled,
                         customRingbackHasPath = !settings.customRingbackPath.isNullOrBlank(),
                         customRingbackName = settings.customRingbackName,
@@ -633,13 +627,9 @@ fun LinesAndSettingsSheet(
                     onSetRecordingConsentEnabled = onSetRecordingConsentEnabled,
                     captionsEnabled = settings.captionsEnabled,
                     simLabels = simInventory.lines.map { it.effectiveLabel },
-                    captionsEngine = settings.captionsEngine,
                     onSetCaptionsEnabled = onSetCaptionsEnabled,
-                    onSetCaptionsEngine = onSetCaptionsEngine,
-                    captionSpeed = settings.captionSpeed,
                     slowPhoneCaptions = settings.slowPhoneCaptions,
                     onSetSlowPhoneCaptions = onSetSlowPhoneCaptions,
-                    onCheckCaptionSpeed = onCheckCaptionSpeed,
                     onSetTranscriptTapEnabled = onSetTranscriptTapEnabled,
                     recordings = recordings,
                     onDeleteRecording = onDeleteRecording,
@@ -648,7 +638,6 @@ fun LinesAndSettingsSheet(
                     onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs },
-                    moonshineFlag = moonshineFlag,
                     // #834: installed NPU pack block (size, licence
                     // links, guarded remove); self-hides when absent.
                     npuBlock = { NpuCaptionSettingsSection() }

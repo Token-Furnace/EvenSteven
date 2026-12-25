@@ -850,8 +850,9 @@
     <string name="captions_consent_title">Vai ieslēgt tiešraides subtitrus?</string>
     <string name="captions_consent_body">Tas, ko jūs un sarunu biedrs sakāt SIP zvanos, šajā tālrunī tiek pārvērsts tekstā un glabāts kopā ar zvanu, līdz izdzēšat zvanu. Sarunu biedram par to netiek paziņots. Pasakiet viņam un, ja to prasa likums, vispirms pajautājiet atļauju.\n\nTeksts nevienam netiek nosūtīts.</string>
     <string name="captions_consent_confirm">Ieslēgt</string>
-    <string name="captions_no_engine">Tiešraides subtitru nav: runas dzinējs nav gatavs. Pārbaudiet iestatījumos „Subtitru dzinējs”.</string>
-    <string name="captions_download_size">Vienreizēja %1$d MB lejupielāde no moonshine.ai. Tikai angļu valodā.</string>
+    <string name="captions_no_engine">Tiešraides subtitru nav: runas dzinējs nav gatavs. Pārbaudiet iestatījumos „Tiešraides subtitri”.</string>
+    <string name="captions_in_use_by_held_call">Šajā zvanā subtitru nav: tos izmanto aizturētais zvans.</string>
+    <string name="captions_none_this_call">Šajā zvanā subtitru nav.</string>
     <string name="captions_download_progress">Notiek runas modeļa lejupielāde: %1$d%% no %2$d MB</string>
     <string name="captions_download_failed_network">Lejupielāde apstājās: nav savienojuma. Mēģiniet vēlreiz, lai turpinātu no vietas, kur tā apstājās.</string>
     <string name="captions_download_failed_space">Runas modelim nepietiek brīvas vietas krātuvē.</string>
@@ -866,9 +867,6 @@
     <string name="captions_npu_why">Kāpēc subtitri nav pieejami</string>
     <string name="captions_old_model_title">Vecais runas modelis vairs netiek izmantots.</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">Subtitru dzinējs</string>
-    <string name="captions_engine_subtitle">Ierīcē strādājošs dzinējs zvanu skaņas pārvēršanai tekstā</string>
-    <string name="captions_engine_auto">Automātiski</string>
     <string name="captions_engine_unavailable">Šajā būvējumā nav pieejams</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Kamēr ekrāns ir bloķēts, subtitri ir paslēpti</string>
@@ -888,14 +886,7 @@
     <string name="transcript_this_call">Šis zvans</string>
     <string name="transcript_engine_fallback_line">Dzinējs: %1$s (pieprasītais %2$s nav pieejams)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit šajā būvējumā nav pieejams</string>
-    <string name="captions_engine_none_available">Šajā būvējumā nav pieejams neviens subtitru dzinējs</string>
-    <string name="captions_engine_auto_resolved">Automātiski: %1$s</string>
     <string name="captions_engine_download_model">Lejupielādēt modeli</string>
-    <string name="captions_engine_download_needed">Vienreizēja modeļa lejupielāde ierīcē</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -939,10 +930,6 @@
     <string name="slow_captions_change">To var mainīt iestatījumos.</string>
     <string name="slow_captions_setting_title">Ja šis tālrunis ir pārāk lēns abām pusēm</string>
     <string name="slow_captions_ask">Jautāt man zvana laikā</string>
-    <string name="caption_speed_fast">Šis tālrunis var rādīt subtitrus abām pusēm</string>
-    <string name="caption_speed_slow">Šis tālrunis vienlaikus var rādīt subtitrus tikai vienai pusei</string>
-    <string name="caption_speed_unknown">Subtitru ātrums: vēl nav pārbaudīts</string>
-    <string name="caption_speed_check_again">Pārbaudīt vēlreiz</string>
     <string name="transcript_near_pending">Jūsu teiktais vēl tiek pārvērsts tekstā</string>
     <string name="transcript_near_failed">Jūsu teikto neizdevās pārvērst tekstā</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

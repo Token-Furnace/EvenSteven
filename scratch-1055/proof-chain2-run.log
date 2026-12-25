@@ -1,0 +1,194 @@
+es-ship run: CT316 on pve, $HOME/es-run/wt-851-minsdk33-495373c9; 12 changed files sent (0.1 MB), 0 removed
+##### assemble EXIT=1
+* What went wrong:
+Error resolving plugin [id: 'com.android.application', version: '8.13.2', apply: false]
+> Could not resolve all dependencies for configuration 'detachedConfiguration1'.
+   > Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 7s
+##### end assemble
+##### scripts EXIT=1
+engine-linphone-boundary: 0 violation(s)
+=== engine-linphone EXIT=0
+=== testtags
+0 violation(s): 0 findings, 0 stale, 0 over-coverage, 6 baseline sites, 202 entries (202 allowlisted), 56 tag names
+=== testtags EXIT=0
+=== fgs-types
+0 violation(s): 0 error, 0 warning, 3 allowlisted
+=== fgs-types EXIT=0
+=== push-android
+push-android-boundary: 0 violation(s)
+=== push-android EXIT=0
+=== sms-release-gate
+sms release gate: clean
+=== sms-release-gate EXIT=0
+=== event-stream-gate
+event-stream gate: clean (runtime master switch only, no build-type term)
+=== event-stream-gate EXIT=0
+=== ca-bundle
+offline: mozilla 113 roots, as of 2026-12-03T04:12:02Z (20 days, max 90); supplement 2 roots
+=== ca-bundle EXIT=0
+=== catalog-check
+  settings-main: 267
+  settings-ring: 8
+=== catalog-check EXIT=0
+SCRIPTS-BATTERY FAIL=1
+##### end scripts
+##### sms-targeted EXIT=1
+* What went wrong:
+Error resolving plugin [id: 'com.android.application', version: '8.13.2', apply: false]
+> Could not resolve all dependencies for configuration 'detachedConfiguration1'.
+   > Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 1s
+##### end sms-targeted
+##### sms-full EXIT=1
+* What went wrong:
+Error resolving plugin [id: 'com.android.application', version: '8.13.2', apply: false]
+> Could not resolve all dependencies for configuration 'detachedConfiguration1'.
+   > Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 1s
+##### end sms-full
+##### unit-targeted EXIT=1
+* What went wrong:
+Error resolving plugin [id: 'com.android.application', version: '8.13.2', apply: false]
+> Could not resolve all dependencies for configuration 'detachedConfiguration1'.
+   > Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 976ms
+##### end unit-targeted
+##### unit-full EXIT=1
+* What went wrong:
+Error resolving plugin [id: 'com.android.application', version: '8.13.2', apply: false]
+> Could not resolve all dependencies for configuration 'detachedConfiguration1'.
+   > Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 1s
+##### end unit-full
+##### lint EXIT=1
+* What went wrong:
+Error resolving plugin [id: 'com.android.application', version: '8.13.2', apply: false]
+> Could not resolve all dependencies for configuration 'detachedConfiguration1'.
+   > Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+Cache '/opt/compiler/gradle-home/caches/modules-2' is already open with different lock options.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 1s
+##### end lint
+es-ship run: app/build/outputs/apk/debug did not come back: tar: app/build/outputs/apk/debug: Cannot stat: No such file or directory
+tar: Exiting with failure status due to previous errors
+
+es-ship run: exit 1 after 337 s

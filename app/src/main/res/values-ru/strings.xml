@@ -875,8 +875,9 @@
     <string name="captions_consent_title">Включить живые субтитры?</string>
     <string name="captions_consent_body">То, что говорите вы и собеседник во время звонков SIP, преобразуется в текст на этом телефоне и хранится вместе со звонком, пока вы не удалите звонок. Собеседника об этом не уведомляют. Скажите ему, а там, где этого требует закон, сначала спросите разрешения.\n\nТекст никому не отправляется.</string>
     <string name="captions_consent_confirm">Включить</string>
-    <string name="captions_no_engine">Живых субтитров нет: речевой движок не готов. Проверьте «Движок субтитров» в настройках.</string>
-    <string name="captions_download_size">Однократная загрузка %1$d MB с moonshine.ai. Только английский язык.</string>
+    <string name="captions_no_engine">Живых субтитров нет: речевой движок не готов. Проверьте «Живые субтитры» в настройках.</string>
+    <string name="captions_in_use_by_held_call">В этом вызове нет субтитров: их использует вызов на удержании.</string>
+    <string name="captions_none_this_call">В этом вызове нет субтитров.</string>
     <string name="captions_download_progress">Загрузка речевой модели: %1$d%% из %2$d MB</string>
     <string name="captions_download_failed_network">Загрузка остановлена: нет соединения. Повторите попытку, чтобы продолжить с того места, где она остановилась.</string>
     <string name="captions_download_failed_space">Недостаточно свободного места для речевой модели.</string>
@@ -891,9 +892,6 @@
     <string name="captions_npu_why">Почему субтитры недоступны</string>
     <string name="captions_old_model_title">Старая речевая модель больше не используется.</string>
     <string name="captions_old_model_size">%1$d МБ</string>
-    <string name="captions_engine_title">Движок субтитров</string>
-    <string name="captions_engine_subtitle">Движок на устройстве для преобразования звука звонков в текст</string>
-    <string name="captions_engine_auto">Автоматически</string>
     <string name="captions_engine_unavailable">Недоступно в этой сборке</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Субтитры скрыты, пока экран заблокирован</string>
@@ -913,14 +911,7 @@
     <string name="transcript_this_call">Этот звонок</string>
     <string name="transcript_engine_fallback_line">Движок: %1$s (запрошенный %2$s недоступен)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit недоступен в этой сборке</string>
-    <string name="captions_engine_none_available">В этой сборке нет доступного движка субтитров</string>
-    <string name="captions_engine_auto_resolved">Автоматически: %1$s</string>
     <string name="captions_engine_download_model">Загрузить модель</string>
-    <string name="captions_engine_download_needed">Однократная загрузка модели на устройство</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -964,10 +955,6 @@
     <string name="slow_captions_change">Это можно изменить в настройках.</string>
     <string name="slow_captions_setting_title">Если этот телефон слишком медленный для обеих сторон</string>
     <string name="slow_captions_ask">Спрашивать во время звонка</string>
-    <string name="caption_speed_fast">Этот телефон может показывать субтитры для обеих сторон</string>
-    <string name="caption_speed_slow">Этот телефон может показывать субтитры только для одной стороны одновременно</string>
-    <string name="caption_speed_unknown">Скорость субтитров: ещё не проверена</string>
-    <string name="caption_speed_check_again">Проверить снова</string>
     <string name="transcript_near_pending">Ваши слова ещё расшифровываются</string>
     <string name="transcript_near_failed">Не удалось расшифровать ваши слова</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

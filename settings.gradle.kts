@@ -91,28 +91,6 @@ if (remoteControl && providers.gradleProperty("withoutEmbeddedTailscale").orNull
             "the switch-on tailnet relay needs the bridge AAR"
     )
 }
-// Optional ML Kit captions engine (#834): presence semantics, parsed again in
-// app/build.gradle.kts (source sets mlkitFull/mlkitStub, no separate module;
-// pinned by scripts/test_feature_flags.py). Bare -PmlkitEngine and
-// -PmlkitEngine=<any value> are ON (isPresent, like engineFree); omit the
-// property entirely to disable -- =false does NOT disable it. Rejected here,
-// before any project configures, together with engineFree and with the
-// F-Droid recipe's fdroidWithoutAmr=true (F-Droid forbids Google deps); the
-// app module repeats both rejections beside its mlkitEngine val so either
-// copy alone is a pinned, fail-closed guard.
-val mlkitEngine = providers.gradleProperty("mlkitEngine").isPresent
-if (mlkitEngine && providers.gradleProperty("engineFree").isPresent) {
-    throw org.gradle.api.GradleException(
-        "-PmlkitEngine is incompatible with -PengineFree: " +
-            "ML Kit captions require the full engine build (issue #834)"
-    )
-}
-if (mlkitEngine && providers.gradleProperty("fdroidWithoutAmr").orNull == "true") {
-    throw org.gradle.api.GradleException(
-        "-PmlkitEngine is incompatible with -PfdroidWithoutAmr=true: " +
-            "F-Droid builds must not bundle Google ML Kit (issue #834)"
-    )
-}
 if (!providers.gradleProperty("shellOnly").isPresent) {
     include(":app", ":feature-api", ":screening-core")
     // Switch-on remote-control wire classes (#489), split out of

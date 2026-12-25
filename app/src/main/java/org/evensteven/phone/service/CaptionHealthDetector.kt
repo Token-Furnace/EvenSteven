@@ -25,7 +25,7 @@ data class LegAudioHealthAlarm(
  * Engine-agnostic caption audio-health detector (#834, Steve 2026-12-22).
  *
  * It sits at the pipeline level, next to the PCM drain, so it works
- * identically for PUSH backends (Moonshine) and PULL backends (ML Kit): it
+ * identically for PUSH and PULL backends: it
  * only consumes the 16 kHz chunks and gap events every path already produces,
  * plus caption text events. It never touches a backend.
  *
@@ -43,7 +43,7 @@ data class LegAudioHealthAlarm(
  * Hysteresis: a chunk at or above [openDbfs] is speech; at or below
  * [closeDbfs] ends the run; in between the previous state is kept.
  *
- * Constants are ASSUMPTIONS (same family as the Moonshine energy gate) to be
+ * Constants are ASSUMPTIONS (same family as the energy gate) to be
  * calibrated on device; every one is a constructor parameter so tests pin the
  * behavior with a fake clock.
  *

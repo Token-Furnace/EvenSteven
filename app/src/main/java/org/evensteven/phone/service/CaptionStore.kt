@@ -590,7 +590,7 @@ class CaptionStore(
         /** Decoder keep-up pause category (LegDecoderCore / CaptionPipeline). */
         const val REASON_KEEP_UP = "keep_up"
 
-        /** Decoder error category (Moonshine Error -> emitGap("engine_error")). */
+        /** Decoder error category (emitGap("engine_error")). */
         const val REASON_ENGINE_ERROR = "engine_error"
 
         /** No captions engine could be started (AUTO exhausted / manual unavailable). */

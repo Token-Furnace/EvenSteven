@@ -65,12 +65,11 @@ SMUGGLE_SCOPES = ("app/src/main", "app/src/test")
 
 LANGUAGE_IMPORT = re.compile(r"(?m)^\s*import\s+org\.linphone\.")
 BARESIP_IMPORT = re.compile(r"(?m)^\s*import\s+org\.evensteven\.phone\.sip\.baresip\.")
-# #834: ML Kit is a Google artifact; it may only be imported from the
-# opt-in mlkitFull source tree, never from app/src/main or the stub.
+# #1299: the ML Kit and Moonshine caption engines are removed and must not come back.
 MLKIT_IMPORT = re.compile(r"(?m)^\s*import\s+com\.google\.mlkit\.")
-# #834 K11: the Moonshine AAR may only be imported from the opt-in moonshineFull
-# source tree, never from app/src/main, the stub or a shared test tree.
 MOONSHINE_IMPORT = re.compile(r"(?m)^\s*import\s+ai\.moonshine\.")
+# #834: the one line that decides which builds have captions.
+NPU_CAPTIONS_LINE = "val npuCaptions = !engineFree && !fdroidWithoutAmr"
 SYSTEM_LOAD_CALL = "System.load("
 ENGINE_KIND_TOKENS = (
     "SipEngineKind.BARESIP",
@@ -651,14 +650,14 @@ def problems(root):
             out.append("app/build.gradle.kts does not merge the provider service files")
         for m in re.finditer(r"jniLibs\.srcDir\(", app_code):
             # #834: the NPU captions build stages its four pinned libraries from
-            # generated/nemotronNpuJni behind if (nemotronNpu) - the same
+            # generated/npuCaptionsJni behind if (npuCaptions) - the same
             # opt-in shape as the baresip payload, never in a base build.
             if not (_inside_baresip_native_guard(app_code, m.start())
-                    or _inside_if_guard(app_code, m.start(), "nemotronNpu", negated=False)):
+                    or _inside_if_guard(app_code, m.start(), "npuCaptions", negated=False)):
                 line_no = app_code.count("\n", 0, m.start()) + 1
                 out.append(
                     f"app/build.gradle.kts:{line_no}: "
-                    "jniLibs.srcDir outside the baresipNative/nemotronNpu guard"
+                    "jniLibs.srcDir outside the baresipNative/npuCaptions guard"
                 )
         # #834: the app's only native CMake module (codec guard, PCM tap) must
         # never be configured for an engine-free build.
@@ -675,76 +674,9 @@ def problems(root):
                     out.append(
                         f"app/build.gradle.kts:{n}: packaging pickFirst mentions libbaresip"
                     )
-        # #834 ML Kit gating: the Google artifact only behind -PmlkitEngine,
-        # exactly one of the full/stub catalogs on the source path, and an
-        # engineFree combination rejected.
-        # Every declaration, not just the first: a second unguarded line must
-        # fail (mutation-resistant, K11).
-        mlkit_indexes = [
-            m.start()
-            for m in re.finditer(re.escape("libs.mlkit.genai.speech.recognition"), app_build)
-        ]
-        if not mlkit_indexes:
-            out.append("app/build.gradle.kts no longer declares libs.mlkit.genai.speech.recognition")
-        for idx in mlkit_indexes:
-            window = app_build[max(0, idx - 800):idx]
-            if "if (mlkitEngine)" not in window:
-                out.append("libs.mlkit.genai.speech.recognition is not guarded by if (mlkitEngine)")
-        for needle, guard in (
-            ('"src/mlkitFull/java"', "if (mlkitEngine)"),
-            ('"src/mlkitStub/java"', "else"),
-        ):
-            idx = app_build.find(needle)
-            if idx < 0:
-                out.append(f"app/build.gradle.kts does not add {needle}")
-            else:
-                window = app_build[max(0, idx - 300):idx]
-                if guard not in window:
-                    out.append(f"{needle} is not behind the {guard} source-set split")
-        if "mlkitEngine && engineFree" not in app_build:
-            out.append("app/build.gradle.kts does not reject -PmlkitEngine with -PengineFree")
-        if "mlkitEngine && fdroidWithoutAmr" not in app_build:
-            out.append("app/build.gradle.kts does not reject -PmlkitEngine with -PfdroidWithoutAmr")
-        if re.search(r"compileOnly\s*\(\s*libs\.mlkit", app_build):
-            out.append("app/build.gradle.kts smuggles ML Kit through compileOnly")
-        # #834 K11: same confinement for Moonshine (the review showed no guard
-        # script mentioned it, so moving the AAR out of its guard stayed green).
-        moonshine_indexes = [
-            m.start()
-            for m in re.finditer(re.escape("ai.moonshine:moonshine-voice"), app_build)
-        ]
-        if not moonshine_indexes:
-            out.append("app/build.gradle.kts no longer declares the Moonshine AAR")
-        for idx in moonshine_indexes:
-            window = app_build[max(0, idx - 800):idx]
-            if "if (moonshineEngine)" not in window:
-                out.append("ai.moonshine:moonshine-voice is not guarded by if (moonshineEngine)")
-        for needle, guard in (
-            ('"src/moonshineFull/java"', "if (moonshineEngine)"),
-            ('"src/moonshineStub/java"', "else"),
-        ):
-            idx = app_build.find(needle)
-            if idx < 0:
-                out.append(f"app/build.gradle.kts does not add {needle}")
-            else:
-                window = app_build[max(0, idx - 300):idx]
-                if guard not in window:
-                    out.append(f"{needle} is not behind the {guard} source-set split")
-        # Exact positive condition text + a throw in the body: a flipped
-        # `!moonshineEngine && engineFree` must not satisfy the pin (K11/K23).
+        # Exact positive condition text + a throw in the body: an engine-free
+        # build must still reject the baresip engine.
         for pattern, label in (
-            (
-                r"if\s*\(\s*moonshineEngine\s*&&\s*engineFree\s*\)",
-                "-PmoonshineEngine with -PengineFree",
-            ),
-            (
-                r"if\s*\(\s*moonshineEngine\s*&&\s*fdroidWithoutAmr\s*\)",
-                "-PmoonshineEngine with -PfdroidWithoutAmr=true",
-            ),
-            (
-                r"if\s*\(\s*engineFree\s*&&\s*linphoneTapNative\s*\)",
-                "-PlinphoneTapNative with -PengineFree",
-            ),
             (
                 r"if\s*\(\s*engineFree\s*&&\s*baresipNative\s*\)",
                 "-PbaresipNative with -PengineFree",
@@ -753,15 +685,13 @@ def problems(root):
             m = re.search(pattern, app_build)
             if m is None or "GradleException" not in app_build[m.end():m.end() + 400]:
                 out.append(f"app/build.gradle.kts does not reject {label}")
-        if re.search(r"compileOnly\s*\(\s*(libs\.moonshine|\"ai\.moonshine)", app_build):
-            out.append("app/build.gradle.kts smuggles Moonshine through compileOnly")
-        # #834 NPU captions gating: exactly one Nemotron catalog (the NPU service
-        # tree behind -PnpuCaptions, else the empty stub - never a CPU
-        # catalog), the pinned QNN sherpa AAR only behind that switch, the
-        # switch rejected with engineFree / F-Droid / Moonshine, release tasks
-        # allowed with it, and the two lab flags of the unfinished feature gone.
+        # #834 captions gating: one line decides which builds have captions
+        # (all but engine-free and F-Droid). Those two compile the empty stub
+        # and never get the Qualcomm files or the sherpa AAR.
+        if not re.search(r"(?m)^%s$" % re.escape(NPU_CAPTIONS_LINE), app_build):
+            out.append(f"app/build.gradle.kts does not decide captions by `{NPU_CAPTIONS_LINE}`")
         for needle, guard in (
-            ('"src/nemotronNpu/java"', "if (nemotronNpu)"),
+            ('"src/nemotronNpu/java"', "if (npuCaptions)"),
             ('"src/nemotronStub/java"', "else"),
         ):
             idx = app_build.find(needle)
@@ -773,24 +703,16 @@ def problems(root):
                     out.append(f"{needle} is not behind the {guard} source-set split")
         sherpa_indexes = [
             m.start()
-            for m in re.finditer(re.escape("sherpaQnnAar!!"), app_build)
+            for m in re.finditer(r"files\(\s*sherpaQnnAar\b", app_build)
         ]
         if not sherpa_indexes:
-            out.append("app/build.gradle.kts no longer declares the pinned sherpa AAR for the NPU build")
+            out.append("app/build.gradle.kts no longer declares the pinned sherpa AAR for captions")
         for idx in sherpa_indexes:
             window = app_build[max(0, idx - 800):idx]
-            if "if (nemotronNpu)" not in window:
-                out.append("the pinned sherpa AAR is not guarded by if (nemotronNpu)")
-        if "nemotronNpu && (engineFree" not in app_build:
-            out.append("app/build.gradle.kts does not reject -PnpuCaptions with -PengineFree")
-        if "nemotronNpu && gradle.startParameter.taskNames" in app_build:
-            out.append("app/build.gradle.kts still refuses release tasks with -PnpuCaptions")
-        if re.search(r"nemotronNpu\s*&&\s*variant\.buildType\s*==\s*\"release\"", app_build):
-            out.append("app/build.gradle.kts disables release variants with -PnpuCaptions")
+            if "if (npuCaptions && " not in window:
+                out.append("the pinned sherpa AAR is not guarded by npuCaptions")
         if re.search(r"compileOnly\s*\(\s*files\(sherpaQnnAar", app_build):
             out.append("app/build.gradle.kts smuggles the sherpa AAR through compileOnly")
-        if "providers.gradleProperty(\"nemotronSherpaAar\")" not in app_build:
-            out.append("app/build.gradle.kts no longer rejects the removed -PnemotronSherpaAar")
 
     module_build = _text(root, MODULE_BUILD)
     if module_build is None:
@@ -821,17 +743,17 @@ def problems(root):
             if BARESIP_IMPORT.search(text):
                 out.append(f"{rel}: :engine-baresip import outside engineFull")
             if MLKIT_IMPORT.search(text):
-                out.append(f"{rel}: com.google.mlkit import outside mlkitFull")
+                out.append(f"{rel}: com.google.mlkit import of a removed caption engine")
             for n in _token_lines(text, "org.linphone.", LANGUAGE_IMPORT):
                 out.append(f"{rel}:{n}: org.linphone reference outside engineFull")
             for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference outside engineFull")
             for n in _token_lines(text, "com.google.mlkit.", MLKIT_IMPORT):
-                out.append(f"{rel}:{n}: com.google.mlkit reference outside mlkitFull")
+                out.append(f"{rel}:{n}: com.google.mlkit reference of a removed caption engine")
             if MOONSHINE_IMPORT.search(text):
-                out.append(f"{rel}: ai.moonshine import outside moonshineFull")
+                out.append(f"{rel}: ai.moonshine import of a removed caption engine")
             for n in _token_lines(text, "ai.moonshine.", MOONSHINE_IMPORT):
-                out.append(f"{rel}:{n}: ai.moonshine reference outside moonshineFull")
+                out.append(f"{rel}:{n}: ai.moonshine reference of a removed caption engine")
             if SYSTEM_LOAD_CALL in text:
                 for n, line in enumerate(text.splitlines(), 1):
                     if SYSTEM_LOAD_CALL in line:
@@ -861,9 +783,7 @@ def problems(root):
             for n in _token_lines(text, "org.evensteven.phone.sip.baresip.", BARESIP_IMPORT):
                 out.append(f"{rel}:{n}: :engine-baresip reference in always-compiled test source")
 
-    # #834: ML Kit is Android-only and opt-in. The shared test and
-    # instrumented trees compile in BOTH variants, so a Google import there
-    # breaks the default build - only src/mlkitFull may name it.
+    # The shared test and instrumented trees compile in every build.
     # K24: the variant trees that still compile in every build are scanned too.
     for extra in (
         root / "app/src/test",

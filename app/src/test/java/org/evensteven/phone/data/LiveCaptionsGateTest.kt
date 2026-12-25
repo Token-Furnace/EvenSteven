@@ -23,8 +23,9 @@ class LiveCaptionsGateTest {
     private fun settings(app: FakeAppContext): FakePrefs =
         app.getSharedPreferences(SETTINGS, Context.MODE_PRIVATE) as FakePrefs
 
-    private fun repo(app: FakeAppContext, supported: Boolean) = SettingsRepository(
+    private fun repo(app: FakeAppContext, supported: Boolean, engineInBuild: Boolean = true) = SettingsRepository(
         app,
+        captionsEngineInBuild = engineInBuild,
         captionsSupportState = MutableStateFlow(
             if (supported) LiveCaptionsSupport.State.SUPPORTED else LiveCaptionsSupport.State.UNSUPPORTED,
         ),
@@ -36,6 +37,7 @@ class LiveCaptionsGateTest {
         state: MutableStateFlow<LiveCaptionsSupport.State>,
     ) = SettingsRepository(
         app,
+        captionsEngineInBuild = true,
         captionsSupportState = state,
         captionsScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
     )
@@ -49,6 +51,18 @@ class LiveCaptionsGateTest {
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
         assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+    }
+
+    @Test
+    fun buildWithoutEngine_keepsTheStoredChoiceForTheNextBuild() {
+        val app = ctx()
+        settings(app).seed("captions_enabled", true)
+
+        val without = repo(app, supported = false, engineInBuild = false)
+        assertFalse(without.settings.value.captionsEnabled)
+        assertFalse(without.isCaptionsEnabled())
+
+        assertTrue(repo(app, supported = true).isCaptionsEnabled())
     }
 
     @Test
