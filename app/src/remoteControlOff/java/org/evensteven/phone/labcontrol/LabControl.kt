@@ -27,4 +27,7 @@ object LabControl {
     fun isLabDispatch(): Boolean = false
 
     fun labEmergencyMessage(context: Context): String = ""
+
+    /** Switch-off: no paired-device note (release users never see it). */
+    fun captionConsentNote(context: Context): String? = null
 }

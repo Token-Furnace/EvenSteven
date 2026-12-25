@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
+import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.model.SlowPhoneCaptions
 
 /**
@@ -59,11 +60,11 @@ internal fun CaptionsConsentDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.captions_consent_body))
-                // Switch-on builds only: the paired-device note is defined
-                // in src/remoteControlOn/res and resolves only there, so
-                // default builds resolve nothing (getIdentifier) and show no
-                // note.
-                ConsentNoteRow()
+                // Switch-on builds only: the paired-device note is shown
+                // when the LabControl variant provides it (null off).
+                LabControl.captionConsentNote(LocalContext.current)?.let { note ->
+                    Text(text = note, modifier = Modifier.padding(top = 8.dp))
+                }
                 npuPack?.takeIf { !it.licence.needsAcceptance }?.let { pack ->
                     val context = androidx.compose.ui.platform.LocalContext.current
                     val notice = remember(pack) {
@@ -339,20 +340,5 @@ internal fun SlowPhoneCaptionsSettings(
                 }
             }
         }
-    }
-}
-
-/** Switch-on builds only: paired-device note below the captions consent. */
-@Composable
-private fun ConsentNoteRow() {
-    val context = LocalContext.current
-    val id = context.resources.getIdentifier(
-        "remote_control_caption_consent_note", "string", context.packageName
-    )
-    if (id != 0) {
-        Text(
-            text = context.getString(id),
-            modifier = Modifier.padding(top = 8.dp),
-        )
     }
 }

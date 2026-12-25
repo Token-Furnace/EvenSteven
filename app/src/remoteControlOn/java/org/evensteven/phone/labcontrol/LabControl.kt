@@ -71,8 +71,13 @@ object LabControl {
         )
     }
 
-    fun startServer(context: Context): Boolean =
-        RemoteControlIntegration.startServer(context)
+    fun startServer(context: Context): Boolean {
+        // Off means closed: the listener opens only when the permission
+        // marker is present, whatever the caller (startIfMarked already
+        // checks; this makes every caller safe, including service start).
+        if (!isEnabled(context.applicationContext.filesDir)) return false
+        return RemoteControlIntegration.startServer(context)
+    }
 
     /** Rebinds after a session stop while the provisioning marker remains. */
     fun startIfMarked(context: Context) {
@@ -112,4 +117,8 @@ object LabControl {
 
     fun labEmergencyMessage(context: Context): String =
         context.getString(R.string.route_err_remote_emergency)
+
+    /** Switch-on: the paired-device note below the captions consent. */
+    fun captionConsentNote(context: Context): String? =
+        context.getString(R.string.remote_control_caption_consent_note)
 }
