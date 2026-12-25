@@ -116,10 +116,14 @@ issues, CI, prompts and release records.
    python3 scripts/check_play_manifest.py app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
    ```
 
-   The 28 initial permissions in `scripts/play-permissions.txt` describe the
+   The 29 initial permissions in `scripts/play-permissions.txt` describe the
    existing build. They do not establish Play approval. Review each change
    against current policy, purpose, role, runtime tests and disclosures before
    editing that list. Review scoped permissions explicitly in the checker.
+   `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`: declare in Play Console under the
+   calling/UVoIP category for apps that cannot use FCM (third-party SIP
+   registration); it is used only for the user-confirmed battery-exemption
+   dialog so incoming SIP calls can ring while the phone sleeps.
    Use bundletool to validate the actual AAB and dump each module manifest.
    Compare package, version, permissions and delivery conditions to the review.
 3. Before first enrollment, confirm the developer's permanent app signing

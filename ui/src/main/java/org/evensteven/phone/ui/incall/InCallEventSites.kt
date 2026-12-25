@@ -1,4 +1,4 @@
-package org.evensteven.phone.diagnostics
+package org.evensteven.phone.ui.incall
 
 import org.evensteven.remotecontrol.EvenStevenEvent
 import org.evensteven.remotecontrol.EvenStevenEventDispatcher
@@ -30,7 +30,7 @@ object InCallEventSites {
     }
 
     /**
-     * Press of a [org.evensteven.phone.ui.incall.PixelControlTile]. The tile
+     * Press of an in-call control tile. The tile
      * wrapper calls this exactly once; individual tile call sites must NOT
      * emit again.
      */
@@ -114,6 +114,9 @@ object InCallTags {
     const val VIDEO_UPGRADE_ANSWER = "incall_video_upgrade_answer"
     const val SECONDARY_BANNER = "incall_secondary_banner"
     const val SECONDARY_SWAP = "incall_secondary_swap"
+    // #827: SIM call-waiting card over a live SIP call.
+    const val CALL_WAITING_ANSWER = "incall_call_waiting_answer"
+    const val CALL_WAITING_DECLINE = "incall_call_waiting_decline"
     const val PARTICIPANT_HANGUP = "incall_participant_hangup"
     const val RECORDING = "incall_recording_button"
     const val CAMERA_PIP = "incall_camera_pip"
@@ -127,6 +130,10 @@ object InCallTags {
     const val RECORDING_CONSENT_START = "incall_recording_consent_start"
     const val RECORDING_CONSENT_CANCEL = "incall_recording_consent_cancel"
 
+    // #1221: mic-missing notice on the in-call screen (card + Allow button).
+    const val MIC_NOTICE = "incall_mic_notice"
+    const val MIC_NOTICE_ALLOW = "incall_mic_notice_allow"
+
     const val DTMF_KEY = "incall_dtmf_key"
 
     /** Every press tag the in-call UI can emit; the unit test drives each once. */
@@ -135,11 +142,13 @@ object InCallTags {
         ANSWER, ANSWER_VIDEO, DECLINE, HANGUP,
         ENCRYPTION_CHIP, STATS, ZRTP_BANNER, ZRTP_VERIFY_ACTION,
         VIDEO_UPGRADE_DECLINE, VIDEO_UPGRADE_ANSWER,
-        SECONDARY_BANNER, SECONDARY_SWAP, PARTICIPANT_HANGUP,
+        SECONDARY_BANNER, SECONDARY_SWAP, CALL_WAITING_ANSWER, CALL_WAITING_DECLINE,
+        PARTICIPANT_HANGUP,
         RECORDING, CAMERA_PIP,
         ZRTP_DIALOG_CONFIRM, ZRTP_DIALOG_REJECT, STATS_DIALOG_CLOSE,
         AUDIO_ROUTE_ROW, AUDIO_DIALOG_CLOSE,
         RECORDING_CONSENT_START, RECORDING_CONSENT_CANCEL,
+        MIC_NOTICE_ALLOW,
         DTMF_KEY,
     )
 }

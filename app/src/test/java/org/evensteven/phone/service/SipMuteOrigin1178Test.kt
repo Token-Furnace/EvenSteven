@@ -56,15 +56,16 @@ class SipMuteOrigin1178Test {
     // ------------------------------------------------- artefact gate on the forward
 
     @Test
-    fun artefactTelecomFalse_neverAppliesWithoutGenuineOrigin() {
-        // The gate: a Telecom false applies only while the service-wide
-        // true->false transition marker was consumed for this delivery.
+    fun artefactTelecomFalse_appliesOnlyViaWindowVerdict() {
+        // #599: the false direction now goes through the window verdict
+        // (genuine+acked, or artefact-window passed with ack/Telecom
+        // origin); the decision still precedes applySipMute.
         assertTrue(
-            "false forward must require the genuine-origin marker",
-            handler.contains("val apply = seamOk && (muted || genuineUnmute)")
+            "false forward must go through the window verdict",
+            handler.contains("SipCallTransitions.shouldApplyTelecomUnmute(")
         )
         val applyAt = handler.indexOf("applySipMute(muted)")
-        val gateAt = handler.indexOf("val apply = seamOk && (muted || genuineUnmute)")
+        val gateAt = handler.indexOf("val apply = if (muted)")
         assertTrue("gate present", gateAt >= 0)
         assertTrue("gate must decide BEFORE applySipMute", gateAt < applyAt)
     }
@@ -73,9 +74,9 @@ class SipMuteOrigin1178Test {
     fun genuineOrigin_consumedPerPrimaryDeliveryBeforeEqualGuard() {
         // Every primary-leg delivery consumes the marker (equal echoes too) so
         // it can never bless a later artefact re-delivery.
-        val consumeAt = handler.indexOf("val genuineUnmute = telecomServiceUnmuted")
+        val consumeAt = handler.indexOf("val genuineUnmute = origin != null &&")
         assertTrue("consume site present", consumeAt >= 0)
-        assertTrue("marker reset on consume", handler.contains("telecomServiceUnmuted = false"))
+        assertTrue("marker reset on consume", handler.contains("telecomUnmuteOrigin = null"))
         val equalAt = handler.indexOf("info.isMuted == muted) return")
         assertTrue("equal guard present", equalAt >= 0)
         assertTrue("consume must precede the equal-guard return", consumeAt < equalAt)
@@ -86,7 +87,7 @@ class SipMuteOrigin1178Test {
         // Secondary-leg deliveries return before the consume so the primary
         // leg's own connection delivery still sees the genuine transition.
         val primaryAt = handler.indexOf("if (info.callId != callId) return")
-        val consumeAt = handler.indexOf("val genuineUnmute = telecomServiceUnmuted")
+        val consumeAt = handler.indexOf("val genuineUnmute = origin != null &&")
         assertTrue("primary-leg guard present", primaryAt >= 0)
         assertTrue("consume present", consumeAt >= 0)
         assertTrue("primary guard must precede consume", primaryAt < consumeAt)
@@ -144,21 +145,21 @@ class SipMuteOrigin1178Test {
             "fun setSipHold(callId: String, hold: Boolean",
             "val operation = if (hold) \"hold\" else \"resume\""
         )
-        assertTrue("hold/resume entry clears the marker", hold.contains("telecomServiceUnmuted = false"))
+        assertTrue("hold/resume entry clears the marker", hold.contains("telecomUnmuteOrigin = null"))
         // dial (second-call creation) clears before the INVITE goes out
         val dial = section(
             coordinatorSource,
             "asSecondaryLeg: Boolean = false",
             "leaveQuietSipCallToDial()"
         )
-        assertTrue("dial entry clears the marker", dial.contains("telecomServiceUnmuted = false"))
+        assertTrue("dial entry clears the marker", dial.contains("telecomUnmuteOrigin = null"))
         // second incoming call creation clears
         val incoming = section(
             coordinatorSource,
             "fun acceptIncomingConnection(callId: String, conn: VoipConnection): Boolean {",
             "val current = _sipActiveCall.value"
         )
-        assertTrue("incoming creation clears the marker", incoming.contains("telecomServiceUnmuted = false"))
+        assertTrue("incoming creation clears the marker", incoming.contains("telecomUnmuteOrigin = null"))
     }
 
     @Test
@@ -168,13 +169,13 @@ class SipMuteOrigin1178Test {
             "private fun toggleSipMute()",
             "val next = !info.isMuted"
         )
-        assertTrue("app toggle clears the marker", toggle.contains("telecomServiceUnmuted = false"))
+        assertTrue("app toggle clears the marker", toggle.contains("telecomUnmuteOrigin = null"))
         val echo = section(
             coordinatorSource,
             "fun onInCallServiceMuteEcho()",
             "sipConnections[id]?.recordTelecomMutedAck()"
         )
-        assertTrue("true echo clears the marker before acking", echo.contains("telecomServiceUnmuted = false"))
+        assertTrue("true echo clears the marker before acking", echo.contains("telecomUnmuteOrigin = null"))
     }
 
     @Test
@@ -184,7 +185,7 @@ class SipMuteOrigin1178Test {
             "private fun clearSipActiveCall(callKey: String) {",
             "if (mediaWatchdogKey == callKey) stopMediaWatchdog()"
         )
-        assertTrue("call-end boundary clears the marker", end.contains("telecomServiceUnmuted = false"))
+        assertTrue("call-end boundary clears the marker", end.contains("telecomUnmuteOrigin = null"))
     }
 
     @Test
@@ -208,8 +209,8 @@ class SipMuteOrigin1178Test {
             "fun answerSipCall(callId: String, withVideo: Boolean = false) {",
             "fun setSipVideoWindows"
         )
-        assertTrue("SIP answer entry clears the marker", answer.contains("telecomServiceUnmuted = false"))
-        val clearAt = answer.indexOf("telecomServiceUnmuted = false")
+        assertTrue("SIP answer entry clears the marker", answer.contains("telecomUnmuteOrigin = null"))
+        val clearAt = answer.indexOf("telecomUnmuteOrigin = null")
         assertTrue("clear site present", clearAt >= 0)
         val publishAt = answer.indexOf("SipCallTransitions.answer(info, callId, canVideo)")
         assertTrue("answer publish seam present", publishAt >= 0)
@@ -245,8 +246,8 @@ class SipMuteOrigin1178Test {
             "fun answerCurrentOrById(",
             "fun declineCurrentOrById("
         )
-        assertTrue("cellular answer branch clears the marker", branch.contains("telecomServiceUnmuted = false"))
-        val clearAt = branch.indexOf("telecomServiceUnmuted = false")
+        assertTrue("cellular answer branch clears the marker", branch.contains("telecomUnmuteOrigin = null"))
+        val clearAt = branch.indexOf("telecomUnmuteOrigin = null")
         assertTrue("clear site present", clearAt >= 0)
         val branchAt = branch.indexOf("CallTransportType.CELLULAR -> {")
         assertTrue("CELLULAR branch present", branchAt >= 0)
@@ -265,36 +266,125 @@ class SipMuteOrigin1178Test {
             "asSecondaryLeg: Boolean = false",
             "leaveQuietSipCallToDial()"
         )
-        assertTrue("dial entry still clears", dial.contains("telecomServiceUnmuted = false"))
+        assertTrue("dial entry still clears", dial.contains("telecomUnmuteOrigin = null"))
         val incoming = section(
             coordinatorSource,
             "fun acceptIncomingConnection(callId: String, conn: VoipConnection): Boolean {",
             "val current = _sipActiveCall.value"
         )
-        assertTrue("incoming creation still clears", incoming.contains("telecomServiceUnmuted = false"))
+        assertTrue("incoming creation still clears", incoming.contains("telecomUnmuteOrigin = null"))
         val echo = section(
             coordinatorSource,
             "fun onInCallServiceMuteEcho()",
             "sipConnections[id]?.recordTelecomMutedAck()"
         )
-        assertTrue("true echo still clears before acking", echo.contains("telecomServiceUnmuted = false"))
+        assertTrue("true echo still clears before acking", echo.contains("telecomUnmuteOrigin = null"))
         val toggle = section(
             coordinatorSource,
             "private fun toggleSipMute()",
             "val next = !info.isMuted"
         )
-        assertTrue("app toggle still clears", toggle.contains("telecomServiceUnmuted = false"))
+        assertTrue("app toggle still clears", toggle.contains("telecomUnmuteOrigin = null"))
         val hold = section(
             coordinatorSource,
             "fun setSipHold(callId: String, hold: Boolean",
             "val operation = if (hold) \"hold\" else \"resume\""
         )
-        assertTrue("hold/resume entry still clears", hold.contains("telecomServiceUnmuted = false"))
+        assertTrue("hold/resume entry still clears", hold.contains("telecomUnmuteOrigin = null"))
         val end = section(
             coordinatorSource,
             "private fun clearSipActiveCall(callKey: String) {",
             "if (mediaWatchdogKey == callKey) stopMediaWatchdog()"
         )
-        assertTrue("call-end boundary still clears", end.contains("telecomServiceUnmuted = false"))
+        assertTrue("call-end boundary still clears", end.contains("telecomUnmuteOrigin = null"))
+    }
+
+    // --------------------------------------- #1178-cand2 per-leg origin stamp pins
+
+    @Test
+    fun cellularOrigin_stampDoesNotBlessSipDelivery() {
+        // The flip's blessing is scoped to the leg its stamp names: the consume
+        // compares the delivering callId, so a cellular-origin stamp (null,
+        // never matching) cannot bless any SIP delivery.
+        assertTrue(
+            "consume must compare the stamp's callId against the delivering leg",
+            handler.contains("origin.callId == callId")
+        )
+        assertTrue(
+            "bless still feeds the gate exactly as before",
+            handler.contains("genuineServiceTransition = genuineUnmute")
+        )
+    }
+
+    @Test
+    fun cellularToggle_clearsAndStampsNonmatching() {
+        // Cellular toggle entry (preferred clear site): clears any stale stamp
+        // and arms the push so its honored echo stamps null (non-matching).
+        val toggle = section(
+            coordinatorSource,
+            "fun toggleMute() {",
+            "fun toggleHold() {"
+        )
+        assertTrue("cellular toggle entry clears the stamp", toggle.contains("telecomUnmuteOrigin = null"))
+        assertTrue("cellular toggle entry arms the push", toggle.contains("cellularUnmutePushArmed = true"))
+        val clearAt = toggle.indexOf("telecomUnmuteOrigin = null")
+        val pushAt = toggle.indexOf("cellularCallManager.toggleMute()")
+        assertTrue("clear precedes the cellular push", clearAt >= 0 && clearAt < pushAt)
+        val echo = section(
+            coordinatorSource,
+            "fun onInCallServiceUnmuteEcho()",
+            "private fun toggleSipMute()"
+        )
+        assertTrue(
+            "armed push echo stamps null instead of the SIP primary leg",
+            echo.contains("if (ownCellularPush) null else _sipActiveCall.value?.callId")
+        )
+        assertTrue("push disarmed on the echo", echo.contains("cellularUnmutePushArmed = false"))
+    }
+
+    @Test
+    fun setSite_stampsSipPrimaryLegAtFlipTime() {
+        // Genuine service-wide true->false (headset/system): stamp the SIP
+        // primary leg at set time so only that leg's own deliveries may bless.
+        val echo = section(
+            coordinatorSource,
+            "fun onInCallServiceUnmuteEcho()",
+            "private fun toggleSipMute()"
+        )
+        assertTrue(
+            "stamp reads the SIP primary leg at set time",
+            echo.contains("_sipActiveCall.value?.callId")
+        )
+        assertTrue(
+            "stamp carries the mono set time",
+            echo.contains("atMs = SystemClock.elapsedRealtime()")
+        )
+        assertTrue(
+            "stamp holder carries the blessable callId",
+            coordinatorSource.contains("data class TelecomUnmuteOrigin(val callId: String?")
+        )
+    }
+
+    @Test
+    fun consumeWindow_matchingLegBlessesExpiredSuppressed() {
+        // Bless only inside the window (cooldown constant, generous-but-bounded
+        // for ~80ms..seconds artefact timings): matching leg + fresh stamp
+        // blesses; expired or mismatched stamp is no marker (suppress path).
+        assertTrue(
+            "consume requires the window",
+            handler.contains("SystemClock.elapsedRealtime() - origin.atMs < AnswerFlipCooldown.WINDOW_MS")
+        )
+        assertTrue(
+            "consume requires the matching leg",
+            handler.contains("origin.callId == callId &&")
+        )
+        assertTrue(
+            "one-shot consume clears the stamp on every primary delivery",
+            handler.contains("telecomUnmuteOrigin = null")
+        )
+        val consumeAt = handler.indexOf("val origin = telecomUnmuteOrigin")
+        val clearAt = handler.indexOf("telecomUnmuteOrigin = null")
+        assertTrue("consume read present", consumeAt >= 0)
+        assertTrue("consume clears before the equal guard", clearAt >= 0 && clearAt < handler.indexOf("info.isMuted == muted) return"))
     }
 }

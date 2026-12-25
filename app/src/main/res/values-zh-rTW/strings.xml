@@ -91,10 +91,19 @@
     <string name="in_call_connection_lost">連線已中斷</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">相機權限被拒絕 - 視訊未啟動</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">通話被拒絕：%1$s</string>
     <string name="sip_incoming_unencrypted_refused">已拒絕來自 %1$s 的通話：此線路要求加密，但對方未提供加密。</string>
     <string name="route_err_cellular_failed">透過 Android Telecom 撥打 SIM 電話失敗。</string>
-    <string name="call_fail_title_failed">通話失敗</string>
+    <string name="call_not_connected">通話未接通</string>
+    <string name="call_declined">通話已被拒接</string>
+    <string name="call_number_not_found">找不到該號碼</string>
+    <string name="call_failure_more_info">更多資訊</string>
+    <string name="call_failure_network_said">網路回應：%1$s</string>
+    <string name="call_failure_android_said">Android 回應：%1$s</string>
+    <string name="call_again">再次撥打</string>
     <string name="route_err_remote_emergency">遠端控制無法撥打緊急電話。請在本裝置上撥打。</string>
     <string name="dialpad_line_offline">%1$s 已離線</string>
     <string name="dialpad_sim_no_service">%1$s 沒有服務</string>
@@ -126,6 +135,7 @@
     <string name="phase_dialing">撥號中…</string>
     <string name="phase_ringing">響鈴中…</string>
     <string name="phase_incoming">來電</string>
+    <string name="call_waiting">通話等待</string>
     <string name="phase_connecting">連線中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">保留中</string>
@@ -283,6 +293,8 @@
     <string name="messages_no_sip_hint">請在設定中啟用並註冊 SIP 帳號以收發 SIP 訊息</string>
     <string name="messages_new">新增 SIP 訊息</string>
     <string name="messages_from_account">透過 SIP 帳號傳送</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI 或號碼（例如 sip:100@pbx.local）</string>
     <string name="messages_input_hint">訊息</string>
     <string name="messages_send">傳送</string>
@@ -296,6 +308,7 @@
     <string name="messages_composer_picture">以一則圖片訊息傳送</string>
     <string name="msg_err_invalid_target">請輸入有效的 SIP URI 或號碼</string>
     <string name="msg_err_empty_body">訊息不能為空</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -325,6 +338,8 @@
     <string name="msgserver_failed">配對失敗。請顯示新代碼後再試一次。</string>
     <string name="mailbox_no_number">目前無法在此接收簡訊：請在上方輸入此線路的 10 位數電話號碼 (DID)。</string>
     <string name="mailbox_other_number">收到傳給其他號碼的簡訊，未予顯示。請檢查上方的 10 位數電話號碼 (DID)。</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -343,6 +358,7 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">回覆</string>
     <string name="notif_carrier_not_sent">未傳送: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -437,6 +453,9 @@
     <string name="battery_opt_title">已啟用電池最佳化</string>
     <string name="battery_opt_subtitle">將 EvenSteven 排除在電池最佳化之外，以確保穩定接收 SIP 來電</string>
     <string name="battery_opt_action">設定</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">來電無法使用全屏顯示</string>
     <string name="fsi_explainer_subtitle">允許來電全屏顯示，讓通話畫面可以出現在鎖定畫面之上。否則請從通知接聽。</string>
     <string name="sip_log_copy">複製日誌</string>
@@ -688,6 +707,7 @@
     <string name="messages_mms_tap_to_retry">按一下重新下載圖片</string>
     <string name="messages_mms_picture_not_sent">圖片傳送失敗</string>
     <string name="messages_mms_gif_still_notice">動態圖片對於 SIM 卡過大，將只傳送靜態圖片。</string>
+    <string name="messages_mms_video_too_large">影片對於 SIM 卡過大，未傳送任何內容。</string>
     <string name="messages_mms_group_reply_sender_only">群組訊息，但您自己的號碼不明。回覆只會傳送給寄件者。</string>
     <string name="messages_mms_picture_unavailable">圖片無法使用</string>
     <string name="messages_mms_picture_message">圖片訊息</string>
@@ -961,7 +981,6 @@
     <string name="counterjoin_offer_original">原始內容</string>
     <string name="counterjoin_offer_replacement">替換內容</string>
     <string name="counterjoin_show_parts">顯示原始分段</string>
-    <string name="call_checking_security">正在檢查安全性…</string>
     <string name="unencrypted_call_title">未加密通話</string>
     <string name="unencrypted_call_audio">此通話的聲音未加密。</string>
     <string name="unencrypted_call_sip_and_audio">SIP 未加密，此通話也未加密。</string>
@@ -992,4 +1011,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">進階設定</string>
     <string name="emergency_advanced_removed_line">之前選擇的線路 — 已無法使用</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>

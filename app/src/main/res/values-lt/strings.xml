@@ -91,10 +91,19 @@
     <string name="in_call_connection_lost">Ryšys nutrūko</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
+    <string name="mic_missing_notice_title">Microphone off</string>
+    <string name="mic_missing_notice_body">The other side cannot hear you. Allow the microphone so they can hear you.</string>
+    <string name="mic_missing_notice_allow">Allow microphone</string>
     <string name="sip_call_rejected">Skambutis atmestas: %1$s</string>
     <string name="sip_incoming_unencrypted_refused">Skambutis iš %1$s atmestas: šiai linijai būtinas šifravimas, o skambinantysis jo nepasiūlė.</string>
     <string name="route_err_cellular_failed">Nepavyko atlikti SIM skambučio per Android Telecom.</string>
-    <string name="call_fail_title_failed">Skambutis nepavyko</string>
+    <string name="call_not_connected">Skambutis nesujungtas</string>
+    <string name="call_declined">Skambutis atmestas</string>
+    <string name="call_number_not_found">Numeris nerastas</string>
+    <string name="call_failure_more_info">Daugiau informacijos</string>
+    <string name="call_failure_network_said">Tinklas pranešė: %1$s</string>
+    <string name="call_failure_android_said">„Android“ pranešė: %1$s</string>
+    <string name="call_again">Skambinti dar kartą</string>
     <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
     <string name="dialpad_line_offline">%1$s neprisijungusi</string>
     <string name="dialpad_sim_no_service">%1$s neturi ryšio</string>
@@ -129,6 +138,7 @@
     <string name="phase_dialing">Skambinama…</string>
     <string name="phase_ringing">Skamba…</string>
     <string name="phase_incoming">Gaunamasis skambutis</string>
+    <string name="call_waiting">Laukiantis skambutis</string>
     <string name="phase_connecting">Jungiamasi…</string>
     <string name="phase_active">Pokalbis</string>
     <string name="phase_on_hold">Sulaikyta</string>
@@ -295,6 +305,8 @@
     <string name="messages_no_sip_hint">Įjunkite ir užregistruokite SIP paskyrą Nustatymuose</string>
     <string name="messages_new">Nauja SIP žinutė</string>
     <string name="messages_from_account">Siųsti per SIP paskyrą</string>
+    <string name="messages_new_any_line">New message</string>
+    <string name="messages_from_any_line">Send via line</string>
     <string name="messages_to_hint">SIP URI arba numeris (pvz. sip:100@pbx.local)</string>
     <string name="messages_input_hint">Žinutė</string>
     <string name="messages_send">Siųsti</string>
@@ -311,6 +323,7 @@
     <string name="messages_composer_picture">siunčiama viena vaizdo žinute</string>
     <string name="msg_err_invalid_target">Įveskite tinkamą SIP URI arba numerį</string>
     <string name="msg_err_empty_body">Žinutė negali būti tuščia</string>
+    <string name="msg_err_picture_not_ready">This text was not sent because its picture could not be read</string>
     <string name="msg_err_send_error">This text could not be sent</string>
     <string name="msg_err_no_source">No sending line is set up for this text</string>
     <string name="msg_err_relay_refused">The relay could not send this text</string>
@@ -340,6 +353,8 @@
     <string name="msgserver_failed">Susieti nepavyko. Parodykite naują kodą ir bandykite dar kartą.</string>
     <string name="mailbox_no_number">Čia dar negali ateiti žinutės: aukščiau įveskite šios linijos 10 skaitmenų telefono numerį (DID).</string>
     <string name="mailbox_other_number">Gauta žinučių kitam numeriui, jos nerodomos. Patikrinkite aukščiau esantį 10 skaitmenų telefono numerį (DID).</string>
+    <string name="mailbox_gap_warning">The mailbox could not be reached for a long time. Some texts may be missing.</string>
+    <string name="mailbox_off_long_texts">Long texts and pictures will not arrive on this line while this is off.</string>
     <string name="voipms_token_title">voip.ms 3CX sending token</string>
     <string name="voipms_token_on">Sending token saved</string>
     <string name="voipms_token_off">No sending token</string>
@@ -358,6 +373,7 @@
     <string name="msg_status_not_confirmed">Nepatvirtinta</string>
     <string name="notif_carrier_reply">Atsakyti</string>
     <string name="notif_carrier_not_sent">Neišsiųsta: %1$s</string>
+    <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>
     <string name="notif_sms_role_not_held_not_sent">Not sent (EvenSteven is not the SMS app): %1$s</string>
@@ -458,6 +474,9 @@
     <string name="battery_opt_title">Akumuliatoriaus optimizavimas aktyvus</string>
     <string name="battery_opt_subtitle">Išjunkite EvenSteven optimizavimą patikimiems įeinantiems SIP skambučiams</string>
     <string name="battery_opt_action">Nustatymai</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Įeinantiems skambučiams neleidžiama naudoti viso ekrano</string>
     <string name="fsi_explainer_subtitle">Leiskite įeinantiems skambučiams naudoti visą ekraną, kad skambučio ekranas galėtų pasirodyti užrakinimo ekrane. Kitaip atsakykite į skambutį iš pranešimo.</string>
     <string name="sip_log_copy">Kopijuoti žurnalą</string>
@@ -724,6 +743,7 @@
     <string name="messages_mms_tap_to_retry">Bakstelėkite ir bandykite atsisiųsti dar kartą</string>
     <string name="messages_mms_picture_not_sent">Nepavyko išsiųsti paveikslėlio</string>
     <string name="messages_mms_gif_still_notice">Animuotas paveikslėlis per didelis SIM kortelei; bus siunčiamas tik nejudantis paveikslėlis.</string>
+    <string name="messages_mms_video_too_large">Vaizdo įrašas per didelis SIM kortelei; niekas nebuvo išsiųsta.</string>
     <string name="messages_mms_group_reply_sender_only">Grupės žinutė, bet jūsų numeris nežinomas. Atsakymą gaus tik siuntėjas.</string>
     <string name="messages_mms_picture_unavailable">Paveikslėlis nepasiekiamas</string>
     <string name="messages_mms_picture_message">Vaizdo žinutė</string>
@@ -997,7 +1017,6 @@
     <string name="counterjoin_offer_original">Originalas</string>
     <string name="counterjoin_offer_replacement">Pakaitalas</string>
     <string name="counterjoin_show_parts">Rodyti pradines dalis</string>
-    <string name="call_checking_security">Tikrinama sauga…</string>
     <string name="unencrypted_call_title">NEŠIFRUOTAS SKAMBUTIS</string>
     <string name="unencrypted_call_audio">Šio skambučio garsas nešifruojamas.</string>
     <string name="unencrypted_call_sip_and_audio">SIP nešifruojamas, šis skambutis taip pat.</string>
@@ -1028,4 +1047,10 @@
     <string name="emergency_fallback_toast_failed">Failed to open dialer</string>
     <string name="emergency_advanced">Išplėstinė</string>
     <string name="emergency_advanced_removed_line">Anksčiau pasirinkta linija — nebegalima</string>
+    <!-- Issue #987: texts and pictures in the backup -->
+    <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>
+    <string name="backup_plain_no_messages">Without a passphrase, your texts and pictures are left out.</string>
+    <string name="restore_done_texts">Texts restored: %1$d</string>
+    <string name="restore_done_pictures">Pictures restored: %1$d</string>
+    <string name="restore_history_failed">Texts and pictures could not be restored.</string>
 </resources>
