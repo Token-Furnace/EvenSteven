@@ -15,13 +15,14 @@ with what would resolve them (see §9). Nothing here invents an endpoint.
 - HTTP(S) hosts: case-insensitive regex
   `https?://([A-Za-z0-9.\-]+)(?::\d+)?` over text files in `app/src/main`
   plus `scripts/*.sh` (the method encoded in
-  `scripts/test_data_flow_inventory.py`). That finds **14** hosts:
+  `scripts/test_data_flow_inventory.py`). That finds **16** hosts:
   `creativecommons.org` (licence page of one suggested spam list; opens in the
   browser when the user taps it, the app sends nothing there),
   `curl.se`, `developer.android.com` (documentation links in a code comment,
   never contacted), `download.moonshine.ai` (caption model, §2), `github.com`
   (also the NPU caption model, §2, redirected to `release-assets.githubusercontent.com`), `listahu.org`, `raw.githubusercontent.com` (both only
-  for spam lists the user adds, #958), `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
+  for spam lists the user adds, #958), `huggingface.co`, `www.apache.org` (both only
+  links inside shipped licence texts, never contacted, #834), `letsencrypt.org`, `ntfy.example.com`, `ntfy.sh`,
   `reports.aitokenfurnace.com` (§2),
   `schemas.android.com`, `voip.ms`, `www.aitokenfurnace.com` (public
   privacy policy + contact form, owner decision 2026-12-18). (The `https://host[:port]` format literal moved to
@@ -153,6 +154,7 @@ requires every manifest component to be mentioned here):
 | HTTP host found by grep but **not** an endpoint | `curl.se` | Provenance URL of the bundled Mozilla root list (`assets/ca/mozilla-cacert.pem` header and `assets/ca/BUNDLE-INFO.json`); fetched only by the developer script `scripts/update-ca-bundle.py`, never by the app | No | `app/src/main/assets/ca/BUNDLE-INFO.json` |
 | HTTP host found by grep but **not** an endpoint | `letsencrypt.org` | Provenance URLs of the SIP trust supplement roots (`assets/ca/BUNDLE-INFO.json`); fetched only by `scripts/update-ca-bundle.py`, never by the app | No | `app/src/main/assets/ca/BUNDLE-INFO.json` |
 | HTTP host found by grep but **not** an endpoint | `github.com` | Upstream source-attribution constant for the baresip native port (`https://github.com/baresip/baresip`); a compile-time provenance string, never fetched at runtime. (The scan also picks `github.com` up from developer build-script clone URLs in `scripts/build-baresip.sh:65-67`, fetched by `clone_pinned` at build time only) | No | `app/src/engineFull/java/org/evensteven/phone/sip/baresip/NativeBaresipPort.kt:290`; `scripts/build-baresip.sh:65-67` |
+| HTTP hosts found by grep but **not** endpoints | `huggingface.co`, `www.apache.org` | Links inside the shipped notices of the caption model and the sherpa-onnx licence (#834); plain text, the app never contacts them | No | `app/src/main/assets/licenses/nemotron-NOTICE.txt:2`; `app/src/main/assets/licenses/sherpa-onnx-APACHE-2.0.txt:4` |
 | Binary-only string (outside the text test scope) | `android.googlesource.com` | String embedded in `app/src/main/jniLibs/arm64-v8a/libmsamr.so` and `armeabi-v7a/libmsamr.so` (AMR plugin); no source-text reference | **UNKNOWN** — resolve by native-library string audit / runtime capture (U5) | `app/src/main/jniLibs/arm64-v8a/libmsamr.so` (binary string); crude binary grep only |
 
 The push wake-up stack (the direct-ntfy and UnifiedPush rows above, the
