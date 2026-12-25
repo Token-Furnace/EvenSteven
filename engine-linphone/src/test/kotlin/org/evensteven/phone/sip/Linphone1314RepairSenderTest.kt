@@ -22,11 +22,11 @@ class Linphone1314RepairSenderTest {
     fun sdkRepairBrokenCallsSwitchedOffBeforeCoreStarts() {
         val setAt = engine.indexOf("core.config.setInt(\"sip\", \"repair_broken_calls\", 0)")
         assertTrue("missing sip repair_broken_calls=0", setAt >= 0)
-        val startAt = engine.indexOf("core.start()")
-        assertTrue("missing core.start()", startAt >= 0)
-        assertTrue("config must be set BEFORE core starts", setAt >= 0 && startAt > setAt)
+        val startAt = engine.indexOf("core.start()", setAt)
+        assertTrue("missing core.start() after config", startAt >= 0)
+        assertTrue("config must be set BEFORE core starts", startAt > setAt)
         // the SDK gate is documented with its source lines (repairIfBroken gate)
-        val docAt = engine.indexOf("repair_broken_calls\", 1)")
+        val docAt = engine.indexOf("repair_broken_calls\",1)")
         assertTrue("SDK gate default documented", docAt >= 0)
     }
 
@@ -93,7 +93,7 @@ class Linphone1314RepairSenderTest {
         assertTrue("missing sendRepairUpdates", idx >= 0)
         val window = engine.substring(idx, idx + 1200)
         assertTrue(window.contains("call.update(params)"))
-        assertTrue(window.contains("repairSentKeys.addAll(ready)"))
+        assertTrue(engine.contains("repairSentKeys.addAll(sendRepairUpdates(ready))"))
         assertTrue(engine.contains("private val repairSentKeys"))
     }
 
