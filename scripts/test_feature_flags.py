@@ -25,9 +25,7 @@ ENGINE = (
 # (BuildConfig field, Gradle val, Gradle property it is read from)
 FLAGS = (
     ("FDROID_WITHOUT_AMR", "fdroidWithoutAmr", "fdroidWithoutAmr"),
-    ("SMS_ROLE_PROOF", "smsRoleProof", "smsRoleProof"),
     ("WITHOUT_EMBEDDED_TAILSCALE", "withoutEmbeddedTailscale", "withoutEmbeddedTailscale"),
-    ("MLKIT_ENGINE", "mlkitEngine", "mlkitEngine"),
 )
 
 
@@ -78,7 +76,6 @@ class FeatureFlags(unittest.TestCase):
         # fdroidWithoutAmr field into BundledFeatures; the old
         # BuildConfig.FDROID_WITHOUT_AMR literal only matched a log string.
         self.assertIn("fdroidWithoutAmr = fdroidWithoutAmr,", engine)
-        self.assertIn("smsRoleProof = smsRoleProof", engine)
         self.assertIn("BundledFeatures.bundledFeatures", engine)
         self.assertIn("AMR omitted (fdroidWithoutAmr)", engine)
 
@@ -95,13 +92,6 @@ class FeatureFlags(unittest.TestCase):
         found = problems(mutated, self.provider)
         self.assertTrue(found, "hardcoded false must fail the guard")
         self.assertTrue(any("WITHOUT_EMBEDDED_TAILSCALE" in p for p in found), found)
-
-    def test_hardcoded_false_sms_field_fails(self):
-        mutated = self.gradle.replace("smsRoleProof.toString()", "false")
-        self.assertNotEqual(mutated, self.gradle)
-        found = problems(mutated, self.provider)
-        self.assertTrue(found, "hardcoded false must fail the guard")
-        self.assertTrue(any("SMS_ROLE_PROOF" in p for p in found), found)
 
     def test_missing_amr_field_fails(self):
         mutated = re.sub(

@@ -67,6 +67,7 @@ fun NewMessageDialogUi(
     onAddPicture: () -> Unit = {},
     onRemovePicture: () -> Unit = {},
     gifStillNotice: String? = null,
+    videoTooLargeNotice: String? = null,
     /** #1143 recovery picker (SIM lines offered beside the options row) also makes a SIM choosable. */
     simRecoveryPickerOffered: Boolean = false
 ) {
@@ -159,6 +160,15 @@ fun NewMessageDialogUi(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.testTag("messages_new_mms_gif_still_notice")
+                        )
+                    }
+
+                    videoTooLargeNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("messages_new_mms_video_too_large_notice")
                         )
                     }
 

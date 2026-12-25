@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -295,7 +296,19 @@ internal fun SipAccountCard(
             .padding(vertical = 4.dp)
     ) {
         Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = acc.enabled,
+                        enabled = !acc.requiresPolicyReview,
+                        role = Role.Switch,
+                        onValueChange = { onToggle(acc, it) }
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box(
                     modifier = Modifier
                         .size(10.dp)
@@ -303,7 +316,6 @@ internal fun SipAccountCard(
                         .background(statusColor)
                 )
                 Spacer(Modifier.width(10.dp))
-                // Hoisted above Column: also the Switch's contentDescription below.
                 val accountTitle = if (acc.requiresPolicyReview) stringResource(R.string.edit_account_title)
                 else "${acc.username}@${acc.domain}:${acc.port} (${acc.transport.label})"
                 Column(Modifier.weight(1f)) {
@@ -356,8 +368,7 @@ internal fun SipAccountCard(
                 Switch(
                     checked = acc.enabled,
                     enabled = !acc.requiresPolicyReview,
-                    onCheckedChange = { onToggle(acc, it) },
-                    modifier = Modifier.semantics { contentDescription = accountTitle }
+                    onCheckedChange = null
                 )
             }
 

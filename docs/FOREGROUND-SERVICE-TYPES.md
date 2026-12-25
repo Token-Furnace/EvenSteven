@@ -61,7 +61,7 @@ current behaviour.
 | Recording while on a call | (none — no service call) | unchanged ongoing-call notification | unchanged: the call already carries `microphone` | same | — |
 | Incoming ringing | `showIncomingCallNotification` | incoming-call notification | no `startForeground` call — posts on the already-running service; `FgsTypePolicy` `RINGING` mask is `null` (no-op) | same | — |
 | Call ended → idle restore | `clearCallNotification` | `STATUS_NOTIFICATION_ID` | `specialUse` | type `0` (allowlisted) | `fgs_start_failed` log only; status notification not restored, but the call banner (id 1004) is cancelled and the stuck type is logged |
-| Teardown | `onDestroy`, `onTaskRemoved`, `stopSelf()` paths | none posted | no `startForeground` call; `onDestroy` stops the #489 remote-control loopback server first, then push/Tailscale/SIP and cancels the scope, `onTaskRemoved` keeps the service alive (re-`start()`) only while an account/Tailscale/push feature is enabled or remote control is enabled | — | — |
+| Teardown | `onDestroy`, `onTaskRemoved`, `stopSelf()` paths | none posted | no `startForeground` call; `onDestroy` stops the #489 remote-control loopback server first (switch-on lab builds only; switch-off builds have none, see docs/REMOTE-CONTROL.md), then push/Tailscale/SIP and cancels the scope, `onTaskRemoved` keeps the service alive (re-`start()`) only while an account/Tailscale/push feature is enabled or remote control is enabled | — | — |
 
 API gates in code are `Build.VERSION.SDK_INT >=
 Build.VERSION_CODES.UPSIDE_DOWN_CAKE` (API 34). Foreground service types
@@ -135,8 +135,9 @@ relies on them for its typed paths.
   returns whether the dispatch succeeded; if `startForegroundService`
   itself is refused `onCreate` never runs, and the wrapper plus the
   boot/incoming callers log `fgs_start_denied` (see above).
-- **Ongoing call:** attempted only when `SDK_INT >= S` (API 31) and a
-  service instance is live (`activeInstance != null`); otherwise no
+- **Ongoing call:** attempted only when a service instance is live
+  (`activeInstance != null`; minSdk 33, so no `SDK_INT >= S` gate exists
+  any more); otherwise no
   `startForeground` is attempted and a plain notification is posted.
   For the `camera` bit only — runtime `CAMERA` permission granted
   *and* the call is a video call; both are checked at notification
@@ -171,7 +172,7 @@ relies on them for its typed paths.
   server first, then push/Tailscale/SIP and cancels the scope without
   posting anything; `onTaskRemoved` re-starts the service
   (keep-alive) only when an enabled SIP account, embedded Tailscale,
-  direct push, or the #489 remote-control enabled marker is present;
+  direct push, or (in switch-on builds) the #489 remote-control enabled marker is present;
   the `stopSelf()` paths are the `onCreate`
   failure exit above and the no-feature-configured exit after
   account sync. No teardown path switches to an unrelated type.

@@ -948,7 +948,7 @@
       "conditions": "Outgoing + definitive FAILED only; UNKNOWN and other statuses never show it.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|viewerPart=part`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
       ]
     },
     {
@@ -981,7 +981,7 @@
       "conditions": "Rendered only inside the failed branch and only when errorDetail is non-blank; wraps over several lines so the raw reason stays readable.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|viewerPart=part`"
+        "app/src/main/java/org/evensteven/phone/ui/messages/MessagesConversation.kt#`MessageBubble|mod:clickable|if(videoPart)openVideoPart(ctx,part,part`"
       ]
     },
     {
@@ -1796,7 +1796,9 @@
         "stringResourcePictureMessage": "R.string.messages_mms_picture_message",
         "stringResourcePictureNotDownloaded": "R.string.messages_mms_picture_not_downloaded",
         "stringResourcePictureNotSent": "R.string.messages_mms_picture_not_sent",
-        "stringResourceTapToRetry": "R.string.messages_mms_tap_to_retry"
+        "stringResourceTapToRetry": "R.string.messages_mms_tap_to_retry",
+        "stringResourceAttachmentPlaceholder": "R.string.messages_mms_attachment_placeholder",
+        "stringResourceVideoTooLarge": "R.string.messages_mms_video_too_large"
       },
       "states": [
         "pending_download",
@@ -2125,7 +2127,7 @@
       "actions": [
         "tap"
       ],
-      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for carrier SMS conversation; testTag messages_add_picture",
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageAndVideo)) }) for carrier SMS conversation; testTag messages_add_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:TextButton|onClick={pick.launch(}`",
       "dataSource": "conversation.transport == CARRIER_SMS && !isBlockedThread",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
@@ -2310,7 +2312,7 @@
       "actions": [
         "tap"
       ],
-      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageOnly)) }) for SIP line conversation; testTag line_messages_add_picture",
+      "codePath": "TextButton(onClick = { pick.launch(PickVisualMediaRequest(ImageAndVideo)) }) for SIP line conversation; testTag line_messages_add_picture",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId|call:TextButton|onClick={pick.launch(}`",
       "dataSource": "conversation.transport != CARRIER_SMS && app.providerMessages.isReady(accountId)",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagesTab.kt#`sendAccountId`",
@@ -2875,6 +2877,36 @@
       },
       "conditions": "Close button of the lost-SMS-role notice (#1103); testTag sms_role_lost_notice_dismiss.",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/SmsRoleLostNotice.kt#`SmsRoleLostNotice|call:IconButton|onClick=onDismiss`"
+    },
+    {
+      "id": "messages_mms_video_attachment",
+      "parent": "messages_mms_row",
+      "kind": "row",
+      "role": "video attachment row",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.messages_mms_attachment_placeholder",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-when: MMS video part cannot decode as a picture",
+        "tap-opens-video-viewer"
+      ],
+      "actions": [
+        "tap: openVideoPart(ctx, part, contentType) (ACTION_VIEW on content://mms/part)"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`VideoAttachmentRow|mod:clickable|openVideoPart(ctx,part,contentType)`",
+      "dataSource": "MMS row video part (video/* content type) that fails picture decode",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`openVideoPart`",
+      "enginePaths": {
+        "baresip": "Not involved: carrier MMS video attachment row, no SIP engine call.",
+        "linphone": "Not involved: carrier MMS video attachment row, no SIP engine call.",
+        "parity": "engine-neutral"
+      },
+      "conditions": "Shown in place of a picture when a row has a video part that does not decode as a picture; caption text remains visible separately.",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/messages/MessagePictures.kt#`VideoAttachmentRow`"
     }
   ]
 }
