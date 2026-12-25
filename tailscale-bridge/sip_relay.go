@@ -2250,14 +2250,22 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 	// hang until its window expires while tsnet still reports connected;
 	// keep retrying until the remote leg answers, a final verdict, or the
 	// ride-out budget expires — never drop the engine's connection into
-	// the 503 io-error ladder on a transient first failure.
+	// the 503 io-error ladder on a transient first failure. #1319 revision:
+	// the engine's loopback connection, not the relay ctx, is the caller's
+	// give-up signal — watch it and stop the retry as soon as it closes.
+	watch := watchEngine(clientConn, clientReader)
 	rideEnd := time.Now().Add(firstDialRideBudget)
 	attempt := 0
 	for !success {
+		if watch.fired() {
+			return // engine hung up while retrying: nothing goes upstream
+		}
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
 				return
+			case <-watch.gone:
+				return // engine hung up during the retry gap
 			case <-time.After(firstDialRetryGap):
 			}
 		}
@@ -2265,21 +2273,26 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 		if remaining <= 0 {
 			break
 		}
-		window := 12 * time.Second
-		if window > remaining {
+		window := firstDialAttemptWindow
+		if remaining <= firstDialAttemptWindow+firstDialRetryGap {
+			window = remaining // last attempt rides the rest of the budget
+		} else if window > remaining {
 			window = remaining
 		}
 		// dialCtx must outlive the TLS handshake below (dialRemoteTLS derives
 		// its handshake context from it): cancelling after Dial but before
 		// the handshake fails every connection with context.Canceled
-		// (review find). Every attempt gets its own window.
+		// (review find). Every attempt gets its own short window.
 		dialCtx, dialCancel := context.WithTimeout(ctx, window)
 		plainConn, perr := s.dialTCPImpl(dialCtx, remoteTarget)
 		if perr != nil {
 			dialCancel()
 			lastErr = perr
+			if watch.fired() {
+				return // engine hung up while the dial failed: stop retrying
+			}
 			if ctx.Err() != nil {
-				return // client gone: stop retrying
+				return // relay closed: stop retrying
 			}
 			if isConnRefused(perr) || errors.Is(perr, context.Canceled) {
 				break // final verdict: retrying cannot help
@@ -2293,6 +2306,9 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 			// dialSipRemoteTLS has already closed the plain leg on
 			// handshake error — never close it twice.
 			lastErr = terr
+			if watch.fired() {
+				return // engine hung up during the handshake: nothing upstream
+			}
 			if ctx.Err() == nil {
 				emitLog("SIP relay TLS handshake failed: " + s.redactedLogKey() + ": " + terr.Error())
 			} else {
@@ -2314,8 +2330,16 @@ func (s *sipRelayInstance) handleTlsConnection(ctx context.Context, clientConn n
 		return
 	}
 	defer tlsConn.Close()
+	// #1319 revision: the engine may hang up exactly while the remote leg
+	// answered — check again right before the first frame goes upstream
+	// (any byte the check tastes is replayed, nothing already read is lost)
+	// so a call the user gave up never reaches the server late.
+	watched := watch.shutdown()
+	if !engineStillThere(clientConn, clientReader, &watched) {
+		return
+	}
 
-	s.serveFramedConnectionWithFirst(ctx, clientConn, tlsConn, localProxyAddr, clientReader, firstFrame)
+	s.serveFramedConnectionWithFirst(ctx, clientConn, tlsConn, localProxyAddr, replayWatched(watched, clientReader), firstFrame)
 }
 
 // startSocksTunnel accepts the plaintext loopback leg and dials the
@@ -2336,15 +2360,33 @@ const relayProbeTimeout = 3 * time.Second
 // connection into the 503 io-error refresher ladder.
 const firstDialRetryGap = 300 * time.Millisecond
 
+// firstDialAttemptWindow bounds ONE ride-out attempt: dial plus handshake
+// (#1319 revision). While the peer path settles the first dial HANGS until
+// its window expires — a full 12s per-connection window burns 12s before
+// the first 300ms retry, so the settle race still costs 12s+ of slow start
+// even with retries; the hang itself is the cause. Short window per
+// attempt: 3s covers dial plus TLS handshake with wide margin — once the
+// peer path is up, tsnet's connect completes in round trips and the TLS
+// handshake is 1-2 RTTs, milliseconds on LAN/tailnet paths; even a slow
+// mobile network (RTT ~1s) fits dial plus handshake inside 3s, and the
+// settle race hangs (no answer until the route is up), it does not slow
+// handshakes down. A handshake slower than the window is retried fresh
+// inside the ride-out budget, so nothing is lost; the last attempt rides
+// the rest of the budget instead of the short cap (firstDialRideBudget
+// still bounds the TOTAL).
+const firstDialAttemptWindow = 3 * time.Second
+
 // firstDialRideBudget bounds the whole first-dial ride-out (#1209 pass
 // mark): while the peer path settles the first dial can hang until its
 // window expires again and again; retry until the remote leg answers, a
 // final verdict, or this budget expires, so a settle shorter than the
 // budget never drops the engine's connection into the 503 io-error
-// ladder. Every attempt keeps its own dial window (12s per-connection,
+// ladder. Every attempt keeps its own short dial window
+// (firstDialAttemptWindow for dial plus handshake in the TLS/TCP handlers,
 // relayProbeTimeout for the test connection), capped by the budget that
-// is left; final verdicts (fast refusal, certificate date/trust) never
-// retry and fail exactly as before.
+// is left and never longer than the rest for the last attempt; final
+// verdicts (fast refusal, certificate date/trust) never retry and fail
+// exactly as before.
 const firstDialRideBudget = 20 * time.Second
 
 func (s *sipRelayInstance) startSocksTunnel(ctx context.Context) error {
@@ -2539,6 +2581,115 @@ type bufferedConn struct {
 }
 
 func (c *bufferedConn) Read(b []byte) (int, error) { return c.reader.Read(b) }
+
+// engineWatcher watches the engine loopback connection while the relay
+// rides the remote dial out (#1319 revision): the handler's ctx is the
+// relay's lifetime, not the engine connection's, so a caller that hangs
+// up must stop the retry at once instead of riding firstDialRideBudget
+// and only then delivering the stale first frame (possibly the INVITE the
+// caller already cancelled) upstream after the user gave up. Bytes read
+// while watching are kept and replayed ahead of the pump stream, so
+// nothing already read is lost.
+type engineWatcher struct {
+	conn     net.Conn
+	reader   *bufio.Reader
+	gone     chan struct{}
+	done     chan struct{}
+	stop     chan struct{}
+	stopOnce sync.Once
+	mu       sync.Mutex
+	bytes    []byte
+}
+
+func watchEngine(conn net.Conn, reader *bufio.Reader) *engineWatcher {
+	w := &engineWatcher{
+		conn:   conn,
+		reader: reader,
+		gone:   make(chan struct{}),
+		done:   make(chan struct{}),
+		stop:   make(chan struct{}),
+	}
+	go w.loop()
+	return w
+}
+
+func (w *engineWatcher) loop() {
+	defer close(w.done)
+	buf := make([]byte, 4096)
+	for {
+		n, err := w.reader.Read(buf)
+		w.mu.Lock()
+		if n > 0 {
+			w.bytes = append(w.bytes, buf[:n]...)
+		}
+		w.mu.Unlock()
+		select {
+		case <-w.stop:
+			return
+		default:
+		}
+		if err != nil {
+			close(w.gone)
+			return
+		}
+	}
+}
+
+// fired reports whether the engine connection closed while watching.
+func (w *engineWatcher) fired() bool {
+	select {
+	case <-w.gone:
+		return true
+	default:
+		return false
+	}
+}
+
+// shutdown stops the watcher after the remote leg answered and returns the
+// bytes it kept; they replay ahead of the engine stream handed to the pump.
+// The read deadline set to unblock the watcher is cleared again.
+func (w *engineWatcher) shutdown() []byte {
+	w.stopOnce.Do(func() { close(w.stop) })
+	_ = w.conn.SetReadDeadline(time.Now())
+	<-w.done
+	_ = w.conn.SetReadDeadline(time.Time{})
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]byte(nil), w.bytes...)
+}
+
+// engineStillThere tastes the engine connection right before the first
+// frame goes upstream (#1319 revision): the engine may hang up exactly
+// while the remote leg answered after retries; delivering the stale first
+// frame (possibly the INVITE the caller already cancelled) after the user
+// gave up must not happen. The taste loses nothing: any byte it takes is
+// appended to watched and replayed ahead of the pump stream, and bytes
+// already read (firstFrame, buffered) stay in the stream.
+func engineStillThere(clientConn net.Conn, clientReader *bufio.Reader, watched *[]byte) bool {
+	_ = clientConn.SetReadDeadline(time.Now().Add(10 * time.Millisecond))
+	defer func() { _ = clientConn.SetReadDeadline(time.Time{}) }()
+	buf := make([]byte, 1)
+	n, err := clientReader.Read(buf)
+	if n > 0 {
+		*watched = append(*watched, buf[:n]...)
+	}
+	if err != nil {
+		if ne, ok := err.(net.Error); ok && ne.Timeout() {
+			return true // open, nothing readable right now
+		}
+		return false // EOF or error: the engine connection is gone
+	}
+	return true
+}
+
+// replayReader wraps the engine stream so the watched bytes (and any byte
+// tasted by the right-before-first-frame check) replay ahead of it.
+func replayWatched(watched []byte, clientReader *bufio.Reader) *bufio.Reader {
+	if len(watched) == 0 {
+		return clientReader
+	}
+	return bufio.NewReader(io.MultiReader(bytes.NewReader(watched), clientReader))
+}
 
 // maxDialBacklog bounds what the engine may send while the SOCKS leg is dialled.
 const maxDialBacklog = 64 << 10
@@ -2900,13 +3051,21 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 	// Ride out the settling peer path, same as the TLS handler (#1209 pass
 	// mark): keep retrying until the plain leg answers, a fast refusal, or
 	// the ride-out budget expires; never drop on a transient first failure.
+	// #1319 revision: the engine's loopback connection, not the relay ctx,
+	// is the caller's give-up signal — stop the retry as soon as it closes.
+	watch := watchEngine(clientConn, clientReader)
 	rideEnd := time.Now().Add(firstDialRideBudget)
 	attempt := 0
 	for !success {
+		if watch.fired() {
+			return // engine hung up while retrying: nothing goes upstream
+		}
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
 				return
+			case <-watch.gone:
+				return // engine hung up during the retry gap
 			case <-time.After(firstDialRetryGap):
 			}
 		}
@@ -2914,8 +3073,10 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 		if remaining <= 0 {
 			break
 		}
-		window := 12 * time.Second
-		if window > remaining {
+		window := firstDialAttemptWindow
+		if remaining <= firstDialAttemptWindow+firstDialRetryGap {
+			window = remaining // last attempt rides the rest of the budget
+		} else if window > remaining {
 			window = remaining
 		}
 		dialCtx, dialCancel := context.WithTimeout(ctx, window)
@@ -2923,8 +3084,11 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 		dialCancel()
 		if derr != nil {
 			lastErr = derr
+			if watch.fired() {
+				return // engine hung up while the dial failed: stop retrying
+			}
 			if ctx.Err() != nil {
-				return // client gone: stop retrying
+				return // relay closed: stop retrying
 			}
 			if isConnRefused(derr) || errors.Is(derr, context.Canceled) {
 				break // final verdict: retrying cannot help
@@ -2942,8 +3106,15 @@ func (s *sipRelayInstance) handleTcpConnection(ctx context.Context, clientConn n
 		return
 	}
 	defer remoteConn.Close()
+	// #1319 revision: check again right before the first frame goes upstream
+	// so a caller that hung up during the retry never reaches the server
+	// late; the taste replays anything it takes, nothing already read is lost.
+	watched := watch.shutdown()
+	if !engineStillThere(clientConn, clientReader, &watched) {
+		return
+	}
 
-	s.serveFramedConnectionWithFirst(ctx, clientConn, remoteConn, localProxyAddr, clientReader, firstFrame)
+	s.serveFramedConnectionWithFirst(ctx, clientConn, remoteConn, localProxyAddr, replayWatched(watched, clientReader), firstFrame)
 }
 
 // resolveTailIP returns the cached tailnet IPv4, fetching it via the
