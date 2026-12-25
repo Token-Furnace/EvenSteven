@@ -30,6 +30,7 @@ class RealInterfaceConformanceTest {
         "setHangUpOnSilence", // off during an emergency call; Baresip never ends a silent call itself
         "canUseVideo", // #834 whether video can run on hardware here
         "makeEmergencyCall", // emergency call with the user's unencrypted/path-skip choices
+        "refreshGate", // #1314 refresh gate - the only new public operation; callUpdateOpen/hasReallyBrokenRegistrations stay private Linphone-engine internals behind it (Baresip keeps the default true)
     )
 
     private val callbacks = setOf(
@@ -41,6 +42,7 @@ class RealInterfaceConformanceTest {
         "onSipVideoUpgradeRejected", // #532 upgrade-rejection surfacing
         "onSipCameraNotWorking", "onSipVideoDisplayError", // media item (b)
         "onSipVideoUnavailable", // #834 audio only, with the reason
+        "onCallTransactionsIdle", // #1314 settle: transactions-idle signal
     )
 
     private fun names(type: Class<*>): Set<String> {
@@ -66,23 +68,28 @@ class RealInterfaceConformanceTest {
     }
 
     @Test
-    fun realEngineSurfaceIsExactlyThe47Operations() {
+    fun realEngineSurfaceIsExactlyThe48Operations() {
         // 34 original operations + isLiveIncomingCall (#55) + canHold (#57) + canConference (#59)
         // + availableCaptureRoutes (#178 F12) + reinviteActiveRelayCalls/terminateRelayCallsOnFailure (#52/#53)
         // + canNativeRelay (#53) + setPcmTapSink/setPcmTapEnabled (#834 captions G1+G2)
         // + movePlayerOffBluetooth (#831) + setHangUpOnSilence + canUseVideo (#834)
-        // + makeEmergencyCall = 47.
-        assertEquals(47, operations.size)
+        // + makeEmergencyCall = 47, + refreshGate (#1314) = 48.
+        // refreshGate is the only new public operation: #1314's callUpdateOpen and
+        // hasReallyBrokenRegistrations stay private Linphone-engine internals behind
+        // the gate, so the engine-neutral interface exposes just the gate contract
+        // (false only while an in-dialog call update is unanswered and no line is
+        // really broken); Baresip keeps the default true and never blocks a refresh.
+        assertEquals(48, operations.size)
         assertEquals(operations, names(SipEngine::class.java))
     }
 
     @Test
-    fun realListenerSurfaceIsExactlyThe19Callbacks() {
+    fun realListenerSurfaceIsExactlyThe20Callbacks() {
         // 14 original callbacks + onIncomingRejected (#49)
         // + onSipVideoUpgradeRejected (#532)
         // + onSipCameraNotWorking/onSipVideoDisplayError (media item b)
-        // + onSipVideoUnavailable (#834) = 19.
-        assertEquals(19, callbacks.size)
+        // + onSipVideoUnavailable (#834) + onCallTransactionsIdle (#1314 settle) = 20.
+        assertEquals(20, callbacks.size)
         assertEquals(callbacks, names(VoipEngineListener::class.java))
     }
 }

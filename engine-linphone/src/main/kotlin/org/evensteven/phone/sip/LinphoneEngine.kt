@@ -189,7 +189,18 @@ class LinphoneEngine(
     // call-state callback for the key, or auto-released past SIP Timer F (32 s)
     // so a stuck transaction can never block recovery forever.
     private val ourCallUpdates = HashMap<String, Long>()
-    private val reallyBrokenStates = setOf(LinRegState.Failed, LinRegState.Cleared)
+    // #1314 settle: an open in-dialog transaction was observed since the last
+    // idle signal, so the empty transition fires [onCallTransactionsIdle] once.
+    private var openTransactionsSeen = false
+    // #1314 settle (D): really broken = Failed ONLY. Cleared ("Unregistration
+    // succeeded", liblinphone javadoc) is a clean terminal unregister - not a
+    // failure - so it must never trigger the mid-call destructive teardown+
+    // rebuild exception (removeAccount itself produces Cleared; counting it
+    // broken would re-arm the churn under the open re-INVITE and open the gate
+    // for every line) and never opens the refresh gate. Recovery for Cleared
+    // stays owed outside the guard window (onAppForeground Failed||Cleared main
+    // parity untouched; app_refresh's unconditional refreshRegisters covers it).
+    private val reallyBrokenStates = setOf(LinRegState.Failed)
     // #1314: account ids whose rebuild syncAccounts skipped while a call update
     // was open (relay rotation only, line not really broken). Drained onto the
     // line as soon as the last open update settles, so the rotated loopback port
@@ -893,7 +904,15 @@ class LinphoneEngine(
      * Auto-released past SIP Timer F so a stuck transaction cannot block
      * recovery forever.
      */
-    override fun callUpdateOpen(): Boolean {
+    private fun callUpdateOpen(): Boolean {
+        val open = transactionsOpen()
+        if (open) openTransactionsSeen = true
+        else noteTransactionsIdle()
+        return open
+    }
+
+    /** #1314 settle: any live call has an unanswered in-dialog update transaction (stale our-sent entries auto-released past SIP Timer F). */
+    private fun transactionsOpen(): Boolean {
         val now = SystemClock.elapsedRealtime()
         ourCallUpdates.entries.removeAll { (_, at) -> now - at > CALL_UPDATE_OPEN_CAP_MS }
         if (ourCallUpdates.isNotEmpty()) return true
@@ -903,9 +922,42 @@ class LinphoneEngine(
         }
     }
 
-    /** #1314: a line concluded its registration with a failure (or was cleared) - really broken, recovery owed even mid-call. */
-    override fun hasReallyBrokenRegistrations(): Boolean =
-        accounts.entries.any { (_, acc) -> runCatching { acc.state }.getOrNull() in reallyBrokenStates }
+    /**
+     * #1314 settle: signal [VoipEngineListener.onCallTransactionsIdle] once when
+     * the open-transaction set transitions non-empty -> empty (our sent update
+     * settled, the call ended, or the SIP-Timer-F cap auto-released the last
+     * stuck entry), so a refresh deferred while one was open runs at once.
+     */
+    private fun noteTransactionsIdle() {
+        if (!openTransactionsSeen) return
+        if (transactionsOpen()) return
+        openTransactionsSeen = false
+        listener.onCallTransactionsIdle()
+    }
+
+    /** #1314 settle (C): a line concluded its registration with a failure - really broken, recovery owed even mid-call. Asked ONLY for the line(s) carrying the call(s) with an open in-dialog update: a permanently failed line elsewhere (wrong password) must not open the gate for everyone, or the guard never protects the call. A line that cannot be resolved stays protected (gate closed). */
+    private fun hasReallyBrokenRegistrations(): Boolean {
+        val lines = openUpdateCallLineIds()
+        if (lines.isEmpty()) return false
+        for (id in lines) {
+            val acc = accounts[id] ?: continue
+            if (runCatching { acc.state }.getOrNull() in reallyBrokenStates) return true
+        }
+        return false
+    }
+
+    /** #1314 settle (C): account ids of the calls with an open in-dialog update transaction (our sent updates still unsettled, or a call mid Updating/Pausing/Resuming/UpdatedByRemote). */
+    private fun openUpdateCallLineIds(): Set<String> {
+        val lines = HashSet<String>()
+        ourCallUpdates.keys.forEach { key -> accountIdOfCallKey(key)?.let { lines.add(it) } }
+        calls.entries.forEach { (key, call) ->
+            val st = runCatching { call.state }.getOrNull()
+            if (st != null && st in DIALOG_TRANSACTION_OPEN_STATES) {
+                accountIdOfCallKey(key)?.let { lines.add(it) }
+            }
+        }
+        return lines
+    }
 
     /** #1314: refresh gate - false only while a call update is unanswered and no line is really broken. */
     override fun refreshGate(): Boolean {
@@ -920,11 +972,15 @@ class LinphoneEngine(
     }
 
     private fun markOurCallUpdate(key: String) {
-        if (key.isNotBlank()) ourCallUpdates[key] = SystemClock.elapsedRealtime()
+        if (key.isNotBlank()) {
+            ourCallUpdates[key] = SystemClock.elapsedRealtime()
+            openTransactionsSeen = true
+        }
     }
 
     private fun settleOurCallUpdate(key: String) {
         ourCallUpdates.remove(key)
+        noteTransactionsIdle()
     }
 
     /** #1314: the account id a call key is bound to (stamped at creation, else incoming pin / INVITE account). */
@@ -1062,8 +1118,9 @@ class LinphoneEngine(
                     // transaction times out." - so the missed hang-up follows. Postpone the rebuild until
                     // the call has ended (drainPendingRebuilds re-runs it with
                     // fresh relay port / contact params); Really broken lines
-                    // (Failed/Cleared) still recover - the exception below lets
-                    // their teardown+rebuild run mid-call.
+                    // (Failed) still recover - the exception below lets their
+                    // teardown+rebuild run mid-call (settle D: Cleared is a clean
+                    // unregister, postponed like a healthy line).
                     if (churnDeferredWhileCallRunning(
                             accounts.containsKey(acc.id),
                             lineHasLiveCall(acc.id),
@@ -1177,7 +1234,7 @@ class LinphoneEngine(
         val needRecovery = accounts.entries
             .filter { (_, acc) ->
                 val st = runCatching { acc.state }.getOrNull()
-                recoveryEligibleWhileUpdateOpen(st, updateOpen)
+                recoveryEligibleWhileUpdateOpen(st?.toRegState(), updateOpen)
             }
             .map { it.key }
         if (needRecovery.isNotEmpty()) {
@@ -4532,6 +4589,8 @@ class LinphoneEngine(
         if (settlingKey != null &&
             (state !in DIALOG_TRANSACTION_OPEN_STATES || state.isTerminal())
         ) settleOurCallUpdate(settlingKey)
+        if (state in DIALOG_TRANSACTION_OPEN_STATES) openTransactionsSeen = true
+        noteTransactionsIdle()
         if (pendingRebuilds.isNotEmpty()) {
             mainHandler.post { drainPendingRebuilds() }
         }
@@ -5569,30 +5628,50 @@ private val DIALOG_TRANSACTION_OPEN_STATES = setOf(
     Call.State.EarlyUpdatedByRemote,
 )
 
-// #1314: registration states that mean "still trying / momentarily absent /
-// freshly cleared", never "broken" while an in-dialog call update is unanswered:
-// Progress and Refreshing have transactions in flight, None is the
-// remove/re-add blip window, Cleared is the unregister that succeeded. Excluded
-// from recovery only while a call update is unanswered (RANK1: destructive
-// recovery skipped unless Failed); Failed stays really broken and recovers.
+// #1314 settle (D): registration states that are never really broken while an
+// in-dialog call update is unanswered - destructive recovery skips them (RANK1:
+// recovery skipped unless Failed). Progress and Refreshing have transactions in
+// flight, None is the remove/re-add blip window, Cleared is the unregister that
+// succeeded - a clean terminal unregister, not a failure, so it must never
+// trigger mid-call teardown+rebuild nor open the gate; outside the guard window
+// main parity stands (Cleared != Ok stays recovery-eligible, onAppForeground
+// Failed||Cleared untouched). Failed stays really broken and recovers.
 private val REG_TRANSITIONING_STATES = setOf(
-    LinRegState.Progress,
-    LinRegState.Refreshing,
-    LinRegState.None,
-    LinRegState.Cleared,
+    RegState.Progress,
+    RegState.Refreshing,
+    RegState.None,
+    RegState.Cleared,
 )
 
+/** #1314: SDK-free registration-state view of the liblinphone enum, so the guard seams stay table-testable without the SDK (module tests must stay SDK-free). */
+internal enum class RegState { None, Progress, Ok, Cleared, Failed, Refreshing, Unknown }
+
+/** #1314: SDK registration state -> [RegState]; unknown SDK states map to [RegState.Unknown] and keep the seams' fail-closed defaults (recovery owed, not really broken). */
+internal fun LinRegState.toRegState(): RegState = when (this) {
+    LinRegState.None -> RegState.None
+    LinRegState.Progress -> RegState.Progress
+    LinRegState.Ok -> RegState.Ok
+    LinRegState.Cleared -> RegState.Cleared
+    LinRegState.Failed -> RegState.Failed
+    LinRegState.Refreshing -> RegState.Refreshing
+    else -> RegState.Unknown
+}
+
 /**
- * #1314: whether one line belongs in the network-return recovery set while an
+ * #1314 settle (D): whether one line belongs in the network-return recovery set while an
  * in-dialog call update is unanswered. Ok never needs recovery; still-trying
- * states (Progress/Refreshing, plus the momentary None blip and a succeeded
- * Cleared unregister) are excluded only while the update is open so their
- * in-flight REGISTER is not reset under the re-INVITE (RANK1: destructive
- * recovery skipped unless Failed); Failed stays really broken and recovers.
+ * states (Progress/Refreshing, plus the momentary None blip) and Cleared - the
+ * unregister that succeeded, a clean terminal unregister rather than a failure
+ * - are excluded only while the update is open so their in-flight REGISTER is
+ * not reset under the re-INVITE (RANK1: destructive recovery skipped unless
+ * Failed); Failed stays really broken and recovers mid-call. Outside the window
+ * main parity stands (Cleared != Ok stays eligible; onAppForeground Failed||Cleared untouched).
+ *
+ * [state] is the SDK-free [RegState] view so module tests stay SDK-free.
  */
-internal fun recoveryEligibleWhileUpdateOpen(state: LinRegState?, updateOpen: Boolean): Boolean {
+internal fun recoveryEligibleWhileUpdateOpen(state: RegState?, updateOpen: Boolean): Boolean {
     if (state == null) return true
-    if (state == LinRegState.Ok) return false
+    if (state == RegState.Ok) return false
     if (updateOpen && state in REG_TRANSITIONING_STATES) return false
     return true
 }
@@ -5602,10 +5681,22 @@ internal fun recoveryEligibleWhileUpdateOpen(state: LinRegState?, updateOpen: Bo
  * so the planner-mandatory shape is table-testable without the native core:
  * true exactly when the line exists in the engine, a live call is bound to it,
  * and the line is not really broken - i.e. removeAccount must NOT run (the
- * rebuild is deferred until the call ended); Failed/Cleared stay recoverable.
+ * rebuild is deferred until the call ended); Failed stays recoverable and
+ * rebuilds at once even mid-call (settle D: Cleared is a clean unregister -
+ * postponed like a healthy line, recovery owed outside the guard window).
  */
 internal fun churnDeferredWhileCallRunning(
     accountPresent: Boolean,
     liveCall: Boolean,
     reallyBroken: Boolean
 ): Boolean = accountPresent && liveCall && !reallyBroken
+
+/**
+ * #1314 settle (D): really broken = the registration concluded with a failure
+ * (Failed only). Cleared ("Unregistration succeeded") is a clean terminal
+ * unregister - not a failure - so it never triggers the mid-call destructive
+ * teardown+rebuild exception (removeAccount itself produces Cleared) and never
+ * opens the refresh gate; its recovery stays owed outside the guard window
+ * (onAppForeground Failed||Cleared main parity untouched).
+ */
+internal fun registrationReallyBrokenState(state: RegState?): Boolean = state == RegState.Failed

@@ -152,6 +152,14 @@ interface VoipEngineListener {
     ) = Unit
     fun onSipLog(line: String)
     /**
+     * #1314 settle: every in-dialog INVITE/UPDATE transaction on this engine's
+     * calls has settled (or auto-released past SIP Timer F) - no unanswered call
+     * update remains anywhere on this engine. A registration refresh that was
+     * deferred while one was open is owed now. Default no-op: engines without
+     * transaction tracking never defer a refresh, so nothing is owed.
+     */
+    fun onCallTransactionsIdle() = Unit
+    /**
      * A mid-call audio->video upgrade re-INVITE was rejected (issue #532):
      * the existing audio call stays up; [reason] carries the SIP code +
      * phrase when the engine parsed one (e.g. "SIP 488 Not Acceptable
@@ -399,23 +407,6 @@ interface SipEngine {
      * Default no-op for engines/fakes without plugin-relayed calls.
      */
     fun reinviteActiveRelayCalls(relayKey: String = "") = Unit
-
-    /**
-     * #1314: true while any live call has an unanswered in-dialog update
-     * transaction (re-INVITE in flight, hold/resume transition, remote update
-     * awaiting its final response). While it is open, a network return must
-     * not reconnect a freshly registered line; really broken lines still
-     * recover via [hasReallyBrokenRegistrations]. Default false: engines
-     * without transaction tracking never block a refresh.
-     */
-    fun callUpdateOpen(): Boolean = false
-
-    /**
-     * #1314: true when a line concluded its registration with a failure or was
-     * cleared - recovery is owed even while a call update is unanswered.
-     * Default false: engines without failure tracking never block a refresh.
-     */
-    fun hasReallyBrokenRegistrations(): Boolean = false
 
     /**
      * #1314: whether a registration refresh may run right now. False only

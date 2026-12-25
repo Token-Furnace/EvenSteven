@@ -144,6 +144,10 @@ class EngineBinding(
         if (isCurrent()) delegate.onSipLog(line)
     }
 
+    override fun onCallTransactionsIdle() {
+        if (isCurrent()) delegate.onCallTransactionsIdle()
+    }
+
     override fun onSipMessageReceived(
         accountId: String,
         fromAddress: String,
