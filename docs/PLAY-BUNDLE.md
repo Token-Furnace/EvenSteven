@@ -3,7 +3,7 @@
 Owner decision, 2026-12-23: the Play build has SIM calling and texting, call
 screening, SIP calling and texting, and live captions, starting with the first
 closed test. This replaces the earlier decision to keep SMS out of the Play
-build. All other builds keep their old contents.
+build.
 
 The Play bundle is the normal release build from main, bundled: no special
 flavor, no Play-only switches. Every capability the release build carries
@@ -15,6 +15,11 @@ release build.
 ```sh
 gradle :app:bundleRelease -PmoonshineEngine -PlinphoneTapNative
 ```
+
+`-PmoonshineEngine` and `-PlinphoneTapNative` disappear with the captions-switch
+clean-up; then the command is just `gradle :app:bundleRelease`. CI runs the
+release unit tests next to the bundle build, without those flags, so the tests
+cover another build than the bundle.
 
 `-PabiSplits` must not be combined with the bundle: Gradle refuses a bundle
 with APK splits, and Play splits the bundle by ABI itself. The version code is
@@ -44,9 +49,6 @@ required libraries (job "Build and verify the Google Play bundle" in
 - The declaration, demo video, Data safety answers and privacy page match the build.
 
 ## Store listing (Play only)
-
-The shared `fastlane` text also serves builds without SIM texting, so the Play
-listing has its own text.
 
 Short description:
 
