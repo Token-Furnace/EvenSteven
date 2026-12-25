@@ -8,7 +8,6 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.map
 import android.widget.Toast
 import android.app.Application
-import android.media.AudioManager
 import android.os.Build
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -70,10 +69,7 @@ import org.evensteven.phone.push.SipAccountWebPushKeyProvider
 import org.evensteven.phone.push.WebPushKeyProvider
 import org.evensteven.phone.service.NothingGlyphManager
 import org.evensteven.phone.service.SipForegroundService
-import org.evensteven.phone.service.CaptionSpeeds
 import org.evensteven.phone.service.SavedCallAudioRemoval
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
-import org.evensteven.phone.service.captionSpeedCheck
 import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.UnifiedCallCoordinator
 import org.evensteven.phone.telecom.CellularCallManager
@@ -81,7 +77,6 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -95,7 +90,6 @@ import org.evensteven.phone.feature.createAppFeatureManager
 import org.evensteven.phone.report.CrashReportingOptIn
 import org.evensteven.phone.report.ReportDraftStore
 import java.io.File
-import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class EvenStevenApp : Application() {
@@ -110,12 +104,6 @@ class EvenStevenApp : Application() {
         private set
     lateinit var callLogRepository: UnifiedCallLogRepository
         private set
-    /** #834: whether this phone captions both sides live. */
-    lateinit var captionSpeeds: CaptionSpeeds
-        private set
-    private val captionSpeedThread = Executors.newSingleThreadExecutor { work ->
-        thread(start = false, isDaemon = true, name = "caption-speed", priority = Thread.MIN_PRIORITY) { work.run() }
-    }
     lateinit var voipMessageRepository: VoipMessageRepository
         private set
     lateinit var providerMessages: ProviderMessageService
@@ -156,13 +144,9 @@ class EvenStevenApp : Application() {
     lateinit var featureManager: FeatureManager
         private set
 
-    /** #489 W4: remote-control session lifecycle (indicator/idle/kill). */
-    lateinit var remoteControlSessionManager: org.evensteven.phone.remote.RemoteControlSessionManager
-        private set
-
-    /** #489 W4: paired Ed25519 controller keys (adb-provisioned in debug). */
-    lateinit var remoteControlKeyStore: org.evensteven.phone.remote.RemoteControlKeyStore
-        private set
+    // Switch-on remote-control session + paired-key state is owned by
+    // the switch-on LabControl variant's holder (src/remoteControlOn);
+    // switch-off builds have neither. See docs/REMOTE-CONTROL.md.
 
     /** Latest committed feature read model (issue #13 activation wiring). */
     val featureReadModel = MutableStateFlow(FeatureReadModel(emptyList()))
@@ -259,7 +243,6 @@ class EvenStevenApp : Application() {
         applicationContext = this,
         debugBuild = BuildConfig.DEBUG,
         fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-        smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
         isTailscaleAddress = { TailscaleMonitor.isTailscaleAddress(it) },
         sipTrustRoots = { SipTrustStore.ensure(this, includeLabCa = BuildConfig.DEBUG) },
         diagnostics = sipDiagnostics,
@@ -459,52 +442,12 @@ class EvenStevenApp : Application() {
             EvenStevenEventStreamGate.enabled(settingsRepository.current.debugEventStreamEnabled)
         }
         EvenStevenEvents.setEnabled(EvenStevenEvents.isGateEnabled())
-        // #489 W4: session manager + pairing store. Transport (W1/W5) sets
-        // remoteControlSessionManager.onStopRequested and drives
-        // onSessionOpened/onRequestObserved; nothing listens until then.
-        remoteControlSessionManager =
-            org.evensteven.phone.remote.RemoteControlSessionManager()
-        // #624 HOLD rework: an authenticated remote-control session auto-enables
-        // the debug event stream (#507 pattern) and session end auto-offs it;
-        // both go through the same master switch as the person-at-phone toggle
-        // (SettingsRepository.setDebugEventStreamEnabled, uiapi's seam).
-        remoteControlSessionManager.onEventStreamAutoEnable = { enable ->
-            settingsRepository.setDebugEventStreamEnabled(enable)
-        }
-        // #489 W6: banner tap / kill switch / idle timeout close the W1
-        // listener (contract: tapping the indicator ends the session).
-        remoteControlSessionManager.onStopRequested = {
-            org.evensteven.phone.remote.RemoteControlIntegration.stopServer()
-        }
-        // #489 W6 (emulator finding): SipForegroundService normally only
-        // starts when SIP accounts exist, but the remote-control server
-        // lives in it. With the settings marker present (remote enabled),
-        // start the service explicitly so the listener comes up. The
-        // service's own keep-alive predicate honors the same marker.
-        runCatching {
-            if (org.evensteven.phone.remote.RemoteControlKeyLoader.isEnabled(filesDir)) {
-                org.evensteven.phone.service.SipForegroundService.start(this)
-            }
-        }
-        // #489 W2/W4 seam: seen snapshots stamp remoteControlActive from
-        // RemoteControlRegistry.sessionActive; keep it synced to the
-        // session manager (banner-visible == session active).
-        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-            remoteControlSessionManager.state.collect { rc ->
-                org.evensteven.phone.remote.RemoteControlRegistry.sessionActive =
-                    rc.indicatorRequired && rc.activeSessionCount > 0
-            }
-        }
-        remoteControlKeyStore = org.evensteven.phone.remote.RemoteControlKeyStore(
-            java.io.File(
-                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
-                org.evensteven.phone.remote.RemoteControlKeyStore.JSON_FILE_NAME
-            ),
-            java.io.File(
-                java.io.File(filesDir, org.evensteven.phone.remote.RemoteControlKeyStore.DIR_NAME),
-                org.evensteven.phone.remote.RemoteControlKeyStore.TXT_FILE_NAME
-            )
-        )
+        // Remote control (#489): the switch-on variant owns the session
+        // manager + pairing store, wires session lifecycle to the
+        // event-stream switch above, and arms the foreground service when
+        // the provisioning marker is present. The switch-off variant is a
+        // no-op and never reads that marker.
+        org.evensteven.phone.labcontrol.LabControl.init(this)
         screeningCoordinator = ScreeningCoordinator(
             snapshots = ScreeningRoleSnapshotSource(this),
             configProvider = { effectiveScreeningConfig },
@@ -527,14 +470,6 @@ class EvenStevenApp : Application() {
             }
             SavedCallAudioRemoval.start(this, callLogRepository)
         }
-        captionSpeeds = CaptionSpeeds(
-            check = if (LiveCaptionsSupport.supported()) captionSpeedCheck(this) else null,
-            stored = settingsRepository::captionSpeed,
-            store = settingsRepository::setCaptionSpeed,
-            // A call, also while another app uses audio, makes the phone look slow.
-            busy = { busyForSpeedCheck() },
-            background = { work -> captionSpeedThread.execute(work) },
-        )
         voipMessageRepository = VoipMessageRepository(this)
         sipAccountRepository.getAccounts().forEach { acc ->
             voipMessageRepository.migrateThreadsForAccountDomain(acc.id, acc.domain)
@@ -677,7 +612,6 @@ class EvenStevenApp : Application() {
              */
             sipEngineFactories = discoverSipEngineFactories(),
             counterJoinSplitSeam = CounterJoinSplitSeamAdapter(),
-            captionSpeeds = { captionSpeeds },
         )
         // #950: the decide path for a notice whose announce intent survived a crash (stored, never announced).
         voipMessageRepository.pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }
@@ -688,17 +622,6 @@ class EvenStevenApp : Application() {
         }
         voipMessageRepository.flushPendingHeldAnnounces()
         voipMessageRepository.announcePendingAnnounces()
-        // #834: measure before a call needs it, never in the call.
-        CoroutineScope(captionSpeedThread.asCoroutineDispatcher()).launch {
-            captionSpeeds.checkByItself(
-                wanted = settingsRepository.settings.map {
-                    it.captionsEnabled && it.captionsEngine in CaptionSpeeds.ENGINES
-                },
-                modelReady = MoonshineModelProvisioner.state.map { it == MoonshineModelProvisioner.State.Ready },
-                inCall = callCoordinator.callState.map { it.hasActiveCall },
-            )
-        }
-
         // #750: refused and failed calls show once, whichever screen asked.
         MainScope().launch {
             CallNotices.relay(
@@ -757,7 +680,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
             )
@@ -766,7 +688,6 @@ class EvenStevenApp : Application() {
             createAppFeatureManager(
                 context = this,
                 fdroidWithoutAmr = BuildConfig.FDROID_WITHOUT_AMR,
-                smsRoleProof = BuildConfig.SMS_ROLE_PROOF,
                 embeddedTailscaleBundled = !BuildConfig.WITHOUT_EMBEDDED_TAILSCALE,
                 listener = { model -> featureReadModel.value = model },
                 store = MapFeatureStateStore(mutableMapOf()),
@@ -779,12 +700,6 @@ class EvenStevenApp : Application() {
     }
 
     /** #1280: a call, also while another app uses audio, would make the speed check look slow. */
-    private fun busyForSpeedCheck(): Boolean {
-        val mode = getSystemService(AudioManager::class.java)?.mode ?: AudioManager.MODE_NORMAL
-        return (::callCoordinator.isInitialized && callCoordinator.callState.value.hasActiveCall) ||
-            mode != AudioManager.MODE_NORMAL
-    }
-
     /**
      * Issue #744 slice 1: the telephony flight recorder hangs on the ONE
      * runtime debug-mode switch. Until #507 lands the port resolves to the
@@ -828,7 +743,7 @@ class EvenStevenApp : Application() {
     /** True when this process is the app's main process (single-writer guard). */
     private fun isMainProcess(): Boolean = currentProcessName() == packageName
 
-    /** True in the NPU captions process (#834, `-PnpuCaptions` builds only). */
+    /** True in the NPU captions process (#834; engine-free and F-Droid builds have none). */
     private fun isNpuProcess(): Boolean = currentProcessName() == "$packageName:npu"
 
     companion object {

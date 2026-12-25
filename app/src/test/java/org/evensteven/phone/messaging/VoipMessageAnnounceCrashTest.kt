@@ -150,7 +150,7 @@ class VoipMessageAnnounceCrashTest {
             File("src/main/java/org/evensteven/phone/EvenStevenApp.kt"),
             File("app/src/main/java/org/evensteven/phone/EvenStevenApp.kt")
         ).first { it.exists() }.readText()
-        val wiring = app.substringAfter("captionSpeeds = { captionSpeeds },")
+        val wiring = app.substringAfter("callCoordinator = UnifiedCallCoordinator(")
         assertTrue("the sweep announces through the existing decide path", wiring.contains("pendingAnnounceSink = { message -> callCoordinator.announceIncomingMessage(message) }"))
         assertTrue("the sweep runs once the decide path exists", wiring.contains("announcePendingAnnounces()"))
     }

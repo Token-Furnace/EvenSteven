@@ -101,7 +101,6 @@ class UpstreamDriftTest(unittest.TestCase):
 
     def test_pins_are_read_from_the_repository(self):
         self.assertIn(("org.linphone", "linphone-sdk-android"), drift.maven_pins(drift.ROOT))
-        self.assertIn(("ai.moonshine", "moonshine-voice"), drift.maven_pins(drift.ROOT))
         self.assertIn("tailscale.com", drift.go_pins(drift.ROOT))
         self.assertIn("openssl/openssl", dict(drift.native_pins(drift.ROOT)))
 

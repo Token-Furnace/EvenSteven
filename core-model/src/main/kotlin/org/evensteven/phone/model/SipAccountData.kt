@@ -116,6 +116,13 @@ data class AccountStatus(
     val sipCode: Int? = null,
     val sipPhrase: String? = null,
     val signInAuthSent: Boolean = false,
+    /**
+     * #1227: true only when the server answered this registration OK
+     * (the engine's Ok registration state; its Ok-equivalent). Refreshing /
+     * send-time REGISTERED stays false so the coordinator never treats a
+     * send-time status as a server answer.
+     */
+    val answered: Boolean = false,
     // #864 part 2: wall-clock ms of the first (still-live) ERROR report for
     // this detail. Appended defaulted field: every existing constructor and
     // copy() keeps compiling unchanged; stamped only by withFailureTime, read

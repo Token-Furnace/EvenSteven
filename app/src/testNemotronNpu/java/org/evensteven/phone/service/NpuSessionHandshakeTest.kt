@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * Plain JVM test: HandshakeLatches is pure Kotlin (no Android/Binder types),
  * which is why it is extracted into its own file. The test source set is only
- * wired for -PnpuCaptions builds, like the classes under test.
+ * wired for builds that compile the classes under test.
  */
 class NpuSessionHandshakeTest {
 

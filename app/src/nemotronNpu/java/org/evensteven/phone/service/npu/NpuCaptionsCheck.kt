@@ -18,11 +18,12 @@ package org.evensteven.phone.service.npu
  *
  * The expensive `:npu` probe verdict is remembered per
  * `Build.FINGERPRINT` + versionCode ([NpuSupportCache]); a crash of the
- * `:npu` process while probing is [Reason.DRIVER_UNAVAILABLE], cached like
- * any other verdict, never a crash of this (main) process. Both
- * questions share that cache: a hardware verdict is never polluted by
- * missing model files, because the file gate is checked before probing
- * in [result] and not at all in [hardwareResult].
+ * `:npu` process while probing is [Reason.DRIVER_UNAVAILABLE], never a
+ * crash of this (main) process. A pass is remembered at once. A failure is
+ * remembered only when it happens again after a later app start: Android may
+ * have ended the `:npu` process for memory, on a phone that can do it. The
+ * two questions have separate memories, so a model that does not open never
+ * makes the phone count as unsupported.
  *
  * Either may block for up to one probe budget on an uncached verdict:
  * call them off the main thread and never on an audio thread.
@@ -32,7 +33,8 @@ interface NpuCaptionsCheck {
     sealed interface Result {
         data object Supported : Result
 
-        data class Unsupported(val reason: Reason) : Result
+        /** [confirmed] is false after the first failed probe: that may have been bad luck. */
+        data class Unsupported(val reason: Reason, val confirmed: Boolean = true) : Result
     }
 
     /** Category-only reasons; [token] is the only form ever logged. */
@@ -57,16 +59,22 @@ interface NpuCaptionsCheck {
  * [DeviceNpuCaptionsCheck.cacheKey]). Only the expensive `:npu` probe
  * verdict is cached; the cheap arm64 / chip-table / model-file gates are
  * re-derived on every call, so pushing model files onto a phone takes
- * effect without an app or OS update while a crashed probe is not retried.
+ * effect without an app or OS update while a probe that failed after two app
+ * starts is not retried.
  */
 interface NpuSupportCache {
     fun get(key: String): NpuCaptionsCheck.Result?
     fun put(key: String, result: NpuCaptionsCheck.Result)
+
+    /** The app start that saw the first failed probe for [key], or null. */
+    fun firstFailure(key: String): String?
+    fun putFirstFailure(key: String, appStart: String)
 }
 
 /** In-memory cache (JVM tests, and a process lifetime default). */
 class MemoryNpuSupportCache : NpuSupportCache {
     private val values = HashMap<String, NpuCaptionsCheck.Result>()
+    private val failures = HashMap<String, String>()
 
     @Synchronized
     override fun get(key: String): NpuCaptionsCheck.Result? = values[key]
@@ -74,5 +82,14 @@ class MemoryNpuSupportCache : NpuSupportCache {
     @Synchronized
     override fun put(key: String, result: NpuCaptionsCheck.Result) {
         values[key] = result
+        failures.remove(key)
+    }
+
+    @Synchronized
+    override fun firstFailure(key: String): String? = failures[key]
+
+    @Synchronized
+    override fun putFirstFailure(key: String, appStart: String) {
+        failures[key] = appStart
     }
 }

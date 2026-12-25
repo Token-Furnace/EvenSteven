@@ -5,6 +5,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 
 /**
@@ -24,7 +25,24 @@ class NpuModelDownloader(
     private val pack: NpuModelPack,
     private val freeBytes: (File) -> Long = File::getUsableSpace,
     private val accepted: Boolean = true,
+    private val create: (File) -> OutputStream = { FileOutputStream(it) },
 ) {
+
+    /** Writing failed, as opposed to a broken archive. */
+    private class WriteFailed(cause: IOException) : IOException(cause)
+
+    private class Checked(private val out: OutputStream) : OutputStream() {
+        override fun write(b: Int) = guard { out.write(b) }
+        override fun write(b: ByteArray, off: Int, len: Int) = guard { out.write(b, off, len) }
+        override fun flush() = guard { out.flush() }
+        override fun close() = guard { out.close() }
+
+        private inline fun guard(block: () -> Unit) = try {
+            block()
+        } catch (e: IOException) {
+            throw WriteFailed(e)
+        }
+    }
 
     class Body(val stream: InputStream, val resumed: Boolean)
 
@@ -50,6 +68,8 @@ class NpuModelDownloader(
         if (pack.licence.needsAcceptance && !accepted) return Outcome.Failed(Reason.ACCEPTANCE)
         if (staged(dir, pack)) return Outcome.Ready
         val parent = archive.parentFile ?: archive
+        // A folder that does not exist yet reports no free space at all.
+        if (!parent.mkdirs() && !parent.isDirectory) return Outcome.Failed(Reason.STORAGE)
         if (freeBytes(parent) < FREE_SPACE_BYTES) return Outcome.Failed(Reason.NO_SPACE)
         val fetch = fetchArchive(archive, isCancelled, onProgress)
         if (fetch != null) return fetch
@@ -68,7 +88,7 @@ class NpuModelDownloader(
     ): Outcome? {
         // Unpacking failed or was cancelled last time: no second download.
         if (archive.length() == pack.archiveBytes && sha256(archive) == pack.archiveSha256) return null
-        val part = File(archive.parentFile, archive.name + ".part")
+        val part = partFile(archive)
         if (part.length() > pack.archiveBytes) part.delete()
         if (part.length() < pack.archiveBytes) {
             val body = try {
@@ -120,7 +140,7 @@ class NpuModelDownloader(
     }
 
     private fun unpack(archive: File, dir: File, isCancelled: () -> Boolean): Outcome? {
-        val stage = File(dir.parentFile, ".npu-stage-${pack.id}")
+        val stage = stageDir(dir, pack)
         stage.deleteRecursively()
         if (!stage.mkdirs()) return Outcome.Failed(Reason.STORAGE)
         try {
@@ -141,7 +161,7 @@ class NpuModelDownloader(
                         }
                         val out = File(stage, pinned.name)
                         val digest = MessageDigest.getInstance("SHA-256")
-                        FileOutputStream(out).use { os ->
+                        Checked(create(out)).use { os ->
                             if (tar.copyTo(os, digest) != entry.size) {
                                 return Outcome.Failed(Reason.CORRUPT)
                             }
@@ -153,6 +173,11 @@ class NpuModelDownloader(
                     }
                 }
             }
+        } catch (_: WriteFailed) {
+            // Ask before the half-written files are removed.
+            val full = freeBytes(stage) < FULL_BYTES
+            stage.deleteRecursively()
+            return Outcome.Failed(if (full) Reason.NO_SPACE else Reason.STORAGE)
         } catch (_: IOException) {
             stage.deleteRecursively()
             return Outcome.Failed(Reason.CORRUPT)
@@ -186,6 +211,10 @@ class NpuModelDownloader(
     }
 
     companion object {
+        internal fun partFile(archive: File) = File(archive.parentFile, archive.name + ".part")
+
+        internal fun stageDir(dir: File, pack: NpuModelPack) = File(dir.parentFile, ".npu-stage-${pack.id}")
+
         fun staged(dir: File, pack: NpuModelPack): Boolean {
             val sentinel = File(dir, ".staged")
             if (!sentinel.isFile || sentinel.readText() != pack.id) return false
@@ -193,6 +222,9 @@ class NpuModelDownloader(
         }
 
         const val FREE_SPACE_BYTES = 1_100_000_000L
+
+        /** Less than this left after a failed write: the phone is full. */
+        private const val FULL_BYTES = 10_000_000L
     }
 
     private fun stopped(isCancelled: () -> Boolean): Outcome? =

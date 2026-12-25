@@ -14,6 +14,8 @@ class NpuModelPackTest {
         val pack = NpuModelPacks.NEMOTRON_35
         assertEquals("SM8750", pack.chip)
         assertEquals(443068258L, pack.archiveBytes)
+        assertEquals("the download text names what is fetched", 443, pack.downloadMb)
+        assertEquals("installed and freed space", 650, pack.totalMb)
         assertEquals("ecb219a8289258d62907dbd941f904afb4857c1f51603955a9568759021f8001", pack.archiveSha256)
         val byName = pack.files.associate { it.name to it }
         assertEquals(29978624L, byName["decoder.bin"]?.bytes)

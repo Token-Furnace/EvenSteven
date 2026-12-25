@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">داده تلفن همراه</string>
     <string name="call_again">تماس دوباره</string>
-    <string name="route_err_remote_emergency">تماس‌های اضطراری از طریق کنترل از راه دور مسدود هستند. با این دستگاه تماس بگیرید.</string>
     <string name="dialpad_line_offline">%1$s آفلاین است</string>
     <string name="dialpad_sim_no_service">%1$s سرویس ندارد</string>
     <string name="dialpad_sim_airplane">%1$s: حالت هواپیما روشن است</string>
@@ -271,6 +270,7 @@
     <string name="sip_video_support_message">سلام پشتیبانی %1$s، لطفاً تماس ویدیویی SIP را در حساب من فعال کنید. هنگام پیشنهاد ویدیو، سرورهای شما %2$s پاسخ می‌دهند. متشکرم.</string>
     <string name="sip_video_open_portal">در پورتال مشتریان %1$s یک تیکت پشتیبانی باز کنید و این پیام را بچسبانید.</string>
     <string name="ts_embedded_sign_in">ورود</string>
+    <string name="ts_embedded_ask_new_signin">درخواست آدرس ورود جدید</string>
     <string name="ts_embedded_login_explainer">برای ورود به Tailnet خود، مرورگر را باز کنید یا پیوند زیر را کپی کنید. نام میزبان دستگاه و URL کنترل در تنظیمات تعیین می‌شوند.</string>
     <string name="ts_embedded_copy">کپی</string>
     <string name="ts_embedded_configure">پیکربندی</string>
@@ -787,13 +787,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">کنترل از طریق %1$s</string>
-    <string name="remote_control_banner_tap_to_end">برای پایان جلسه ضربه بزنید</string>
-    <string name="remote_control_banner_cd">کنترل از راه دور فعال است. برای پایان جلسه ضربه بزنید.</string>
-    <string name="remote_control_settings_title">کنترل از راه دور</string>
-    <string name="remote_control_settings_subtitle">وقتی روشن است، یک کنترل‌کننده جفت‌شده می‌تواند این برنامه را بخواند و کنترل کند. جلسات پس از ۵ دقیقه بی‌کاری منقضی می‌شوند. خاموش کردن آن به هر جلسه فعال پایان می‌دهد.</string>
-    <string name="remote_control_paired_keys">کلیدهای کنترل‌کننده جفت‌شده: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">پشتیبان‌گیری و بازیابی</string>
     <string name="backup_action_title">پشتیبان‌گیری از تنظیمات</string>
@@ -852,10 +845,11 @@
     <string name="captions_title">زیرنویس زنده</string>
     <string name="captions_subtitle">تماس‌های SIP را هنگام صحبت به متن تبدیل کنید و متن را همراه تماس نگه دارید</string>
     <string name="captions_consent_title">زیرنویس زنده روشن شود؟</string>
-    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود. اگر کنترل از راه دور را روشن کنید، دستگاه جفت‌شده می‌تواند آن را بخواند.</string>
+    <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود.</string>
     <string name="captions_consent_confirm">روشن کردن</string>
-    <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «موتور زیرنویس» را در تنظیمات بررسی کنید.</string>
-    <string name="captions_download_size">بارگیری یک‌باره %1$d MB از moonshine.ai. فقط انگلیسی.</string>
+    <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «زیرنویس زنده» را در تنظیمات بررسی کنید.</string>
+    <string name="captions_in_use_by_held_call">این تماس زیرنویس ندارد: تماس در انتظار از آن استفاده می‌کند.</string>
+    <string name="captions_none_this_call">این تماس زیرنویس ندارد.</string>
     <string name="captions_download_progress">در حال بارگیری مدل گفتار: %1$d%% از %2$d MB</string>
     <string name="captions_download_failed_network">بارگیری متوقف شد: اتصال برقرار نیست. دوباره تلاش کنید تا از همان جایی که متوقف شد ادامه یابد.</string>
     <string name="captions_download_failed_space">فضای خالی کافی برای مدل گفتار وجود ندارد.</string>
@@ -870,9 +864,6 @@
     <string name="captions_npu_why">چرا زیرنویس‌ها دردسترس نیستند</string>
     <string name="captions_old_model_title">مدل گفتار قدیمی دیگر استفاده نمی‌شود.</string>
     <string name="captions_old_model_size">%1$d مگابایت</string>
-    <string name="captions_engine_title">موتور زیرنویس</string>
-    <string name="captions_engine_subtitle">موتور روی دستگاه برای تبدیل صدای تماس به متن</string>
-    <string name="captions_engine_auto">خودکار</string>
     <string name="captions_engine_unavailable">در این نسخه در دسترس نیست</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">زیرنویس‌ها هنگام قفل بودن صفحه پنهان‌اند</string>
@@ -892,14 +883,7 @@
     <string name="transcript_this_call">این تماس</string>
     <string name="transcript_engine_fallback_line">موتور: %1$s (%2$s درخواست‌شده در دسترس نیست)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit در این نسخه در دسترس نیست</string>
-    <string name="captions_engine_none_available">هیچ موتور زیرنویسی در این نسخه در دسترس نیست</string>
-    <string name="captions_engine_auto_resolved">خودکار: %1$s</string>
     <string name="captions_engine_download_model">بارگیری مدل</string>
-    <string name="captions_engine_download_needed">بارگیری یک‌باره مدل روی دستگاه</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -943,10 +927,6 @@
     <string name="slow_captions_change">می‌توانید این را در تنظیمات تغییر دهید.</string>
     <string name="slow_captions_setting_title">اگر این تلفن برای هر دو طرف خیلی کند باشد</string>
     <string name="slow_captions_ask">هنگام تماس از من بپرس</string>
-    <string name="caption_speed_fast">این تلفن می‌تواند برای هر دو طرف زیرنویس بسازد</string>
-    <string name="caption_speed_slow">این تلفن هر بار فقط برای یک طرف می‌تواند زیرنویس بسازد</string>
-    <string name="caption_speed_unknown">سرعت زیرنویس: هنوز بررسی نشده</string>
-    <string name="caption_speed_check_again">بررسی دوباره</string>
     <string name="transcript_near_pending">صحبت‌های شما هنوز در حال تبدیل به متن است</string>
     <string name="transcript_near_failed">صحبت‌های شما به متن تبدیل نشد</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

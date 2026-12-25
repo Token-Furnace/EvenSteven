@@ -27,8 +27,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.RandomAccessFile
 import org.evensteven.phone.R
-import org.evensteven.phone.appseam.AppSeamMoonshineStub
-import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.DialpadSkin
 import androidx.compose.ui.test.assertIsSelected
 import org.evensteven.phone.model.SlowPhoneCaptions
@@ -69,16 +67,16 @@ class CaptionsSettingsUiTest {
     }
 
     @Test
-    fun consent_showsDownloadSizeOnlyWhenNeeded_andConfirms() {
+    fun consent_showsDownloadSize_andConfirms() {
         var confirmed = 0
         composeRule.setContent {
             MaterialTheme {
-                CaptionsConsentDialog(downloadNeeded = true, onConfirm = { confirmed++ }, onDismiss = {})
+                CaptionsConsentDialog(npuPack = NpuModelPacks.selected(), onConfirm = { confirmed++ }, onDismiss = {})
             }
         }
 
         composeRule.onNodeWithText(
-            context.getString(R.string.captions_download_size, CAPTIONS_MODEL_MB)
+            context.getString(R.string.npu_consent_size, NpuModelPacks.selected().downloadMb)
         ).assertExists()
         composeRule.onNodeWithTag("settings_captions_consent_confirm").performClick()
         assertEquals(1, confirmed)
@@ -91,14 +89,11 @@ class CaptionsSettingsUiTest {
     private fun slowSettings(
         choice: SlowPhoneCaptions,
         calls: MutableList<String>,
-        speed: CaptionSpeed = CaptionSpeed.SLOW,
     ) = composeRule.setContent {
         MaterialTheme {
             SlowPhoneCaptionsSettings(
-                speed = speed,
                 choice = choice,
                 onChoose = { calls += it.name },
-                onCheckAgain = { calls += "check" },
             )
         }
     }
@@ -106,12 +101,10 @@ class CaptionsSettingsUiTest {
     @Test
     fun slowPhone_changesAtOnce() {
         val calls = mutableListOf<String>()
-        slowSettings(SlowPhoneCaptions.ASK, calls = calls, speed = CaptionSpeed.UNKNOWN)
+        slowSettings(SlowPhoneCaptions.ASK, calls = calls)
 
-        composeRule.onNodeWithText(context.getString(R.string.caption_speed_unknown)).assertIsDisplayed()
         composeRule.onNodeWithTag("settings_slow_captions_other_person_only").performClick()
-        composeRule.onNodeWithTag("settings_caption_speed_check").performClick()
-        assertEquals(listOf("OTHER_PERSON_ONLY", "check"), calls)
+        assertEquals(listOf("OTHER_PERSON_ONLY"), calls)
     }
 
     // #834 NPU gate: the unavailable row answers with the dialog, never turns captions on.
@@ -186,7 +179,6 @@ class CaptionsSettingsUiTest {
                         onShowPrivacyNotice = {},
                         showSipLogs = false,
                         onToggleSipLogs = {},
-                        moonshineFlag = AppSeamMoonshineStub,
                         captionsSupported = { false },
                     )
                 }
@@ -198,12 +190,11 @@ class CaptionsSettingsUiTest {
         composeRule.onNodeWithTag("settings_captions_npu_dialog_close").performClick()
         assertEquals(emptyList<Boolean>(), calls)
         composeRule.onAllNodesWithTag("settings_captions_switch").assertCountEquals(0)
-        composeRule.onAllNodesWithTag("settings_captions_engine_row").assertCountEquals(0)
         composeRule.onAllNodesWithTag("settings_captions_experimental").assertCountEquals(0)
     }
 
     @Test
-    fun npu_sectionSupported_true_keepsTheOldBehaviour() {
+    fun npu_sectionSupported_showsTheSwitch() {
         composeRule.setContent {
             MaterialTheme {
                 // As in the app: the section is taller than the screen and scrolls.
@@ -235,7 +226,6 @@ class CaptionsSettingsUiTest {
                         onShowPrivacyNotice = {},
                         showSipLogs = false,
                         onToggleSipLogs = {},
-                        moonshineFlag = AppSeamMoonshineStub,
                         captionsSupported = { true },
                     )
                 }
@@ -244,7 +234,6 @@ class CaptionsSettingsUiTest {
 
         composeRule.onNodeWithTag("settings_captions_switch").assertExists()
         composeRule.onAllNodesWithTag("settings_captions_unavailable_row").assertCountEquals(0)
-        composeRule.onNodeWithTag("settings_captions_engine_row").assertExists()
     }
 
     private fun oldModelRows(): Int =
@@ -252,10 +241,7 @@ class CaptionsSettingsUiTest {
 
     @Test
     fun npu_oldModelRow_shownWithSize_andRemovedByTap() {
-        val folder = File(
-            context.filesDir,
-            "models/moonshine/${org.evensteven.phone.service.moonshine.MoonshineModelManifest.MODEL_DIR_NAME}",
-        )
+        val folder = oldMoonshineModelDir(context)
         folder.mkdirs()
         File(folder, "model.bin").writeBytes(ByteArray(1_500_000))
         try {
@@ -322,9 +308,7 @@ class CaptionsSettingsUiTest {
                             onShowPrivacyNotice = {},
                             showSipLogs = false,
                             onToggleSipLogs = {},
-                            moonshineFlag = AppSeamMoonshineStub,
                             captionsSupported = { true },
-                            npuEngine = true,
                             npuBlock = { NpuCaptionSettingsSection() },
                         )
                     }

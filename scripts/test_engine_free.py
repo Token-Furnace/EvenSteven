@@ -62,6 +62,12 @@ class EngineFreeBoundary(unittest.TestCase):
         p = self.root / rel
         p.write_text(p.read_text() + text)
 
+    def replace(self, rel, old, new):
+        p = self.root / rel
+        text = p.read_text()
+        self.assertEqual(1, text.count(old), old)
+        p.write_text(text.replace(old, new))
+
     APP_BUILD = "app/build.gradle.kts"
 
     def move_statement_out_of_guard(self, pattern, needle):
@@ -319,7 +325,7 @@ class EngineFreeBoundary(unittest.TestCase):
 
     def test_unguarded_jniLibs_srcDir_fails(self):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked-jni")\n')
-        self.assert_problem("jniLibs.srcDir outside the baresipNative/nemotronNpu guard")
+        self.assert_problem("jniLibs.srcDir outside the baresipNative/npuCaptions guard")
 
     def test_unguarded_native_cmake_path_fails(self):
         self.append(
@@ -350,36 +356,22 @@ class EngineFreeBoundary(unittest.TestCase):
         )
         self.assert_problem("native CMake path is not guarded by !engineFree")
 
-    def test_moonshine_aar_outside_its_guard_fails(self):
-        self.append(
-            "app/build.gradle.kts",
-            '\nimplementation("ai.moonshine:moonshine-voice:0.1.6")\n',
-        )
-        self.assert_problem("ai.moonshine:moonshine-voice is not guarded by if (moonshineEngine)")
-
     def test_moonshine_import_in_main_fails(self):
         self.append(
             APP_MAIN_APP,
             "\nimport ai.moonshine.voice.Transcriber\n",
         )
-        self.assert_problem("ai.moonshine import outside moonshineFull")
+        self.assert_problem("ai.moonshine import of a removed caption engine")
 
-    def test_moonshine_compile_only_fails(self):
-        self.append(
-            "app/build.gradle.kts",
-            '\nif (moonshineEngine) { compileOnly(libs.moonshine.voice) }\n',
-        )
-        self.assert_problem("smuggles Moonshine through compileOnly")
+    def test_captions_in_engine_free_build_fails(self):
+        self.replace("app/build.gradle.kts", "val npuCaptions = !engineFree && !fdroidWithoutAmr",
+                     "val npuCaptions = !fdroidWithoutAmr")
+        self.assert_problem("does not decide captions by")
 
-    def test_flipped_moonshine_combo_guard_fails(self):
-        text = (self.root / "app/build.gradle.kts").read_text(encoding="utf-8")
-        flipped = text.replace(
-            "if (moonshineEngine && fdroidWithoutAmr) {",
-            "if (!moonshineEngine && fdroidWithoutAmr) {",
-        )
-        assert flipped != text
-        (self.root / "app/build.gradle.kts").write_text(flipped, encoding="utf-8")
-        self.assert_problem("does not reject -PmoonshineEngine with -PfdroidWithoutAmr=true")
+    def test_sherpa_aar_without_guard_fails(self):
+        self.replace("app/build.gradle.kts", "if (npuCaptions && npuCaptionsProblem == null)",
+                     "if (npuCaptionsProblem == null)")
+        self.assert_problem("sherpa AAR is not guarded by npuCaptions")
 
     def test_pickfirst_libbaresip_fails(self):
         self.append("app/build.gradle.kts", '\npickFirsts += listOf("lib/arm64-v8a/libbaresip.so")\n')
@@ -566,7 +558,7 @@ class EngineFreeBoundary(unittest.TestCase):
 
     def test_e_jnilibs_real_unguarded_still_fails(self):
         self.append("app/build.gradle.kts", '\njniLibs.srcDir("../leaked")\n')
-        self.assert_problem("jniLibs.srcDir outside the baresipNative/nemotronNpu guard")
+        self.assert_problem("jniLibs.srcDir outside the baresipNative/npuCaptions guard")
 
     # --- #25 audit false negatives (2026-12-20 triple-check) -----------------
 

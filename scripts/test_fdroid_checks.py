@@ -118,24 +118,14 @@ class MutationTests(Case):
         )
         self.fails("current_version_matches_gradle")
 
-    def test_recipe_enabling_moonshine_fails(self):
-        # K11: the F-Droid recipe must never turn the Moonshine AAR on.
+    def test_npu_captions_in_fdroid_build_fails(self):
+        # #834: Qualcomm runtime files never ship in the F-Droid build.
         self.mutate(
-            "fdroid/org.evensteven.phone.yml",
-            "fdroidWithoutAmr=true",
-            "fdroidWithoutAmr=true -PmoonshineEngine",
+            "app/build.gradle.kts",
+            "val npuCaptions = !engineFree && !fdroidWithoutAmr",
+            "val npuCaptions = !engineFree",
         )
-        self.fails("recipe_never_enables_moonshine")
-
-    def test_recipe_enabling_npu_captions_fails(self):
-        # #834 release wiring: the F-Droid recipe must never turn the NPU
-        # captions switch on (Qualcomm runtime files never ship there).
-        self.mutate(
-            "fdroid/org.evensteven.phone.yml",
-            "fdroidWithoutAmr=true",
-            "fdroidWithoutAmr=true -PnpuCaptions=/npu-captions",
-        )
-        self.fails("recipe_never_enables_npu_captions")
+        self.fails("fdroid_builds_have_no_npu_captions")
 
     def test_amr_removal_missing(self):
         self.mutate(

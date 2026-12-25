@@ -11,11 +11,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.R
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner
 
 /**
  * Settings captions on a phone without a supported NPU (#834): the row answers
@@ -58,7 +58,7 @@ internal fun CaptionsOldMoonshineModelRow() {
             sizeMb = mb,
             onDelete = {
                 scope.launch {
-                    withContext(Dispatchers.IO) { MoonshineModelProvisioner.delete(context) }
+                    withContext(Dispatchers.IO) { oldMoonshineModelDir(context).deleteRecursively() }
                     oldModelMb = withContext(Dispatchers.IO) { oldModelMegabytes(context) }
                 }
             },
@@ -66,9 +66,13 @@ internal fun CaptionsOldMoonshineModelRow() {
     }
 }
 
+/** Where versions with the Moonshine engine kept its model (removed in #1299). */
+internal fun oldMoonshineModelDir(context: Context): File =
+    File(context.filesDir, "models/moonshine/medium-streaming-en")
+
 /** The Moonshine model folder's real size on disk in MB, null when absent. */
 private fun oldModelMegabytes(context: Context): Int? {
-    val dir = MoonshineModelProvisioner.modelDir(context)
+    val dir = oldMoonshineModelDir(context)
     if (!dir.isDirectory) return null
     val bytes = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     return (bytes / 1_000_000).toInt().coerceAtLeast(1)

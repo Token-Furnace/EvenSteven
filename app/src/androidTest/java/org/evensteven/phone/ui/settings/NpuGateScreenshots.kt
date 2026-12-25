@@ -96,10 +96,7 @@ class NpuGateScreenshots {
     }
 
     private fun withOldModel(block: () -> Unit) {
-        val folder = File(
-            context.filesDir,
-            "models/moonshine/${org.evensteven.phone.service.moonshine.MoonshineModelManifest.MODEL_DIR_NAME}",
-        )
+        val folder = oldMoonshineModelDir(context)
         folder.mkdirs()
         File(folder, "model.bin").writeBytes(ByteArray(2_500_000))
         try {

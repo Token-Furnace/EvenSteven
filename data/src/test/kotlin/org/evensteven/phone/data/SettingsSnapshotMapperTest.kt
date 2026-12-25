@@ -1,10 +1,8 @@
 package org.evensteven.phone.data
 
 import org.evensteven.phone.model.SlowPhoneCaptions
-import org.evensteven.phone.model.CaptionSpeed
 import org.evensteven.phone.model.AudioCodecPreference
 import org.evensteven.phone.model.CallLineId
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.DialpadCallButtonMode
 import org.evensteven.phone.model.DialpadSkin
 import org.evensteven.phone.model.ListTapBehavior
@@ -286,15 +284,18 @@ class SettingsSnapshotMapperTest {
     }
 
     @Test
-    fun captionsEngine_decodesStoredNameWithAutoFallback() {
-        assertEquals(CaptionsEngine.AUTO, SettingsSnapshotMapper.map(emptyMap()).captionsEngine)
-        assertEquals(
-            CaptionsEngine.MOONSHINE,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "MOONSHINE")).captionsEngine
+    fun `settings of the removed caption engines are ignored`() {
+        // Written by versions with a choice of engines and a speed check (#1299).
+        val old = mapOf(
+            SettingsSnapshotMapper.KEY_CAPTIONS to true,
+            "captions_engine" to "MLKIT_ADVANCED",
+            SettingsSnapshotMapper.KEY_CAPTION_SPEED to "SLOW",
+            SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY to "engine-1",
+            SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND to 2,
         )
         assertEquals(
-            CaptionsEngine.AUTO,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS_ENGINE to "NOT_AN_ENGINE")).captionsEngine
+            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTIONS to true)),
+            SettingsSnapshotMapper.map(old),
         )
     }
 
@@ -318,25 +319,6 @@ class SettingsSnapshotMapperTest {
         listOf(null, "", "my_side_later", "MY_SIDE_LATER", "SOMETHING_NEW", 1, true).forEach {
             assertEquals(SlowPhoneCaptions.ASK, read(it))
         }
-    }
-
-    @Test
-    fun captionSpeed_readsResultWithItsEngineKey_unknownByDefault() {
-        assertEquals(CaptionSpeed.UNKNOWN, SettingsSnapshotMapper.map(emptyMap()).captionSpeed)
-        val stored = SettingsSnapshotMapper.map(
-            mapOf(
-                SettingsSnapshotMapper.KEY_CAPTION_SPEED to "SLOW",
-                SettingsSnapshotMapper.KEY_CAPTION_SPEED_KEY to "engine-1",
-                SettingsSnapshotMapper.KEY_CAPTION_CALLS_BEHIND to 2,
-            )
-        )
-        assertEquals(CaptionSpeed.SLOW, stored.captionSpeed)
-        assertEquals("engine-1", stored.captionSpeedKey)
-        assertEquals(2, stored.captionCallsBehind)
-        assertEquals(
-            CaptionSpeed.UNKNOWN,
-            SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_CAPTION_SPEED to "TURBO")).captionSpeed
-        )
     }
 
     @Test

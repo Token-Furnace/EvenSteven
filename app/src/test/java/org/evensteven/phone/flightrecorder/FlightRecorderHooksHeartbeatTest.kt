@@ -91,7 +91,7 @@ class FlightRecorderHooksHeartbeatTest {
         }
     }
 
-    /** Release builds have no SMS state reader: say "unavailable", never "role not held". */
+    /** Release builds have no SMS state answer: say "unavailable", never "role not held". */
     @Test
     fun unreadableSmsStateIsRecordedAsUnavailable() {
         val root = File("/var/tmp/opencode/flight-unavailable-${System.nanoTime()}").apply { mkdirs() }
@@ -125,11 +125,11 @@ class FlightRecorderHooksHeartbeatTest {
         }
     }
 
-    /** The reader is compiled into smsRoleProof builds and into no other build. */
+    /** The carrier SMS state reader ships in every build now that SMS modules always link. */
     @Test
-    fun smsStateReaderExistsOnlyInProofBuilds() {
+    fun smsStateReaderExistsInEveryBuild() {
         val reader = FlightSmsStateReader.load(javaClass.classLoader)
-        assertEquals(org.evensteven.phone.BuildConfig.SMS_ROLE_PROOF, reader != null)
+        assertTrue("carrier SMS state reader must be present", reader != null)
     }
 
     @Test

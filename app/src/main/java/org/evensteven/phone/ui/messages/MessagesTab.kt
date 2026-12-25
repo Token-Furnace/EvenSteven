@@ -10,10 +10,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import java.io.File
-import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.core.content.ContextCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,7 +65,6 @@ import org.evensteven.smsprovider.SmsSubscriptionEligibility
 import org.evensteven.smsprovider.SmsSubscriptionCandidate
 import org.evensteven.smsprovider.SmsSubscriptionEligibilityDecision
 import org.evensteven.phone.data.SimInventory
-import org.evensteven.phone.data.BoundSimLine
 import org.evensteven.phone.ui.components.LinePickerDialog
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.AvailableLinesSnapshot
@@ -293,48 +290,16 @@ fun NewMessageUiState.draftRecordOrNull(): DialogDraftRecord? =
         null
     }
 
-/**
- * Live active subscription ids, fail-closed empty (Refs #41). Mirrors the proof
- * flavor's candidatesNow() subscription evidence without referencing smsRoleProof
- * sources: a disabled/removed SIM must never pass as eligible.
- */
-private fun activeSubscriptionIds(context: Context): Set<Int> {
-    // Explicit permission gate (lint MissingPermission): without
-    // READ_PHONE_STATE the answer is fail-closed empty, same as the
-    // runCatching fallback below.
-    if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_PHONE_STATE) !=
-        PackageManager.PERMISSION_GRANTED
-    ) {
-        return emptySet()
-    }
-    return runCatching {
-        android.telephony.SubscriptionManager.from(context)?.activeSubscriptionInfoList
-            ?.map { it.subscriptionId }?.toSet()
-    }.getOrNull().orEmpty()
-}
-
-/**
- * Eligibility candidates exactly like the carrier send stack builds them:
- * bindings with subscriptionId >= 0, smsCapable = enabled = live active subscription.
- */
-private fun simCandidates(simInventory: SimInventory, context: Context): List<SmsSubscriptionCandidate> {
-    val active = activeSubscriptionIds(context.applicationContext)
-    return simInventory.bindings.mapNotNull { binding: BoundSimLine<*> ->
-        binding.subscriptionId?.takeIf { it >= 0 }?.let { subId ->
-            SmsSubscriptionCandidate(
-                subId, binding.descriptor.slotIndex,
-                smsCapable = subId in active, enabled = subId in active,
-            )
-        }
-    }.distinctBy { it.subscriptionId }
-}
+/** Eligibility candidates for texting come from active subscriptions, not from the call inventory. */
+private fun simCandidates(context: Context): List<SmsSubscriptionCandidate> =
+    org.evensteven.phone.sms.textSimCandidates(context)
 
 /** Pre-send SIM-loss gate verdict for [chosenSubId] (Refs #41). */
 private fun simLossGateFor(chosenSubId: Int, context: Context, simInventory: SimInventory): SimLossGate {
-    val label = simInventory.bindings.firstOrNull { it.subscriptionId == chosenSubId }
-        ?.descriptor?.effectiveLabel
+    val label = org.evensteven.phone.sms.textSimLines(context, simInventory)
+        .firstOrNull { it.subscriptionId == chosenSubId }?.descriptor?.effectiveLabel
     val roleReadyNow = SmsRoleSupportHolder.actionFor(context) == org.evensteven.phone.ui.sms.SmsRoleAction.ALREADY_HELD
-    val decision = SmsSubscriptionEligibility.decide(simCandidates(simInventory, context), chosenSubId, roleReadyNow)
+    val decision = SmsSubscriptionEligibility.decide(simCandidates(context), chosenSubId, roleReadyNow)
     return simLossBlock(decision, chosenSubId, label)
 }
 
@@ -466,8 +431,9 @@ fun MessageThreadSheet(
 
     // --- Sim-loss pre-send gate (issue #41) ---
     // For carrier threads, gate the chosen line before any send attempt.
-    // Candidates exactly like SmsRoleEntries.candidatesNow(): bindings from simInventory
-    // with subscriptionId>=0, smsCapable=enabled= subId in activeSubscriptionInfoList ids.
+    // Candidates exactly like the carrier send stack builds them now: active
+    // subscriptions through textSimCandidates, so a SIM the call inventory
+    // cannot name still gates correctly without the phone role (#1299 merge).
     val simLossGate by remember(conversation, simInventory, effectiveState.draft) {
         mutableStateOf<SimLossGate?>(null)
     }
@@ -958,9 +924,10 @@ fun MessageThreadSheet(
 
     // Line picker for sim-loss recovery (Refs #41)
     if (showLinePicker) {
-        val availableLines = remember(simInventory) {
+        val textSims = remember(simInventory) { org.evensteven.phone.sms.textSimLines(context, simInventory) }
+        val availableLines = remember(textSims) {
             AvailableLinesSnapshot(
-                sims = simInventory.bindings.map { it.descriptor },
+                sims = textSims.map { it.descriptor },
                 sips = emptyList()
             )
         }
@@ -973,8 +940,7 @@ fun MessageThreadSheet(
                 when (chosenLine) {
                     is CallLineId.Sim -> {
                         // Find the subscriptionId for this SIM
-                        val subId = simInventory.bindings
-                            .firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId?.takeIf { it >= 0 }
+                        val subId = textSims.firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId
                         subId?.let { newSubId ->
                             // Update the conversation's accountId to the new choice
                             // The pre-send gate will re-check on next Send tap
@@ -1095,9 +1061,8 @@ fun NewSipMessageDialog(
     // time is authoritative, so they present as REGISTERED for canSend.
     // Only SIMs that are there now: a gone SIM must not remain sendable (Refs #41).
     val senderOptions = remember(sipAccounts, sipStatuses, carrierOptions, simInventory) {
-        val availableSims = simInventory.bindings
-            .mapNotNull { binding -> binding.subscriptionId?.takeIf { it >= 0 }?.let { "carrier:$it" } }
-            .toSet()
+        val availableSims = org.evensteven.phone.sms.textSimLines(dialogContext, simInventory)
+            .map { "carrier:${it.subscriptionId}" }.toSet()
         sipAccounts.toEnabledAccountOptions(sipStatuses) +
             carrierOptions.filter { !it.id.startsWith("carrier:") || it.id in availableSims }
     }
@@ -1382,9 +1347,10 @@ fun NewSipMessageDialog(
 
     // Line picker for sim-loss recovery (Refs #41)
     if (showLinePicker) {
-        val availableLines = remember(simInventory) {
+        val textSims = remember(simInventory) { org.evensteven.phone.sms.textSimLines(dialogContext, simInventory) }
+        val availableLines = remember(textSims) {
             AvailableLinesSnapshot(
-                sims = simInventory.bindings.map { it.descriptor },
+                sims = textSims.map { it.descriptor },
                 sips = emptyList()
             )
         }
@@ -1396,8 +1362,7 @@ fun NewSipMessageDialog(
                 showLinePicker = false
                 when (chosenLine) {
                     is CallLineId.Sim -> {
-                        val subId = simInventory.bindings
-                            .firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId?.takeIf { it >= 0 }
+                        val subId = textSims.firstOrNull { it.descriptor.id == chosenLine }?.subscriptionId
                         subId?.let { newSubId ->
                             onEvent(NewMessageUiEvent.AccountSelected("carrier:$newSubId", RegistrationKind.REGISTERED))
                         }

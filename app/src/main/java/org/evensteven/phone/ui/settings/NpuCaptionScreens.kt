@@ -60,7 +60,7 @@ internal fun NpuLicenceScreen(
                 )
                 Text(stringResource(R.string.npu_licence_between_body))
                 Text(
-                    stringResource(R.string.npu_licence_download, pack.totalMb, pack.url),
+                    stringResource(R.string.npu_licence_download, pack.downloadMb, pack.url),
                     modifier = Modifier.padding(top = 12.dp),
                 )
                 Text(

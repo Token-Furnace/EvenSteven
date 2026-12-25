@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">נתונים סלולריים</string>
     <string name="call_again">התקשרות חוזרת</string>
-    <string name="route_err_remote_emergency">שיחות חירום חסומות משליטה מרחוק. חייגו במכשיר זה.</string>
     <string name="dialpad_line_offline">%1$s לא מקוון</string>
     <string name="dialpad_sim_no_service">אין שירות עבור %1$s</string>
     <string name="dialpad_sim_airplane">%1$s: מצב טיסה פעיל</string>
@@ -279,6 +278,7 @@
     <string name="sip_video_support_message">שלום תמיכת %1$s, נא להפעיל שיחות וידאו SIP בחשבוני. כשמוצע וידאו, השרתים שלכם עונים %2$s. תודה.</string>
     <string name="sip_video_open_portal">פתחו כרטיס תמיכה בפורטל הלקוחות של %1$s והדביקו הודעה זו.</string>
     <string name="ts_embedded_sign_in">התחבר</string>
+    <string name="ts_embedded_ask_new_signin">בקש כתובת כניסה חדשה</string>
     <string name="ts_embedded_login_explainer">כדי להתחבר ל-Tailnet שלך, פתח את הדפדפן או העתק את הקישור שלמטה. שם המארח של המכשיר וכתובת ה-control מוגדרים בהגדרות.</string>
     <string name="ts_embedded_copy">העתק</string>
     <string name="ts_embedded_configure">הגדרות</string>
@@ -800,13 +800,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">נשלט דרך %1$s</string>
-    <string name="remote_control_banner_tap_to_end">הקש כדי לסיים את ההפעלה</string>
-    <string name="remote_control_banner_cd">השליטה מרחוק פעילה. הקש כדי לסיים את ההפעלה.</string>
-    <string name="remote_control_settings_title">שליטה מרחוק</string>
-    <string name="remote_control_settings_subtitle">כשמופעל, בקר מותאם יכול לקרוא ולשלוט באפליקציה זו. ההפעלות פגות לאחר 5 דקות של חוסר פעילות. כיבוי מסיים כל הפעלה פעילה.</string>
-    <string name="remote_control_paired_keys">מפתחות בקר מותאמים: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">גיבוי ושחזור</string>
     <string name="backup_action_title">גיבוי הגדרות</string>
@@ -865,10 +858,11 @@
     <string name="captions_title">כתוביות בזמן אמת</string>
     <string name="captions_subtitle">הפיכת שיחות SIP לטקסט תוך כדי דיבור ושמירת הטקסט עם השיחה</string>
     <string name="captions_consent_title">להפעיל כתוביות בזמן אמת?</string>
-    <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד. אם תפעילו שליטה מרחוק, מכשיר מותאם יוכל לקרוא אותו.</string>
+    <string name="captions_consent_body">מה שאתם והצד השני אומרים בשיחות SIP הופך לטקסט בטלפון הזה ונשמר עם השיחה עד שתמחקו את השיחה. הצד השני לא מקבל על כך הודעה. ספרו לו, ובקשו קודם רשות במקום שהחוק דורש זאת.\n\nהטקסט לא נשלח לאף אחד.</string>
     <string name="captions_consent_confirm">הפעלה</string>
-    <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"מנוע כתוביות\" בהגדרות.</string>
-    <string name="captions_download_size">הורדה חד-פעמית של %1$d MB מ-moonshine.ai. אנגלית בלבד.</string>
+    <string name="captions_no_engine">אין כתוביות בזמן אמת: מנוע הדיבור לא מוכן. בדקו את \"כתוביות בזמן אמת\" בהגדרות.</string>
+    <string name="captions_in_use_by_held_call">אין כתוביות בשיחה הזו: השיחה שבהמתנה משתמשת בהן.</string>
+    <string name="captions_none_this_call">אין כתוביות בשיחה הזו.</string>
     <string name="captions_download_progress">מוריד מודל דיבור: %1$d%% מתוך %2$d MB</string>
     <string name="captions_download_failed_network">ההורדה נעצרה: אין חיבור. נסו שוב כדי להמשיך מהמקום שבו נעצרה.</string>
     <string name="captions_download_failed_space">אין מספיק שטח אחסון פנוי למודל הדיבור.</string>
@@ -883,9 +877,6 @@
     <string name="captions_npu_why">למה כתוביות לא זמינות</string>
     <string name="captions_old_model_title">מודל הדיבור הישן כבר לא בשימוש.</string>
     <string name="captions_old_model_size">%1$d מ״ב</string>
-    <string name="captions_engine_title">מנוע כתוביות</string>
-    <string name="captions_engine_subtitle">מנוע במכשיר שמשמש לתמלול השמע של שיחות</string>
-    <string name="captions_engine_auto">אוטומטי</string>
     <string name="captions_engine_unavailable">לא זמין בגרסה הזו</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">הכתוביות מוסתרות כשהמסך נעול</string>
@@ -905,14 +896,7 @@
     <string name="transcript_this_call">השיחה הזו</string>
     <string name="transcript_engine_fallback_line">מנוע: %1$s (%2$s שהתבקש לא זמין)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit לא זמין בגרסה הזו</string>
-    <string name="captions_engine_none_available">אין מנוע כתוביות זמין בגרסה הזו</string>
-    <string name="captions_engine_auto_resolved">אוטומטי: %1$s</string>
     <string name="captions_engine_download_model">הורדת מודל</string>
-    <string name="captions_engine_download_needed">הורדה חד-פעמית של מודל למכשיר</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -956,10 +940,6 @@
     <string name="slow_captions_change">אפשר לשנות זאת בהגדרות.</string>
     <string name="slow_captions_setting_title">אם הטלפון הזה איטי מדי לשני הצדדים</string>
     <string name="slow_captions_ask">לשאול אותי במהלך שיחה</string>
-    <string name="caption_speed_fast">הטלפון הזה יכול להציג כתוביות לשני הצדדים</string>
-    <string name="caption_speed_slow">הטלפון הזה יכול להציג כתוביות לצד אחד בכל פעם</string>
-    <string name="caption_speed_unknown">מהירות הכתוביות: עדיין לא נבדקה</string>
-    <string name="caption_speed_check_again">בדיקה חוזרת</string>
     <string name="transcript_near_pending">הצד שלך עדיין בתמלול</string>
     <string name="transcript_near_failed">לא ניתן היה לתמלל את הצד שלך</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

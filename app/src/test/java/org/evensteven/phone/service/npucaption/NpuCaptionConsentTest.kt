@@ -1,6 +1,8 @@
 package org.evensteven.phone.service.npucaption
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -19,6 +21,13 @@ class NpuCaptionConsentTest {
             download = { events += "download" },
         )
         assertEquals(listOf("record", "download"), events)
+    }
+
+    @Test
+    fun tryAgain_goesOnOnlyWithAgreementAndCaptionsOn() {
+        assertTrue(NpuCaptionConsent.mayResume(captionsOn = true, agreed = true))
+        assertFalse(NpuCaptionConsent.mayResume(captionsOn = false, agreed = true))
+        assertFalse(NpuCaptionConsent.mayResume(captionsOn = true, agreed = false))
     }
 
     @Test

@@ -398,7 +398,8 @@
       "conditions": "Bottom navigation bar; default tab (MainNavigationDefaults.DEFAULT_TAB)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=0},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=1},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -467,7 +468,8 @@
       "conditions": "Bottom navigation bar",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
       "codeRefAlso": [
-        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`"
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=2},label={Text(stringResource(R.string.tab}`",
+        "app/src/main/java/org/evensteven/phone/ui/MainActivity.kt#`snapshotNav|call:NavigationBarItem|onClick={selectedTab=3},label={Text(stringResource(R.string.tab}`"
       ]
     },
     {
@@ -2267,10 +2269,10 @@
       "actions": [
         "tap -> onTapToEnd() ends the remote-control session"
       ],
-      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar",
-      "codeRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
-      "dataSource": "RemoteControlSessionManager.state (indicatorRequired, activeSessionCount, activeTransports)",
-      "dataRef": "app/src/main/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
+      "codePath": "RemoteControlIndicatorBanner Surface clickable { onTapToEnd() } in MainActivity topBar (switch-on builds; via LabBanner seam)",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlIndicator.kt#`RemoteControlIndicatorBanner|mod:clickable|onTapToEnd()`",
+      "dataSource": "RemoteControlSessionManager.state via LabControlHolder (indicatorRequired, activeSessionCount, activeTransports)",
+      "dataRef": "app/src/remoteControlOn/java/org/evensteven/phone/remote/RemoteControlSessionManager.kt#`expireSession`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",

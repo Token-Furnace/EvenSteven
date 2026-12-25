@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">モバイルデータ</string>
     <string name="call_again">もう一度発信</string>
-    <string name="route_err_remote_emergency">緊急通報はリモート操作では発信できません。この端末から発信してください。</string>
     <string name="dialpad_line_offline">%1$s はオフラインです</string>
     <string name="dialpad_sim_no_service">%1$s は圏外です</string>
     <string name="dialpad_sim_airplane">%1$s: 機内モードがオンです</string>
@@ -267,6 +266,7 @@
     <string name="sip_video_support_message">%1$s サポート様、SIP ビデオ通話を私のアカウントで有効にしてください。ビデオが提案されると、サーバーから %2$s と返信されます。よろしくお願いします。</string>
     <string name="sip_video_open_portal">%1$s の顧客ポータルでサポートチケットを開き、このメッセージを貼り付けてください。</string>
     <string name="ts_embedded_sign_in">ログイン</string>
+    <string name="ts_embedded_ask_new_signin">新しいサインインアドレスを要求</string>
     <string name="ts_embedded_login_explainer">Tailnet にサインインするには、ブラウザーを開くか下のリンクをコピーしてください。デバイス名とコントロール URL は設定で指定します。</string>
     <string name="ts_embedded_copy">コピー</string>
     <string name="ts_embedded_configure">設定</string>
@@ -767,13 +767,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">%1$s 経由で制御中</string>
-    <string name="remote_control_banner_tap_to_end">タップしてセッションを終了</string>
-    <string name="remote_control_banner_cd">リモートコントロールが有効です。タップしてセッションを終了します。</string>
-    <string name="remote_control_settings_title">リモートコントロール</string>
-    <string name="remote_control_settings_subtitle">オンにすると、ペアリング済みコントローラーでこのアプリを読み取り、操作できます。セッションは5分間のアイドルでタイムアウトします。オフにするとアクティブなセッションがすべて終了します。</string>
-    <string name="remote_control_paired_keys">ペアリング済みコントローラーキー: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">バックアップと復元</string>
     <string name="backup_action_title">設定をバックアップ</string>
@@ -832,10 +825,11 @@
     <string name="captions_title">ライブ字幕</string>
     <string name="captions_subtitle">通話しながらSIP通話を文字に変換し、テキストを通話と一緒に保存します</string>
     <string name="captions_consent_title">ライブ字幕をオンにしますか？</string>
-    <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。リモートコントロールをオンにすると、ペア設定した端末がテキストを読めるようになります。</string>
+    <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。</string>
     <string name="captions_consent_confirm">オンにする</string>
-    <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「字幕エンジン」を確認してください。</string>
-    <string name="captions_download_size">moonshine.aiから%1$d MBを一度だけダウンロードします。英語のみです。</string>
+    <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「ライブ字幕」を確認してください。</string>
+    <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：保留中の通話が使用しています。</string>
+    <string name="captions_none_this_call">この通話では字幕を表示できません。</string>
     <string name="captions_download_progress">音声モデルをダウンロード中：%2$d MB中%1$d%%</string>
     <string name="captions_download_failed_network">ダウンロードが停止しました：接続がありません。もう一度試すと、停止したところから再開します。</string>
     <string name="captions_download_failed_space">音声モデルを保存する空き容量が足りません。</string>
@@ -850,9 +844,6 @@
     <string name="captions_npu_why">字幕が利用できない理由</string>
     <string name="captions_old_model_title">古い音声モデルは使用されなくなりました。</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">字幕エンジン</string>
-    <string name="captions_engine_subtitle">通話音声の文字起こしに使う端末内エンジン</string>
-    <string name="captions_engine_auto">自動</string>
     <string name="captions_engine_unavailable">このビルドでは利用できません</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">ロック中は字幕を表示しません</string>
@@ -872,14 +863,7 @@
     <string name="transcript_this_call">この通話</string>
     <string name="transcript_engine_fallback_line">エンジン：%1$s（指定した%2$sは利用できません）</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">このビルドではML Kitを利用できません</string>
-    <string name="captions_engine_none_available">このビルドで利用できる字幕エンジンはありません</string>
-    <string name="captions_engine_auto_resolved">自動：%1$s</string>
     <string name="captions_engine_download_model">モデルをダウンロード</string>
-    <string name="captions_engine_download_needed">端末内モデルの一度だけのダウンロード</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -923,10 +907,6 @@
     <string name="slow_captions_change">設定で変更できます。</string>
     <string name="slow_captions_setting_title">この電話の処理速度が双方の字幕に足りない場合</string>
     <string name="slow_captions_ask">通話中に確認する</string>
-    <string name="caption_speed_fast">この電話は双方の発言を字幕にできます</string>
-    <string name="caption_speed_slow">この電話は一度に片方の発言だけを字幕にできます</string>
-    <string name="caption_speed_unknown">字幕の処理速度: 未確認</string>
-    <string name="caption_speed_check_again">もう一度確認</string>
     <string name="transcript_near_pending">自分の発言をまだ文字にしています</string>
     <string name="transcript_near_failed">自分の発言を文字にできませんでした</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

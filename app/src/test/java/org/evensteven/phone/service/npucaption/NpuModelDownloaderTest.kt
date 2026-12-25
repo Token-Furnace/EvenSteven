@@ -91,6 +91,51 @@ class NpuModelDownloaderTest {
     }
 
     @Test
+    fun freshInstall_noModelsFolderYet_downloads() {
+        // The real free-space question: a missing folder answers 0 bytes.
+        val models = File(tmp.root, "files/models")
+        val outcome = NpuModelDownloader(server(), pack())
+            .download(File(models, "archive.tar.bz2"), File(models, "npu"))
+        assertEquals(NpuModelDownloader.Outcome.Ready, outcome)
+    }
+
+    @Test
+    fun folderCannotBeMade_isAStorageFault() {
+        val file = File(tmp.root, "files").apply { writeText("not a folder") }
+        val outcome = NpuModelDownloader(server(), pack())
+            .download(File(file, "models/archive.tar.bz2"), File(file, "models/npu"))
+        assertEquals(NpuModelDownloader.Outcome.Failed(NpuModelDownloader.Reason.STORAGE), outcome)
+    }
+
+    @Test
+    fun failedWriteWhileUnpacking_isNotCalledACorruptArchive() {
+        for ((left, reason) in listOf(
+            0L to NpuModelDownloader.Reason.NO_SPACE,
+            5_000_000_000L to NpuModelDownloader.Reason.STORAGE,
+        )) {
+            val dir = File(tmp.root, "models-$left/npu")
+            val archive = File(tmp.root, "archive-$left.tar.bz2")
+            var free = 5_000_000_000L
+            val outcome = NpuModelDownloader(
+                server(),
+                pack(),
+                freeBytes = { free },
+                create = {
+                    object : java.io.OutputStream() {
+                        override fun write(b: Int) {
+                            free = left
+                            throw java.io.IOException("write failed")
+                        }
+                    }
+                },
+            ).download(archive, dir)
+            assertEquals(NpuModelDownloader.Outcome.Failed(reason), outcome)
+            assertFalse(dir.exists())
+            assertTrue("the checked archive is kept for the next try", archive.isFile)
+        }
+    }
+
+    @Test
     fun resume_continuesPartialArchive() {
         val root = tmp.root
         val dir = File(root, "models/npu")

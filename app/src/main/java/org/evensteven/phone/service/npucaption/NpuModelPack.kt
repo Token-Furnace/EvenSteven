@@ -26,7 +26,11 @@ data class NpuModelPack(
     val language: String?,
     val licence: ModelLicence,
 ) {
+    /** Space the unpacked model takes on the phone. */
     val totalMb: Int get() = (storedBytes / 1_000_000L).toInt()
+
+    /** What is fetched over the network: the packed archive, smaller than [totalMb]. */
+    val downloadMb: Int get() = (archiveBytes / 1_000_000L).toInt()
 }
 
 /** One pinned file of a pack: unpacked only under [NpuModelPack.dirName]. */

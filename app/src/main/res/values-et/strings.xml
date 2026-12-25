@@ -113,7 +113,6 @@
     <string name="connection_wifi">WiFi</string>
     <string name="connection_mobile_data">Mobiilne andmeside</string>
     <string name="call_again">Helista uuesti</string>
-    <string name="route_err_remote_emergency">Hädaabikõned on kaugjuhtimise kaudu blokeeritud. Helista sellel seadmel.</string>
     <string name="dialpad_line_offline">%1$s pole võrgus</string>
     <string name="dialpad_sim_no_service">%1$s-l puudub võrk</string>
     <string name="dialpad_sim_airplane">%1$s: lennurežiim on sees</string>
@@ -271,6 +270,7 @@
     <string name="sip_video_support_message">Tere, %1$s tugi, palun lubage SIP-videokõned minu kontol. Kui videot pakutakse, vastavad teie serverid %2$s. Aitäh.</string>
     <string name="sip_video_open_portal">Avage %1$s kliendiportaalis tugipilet ja kleepige see sõnum.</string>
     <string name="ts_embedded_sign_in">Logi sisse</string>
+    <string name="ts_embedded_ask_new_signin">Küsi uut sisselogimise aadressi</string>
     <string name="ts_embedded_login_explainer">Tailneti sisselogimiseks ava brauser või kopeeri allolev link. Seadme hostinimi ja juhtimis-URL määratakse seadetes.</string>
     <string name="ts_embedded_copy">Kopeeri</string>
     <string name="ts_embedded_configure">Seadista</string>
@@ -787,13 +787,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Varunda ja taasta</string>
     <string name="backup_action_title">Varunda seaded</string>
@@ -852,10 +845,11 @@
     <string name="captions_title">Reaalajas subtiitrid</string>
     <string name="captions_subtitle">Muuda SIP-kõned rääkimise ajal tekstiks ja hoia tekst kõne juures</string>
     <string name="captions_consent_title">Kas lülitada reaalajas subtiitrid sisse?</string>
-    <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi. Kui lülitad kaugjuhtimise sisse, saab seotud seade seda lugeda.</string>
+    <string name="captions_consent_body">Mida sina ja teine osapool SIP-kõnedes ütlete, muudetakse selles telefonis tekstiks ja hoitakse kõne juures, kuni kõne kustutad. Teisele osapoolele sellest ei teatata. Ütle talle ja kui seadus seda nõuab, küsi enne luba.\n\nTeksti ei saadeta kellelegi.</string>
     <string name="captions_consent_confirm">Lülita sisse</string>
-    <string name="captions_no_engine">Reaalajas subtiitreid pole: kõnemootor pole valmis. Kontrolli seadetes valikut „Subtiitrimootor“.</string>
-    <string name="captions_download_size">Ühekordne %1$d MB allalaadimine saidilt moonshine.ai. Ainult inglise keel.</string>
+    <string name="captions_no_engine">Reaalajas subtiitreid pole: kõnemootor pole valmis. Kontrolli seadetes valikut „Reaalajas subtiitrid“.</string>
+    <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid: neid kasutab ootel kõne.</string>
+    <string name="captions_none_this_call">Sellel kõnel pole subtiitreid.</string>
     <string name="captions_download_progress">Kõnemudeli allalaadimine: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">Allalaadimine peatus: ühendus puudub. Proovi uuesti, et jätkata sealt, kus pooleli jäi.</string>
     <string name="captions_download_failed_space">Kõnemudeli jaoks pole piisavalt vaba salvestusruumi.</string>
@@ -870,9 +864,6 @@
     <string name="captions_npu_why">Miks pealdised pole saadaval</string>
     <string name="captions_old_model_title">Vanat kõnemudelit enam ei kasutata.</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">Subtiitrimootor</string>
-    <string name="captions_engine_subtitle">Seadmes töötav mootor kõneheli tekstiks muutmiseks</string>
-    <string name="captions_engine_auto">Automaatne</string>
     <string name="captions_engine_unavailable">Selles järgus pole saadaval</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Subtiitrid on lukustatud ekraaniga peidetud</string>
@@ -892,14 +883,7 @@
     <string name="transcript_this_call">See kõne</string>
     <string name="transcript_engine_fallback_line">Mootor: %1$s (soovitud %2$s pole saadaval)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit pole selles järgus saadaval</string>
-    <string name="captions_engine_none_available">Selles järgus pole ühtegi subtiitrimootorit</string>
-    <string name="captions_engine_auto_resolved">Automaatne: %1$s</string>
     <string name="captions_engine_download_model">Laadi mudel alla</string>
-    <string name="captions_engine_download_needed">Ühekordne mudeli allalaadimine seadmesse</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -943,10 +927,6 @@
     <string name="slow_captions_change">Seda saad muuta seadetes.</string>
     <string name="slow_captions_setting_title">Kui see telefon on mõlema poole jaoks liiga aeglane</string>
     <string name="slow_captions_ask">Küsi minult kõne ajal</string>
-    <string name="caption_speed_fast">See telefon suudab subtitreerida mõlemat poolt</string>
-    <string name="caption_speed_slow">See telefon suudab subtitreerida korraga ühte poolt</string>
-    <string name="caption_speed_unknown">Subtiitrite kiirus: veel kontrollimata</string>
-    <string name="caption_speed_check_again">Kontrolli uuesti</string>
     <string name="transcript_near_pending">Sinu juttu kirjutatakse veel üles</string>
     <string name="transcript_near_failed">Sinu juttu ei õnnestunud üles kirjutada</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

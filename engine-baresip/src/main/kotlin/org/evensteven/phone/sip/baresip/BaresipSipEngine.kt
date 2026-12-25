@@ -1804,6 +1804,8 @@ class BaresipSipEngine(
             enabledAtPin = account.enabled,
             // #49: verdict from this captured account, not a later repository read.
             audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(account.domain),
+            // Issue #750 Part B: pin the account's video permission.
+            videoEnabled = account.videoEnabled,
         )
         listener.onIncomingCall(
             logicalKey, event.accountId, event.number, event.name, event.hasVideoOffer,
@@ -1845,6 +1847,7 @@ class BaresipSipEngine(
                 // E1-held honest status when a dead episode is suppressed.
                 diagnostics?.registrationChanged(
                     "baresip", event.accountId, event.state, event.detail,
+                    answered = event.state == RegistrationState.REGISTERED,
                 )
                 // #864 part 1: structured sign-in fields from the native event
                 // text, which carries the refusal verbatim when the registrar
@@ -1859,12 +1862,16 @@ class BaresipSipEngine(
                         event.accountId,
                         RegistrationState.ERROR,
                         TransportLivenessPolicy.DEAD_TRANSPORT_DETAIL,
+                        answered = false,
                     )
                 } else {
+                    // #1227: answered=true only for a server-answered
+                    // REGISTERED; sending-time REGISTERING stays false.
                     AccountStatus(
                         event.accountId,
                         event.state,
                         event.detail,
+                        answered = event.state == RegistrationState.REGISTERED,
                         sipCode = signIn.first,
                         sipPhrase = signIn.second,
                         signInAuthSent = signIn.third,

@@ -21,6 +21,7 @@ class NpuCaptionsCheckTest {
         var probeThrows: Boolean = false,
     ) {
         var probeCalls = 0
+        var appStart = "start-1"
         val cache = MemoryNpuSupportCache()
 
         fun check(): DeviceNpuCaptionsCheck = DeviceNpuCaptionsCheck(
@@ -35,11 +36,15 @@ class NpuCaptionsCheckTest {
                 probeOutcome
             },
             cache = cache,
+            appStart = { appStart },
         )
     }
 
     private fun unsupported(reason: NpuCaptionsCheck.Reason) =
         NpuCaptionsCheck.Result.Unsupported(reason)
+
+    private fun unconfirmed(reason: NpuCaptionsCheck.Reason) =
+        NpuCaptionsCheck.Result.Unsupported(reason, confirmed = false)
 
     @Test
     fun arm64WithChipAndFilesAndOpenedBackendIsSupported() {
@@ -86,7 +91,7 @@ class NpuCaptionsCheckTest {
     fun driverDeathWhileProbingCountsAsUnsupported() {
         val h = Harness(probeOutcome = DeviceNpuCaptionsCheck.BackendProbeOutcome.DRIVER_DIED)
         assertEquals(
-            unsupported(NpuCaptionsCheck.Reason.DRIVER_UNAVAILABLE),
+            unconfirmed(NpuCaptionsCheck.Reason.DRIVER_UNAVAILABLE),
             h.check().result(),
         )
     }
@@ -128,7 +133,7 @@ class NpuCaptionsCheckTest {
     fun aThrowingProbeIsUnsupportedNeverACrash() {
         val h = Harness(probeThrows = true)
         assertEquals(
-            unsupported(NpuCaptionsCheck.Reason.BACKEND_OPEN_FAILED),
+            unconfirmed(NpuCaptionsCheck.Reason.BACKEND_OPEN_FAILED),
             h.check().result(),
         )
     }
@@ -151,12 +156,46 @@ class NpuCaptionsCheckTest {
     }
 
     @Test
-    fun crashVerdictIsRememberedAndNotReprobed() {
+    fun oneUnluckyDeathIsForgottenWhenTheNextProbePasses() {
+        for (outcome in listOf(
+            DeviceNpuCaptionsCheck.BackendProbeOutcome.DRIVER_DIED,
+            DeviceNpuCaptionsCheck.BackendProbeOutcome.OPEN_FAILED,
+        )) {
+            val h = Harness(probeOutcome = outcome)
+            assertEquals(false, (h.check().hardwareResult() as NpuCaptionsCheck.Result.Unsupported).confirmed)
+            h.appStart = "start-2"
+            h.probeOutcome = DeviceNpuCaptionsCheck.BackendProbeOutcome.OPENED
+            assertEquals(NpuCaptionsCheck.Result.Supported, h.check().hardwareResult())
+            // The pass is remembered and the old failure no longer counts.
+            h.appStart = "start-3"
+            h.probeOutcome = outcome
+            assertEquals(NpuCaptionsCheck.Result.Supported, h.check().hardwareResult())
+            assertEquals(2, h.probeCalls)
+        }
+    }
+
+    @Test
+    fun failureIsRememberedOnlyAfterASecondOneAtALaterAppStart() {
         val h = Harness(probeOutcome = DeviceNpuCaptionsCheck.BackendProbeOutcome.DRIVER_DIED)
-        val check = h.check()
-        assertEquals(unsupported(NpuCaptionsCheck.Reason.DRIVER_UNAVAILABLE), check.result())
-        assertEquals(unsupported(NpuCaptionsCheck.Reason.DRIVER_UNAVAILABLE), check.result())
-        assertEquals(1, h.probeCalls)
+        val reason = NpuCaptionsCheck.Reason.DRIVER_UNAVAILABLE
+        assertEquals(unconfirmed(reason), h.check().hardwareResult())
+        assertEquals("the same app start proves nothing new", unconfirmed(reason), h.check().hardwareResult())
+        h.appStart = "start-2"
+        assertEquals(unsupported(reason), h.check().hardwareResult())
+        assertEquals(3, h.probeCalls)
+        h.appStart = "start-3"
+        assertEquals(unsupported(reason), h.check().hardwareResult())
+        assertEquals("remembered, not probed again", 3, h.probeCalls)
+    }
+
+    @Test
+    fun aModelThatDoesNotOpenNeverMakesThePhoneUnsupported() {
+        val h = Harness(probeOutcome = DeviceNpuCaptionsCheck.BackendProbeOutcome.OPEN_FAILED)
+        h.check().result()
+        h.appStart = "start-2"
+        assertEquals(unsupported(NpuCaptionsCheck.Reason.BACKEND_OPEN_FAILED), h.check().result())
+        h.probeOutcome = DeviceNpuCaptionsCheck.BackendProbeOutcome.OPENED
+        assertEquals(NpuCaptionsCheck.Result.Supported, h.check().hardwareResult())
     }
 
     @Test
@@ -202,7 +241,7 @@ class NpuCaptionsCheckTest {
         assertEquals(1, h.probeCalls)
         h.filesPresent = true
         assertEquals(NpuCaptionsCheck.Result.Supported, check.result())
-        assertEquals("cached hardware verdict is reused, not re-probed", 1, h.probeCalls)
+        assertEquals("the model question has its own probe", 2, h.probeCalls)
     }
 
     @Test
@@ -225,16 +264,20 @@ class NpuCaptionsCheckTest {
     @Test
     fun cacheKeyDiffersByFingerprintAndVersionCode() {
         assertTrue(
-            DeviceNpuCaptionsCheck.cacheKey("fp-one", 12) !=
-                DeviceNpuCaptionsCheck.cacheKey("fp-one", 13),
+            DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.MODEL, "fp-one", 12) !=
+                DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.MODEL, "fp-one", 13),
         )
         assertTrue(
-            DeviceNpuCaptionsCheck.cacheKey("fp-one", 12) !=
-                DeviceNpuCaptionsCheck.cacheKey("fp-two", 12),
+            DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.MODEL, "fp-one", 12) !=
+                DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.HARDWARE, "fp-one", 12),
+        )
+        assertTrue(
+            DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.MODEL, "fp-one", 12) !=
+                DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.MODEL, "fp-two", 12),
         )
         assertEquals(
-            DeviceNpuCaptionsCheck.cacheKey("fp-one", 12),
-            DeviceNpuCaptionsCheck.cacheKey("fp-one", 12),
+            DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.MODEL, "fp-one", 12),
+            DeviceNpuCaptionsCheck.cacheKey(DeviceNpuCaptionsCheck.MODEL, "fp-one", 12),
         )
     }
 }

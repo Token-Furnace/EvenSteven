@@ -4,6 +4,6 @@ import android.content.Context
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.Transcriber
 
-/** NPU captions build (`-PnpuCaptions`, #834): the NPU service is the only Nemotron engine. */
+/** Every build except engine-free and F-Droid (#834): the NPU service is the only caption engine. */
 fun nemotronBackends(context: Context, sink: CaptionSink): List<Transcriber> =
     listOf(NpuTranscriber(context, sink))

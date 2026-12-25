@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">بيانات الجوّال</string>
     <string name="call_again">اتصال مرة أخرى</string>
-    <string name="route_err_remote_emergency">لا يمكن إجراء مكالمات الطوارئ عبر التحكم عن بُعد. اتصل من هذا الجهاز.</string>
     <string name="dialpad_line_offline">%1$s غير متصل</string>
     <string name="dialpad_sim_no_service">%1$s لا يوجد به خدمة</string>
     <string name="dialpad_sim_airplane">%1$s: وضع الطيران مفعّل</string>
@@ -287,6 +286,7 @@
     <string name="sip_video_support_message">مرحباً فريق دعم %1$s، يرجى تفعيل مكالمات الفيديو SIP على حسابي. عندما يتم عرض فيديو، ترد خوادمكم بـ%2$s. شكراً لكم.</string>
     <string name="sip_video_open_portal">افتح تذكرة دعم في بوابة عملاء %1$s والصق هذه الرسالة</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
+    <string name="ts_embedded_ask_new_signin">اطلب عنوان تسجيل دخول جديد</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
     <string name="ts_embedded_configure">إعداد</string>
@@ -835,13 +835,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">التحكم عبر %1$s</string>
-    <string name="remote_control_banner_tap_to_end">انقر لإنهاء الجلسة</string>
-    <string name="remote_control_banner_cd">التحكم عن بُعد نشط. انقر لإنهاء الجلسة.</string>
-    <string name="remote_control_settings_title">التحكم عن بُعد</string>
-    <string name="remote_control_settings_subtitle">عند التشغيل، يمكن لوحدة تحكم مقترنة قراءة هذا التطبيق والتحكم فيه. تنتهي الجلسات بعد 5 دقائق من الخمول. يؤدي إيقافه إلى إنهاء أي جلسة نشطة.</string>
-    <string name="remote_control_paired_keys">مفاتيح وحدة التحكم المقترنة: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">النسخ الاحتياطي والاستعادة</string>
     <string name="backup_action_title">نسخ الإعدادات احتياطيًا</string>
@@ -900,10 +893,11 @@
     <string name="captions_title">التسميات التوضيحية المباشرة</string>
     <string name="captions_subtitle">حوّل مكالمات SIP إلى نص أثناء التحدث واحتفظ بالنص مع المكالمة</string>
     <string name="captions_consent_title">تشغيل التسميات التوضيحية المباشرة؟</string>
-    <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد. إذا شغّلت التحكم عن بُعد، يمكن لجهاز مقترن قراءته.</string>
+    <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد.</string>
     <string name="captions_consent_confirm">تشغيل</string>
-    <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"محرك التسميات التوضيحية\" في الإعدادات.</string>
-    <string name="captions_download_size">تنزيل لمرة واحدة بحجم %1$d MB من moonshine.ai. الإنجليزية فقط.</string>
+    <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"التسميات التوضيحية المباشرة\" في الإعدادات.</string>
+    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة: المكالمة المعلّقة تستخدمها.</string>
+    <string name="captions_none_this_call">لا توجد تسميات توضيحية في هذه المكالمة.</string>
     <string name="captions_download_progress">جارٍ تنزيل نموذج الكلام: %1$d%% من %2$d MB</string>
     <string name="captions_download_failed_network">توقف التنزيل: لا يوجد اتصال. حاول مرة أخرى للمتابعة من حيث توقف.</string>
     <string name="captions_download_failed_space">لا توجد مساحة تخزين فارغة كافية لنموذج الكلام.</string>
@@ -918,9 +912,6 @@
     <string name="captions_npu_why">لماذا التسميات التوضيحية غير متاحة</string>
     <string name="captions_old_model_title">لم يعد نموذج الكلام القديم مستخدمًا.</string>
     <string name="captions_old_model_size">%1$d ميجابايت</string>
-    <string name="captions_engine_title">محرك التسميات التوضيحية</string>
-    <string name="captions_engine_subtitle">محرك على الجهاز يُستخدم لتحويل صوت المكالمات إلى نص</string>
-    <string name="captions_engine_auto">تلقائي</string>
     <string name="captions_engine_unavailable">غير متاح في هذا الإصدار</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">التسميات التوضيحية مخفية أثناء قفل الشاشة</string>
@@ -940,14 +931,7 @@
     <string name="transcript_this_call">هذه المكالمة</string>
     <string name="transcript_engine_fallback_line">المحرك: %1$s (المطلوب %2$s غير متاح)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit غير متاح في هذا الإصدار</string>
-    <string name="captions_engine_none_available">لا يتوفر أي محرك للتسميات التوضيحية في هذا الإصدار</string>
-    <string name="captions_engine_auto_resolved">تلقائي: %1$s</string>
     <string name="captions_engine_download_model">تنزيل النموذج</string>
-    <string name="captions_engine_download_needed">تنزيل النموذج على الجهاز لمرة واحدة</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -991,10 +975,6 @@
     <string name="slow_captions_change">يمكنك تغيير ذلك في الإعدادات.</string>
     <string name="slow_captions_setting_title">إذا كان هذا الهاتف أبطأ من أن يعالج الطرفين</string>
     <string name="slow_captions_ask">اسألني أثناء المكالمة</string>
-    <string name="caption_speed_fast">يمكن لهذا الهاتف عرض تسميات توضيحية للطرفين</string>
-    <string name="caption_speed_slow">يمكن لهذا الهاتف عرض تسميات توضيحية لطرف واحد في كل مرة</string>
-    <string name="caption_speed_unknown">سرعة التسميات التوضيحية: لم تُفحص بعد</string>
-    <string name="caption_speed_check_again">الفحص مرة أخرى</string>
     <string name="transcript_near_pending">لا يزال كلامك قيد التحويل إلى نص</string>
     <string name="transcript_near_failed">تعذّر تحويل كلامك إلى نص</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

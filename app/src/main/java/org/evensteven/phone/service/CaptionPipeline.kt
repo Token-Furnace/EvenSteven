@@ -5,7 +5,6 @@ import org.evensteven.phone.data.TranscriptSanitizer
 import org.evensteven.phone.model.CaptionDirection
 import org.evensteven.phone.model.CaptionPlan
 import org.evensteven.phone.model.CaptionSpeed
-import org.evensteven.phone.model.CaptionsEngine
 import org.evensteven.phone.model.CaptionsState
 import org.evensteven.phone.model.ClosedTranscript
 import org.evensteven.phone.model.LiveCaptions
@@ -31,8 +30,8 @@ import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventSanitizer
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -380,6 +379,9 @@ class CaptionPipeline(
 
     /** True while the drain threads are alive. */
     val isRunning: Boolean get() = running.get()
+
+    /** On hold too: the call then keeps the speech process. */
+    val isCaptioning: Boolean get() = running.get() && captionsOn.get()
 
     /**
      * Preloads the candidate backends without starting the drain threads
@@ -733,7 +735,7 @@ class CaptionPipeline(
         }
         val meta = TranscriptMeta(
             // Settings value at call start (AUTO when no explicit engine).
-            requested = requested?.name ?: CaptionsEngine.AUTO.name,
+            requested = requested?.name ?: "AUTO",
             actual = actualId?.name,
             fallbackReason = fallbackReason,
             evidence = evidence,

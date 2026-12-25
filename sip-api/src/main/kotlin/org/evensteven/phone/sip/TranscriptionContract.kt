@@ -23,7 +23,8 @@ enum class TranscriptionBackendId {
     MLKIT_BASIC,
     MLKIT_ADVANCED,
 
-    // NPU engine (#834), only in -PnpuCaptions builds.
+    // NPU engine (#834), the only one the app binds. The other names stay
+    // because saved transcripts store them.
     NEMOTRON,
 }
 

@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -40,23 +39,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.evensteven.phone.R
-import org.evensteven.phone.model.CaptionSpeed
+import org.evensteven.phone.labcontrol.LabControl
 import org.evensteven.phone.model.SlowPhoneCaptions
-import org.evensteven.phone.service.moonshine.MoonshineModelDownloader.Reason
-import org.evensteven.phone.service.moonshine.MoonshineModelManifest
-import org.evensteven.phone.service.moonshine.MoonshineModelProvisioner.State
-
-internal val CAPTIONS_MODEL_MB: Int =
-    (MoonshineModelManifest.SIZES.values.sum() / 1_000_000L).toInt()
 
 /**
  * Asked every time captions are switched on (#834): both people are written
- * down, and only the user can tell the other person. [downloadNeeded] adds the
- * model download, so its size is known before any byte is fetched.
+ * down, and only the user can tell the other person. [npuPack] adds the model
+ * download, so its size is known before any byte is fetched.
  */
 @Composable
 internal fun CaptionsConsentDialog(
-    downloadNeeded: Boolean,
     npuPack: org.evensteven.phone.service.npucaption.NpuModelPack? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -68,11 +60,10 @@ internal fun CaptionsConsentDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.captions_consent_body))
-                if (downloadNeeded) {
-                    Text(
-                        stringResource(R.string.captions_download_size, CAPTIONS_MODEL_MB),
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
+                // Switch-on builds only: the paired-device note is shown
+                // when the LabControl variant provides it (null off).
+                LabControl.captionConsentNote(LocalContext.current)?.let { note ->
+                    Text(text = note, modifier = Modifier.padding(top = 8.dp))
                 }
                 npuPack?.takeIf { !it.licence.needsAcceptance }?.let { pack ->
                     val context = androidx.compose.ui.platform.LocalContext.current
@@ -82,7 +73,7 @@ internal fun CaptionsConsentDialog(
                     }
                     var showLicence by rememberSaveable { mutableStateOf(false) }
                     Text(
-                        stringResource(R.string.npu_consent_size, pack.totalMb),
+                        stringResource(R.string.npu_consent_size, pack.downloadMb),
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     if (pack.language == "en") {
@@ -121,52 +112,6 @@ internal fun CaptionsConsentDialog(
             ) { Text(stringResource(R.string.cancel)) }
         },
     )
-}
-
-/** Download progress or the reason it stopped; nothing while idle or ready. */
-@Composable
-internal fun CaptionsDownloadStatus(state: State, onCancel: () -> Unit, onRetry: () -> Unit) {
-    when (state) {
-        is State.Running -> Column(Modifier.fillMaxWidth()) {
-            val fraction = state.doneBytes.toFloat() / state.totalBytes.coerceAtLeast(1L)
-            Text(
-                stringResource(
-                    R.string.captions_download_progress,
-                    (fraction * 100).toInt(),
-                    CAPTIONS_MODEL_MB,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.testTag("settings_captions_download_progress"),
-            )
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            )
-            TextButton(
-                onClick = onCancel,
-                modifier = Modifier.testTag("settings_captions_download_cancel"),
-            ) { Text(stringResource(R.string.cancel)) }
-        }
-        is State.Failed -> Column(Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(
-                    when (state.reason) {
-                        Reason.NETWORK -> R.string.captions_download_failed_network
-                        Reason.NO_SPACE -> R.string.captions_download_failed_space
-                        Reason.CORRUPT, Reason.STORAGE -> R.string.captions_download_failed_file
-                    }
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.testTag("settings_captions_download_error"),
-            )
-            TextButton(
-                onClick = onRetry,
-                modifier = Modifier.testTag("settings_captions_download_retry"),
-            ) { Text(stringResource(R.string.captions_engine_download_model)) }
-        }
-        State.Idle, State.Ready -> Unit
-    }
 }
 
 @Composable
@@ -340,34 +285,14 @@ internal fun CaptionsOldModelRow(sizeMb: Int, onDelete: () -> Unit) {
 
 /**
  * What to do when this phone cannot caption both sides live (#834).
- * [onChoose] stores the choice; [onCheckAgain] null hides the button.
+ * [onChoose] stores the choice.
  */
 @Composable
 internal fun SlowPhoneCaptionsSettings(
-    speed: CaptionSpeed,
     choice: SlowPhoneCaptions,
     onChoose: (SlowPhoneCaptions) -> Unit,
-    onCheckAgain: (() -> Unit)?,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text(
-            stringResource(
-                when (speed) {
-                    CaptionSpeed.FAST -> R.string.caption_speed_fast
-                    CaptionSpeed.SLOW -> R.string.caption_speed_slow
-                    CaptionSpeed.UNKNOWN -> R.string.caption_speed_unknown
-                }
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("settings_caption_speed"),
-        )
-        if (onCheckAgain != null) {
-            TextButton(
-                onClick = onCheckAgain,
-                modifier = Modifier.testTag("settings_caption_speed_check"),
-            ) { Text(stringResource(R.string.caption_speed_check_again)) }
-        }
         Text(
             stringResource(R.string.slow_captions_setting_title),
             style = MaterialTheme.typography.titleSmall,

@@ -113,7 +113,6 @@
     <string name="connection_wifi">„Wi-Fi“</string>
     <string name="connection_mobile_data">Mobilieji duomenys</string>
     <string name="call_again">Skambinti dar kartą</string>
-    <string name="route_err_remote_emergency">Skubūs iškvietimai užblokuoti nuotolinio valdymo metu. Skambinkite šiame įrenginyje.</string>
     <string name="dialpad_line_offline">%1$s neprisijungusi</string>
     <string name="dialpad_sim_no_service">%1$s neturi ryšio</string>
     <string name="dialpad_sim_airplane">%1$s: įjungtas lėktuvo režimas</string>
@@ -279,6 +278,7 @@
     <string name="sip_video_support_message">Sveiki, %1$s pagalba, įjunkite SIP vaizdo skambučius mano paskyroje. Kai siūlomas vaizdas, jūsų serveriai atsako %2$s. Ačiū.</string>
     <string name="sip_video_open_portal">Atidarykite pagalbos užklausą %1$s klientų portale ir įklijuokite šią žinutę.</string>
     <string name="ts_embedded_sign_in">Prisijungti</string>
+    <string name="ts_embedded_ask_new_signin">Prašyti naujo prisijungimo adreso</string>
     <string name="ts_embedded_login_explainer">Norėdami prisijungti prie Tailnet, atidarykite naršyklę arba nukopijuokite žemiau esančią nuorodą. Įrenginio prieglobos vardas ir valdymo URL nustatomi konfigūracijoje.</string>
     <string name="ts_embedded_copy">Kopijuoti</string>
     <string name="ts_embedded_configure">Nustatyti</string>
@@ -803,13 +803,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Atsarginė kopija ir atkūrimas</string>
     <string name="backup_action_title">Kurti nustatymų atsarginę kopiją</string>
@@ -868,10 +861,11 @@
     <string name="captions_title">Tiesioginiai subtitrai</string>
     <string name="captions_subtitle">Kalbant paversti SIP skambučius tekstu ir išsaugoti tekstą su skambučiu</string>
     <string name="captions_consent_title">Įjungti tiesioginius subtitrus?</string>
-    <string name="captions_consent_body">Tai, ką jūs ir pašnekovas sakote per SIP skambučius, šiame telefone paverčiama tekstu ir saugoma su skambučiu, kol ištrinsite skambutį. Pašnekovui apie tai nepranešama. Pasakykite jam, o kur to reikalauja įstatymas, pirmiausia atsiklauskite.\n\nTekstas niekam nesiunčiamas. Jei įjungsite nuotolinį valdymą, susietas įrenginys galės jį perskaityti.</string>
+    <string name="captions_consent_body">Tai, ką jūs ir pašnekovas sakote per SIP skambučius, šiame telefone paverčiama tekstu ir saugoma su skambučiu, kol ištrinsite skambutį. Pašnekovui apie tai nepranešama. Pasakykite jam, o kur to reikalauja įstatymas, pirmiausia atsiklauskite.\n\nTekstas niekam nesiunčiamas.</string>
     <string name="captions_consent_confirm">Įjungti</string>
-    <string name="captions_no_engine">Tiesioginių subtitrų nėra: kalbos variklis neparuoštas. Patikrinkite „Subtitrų variklis“ nustatymuose.</string>
-    <string name="captions_download_size">Vienkartinis %1$d MB atsisiuntimas iš moonshine.ai. Tik anglų kalba.</string>
+    <string name="captions_no_engine">Tiesioginių subtitrų nėra: kalbos variklis neparuoštas. Patikrinkite „Tiesioginiai subtitrai“ nustatymuose.</string>
+    <string name="captions_in_use_by_held_call">Šiame skambutyje subtitrų nėra: juos naudoja sulaikytas skambutis.</string>
+    <string name="captions_none_this_call">Šiame skambutyje subtitrų nėra.</string>
     <string name="captions_download_progress">Atsisiunčiamas kalbos modelis: %1$d%% iš %2$d MB</string>
     <string name="captions_download_failed_network">Atsisiuntimas sustojo: nėra ryšio. Bandykite dar kartą, kad tęstumėte nuo tos vietos, kur sustojo.</string>
     <string name="captions_download_failed_space">Nepakanka laisvos vietos kalbos modeliui.</string>
@@ -886,9 +880,6 @@
     <string name="captions_npu_why">Kodėl subtitrai neprieinami</string>
     <string name="captions_old_model_title">Senasis kalbos modelis nebenaudojamas.</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">Subtitrų variklis</string>
-    <string name="captions_engine_subtitle">Įrenginyje veikiantis variklis skambučių garsui paversti tekstu</string>
-    <string name="captions_engine_auto">Automatinis</string>
     <string name="captions_engine_unavailable">Šioje versijoje nepasiekiama</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Kol ekranas užrakintas, subtitrai paslėpti</string>
@@ -908,14 +899,7 @@
     <string name="transcript_this_call">Šis skambutis</string>
     <string name="transcript_engine_fallback_line">Variklis: %1$s (prašytas %2$s nepasiekiamas)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit šioje versijoje nepasiekiamas</string>
-    <string name="captions_engine_none_available">Šioje versijoje nėra jokio subtitrų variklio</string>
-    <string name="captions_engine_auto_resolved">Automatinis: %1$s</string>
     <string name="captions_engine_download_model">Atsisiųsti modelį</string>
-    <string name="captions_engine_download_needed">Vienkartinis modelio atsisiuntimas į įrenginį</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -959,10 +943,6 @@
     <string name="slow_captions_change">Tai galite pakeisti nustatymuose.</string>
     <string name="slow_captions_setting_title">Jei šis telefonas per lėtas abiem pusėms</string>
     <string name="slow_captions_ask">Klausti manęs skambučio metu</string>
-    <string name="caption_speed_fast">Šis telefonas gali rodyti abiejų pusių subtitrus</string>
-    <string name="caption_speed_slow">Šis telefonas vienu metu gali rodyti tik vienos pusės subtitrus</string>
-    <string name="caption_speed_unknown">Subtitrų greitis: dar nepatikrintas</string>
-    <string name="caption_speed_check_again">Tikrinti dar kartą</string>
     <string name="transcript_near_pending">Jūsų kalba dar verčiama tekstu</string>
     <string name="transcript_near_failed">Jūsų kalbos nepavyko paversti tekstu</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

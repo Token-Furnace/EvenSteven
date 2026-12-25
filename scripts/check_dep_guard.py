@@ -90,8 +90,8 @@ Limitations: lexical parse of settings.gradle.kts, every included module's
 build.gradle.kts/build.gradle and gradle/libs.versions.toml. No Gradle
 variant/configuration resolution, platform()/BOM expansion, dependency
 substitution, init scripts, dynamic/version-catalog accessor generation
-beyond alias->coordinate lookup, or conditional (e.g. -PshellOnly,
-smsRoleProof) evaluation. Transitive pull-in through a non-project external
+beyond alias->coordinate lookup, or conditional (e.g. -PshellOnly)
+evaluation. Transitive pull-in through a non-project external
 artifact's own POM/Gradle metadata is not visible statically; pair this
 with check_shell.py/check_base_modules.py on resolved deps/artifacts (CI).
 
@@ -1097,138 +1097,24 @@ def check_tree(root, bases):
                 "or not throwing (#708): F-Droid builds must not bundle "
                 "Firebase/GMS")
 
-    # #834 ML Kit combo guards: settings.gradle.kts must reject -PmlkitEngine
-    # together with -PengineFree and with -PfdroidWithoutAmr=true (F-Droid
-    # forbids Google ML Kit). Brace-scoped extraction keeps the googlePush
-    # throw above from satisfying these checks, and the check only runs while
-    # the feature is referenced (settings text or any app declaration), so a
-    # catalog-only orphan still fails closed.
+    # App-build trigger text, used by the captions check below.
     app_build_trigger_path = root / "app/build.gradle.kts"
     app_build_trigger = (
         app_build_trigger_path.read_text(errors="replace")
         if app_build_trigger_path.is_file() else ""
     )
-    if "mlkit" in settings_text.lower() or "mlkit" in app_build_trigger.lower():
-        mlkit_pairs = (
-            (
-                r'if\s*\(\s*mlkitEngine\s*&&\s*providers\.gradleProperty\("engineFree"\)\.isPresent\s*\)',
-                "-PmlkitEngine is incompatible with -PengineFree",
-            ),
-            (
-                r'if\s*\(\s*mlkitEngine\s*&&\s*providers\.gradleProperty\("fdroidWithoutAmr"\)\.orNull\s*==\s*"true"\s*\)',
-                "-PmlkitEngine is incompatible with -PfdroidWithoutAmr=true",
-            ),
-        )
-        for pattern, needle in mlkit_pairs:
-            combo_ok = False
-            m = re.search(pattern, settings_text)
-            if m:
-                i = settings_text.find("{", m.end())
-                if i >= 0:
-                    depth, j = 0, i
-                    while j < len(settings_text):
-                        if settings_text[j] == "{":
-                            depth += 1
-                        elif settings_text[j] == "}":
-                            depth -= 1
-                            if depth == 0:
-                                break
-                        j += 1
-                    body = settings_text[i:j]
-                    combo_ok = (
-                        re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(", body)
-                        is not None
-                        and needle in body
-                    )
-            if not combo_ok:
-                result["violations"].append(
-                    f"VIOLATION settings.gradle.kts: ML Kit combo guard ({needle}) "
-                    "missing, weakened or not throwing (#834): F-Droid/engineFree "
-                    "builds must not bundle Google ML Kit"
-                )
 
-    # #834 K11: Moonshine confinement combo guards. The review showed no
-    # guard script mentioned Moonshine at all, so moving the AAR out of its
-    # guard stayed green everywhere. Mirror the ML Kit block: the exact
-    # condition text plus a throw inside its braces, so a flipped or weakened
-    # condition is a VIOLATION. (Both guards live in app/build.gradle.kts.)
-    if "moonshine" in settings_text.lower() or "moonshine" in app_build_trigger.lower():
-        moonshine_pairs = (
-            (
-                r'if\s*\(\s*moonshineEngine\s*&&\s*engineFree\s*\)',
-                "-PmoonshineEngine is incompatible with -PengineFree",
-            ),
-            (
-                r'if\s*\(\s*moonshineEngine\s*&&\s*fdroidWithoutAmr\s*\)',
-                "-PmoonshineEngine is incompatible with -PfdroidWithoutAmr=true",
-            ),
+    # #834: engine-free and F-Droid builds must not bundle the Qualcomm runtime
+    # files or the pinned sherpa AAR. One line decides that, so it is pinned;
+    # check_engine_free.py checks that everything hangs on it.
+    if (app_build_trigger_path.is_file()
+            and re.search(r"(?m)^val npuCaptions = !engineFree && !fdroidWithoutAmr$",
+                          app_build_trigger) is None):
+        result["violations"].append(
+            "VIOLATION app/build.gradle.kts: captions must be decided by "
+            "`val npuCaptions = !engineFree && !fdroidWithoutAmr` (#834): "
+            "engine-free/F-Droid builds must not bundle the Qualcomm runtime files"
         )
-        for pattern, needle in moonshine_pairs:
-            combo_ok = False
-            m = re.search(pattern, app_build_trigger)
-            if m:
-                i = app_build_trigger.find("{", m.end())
-                if i >= 0:
-                    depth, j = 0, i
-                    while j < len(app_build_trigger):
-                        if app_build_trigger[j] == "{":
-                            depth += 1
-                        elif app_build_trigger[j] == "}":
-                            depth -= 1
-                            if depth == 0:
-                                break
-                        j += 1
-                    body = app_build_trigger[i:j]
-                    combo_ok = (
-                        re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(", body)
-                        is not None
-                        and needle in body
-                    )
-            if not combo_ok:
-                result["violations"].append(
-                    f"VIOLATION app/build.gradle.kts: Moonshine combo guard ({needle}) "
-                    "missing, weakened or not throwing (#834): F-Droid builds must "
-                    "not bundle the Moonshine AAR"
-                )
-
-    # #834 NPU captions combo guard: -PnpuCaptions must be rejected together
-    # with engineFree / F-Droid / Moonshine (the Qualcomm runtime files and the
-    # pinned sherpa AAR never enter those builds). Same brace-scoped shape as
-    # the Moonshine block above; the check runs while the switch is referenced.
-    if "npucaptions" in app_build_trigger.lower():
-        npu_pairs = (
-            (
-                r'if\s*\(\s*nemotronNpu\s*&&\s*\(\s*engineFree\s*\|\|\s*fdroidWithoutAmr\s*\|\|\s*moonshineEngine\s*\)',
-                "-PnpuCaptions is incompatible with -PengineFree",
-            ),
-        )
-        for pattern, needle in npu_pairs:
-            combo_ok = False
-            m = re.search(pattern, app_build_trigger)
-            if m:
-                i = app_build_trigger.find("{", m.end())
-                if i >= 0:
-                    depth, j = 0, i
-                    while j < len(app_build_trigger):
-                        if app_build_trigger[j] == "{":
-                            depth += 1
-                        elif app_build_trigger[j] == "}":
-                            depth -= 1
-                            if depth == 0:
-                                break
-                        j += 1
-                    body = app_build_trigger[i:j]
-                    combo_ok = (
-                        re.search(r"throw\s+org\.gradle\.api\.GradleException\s*\(", body)
-                        is not None
-                        and needle in body
-                    )
-            if not combo_ok:
-                result["violations"].append(
-                    f"VIOLATION app/build.gradle.kts: NPU captions combo guard ({needle}) "
-                    "missing, weakened or not throwing (#834): engine-free/F-Droid/Moonshine "
-                    "builds must not bundle the Qualcomm runtime files"
-                )
 
     # Root subprojects{}/allprojects{} declarations apply to every
     # module, the base included: shipping ones with engine/unknown

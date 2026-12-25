@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Мабільныя даныя</string>
     <string name="call_again">Патэлефанаваць зноў</string>
-    <string name="route_err_remote_emergency">Экстранныя выклікі заблакаваны пры дыстанцыйным кіраванні. Набярыце нумар на гэтай прыладзе.</string>
     <string name="dialpad_line_offline">%1$s не ў сетцы</string>
     <string name="dialpad_sim_no_service">%1$s не мае сеткі</string>
     <string name="dialpad_sim_airplane">%1$s: уключаны рэжым палёту</string>
@@ -279,6 +278,7 @@
     <string name="sip_video_support_message">Добры дзень, падтрымка %1$s, калі ласка, уключыце SIP-відэазванкі на маім акаўнце. Калі прапануюць відэа, вашы серверы адказваюць %2$s. Дзякуй.</string>
     <string name="sip_video_open_portal">Адкрыйце заяўку ў падтрымку ў партале кліентаў %1$s і ўстаўце гэта паведамленне</string>
     <string name="ts_embedded_sign_in">Увайсці</string>
+    <string name="ts_embedded_ask_new_signin">Запытаць новы адрас уваходу</string>
     <string name="ts_embedded_login_explainer">Каб увайсці ў свой Tailnet, адкрыйце браўзер або скапіруйце спасылку ніжэй. Імя прылады і URL кіравання задаюцца ў наладах.</string>
     <string name="ts_embedded_copy">Капіяваць</string>
     <string name="ts_embedded_configure">Наладзіць</string>
@@ -811,13 +811,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Рэзервовае капіраванне і аднаўленне</string>
     <string name="backup_action_title">Зрабіць рэзервовую копію наладак</string>
@@ -876,10 +869,11 @@
     <string name="captions_title">Жывыя субцітры</string>
     <string name="captions_subtitle">Пераўтвараць выклікі SIP у тэкст падчас размовы і захоўваць тэкст разам з выклікам</string>
     <string name="captions_consent_title">Уключыць жывыя субцітры?</string>
-    <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца. Калі вы ўключыце дыстанцыйнае кіраванне, спалучаная прылада зможа яго прачытаць.</string>
+    <string name="captions_consent_body">Тое, што кажаце вы і суразмоўца падчас выклікаў SIP, пераўтвараецца ў тэкст на гэтым тэлефоне і захоўваецца разам з выклікам, пакуль вы не выдаліце выклік. Суразмоўцу пра гэта не паведамляецца. Скажыце яму, а там, дзе гэтага патрабуе закон, спачатку спытайце дазволу.\n\nТэкст нікому не адпраўляецца.</string>
     <string name="captions_consent_confirm">Уключыць</string>
-    <string name="captions_no_engine">Жывых субцітраў няма: рухавік распазнавання маўлення не гатовы. Праверце «Рухавік субцітраў» у наладах.</string>
-    <string name="captions_download_size">Аднаразовая спампоўка %1$d MB з moonshine.ai. Толькі англійская мова.</string>
+    <string name="captions_no_engine">Жывых субцітраў няма: рухавік распазнавання маўлення не гатовы. Праверце «Жывыя субцітры» у наладах.</string>
+    <string name="captions_in_use_by_held_call">У гэтым выкліку няма субцітраў: іх выкарыстоўвае выклік на ўтрыманні.</string>
+    <string name="captions_none_this_call">У гэтым выкліку няма субцітраў.</string>
     <string name="captions_download_progress">Спампоўка маўленчай мадэлі: %1$d%% з %2$d MB</string>
     <string name="captions_download_failed_network">Спампоўка спынілася: няма злучэння. Паспрабуйце яшчэ раз, каб працягнуць з таго месца, дзе яна спынілася.</string>
     <string name="captions_download_failed_space">Недастаткова вольнага месца для маўленчай мадэлі.</string>
@@ -894,9 +888,6 @@
     <string name="captions_npu_why">Чаму субцітры недаступныя</string>
     <string name="captions_old_model_title">Старая маўленчая мадэль больш не выкарыстоўваецца.</string>
     <string name="captions_old_model_size">%1$d МБ</string>
-    <string name="captions_engine_title">Рухавік субцітраў</string>
-    <string name="captions_engine_subtitle">Рухавік на прыладзе для пераўтварэння гуку выклікаў у тэкст</string>
-    <string name="captions_engine_auto">Аўтаматычна</string>
     <string name="captions_engine_unavailable">Недаступна ў гэтай зборцы</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Субцітры схаваныя, пакуль экран заблакаваны</string>
@@ -916,14 +907,7 @@
     <string name="transcript_this_call">Гэты выклік</string>
     <string name="transcript_engine_fallback_line">Рухавік: %1$s (запытаны %2$s недаступны)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit недаступны ў гэтай зборцы</string>
-    <string name="captions_engine_none_available">У гэтай зборцы няма даступнага рухавіка субцітраў</string>
-    <string name="captions_engine_auto_resolved">Аўтаматычна: %1$s</string>
     <string name="captions_engine_download_model">Спампаваць мадэль</string>
-    <string name="captions_engine_download_needed">Аднаразовая спампоўка мадэлі на прыладу</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -967,10 +951,6 @@
     <string name="slow_captions_change">Гэта можна змяніць у наладах.</string>
     <string name="slow_captions_setting_title">Калі гэты тэлефон занадта павольны для абодвух бакоў</string>
     <string name="slow_captions_ask">Пытацца падчас выкліку</string>
-    <string name="caption_speed_fast">Гэты тэлефон можа паказваць субцітры для абодвух бакоў</string>
-    <string name="caption_speed_slow">Гэты тэлефон можа паказваць субцітры толькі для аднаго боку адначасова</string>
-    <string name="caption_speed_unknown">Хуткасць субцітраў: яшчэ не праверана</string>
-    <string name="caption_speed_check_again">Праверыць зноў</string>
     <string name="transcript_near_pending">Вашы словы яшчэ ператвараюцца ў тэкст</string>
     <string name="transcript_near_failed">Не ўдалося ператварыць вашы словы ў тэкст</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

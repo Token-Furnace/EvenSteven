@@ -127,7 +127,6 @@ class LinphoneEngine(
     private val sipTrustRoots: () -> String,
     private val debugBuild: Boolean,
     private val fdroidWithoutAmr: Boolean,
-    private val smsRoleProof: Boolean,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -589,7 +588,6 @@ class LinphoneEngine(
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
         val bundledFeatures = BundledFeatures.bundledFeatures(
             fdroidWithoutAmr = fdroidWithoutAmr,
-            smsRoleProof = smsRoleProof,
         )
         if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
             log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
@@ -917,7 +915,12 @@ class LinphoneEngine(
                     }
                     if (registrationFields[acc.id] == verdict.registrationFields &&
                         accounts.containsKey(acc.id)
-                    ) return@forEach
+                    ) {
+                        // The Video switch is not a registration field: refresh
+                        // the stored account without a new REGISTER.
+                        accountMeta[acc.id] = verdict.effectiveAccount
+                        return@forEach
+                    }
                     removeAccount(acc.id)
                     addAccount(
                         acc = verdict.effectiveAccount,
@@ -1794,7 +1797,7 @@ class LinphoneEngine(
 
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
         // Issue #755: engine-neutral record at the same seam the UI sees.
-        diagnostics?.registrationChanged("linphone", id, mapped, detail)
+        diagnostics?.registrationChanged("linphone", id, mapped, detail, answered = state == LinRegState.Ok)
         // #864 part 1: structured sign-in fields at the same publish. Only a
         // terminal refusal (Failed) or a failed refresh carries them; a healthy
         // Ok/Progress publish stays field-free so nothing downstream re-reads
@@ -1802,11 +1805,15 @@ class LinphoneEngine(
         val signIn = if (state == LinRegState.Failed || (state.name == "Refreshing" && mapped == RegistrationState.ERROR)) {
             signInFieldsOf(code = code, phrase = phrase, stickyCode = evidence.lastErrorCode)
         } else null
+        // #1227: answered=true only when the server answered Ok; Refreshing
+        // (mapped REGISTERED while sending) and Failed stay answered=false so
+        // the coordinator never treats a send-time status as a server answer.
         listener.onRegistrationChanged(
             AccountStatus(
                 id,
                 mapped,
                 detail,
+                answered = state == LinRegState.Ok,
                 sipCode = signIn?.first,
                 sipPhrase = signIn?.second,
                 signInAuthSent = signIn?.third == true
@@ -5017,6 +5024,8 @@ internal fun incomingAccountSnapshot(
     mediaEncryption = mediaEncryption,
     enabledAtPin = true,
     audioOnlyProvider = AudioOnlyProviderPolicy.isAudioOnlyProviderDomain(meta.domain),
+    // Issue #750 Part B: pin the account's video permission with the snapshot.
+    videoEnabled = meta.videoEnabled,
 )
 
 /**

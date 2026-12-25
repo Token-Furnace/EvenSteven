@@ -5,8 +5,8 @@ import org.evensteven.phone.model.*
 import org.evensteven.phone.sip.CaptionKey
 import org.evensteven.phone.sip.CaptionSink
 import org.evensteven.phone.sip.PcmTapDirection
-import org.evensteven.remotecontrol.EvenStevenEvent
-import org.evensteven.remotecontrol.EvenStevenEventSanitizer
+import org.evensteven.events.EvenStevenEvent
+import org.evensteven.events.EvenStevenEventSanitizer
 
 /**
  * Coordinator-owned caption state machine: engine events -> UI storage model.
@@ -590,7 +590,7 @@ class CaptionStore(
         /** Decoder keep-up pause category (LegDecoderCore / CaptionPipeline). */
         const val REASON_KEEP_UP = "keep_up"
 
-        /** Decoder error category (Moonshine Error -> emitGap("engine_error")). */
+        /** Decoder error category (emitGap("engine_error")). */
         const val REASON_ENGINE_ERROR = "engine_error"
 
         /** No captions engine could be started (AUTO exhausted / manual unavailable). */

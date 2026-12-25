@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Datos móviles</string>
     <string name="call_again">Llamar de nuevo</string>
-    <string name="route_err_remote_emergency">Las llamadas de emergencia están bloqueadas desde el control remoto. Llama desde este dispositivo.</string>
     <string name="dialpad_line_offline">%1$s no está en línea</string>
     <string name="dialpad_sim_no_service">%1$s no tiene servicio</string>
     <string name="dialpad_sim_airplane">%1$s: el modo avión está activado</string>
@@ -271,6 +270,7 @@
     <string name="sip_video_support_message">Hola, equipo de soporte de %1$s: por favor activen las videollamadas SIP en mi cuenta. Cuando se ofrece video, sus servidores responden %2$s. Gracias.</string>
     <string name="sip_video_open_portal">Abra un ticket de soporte en el portal de clientes de %1$s y pegue este mensaje.</string>
     <string name="ts_embedded_sign_in">Iniciar sesión</string>
+    <string name="ts_embedded_ask_new_signin">Pedir una nueva dirección de inicio de sesión</string>
     <string name="ts_embedded_login_explainer">Para iniciar sesión en tu Tailnet, abre el navegador o copia el enlace siguiente. El nombre del dispositivo y la URL de control se configuran en Configurar.</string>
     <string name="ts_embedded_copy">Copiar</string>
     <string name="ts_embedded_configure">Configurar</string>
@@ -790,13 +790,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlado vía %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Toca para terminar la sesión</string>
-    <string name="remote_control_banner_cd">El control remoto está activo. Toca para terminar la sesión.</string>
-    <string name="remote_control_settings_title">Control remoto</string>
-    <string name="remote_control_settings_subtitle">Cuando está activado, un controlador emparejado puede leer y manejar esta app. Las sesiones vencen tras 5 minutos de inactividad. Desactivarlo termina cualquier sesión activa.</string>
-    <string name="remote_control_paired_keys">Claves de controlador emparejadas: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Copia de seguridad y restauración</string>
     <string name="backup_action_title">Copia de seguridad de ajustes</string>
@@ -855,10 +848,11 @@
     <string name="captions_title">Subtítulos en directo</string>
     <string name="captions_subtitle">Convierte las llamadas SIP en texto mientras hablas y guarda el texto con la llamada</string>
     <string name="captions_consent_title">¿Activar los subtítulos en directo?</string>
-    <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie. Si activas el control remoto, un dispositivo emparejado puede leerlo.</string>
+    <string name="captions_consent_body">Lo que tú y la otra persona decís en las llamadas SIP se convierte en texto en este teléfono y se guarda con la llamada hasta que borres la llamada. No se avisa a la otra persona. Díselo, y pide permiso antes donde la ley lo exija.\n\nEl texto no se envía a nadie.</string>
     <string name="captions_consent_confirm">Activar</string>
-    <string name="captions_no_engine">No hay subtítulos en directo: el motor de voz no está listo. Revisa \"Motor de subtítulos\" en Ajustes.</string>
-    <string name="captions_download_size">Descarga única de %1$d MB desde moonshine.ai. Solo en inglés.</string>
+    <string name="captions_no_engine">No hay subtítulos en directo: el motor de voz no está listo. Revisa \"Subtítulos en directo\" en Ajustes.</string>
+    <string name="captions_in_use_by_held_call">No hay subtítulos en esta llamada: los usa la llamada en espera.</string>
+    <string name="captions_none_this_call">No hay subtítulos en esta llamada.</string>
     <string name="captions_download_progress">Descargando el modelo de voz: %1$d%% de %2$d MB</string>
     <string name="captions_download_failed_network">Descarga detenida: no hay conexión. Inténtalo de nuevo para continuar donde se detuvo.</string>
     <string name="captions_download_failed_space">No hay suficiente almacenamiento libre para el modelo de voz.</string>
@@ -873,9 +867,6 @@
     <string name="captions_npu_why">Por qué los subtítulos no están disponibles</string>
     <string name="captions_old_model_title">El modelo de voz antiguo ya no se usa.</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">Motor de subtítulos</string>
-    <string name="captions_engine_subtitle">Motor en el dispositivo que se usa para transcribir el audio de las llamadas</string>
-    <string name="captions_engine_auto">Automático</string>
     <string name="captions_engine_unavailable">No disponible en esta compilación</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Subtítulos ocultos con la pantalla bloqueada</string>
@@ -895,14 +886,7 @@
     <string name="transcript_this_call">Esta llamada</string>
     <string name="transcript_engine_fallback_line">Motor: %1$s (se pidió %2$s, no disponible)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit no está disponible en esta compilación</string>
-    <string name="captions_engine_none_available">No hay ningún motor de subtítulos disponible en esta compilación</string>
-    <string name="captions_engine_auto_resolved">Automático: %1$s</string>
     <string name="captions_engine_download_model">Descargar modelo</string>
-    <string name="captions_engine_download_needed">Descarga única del modelo en el dispositivo</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -946,10 +930,6 @@
     <string name="slow_captions_change">Puedes cambiarlo en Ajustes.</string>
     <string name="slow_captions_setting_title">Si este teléfono es demasiado lento para ambas partes</string>
     <string name="slow_captions_ask">Preguntarme durante una llamada</string>
-    <string name="caption_speed_fast">Este teléfono puede subtitular ambas partes</string>
-    <string name="caption_speed_slow">Este teléfono puede subtitular una sola parte a la vez</string>
-    <string name="caption_speed_unknown">Velocidad de subtitulado: aún sin comprobar</string>
-    <string name="caption_speed_check_again">Comprobar de nuevo</string>
     <string name="transcript_near_pending">Tu parte todavía se está transcribiendo</string>
     <string name="transcript_near_failed">No se pudo transcribir tu parte</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

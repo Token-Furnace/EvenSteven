@@ -1,10 +1,7 @@
 package org.evensteven.phone.model
 
-/** Result of the on-device speed check (#834). Never derived from a device name. */
-enum class CaptionSpeed { UNKNOWN, FAST, SLOW }
-
-/** What is remembered about this phone; [callsBehind] counts calls in which captions fell behind (#834). */
-data class CaptionSpeedRecord(val speed: CaptionSpeed = CaptionSpeed.UNKNOWN, val callsBehind: Int = 0)
+/** Whether captions fell behind in this call (#834). Never derived from a device name. */
+enum class CaptionSpeed { UNKNOWN, SLOW }
 
 /** What the user wants when the phone is too slow to caption both sides live (#834). */
 enum class SlowPhoneCaptions {

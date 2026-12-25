@@ -113,7 +113,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">كۆچمە سانلىق مەلۇمات</string>
     <string name="call_again">قايتا تېلېفون قىلىش</string>
-    <string name="route_err_remote_emergency">جىددىي قۇتقۇزۇش تېلېفونى يىراقتىن كونتروللاش ئارقىلىق چەكلەنگەن. بۇ ئۈسكۈنىدە تېلېفون قىلىڭ.</string>
     <string name="dialpad_line_offline">%1$s توردا ئەمەس</string>
     <string name="dialpad_sim_no_service">%1$s دا مۇلازىمەت يوق</string>
     <string name="dialpad_sim_airplane">%1$s: ئايروپىلان ئۇچۇش ھالىتى ئوچۇق</string>
@@ -271,6 +270,7 @@
     <string name="sip_video_support_message">سالام %1$s قوللاش گۇرۇپپىسى، ھېساباتىمدا SIP سىنلىق چاقىرىشنى قوزغىتىڭ. سىن تەكلىپ قىلىنغاندا سېرۋېرلىرىڭىز %2$s دەپ جاۋاب بېرىدۇ. رەھمەت.</string>
     <string name="sip_video_open_portal">%1$s خېرىدار پورتالىدا قوللاش بېلىتى ئېچىپ بۇ ئۇچۇرنى چاپلاڭ.</string>
     <string name="ts_embedded_sign_in">كىرىش</string>
+    <string name="ts_embedded_ask_new_signin">يېڭى كىرىش ئادىرسىنى تەلەپ قىلىش</string>
     <string name="ts_embedded_login_explainer">Tailnet ىڭىزغا كىرىش ئۈچۈن توركۆرگۈنى ئېچىڭ ياكى تۆۋەندىكى ئۇلانمىنى كۆچۈرۈڭ. ئۈسكۈنە ھوسىت نامى ۋە كونترول URL ى تەڭشەكتە بەلگىلىنىدۇ.</string>
     <string name="ts_embedded_copy">كۆچۈرۈش</string>
     <string name="ts_embedded_configure">تەڭشەش</string>
@@ -779,13 +779,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Controlled via %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Tap to end session</string>
-    <string name="remote_control_banner_cd">Remote control is active. Tap to end the session.</string>
-    <string name="remote_control_settings_title">Remote control</string>
-    <string name="remote_control_settings_subtitle">When on, a paired controller can read and drive this app. Sessions time out after 5 minutes idle. Turning this off ends any active session.</string>
-    <string name="remote_control_paired_keys">Paired controller keys: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">زاپاسلاش ۋە ئەسلىگە قايتۇرۇش</string>
     <string name="backup_action_title">تەڭشەكلەرنى زاپاسلاش</string>
@@ -844,10 +837,11 @@
     <string name="captions_title">نەق مەيدان خەت ئاستى</string>
     <string name="captions_subtitle">سۆزلىشىۋاتقاندا SIP چاقىرىقلىرىنى تېكىستكە ئايلاندۇرۇپ، تېكىستنى چاقىرىق بىلەن بىللە ساقلايدۇ</string>
     <string name="captions_consent_title">نەق مەيدان خەت ئاستى ئېچىلسۇنمۇ؟</string>
-    <string name="captions_consent_body">SIP چاقىرىقلىرىدا سىز ۋە قارشى تەرەپ دېگەن سۆزلەر بۇ تېلېفوندا تېكىستكە ئايلاندۇرۇلۇپ، چاقىرىقنى ئۆچۈرگۈچە چاقىرىق بىلەن بىللە ساقلىنىدۇ. قارشى تەرەپكە ئۇقتۇرۇلمايدۇ. ئۇنىڭغا ئېيتىڭ، قانۇن تەلەپ قىلغان جايلاردا ئاۋۋال رۇخسەت سوراڭ.\n\nتېكىست ھېچكىمگە ئەۋەتىلمەيدۇ. ئەگەر يىراقتىن تىزگىنلەشنى ئاچسىڭىز، جۈپلەنگەن ئۈسكۈنە ئۇنى ئوقۇيالايدۇ.</string>
+    <string name="captions_consent_body">SIP چاقىرىقلىرىدا سىز ۋە قارشى تەرەپ دېگەن سۆزلەر بۇ تېلېفوندا تېكىستكە ئايلاندۇرۇلۇپ، چاقىرىقنى ئۆچۈرگۈچە چاقىرىق بىلەن بىللە ساقلىنىدۇ. قارشى تەرەپكە ئۇقتۇرۇلمايدۇ. ئۇنىڭغا ئېيتىڭ، قانۇن تەلەپ قىلغان جايلاردا ئاۋۋال رۇخسەت سوراڭ.\n\nتېكىست ھېچكىمگە ئەۋەتىلمەيدۇ.</string>
     <string name="captions_consent_confirm">ئېچىش</string>
-    <string name="captions_no_engine">نەق مەيدان خەت ئاستى يوق: ئاۋاز ماتورى تەييار ئەمەس. تەڭشەكلەردىن «خەت ئاستى ماتورى» نى تەكشۈرۈڭ.</string>
-    <string name="captions_download_size">moonshine.ai دىن %1$d MB بىر قېتىملىق چۈشۈرۈش. پەقەت ئىنگلىزچە.</string>
+    <string name="captions_no_engine">نەق مەيدان خەت ئاستى يوق: ئاۋاز ماتورى تەييار ئەمەس. تەڭشەكلەردىن «نەق مەيدان خەت ئاستى» نى تەكشۈرۈڭ.</string>
+    <string name="captions_in_use_by_held_call">بۇ چاقىرىقتا خەت ئاستى يوق: ئۇنى كۈتۈش ھالىتىدىكى چاقىرىق ئىشلىتىۋاتىدۇ.</string>
+    <string name="captions_none_this_call">بۇ چاقىرىقتا خەت ئاستى يوق.</string>
     <string name="captions_download_progress">ئاۋاز مودېلى چۈشۈرۈلۈۋاتىدۇ: %1$d%% / %2$d MB</string>
     <string name="captions_download_failed_network">چۈشۈرۈش توختاپ قالدى: ئۇلىنىش يوق. توختىغان يېرىدىن داۋاملاشتۇرۇش ئۈچۈن قايتا سىناڭ.</string>
     <string name="captions_download_failed_space">ئاۋاز مودېلى ئۈچۈن يېتەرلىك بوش ساقلاش بوشلۇقى يوق.</string>
@@ -862,9 +856,6 @@
     <string name="captions_npu_why">نېمە ئۈچۈن تېكىستلەر ئىشلىتىلمەيدۇ</string>
     <string name="captions_old_model_title">كۆنە سۆز مودېلى ئەمدى ئىشلىتىلمەيدۇ.</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">خەت ئاستى ماتورى</string>
-    <string name="captions_engine_subtitle">چاقىرىق ئاۋازىنى تېكىستكە ئايلاندۇرىدىغان ئۈسكۈنىدىكى ماتور</string>
-    <string name="captions_engine_auto">ئاپتوماتىك</string>
     <string name="captions_engine_unavailable">بۇ نەشردە ئىشلەتكىلى بولمايدۇ</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">ئېكران قۇلۇپلانغاندا خەت ئاستى يوشۇرۇلىدۇ</string>
@@ -884,14 +875,7 @@
     <string name="transcript_this_call">بۇ چاقىرىق</string>
     <string name="transcript_engine_fallback_line">ماتور: %1$s (تەلەپ قىلىنغان %2$s نى ئىشلەتكىلى بولمايدۇ)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">بۇ نەشردە ML Kit نى ئىشلەتكىلى بولمايدۇ</string>
-    <string name="captions_engine_none_available">بۇ نەشردە ئىشلەتكىلى بولىدىغان خەت ئاستى ماتورى يوق</string>
-    <string name="captions_engine_auto_resolved">ئاپتوماتىك: %1$s</string>
     <string name="captions_engine_download_model">مودېلنى چۈشۈرۈش</string>
-    <string name="captions_engine_download_needed">مودېلنى ئۈسكۈنىگە بىر قېتىم چۈشۈرۈش</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -935,10 +919,6 @@
     <string name="slow_captions_change">بۇنى تەڭشەكلەردە ئۆزگەرتەلەيسىز.</string>
     <string name="slow_captions_setting_title">ئەگەر بۇ تېلېفون ئىككى تەرەپكە بەك ئاستا بولسا</string>
     <string name="slow_captions_ask">چاقىرىق جەريانىدا مەندىن سورا</string>
-    <string name="caption_speed_fast">بۇ تېلېفون ئىككى تەرەپكە خەت ئاستى چىقىرالايدۇ</string>
-    <string name="caption_speed_slow">بۇ تېلېفون بىر قېتىمدا پەقەت بىر تەرەپكە خەت ئاستى چىقىرالايدۇ</string>
-    <string name="caption_speed_unknown">خەت ئاستى سۈرئىتى: تېخى تەكشۈرۈلمىدى</string>
-    <string name="caption_speed_check_again">قايتا تەكشۈرۈش</string>
     <string name="transcript_near_pending">سىزنىڭ سۆزىڭىز تېخى تېكىستكە ئايلىنىۋاتىدۇ</string>
     <string name="transcript_near_failed">سىزنىڭ سۆزىڭىزنى تېكىستكە ئايلاندۇرغىلى بولمىدى</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import java.security.MessageDigest
+import java.util.UUID
 import org.evensteven.phone.service.NpuSession
 import org.evensteven.phone.service.nemotron.NpuRetryPolicy
 
@@ -24,7 +25,8 @@ import org.evensteven.phone.service.nemotron.NpuRetryPolicy
  * driver-only hardware probe instead of the recognizer-opening one.
  * If the `:npu` process dies loading the driver, this process only sees
  * a dead binder: the outcome is [BackendProbeOutcome.DRIVER_DIED],
- * remembered as unsupported - the app itself never crashes from probing.
+ * and remembered as unsupported if it happens again after a later app start.
+ * The app itself never crashes from probing.
  */
 class DeviceNpuCaptionsCheck(
     private val supportedAbis: () -> Collection<String>,
@@ -36,6 +38,8 @@ class DeviceNpuCaptionsCheck(
     private val cache: NpuSupportCache,
     private val log: (String) -> Unit = {},
     private val hardwareProbe: () -> BackendProbeOutcome = backendProbe,
+    /** Differs after every start of the app process. */
+    private val appStart: () -> String = { APP_START },
 ) : NpuCaptionsCheck {
 
     /** Outcome of one `:npu` binder probe, before it becomes a [NpuCaptionsCheck.Result]. */
@@ -75,12 +79,12 @@ class DeviceNpuCaptionsCheck(
         if (!runCatching { modelPresent(compiled) }.getOrElse { false }) {
             return unsupported(NpuCaptionsCheck.Reason.MODEL_FILES_MISSING)
         }
-        return probedVerdict(backendProbe)
+        return probedVerdict(MODEL, backendProbe)
     }
 
     override fun hardwareResult(): NpuCaptionsCheck.Result {
         cheapGateFailure()?.let { return it }
-        return probedVerdict(hardwareProbe)
+        return probedVerdict(HARDWARE, hardwareProbe)
     }
 
     /** The cheap gates both questions share; null when they pass. */
@@ -92,9 +96,9 @@ class DeviceNpuCaptionsCheck(
         else -> null
     }
 
-    /** The cached-or-fresh expensive probe both questions share. */
-    private fun probedVerdict(probe: () -> BackendProbeOutcome): NpuCaptionsCheck.Result {
-        val key = cacheKey(fingerprint(), versionCode())
+    /** The remembered or fresh answer to one [question]. */
+    private fun probedVerdict(question: String, probe: () -> BackendProbeOutcome): NpuCaptionsCheck.Result {
+        val key = cacheKey(question, fingerprint(), versionCode())
         cache.get(key)?.let { cached ->
             log("npu support cached=${cachedCategory(cached)}")
             return cached
@@ -114,14 +118,25 @@ class DeviceNpuCaptionsCheck(
             BackendProbeOutcome.OPEN_FAILED ->
                 unsupported(NpuCaptionsCheck.Reason.BACKEND_OPEN_FAILED)
         }
-        // Remembered per fingerprint + versionCode, crash verdicts included:
-        // a phone whose :npu process died probing is not re-probed per call.
-        // No answer (a busy phone) proves nothing and is asked again next time.
+        // Remembered per question, fingerprint and versionCode. No answer (a
+        // busy phone) proves nothing and is asked again next time.
         val answered = outcome != BackendProbeOutcome.TIMED_OUT && outcome != BackendProbeOutcome.BIND_FAILED
+        if (answered && verdict is NpuCaptionsCheck.Result.Unsupported && !failedAtAnEarlierStart(key)) {
+            log("npu support probed=${cachedCategory(verdict)} unconfirmed")
+            return verdict.copy(confirmed = false)
+        }
         if (answered) runCatching { cache.put(key, verdict) }
         log("npu support probed=${cachedCategory(verdict)}")
         return verdict
     }
+
+    /** True when the probe also failed after an earlier start of the app; the first failure is only noted. */
+    private fun failedAtAnEarlierStart(key: String): Boolean = runCatching {
+        val now = appStart()
+        val first = cache.firstFailure(key)
+        if (first == null) cache.putFirstFailure(key, now)
+        first != null && first != now
+    }.getOrDefault(false)
 
     private fun unsupported(reason: NpuCaptionsCheck.Reason): NpuCaptionsCheck.Result.Unsupported =
         NpuCaptionsCheck.Result.Unsupported(reason)
@@ -134,11 +149,17 @@ class DeviceNpuCaptionsCheck(
     companion object {
         private const val TAG = "NpuCaptionsCheck"
 
-        /** Cache key of the probe verdict: exactly fingerprint + versionCode, hashed for prefs. */
-        fun cacheKey(fingerprint: String, versionCode: Int): String {
+        /** The two questions and their separate memories: can the chip do it, does the model open. */
+        const val HARDWARE = "hardware"
+        const val MODEL = "model"
+
+        private val APP_START: String = UUID.randomUUID().toString()
+
+        /** Memory key of one question: fingerprint + versionCode, hashed for prefs. */
+        fun cacheKey(question: String, fingerprint: String, versionCode: Int): String {
             val raw = "$fingerprint|$versionCode"
             val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
-            return "npu_support_" + digest.joinToString("") { "%02x".format(it) }
+            return "npu_${question}_" + digest.joinToString("") { "%02x".format(it) }
         }
 
         private fun androidVersionCode(context: Context): Int = runCatching {
@@ -224,10 +245,17 @@ class SharedPreferencesNpuSupportCache(context: Context) : NpuSupportCache {
             NpuCaptionsCheck.Result.Supported -> "S"
             is NpuCaptionsCheck.Result.Unsupported -> "U:" + result.reason.token
         }
-        prefs.edit().putString(key, raw).apply()
+        prefs.edit().putString(key, raw).remove(key + FIRST_FAILURE).apply()
+    }
+
+    override fun firstFailure(key: String): String? = prefs.getString(key + FIRST_FAILURE, null)
+
+    override fun putFirstFailure(key: String, appStart: String) {
+        prefs.edit().putString(key + FIRST_FAILURE, appStart).apply()
     }
 
     private companion object {
         const val PREFS_NAME = "npu_captions_support"
+        const val FIRST_FAILURE = "_first_failure"
     }
 }

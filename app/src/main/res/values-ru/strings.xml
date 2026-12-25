@@ -119,7 +119,6 @@
     <string name="connection_wifi">Wi-Fi</string>
     <string name="connection_mobile_data">Мобильные данные</string>
     <string name="call_again">Позвонить снова</string>
-    <string name="route_err_remote_emergency">Экстренные вызовы заблокированы при удалённом управлении. Наберите номер на этом устройстве.</string>
     <string name="dialpad_line_offline">%1$s не в сети</string>
     <string name="dialpad_sim_no_service">%1$s: нет сети</string>
     <string name="dialpad_sim_airplane">%1$s: включён режим полёта</string>
@@ -292,6 +291,7 @@
     <string name="sip_video_support_message">Здравствуйте, поддержка %1$s, включите SIP-видеозвонки в моей учётной записи. Когда предлагается видео, ваши серверы отвечают %2$s. Спасибо.</string>
     <string name="sip_video_open_portal">Откройте обращение в службу поддержки в клиентском портале %1$s и вставьте это сообщение.</string>
     <string name="ts_embedded_sign_in">Войти</string>
+    <string name="ts_embedded_ask_new_signin">Запросить новый адрес входа</string>
     <string name="ts_embedded_login_explainer">Чтобы войти в свой Tailnet, откройте браузер или скопируйте ссылку ниже. Имя хоста устройства и URL контроллера задаются в настройках.</string>
     <string name="ts_embedded_copy">Копировать</string>
     <string name="ts_embedded_configure">Настроить</string>
@@ -816,13 +816,6 @@
     <string name="line_status_format">%1$s • %2$s</string>
     <string name="duration_seconds_short">%1$ds</string>
     <string name="label_value_format">%1$s: %2$s</string>
-    <string name="remote_control_banner">REMOTE CONTROL</string>
-    <string name="remote_control_banner_subtitle">Управление через %1$s</string>
-    <string name="remote_control_banner_tap_to_end">Нажмите, чтобы завершить сеанс</string>
-    <string name="remote_control_banner_cd">Дистанционное управление активно. Нажмите, чтобы завершить сеанс.</string>
-    <string name="remote_control_settings_title">Дистанционное управление</string>
-    <string name="remote_control_settings_subtitle">Когда включено, сопряжённый контроллер может читать и управлять этим приложением. Сеансы завершаются после 5 минут простоя. Отключение завершает любой активный сеанс.</string>
-    <string name="remote_control_paired_keys">Сопряжённые ключи контроллера: %1$d</string>
     <!-- Settings backup and restore (issue #783) -->
     <string name="backup_section_title">Резервное копирование и восстановление</string>
     <string name="backup_action_title">Создать резервную копию настроек</string>
@@ -881,10 +874,11 @@
     <string name="captions_title">Живые субтитры</string>
     <string name="captions_subtitle">Преобразовывать звонки SIP в текст во время разговора и сохранять текст вместе со звонком</string>
     <string name="captions_consent_title">Включить живые субтитры?</string>
-    <string name="captions_consent_body">То, что говорите вы и собеседник во время звонков SIP, преобразуется в текст на этом телефоне и хранится вместе со звонком, пока вы не удалите звонок. Собеседника об этом не уведомляют. Скажите ему, а там, где этого требует закон, сначала спросите разрешения.\n\nТекст никому не отправляется. Если вы включите дистанционное управление, сопряжённое устройство сможет его прочитать.</string>
+    <string name="captions_consent_body">То, что говорите вы и собеседник во время звонков SIP, преобразуется в текст на этом телефоне и хранится вместе со звонком, пока вы не удалите звонок. Собеседника об этом не уведомляют. Скажите ему, а там, где этого требует закон, сначала спросите разрешения.\n\nТекст никому не отправляется.</string>
     <string name="captions_consent_confirm">Включить</string>
-    <string name="captions_no_engine">Живых субтитров нет: речевой движок не готов. Проверьте «Движок субтитров» в настройках.</string>
-    <string name="captions_download_size">Однократная загрузка %1$d MB с moonshine.ai. Только английский язык.</string>
+    <string name="captions_no_engine">Живых субтитров нет: речевой движок не готов. Проверьте «Живые субтитры» в настройках.</string>
+    <string name="captions_in_use_by_held_call">В этом вызове нет субтитров: их использует вызов на удержании.</string>
+    <string name="captions_none_this_call">В этом вызове нет субтитров.</string>
     <string name="captions_download_progress">Загрузка речевой модели: %1$d%% из %2$d MB</string>
     <string name="captions_download_failed_network">Загрузка остановлена: нет соединения. Повторите попытку, чтобы продолжить с того места, где она остановилась.</string>
     <string name="captions_download_failed_space">Недостаточно свободного места для речевой модели.</string>
@@ -899,9 +893,6 @@
     <string name="captions_npu_why">Почему субтитры недоступны</string>
     <string name="captions_old_model_title">Старая речевая модель больше не используется.</string>
     <string name="captions_old_model_size">%1$d МБ</string>
-    <string name="captions_engine_title">Движок субтитров</string>
-    <string name="captions_engine_subtitle">Движок на устройстве для преобразования звука звонков в текст</string>
-    <string name="captions_engine_auto">Автоматически</string>
     <string name="captions_engine_unavailable">Недоступно в этой сборке</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">Субтитры скрыты, пока экран заблокирован</string>
@@ -921,14 +912,7 @@
     <string name="transcript_this_call">Этот звонок</string>
     <string name="transcript_engine_fallback_line">Движок: %1$s (запрошенный %2$s недоступен)</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">ML Kit недоступен в этой сборке</string>
-    <string name="captions_engine_none_available">В этой сборке нет доступного движка субтитров</string>
-    <string name="captions_engine_auto_resolved">Автоматически: %1$s</string>
     <string name="captions_engine_download_model">Загрузить модель</string>
-    <string name="captions_engine_download_needed">Однократная загрузка модели на устройство</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -972,10 +956,6 @@
     <string name="slow_captions_change">Это можно изменить в настройках.</string>
     <string name="slow_captions_setting_title">Если этот телефон слишком медленный для обеих сторон</string>
     <string name="slow_captions_ask">Спрашивать во время звонка</string>
-    <string name="caption_speed_fast">Этот телефон может показывать субтитры для обеих сторон</string>
-    <string name="caption_speed_slow">Этот телефон может показывать субтитры только для одной стороны одновременно</string>
-    <string name="caption_speed_unknown">Скорость субтитров: ещё не проверена</string>
-    <string name="caption_speed_check_again">Проверить снова</string>
     <string name="transcript_near_pending">Ваши слова ещё расшифровываются</string>
     <string name="transcript_near_failed">Не удалось расшифровать ваши слова</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

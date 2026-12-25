@@ -951,7 +951,7 @@
       },
       "conditions": "always present; LazyColumn item key 'appearance_audio'",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSectionState`",
-      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetOpenDialpadOnStart`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`AppearanceSettingsSection|mod:clickable|showCaptionsEnginePicker=true`"
+      "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsAppearanceSections.kt#`RoutingSettingsSection|call:SettingsSwitchRow|onCheckedChange=onSetOpenDialpadOnStart`"
     },
     {
       "id": "settings_text_theme_title",
@@ -3973,16 +3973,16 @@
         "paired_key_count"
       ],
       "actions": [],
-      "codePath": "item(key = \"remote_control\") Column: SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
+      "codePath": "item(key = \"lab_control\") LabSettingsBlock() Column (switch-on builds): SettingsSectionHeader + SettingsSwitchRow(remote_control_enabled) + paired-keys Text",
       "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
-      "dataSource": "RemoteControlSessionManager.state.isEnabled; RemoteControlKeyStore.listKeys().size",
+      "dataSource": "RemoteControlSessionManager.state.isEnabled via LabControlHolder; RemoteControlKeyStore.listKeys().size via LabControlHolder.keyStore",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the settings sheet (feature block)",
+      "conditions": "Switch-on lab builds only, in the settings sheet (feature block); absent in switch-off builds",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -4005,15 +4005,15 @@
         "toggle -> enable()/stopAll() and enabled marker file"
       ],
       "codePath": "SettingsSwitchRow(testTag = \"remote_control_enabled\") onCheckedChange",
-      "codeRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet|call:SettingsSwitchRow|onCheckedChange={enabled->}`",
-      "dataSource": "app.remoteControlSessionManager.state.isEnabled",
+      "codeRef": "app/src/remoteControlOn/java/org/evensteven/phone/labcontrol/LabSettingsBlock.kt#`LabSettingsBlock|call:SettingsSwitchRow|onCheckedChange={on->if(on)LabControl.allow(conte}`",
+      "dataSource": "LabControlHolder.manager.state.isEnabled",
       "dataRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`",
       "enginePaths": {
         "baresip": "none",
         "linphone": "none",
         "parity": "engine-neutral"
       },
-      "conditions": "Always in the remote-control settings block",
+      "conditions": "Switch-on lab builds only, in the remote-control settings block",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/LinesAndSettingsSheet.kt#`LinesAndSettingsSheet`"
     },
     {
@@ -8808,6 +8808,98 @@
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog`",
       "dataRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~tag=emergency_line_option_removed`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:selectable|onClick={onPick(value)}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyLinePickerSection|call:RadioButton|onClick=null~2`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={unencrypted=it}`; app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:SettingsSwitchRow|onCheckedChange={pathSkip=it}`",
       "codeRefAlso": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:Button|onClick=onDismiss`, app/src/main/java/org/evensteven/phone/ui/settings/SettingsDialogs.kt#`EmergencyRoutingAdvancedDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "settings_sip_signin_message",
+      "parent": "settings_sip_card",
+      "kind": "text",
+      "role": "text (labelSmall)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_signin_failed_server_said|R.string.sip_signin_failed_no_reason|R.string.sip_signin_no_answer|R.string.sip_signin_no_internet|R.string.sip_signin_invalid_address|R.string.sip_signin_code",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "REFUSED_WITH_REASON / REFUSED_NO_REASON: main line + SIP <code> line (testTag sip_signin_code)",
+        "NO_ANSWER / NO_INTERNET: main line + engine technical detail line (testTag sip_signin_detail)",
+        "LOCAL_INVALID_ADDRESS: main line + engine text verbatim, never translated, no SIP code",
+        "testTag sip_signin_main on the main line"
+      ],
+      "actions": [
+        "none on the text itself; the More info button is its own entry"
+      ],
+      "codePath": "SipSignInLines Column of Text lines (SipSignInMessageUi.kt)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`SipSignInLines`",
+      "dataSource": "SipSignInMessage (kind, sipCode, serverPhrase, technicalDetail)",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipSignInMessage.kt#`SipSignInMessage`",
+      "enginePaths": {
+        "baresip": "shared UI; engine supplies the structured sign-in fields",
+        "linphone": "shared UI; engine supplies the structured sign-in fields",
+        "parity": "engine-neutral"
+      },
+      "conditions": "one per SIP account card whose last registration report is a sign-in failure (#864 part 1)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`"
+    },
+    {
+      "id": "settings_sip_signin_more_info",
+      "parent": "settings_sip_card",
+      "kind": "button",
+      "role": "button (text style, same as the dialog More info button)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.call_failure_more_info",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "shown only when a More info opener is passed (there is more to show)",
+        "testTag sip_signin_more_info (id == tag)"
+      ],
+      "actions": [
+        "click -> onMoreInfo (opens the failure details dialog)"
+      ],
+      "codePath": "TextButton under the sign-in small lines (SipSignInLines)",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`SipSignInLines|call:TextButton|onClick=onMoreInfo`",
+      "dataSource": "SipSignInMessage + failure verdict (failureVerdictForSignIn)",
+      "dataRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`failureVerdictForSignIn`",
+      "enginePaths": {
+        "baresip": "shared UI; no engine-specific branch",
+        "linphone": "shared UI; no engine-specific branch",
+        "parity": "engine-neutral"
+      },
+      "conditions": "under the sign-in lines on the SIP account card when there is more to show",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/settings/SettingsLinesSections.kt#`SipAccountCard`"
+    },
+    {
+      "id": "settings_sip_signin_meaning_line",
+      "parent": "settings_sip_card",
+      "kind": "text",
+      "role": "text (first More info line)",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.sip_signin_meaning_401|R.string.sip_signin_meaning_403|R.string.sip_signin_meaning_404|R.string.sip_signin_meaning_503",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "only for a refusal whose code has a meaning text (401, 403, 404, 503)",
+        "not shown on the card message; first line of More info"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "sipSignInMeaningLine(context, message) -> failureVerdictForSignIn meaningLine",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`sipSignInMeaningLine`",
+      "dataSource": "SipSignInMessage.meaningCode",
+      "dataRef": "core-model/src/main/kotlin/org/evensteven/phone/model/SipSignInMessage.kt#`SipSignInMessage`",
+      "enginePaths": {
+        "baresip": "shared UI; engine-neutral",
+        "linphone": "shared UI; engine-neutral",
+        "parity": "engine-neutral"
+      },
+      "conditions": "More info dialog of a sign-in refusal (#864)",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/components/SipSignInMessageUi.kt#`failureVerdictForSignIn`"
     }
   ]
 }
