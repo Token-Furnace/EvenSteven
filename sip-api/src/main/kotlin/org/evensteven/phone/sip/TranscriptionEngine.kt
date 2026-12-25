@@ -7,7 +7,7 @@ package org.evensteven.phone.sip
  * that backend is considered and its unavailability is reported, never worked
  * around. With [requested] == null (AUTO) the product order applies -
  * [TranscriptionBackendId.MLKIT_ADVANCED] -> [TranscriptionBackendId.MLKIT_BASIC]
- * -> [TranscriptionBackendId.NEMOTRON] (-PnpuCaptions builds only)
+ * -> [TranscriptionBackendId.NEMOTRON] (the only one the app binds, #1299)
  * -> [TranscriptionBackendId.MOONSHINE] - followed by the legacy spike order
  * ([TranscriptionBackendId.LITERT] -> [TranscriptionBackendId.ORT_QNN] ->
  * [TranscriptionBackendId.WHISPER_CPP]); the spike chain is not v1 product

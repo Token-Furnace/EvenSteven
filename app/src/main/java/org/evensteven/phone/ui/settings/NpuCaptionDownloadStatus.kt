@@ -45,6 +45,6 @@ internal fun NpuCaptionDownloadStatus(state: State, onCancel: () -> Unit, onRetr
                 modifier = Modifier.testTag("settings_npu_download_retry"),
             ) { Text(stringResource(R.string.captions_engine_download_model)) }
         }
-        State.Idle, State.Ready -> Unit
+        State.Idle, is State.Ready -> Unit
     }
 }

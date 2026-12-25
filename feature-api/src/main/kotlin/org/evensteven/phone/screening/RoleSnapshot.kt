@@ -1,6 +1,9 @@
 package org.evensteven.phone.screening
 
-/** Immutable role snapshot; [takenAtMs] lets the coordinator detect staleness. */
+/**
+ * Immutable role snapshot; [takenAtMs] lets the coordinator detect staleness.
+ * [sdkInt] is informational only at the API 33 floor (#851): no gate reads it.
+ */
 data class RoleSnapshot(
     val takenAtMs: Long,
     val sdkInt: Int,
