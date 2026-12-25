@@ -53,8 +53,60 @@ class ScreenedIncomingTest {
         val quiet = call(CallAction.SILENT_NOTIFY)
         assertNull(cellularCallHoldingSip(quiet))
         assertNull(cellularCallHoldingSip(null))
-        for (other in listOf(call(null), call(CallAction.WARN), call(CallAction.SILENT_NOTIFY, CallPhase.ACTIVE))) {
+        for (other in listOf(call(null, CallPhase.ACTIVE), call(CallAction.WARN, CallPhase.ACTIVE), call(CallAction.SILENT_NOTIFY, CallPhase.ACTIVE))) {
             assertEquals(other, cellularCallHoldingSip(other))
+        }
+    }
+
+    // #827: a SIM call that only rings never holds SIP, so its reject/give-up
+    // arms no auto-resume and cannot unhold a SIP call the user parked.
+    @Test fun `a ringing SIM call does not hold SIP`() {
+        for (phase in listOf(CallPhase.INCOMING, CallPhase.RINGING)) {
+            assertNull("phase=$phase", cellularCallHoldingSip(call(null, phase)))
+            assertNull("phase=$phase", cellularCallHoldingSip(call(CallAction.WARN, phase)))
+        }
+        assertEquals(call(null, CallPhase.ON_HOLD), cellularCallHoldingSip(call(null, CallPhase.ON_HOLD)))
+        assertEquals(call(null, CallPhase.DIALING), cellularCallHoldingSip(call(null, CallPhase.DIALING)))
+    }
+
+    // #827: SIP is parked at SIM answer time, including answers made outside
+    // the app (headset/watch/system UI) seen as ringing -> ACTIVE.
+    @Test fun `cellular answer transition is ringing to active only`() {
+        for (previous in listOf(CallPhase.INCOMING, CallPhase.RINGING)) {
+            assertTrue(isCellularAnswerTransition(previous, CallPhase.ACTIVE))
+        }
+        for ((previous, phase) in listOf(
+            CallPhase.INCOMING to CallPhase.INCOMING,
+            CallPhase.INCOMING to CallPhase.ON_HOLD,
+            CallPhase.INCOMING to CallPhase.CONNECTING,
+            CallPhase.ACTIVE to CallPhase.ACTIVE,
+            CallPhase.ON_HOLD to CallPhase.ACTIVE,
+            null to CallPhase.ACTIVE,
+            CallPhase.INCOMING to null,
+            null to null,
+        )) {
+            assertFalse("$previous -> $phase", isCellularAnswerTransition(previous, phase))
+        }
+    }
+
+    // #827: a Telecom-requested hold arriving while the SIM call only rings
+    // must not park SIP; app/user holds and resumes are never refused here.
+    @Test fun `telecom hold while sim ringing is refused, other holds are not`() {
+        for (phase in listOf(CallPhase.INCOMING, CallPhase.RINGING)) {
+            assertTrue("phase=$phase", isTelecomHoldWhileSimRinging(true, true, phase))
+        }
+        for ((telecom, hold, phase) in listOf(
+            Triple(false, true, CallPhase.INCOMING),
+            Triple(true, false, CallPhase.INCOMING),
+            Triple(true, true, CallPhase.ACTIVE),
+            Triple(true, true, CallPhase.CONNECTING),
+            Triple(true, true, CallPhase.ON_HOLD),
+            Triple(true, true, null),
+        )) {
+            assertFalse(
+                "telecom=$telecom hold=$hold phase=$phase",
+                isTelecomHoldWhileSimRinging(telecom, hold, phase)
+            )
         }
     }
 
