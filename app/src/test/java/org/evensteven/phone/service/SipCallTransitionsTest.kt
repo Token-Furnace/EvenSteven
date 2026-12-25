@@ -2655,6 +2655,15 @@ class SipCallTransitionsTest {
         assertNull(text.label)
         assertEquals("unencrypted media rejected", text.description)
         assertEquals("unencrypted media rejected", text.reason)
+        // Every engine-local string the helper claims to surface, verbatim.
+        for (engineText in listOf(
+            "unencrypted media rejected",
+            "unexpected media encryption",
+            "Media relay not established",
+            "TURN media relay lost",
+        )) {
+            assertEquals(engineText, SipCallTransitions.engineLocalReasonText(engineText))
+        }
         // Generic ends stay generic: no fabricated local reason.
         assertNull(SipCallTransitions.engineLocalReasonText("Call ended"))
         assertNull(SipCallTransitions.engineLocalReasonText("SIP 488 Not Acceptable Here"))
