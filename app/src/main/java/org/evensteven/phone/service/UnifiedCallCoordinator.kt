@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
@@ -3653,10 +3654,18 @@ class UnifiedCallCoordinator(
     }
 
     /** #1330: real network state - any active network interface. */
-    private fun networkAvailable(): Boolean = runCatching {
-        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        cm?.activeNetwork != null
-    }.getOrDefault(false)
+    private fun networkAvailable(): Boolean {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        // #1369 Biscuit: a VPN tunnel (Tailscale) can stay the active network
+        // while its underlying link is down; only count it when validated.
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        ) return false
+        return true
+    }
 
     /**
      * #1330: history row for an offline-deferred end whose late engine
