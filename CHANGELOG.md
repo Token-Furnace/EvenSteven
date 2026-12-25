@@ -143,6 +143,14 @@ v1.2.0 "Daily driver". Grouped by area; a few PRs are linked per theme.
   type switching ([#270](https://github.com/WikiSteve/EvenSteven/pull/270),
   [#329](https://github.com/WikiSteve/EvenSteven/pull/329)).
 
+- Call audio is no longer saved for later captions. The first start of this
+  version deletes what earlier versions saved
+  ([#1280](https://github.com/Token-Furnace/EvenSteven/issues/1280)).
+- For testers: release builds ignore the "Transcript tap" test switch, but
+  recordings it already made in a test build stay on the phone, unencrypted,
+  until you clear the app's storage or uninstall it
+  ([#984](https://github.com/Token-Furnace/EvenSteven/issues/984)).
+
 ### Architecture
 
 - Pure modules split out of the app: `:core-model`, `:core-routing`,
