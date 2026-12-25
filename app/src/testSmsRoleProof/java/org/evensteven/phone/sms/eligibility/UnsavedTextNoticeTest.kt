@@ -65,6 +65,19 @@ class UnsavedTextNoticeTest {
             "app-start duty re-notices unacknowledged held rows",
             fn.contains("fun notifyHeldTexts") && fn.contains("unacknowledgedHeld()"),
         )
+        val popup = readSource("HeldTextPopup.kt")
+        assertTrue(
+            "held heads-up uses its own HIGH channel",
+            popup.contains("sms_held") && popup.contains("IMPORTANCE_HIGH"),
+        )
+        assertTrue(
+            "held heads-up never auto-cancels away and opens the dialog",
+            popup.contains("setAutoCancel(false)") && popup.contains("EXTRA_OPEN_HELD_TEXT"),
+        )
+        assertTrue(
+            "no full-screen intent (Play policy)",
+            !popup.contains("setFullScreenIntent"),
+        )
         assertTrue(
             "each storage failure gets its own notice tag",
             fn.contains("\"sms_storage_failed:\" + System.nanoTime()"),
