@@ -2574,6 +2574,7 @@ class LinphoneEngine(
 
     private fun watchVideoUpgrade(key: String, call: Call) {
         videoUpgradeWatch.start(key, videoPacketsReceived(call))
+        var waitedTicks = 0
         val task = object : Runnable {
             override fun run() {
                 if (closedFlag || key in endedKeys || calls[key] !== call) return
@@ -2588,8 +2589,10 @@ class LinphoneEngine(
                         // video stream exists is not remembered by it.
                         runCatching { call.requestNotifyNextVideoFrameDecoded() }
                         // #595: show that we are still waiting for the peer's
-                        // video (a person may be answering).
-                        log("sip_video_upgrade_waiting key=$key")
+                        // video (a person may be answering). Fixed text plus the
+                        // seconds waited; never the call key (private).
+                        waitedTicks++
+                        log("sip_video_upgrade_waiting waited_s=${waitedTicks}")
                         mainHandler.postDelayed(this, LinphoneVideoUpgradeWatch.TICK_MS)
                     }
                     LinphoneVideoUpgradeWatch.Verdict.LANDED -> {
