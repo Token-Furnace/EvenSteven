@@ -39,6 +39,8 @@ internal object SmsReceptionAlert {
         )
         val text = context.getString(R.string.notif_sms_receive_failed)
         manager.notify(
+            // Unique per event: two rejections in a row must not hide each other.
+            "sms_rejected:" + System.nanoTime(),
             NOTIFICATION_ID,
             Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_notify_chat)

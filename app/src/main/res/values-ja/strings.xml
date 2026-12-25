@@ -357,10 +357,10 @@
     <string name="msg_status_not_confirmed">未確認</string>
     <string name="notif_carrier_reply">返信</string>
     <string name="notif_carrier_not_sent">未送信: %1$s</string>
-    <string name="notif_sms_role_lost">EvenSteven is no longer your SMS app. Texts arrive in the other app.</string>
-    <string name="notif_sms_storage_failed">A message from %1$s could not be added to the phone\'s message list. EvenSteven has kept it.</string>
-    <string name="notif_sms_not_saved">This message could not be saved. Free some storage. Its text:</string>
-    <string name="notif_sms_receive_failed">A text could not be received. Storage may be full.</string>
+    <string name="notif_sms_role_lost">EvenSteven is no longer your default texting app. SIM texts now arrive in the other app.</string>
+    <string name="notif_sms_storage_failed">EvenSteven saved a text from %1$s but could not add it to the phone\'s shared message list. Other texting apps will not show it.</string>
+    <string name="notif_sms_not_saved">This text could not be saved. It is only in this notice. Free some storage. The text:</string>
+    <string name="notif_sms_receive_failed">The phone could not receive a text. Its storage or SIM card may be full. Free some space and ask the sender to send it again.</string>
     <string name="notif_refused_sms">A text arrived that EvenSteven could not read</string>
     <string name="notif_mms_not_sent">Message was not sent</string>
     <string name="notif_mms_not_confirmed">Not confirmed whether the message was sent</string>

@@ -1,44 +1,39 @@
 package org.evensteven.phone.sms.eligibility
 
-import android.app.Application
-import android.content.Intent
-import org.evensteven.phone.sms.AndroidSmsSender
-import org.evensteven.phone.sms.SmsReportReceiver
-import org.evensteven.smsprovider.OutgoingSmsPartId
-import org.junit.Assert.assertEquals
+import java.io.File
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 
 /**
- * AUDIT Q7 (A): SmsReportReceiver must not touch the provider when the SMS role
- * is lost. The in-memory sender still receives the report (so a waiting send can
- * finish) but no provider row is written.
+ * AUDIT Q7: SmsReportReceiver must not touch the provider when the SMS role
+ * is lost, while the in-memory sender still receives the report so a waiting
+ * send can finish. Plain wiring pins (no Robolectric in this repo;
+ * precedent [SmsRefusedNoticeWiringTest]): the ordering below is the
+ * contract — route in memory first, then stop before any provider work.
  */
-@RunWith(RobolectricTestRunner::class)
 class SmsReportReceiverRoleGateTest {
 
+    private fun readSource(relative: String): String = listOf(
+        File("src/smsRoleProof/java/org/evensteven/phone/sms/$relative"),
+        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/$relative"),
+        File("src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
+        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
+    ).first { it.exists() }.readText()
+
     @Test
-    fun reportIgnoredForProviderWhenRoleLost() {
-        val app: Application = RuntimeEnvironment.getApplication()
-        shadowOf(app).setDefaultSmsPackage("com.other.sms")
-
-        val part = OutgoingSmsPartId("msg1", 0)
-        // Craft a SENT report intent pointing at a row; role is not held.
-        val intent = Intent(AndroidSmsSender.SENT_ACTION).apply {
-            setPackage(app.packageName)
-            putExtra(AndroidSmsSender.EXTRA_PART_ID, "${part.messageId}:${part.partIndex}")
-            putExtra(AndroidSmsSender.EXTRA_ROW, 999L)
-        }
-        // Should not throw and must not attempt provider writes (no crash is the
-        // observable contract here; provider write is gated by isSmsRoleHeld).
-        SmsReportReceiver().onReceive(app, intent)
-
-        // If we got here without a SecurityException from a provider write, the
-        // gate held. (Robolectric's shadow content resolver would still accept
-        // writes, but the code path returns before writing when role not held.)
-        assertEquals("com.other.sms", android.provider.Telephony.Sms.getDefaultSmsPackage(app))
+    fun providerWorkStopsWhenRoleLostButLiveSenderStillRouted() {
+        val src = readSource("SmsReportLedger.kt")
+        val receiver = src.substringAfter("class SmsReportReceiver")
+        val routed = receiver.indexOf("routeToLiveSender(part, report)")
+        val stop = receiver.indexOf("if (!roleHeld) return")
+        val async = receiver.indexOf("goAsync()", stop)
+        assertTrue("report must still reach the live sender", routed >= 0)
+        assertTrue("provider work must stop when the role is lost", stop > routed)
+        assertTrue("no async provider work may start after the stop", async > stop)
+        // The row write helper is gated the same way, before its provider update.
+        val writeRowStart = src.indexOf("private fun writeRow(c: Context")
+        val gate = src.indexOf("isSmsRoleHeld()", writeRowStart)
+        val update = src.indexOf("contentResolver.update", writeRowStart)
+        assertTrue("writeRow must be role-gated before the update", writeRowStart >= 0 && gate > writeRowStart && update > gate)
     }
 }

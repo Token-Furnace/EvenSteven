@@ -1,50 +1,40 @@
 package org.evensteven.phone.sms.eligibility
 
-import android.app.Application
-import android.content.Context
-import android.provider.Telephony
-import org.evensteven.phone.sms.ProofCarrierSmsHistorySupport
-import org.junit.Assert.assertFalse
+import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowSmsManager
 
 /**
- * AUDIT Q7 (A): provider access / observation stops when the SMS role is lost.
+ * AUDIT Q7: provider observation stops when the SMS role is lost.
+ * Plain wiring pins (no Robolectric in this repo; precedent
+ * [SmsRefusedNoticeWiringTest]): no observer is registered without the
+ * role, and an already-registered observer drops a change at once when
+ * the role is gone instead of reading the provider.
  */
-@RunWith(RobolectricTestRunner::class)
 class SmsRoleGateAccessTest {
 
-    @Test
-    fun startObservingDoesNotRegisterWhenRoleNotHeld() {
-        val app: Application = RuntimeEnvironment.getApplication()
-        // Role not held: default SMS package is not us.
-        shadowOf(app).setDefaultSmsPackage("com.other.sms")
-        val resolver = app.contentResolver
-        val before = shadowOf(resolver).contentObservers.size
-
-        val handle = ProofCarrierSmsHistorySupport().startObserving(app) { }
-        val after = shadowOf(resolver).contentObservers.size
-
-        assertEquals("no provider observer must be registered without the SMS role", before, after)
-        handle.close() // no-op
-    }
+    private fun readSource(relative: String): String = listOf(
+        File("src/smsRoleProof/java/org/evensteven/phone/sms/$relative"),
+        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/$relative"),
+    ).first { it.exists() }.readText()
 
     @Test
-    fun startObservingRegistersWhenRoleHeld() {
-        val app: Application = RuntimeEnvironment.getApplication()
-        shadowOf(app).setDefaultSmsPackage(app.packageName)
-        val resolver = app.contentResolver
-        val before = shadowOf(resolver).contentObservers.size
-
-        val handle = ProofCarrierSmsHistorySupport().startObserving(app) { }
-        val after = shadowOf(resolver).contentObservers.size
-
-        assertTrue("observer should be registered when role is held", after > before)
-        handle.close()
+    fun observingIsRoleGatedAtStartAndOnChange() {
+        val src = readSource("ProofCarrierSmsHistorySupport.kt")
+        val start = src.indexOf("fun startObserving(")
+        assertTrue("startObserving must exist", start >= 0)
+        val gate = src.indexOf("if (!AndroidSmsRoleGate(context).isSmsRoleHeld())", start)
+        val noop = src.indexOf("return AutoCloseable { }", gate)
+        val observer = src.indexOf("val observer = object", start)
+        assertTrue(
+            "no observer may be registered without the role",
+            gate > start && noop > gate && observer > noop,
+        )
+        val recheck = src.indexOf("if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return", start)
+        val fire = src.indexOf("onChange()", recheck)
+        assertTrue(
+            "a change after role loss must be dropped before it reads the provider",
+            recheck > observer && fire > recheck,
+        )
     }
 }

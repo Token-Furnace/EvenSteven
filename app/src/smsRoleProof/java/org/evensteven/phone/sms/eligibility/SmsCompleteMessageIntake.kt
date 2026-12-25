@@ -387,15 +387,17 @@ class SmsDeliveryEligibilityReceiver internal constructor(
                     f = mapOf("flash" to true, "reason" to "flash_displayed"),
                     id = rxId,
                 )
-                FlightSmsRxRecorder.emit(SmsRxCode.FINISHED, f = mapOf("flash" to true, "total_ms" to (runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L) - deliverMono)), id = rxId)
-                FlightSmsRxRecorder.clearRxId()
-                FlightSmsRxRecorder.clearDeliverMono()
+                finishPending(null, intent, rxId, deliverMono)
                 return
             }
         } catch (e: Throwable) {
             // Belt-and-braces around the action match and the role gate: an unexpected throw
             // here must never crash onReceive (mode off included) - refuse fail-closed with the
             // wrong-action terminal and close with FINISHED last (spec B.5).
+            // The text was never taken in here either, so it gets the refused
+            // notice like every sibling catch (#1141), never a silent hole.
+            runCatching { postRefusedSmsAlert(context, intent) }
+                .onFailure { log.logSafely("REFUSED_NOTICE category=receiver error=${it.javaClass.simpleName}") }
             FlightSmsRxRecorder.emit(
                 SmsRxCode.EXIT_NOT_SMS_ACTION,
                 f = mapOf(

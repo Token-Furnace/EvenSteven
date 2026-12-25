@@ -1,0 +1,70 @@
+package org.evensteven.phone.sms.eligibility
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The not-saved notice is the only copy of its text, so a long text must
+ * never be cut off inside one notification: chunking is lossless and the
+ * glue posts every chunk as its own ongoing notice.
+ */
+class UnsavedTextNoticeTest {
+
+    @Test
+    fun shortTextIsOneChunk() {
+        assertEquals(listOf("hello"), UnsavedTextNotice.chunks("hello"))
+        assertEquals(listOf(""), UnsavedTextNotice.chunks(""))
+    }
+
+    @Test
+    fun longTextChunksJoinBackExactly() {
+        val body = "a".repeat(4500) + "tail"
+        val chunks = UnsavedTextNotice.chunks(body)
+        assertEquals(3, chunks.size)
+        assertTrue(chunks.all { it.length <= UnsavedTextNotice.MAX_CHUNK_CHARS })
+        assertEquals(body, chunks.joinToString(""))
+    }
+
+    @Test
+    fun surrogatePairIsNeverSplitAcrossNotices() {
+        // Emoji straddling the 2000-char boundary must stay whole in one chunk.
+        val body = "a".repeat(1999) + "😀" + "b".repeat(100)
+        val chunks = UnsavedTextNotice.chunks(body)
+        assertEquals(body, chunks.joinToString(""))
+        assertTrue(chunks.all { it.length <= UnsavedTextNotice.MAX_CHUNK_CHARS })
+        assertTrue(chunks.any { it.contains("😀") })
+    }
+
+    @Test
+    fun noticeTextMarksPartsOnlyWhenSeveral() {
+        assertEquals("H\nhi", UnsavedTextNotice.noticeText("H", "hi", index = 0, total = 1))
+        assertEquals("H\n(part 2/3)\nmid", UnsavedTextNotice.noticeText("H", "mid", index = 1, total = 3))
+    }
+
+    private fun readSource(relative: String): String = listOf(
+        File("src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
+        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
+    ).first { it.exists() }.readText()
+
+    @Test
+    fun gluePostsEveryChunkAsOngoingOnlyCopyNotice() {
+        val runtime = readSource("AndroidSmsDeliveryRuntime.kt")
+        val fn = runtime.substringAfter("internal fun postCarrierStorageFailureAlert(")
+            .substringBefore("internal fun postCarrierAlert(")
+        assertTrue("glue must chunk the unsaved text", fn.contains("UnsavedTextNotice.chunks"))
+        assertTrue("each part is marked", fn.contains("UnsavedTextNotice.noticeText"))
+        assertTrue("only-copy notices stay put (ongoing)", fn.contains("setOngoing(onlyCopy)"))
+        assertTrue("only-copy notices never auto-cancel away", fn.contains("setAutoCancel(!onlyCopy)"))
+        assertTrue(
+            "each storage failure gets its own notice tag",
+            fn.contains("\"sms_storage_failed:\" + System.nanoTime()"),
+        )
+        assertTrue(
+            "kept-copy notices are role-gated; the carrying notice is not",
+            fn.contains("AlertOutcome.Suppressed(\"role_lost\")") &&
+                fn.contains("reason != STORE_SAVE_FAILED"),
+        )
+    }
+}

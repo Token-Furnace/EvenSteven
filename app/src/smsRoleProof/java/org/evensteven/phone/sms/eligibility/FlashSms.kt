@@ -1,13 +1,15 @@
 package org.evensteven.phone.sms.eligibility
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Telephony
-import android.telephony.SmsMessage
 import org.evensteven.phone.R
 import org.evensteven.phone.ui.MainActivity
 
@@ -23,32 +25,50 @@ import org.evensteven.phone.ui.MainActivity
  *
  * Smallest honest solution: show the full text as an alert notification and do
  * not insert it in the provider. If classification is unclear, the normal path
- * stores and alerts as today (losing a text is worse).
+ * stores and alerts as today (losing a text is worse). The show/store decision
+ * itself is [FlashSmsLogic], a pure function a plain unit test reaches; this
+ * object is only the Android glue around it.
  */
 internal object FlashSms {
     private const val CHANNEL_ID = "sms_carrier"
     private const val NOTIFICATION_ID = 41042
 
     /** True only when every decoded PDU is clearly class 0. */
-    fun isFlash(intent: Intent): Boolean = runCatching {
-        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return false
-        if (messages.isEmpty()) return false
-        messages.all { it.messageClass == SmsMessage.MessageClass.CLASS_0 }
-    }.getOrDefault(false)
+    fun isFlash(intent: Intent): Boolean = FlashSmsLogic.isFlash(classesOf(intent))
 
-    /** Show the flash text at once; full text, never logged. */
+    private fun classesOf(intent: Intent): List<String?> = runCatching {
+        Telephony.Sms.Intents.getMessagesFromIntent(intent)
+            ?.map { runCatching { it.messageClass?.name }.getOrNull() }
+            .orEmpty()
+    }.getOrDefault(emptyList())
+
+    /**
+     * Show the flash text at once; full text, never logged. Returns false —
+     * so the caller keeps the text through the normal store-and-alert path —
+     * when it is not flash, when there is nothing to show, or when showing
+     * is not possible (no permission, notifications off, channel blocked).
+     * A throwing notification path also returns false: a notice failure must
+     * never lose the text.
+     */
     fun show(context: Context, intent: Intent): Boolean = runCatching {
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return false
         if (messages.isEmpty()) return false
-        val sender = messages.firstOrNull()?.originatingAddress?.takeIf { it.isNotBlank() } ?: ""
-        val body = messages.mapNotNull { it.displayMessageBody ?: it.messageBody }.joinToString("")
-        if (body.isBlank() && sender.isBlank()) return false
+        val sender = FlashSmsLogic.senderOf(messages.map { it.originatingAddress })
+        val body = FlashSmsLogic.bodyOf(messages.map { it.displayMessageBody ?: it.messageBody })
+        if (!FlashSmsLogic.isShowable(sender, body)) return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, context.getString(R.string.tab_messages), NotificationManager.IMPORTANCE_DEFAULT),
         )
-        if (!manager.areNotificationsEnabled()) return false
-        if (manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        val canShow = manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+        if (FlashSmsLogic.decide(messages.map { runCatching { it.messageClass?.name }.getOrNull() }, canShow) !=
+            FlashSmsLogic.Decision.SHOW_AND_DO_NOT_STORE
+        ) return false
         val open = PendingIntent.getActivity(
             context,
             NOTIFICATION_ID,

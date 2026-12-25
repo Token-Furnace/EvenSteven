@@ -54,8 +54,18 @@ class DurableSmsDeliveryStorageAlertTest {
     }
 
     private class FakeGateway(var insertResult: ProviderInsert) : SmsProviderGateway {
-        override fun insert(message: StoredMessage): ProviderInsert = insertResult
-        override fun findProviderId(message: StoredMessage): Long? = null
+        var insertException: RuntimeException? = null
+        var findException: RuntimeException? = null
+        var insertCalls = 0
+        override fun insert(message: StoredMessage): ProviderInsert {
+            insertCalls++
+            insertException?.let { throw it }
+            return insertResult
+        }
+        override fun findProviderId(message: StoredMessage): Long? {
+            findException?.let { throw it }
+            return null
+        }
         override fun markRead(providerId: Long): Boolean = false
     }
 
@@ -63,8 +73,10 @@ class DurableSmsDeliveryStorageAlertTest {
         private data class Row(var generation: Long, val wire: String, var attempted: Int, var providerId: Long?, var alertDecided: Int)
         private val rows = mutableListOf<Row>()
         private var nextGen = 1L
+        var failReserve = false
         override fun execute(sql: String, args: List<Any?>): Int {
             val s = sql.trim()
+            if (failReserve && s.startsWith("INSERT OR IGNORE")) throw RuntimeException("journal full")
             return when {
                 s.startsWith("CREATE TABLE") -> 0
                 s.startsWith("INSERT OR IGNORE") -> {
@@ -111,8 +123,27 @@ class DurableSmsDeliveryStorageAlertTest {
     private class FakeStore(
         private val save: (StoredMessage, CompletedMarker) -> InsertResult = { _, _ -> InsertResult.INSERTED },
     ) : SmsStore {
-        override fun saveAssembled(message: StoredMessage, completed: CompletedMarker): InsertResult = save(message, completed)
-        override fun latestStoredRow(sender: String, reference: Int): StoredRow? = null
+        /** Successful saveAssembled calls, in order: the kept copy a notice failure must not lose. */
+        val saved = mutableListOf<StoredMessage>()
+
+        override fun saveAssembled(message: StoredMessage, marker: CompletedMarker): InsertResult =
+            save(message, marker).also { saved += message }
+        override fun insert(message: StoredMessage): InsertResult = InsertResult.INSERTED
+        override fun markRead(id: Long): Boolean = false
+        override fun onAlert(id: Long, shownAt: Long) = Unit
+        override fun unread(subscriptionId: Int?): List<StoredRow> = emptyList()
+        override fun count(): Int = saved.size
+        override fun recordCompleted(marker: CompletedMarker) = Unit
+        override fun completedMarkers(since: Long): List<CompletedMarker> = emptyList()
+        override fun findByProviderId(providerId: Long): StoredRow? = null
+        override fun pruneCompleted(before: Long): Int = 0
+        override fun decideAlert(message: StoredMessage, shownAt: Long): Boolean = false
+        override fun cancelAlert(message: StoredMessage): Boolean = false
+        override fun saveBlockedSms(message: StoredMessage): InsertResult = InsertResult.DUPLICATE
+        override fun blockedMessages(subscriptionId: Int): List<StoredRow> = emptyList()
+        override fun keywordRules(): List<org.evensteven.smspersistence.SmsKeywordRule> = emptyList()
+        override fun auditSmsDecision(entry: org.evensteven.smspersistence.SmsAuditEntry) = Unit
+        override fun close() = Unit
     }
 
     @Test
@@ -157,6 +188,247 @@ class DurableSmsDeliveryStorageAlertTest {
             val r = d.deliver(complete)
             assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
             assertEquals("user must be alerted when app store save fails", 1, storageAlerted)
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun providerInsertFailureNoticeThrows_keepsStoredText() {
+        val root = File("/var/tmp/opencode/storage-alert-throws-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            var storageAlerted = 0
+            val store = FakeStore()
+            val d = DurableSmsDelivery(
+                store,
+                SqliteDeliveryJournal(FakeJournalDb()),
+                FakeGateway(ProviderInsert.Failed("storage_full")),
+                SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { storageAlerted++; throw RuntimeException("notice failed") },
+            ) { AlertOutcome.Posted }
+            // The notice failing must not escape deliver() and must not lose the
+            // copy already saved in the app's own store.
+            val r = d.deliver(complete)
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
+            assertEquals(1, storageAlerted)
+            assertEquals(listOf("hello"), store.saved.map { it.body })
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun storeSaveFailureNoticeThrows_doesNotEscape() {
+        val root = File("/var/tmp/opencode/storage-alert-save-throws-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            var storageAlerted = 0
+            val d = DurableSmsDelivery(
+                FakeStore { _, _ -> throw RuntimeException("disk full") },
+                SqliteDeliveryJournal(FakeJournalDb()),
+                FakeGateway(ProviderInsert.Inserted(1L)),
+                SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { storageAlerted++; throw RuntimeException("notice failed") },
+            ) { AlertOutcome.Posted }
+            val r = d.deliver(complete)
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
+            assertEquals(1, storageAlerted)
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun providerInsertExceptionAlertsAndKeepsStoredText() {
+        val root = File("/var/tmp/opencode/storage-alert-insert-throws-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val reasons = mutableListOf<String>()
+            val store = FakeStore()
+            val gateway = FakeGateway(ProviderInsert.Inserted(1L)).apply {
+                insertException = RuntimeException("provider blew up")
+            }
+            val d = DurableSmsDelivery(
+                store,
+                SqliteDeliveryJournal(FakeJournalDb()),
+                gateway,
+                SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { reasons += it; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            val r = d.deliver(complete)
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
+            assertEquals(listOf("provider_insert_exception"), reasons)
+            assertEquals(listOf("hello"), store.saved.map { it.body })
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun findProviderExceptionAlertsAndKeepsStoredText() {
+        val root = File("/var/tmp/opencode/storage-alert-find-throws-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val reasons = mutableListOf<String>()
+            val store = FakeStore()
+            val gateway = FakeGateway(ProviderInsert.Inserted(1L)).apply {
+                findException = RuntimeException("provider blew up")
+            }
+            val d = DurableSmsDelivery(
+                store,
+                SqliteDeliveryJournal(FakeJournalDb()),
+                gateway,
+                SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { reasons += it; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            val r = d.deliver(complete)
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
+            assertEquals(listOf("find_provider_failed"), reasons)
+            assertEquals(listOf("hello"), store.saved.map { it.body })
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun journalReserveFailureAlertsWithTextCarryingReason() {
+        val root = File("/var/tmp/opencode/storage-alert-reserve-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val reasons = mutableListOf<String>()
+            val store = FakeStore()
+            val db = FakeJournalDb().apply { failReserve = true }
+            val d = DurableSmsDelivery(
+                store,
+                SqliteDeliveryJournal(db),
+                FakeGateway(ProviderInsert.Inserted(1L)),
+                SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { reasons += it; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            val r = d.deliver(complete)
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
+            // No copy was saved, so the notice must be the carrying-the-text kind.
+            assertEquals(listOf(STORE_SAVE_FAILED), reasons)
+            assertEquals(emptyList<String>(), store.saved.map { it.body })
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun duplicateProviderInsertStaysQuiet() {
+        val root = File("/var/tmp/opencode/storage-alert-duplicate-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val reasons = mutableListOf<String>()
+            val store = FakeStore()
+            val d = DurableSmsDelivery(
+                store,
+                SqliteDeliveryJournal(FakeJournalDb()),
+                FakeGateway(ProviderInsert.Duplicate),
+                SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { reasons += it; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            val r = d.deliver(complete)
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, r.status)
+            // Already in the shared list: no storage-failure notice (duplicates stay quiet).
+            assertEquals(emptyList<String>(), reasons)
+            assertEquals(listOf("hello"), store.saved.map { it.body })
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun roleLostAfterStoreSaveKeepsTextAndRedeliveryAlertsNotTwice() {
+        val root = File("/var/tmp/opencode/storage-alert-rolelost-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val db = FakeJournalDb()
+            val journal = SqliteDeliveryJournal(db)
+            val store = FakeStore()
+            val gateway = FakeGateway(ProviderInsert.Inserted(7L))
+            val storageReasons = mutableListOf<String>()
+            var gateCalls = 0
+            // Held at entry, lost at the pre-find check right after the store save.
+            val flippingGate = SmsRoleGate { gateCalls++; gateCalls <= 1 }
+            val first = DurableSmsDelivery(
+                store, journal, gateway, flippingGate,
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { storageReasons += it; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            val r1 = first.deliver(complete)
+            assertEquals(DeliveryStatus.ROLE_LOST, r1.status)
+            assertEquals(listOf("hello"), store.saved.map { it.body })
+            assertEquals(0, gateway.insertCalls)
+            // The role-lost journal record suppresses any later alert for this text.
+            val decided = db.query(
+                "SELECT alert_decided FROM sms_delivery_v1 WHERE wire_identity = ?",
+                listOf("wire-id-storage"),
+            ).single().getValue("alert_decided")
+            assertEquals(1, (decided as Number).toInt())
+
+            var savedAlertCalls = 0
+            val second = DurableSmsDelivery(
+                store, journal, gateway, SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { storageReasons += it; AlertOutcome.Posted },
+            ) { savedAlertCalls++; AlertOutcome.Posted }
+            val r2 = second.deliver(complete)
+            assertEquals(DeliveryStatus.STORED, r2.status)
+            assertEquals(1, gateway.insertCalls)
+            assertEquals("redelivery after role loss must not alert twice", 0, savedAlertCalls)
+            assertEquals(emptyList<String>(), storageReasons)
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun killBetweenReserveAndSaveRedeliveryStoresOnce() {
+        val root = File("/var/tmp/opencode/storage-alert-kill-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val db = FakeJournalDb()
+            val journal = SqliteDeliveryJournal(db)
+            // Simulate the kill window: the journal reservation committed,
+            // then the process died before the store save.
+            journal.reserve("wire-id-storage", 100L)
+            val store = FakeStore()
+            val gateway = FakeGateway(ProviderInsert.Inserted(9L))
+            val d = DurableSmsDelivery(
+                store, journal, gateway, SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            val r = d.deliver(complete)
+            assertEquals(DeliveryStatus.STORED, r.status)
+            assertEquals(listOf("hello"), store.saved.map { it.body })
+            assertEquals(1, gateway.insertCalls)
         } finally {
             release()
             root.deleteRecursively()

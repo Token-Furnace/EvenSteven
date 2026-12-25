@@ -378,6 +378,13 @@ private fun postCarrierSmsAlert(context: Context, complete: IntakeOutcome.Comple
  * shows the text itself. Otherwise EvenSteven has it. No message body is logged.
  */
 internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOutcome.Complete, reason: String): AlertOutcome {
+    // Kept-copy notices are suppressed without the role (the role-loss notice
+    // covers that path, as in main's postRefusedSmsAlert): the text is safe in
+    // the app's own store. The carrying-the-text notice is never gated: with
+    // no copy anywhere, suppressing it would lose the text itself.
+    if (reason != STORE_SAVE_FAILED &&
+        !runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
+    ) return AlertOutcome.Suppressed("role_lost")
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -398,33 +405,45 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     }
     val sender = complete.message.key.sender
     val display = complete.message.displayName?.takeIf { it.isNotBlank() } ?: sender
-    val text = if (reason == STORE_SAVE_FAILED) {
-        context.getString(R.string.notif_sms_not_saved) + "\n" + complete.message.body
-    } else {
-        context.getString(R.string.notif_sms_storage_failed, display)
-    }
+    // Unique per event: a second failure must never replace the notice of the
+    // first while the user has not seen it.
+    val baseTag = "sms_storage_failed:" + System.nanoTime()
     val open = android.app.PendingIntent.getActivity(
         context,
-        ("sms_storage_failed:" + sender).hashCode(),
+        baseTag.hashCode(),
         android.content.Intent(context, org.evensteven.phone.ui.MainActivity::class.java).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
         },
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(
-        "sms_storage_failed",
-        // One notice per unsaved text: a second must not replace the only copy of the first.
-        if (reason == STORE_SAVE_FAILED) System.nanoTime().hashCode() else ("sms_storage_failed:" + sender).hashCode(),
-        Notification.Builder(context, channel)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(display)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .build(),
-    )
+    fun build(text: String, onlyCopy: Boolean): Notification = Notification.Builder(context, channel)
+        .setSmallIcon(android.R.drawable.stat_notify_chat)
+        .setContentTitle(display)
+        .setContentText(text)
+        .setStyle(Notification.BigTextStyle().bigText(text))
+        .setContentIntent(open)
+        // The not-saved notice is the only copy of the text: tapping or
+        // swiping it away must not destroy it, so it stays until the user
+        // deals with it (ongoing, no auto-cancel). The kept-copy notice
+        // above may be dismissed freely — the text is in the app's store.
+        .setAutoCancel(!onlyCopy)
+        .setOngoing(onlyCopy)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .build()
+    if (reason == STORE_SAVE_FAILED) {
+        // No copy exists anywhere: the notices carry the whole text, chunked
+        // so a long text is never cut off inside a single notification.
+        val header = context.getString(R.string.notif_sms_not_saved)
+        val parts = UnsavedTextNotice.chunks(complete.message.body)
+        var posted = 0
+        parts.forEachIndexed { index, chunk ->
+            val text = UnsavedTextNotice.noticeText(header, chunk, index, parts.size)
+            if (runCatching { manager.notify(baseTag + ":" + index, 0, build(text, onlyCopy = true)) }.isSuccess) posted++
+        }
+        return if (posted == parts.size) AlertOutcome.Posted else AlertOutcome.Suppressed("alert_post_failed")
+    }
+    val text = context.getString(R.string.notif_sms_storage_failed, display)
+    manager.notify(baseTag, 0, build(text, onlyCopy = false))
     return AlertOutcome.Posted
 }
 
