@@ -15,7 +15,7 @@ import org.junit.Test
  */
 class NpuCaptionDownloadStatusTest {
 
-    private val ready = "Getting the speech model ready..."
+    private val ready = "Getting captions ready..."
     private fun progressText(state: State.Running): String {
         val fraction = state.doneBytes.toFloat() / state.totalBytes.coerceAtLeast(1L)
         return "Downloading speech model: ${(fraction * 100).toInt()}% of ${state.totalBytes / 1_000_000L} MB"

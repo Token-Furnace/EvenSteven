@@ -850,7 +850,7 @@
     <string name="captions_in_use_by_held_call">Tässä puhelussa ei ole tekstityksiä: pidossa oleva puhelu käyttää niitä.</string>
     <string name="captions_none_this_call">Tässä puhelussa ei ole tekstityksiä.</string>
     <string name="captions_download_progress">Puhemallia ladataan: %1$d%% / %2$d MB</string>
-    <string name="captions_download_getting_ready">Getting the speech model ready...</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Lataus keskeytyi: ei yhteyttä. Yritä uudelleen jatkaaksesi siitä, mihin se jäi.</string>
     <string name="captions_download_failed_space">Vapaata tallennustilaa ei ole tarpeeksi puhemallille.</string>
     <string name="captions_download_failed_file">Puhemallia ei voitu tallentaa. Yritä uudelleen.</string>

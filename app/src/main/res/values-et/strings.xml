@@ -850,7 +850,7 @@
     <string name="captions_in_use_by_held_call">Sellel kõnel pole subtiitreid: neid kasutab ootel kõne.</string>
     <string name="captions_none_this_call">Sellel kõnel pole subtiitreid.</string>
     <string name="captions_download_progress">Kõnemudeli allalaadimine: %1$d%% / %2$d MB</string>
-    <string name="captions_download_getting_ready">Getting the speech model ready...</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Allalaadimine peatus: ühendus puudub. Proovi uuesti, et jätkata sealt, kus pooleli jäi.</string>
     <string name="captions_download_failed_space">Kõnemudeli jaoks pole piisavalt vaba salvestusruumi.</string>
     <string name="captions_download_failed_file">Kõnemudelit ei õnnestunud salvestada. Proovi uuesti.</string>

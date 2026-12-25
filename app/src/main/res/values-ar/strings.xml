@@ -898,7 +898,7 @@
     <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة: المكالمة المعلّقة تستخدمها.</string>
     <string name="captions_none_this_call">لا توجد تسميات توضيحية في هذه المكالمة.</string>
     <string name="captions_download_progress">جارٍ تنزيل نموذج الكلام: %1$d%% من %2$d MB</string>
-    <string name="captions_download_getting_ready">Getting the speech model ready...</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">توقف التنزيل: لا يوجد اتصال. حاول مرة أخرى للمتابعة من حيث توقف.</string>
     <string name="captions_download_failed_space">لا توجد مساحة تخزين فارغة كافية لنموذج الكلام.</string>
     <string name="captions_download_failed_file">تعذّر حفظ نموذج الكلام. حاول مرة أخرى.</string>

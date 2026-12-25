@@ -850,7 +850,7 @@
     <string name="captions_in_use_by_held_call">این تماس زیرنویس ندارد: تماس در انتظار از آن استفاده می‌کند.</string>
     <string name="captions_none_this_call">این تماس زیرنویس ندارد.</string>
     <string name="captions_download_progress">در حال بارگیری مدل گفتار: %1$d%% از %2$d MB</string>
-    <string name="captions_download_getting_ready">Getting the speech model ready...</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">بارگیری متوقف شد: اتصال برقرار نیست. دوباره تلاش کنید تا از همان جایی که متوقف شد ادامه یابد.</string>
     <string name="captions_download_failed_space">فضای خالی کافی برای مدل گفتار وجود ندارد.</string>
     <string name="captions_download_failed_file">مدل گفتار ذخیره نشد. دوباره تلاش کنید.</string>

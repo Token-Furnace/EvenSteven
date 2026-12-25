@@ -866,7 +866,7 @@
     <string name="captions_in_use_by_held_call">У цьому виклику немає субтитрів: їх використовує виклик на утриманні.</string>
     <string name="captions_none_this_call">У цьому виклику немає субтитрів.</string>
     <string name="captions_download_progress">Завантаження мовленнєвої моделі: %1$d%% з %2$d MB</string>
-    <string name="captions_download_getting_ready">Getting the speech model ready...</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">Завантаження зупинено: немає з’єднання. Спробуйте ще раз, щоб продовжити з того місця, де воно зупинилося.</string>
     <string name="captions_download_failed_space">Недостатньо вільного місця для мовленнєвої моделі.</string>
     <string name="captions_download_failed_file">Не вдалося зберегти мовленнєву модель. Спробуйте ще раз.</string>

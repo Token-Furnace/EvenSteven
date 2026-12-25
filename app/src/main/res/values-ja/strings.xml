@@ -830,7 +830,7 @@
     <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：保留中の通話が使用しています。</string>
     <string name="captions_none_this_call">この通話では字幕を表示できません。</string>
     <string name="captions_download_progress">音声モデルをダウンロード中：%2$d MB中%1$d%%</string>
-    <string name="captions_download_getting_ready">Getting the speech model ready...</string>
+    <string name="captions_download_getting_ready">Getting captions ready...</string>
     <string name="captions_download_failed_network">ダウンロードが停止しました：接続がありません。もう一度試すと、停止したところから再開します。</string>
     <string name="captions_download_failed_space">音声モデルを保存する空き容量が足りません。</string>
     <string name="captions_download_failed_file">音声モデルを保存できませんでした。もう一度お試しください。</string>
