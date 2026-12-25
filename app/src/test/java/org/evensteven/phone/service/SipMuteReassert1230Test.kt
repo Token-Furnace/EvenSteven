@@ -65,42 +65,23 @@ class SipMuteReassert1230Test {
     }
 
     @Test
-    fun funnel_reassertsUserMute_whenFlipBlessedRacedAhead() {
-        // the platform flip's true->false echo may have blessed the per-leg
-        // origin stamp before this transition callback: capture it before the
-        // clear and re-assert the user's mute either way.
-        val captureAt = funnel.indexOf("val origin = telecomUnmuteOrigin")
-        val clearAt = funnel.indexOf("telecomUnmuteOrigin = null")
-        assertTrue("flip blessing captured before clear", captureAt >= 0 && clearAt > captureAt)
+    fun funnel_optionB_noServiceWideRepush() {
+        // rc-actions rejected option C (service-wide re-push mutes the answered
+        // SIM leg + session-latch side effects): the funnel must NOT push here;
+        // the existing bounded suppressed re-push seam (consumers unchanged)
+        // re-asserts on artefact re-deliveries inside the window.
+        assertFalse("funnel must not service-wide re-push", funnel.contains("connection.setMuted(true)"))
         assertTrue(
-            "re-assert push for muted call or raced flip blessing",
-            funnel.contains("connection.setMuted(true)")
+            "existing suppressed re-push seam unchanged in handler",
+            coordinatorSource.contains("connection?.setMuted(true)")
         )
-        val pushAt = funnel.indexOf("connection.setMuted(true)")
-        assertTrue("ended-phase guard precedes the re-assert push", funnel.indexOf("CallPhase.ENDED") < pushAt)
     }
 
     @Test
-    fun funnel_skipsReassert_whenSipCallUnmutedAndNoFlip() {
-        // user-unmuted SIP call before the answer: nothing to re-assert, no fight
-        assertTrue(funnel.contains("primary.isMuted || flipBlessed"))
-        assertTrue("ring-time snapshot remembered", funnel.contains("mutedAtSimRing"))
-    }
-
-    @Test
-    fun funnel_doesNotFight_userUnmuteLongBeforeAnswer() {
-        assertTrue(funnel.contains("userUnmutedLongBefore"))
-        val pushAt = funnel.indexOf("connection.setMuted(true)")
-        val excludeAt = funnel.indexOf("userUnmutedLongBefore")
-        assertTrue("exclusion guards the re-assert push", excludeAt >= 0 && excludeAt < pushAt)
-    }
-
-    @Test
-    fun ringSnapshot_seedsAtSimRingTime() {
-        val wiring = coordinatorSource.substringAfter("onCellularIncomingWhileSipActive = {")
-            .substringBefore("sipRings = {")
-        assertTrue("ring-time snapshot of muted SIP primary", wiring.contains("simRingMutedSipCallIds"))
-        assertTrue("snapshot only muted primary", wiring.contains("it.isMuted"))
+    fun funnel_endedGuard_precedesGuardChurn() {
+        val endedAt = funnel.indexOf("CallPhase.ENDED")
+        val clearAt = funnel.indexOf("telecomUnmuteOrigin = null")
+        assertTrue("ended-phase guard present before guard churn", endedAt >= 0 && endedAt < clearAt)
     }
 
     @Test
