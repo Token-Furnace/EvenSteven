@@ -9,8 +9,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -52,19 +52,10 @@ if (!providers.gradleProperty("shellOnly").isPresent) {{
 plugins {{ id("com.android.application") }}
 android {{
     namespace = "t"
-    flavorDimensions += "smsRoleScope"
-    productFlavors {{
-        create("smsRoleProof") {{ dimension = "smsRoleScope" }}
-    }}
     buildTypes {{
         debug {{ }}
         release {{ }}
     }}
-}}
-val smsRoleProof = providers.gradleProperty("smsRoleProof").orNull == "true"
-val smsProofShip = providers.gradleProperty("smsProofShip").orNull == "true"
-if (smsRoleProof) {{
-    flavorDimensions += "smsRoleScope"
 }}
 """)
         write(root / "gradle.properties", "org.gradle.jvmargs=-Xmx2g\nandroid.useAndroidX=true\n")
@@ -190,7 +181,8 @@ jobs:
         self.assert_problem("googlePush")
 
     def test_temporary_entry_unused_fails(self):
-        with mock.patch.dict(ns.TEMPORARY, {"tmpFixtureSwitch": "test only"}):
+        with unittest.mock.patch.dict(ns.TEMPORARY, {"tmpFixtureSwitch": "test only"}):
+            # entry present but never used anywhere in the fixture: must fail
             self.assert_problem("tmpFixtureSwitch")
 
 

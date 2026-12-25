@@ -286,6 +286,7 @@
     <string name="sip_video_support_message">مرحباً فريق دعم %1$s، يرجى تفعيل مكالمات الفيديو SIP على حسابي. عندما يتم عرض فيديو، ترد خوادمكم بـ%2$s. شكراً لكم.</string>
     <string name="sip_video_open_portal">افتح تذكرة دعم في بوابة عملاء %1$s والصق هذه الرسالة</string>
     <string name="ts_embedded_sign_in">تسجيل الدخول</string>
+    <string name="ts_embedded_ask_new_signin">اطلب عنوان تسجيل دخول جديد</string>
     <string name="ts_embedded_login_explainer">لتسجيل الدخول إلى Tailnet، افتح المتصفح أو انسخ الرابط أدناه. يتم تعيين اسم الجهاز ورابط التحكم في التكوين.</string>
     <string name="ts_embedded_copy">نسخ</string>
     <string name="ts_embedded_configure">إعداد</string>

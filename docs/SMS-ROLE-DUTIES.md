@@ -7,6 +7,11 @@
 > `feature-api` is consumed by the proof flavour's snapshot gate only
 > (§5); nothing in the release build consumes it.
 
+> **SUPERSEDED by #1299 (2026-12-25):** carrier SIM texting is part of the
+> normal app now; the release build declares the role-eligible SMS
+> permissions/components and the proof flavour is gone. §1's "release
+> disabled status quo" rows are historical; the duties rows still apply.
+
 > **Historical (noted 2026-12-22).** The "as-is" columns below describe the
 > first proof. The `smsRoleProof` build now requests the role, sends SIM texts,
 > stores and shows MMS, and sends "Reply with a text" replies. For what ships,
@@ -60,7 +65,7 @@ suffixes casually.
 | `android.permission.READ_SMS` | Needed to read the provider inbox the default app owns; decide declared-vs-role-granted before enabling. | Not declared in main manifest (`app/src/main/AndroidManifest.xml:19-25`); blocked in release by `scripts/test_play_policy.py:23-25`; not declared in the proof manifest either (`app/src/smsRoleProof/AndroidManifest.xml:1-30` has no `<uses-permission>`). |
 | `android.permission.RECEIVE_SMS` | Needed for the `SMS_DELIVER` path outside the default-role grant; review against the receiver design in §2. | Same evidence as `READ_SMS` above. |
 | `android.permission.SEND_SMS` | Needed for any outgoing carrier SMS; there is no send path today (§1), so this is a new-surface decision, not a checkbox. | Same evidence as `READ_SMS` above; no `SmsManager` send in tree. |
-| `android.permission.WRITE_SMS` | Needed for provider writes by a non-default app on older models; on the default-app path the role itself grants provider access. | Same evidence as `READ_SMS` above; role-grants-provider-access rationale at `app/src/smsRoleProof/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:19-21`. |
+| `android.permission.WRITE_SMS` | Not declared (dropped after the emulator proof: default-app role grants provider access; without the role provider writes are refused by the role gates). | Role-grants-provider-access rationale at `app/src/main/java/org/evensteven/phone/sms/AndroidSmsProviderGateway.kt:19-21`; WRITE_SMS field removed at API 23, minSdk 26. |
 | `android.permission.BROADCAST_SMS` | Sender guard (`android:permission`) for the SMS delivery receiver, so only the platform can deliver to it. | Proof manifest component guard: `app/src/smsRoleProof/AndroidManifest.xml:5-9`. |
 | `android.permission.BROADCAST_WAP_PUSH` | Sender guard for the MMS (`WAP_PUSH_DELIVER`) receiver. | Proof manifest component guard: `app/src/smsRoleProof/AndroidManifest.xml:11-15`. |
 | `android.permission.SEND_RESPOND_VIA_MESSAGE` | Sender guard for the respond-via-message service. | Proof manifest component guard: `app/src/smsRoleProof/AndroidManifest.xml:24-28`. |

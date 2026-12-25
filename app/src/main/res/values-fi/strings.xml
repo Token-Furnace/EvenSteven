@@ -270,6 +270,7 @@
     <string name="sip_video_support_message">Hei %1$s-tuki, ota käyttöön SIP-videopuhelut tililläni. Kun videota tarjotaan, palvelimesi vastaavat %2$s. Kiitos.</string>
     <string name="sip_video_open_portal">Avaa tukilippu %1$s-asiakasportaalissa ja liitä tämä viesti.</string>
     <string name="ts_embedded_sign_in">Kirjaudu</string>
+    <string name="ts_embedded_ask_new_signin">Pyydä uutta kirjautumisosoitetta</string>
     <string name="ts_embedded_login_explainer">Kirjaudu Tailnetiin avaamalla selain tai kopioimalla alla oleva linkki. Laitteen isäntänimi ja ohjaus-URL määritetään asetuksissa.</string>
     <string name="ts_embedded_copy">Kopioi</string>
     <string name="ts_embedded_configure">Määritä</string>

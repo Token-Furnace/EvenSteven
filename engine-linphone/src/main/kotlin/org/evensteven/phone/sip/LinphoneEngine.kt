@@ -127,7 +127,6 @@ class LinphoneEngine(
     private val sipTrustRoots: () -> String,
     private val debugBuild: Boolean,
     private val fdroidWithoutAmr: Boolean,
-    private val smsRoleProof: Boolean,
 ) : SipEngine {
 
     // Retained for AudioManager communication-device release (BT-SCO
@@ -593,7 +592,6 @@ class LinphoneEngine(
         log("Linphone core started (audio: $loadedCodecs | video: $loadedVideo)")
         val bundledFeatures = BundledFeatures.bundledFeatures(
             fdroidWithoutAmr = fdroidWithoutAmr,
-            smsRoleProof = smsRoleProof,
         )
         if (OptionalFeature.AMR_CODEC !in bundledFeatures) {
             log("AMR omitted (fdroidWithoutAmr): fdroidWithoutAmr=${fdroidWithoutAmr} bundledFeatures=$bundledFeatures")
@@ -1803,8 +1801,11 @@ class LinphoneEngine(
 
         log("Registration ${state.name} ${if (code > 0) "$code " else ""}".trim())
         // Issue #755: engine-neutral record at the same seam the UI sees.
-        diagnostics?.registrationChanged("linphone", id, mapped, detail)
-        listener.onRegistrationChanged(AccountStatus(id, mapped, detail))
+        diagnostics?.registrationChanged("linphone", id, mapped, detail, answered = state == LinRegState.Ok)
+        // #1227: answered=true only when the server answered Ok; Refreshing
+        // (mapped REGISTERED while sending) and Failed stay answered=false so
+        // the coordinator never treats a send-time status as a server answer.
+        listener.onRegistrationChanged(AccountStatus(id, mapped, detail, answered = state == LinRegState.Ok))
     }
 
     // ---------------------------------------------------------------- Calls

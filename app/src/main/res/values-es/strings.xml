@@ -270,6 +270,7 @@
     <string name="sip_video_support_message">Hola, equipo de soporte de %1$s: por favor activen las videollamadas SIP en mi cuenta. Cuando se ofrece video, sus servidores responden %2$s. Gracias.</string>
     <string name="sip_video_open_portal">Abra un ticket de soporte en el portal de clientes de %1$s y pegue este mensaje.</string>
     <string name="ts_embedded_sign_in">Iniciar sesión</string>
+    <string name="ts_embedded_ask_new_signin">Pedir una nueva dirección de inicio de sesión</string>
     <string name="ts_embedded_login_explainer">Para iniciar sesión en tu Tailnet, abre el navegador o copia el enlace siguiente. El nombre del dispositivo y la URL de control se configuran en Configurar.</string>
     <string name="ts_embedded_copy">Copiar</string>
     <string name="ts_embedded_configure">Configurar</string>

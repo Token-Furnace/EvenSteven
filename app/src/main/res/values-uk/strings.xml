@@ -278,6 +278,7 @@
     <string name="sip_video_support_message">Вітаю, підтримка %1$s, увімкніть SIP-відеодзвінки в моєму обліковому записі. Коли пропонують відео, ваші сервери відповідають %2$s. Дякую.</string>
     <string name="sip_video_open_portal">Відкрийте звернення до служби підтримки в клієнтському порталі %1$s і вставте це повідомлення.</string>
     <string name="ts_embedded_sign_in">Увійти</string>
+    <string name="ts_embedded_ask_new_signin">Запросити нову адресу входу</string>
     <string name="ts_embedded_login_explainer">Щоб увійти у свій Tailnet, відкрийте браузер або скопіюйте посилання нижче. Ім’я хоста пристрою та URL контролера задаються в налаштуваннях.</string>
     <string name="ts_embedded_copy">Копіювати</string>
     <string name="ts_embedded_configure">Налаштувати</string>
