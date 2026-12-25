@@ -99,8 +99,8 @@ class CaptionPipelineSlowPhoneTest {
     }
 
     @Test
-    fun aFastPhoneCaptionsBothSides() {
-        start(CaptionPlan.of(CaptionSpeed.FAST, SlowPhoneCaptions.ASK)).talk()
+    fun aPhoneThatKeepsUpCaptionsBothSides() {
+        start(CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK)).talk()
         assertEquals(PcmTapDirection.entries.toSet(), backend.pushed.toSet())
     }
 

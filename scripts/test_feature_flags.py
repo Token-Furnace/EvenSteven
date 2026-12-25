@@ -26,7 +26,6 @@ ENGINE = (
 FLAGS = (
     ("FDROID_WITHOUT_AMR", "fdroidWithoutAmr", "fdroidWithoutAmr"),
     ("WITHOUT_EMBEDDED_TAILSCALE", "withoutEmbeddedTailscale", "withoutEmbeddedTailscale"),
-    ("MLKIT_ENGINE", "mlkitEngine", "mlkitEngine"),
 )
 
 

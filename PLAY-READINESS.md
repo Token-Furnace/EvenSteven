@@ -31,9 +31,8 @@ A passing CI run alone cannot authorize publication.
   `RECORDING` disclosure text match shipped behavior; confirm the FGS
   `microphone` type question on Android 14+ with a device build. Do not ship
   recording enabled-by-default in any variant.
-- [ ] Live-caption-specific (issue #834), for builds with
-  `-PnpuCaptions=/folder` (the published captions release; test builds with
-  `-PmoonshineEngine` download from `download.moonshine.ai`): confirm the Data
+- [ ] Live-caption-specific (issue #834), for every build but the engine-free
+  and F-Droid ones: confirm the Data
   safety answers for on-device speech recognition, stored call text, the
   one-time model download from the pinned model archive hosts (`github.com`,
   redirected to `release-assets.githubusercontent.com`; IP address and Android

@@ -834,8 +834,9 @@
     <string name="captions_consent_title">要開啟即時字幕嗎？</string>
     <string name="captions_consent_body">在 SIP 通話中，您和對方所說的話會在這支手機上轉成文字，並隨通話保存，直到您刪除該通話。對方不會收到通知。請告知對方，在法律有要求的地方，請先徵得同意。\n\n文字不會傳送給任何人。如果您開啟遠端控制，已配對的裝置可以讀取這些文字。</string>
     <string name="captions_consent_confirm">開啟</string>
-    <string name="captions_no_engine">無法顯示即時字幕：語音引擎尚未就緒。請在設定中檢查「字幕引擎」。</string>
-    <string name="captions_download_size">一次性從 moonshine.ai 下載 %1$d MB。僅支援英文。</string>
+    <string name="captions_no_engine">無法顯示即時字幕：語音引擎尚未就緒。請在設定中檢查「即時字幕」。</string>
+    <string name="captions_in_use_by_held_call">此通話沒有字幕：保留中的通話正在使用字幕。</string>
+    <string name="captions_none_this_call">此通話沒有字幕。</string>
     <string name="captions_download_progress">正在下載語音模型：%1$d%%，共 %2$d MB</string>
     <string name="captions_download_failed_network">下載已停止：沒有網路連線。請再試一次，從停止處繼續下載。</string>
     <string name="captions_download_failed_space">可用儲存空間不足，無法容納語音模型。</string>
@@ -850,9 +851,6 @@
     <string name="captions_npu_why">為什麼字幕不可用</string>
     <string name="captions_old_model_title">舊語音模型已不再使用。</string>
     <string name="captions_old_model_size">%1$d MB</string>
-    <string name="captions_engine_title">字幕引擎</string>
-    <string name="captions_engine_subtitle">用於將通話聲音轉成文字的裝置端引擎</string>
-    <string name="captions_engine_auto">自動</string>
     <string name="captions_engine_unavailable">此版本無法使用</string>
     <string name="captions_paused_cant_keep_up">Live captions paused: this phone can\'t keep up</string>
     <string name="captions_locked_placeholder">鎖定畫面時隱藏字幕</string>
@@ -872,14 +870,7 @@
     <string name="transcript_this_call">本次通話</string>
     <string name="transcript_engine_fallback_line">引擎：%1$s（要求的 %2$s 無法使用）</string>
     <string name="transcript_speaker_stamp">%1$s • %2$s</string>
-    <string name="captions_engine_moonshine">Moonshine</string>
-    <string name="captions_engine_mlkit_basic">ML Kit Basic</string>
-    <string name="captions_engine_mlkit_advanced">ML Kit Advanced</string>
-    <string name="captions_engine_mlkit_unavailable">此版本不支援 ML Kit</string>
-    <string name="captions_engine_none_available">此版本沒有可用的字幕引擎</string>
-    <string name="captions_engine_auto_resolved">自動：%1$s</string>
     <string name="captions_engine_download_model">下載模型</string>
-    <string name="captions_engine_download_needed">一次性下載裝置端模型</string>
     <string name="npu_licence_title">Before you download Nemotron</string>
     <string name="npu_licence_intro">Nemotron is a speech-to-text model made by NVIDIA. It runs on your phone. It is free, but NVIDIA\'s licence has a catch.</string>
     <string name="npu_licence_indemnity_heading">You could have to pay NVIDIA\'s costs</string>
@@ -923,10 +914,6 @@
     <string name="slow_captions_change">您可以在設定中變更。</string>
     <string name="slow_captions_setting_title">如果這部手機速度太慢，無法處理雙方</string>
     <string name="slow_captions_ask">通話時詢問我</string>
-    <string name="caption_speed_fast">這部手機可以為雙方顯示字幕</string>
-    <string name="caption_speed_slow">這部手機一次只能為一方顯示字幕</string>
-    <string name="caption_speed_unknown">字幕速度：尚未檢查</string>
-    <string name="caption_speed_check_again">重新檢查</string>
     <string name="transcript_near_pending">您說的話仍在轉成文字</string>
     <string name="transcript_near_failed">無法將您說的話轉成文字</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

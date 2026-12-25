@@ -179,7 +179,6 @@ untagged-interactive sip_engine_radio_{expr} SipEngineSection|call:RadioButton|o
 untagged-interactive main_dismiss_default_banner snapshotNav|call:IconButton|onClick={dismissDefaultBanner=true} sites=2 # const-tagged (TAG_MAIN_DISMISS_DEFAULT_BANNER), two banner layouts
 untagged-interactive main_set_default_dialer_button snapshotNav|call:TextButton|onClick=requestDefaultDialer sites=2 # const-tagged (TAG_MAIN_SET_DEFAULT_DIALER_BUTTON), two banner layouts
 untagged-interactive recents_call_card_action_circle CardActionCircle|mod:clickable|onClick=onClick sites=1 # #846 call-card circles: per-instance testTag params, catalog ids recents_call_card_call_back|message|copy|star
-untagged-interactive settings_captions_radio_{expr} CaptionsEnginePickerDialog|call:RadioButton|onClick=null sites=1 # #834 engine picker radios: captionsEngineRadioTag(engine) template settings_captions_radio_auto|moonshine|mlkit_basic|mlkit_advanced; no per-engine radio ids in the catalog yet
 untagged-interactive country_picker_open_{group.name.lowercase()} GroupRow|call:IconButton|onClick=onToggleOpen values=north_america,caribbean,central_america,south_america,europe,africa,asia,oceania # #957 country picker, one per CountryGroup
 untagged-interactive settings_backup_row BackupActionRow|call:OutlinedButton|onClick=onClick sites=1 # #783 backup and restore: const-tagged (BackupTags)
 untagged-interactive settings_restore_offer_yes_button RestoreOfferDialog|call:TextButton|onClick={onDismiss()} sites=1 # #783 backup and restore: const-tagged (BackupTags)
