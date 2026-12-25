@@ -424,11 +424,7 @@ internal fun shareEntryOf(action: String?, type: String?, streamUri: String?, ca
     val words = caption?.takeIf { it.isNotBlank() }
     return when {
         !streamUri.isNullOrBlank() -> when (mime) {
-            "image/jpeg", "image/gif" -> if (shareUriAllowed(streamUri, SHARE_OWN_AUTHORITY)) {
-                ShareEntry.Picture(streamUri, words)
-            } else {
-                ShareEntry.Refused
-            }
+            "image/jpeg", "image/gif" -> ShareEntry.Picture(streamUri, words)
             else -> ShareEntry.Refused
         }
         mime == "text/plain" || mime.isEmpty() -> ShareEntry.Text(words)

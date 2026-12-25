@@ -64,7 +64,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - run: gradle :app:assembleRelease -PabiSplits=true -PmoonshineEngine --no-daemon
+      - run: gradle :app:assembleRelease -PabiSplits=true --no-daemon
 """)
         write(root / "fdroid" / "org.evensteven.phone.yml", "Builds: []\n")
 

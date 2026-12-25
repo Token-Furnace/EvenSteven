@@ -132,7 +132,7 @@ class ShareEntryTest {
         val router = main.indexOf("MainIntentRouter.routeNullable")
         assertTrue(shareBranch >= 0 && router > shareBranch)
         assertTrue(main.contains("shareDeliveryConsumed(id)"))
-        assertTrue(main.contains("ShareRequest(uri, caption, id)"))
+        assertTrue(main.contains("ShareRequest(if (allowed) uri else null, caption, id)"))
         assertTrue(main.contains("deliveryId?.let { shareRememberConsumed(it) }"))
         assertTrue(main.contains("\"evensteven_share_consumed\""))
         assertTrue(main.contains("SHARE_CONSUMED_KEPT = 32"))
