@@ -73,6 +73,15 @@
                 <data android:scheme="mms" />
                 <data android:scheme="mmsto" />
             </intent-filter>
+            <!-- #1152: sharing a picture (or GIF) from another app offers EvenSteven
+                 and opens new-message compose with it attached; nothing leaves
+                 before Send. video/mp4 waits for the #1151 video send pipeline. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/gif" />
+            </intent-filter>
         </activity>
 
         <service

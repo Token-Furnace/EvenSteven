@@ -83,7 +83,18 @@ internal object MmsLive {
         val room = cap - 20_000 - (wordsPart?.data?.size ?: 0)
         // What the picker says the picture is; the shrink decides what the bytes really are.
         val declared = image?.let { c.contentResolver.getType(it).orEmpty() } ?: ""
-        val shrunk = image?.let { shrink(c, it, room, declared) ?: run { log("SEND category=unreadable_picture"); return false } }
+        // A picked video leaves byte-identical as its own MMS part, never
+        // re-encoded: what the carrier limit cannot carry is refused before
+        // any row or PDU exists (#1151). The room is the picture path's own.
+        val shrunk = if (image != null && declared.startsWith("video/")) {
+            val stream = runCatching { c.contentResolver.openInputStream(image) }.getOrNull()
+            if (stream == null) { log("SEND category=unreadable_picture"); return false }
+            val bytes = runCatching { stream.use { MmsWire.readBounded(it, room) } }.getOrNull()
+            if (bytes == null) { log("SEND category=video_too_large"); return false }
+            Shrunk(bytes, declared)
+        } else {
+            image?.let { shrink(c, it, room, declared) ?: run { log("SEND category=unreadable_picture"); return false } }
+        }
         val picture = shrunk?.let { MmsWire.Part(it.type, MmsWire.fileNameOf(it.type), null, it.bytes) }
         // Role check right before the provider write and before network hand-over (AUDIT Q7).
         if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("SEND category=role_lost"); return false }
@@ -129,6 +140,17 @@ internal object MmsLive {
             settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
             return false
         }
+        // A retried video is re-checked against the carrier limit it must fit
+        // today: over-limit means no PDU leaves (#1151), same refusal as pick.
+        if (picture?.type?.startsWith("video/") == true) {
+            val capNow = manager.carrierConfigValues?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, 300_000)?.coerceIn(50_000, 1_000_000) ?: 300_000
+            val roomNow = capNow - 20_000 - (text?.takeIf(String::isNotBlank)?.toByteArray()?.size ?: 0)
+            if (picture.data.size > roomNow) {
+                log("RESEND category=video_too_large")
+                settle(c, row, Telephony.Mms.MESSAGE_BOX_FAILED)
+                return false
+            }
+        }
         val f = file(c)
         return runCatching {
             f.writeBytes(MmsWire.sendReq(tid, to, text, picture?.data, picture?.type ?: "image/jpeg", picture?.name))
@@ -162,12 +184,15 @@ internal object MmsLive {
         var words: String? = null; var picture: MmsWire.Part? = null
         val readable = runCatching {
             c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text", "name"), "mid=$row", null, "seq")!!.use { p ->
-                while (p.moveToNext()) when (p.getString(1)) {
-                    "text/plain" -> words = p.getString(2)
-                    "image/jpeg", "image/gif" -> {
-                        val ct = p.getString(1)
-                        val bytes = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
-                        picture = MmsWire.Part(ct, p.getString(3)?.takeIf(String::isNotBlank) ?: MmsWire.fileNameOf(ct), null, bytes)
+                while (p.moveToNext()) {
+                    val ctRow = p.getString(1)
+                    when {
+                        ctRow == "text/plain" -> words = p.getString(2)
+                        ctRow == "image/jpeg" || ctRow == "image/gif" || ctRow.orEmpty().startsWith("video/") -> {
+                            val ct = ctRow
+                            val bytes = c.contentResolver.openInputStream(Uri.parse("content://mms/part/${p.getLong(0)}"))!!.use { MmsWire.readBounded(it, MmsWire.MAX_RECEIVED_BYTES) }!!
+                            picture = MmsWire.Part(ct, p.getString(3)?.takeIf(String::isNotBlank) ?: MmsWire.fileNameOf(ct), null, bytes)
+                        }
                     }
                 }
             }
@@ -617,7 +642,7 @@ internal object MmsLive {
     }
 
     /**
-     * Rows for Messages; id is mms:<row>:<picture part or 0>. Every row
+     * Rows for Messages; id is mms:<row>:<picture part, video part or 0>. Every row
      * loads (#1110): the newest-40 cap is gone, so no conversation (or an
      * older message inside one) can vanish behind it. Cost, deliberate:
      * whole-store read at Messages open: every MMS row now also runs
@@ -633,18 +658,18 @@ internal object MmsLive {
         val base = "m_type IN (128,130,132) AND (ct_l IS NULL OR ct_l NOT LIKE '${MmsRules.INCOMPLETE}%')"
         c.contentResolver.query(MMS, arrayOf("_id", "sub_id", "date", "msg_box", "m_type", "read", Telephony.BaseMmsColumns.RESPONSE_STATUS), base, null, "_id DESC")?.use { q -> val numbers = mutableMapOf<Int, List<String>>(); buildList {
             while (q.moveToNext()) {
-                val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L
+                val id = q.getLong(0); val box = q.getInt(3); val sub = q.getInt(1); var text = ""; var pic = 0L; var videoPic = 0L
                 val who = people(c, id); val several = who.to.size + who.cc.size > 1
                 val own = if (several) MmsRules.ownAmong(who.to + who.cc, numbers.getOrPut(sub) { ownNumbers(c, sub) }) else null
                 val from = if (box == 1) who.from ?: MmsRules.UNKNOWN_SENDER else null
                 val peers = peers(who, from, own)
-                c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0) else if (t == "text/plain") text += p.getString(2).orEmpty() } }
+                c.contentResolver.query(Uri.parse("content://mms/part"), arrayOf("_id", "ct", "text"), "mid=$id", null, "seq")?.use { p -> while (p.moveToNext()) { val t = p.getString(1).orEmpty(); if (t.startsWith("image/") && pic == 0L) pic = p.getLong(0); if (t.startsWith("video/") && videoPic == 0L) videoPic = p.getLong(0); if (t == "text/plain") text += p.getString(2).orEmpty() } }
                 // In a group the bubble must say who wrote it.
                 if (from != null && peers.size > 1) text = "${shown(c, from)}: $text"
                 // Shown as one-to-one because we cannot tell which recipient we are: say so.
                 if (from != null && MmsRules.groupUnresolved(who.to, who.cc, own)) text = listOf(text, c.getString(R.string.messages_mms_group_reply_sender_only)).filter(String::isNotBlank).joinToString("\n\n")
                 if (q.getInt(4) == 130) text = c.getString(R.string.messages_mms_picture_not_downloaded)
-                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:$pic"
+                val extId = if (q.getInt(4) == 130) "mms:$id:pending" else "mms:$id:${if (pic != 0L) pic else videoPic}"
                 val respSt: Int? = if (q.isNull(6)) null else q.getInt(6)
                 if (peers.isNotEmpty()) add(CarrierSmsHistoryMapper.CarrierSmsRow(id, sub, peers.joinToString(";") { shown(c, it) }, text, q.getLong(2) * 1000, box, q.getInt(5) != 0, unconfirmed = box == Telephony.Mms.MESSAGE_BOX_FAILED && MmsWire.isUnconfirmedRespStatus(respSt), externalId = extId))
             }
