@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -49,8 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -502,7 +503,19 @@ internal fun TailscaleSettingsCard(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = state.embeddedEnabled,
+                        enabled = state.embeddedAvailable,
+                        role = Role.Switch,
+                        onValueChange = onToggleEmbedded
+                    ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     Icons.Rounded.VpnLock,
                     contentDescription = null,
@@ -569,15 +582,10 @@ internal fun TailscaleSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                // Hoisted: stringResource cannot run inside Modifier.semantics.
-                val embeddedTitle = stringResource(R.string.ts_embedded_title)
                 Switch(
                     checked = state.embeddedEnabled,
-                    onCheckedChange = onToggleEmbedded,
-                    enabled = state.embeddedAvailable,
-                    modifier = Modifier.semantics {
-                        contentDescription = embeddedTitle
-                    }
+                    onCheckedChange = null,
+                    enabled = state.embeddedAvailable
                 )
             }
 
@@ -696,7 +704,16 @@ internal fun PushSettingsCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    // #1192: one toggleable stop per switch row; the label texts merge
+                    // into the row stop, so the Switch below is visual only.
+                    .toggleable(
+                        value = state.pushEnabled,
+                        role = Role.Switch,
+                        onValueChange = onTogglePush
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.NotificationsActive,
@@ -735,14 +752,9 @@ internal fun PushSettingsCard(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                // Hoisted: stringResource cannot run inside Modifier.semantics.
-                val pushTitle = stringResource(R.string.push_card_title)
                 Switch(
                     checked = state.pushEnabled,
-                    onCheckedChange = onTogglePush,
-                    modifier = Modifier.semantics {
-                        contentDescription = pushTitle
-                    }
+                    onCheckedChange = null
                 )
             }
 

@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,8 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -69,9 +70,9 @@ import org.evensteven.phone.R
 import org.evensteven.phone.model.CallLineId
 import org.evensteven.phone.model.SimLineDescriptor
 import org.evensteven.phone.push.PushConfigHelper
-import org.evensteven.phone.diagnostics.EvenStevenEvents
 import org.evensteven.phone.push.PushDistributorInfo
 import org.evensteven.phone.push.PushMode
+import org.evensteven.phone.ui.seam.EvenStevenEventSinkSeam
 
 // ---------- SIM rename ----------
 
@@ -197,20 +198,24 @@ private fun EmergencyLinePickerSection(
     options.forEach { (value, label) ->
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxWidth().heightIn(min = 48.dp)
                 .testTag(
                     if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option"
                     else "emergency_line_fail_option"
                 )
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onPick(value) }
+                .selectable(
+                    selected = selected == value,
+                    role = Role.RadioButton,
+                    onClick = { onPick(value) }
+                )
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RadioButton(
                 selected = selected == value,
-                onClick = { onPick(value) },
-                modifier = Modifier.testTag(
+                onClick = null,
+                modifier = Modifier.padding(12.dp).testTag(
                     if (tagPrefix == "emergency_no_sim_option") "emergency_no_sim_option_radio"
                     else "emergency_line_fail_option_radio"
                 )
@@ -452,7 +457,8 @@ internal fun PushConfigDialog(
     distributorDiscovery: () -> List<PushDistributorInfo>,
     shareableEndpointProvider: (mode: PushMode, previewEndpoint: String, webPush: Boolean) -> String,
     onSave: (PushConfigSave) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val distributors = remember { distributorDiscovery() }
@@ -593,7 +599,7 @@ internal fun PushConfigDialog(
                                     val shared = shareableEndpointProvider(mode, previewEndpoint, webPush)
                                     cm.setPrimaryClip(ClipData.newPlainText("Push Endpoint", shared))
                                     Toast.makeText(context, R.string.push_endpoint_copied, Toast.LENGTH_SHORT).show()
-                                    EvenStevenEvents.text(
+                                    eventsSink.text(
                                         kind = "toast",
                                         text = context.getString(R.string.push_endpoint_copied)
                                     )
@@ -691,7 +697,7 @@ private const val PRIVACY_POLICY_URL = "https://www.aitokenfurnace.com/projects/
  * title/row label reuse the existing [R.string.privacy_policy] translation.
  */
 @Composable
-internal fun PrivacyNoticeDialog(onDismiss: () -> Unit) {
+internal fun PrivacyNoticeDialog(onDismiss: () -> Unit, eventsSink: EvenStevenEventSinkSeam) {
     val context = LocalContext.current
     val noticeText = remember(context) {
         context.resources.openRawResource(R.raw.privacy_notice)
@@ -726,7 +732,7 @@ internal fun PrivacyNoticeDialog(onDismiss: () -> Unit) {
                     }.getOrDefault(false)
                     if (!opened) {
                         Toast.makeText(context, R.string.privacy_unavailable, Toast.LENGTH_SHORT).show()
-                        EvenStevenEvents.text(
+                        eventsSink.text(
                             kind = "toast",
                             text = context.getString(R.string.privacy_unavailable)
                         )
@@ -746,7 +752,8 @@ internal fun SipLogPanel(
     sipLogsFlow: StateFlow<List<String>>,
     sipLoggingEnabledFlow: StateFlow<Boolean>,
     onSetSipLoggingEnabled: (Boolean) -> Unit,
-    onClearSipLogs: () -> Unit
+    onClearSipLogs: () -> Unit,
+    eventsSink: EvenStevenEventSinkSeam
 ) {
     val context = LocalContext.current
     val sipLogs by sipLogsFlow.collectAsState()
@@ -763,22 +770,27 @@ internal fun SipLogPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Hoisted: stringResource is @Composable and cannot run
-                    // inside the (non-inline) Modifier.semantics lambda.
-                    val sipLogTitle = stringResource(R.string.sip_log_toggle)
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        // #1192: one toggleable stop per switch row; the label text
+                        // merges into the row stop, so the Switch is visual only.
+                        .toggleable(
+                            value = loggingEnabled,
+                            role = Role.Switch,
+                            onValueChange = onSetSipLoggingEnabled
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = sipLogTitle,
+                        text = stringResource(R.string.sip_log_toggle),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.width(8.dp))
                     Switch(
                         checked = loggingEnabled,
-                        onCheckedChange = onSetSipLoggingEnabled,
-                        modifier = Modifier.semantics {
-                            contentDescription = sipLogTitle
-                        }
+                        onCheckedChange = null
                     )
                 }
                 if (sipLogs.isNotEmpty()) {
@@ -798,7 +810,7 @@ internal fun SipLogPanel(
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("EvenSteven SIP Log", payload))
                                 Toast.makeText(context, R.string.sip_log_copied, Toast.LENGTH_SHORT).show()
-                                EvenStevenEvents.text(
+                                eventsSink.text(
                                     kind = "toast",
                                     text = context.getString(R.string.sip_log_copied)
                                 )
