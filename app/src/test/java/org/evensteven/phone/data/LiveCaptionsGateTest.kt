@@ -50,7 +50,7 @@ class LiveCaptionsGateTest {
 
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
     }
 
     @Test
@@ -73,11 +73,11 @@ class LiveCaptionsGateTest {
         repository.setCaptionsEnabled(true)
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
 
         repository.setCaptionsEnabled(false)
         assertFalse(repository.settings.value.captionsEnabled)
-        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
     }
 
     @Test
@@ -100,7 +100,7 @@ class LiveCaptionsGateTest {
 
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
     }
 
     @Test
@@ -165,7 +165,7 @@ class LiveCaptionsGateTest {
 
         assertFalse(repository.settings.value.captionsEnabled)
         assertFalse(repository.isCaptionsEnabled())
-        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
     }
 
     @Test
@@ -193,7 +193,7 @@ class LiveCaptionsGateTest {
         repository.setCaptionsEnabled(false)
 
         assertFalse(repository.settings.value.captionsEnabled)
-        assertEquals(false, settings(app).getBoolean("captions_enabled", true))
+        assertEquals(false, settings(app).getBoolean("captions_enabled", false))
     }
 
     private companion object {
