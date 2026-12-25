@@ -158,7 +158,7 @@ class ScamCallCheckTokenFoldTest {
                 resolve = { unblockOld.await(5, TimeUnit.SECONDS); oldDone.incrementAndGet(); CallerIdentity.Saved("old") },
             )
             // A ends before its capture completes: onCallEnded cleanup (lookups endCall + gens removal)
-            ScamCallCheckLookups.endCall(callId)
+            ScamCallCheckLookups.endCall(callId, gens[callId] ?: 0L)
             gens.remove(callId)
             // NEW same-number call instance B reuses the same key/line/digits and starts while A's capture is still deferred
             armInstance(
@@ -206,7 +206,7 @@ class ScamCallCheckTokenFoldTest {
                 // same number sequential calls: c1 armed and deferred (own lookup would skip: Saved)
                 armInstance(gens, ex, { latch1.await(5, TimeUnit.SECONDS); done1.incrementAndGet(); CallerIdentity.Saved("old") })
                 // c1 ended before its capture completes
-                ScamCallCheckLookups.endCall(callId)
+                ScamCallCheckLookups.endCall(callId, gens[callId] ?: 0L)
                 gens.remove(callId)
                 // c2 (same number) started while c1's capture still deferred
                 armInstance(gens, ex, { latch2.await(5, TimeUnit.SECONDS); done2.incrementAndGet(); CallerIdentity.Saved("old") })
@@ -217,7 +217,7 @@ class ScamCallCheckTokenFoldTest {
                 assertEquals("cycle $cycle: old capture zero GET", 0, transport.gets.get())
                 assertTrue("cycle $cycle: old capture no display", capture.results.isEmpty())
                 // c2 ended before its capture completes; c3 (same number) started while c2's capture still deferred
-                ScamCallCheckLookups.endCall(callId)
+                ScamCallCheckLookups.endCall(callId, gens[callId] ?: 0L)
                 gens.remove(callId)
                 armInstance(gens, ex, { latch3.await(5, TimeUnit.SECONDS); CallerIdentity.Unsaved })
                 latch2.countDown()
@@ -233,7 +233,7 @@ class ScamCallCheckTokenFoldTest {
                 assertEquals("cycle $cycle: new call owns exactly one GET", 1, transport.gets.get())
                 assertEquals("cycle $cycle: new call owns exactly one display", listOf(callId), capture.results)
                 assertTrue("cycle $cycle: no unavailable", capture.unavailable.isEmpty())
-                ScamCallCheckLookups.endCall(callId)
+                ScamCallCheckLookups.endCall(callId, gens[callId] ?: 0L)
             } finally {
                 uninstall()
                 gens.remove(callId)
@@ -259,7 +259,7 @@ class ScamCallCheckTokenFoldTest {
                 resolve = { unblockOld.await(5, TimeUnit.SECONDS); oldResolved.incrementAndGet(); CallerIdentity.Unsaved },
             )
             // A ends before its capture completes: onCallEnded cleanup (lookups endCall + gens removal)
-            ScamCallCheckLookups.endCall(callId)
+            ScamCallCheckLookups.endCall(callId, gens[callId] ?: 0L)
             gens.remove(callId)
             // NEW same-number call instance B reuses the same key/line/digits while A's capture is still deferred;
             // B is a Saved protected caller: its own lookup must skip, and A's stale capture must never dispatch or display against B

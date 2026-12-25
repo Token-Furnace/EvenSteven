@@ -272,7 +272,7 @@ class ScamCallCheckSipRepairTimingTest {
                 executor = ex,
             )
             ended.set(true)
-            ScamCallCheckLookups.endCall(callId) // onCallEnded cleanup
+            ScamCallCheckLookups.endCall(callId, gens[callId] ?: 0L) // onCallEnded cleanup
             gens.remove(callId) // the call instance's capture token dies with the call (TOKEN-FOLD)
             unblock.countDown()
             Thread.sleep(300)

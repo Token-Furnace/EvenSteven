@@ -53,9 +53,56 @@ data class SmsAuditEntry(
     val decision: SmsDecision,
     val reason: String,
     val timestampMs: Long,
-)
+    /**
+     * Line attribution: the subscription/account key of the entry's origin
+     * line, as appropriate per entry origin (carrier SMS: the carrier
+     * account id of its subscription; SIP texts: the account key). Null
+     * only when the origin provides no line; a legacy row without the
+     * column decodes unknown-line null and never guesses one.
+     */
+    val line: String? = null,
+) {
+    companion object {
+        /**
+         * Fail-closed decode of one stored audit row, legacy rows included.
+         * An unknown decision name yields null (never guessed, never
+         * defaulted to BLOCKED/ALLOWED); a legacy row whose line column is
+         * absent, null or blank decodes line = null — the unknown line is
+         * never guessed either.
+         */
+        fun fromStorage(row: Map<String, Any?>): SmsAuditEntry? {
+            val decision = SmsDecision.fromStorage(row["decision"] as? String) ?: return null
+            val messageId = row["message_id"] as? String ?: return null
+            val sender = row["sender"] as? String ?: return null
+            val timestampMs = (row["timestamp_ms"] as? Number)?.toLong() ?: return null
+            val line = (row["line"] as? String)?.takeIf { it.isNotBlank() }
+            return SmsAuditEntry(
+                id = (row["id"] as? Number)?.toLong(),
+                messageId = messageId,
+                sender = sender,
+                decision = decision,
+                reason = row["reason"] as? String ?: "",
+                timestampMs = timestampMs,
+                line = line,
+            )
+        }
+    }
+}
 
-enum class SmsDecision { BLOCKED, ALLOWED }
+/**
+ * Screening decision as recorded in the audit trail. Distinct values are
+ * distinct decisions: a folder reject ([ScreeningOutcome.Reject], keyword
+ * `reject_to_folder`) records BLOCKED, a silent reject
+ * ([ScreeningOutcome.SilentReject], keyword `silent_reject`) records
+ * SILENT_REJECT, and an allowed decision records ALLOWED. Legacy stored
+ * names BLOCKED/ALLOWED are unchanged; [fromStorage] never guesses an
+ * unknown stored name.
+ */
+enum class SmsDecision { BLOCKED, SILENT_REJECT, ALLOWED; companion object {
+    /** Fail-closed decode of one stored decision name; unknown -> null, never guessed. */
+    fun fromStorage(name: String?): SmsDecision? =
+        if (name == null) null else SmsDecision.entries.firstOrNull { it.name == name }
+} }
 
 /** Keyword rule entry (stored as "pattern|action" string in config). */
 data class SmsKeywordRule(

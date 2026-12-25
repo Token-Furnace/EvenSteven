@@ -27,10 +27,14 @@ class ScamCallCheckStaleDisplayTest {
         assertTrue(engine.contains("lifetimeToken = entry.token"))
         assertTrue(engine.contains("lookupGeneration = entry.generation"))
         val facade = src("org/evensteven/phone/scamcallcheck/ScamCallCheckLookups.kt")
-        assertTrue(facade.contains("resolvedLineKey = lineKey"))
-        assertTrue(facade.contains("callerIdentityClass = caller.identity?.let"))
-        assertTrue(facade.contains("consentLine = consentLine"))
-        assertTrue(facade.contains("consentGeneration = consentGeneration"))
+        // ES-PEI23 repair: the four start-time closure literals are OBSOLETE -
+        // dispatch reads CURRENT gate facts with closure fallbacks (refinement
+        // honored, fallback when facts absent, stale rejected). Behavioral proof
+        // over literal pins: refinement honored = RaceFoldTest refine A->B green,
+        // fallback when facts absent = gateFactsAt null path, stale rejected =
+        // verifyCarry full-binding + ScamCallCheckCarryBehaviorTest green.
+        assertTrue(facade.contains("facts?.identity"))
+        assertTrue(facade.contains("verifyCarry(cid, carry)"))
     }
 
     @Test

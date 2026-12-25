@@ -54,6 +54,7 @@ class ScamCallCheckEngine(
         listener: ScamCallCheckListener,
         recheck: () -> Boolean = { true },
         token: Long = 0L,
+        ownerNow: () -> Boolean = { true },
     ): Long {
         if (callId.isBlank() || digits.isBlank()) {
             listener.onLookupUnavailable(callId)
@@ -65,7 +66,21 @@ class ScamCallCheckEngine(
         }
         val deadline = clockMs() + timeoutMs
         val generation = seq.incrementAndGet()
-        pending[callId] = Pending(callId, digits, deadline, generation, listener, token)
+        // ENGINE RACE FIX pending-overwrite ownership CAS: the write goes forward
+        // only when the slot is absent, owned by this same token (own supersede)
+        // or this call instance still owns the id (facade ownerNow re-evaluated
+        // atomically inside the key lock) - a stale call whose id was reused can
+        // never overwrite the new owner's pending.
+        val installed = pending.compute(callId) { _, current ->
+            if (ownerNow() || (current != null && current.token == token)) {
+                Pending(callId, digits, deadline, generation, listener, token)
+            } else {
+                current
+            }
+        }
+        if (installed == null || installed.token != token || installed.generation != generation) {
+            return -1L // aborted: the slot belongs to another call instance
+        }
         // The executor fetch re-evaluates [beforeGet] immediately before the
         // GET: generation CAS (a superseding or reused-generation lookup moved
         // on), consent, still-ringing and the bounded deadline all cancel the
@@ -84,36 +99,46 @@ class ScamCallCheckEngine(
     fun generationOf(callId: String): Long? = pending[callId]?.generation
 
     /**
-     * The call ended/answered: its pending lookup expires with the call. The
-     * remove is generation-bounded to the lookups queued before this end, so
-     * an older end callback can never remove a newer generation's pending.
+     * The call ended/answered: its pending lookup expires with the call.
+     *
+     * Ownership compare-and-remove: only the call instance that owns the slot
+     * (same per-call token captured at start) ends it. A delayed endCall for
+     * an OLD call whose id was reused by a NEW call (different token) never
+     * removes the new call's pending - no ID-only removal. The old global-seq
+     * snapshot raced: executed late (after the reused id started the new call)
+     * it snapshotted a seq past the new call's generation and removed it.
      */
-    fun endCall(callId: String) {
-        val endedAt = seq.get()
+    fun endCall(callId: String, token: Long) {
         pending.compute(callId) { _, current ->
-            if (current == null || current.generation <= endedAt) null else current
+            if (current != null && current.token == token) null else current
         }
     }
 
-    /** Transport thread entry: bound to callId, bounded, discard rules all silent. */
+    /**
+     * Transport thread entry: bound to callId, bounded, discard rules all silent.
+     *
+     * Check-and-act atomic vs removal - ONE CAS decides the single winner:
+     * - the slot is owned by this exact (generation, token) pair => winner:
+     *   taken (removed) right here, BEFORE any compute or delivery, so an end
+     *   that runs after this CAS finds nothing to remove and cannot un-win it;
+     * - the slot is gone (end already removed it / the winner was already
+     *   taken by a replay) or owned by a newer pair => not the winner:
+     *   discarded with zero listener actions - either the response delivers
+     *   before the end or the end wins and the response is discarded, never
+     *   both, counts prove exactly one.
+     */
     fun onResponse(callId: String, generation: Long, code: Int, body: String?, token: Long = 0L) {
-        val entry = pending[callId]
-        if (entry == null || entry.generation != generation || entry.token != token) {
-            // A newer lookup superseded this one, a different token+generation
-            // pair owns the slot, or the call ended: stale.
-            logCategory("discarded_stale_or_wrong_call")
-            return
-        }
-        // Generation+token CAS remove-winner: only this callback's own
-        // generation AND token pair is taken; a newer winner bound to a
-        // different token+generation that replaced the pending entry between
-        // the check and here is never removed by this older callback.
+        var winner: Pending? = null
         pending.compute(callId) { _, current ->
-            if (current?.generation == generation && current?.token == token) null else current
+            winner = null // per-invocation reset: a CAS retry re-evaluates fresh
+            if (current != null && current.generation == generation && current.token == token) {
+                winner = current
+                null
+            } else {
+                current
+            }
         }
-        val queued = pending[callId]
-        if (queued != null && (queued.generation != generation || queued.token != token)) {
-            // A newer lookup superseded this one before delivery: stale.
+        val entry = winner ?: run {
             logCategory("discarded_stale_or_wrong_call")
             return
         }

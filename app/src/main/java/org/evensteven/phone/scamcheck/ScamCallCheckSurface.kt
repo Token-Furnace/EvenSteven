@@ -87,6 +87,15 @@ object ScamCallCheckSurface {
             canonicalUrl = canonicalUrl
         )
         Handler(Looper.getMainLooper()).post {
+            // ES-PEI23 ENGINE RACE FIX render-moment gate: the chip render moves
+            // forward only while the gate still binds this call instance -
+            // token-current AND call-active AND not-ended, checked atomically
+            // at this render moment. A late response after the end renders
+            // zero frames here (log category only).
+            if (!org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.verifyCarry(callId, carry)) {
+                try { android.util.Log.i("ScamCallCheck", "presentation_dropped_render_not_current_or_ended") } catch (t: Throwable) { }
+                return@post
+            }
             val coordinator = EvenStevenApp.instance.callCoordinator
             coordinator.cellularCallManager.applyScamVerdict(callId, verdict, carry)
             coordinator.applyScamCallCheckVerdict(callId, verdict, carry)

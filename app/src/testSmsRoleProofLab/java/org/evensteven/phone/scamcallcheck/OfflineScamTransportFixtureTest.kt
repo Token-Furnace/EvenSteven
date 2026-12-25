@@ -64,10 +64,20 @@ class OfflineScamTransportFixtureTest {
         override fun onLookupUnavailable(callId: String) { unavailable.incrementAndGet() }
     }
 
+    private fun realReadyStore(): org.evensteven.phone.spamlist.SpamListStore {
+        val dir = java.nio.file.Files.createTempDirectory("pei-fixture-store").toFile()
+        val store = org.evensteven.phone.spamlist.SpamListStore(
+            dir, { throw java.io.IOException("no network in test") }, { System.currentTimeMillis() },
+        ).apply { load() }
+        return store
+    }
+
     private fun install(transport: ScamCallCheckTransport, owner: () -> ScreeningConfig, capture: Capture) {
         ScamCallCheckLookups.testTransport = transport
         ScamCallCheckLookups.resetEngineForTest()
         ScamCallCheckLookups.ownerStore = owner
+        val store = realReadyStore()
+        ScamCallCheckLookups.localListStillStore = { store }
         ScamCallCheckLookups.listener = capture
         ScamCallCheckLookups.assertSyntheticIsolated()
     }
@@ -76,6 +86,7 @@ class OfflineScamTransportFixtureTest {
         ScamCallCheckLookups.resetEngineForTest()
         ScamCallCheckLookups.testTransport = null
         ScamCallCheckLookups.ownerStore = null
+        ScamCallCheckLookups.localListStillStore = null
         ScamCallCheckLookups.listener = object : ScamCallCheckListener {
             override fun onLookupResult(callId: String, lookup: ScamCallCheckLookup) = Unit
             override fun onLookupUnavailable(callId: String) = Unit

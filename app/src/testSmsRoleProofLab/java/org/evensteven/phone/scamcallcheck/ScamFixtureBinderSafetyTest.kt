@@ -52,10 +52,19 @@ class ScamFixtureBinderSafetyTest {
         override fun onLookupUnavailable(callId: String) { unavailable.incrementAndGet() }
     }
 
+    private fun realReadyStore(): org.evensteven.phone.spamlist.SpamListStore {
+        val dir = java.nio.file.Files.createTempDirectory("pei-safety-store").toFile()
+        val store = org.evensteven.phone.spamlist.SpamListStore(
+            dir, { throw java.io.IOException("no network in test") }, { System.currentTimeMillis() },
+        ).apply { load() }
+        return store
+    }
+
     private fun resetSeams() {
         ScamCallCheckLookups.resetEngineForTest()
         ScamCallCheckLookups.testTransport = null
         ScamCallCheckLookups.ownerStore = null
+        ScamCallCheckLookups.localListStillStore = null
         ScamCallCheckLookups.listener = object : ScamCallCheckListener {
             override fun onLookupResult(callId: String, lookup: ScamCallCheckLookup) = Unit
             override fun onLookupUnavailable(callId: String) = Unit
@@ -103,6 +112,7 @@ class ScamFixtureBinderSafetyTest {
             val bound = ScamCallCheckLookups.testTransport as ZeroOfflineTransport
             val capture = Capture()
             ScamCallCheckLookups.ownerStore = { warnAll() }
+            ScamCallCheckLookups.localListStillStore = { realReadyStore() }
             ScamCallCheckLookups.listener = capture
             ScamCallCheckLookups.start("safety-leg-1", eligibleCaller(numberA), warnAll(), lineKey = lineKey)
             await(10000) { capture.unavailable.get() > 0 }
@@ -161,6 +171,7 @@ class ScamFixtureBinderSafetyTest {
             assertTrue("corrupt flag stays OFF-equivalent zero", bound is ZeroOfflineTransport)
             val capture = Capture()
             ScamCallCheckLookups.ownerStore = { warnAll() }
+            ScamCallCheckLookups.localListStillStore = { realReadyStore() }
             ScamCallCheckLookups.listener = capture
             ScamCallCheckLookups.start("safety-leg-2", eligibleCaller(numberA), warnAll(), lineKey = lineKey)
             await(10000) { capture.unavailable.get() > 0 }
@@ -188,6 +199,7 @@ class ScamFixtureBinderSafetyTest {
             val t = bound as OfflineScamTransport
             val capture = Capture()
             ScamCallCheckLookups.ownerStore = { warnAll() }
+            ScamCallCheckLookups.localListStillStore = { realReadyStore() }
             ScamCallCheckLookups.listener = capture
             ScamCallCheckLookups.start("safety-leg-1", eligibleCaller(numberA), warnAll(), lineKey = lineKey)
             await(10000) { capture.results.isNotEmpty() }
@@ -310,6 +322,7 @@ class ScamFixtureBinderSafetyTest {
             assertFalse("flag gone after CLEAR", File(dir, ScamFixtureBinder.ARM_FLAG_FILE).exists())
             val capture = Capture()
             ScamCallCheckLookups.ownerStore = { warnAll() }
+            ScamCallCheckLookups.localListStillStore = { realReadyStore() }
             ScamCallCheckLookups.listener = capture
             ScamCallCheckLookups.start("safety-leg-1", eligibleCaller(numberA), warnAll(), lineKey = lineKey)
             await(10000) { capture.unavailable.get() > 0 }

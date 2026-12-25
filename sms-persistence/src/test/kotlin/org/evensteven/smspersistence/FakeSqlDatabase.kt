@@ -67,6 +67,7 @@ class FakeSqlDatabase : SqlDatabase {
     override fun query(sql: String, args: List<Any?>): List<Map<String, Any?>> =
         when (sql.trim()) {
             SmsSchema.INBOX_COLUMNS -> listOf(mapOf("name" to "provider_id"), mapOf("name" to "generation"))
+            SmsSchema.AUDIT_COLUMNS -> listOf(mapOf("name" to "line"))
             "PRAGMA table_info(blocked_sms)" ->
                 listOf(mapOf("name" to "id"), mapOf("name" to "unread", "dflt_value" to "0"))
             SmsSchema.SELECT_UNREAD.trim() -> selectUnread(null)

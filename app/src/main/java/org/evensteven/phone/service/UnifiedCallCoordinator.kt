@@ -4872,7 +4872,11 @@ class UnifiedCallCoordinator(
         // additive tombstone add itself is unchanged.
         val alreadyEnded = endedSipCallKeys.contains(callKey)
         if (callKey.isNotBlank()) endedSipCallKeys.add(callKey) // #55 tombstone.
-        runCatching { org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(callKey) } // ES-PEI23 call-scoped expiry
+        // ES-PEI23 ENGINE RACE FIX: capture the ending call instance's per-call
+        // capture token before it dies with the call - it fences the engine
+        // endCall against id reuse by a new call instance.
+        val endedToken = if (callKey.isNotBlank()) sipSccCaptureGens[callKey] ?: 0L else 0L
+        runCatching { org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(callKey, endedToken) } // ES-PEI23 call-scoped expiry
         if (callKey.isNotBlank()) sipSccCaptureGens.remove(callKey) // ES-PEI23 TOKEN-FOLD: the call instance's capture token dies with the call; tokens never reset/reused per key so removal+restart can never alias
         sipScamCarries.remove(callKey) // ES-PEI23 REVOCATION-FOLD: the stored verdict's carry dies with the call
         // #834: stop this call's captions pipeline (bounded drain runs on its

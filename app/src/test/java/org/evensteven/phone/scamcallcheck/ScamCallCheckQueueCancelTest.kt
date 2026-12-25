@@ -63,12 +63,12 @@ class ScamCallCheckQueueCancelTest {
         engine.startLookup("call-slow-1", "12025550143", cap1, { true })
         // second call queued behind the slow first; ends before its fetch runs
         engine.startLookup("call-slow-2", "12025550144", cap2, { false })
-        engine.endCall("call-slow-2")
+        engine.endCall("call-slow-2", 0L)
         firstDone.await(5, TimeUnit.SECONDS)
         Thread.sleep(300)
         socket.close()
         thread.join(2_000)
         assertEquals(1, accepts.get()) // revoked/ended second: zero transmission
-        engine.endCall("call-slow-1")
+        engine.endCall("call-slow-1", 0L)
     }
 }

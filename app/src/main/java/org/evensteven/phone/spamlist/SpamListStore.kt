@@ -4,9 +4,13 @@ import org.evensteven.phone.ui.ring.RingAccountKeys
 import org.evensteven.phone.screening.CallAction
 import org.evensteven.phone.screening.CallRule
 import org.evensteven.phone.screening.ScreeningActions
+import android.system.Os
+import android.system.OsConstants
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import kotlin.text.Charsets
 import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -142,6 +146,7 @@ internal class SpamListStore(
     private val fetch: (SubscribedSpamList) -> SpamListResponse = ::download,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val downloadLimitMs: Long = DOWNLOAD_LIMIT_MS,
+    private val syncData: (FileOutputStream) -> Unit = { it.channel.force(false) },
 ) {
     private val _lists = MutableStateFlow<List<SubscribedSpamList>>(emptyList())
     val lists: StateFlow<List<SubscribedSpamList>> = _lists.asStateFlow()
@@ -1229,12 +1234,42 @@ internal class SpamListStore(
         _saveFailed.value = false
     }
 
-    /** Written beside the target and renamed, so a crash leaves the old file whole. */
-    private fun replace(target: File, text: String) {
+    /**
+     * Written beside the target and renamed, so a crash leaves the old file whole.
+     * One stream for the temp: write, flush, sync on it, close, then rename — the
+     * temp is never reopened, so a vanished temp can never be recreated empty and
+     * published over the last good copy. Internal so the durability tests drive
+     * it directly; behaviour otherwise unchanged.
+     */
+    internal fun replace(target: File, text: String) {
         dir.mkdirs()
         val fresh = File(dir, "${target.name}.new")
-        fresh.writeText(text)
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        FileOutputStream(fresh).use { out ->
+            out.write(bytes)
+            out.flush()
+            syncData(out) // data on disk before the rename; its failure fails the write
+        }
+        if (!fresh.exists() || fresh.length() != bytes.size.toLong()) throw IOException("temp ${fresh.name} lost before rename")
         if (!fresh.renameTo(target)) throw IOException("cannot replace ${target.name}")
+        syncDir() // best effort: the renamed entry itself durable; never fails the write
+    }
+
+    /**
+     * fsync the directory holding [dir] so the rename survives a crash. Best effort
+     * and Android-runtime only (android.system.Os): a failure or an unavailable Os
+     * (the JVM tests) is tolerated and never fails the write; the rename itself stays
+     * atomic, so the worst case without it is the pre-rename state.
+     */
+    private fun syncDir() {
+        runCatching {
+            val fd = Os.open(dir.path, OsConstants.O_RDONLY, 0)
+            try {
+                Os.fsync(fd)
+            } finally {
+                Os.close(fd)
+            }
+        }
     }
 
     /** Best-effort copy of a corrupt index beside it, before any save can replace it. */

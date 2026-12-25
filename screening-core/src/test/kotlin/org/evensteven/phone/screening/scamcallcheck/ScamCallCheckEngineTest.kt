@@ -214,7 +214,7 @@ class ScamCallCheckEngineTest {
         val e = engine(t, clock)
         val cap = Capture()
         e.startLookup("call-1", "12025550143", cap)
-        e.endCall("call-1")
+        e.endCall("call-1", 0L)
         t.handler!!(200, hitBody("12025550143"))
         assertTrue(cap.results.isEmpty())
         assertTrue(cap.unavailable.isEmpty())
@@ -235,7 +235,7 @@ class ScamCallCheckEngineTest {
         clock[0] = 9_999L
         t.handler!!(200, hitBody("12025550143"))
         e.onResponseFor("call-9", "12025550199", 200, null)
-        e.endCall("call-2")
+        e.endCall("call-2", 0L)
         e.onResponse("call-3", 99L, 200, null)
         for (c in categories) {
             assertFalse("category $c contains digits", c.any { it.isDigit() })

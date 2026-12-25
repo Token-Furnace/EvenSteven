@@ -732,7 +732,11 @@ class CellularCallManager(
     fun onCallRemoved(call: Call) {
         runCatching {
             callIds[call]?.let { id ->
-                org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(id)
+                // ES-PEI23 ENGINE RACE FIX: the ending call instance's per-call
+                // capture token fences the engine endCall - a delayed end for an
+                // old call whose id was reused by a new call never cancels it.
+                val endedToken = sccCaptureGenerations[id]?.second ?: 0L
+                org.evensteven.phone.scamcallcheck.ScamCallCheckLookups.endCall(id, endedToken)
                 sccIdentityFutures.keys.removeIf { it.startsWith("$id|") } // ES-PEI23 SIM-FOLD memo expiry
             }
         } // ES-PEI23 call-scoped expiry

@@ -131,7 +131,8 @@ object SmsSchema {
             sender TEXT NOT NULL,
             decision TEXT NOT NULL,
             reason TEXT NOT NULL,
-            timestamp_ms INTEGER NOT NULL
+            timestamp_ms INTEGER NOT NULL,
+            line TEXT
         )"""
     const val CREATE_KEYWORD_RULES = """
         CREATE TABLE IF NOT EXISTS sms_keyword_rule (
@@ -158,9 +159,11 @@ object SmsSchema {
                generation, provider_id, unread
         FROM blocked_sms WHERE subscription_id = ?
         ORDER BY id DESC LIMIT 500"""
+    const val AUDIT_COLUMNS = "PRAGMA table_info(sms_audit)"
+    const val ADD_AUDIT_LINE = "ALTER TABLE sms_audit ADD COLUMN line TEXT"
     const val INSERT_AUDIT = """
-        INSERT INTO sms_audit (message_id, sender, decision, reason, timestamp_ms)
-        VALUES (?, ?, ?, ?, ?)"""
+        INSERT INTO sms_audit (message_id, sender, decision, reason, timestamp_ms, line)
+        VALUES (?, ?, ?, ?, ?, ?)"""
     const val SELECT_KEYWORD_RULES = """
         SELECT pattern, action FROM sms_keyword_rule ORDER BY pattern, action"""
 }
@@ -201,6 +204,14 @@ class SqliteSmsStore(private val database: SqlDatabase) : SmsStore {
             // the blocked folder; the WHERE guard keeps this one-time.
             database.execute(SmsSchema.MIGRATE_BLOCKED_UNREAD_READ)
             database.execute(SmsSchema.CREATE_AUDIT)
+            // Pre-fix sms_audit tables lack the line column; CREATE TABLE IF
+            // NOT EXISTS no-ops on an existing table, so the column is added
+            // once, guarded by the column list (idempotent on reopen). Legacy
+            // rows keep their NULL line: the unknown line is never guessed.
+            val auditColumns = database.query(SmsSchema.AUDIT_COLUMNS).map { it["name"] }.toSet()
+            if ("line" !in auditColumns) {
+                database.execute(SmsSchema.ADD_AUDIT_LINE)
+            }
             database.execute(SmsSchema.CREATE_KEYWORD_RULES)
         }
     }
@@ -359,7 +370,7 @@ class SqliteSmsStore(private val database: SqlDatabase) : SmsStore {
             database.execute(
                 SmsSchema.INSERT_AUDIT,
                 listOf(entry.messageId, entry.sender, entry.decision.name,
-                    entry.reason, entry.timestampMs))
+                    entry.reason, entry.timestampMs, entry.line))
         }
     }
 

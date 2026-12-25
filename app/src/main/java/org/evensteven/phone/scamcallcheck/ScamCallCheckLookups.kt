@@ -40,7 +40,43 @@ object ScamCallCheckLookups {
         var consentGen: Long = -1L,
         var digits: String? = null,
         var homeCountry: String? = null,
+        var contentGen: Long = 0L,
     )
+
+    /**
+     * ENGINE RACE FIX full-stamp gate identity: token + content generation +
+     * content fields captured together, so a same-object same-token in-place
+     * refinement (digits/consentGen changed) is a DIFFERENT stamp - a stale
+     * resume can never pass on object identity and token alone.
+     */
+    private data class GateStamp(
+        val token: Long,
+        val contentGen: Long,
+        val generation: Long,
+        val digits: String?,
+        val consentGen: Long,
+        val identity: String?,
+        val consentLine: String?,
+        val callerClass: String?,
+        val homeCountry: String?,
+    )
+
+    private fun stampOf(gate: CallGate): GateStamp = GateStamp(
+        token = gate.token,
+        contentGen = gate.contentGen,
+        generation = gate.generation,
+        digits = gate.digits,
+        consentGen = gate.consentGen,
+        identity = gate.identity,
+        consentLine = gate.consentLine,
+        callerClass = gate.callerClass,
+        homeCountry = gate.homeCountry,
+    )
+
+    private fun stampMatches(gate: CallGate, stamp: GateStamp, includeGeneration: Boolean = true): Boolean = synchronized(lock) {
+        gate.token == stamp.token && gate.contentGen == stamp.contentGen &&
+            gate.digits == stamp.digits && (!includeGeneration || gate.generation == stamp.generation)
+    }
 
     private data class GateSnapshot(
         val identity: String?,
@@ -86,6 +122,23 @@ object ScamCallCheckLookups {
     internal fun resetEngineForTest() {
         engineInit = null
     }
+
+    /**
+     * Test-only harness reset: clears every standing gate and line registry so
+     * reused call ids between tests cannot pollute the next case (order-dependent
+     * false results). Production duplicate suppression is untouched - same-call
+     * duplicate verdicts stay suppressed by the gate's started flag.
+     */
+    internal fun resetGatesForTest() {
+        synchronized(lock) {
+            startedCalls.clear()
+            startedLines.clear()
+        }
+        resetEngineForTest()
+    }
+
+    /** Test-only pause seam between the preGate capture and the engine write (null in production). */
+    internal var testPauseBeforeStartLookup: (() -> Unit)? = null
 
     internal fun assertSyntheticIsolated() {
         if (engineInit != null && testTransport == null) {
@@ -134,10 +187,7 @@ object ScamCallCheckLookups {
             // the earlier lineKey was; a late identity refinement that resolves
             // to a line whose lookup consent is OFF must not keep a queued
             // verdict either.
-            synchronized(lock) {
-                startedCalls.remove(callId)
-            }
-            engineInit?.endCall(callId)
+            cancelQueued(callId, token)
             return
         }
         val consentLine = lineKey
@@ -147,18 +197,12 @@ object ScamCallCheckLookups {
             // The caller became protected (e.g. unsaved -> saved recheck): any
             // lookup already queued for this callId is cancelled - zero
             // transmission, zero display - while the response Handler is held.
-            synchronized(lock) {
-                startedCalls.remove(callId)
-            }
-            engineInit?.endCall(callId)
+            cancelQueued(callId, token)
             return
         }
         val digits = ScamCallCheckNumbers.lookupDigits(caller.number, caller.homeCountry)
         if (digits == null) {
-            synchronized(lock) {
-                startedCalls.remove(callId)
-            }
-            engineInit?.endCall(callId)
+            cancelQueued(callId, token)
             return
         }
         val oldSnap = synchronized(lock) {
@@ -190,19 +234,56 @@ object ScamCallCheckLookups {
         // resolution mid-call) share the single result - identity refinement
         // must NOT start a second GET (gate stored by callId, identity upgraded
         // in place). No second GET, no spurious unavailable.
+        var captured: Pair<CallGate, GateStamp>? = null
         synchronized(lock) {
             val gate = startedCalls[callId]
-            if (gate != null) {
+            if (gate != null && gate.token == token) {
                 // identity refinement mid-call upgrades the gate in place and
                 // still shares the single result - never a second GET.
                 gate.identity = lineKey
                 gate.consentLine = lineKey
                 gate.callerClass = caller.identity?.let { it.javaClass.simpleName }
                 gate.consentGen = consentGeneration
+                val digitsUnchanged = gate.digits == digits
                 gate.digits = digits
                 gate.homeCountry = caller.homeCountry
-                if (gate.started) return
-                gate.started = true
+                // ENGINE RACE FIX token-published-before-start: the owner token
+                // is current in the gate BEFORE engine startLookup in every
+                // branch, so early cleanup between here and the post-start stamp
+                // can never see an unpublished (0L or foreign) owner.
+                gate.token = token
+                if (gate.started) {
+                    if (digitsUnchanged) return // same digits: share the single result (identity refinement pin, never a second GET)
+                    // changed digits under the same token supersedes the queued
+                    // lookup: drop the old same-token pending (zero transmission)
+                    // and proceed with exactly one lookup under the new digits.
+                    // ENGINE RACE FIX refinement advances the content stamp only on
+                    // a supersede: every in-place upgrade is a new gate identity,
+                    // so a stale resume captured before it can never pass the
+                    // full-stamp compare (same-digits share refinements leave the
+                    // starter's stamp intact - one GET, one verdict pin).
+                    gate.contentGen++
+                    engine().endCall(callId, token)
+                } else {
+                    gate.started = true
+                }
+                // creation-time stamp captured WITHIN this critical section
+                captured = gate to stampOf(gate)
+            } else if (gate != null) {
+                // FOREIGN standing gate (the id was reused while the old call's
+                // gate never ended cleanly): this call instance owns the id now -
+                // replace it with its own gate, never upgrade the old one in
+                // place and never share the old call's single result.
+                val fresh = CallGate(started = true, identity = lineKey).also {
+                    it.consentLine = lineKey
+                    it.callerClass = caller.identity?.let { c -> c.javaClass.simpleName }
+                    it.consentGen = consentGeneration
+                    it.digits = digits
+                    it.homeCountry = caller.homeCountry
+                    it.token = token
+                }
+                startedCalls[callId] = fresh
+                captured = fresh to stampOf(fresh)
             } else {
                 startedCalls[callId] = CallGate(started = true, identity = lineKey).also {
                     it.consentLine = lineKey
@@ -210,48 +291,117 @@ object ScamCallCheckLookups {
                     it.consentGen = consentGeneration
                     it.digits = digits
                     it.homeCountry = caller.homeCountry
+                    // ENGINE RACE FIX: the owner token is published atomically at
+                    // gate creation, BEFORE engine startLookup - early cleanup
+                    // between creation and the post-start stamp can never see an
+                    // unpublished (0L) owner and mis-remove or miss the remove.
+                    it.token = token
                 }
+                captured = (startedCalls[callId] as CallGate) to stampOf(startedCalls[callId] as CallGate)
             }
         }
+        val preGate = captured?.first
+        val preStamp = captured?.second
         // Queue-cancel recheck handed to the transport: consent (live owner
         // store, fail-closed) must still hold, the call must still be ringing
         // and its gate current when the GET fires. The executor fetch rechecks
         // generation + consent + ringing + deadline immediately before the GET;
         // end/remove callbacks alone are never sufficient.
+        val buffered = java.util.Collections.synchronizedList(mutableListOf<Pair<String, ScamCallCheckLookup>>())
+        val flushed = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun processNow(cid: String, lk: ScamCallCheckLookup) {
+            // ENGINE RACE FIX dispatch reads the CURRENT gate facts (an
+            // in-place share refinement upgraded identity/consent in the
+            // meantime) so the shared single result carries the refined
+            // gate and still passes the full binding revalidation.
+            val facts = gateFactsAt(cid)
+            val shown = lk.copy(
+                resolvedLineKey = facts?.identity ?: lineKey,
+                callerIdentityClass = facts?.callerClass ?: caller.identity?.let { it.javaClass.simpleName },
+                consentLine = facts?.consentLine ?: consentLine,
+                consentGeneration = facts?.consentGen ?: consentGeneration,
+            )
+            // ES-PEI23 ENGINE RACE FIX presentation gate at dispatch: the
+            // chip render moves forward only while the gate is still this
+            // call instance's - token-current AND call-active (ringing) AND
+            // not-ended (the gate still stands, checked atomically under
+            // one lock) at this render moment. A late response after the
+            // end (or a stale reused-id result) is dropped here with zero
+            // presentation frames; log category only, no numbers.
+            val carry = org.evensteven.phone.model.ScamCallCheckCarry(
+                lifetimeToken = shown.lifetimeToken,
+                generation = shown.lookupGeneration,
+                resolvedLineKey = shown.resolvedLineKey,
+                callerIdentity = shown.callerIdentityClass,
+                consentGeneration = shown.consentGeneration,
+                consentLine = shown.consentLine,
+                digits = shown.requestedDigits,
+            )
+            if (!verifyCarry(cid, carry)) {
+                logPresentationDropped()
+                return
+            }
+            listener.onLookupResult(cid, shown)
+        }
         val carryWrapper = object : ScamCallCheckListener {
             override fun onLookupResult(cid: String, lk: ScamCallCheckLookup) {
-                listener.onLookupResult(
-                    cid,
-                    lk.copy(
-                        resolvedLineKey = lineKey,
-                        callerIdentityClass = caller.identity?.let { it.javaClass.simpleName },
-                        consentLine = consentLine,
-                        consentGeneration = consentGeneration,
-                    ),
-                )
+                // ENGINE RACE FIX: deliveries that arrive synchronously inside
+                // startLookup (before the post-start stamp) are buffered and
+                // re-gated once the stamp stands; later arrivals gate inline.
+                if (flushed.get()) processNow(cid, lk) else buffered.add(cid to lk)
             }
             override fun onLookupUnavailable(cid: String) = listener.onLookupUnavailable(cid)
         }
+        // ENGINE RACE FIX atomicity rework: the gate reference and its FULL stamp
+        // (token + content generation + content fields) are captured BEFORE
+        // engine startLookup - an end, a reused id or a same-object same-token
+        // in-place refinement between capture and the engine write can never
+        // pass the resume compare, and the post-start stamp CASes on the stamp
+        // instead of blind-restoring.
+        // ENGINE RACE FIX pending-overwrite ownership: a stale start that pauses
+        // between the preGate capture and the engine write must abort BEFORE the
+        // write when another call instance owns the id now (foreign gate, foreign
+        // token, or a refined stamp) - the owner check is re-evaluated atomically
+        // with the pending write inside startLookup.
+        val stillOursBeforeStart: () -> Boolean = {
+            synchronized(lock) {
+                val g = startedCalls[callId]
+                g != null && g === preGate && preStamp != null && stampMatches(g, preStamp)
+            }
+        }
+        testPauseBeforeStartLookup?.invoke()
+        if (!stillOursBeforeStart()) return
         val generation = engine().startLookup(
             callId, digits, carryWrapper,
             recheck = {
                 val localOk = localListStill(caller)
-                localOk && consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging)
+                localOk && consentStill(resolvedConsentLine(callId) ?: consentLine) && gateStillCurrent(callId, stillRinging) && gateStampCurrent(callId, preStamp)
             },
             token = token,
+            ownerNow = stillOursBeforeStart,
         )
-        val preGate = synchronized(lock) { startedCalls[callId] }
         synchronized(lock) {
             val gate = startedCalls[callId]
-            if (gate != null && preGate != null && gate === preGate) {
+            // post-stamp CAS: forward only while the gate still carries exactly
+            // the captured stamp - a same-object same-token refinement in the
+            // window never gets blind-restored by this stale writer.
+            if (generation >= 0L && gate != null && preGate != null && preStamp != null &&
+                gate === preGate && stampMatches(gate, preStamp)
+            ) {
                 gate.generation = generation
                 gate.ringing = true
-                gate.token = token
+                // token never re-stamped here: it was published before
+                // startLookup, and a reused id's new gate must keep its own.
                 gate.callerClass = caller.identity?.let { it.javaClass.simpleName }
                 gate.consentGen = consentGeneration
                 gate.digits = digits
             }
         }
+        // ENGINE RACE FIX flush: deliveries buffered before the post-start stamp
+        // stood are re-gated now that generation/ringing are stamped.
+        flushed.set(true)
+        for (pair in buffered.toList()) processNow(pair.first, pair.second)
+        buffered.clear()
     }
 
     /**
@@ -274,6 +424,25 @@ object ScamCallCheckLookups {
     private fun gateStillCurrent(callId: String, stillRinging: (() -> Boolean)?): Boolean = synchronized(lock) {
         val gate = startedCalls[callId]
         gate != null && gate.started && gate.ringing && (stillRinging ?: { true })()
+    }
+
+    /**
+     * ENGINE RACE FIX stamp identity, not id presence: the fetch recheck verifies
+     * the standing gate still carries exactly this start's captured stamp
+     * (token + content generation + content fields, generation excluded - it is
+     * stamped in flight) - a reused id owned by another call instance, or a
+     * same-object same-token refinement superseding this capture, cancels with
+     * zero transmission even when a same-id gate stands.
+     */
+    private fun gateStampCurrent(callId: String, stamp: GateStamp?): Boolean = synchronized(lock) {
+        val gate = startedCalls[callId]
+        gate != null && stamp != null && stampMatches(gate, stamp, includeGeneration = false) && gate.started && gate.ringing
+    }
+
+    private data class GateFacts(val identity: String?, val callerClass: String?, val consentLine: String?, val consentGen: Long)
+
+    private fun gateFactsAt(callId: String): GateFacts? = synchronized(lock) {
+        startedCalls[callId]?.let { g -> GateFacts(g.identity, g.callerClass, g.consentLine, g.consentGen) }
     }
 
     /**
@@ -376,10 +545,53 @@ object ScamCallCheckLookups {
     internal fun startedIdentities(callId: String): Set<String> =
         startedCalls[callId]?.identity?.let { setOf(it) } ?: emptySet()
 
-    /** The call ended/answered: its gate and pending lookup expire with the call. */
-    fun endCall(callId: String) {
-        synchronized(lock) { startedCalls.remove(callId) }
-        engineInit?.endCall(callId)
+    /**
+     * The call ended/answered: its gate and pending lookup expire with the call.
+     * [token] is the ending call instance's per-call capture token.
+     *
+     * Compare-before-remove (ENGINE RACE FIX facade layer): the remove goes
+     * forward ONLY when the stored gate token equals the caller token - a stale
+     * endCall input (old call's token after the id was reused by a new call with
+     * its own token) is a counted no-op: it never touches the current entry and
+     * never forwards the stale token to the engine removal.
+     */
+    fun endCall(callId: String, token: Long = 0L) {
+        // ONE critical compare-and-remove: owner check and remove share one
+        // critical section with no release between check and remove - a delayed
+        // cleanup can never pass the check and then erase a successor's new gate.
+        var stale = false
+        synchronized(lock) {
+            val owner = startedCalls[callId]
+            stale = owner != null && owner.token != token
+            if (!stale) synchronized(lock) { startedCalls.remove(callId) }
+        }
+        if (stale) return
+        engineInit?.endCall(callId, token)
+    }
+
+    /**
+     * Cancels this call's queued lookup for [callId], fenced by the gate's
+     * owner token. Compare-before-remove: forward only when the stored gate
+     * token equals the caller token; a stale cancel input is a counted no-op -
+     * never touches the current entry, never forwards the stale token to the
+     * engine removal.
+     */
+    private fun cancelQueued(callId: String, token: Long) {
+        // ONE critical compare-and-remove (same as endCall): no release between
+        // owner check and remove; a stale cancel input is a counted no-op that
+        // never touches the current entry and never forwards a stale token.
+        var stale = false
+        var ownerToken = token
+        synchronized(lock) {
+            val owner = startedCalls[callId]
+            stale = owner != null && owner.token != token
+            if (!stale) {
+                synchronized(lock) { startedCalls.remove(callId) }
+                ownerToken = owner?.token ?: token
+            }
+        }
+        if (stale) return
+        engineInit?.endCall(callId, ownerToken)
     }
 
     /** Pure mapping from the screening boundary's IncomingCall to the lookup caller. */
@@ -393,4 +605,9 @@ object ScamCallCheckLookups {
             sipAddress = sipAddress,
             spamLists = call.spamLists,
         )
+
+    /** Presentation-gate drop evidence: category only, no numbers ever. */
+    private fun logPresentationDropped() {
+        try { Log.i("ScamCallCheck", "presentation_dropped_not_current_or_ended") } catch (t: Throwable) { }
+    }
 }
