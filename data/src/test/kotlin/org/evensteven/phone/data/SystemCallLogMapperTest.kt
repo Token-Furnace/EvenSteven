@@ -227,6 +227,33 @@ class SystemCallLogMapperTest {
     }
 
     @Test
+    fun sipRowOutcomeAndVideoDeriveOnlyFromStoredFacts() {
+        // #846: a stored talk duration proves the call connected, so the
+        // outcome is ANSWERED at decode; zero duration invents nothing.
+        fun sip(durationSec: Long, isVideo: Boolean?) = SystemCallLogMapper.mapSipRow(
+            SipCallLogRow(
+                id = 11L,
+                remoteNumber = "sip:bob@pbx.example",
+                remoteName = "Bob",
+                accountId = "acct-1",
+                storedDirection = "OUTGOING",
+                timestampMs = 100L,
+                durationSec = durationSec,
+                isVideo = isVideo
+            ),
+            lineLabel = "PBX One"
+        )
+        assertEquals(CallOutcome.ANSWERED, sip(42L, isVideo = true).outcome)
+        assertEquals(true, sip(42L, isVideo = true).videoCall)
+        assertEquals(false, sip(42L, isVideo = false).videoCall)
+        assertEquals(CallOutcome.ANSWERED, sip(1L, isVideo = null).outcome)
+        assertNull(sip(42L, isVideo = null).videoCall)
+        // Zero duration: never invent missed/declined/answered.
+        assertEquals(CallOutcome.UNKNOWN, sip(0L, isVideo = null).outcome)
+        assertEquals(CallOutcome.UNKNOWN, sip(0L, isVideo = false).outcome)
+    }
+
+    @Test
     fun sipRowPreservesStoredNameSourceAndDefaultsUnknown() {
         // #37 slice C: rows written since DB v3 carry their stored source
         // through the mapper unchanged; a stored name alone never upgrades
@@ -283,7 +310,9 @@ class SystemCallLogMapperTest {
         )
 
         assertEquals(CallDirection.UNKNOWN, record.direction)
-        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+        // #846: stored duration 9 proves the call connected even though the
+        // direction string is unreadable.
+        assertEquals(CallOutcome.ANSWERED, record.outcome)
         assertNull(record.lineId)
     }
 
@@ -438,12 +467,14 @@ class SystemCallLogMapperTest {
             lineLabel = "PBX"
         )
         assertEquals(CallDirection.INCOMING, positional.direction)
-        assertEquals(CallOutcome.UNKNOWN, positional.outcome) // never serialized: default kept
+        // #846: outcome is derived from the stored duration at decode
+        // (never serialized); duration 5 proves the call connected.
+        assertEquals(CallOutcome.ANSWERED, positional.outcome)
         assertNull(positional.failureFields)
         assertNull(positional.failureVerbatim)
         val legacy = SystemCallLogMapper.mapSipRow(sipRow(null), lineLabel = "PBX")
         assertEquals(CallDirection.OUTGOING, legacy.direction)
-        assertEquals(CallOutcome.UNKNOWN, legacy.outcome)
+        assertEquals(CallOutcome.ANSWERED, legacy.outcome)
         assertNull(legacy.failureFields)
         assertNull(legacy.failureVerbatim)
         assertEquals("sip_7", legacy.uniqueKey)
@@ -468,8 +499,9 @@ class SystemCallLogMapperTest {
         assertEquals(16, checkNotNull(fields.sipReasonCause))
         assertEquals(1700000000000L, fields.endedAtMs)
         assertEquals("Busy", record.failureVerbatim)
-        // Outcome keeps its default: cause carry never rewrites platform mapping.
-        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+        // Outcome derives from stored duration (#846), independent of the
+        // cause carry: sipRow duration is 5, so ANSWERED.
+        assertEquals(CallOutcome.ANSWERED, record.outcome)
         assertEquals(CallDirection.OUTGOING, record.direction)
     }
 
@@ -491,6 +523,7 @@ class SystemCallLogMapperTest {
         val record = SystemCallLogMapper.mapSipRow(sipRow("{not json"), lineLabel = "PBX")
         assertNull(record.failureFields)
         assertNull(record.failureVerbatim)
-        assertEquals(CallOutcome.UNKNOWN, record.outcome)
+        // #846 derivation still applies (sipRow duration 5).
+        assertEquals(CallOutcome.ANSWERED, record.outcome)
     }
 }

@@ -5167,7 +5167,8 @@ class UnifiedCallCoordinator(
                 nameSource = secondaryInfo.nameSource,
                 transcriptFuture = transcriptFuture,
                 nearAudio = nearAudio,
-                causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
+                causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim),
+                isVideo = secondaryInfo.isVideoCall
             )
             clearSipActiveCall(callKey)
             // Issue #59: if this leg was staged for a merge that now cannot
@@ -5270,7 +5271,8 @@ class UnifiedCallCoordinator(
             transcriptFuture = transcriptFuture,
             nearAudio = nearAudio,
             blockReason = info.silencedReason(ended.direction),
-            causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
+            causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim),
+            isVideo = info.isVideoCall
         )
         if (info.isConference && info.conferenceLegs.any { it.callId == callKey }) {
             val updatedPrimary = SipCallTransitions.conferenceLegEnded(info, callKey, callKey)

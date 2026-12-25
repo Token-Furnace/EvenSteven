@@ -29,7 +29,7 @@ class RecentsLabelVisibleTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun labeledRecord(label: String? = "Workshop van") = UnifiedCallRecord(
+    private fun labeledRecord(label: String? = "Workshop van", videoCall: Boolean? = null) = UnifiedCallRecord(
         uniqueKey = "call_label_1",
         transportType = CallTransportType.CELLULAR,
         lineId = null,
@@ -41,6 +41,7 @@ class RecentsLabelVisibleTest {
         timestampMs = 1_700_000_000_000L,
         durationSec = 32L,
         personalLabel = label,
+        videoCall = videoCall,
     )
 
     @Test
@@ -123,5 +124,28 @@ class RecentsLabelVisibleTest {
         composeRule.onNodeWithTag("caller_label_save").performClick()
         composeRule.waitForIdle()
         assertEquals("Depot gate", saved)
+    }
+
+    @Test
+    fun cardShowsCallTypeOnlyWhenRecorded() {
+        // #846: recorded video flag -> Call type row; unrecorded -> no row,
+        // never an invented "Voice".
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsCallCardSheet(
+                    record = labeledRecord(videoCall = true),
+                    contacts = emptyList(),
+                    onCallBack = {},
+                    onStar = {},
+                    blocked = null,
+                    onSetBlocked = {},
+                    onDelete = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Call type").assertIsDisplayed()
+        composeRule.onNodeWithText("Video").assertIsDisplayed()
     }
 }

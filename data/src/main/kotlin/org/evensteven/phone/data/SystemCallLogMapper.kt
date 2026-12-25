@@ -53,7 +53,9 @@ data class SipCallLogRow(
      * Additive defaulted last so existing constructions (including positional
      * ones) keep compiling; legacy NULL cause decodes exactly as before.
      */
-    val cause: String? = null
+    val cause: String? = null,
+    /** #846: negotiated video flag; null = not recorded (older rows). */
+    val isVideo: Boolean? = null
 )
 
 /**
@@ -202,8 +204,10 @@ object SystemCallLogMapper {
      * (name_source since schema v3), so an unreadable or legacy direction
      * falls back to [CallDirection.UNKNOWN] exactly as before, a pre-v3 or
      * unreadable name source stays [CallerNameSource.UNKNOWN] (already
-     * decoded by the reader), and [UnifiedCallRecord.outcome] keeps its
-     * default because it is never serialized. Since DB v5 the stored cause
+     * decoded by the reader). Outcome is never serialized; since #846 it is
+     * derived at decode from the stored duration only (positive duration
+     * proves the call connected -> ANSWERED; zero stays UNKNOWN, never an
+     * invented missed/declined). Since DB v5 the stored cause
      * JSON (when present) decodes into [UnifiedCallRecord.failureFields] /
      * [UnifiedCallRecord.failureVerbatim]; a legacy NULL cause decodes with
      * no failure fields, exactly as before.
@@ -228,7 +232,16 @@ object SystemCallLogMapper {
             // UNKNOWN, no failure fields). directionFor/outcomeFor platform
             // mapping is untouched.
             failureFields = snapshot?.fields,
-            failureVerbatim = snapshot?.failureVerbatim
+            failureVerbatim = snapshot?.failureVerbatim,
+            // #846: outcome is never serialized for SIP rows, but a stored
+            // talk duration is a fact only a connected (answered) call
+            // produces -- derive ANSWERED from it at decode. Zero duration
+            // stays UNKNOWN: missed/declined/no-answer are never invented
+            // from stored fields that cannot distinguish them.
+            outcome = if (row.durationSec > 0) CallOutcome.ANSWERED else CallOutcome.UNKNOWN,
+            // #846: call type straight from the stored flag; null stays
+            // unknown (older rows / system rows) and the card hides the row.
+            videoCall = row.isVideo
         )
     }
 }

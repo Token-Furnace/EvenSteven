@@ -280,6 +280,9 @@ class UnifiedCallLogRepository(
         // #834: the own side saved during this call; this call takes it over
         // and deletes it when the row cannot be stored.
         nearAudio: NearAudioWriter? = null,
+        // #846: negotiated video flag for the call-type card row; null =
+        // not recorded (blocked/missed/placement-failure writes).
+        isVideo: Boolean? = null,
     ) {
         ioScope.launch {
             var rowId = -1L
@@ -296,6 +299,7 @@ class UnifiedCallLogRepository(
                     put("duration_sec", durationSec)
                     put("name_source", nameSource.name)
                     put("cause", causeJson)
+                    if (isVideo == null) putNull("is_video") else put("is_video", if (isVideo) 1 else 0)
                 }
                 db.beginTransaction()
                 try {
@@ -884,7 +888,7 @@ class UnifiedCallLogRepository(
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
-                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause " +
+                "SELECT id, remote_number, remote_name, account_id, account_label, direction, timestamp_ms, duration_sec, name_source, cause, is_video " +
                     // #609 follow-up: id (AUTOINCREMENT, persisted at insert) is
                     // PRIMARY so the LIMIT-200 cap is arrival-newest: a backward
                     // clock jump must not let wall-newest-200 drop just-arrived
@@ -921,7 +925,10 @@ class UnifiedCallLogRepository(
                                 // #833 cause carry: column added after
                                 // name_source (index 9); NULL legacy rows pass
                                 // null through and decode exactly as before.
-                                cause = cursor.getString(9)
+                                cause = cursor.getString(9),
+                                // #846: is_video (index 10, added last); NULL on
+                                // older rows stays unknown.
+                                isVideo = if (cursor.isNull(10)) null else cursor.getInt(10) == 1
                             ),
                             // The stored account_label is the call-time
                             // snapshot; only legacy blank rows fall back to

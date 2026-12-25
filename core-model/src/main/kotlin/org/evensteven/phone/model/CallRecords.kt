@@ -58,7 +58,13 @@ data class UnifiedCallRecord(
      * code line shown under the main reason ([CallFailureDisplay.codeLine]).
      * Null when the call did not fail or no code is known.
      */
-    val failureCodeLine: String? = null
+    val failureCodeLine: String? = null,
+    /**
+     * #846: whether the call was a video call, when recorded. Null = not
+     * stored (older/imported/system rows); the card shows no call-type row
+     * then rather than inventing voice.
+     */
+    val videoCall: Boolean? = null
 ) {
     val initialChar: String = remoteName.ifBlank { remoteNumber }
         .firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "#"

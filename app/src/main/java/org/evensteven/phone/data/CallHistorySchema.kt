@@ -118,7 +118,8 @@ object CallHistorySchema {
             timestamp_ms INTEGER NOT NULL,
             duration_sec INTEGER NOT NULL,
             name_source TEXT NOT NULL DEFAULT 'UNKNOWN',
-            cause TEXT
+            cause TEXT,
+            is_video INTEGER
         )
     """
 
@@ -198,7 +199,7 @@ object CallHistorySchema {
         IMPORT_STATE,
     )
 
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** Key N upgrades version N to N + 1. */
     val UPGRADES: Map<Int, List<String>> = mapOf(
@@ -207,6 +208,11 @@ object CallHistorySchema {
             SCREENED_CALLS,
             CALL_FAILURES,
             IMPORT_STATE,
+        ),
+        // #846: call type (voice/video) recorded from now on; NULL on older
+        // rows means unknown and the card shows no call-type row for them.
+        2 to listOf(
+            "ALTER TABLE sip_call_logs ADD COLUMN is_video INTEGER",
         ),
     )
 

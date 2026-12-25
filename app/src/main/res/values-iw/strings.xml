@@ -1050,4 +1050,6 @@
     <string name="restore_done_texts">Texts restored: %1$d</string>
     <string name="restore_done_pictures">Pictures restored: %1$d</string>
     <string name="restore_history_failed">Texts and pictures could not be restored.</string>
+    <string name="recents_call_card_type">Call type</string>
+    <string name="call_type_voice">Voice</string>
 </resources>

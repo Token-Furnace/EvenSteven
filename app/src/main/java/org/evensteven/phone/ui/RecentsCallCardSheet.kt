@@ -236,6 +236,14 @@ fun RecentsCallCardSheet(
                         value = stringResource(R.string.duration_seconds_short, record.durationSec)
                     )
                 }
+                // #846: call type only when recorded (older/imported/system
+                // rows have no stored flag and never invent "voice").
+                record.videoCall?.let { video ->
+                    detailRow(
+                        label = stringResource(R.string.recents_call_card_type),
+                        value = stringResource(if (video) R.string.video else R.string.call_type_voice)
+                    )
+                }
             }
 
             Spacer(Modifier.height(20.dp))

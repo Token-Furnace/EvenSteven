@@ -1640,6 +1640,38 @@
       },
       "conditions": "call card for an eligible visible number (#1293)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "recents_call_card_type",
+      "parent": "recents_call_card",
+      "kind": "text",
+      "role": "call_type",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.recents_call_card_type",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null,
+        "voiceValue": "R.string.call_type_voice",
+        "videoValue": "R.string.video"
+      },
+      "states": [
+        "visible-with: record.videoCall != null (recorded at write time, #846)"
+      ],
+      "actions": [
+        "none"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`",
+      "dataSource": "sip_call_logs.is_video via UnifiedCallRecord.videoCall",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`addSipCallRecord`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "older/imported/system rows have no stored flag and show no call-type row",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`RecentsCallCardSheet`"
     }
   ]
 }
