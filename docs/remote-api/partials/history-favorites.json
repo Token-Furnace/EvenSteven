@@ -1640,6 +1640,37 @@
       },
       "conditions": "call card for an eligible visible number (#1293)",
       "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsCallCardSheet.kt#`CallerLabelDialog|call:TextButton|onClick=onDismiss`"
+    },
+    {
+      "id": "recents_show_older",
+      "parent": "recents_list",
+      "kind": "button",
+      "role": "show_older_calls",
+      "label": {
+        "text": null,
+        "stringResource": "R.string.recents_show_older",
+        "contentDescriptionResource": null,
+        "contentDescriptionText": null
+      },
+      "states": [
+        "visible-with: hasMoreOlderCalls && unfiltered view",
+        "testTag recents_show_older"
+      ],
+      "actions": [
+        "tap -> UnifiedCallLogRepository.showOlderCalls() widens window by 200 and republishes"
+      ],
+      "codePath": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt",
+      "codeRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:TextButton|onClick=onShowOlder`",
+      "dataSource": "sip_call_logs COUNT(*) + system cursor cap flag",
+      "dataRef": "app/src/main/java/org/evensteven/phone/data/UnifiedCallLogRepository.kt#`showOlderCalls`",
+      "enginePaths": {
+        "baresip": "shared Compose UI (engine-agnostic)",
+        "linphone": "shared Compose UI (engine-agnostic)",
+        "parity": "engine-neutral",
+        "parityNote": "n/a"
+      },
+      "conditions": "#1296 small version: no full paging in v1.2.0",
+      "sourceRef": "app/src/main/java/org/evensteven/phone/ui/RecentsTab.kt#`RecentsTab|call:TextButton|onClick=onShowOlder`"
     }
   ]
 }

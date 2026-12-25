@@ -124,4 +124,63 @@ class RecentsLabelVisibleTest {
         composeRule.waitForIdle()
         assertEquals("Depot gate", saved)
     }
+
+    @Test
+    fun olderCallsFooterShownWhenMoreExistAndTapWidens() {
+        var taps = 0
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsTab(
+                    logs = listOf(labeledRecord(label = null)),
+                    hasVisibleSipLogs = false,
+                    listState = LazyListState(),
+                    previousNewestKey = mutableStateOf(null),
+                    filter = RecentsFilter.ALL,
+                    selectedKeys = emptySet(),
+                    multiLine = false,
+                    onFilterChange = {},
+                    onToggleSelect = {},
+                    onSelectAll = {},
+                    onClearSelection = {},
+                    onDeleteSelected = {},
+                    onOpenCard = {},
+                    onClearSip = {},
+                    hasMoreOlder = true,
+                    onShowOlder = { taps++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recents_show_older").assertIsDisplayed()
+        composeRule.onNodeWithTag("recents_show_older").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, taps)
+    }
+
+    @Test
+    fun olderCallsFooterAbsentWhenWindowCoversAllRows() {
+        composeRule.setContent {
+            MaterialTheme {
+                RecentsTab(
+                    logs = listOf(labeledRecord(label = null)),
+                    hasVisibleSipLogs = false,
+                    listState = LazyListState(),
+                    previousNewestKey = mutableStateOf(null),
+                    filter = RecentsFilter.ALL,
+                    selectedKeys = emptySet(),
+                    multiLine = false,
+                    onFilterChange = {},
+                    onToggleSelect = {},
+                    onSelectAll = {},
+                    onClearSelection = {},
+                    onDeleteSelected = {},
+                    onOpenCard = {},
+                    onClearSip = {},
+                    hasMoreOlder = false
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recents_show_older").assertDoesNotExist()
+    }
 }

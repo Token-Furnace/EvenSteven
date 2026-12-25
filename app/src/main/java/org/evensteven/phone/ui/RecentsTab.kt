@@ -64,6 +64,7 @@ import org.evensteven.phone.model.UnifiedCallRecord
 import org.evensteven.phone.model.callDirectionLabelRes
 import org.evensteven.phone.model.screenedRowText
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import org.evensteven.phone.model.callOutcomeLabelRes
 import org.evensteven.phone.model.labelKey
 import java.text.SimpleDateFormat
@@ -85,7 +86,10 @@ internal fun RecentsTab(
     onClearSelection: () -> Unit,
     onDeleteSelected: () -> Unit,
     onOpenCard: (UnifiedCallRecord) -> Unit,
-    onClearSip: () -> Unit
+    onClearSip: () -> Unit,
+    // #1296: older-calls footer (window widening lives in the repository).
+    hasMoreOlder: Boolean = false,
+    onShowOlder: () -> Unit = {}
 ) {
     val inSelectionMode = selectedKeys.isNotEmpty()
 
@@ -239,6 +243,23 @@ internal fun RecentsTab(
                         onToggleSelect = { onToggleSelect(rec.uniqueKey) },
                         onOpenCard = { onOpenCard(rec) }
                     )
+                }
+                // #1296: widen the window by 200 per tap; hidden when the
+                // host reports no older stored calls.
+                if (hasMoreOlder) {
+                    item(key = "older_calls_footer", contentType = "footer") {
+                        Box(
+                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TextButton(
+                                onClick = onShowOlder,
+                                modifier = Modifier.testTag("recents_show_older")
+                            ) {
+                                Text(stringResource(R.string.recents_show_older))
+                            }
+                        }
+                    }
                 }
             }
         }

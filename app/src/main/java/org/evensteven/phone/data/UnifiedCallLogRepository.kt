@@ -54,6 +54,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -105,6 +106,22 @@ class UnifiedCallLogRepository(
 
     private val _callLogs = MutableStateFlow<List<UnifiedCallRecord>>(emptyList())
     val callLogs: StateFlow<List<UnifiedCallRecord>> = _callLogs.asStateFlow()
+
+    // #1296: how many newest rows per source the window holds. Starts at
+    // today's 300-row merged window; the Recents footer raises it by 200
+    // per tap (in-memory only: a cold start returns to the initial window,
+    // and the footer re-offers older rows). Start cost is unchanged.
+    private val historyLimit = AtomicInteger(HISTORY_LIMIT_INITIAL)
+
+    /** True when stored calls exist beyond the current window (#1296). */
+    private val _hasMoreOlderCalls = MutableStateFlow(false)
+    val hasMoreOlderCalls: StateFlow<Boolean> = _hasMoreOlderCalls.asStateFlow()
+
+    /** Footer action: widen the window by one step and republish (#1296). */
+    fun showOlderCalls() {
+        historyLimit.addAndGet(HISTORY_LIMIT_STEP)
+        refreshAll()
+    }
 
     /** #834: call ids that have a persisted transcript (Recents surface). */
     private val _transcriptCallIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -196,14 +213,18 @@ class UnifiedCallLogRepository(
                 // display-only secondary, so a backward clock jump between two
                 // calls cannot reorder Recents. SQL already returns insert
                 // order; this comparator keeps publication aligned with it.
-                val sipLogs = readLocalSipLogs()
+                // #1296: window limit (initial 300, +200 per footer tap).
+                val limit = historyLimit.get()
+                val sipRaw = readLocalSipLogs(limit)
+                val sipLogs = sipRaw
                     ?.sortedWith(
                         compareByDescending<UnifiedCallRecord> { it.localDbId ?: 0L }
                             .thenByDescending(UnifiedCallRecord::timestampMs)
                     )
-                    ?.take(300)
+                    ?.take(limit)
                     // Without call-log access these rows are published as they are.
                     ?.let { withBlockReasons(it, readScreenedCalls()) }
+                var systemHitCap = false
                 val merged = if (sipLogs == null) {
                     emptyList()
                 } else {
@@ -211,11 +232,17 @@ class UnifiedCallLogRepository(
                     // and wall reorders under clock jumps, so sort by the
                     // persisted unified seq (failure: empty map, wall-only
                     // for this publication).
-                    val encounter = withBlockReasons(sipLogs + readSystemCellularLogs(gen), readScreenedCalls())
+                    val (systemLogs, hitCap) = readSystemCellularLogs(gen, limit)
+                    systemHitCap = hitCap
+                    val encounter = withBlockReasons(sipLogs + systemLogs, readScreenedCalls())
                     val seqs = runCatching { assignMergedCallSeqs(encounter) }
                         .getOrDefault(emptyMap())
-                    sortMergedCallRecords(encounter, seqs).take(300)
+                    sortMergedCallRecords(encounter, seqs).take(limit)
                 }
+                // #1296: older rows exist when the SIP store holds more than
+                // the raw window returned, or the system cursor capped out.
+                _hasMoreOlderCalls.value =
+                    (sipRaw != null && countSipCallLogs() > sipRaw.size) || systemHitCap
                 // Personal labels are local data, so they are applied to both the
                 // resolved and the raw publication paths: contacts permission gates
                 // contact names, never a label the user set on this device.
@@ -880,7 +907,14 @@ class UnifiedCallLogRepository(
      * permission filter): a row whose account was deleted keeps its stored
      * label and stays visible.
      */
-    private fun readLocalSipLogs(): List<UnifiedCallRecord>? {
+    /** #1296: total stored SIP rows, for the older-calls footer gate. */
+    private fun countSipCallLogs(): Int = runCatching {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM sip_call_logs", null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+    }.getOrDefault(0)
+
+    private fun readLocalSipLogs(limit: Int): List<UnifiedCallRecord>? {
         val list = mutableListOf<UnifiedCallRecord>()
         try {
             readableDatabase.rawQuery(
@@ -891,8 +925,8 @@ class UnifiedCallLogRepository(
                     // older-stamped rows. timestamp_ms stays display-only
                     // secondary; with id unique it never reorders (equal-wall
                     // rows are already id DESC).
-                    "FROM sip_call_logs ORDER BY id DESC, timestamp_ms DESC LIMIT 200",
-                null
+                    "FROM sip_call_logs ORDER BY id DESC, timestamp_ms DESC LIMIT ?",
+                arrayOf(limit.toString())
             ).use { cursor ->
                 while (cursor.moveToNext()) {
                     runCatching {
@@ -941,15 +975,16 @@ class UnifiedCallLogRepository(
         return list
     }
 
-    private fun readSystemCellularLogs(gen: Long): List<UnifiedCallRecord> {
+    private fun readSystemCellularLogs(gen: Long, limit: Int): Pair<List<UnifiedCallRecord>, Boolean> {
         if (!DefaultDialerHelper.isDefaultDialer(appContext) ||
             ContextCompat.checkSelfPermission(appContext, Manifest.permission.READ_CALL_LOG)
             != PackageManager.PERMISSION_GRANTED
         ) {
-            return emptyList()
+            return emptyList<UnifiedCallRecord>() to false
         }
 
         val list = mutableListOf<UnifiedCallRecord>()
+        var hitCap = false
         val projection = arrayOf(
             CallLog.Calls._ID,
             CallLog.Calls.NUMBER,
@@ -965,10 +1000,10 @@ class UnifiedCallLogRepository(
         runCatching {
             // #609 follow-up: _ID (the platform's insert order, persisted at
             // insert; device/provider-internal, not contractual across
-            // backup/restore or vendor resets) is PRIMARY so the count<200 cap
+            // backup/restore or vendor resets) is PRIMARY so the count cap
             // is arrival-newest: a backward clock jump must not let
-            // wall-newest-200 drop just-arrived older-DATE rows. DATE stays
-            // display-only secondary.
+            // wall-newest-cap drop just-arrived older-DATE rows. DATE stays
+            // display-only secondary. (#1296: cap is the caller's window.)
             appContext.contentResolver.query(
                 CallLog.Calls.CONTENT_URI,
                 projection,
@@ -977,7 +1012,7 @@ class UnifiedCallLogRepository(
                 "${CallLog.Calls._ID} DESC, ${CallLog.Calls.DATE} DESC"
             )?.use { cursor ->
                 var count = 0
-                while (gen == refreshGeneration.get() && count < 200 && cursor.moveToNext()) {
+                while (gen == refreshGeneration.get() && count < limit && cursor.moveToNext()) {
                     val sysId = cursor.getLong(0)
                     val number = cursor.getString(1).orEmpty()
                     val cachedName = cursor.getString(2).orEmpty()
@@ -1020,9 +1055,13 @@ class UnifiedCallLogRepository(
                     )
                     count++
                 }
+                // #1296: peek one past the cap so the footer knows older
+                // system rows exist (conservative true on own-package rows
+                // at the boundary only widens the next tap).
+                if (count >= limit) hitCap = cursor.moveToNext()
             }
         }
-        return annotateOutgoingFailureJoins(list)
+        return annotateOutgoingFailureJoins(list) to hitCap
     }
 
     // ------------------------------------------------------------------
@@ -1394,6 +1433,12 @@ class UnifiedCallLogRepository(
 
         /** Newest stopped calls in the report section; the section stays short. */
         private const val STOPPED_CALLS_REPORT_LIMIT = 5
+
+        /** #1296: initial per-source window (= today's merged 300 cap). */
+        private const val HISTORY_LIMIT_INITIAL = 300
+
+        /** #1296: window growth per "Show older calls" tap. */
+        private const val HISTORY_LIMIT_STEP = 200
     }
 }
 
