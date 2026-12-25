@@ -1052,7 +1052,7 @@
     <string name="emergency_advanced">پیشرفته</string>
     <string name="emergency_advanced_removed_line">خطی که قبلاً انتخاب شده بود — دیگر در دسترس نیست</string>
     <string name="quality_score">امتیاز تخمینی صدا</string>
-    <string name="quality_score_value">%1$s از ۵</string>
+    <string name="quality_score_value">%1$s از ۴.۵</string>
     <string name="quality_score_note">بر اساس کدک، از دست رفتن و تأخیر محاسبه شده است. یک خط تلفن معمولی حدود ۳٫۳ است.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>

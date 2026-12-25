@@ -1040,7 +1040,7 @@
     <string name="emergency_advanced">進階設定</string>
     <string name="emergency_advanced_removed_line">之前選擇的線路 — 已無法使用</string>
     <string name="quality_score">預估音質分數</string>
-    <string name="quality_score_value">%1$s / 5</string>
+    <string name="quality_score_value">%1$s / 4.5</string>
     <string name="quality_score_note">根據編解碼器、遺失和延遲估算。一般電話線路約為 3.3。</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>

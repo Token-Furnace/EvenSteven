@@ -1596,12 +1596,25 @@ class LinphoneEngine(
      * Not `Call.getRecordVolume()`: it stayed at -120 dB on the called side of a
      * call whose other end clearly heard the microphone (24 December 2026).
      */
-    private fun micSilencedByAndroid(): Boolean? = runCatching {
-        appContext.getSystemService(AudioManager::class.java).activeRecordingConfigurations
-            .filter { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
-            .takeIf { it.isNotEmpty() }
-            ?.all { it.isClientSilenced }
-    }.getOrNull()
+    private fun micSilencedByAndroid(): Boolean? {
+        // isClientSilenced needs API 29 (CaptureEnergyProbe.kt); below it the
+        // platform has no client-silenced concept, so stay honestly null.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return runCatching {
+            // any, not all: activeRecordingConfigurations spans every app
+            // (no public per-client uid to isolate ours with), and in the
+            // documented case — another app holds the microphone so ours is
+            // silenced while theirs is not — `all` would read false forever
+            // and MICROPHONE_SILENT would never fire. With `any`, a foreign
+            // silenced recording during our call could false-positive; that
+            // needs a second VOICE_COMMUNICATION client silenced while ours
+            // is not, which the platform arbitration makes rare.
+            appContext.getSystemService(AudioManager::class.java).activeRecordingConfigurations
+                .filter { it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION }
+                .takeIf { it.isNotEmpty() }
+                ?.any { it.isClientSilenced }
+        }.getOrNull()
+    }
 
     private fun videoStreamStats(key: String, call: Call, stats: CallStats): VideoStreamStats {
         val params = call.currentParams
@@ -2749,7 +2762,7 @@ class LinphoneEngine(
                 micEnabled = micEnabled,
                 microphoneMuted = microphoneMuted,
                 engineRating = LinphoneStatsMapping.rating(runCatching { call.currentQuality }.getOrNull()),
-                lateRatePercent = (audio?.localLateRate ?: 0f).coerceAtLeast(0f),
+                lateRatePercent = audio?.localLateRate?.coerceAtLeast(0f),
                 micSilenced = micSilencedByAndroid(),
                 videoStream = video?.let { runCatching { videoStreamStats(key, call, it) }.getOrNull() },
                 farReportAgeMs = farAudioAgeMs,

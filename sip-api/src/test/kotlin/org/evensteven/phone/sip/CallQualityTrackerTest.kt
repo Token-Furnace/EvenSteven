@@ -59,6 +59,17 @@ class CallQualityTrackerTest {
     }
 
     @Test
+    fun `a silence blip plus chronic delay still grades the delay`() {
+        // ccpump defect 2 on #1208: the silent branch dropped byDelay(rtt),
+        // so a 5 s blip with 450 ms round trips all call read Fair next to a
+        // DELAY problem. Delay must apply in every branch.
+        repeat(5) { second(receiving = false) }
+        repeat(55) { second(rttMs = 450f) }
+        assertEquals(QualityGrade.POOR, summary.youHear)
+        assertTrue(CallProblem.DELAY in summary.problems)
+    }
+
+    @Test
     fun `nothing is claimed before the first sample`() {
         assertNull(tracker.summary())
         assertTrue(tracker.live().isEmpty())
@@ -218,7 +229,7 @@ class CallQualityTrackerTest {
         assertEquals(QualityGrade.GOOD, s.youHear)
         assertEquals(QualityGrade.GOOD, s.theyHear)
         assertTrue(s.report().contains("Estimated sound score:"))
-        assertTrue(s.report().contains("of 5 (E-model, ITU-T G.107.2, full-band scale)"))
+        assertTrue(s.report().contains("of 4.5 (E-model, ITU-T G.107.2, full-band scale)"))
     }
 
     @Test

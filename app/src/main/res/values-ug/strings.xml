@@ -1052,7 +1052,7 @@
     <string name="emergency_advanced">ئالىي</string>
     <string name="emergency_advanced_removed_line">ئىلگىرى تاللانغان سىزىق — ئەمدى يوق</string>
     <string name="quality_score">مۆلچەرلەنگەن ئاۋاز نومۇرى</string>
-    <string name="quality_score_value">5 نىڭ %1$s</string>
+    <string name="quality_score_value">4.5 نىڭ %1$s</string>
     <string name="quality_score_note">كودېك، يوقىلىش ۋە كېچىكىش بويىچە ھېسابلاندى. ئادەتتىكى تېلېفون لىنىيىسى تەخمىنەن 3.3 كە يېتىدۇ.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>

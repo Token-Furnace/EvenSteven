@@ -1040,7 +1040,7 @@
     <string name="emergency_advanced">詳細設定</string>
     <string name="emergency_advanced_removed_line">以前に選んだ回線 — 利用できなくなりました</string>
     <string name="quality_score">推定音声スコア</string>
-    <string name="quality_score_value">5点中%1$s</string>
+    <string name="quality_score_value">4.5点中%1$s</string>
     <string name="quality_score_note">コーデック、損失、遅延から計算した値です。一般的な電話回線は約3.3です。</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>

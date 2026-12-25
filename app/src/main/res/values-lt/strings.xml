@@ -524,7 +524,7 @@
     <string name="quality_black_time">Vaizdas juodas</string>
     <string name="quality_seconds">%1$s s</string>
     <string name="quality_score">Įvertintas garso balas</string>
-    <string name="quality_score_value">%1$s iš 5</string>
+    <string name="quality_score_value">%1$s iš 4.5</string>
     <string name="quality_score_note">Apskaičiuota pagal kodeką, praradimus ir delsą. Įprasta telefono linija pasiekia apie 3,3.</string>
     <string name="call_stats_title">Skambučio statistika</string>
     <string name="call_stats_unavailable">Laukiama RTP medijos srauto&#8230;</string>

@@ -114,8 +114,11 @@ data class SipCallStatsSnapshot(
      */
     val engineRating: Float? = null,
 
-    /** Sound that arrived too late to be played, in percent. */
-    val lateRatePercent: Float = 0f,
+    /**
+     * Sound that arrived too late to be played, in percent; null when the
+     * engine cannot report it — never a fabricated measured zero.
+     */
+    val lateRatePercent: Float? = null,
 
     /**
      * True when Android gives this call only silence instead of the microphone:

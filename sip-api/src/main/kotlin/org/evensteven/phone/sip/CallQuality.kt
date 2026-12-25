@@ -78,7 +78,7 @@ data class CallQualitySummary(
         append("Audio: $audioCodec, lost receiving ${one(lossReceivedPercent)} %, ")
         append("lost sending ${lossSentPercent?.let { one(it) + " %" } ?: "unknown"}\n")
         append("Round trip: ${roundTripMs?.let { "$it ms" } ?: "unknown"}, no sound arriving: $silentSeconds s\n")
-        append("Estimated sound score: ${estimatedScore?.let { one(it) + " of 5 (E-model, ITU-T G.107.2, full-band scale)" } ?: "unknown"}\n")
+        append("Estimated sound score: ${estimatedScore?.let { one(it) + " of 4.5 (E-model, ITU-T G.107.2, full-band scale)" } ?: "unknown"}\n")
         if (youSee != null || videoCodec.isNotBlank()) {
             append("Video: ${videoCodec.ifBlank { "unknown" }}, freezes: $freezes, frozen: $frozenMs ms, ")
             append("longest: $longestFreezeMs ms, black: $blackSeconds s\n")
@@ -175,7 +175,7 @@ class CallQualityTracker {
         micSilentNow = if (!muted && stats.micSilenced == true) micSilentNow + 1 else 0
         if (micSilentNow >= SILENT_AFTER_S) micSilentSeen = true
 
-        val lossIn = (stats.lossRateRxPercent + stats.lateRatePercent).coerceAtMost(100f)
+        val lossIn = (stats.lossRateRxPercent + (stats.lateRatePercent ?: 0f)).coerceAtMost(100f)
         lossInSum += lossIn
         // The other side's reports are the only source for what it hears (RFC 3550 section 6.4).
         // Without a recent one the last figure says nothing: when all our sound is lost it stays at 0 %.
@@ -284,7 +284,7 @@ class CallQualityTracker {
             seconds = seconds,
             youHear = when {
                 silent && silentTotal * 4 >= seconds -> QualityGrade.POOR
-                silent -> worse(QualityGrade.FAIR, byLoss(lossIn))
+                silent -> worse(worse(QualityGrade.FAIR, byLoss(lossIn)), byDelay(rtt))
                 stats.packetsRecv == 0 -> QualityGrade.UNKNOWN
                 else -> worse(byLoss(lossIn), byDelay(rtt))
             },

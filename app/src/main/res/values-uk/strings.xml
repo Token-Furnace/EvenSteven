@@ -1076,7 +1076,7 @@
     <string name="emergency_advanced">Розширені</string>
     <string name="emergency_advanced_removed_line">Раніше вибрана лінія — більше недоступна</string>
     <string name="quality_score">Оцінка якості звуку</string>
-    <string name="quality_score_value">%1$s з 5</string>
+    <string name="quality_score_value">%1$s з 4.5</string>
     <string name="quality_score_note">Розраховано за кодеком, втратами і затримкою. Звичайна телефонна лінія дає близько 3,3.</string>
     <!-- Issue #987: texts and pictures in the backup -->
     <string name="backup_passphrase_messages_note">With a passphrase the file also keeps your texts and pictures.</string>

@@ -506,7 +506,7 @@
     <string name="quality_black_time">Pilt must</string>
     <string name="quality_seconds">%1$s s</string>
     <string name="quality_score">Hinnanguline helihinne</string>
-    <string name="quality_score_value">%1$s / 5</string>
+    <string name="quality_score_value">%1$s / 4.5</string>
     <string name="quality_score_note">Arvutatud koodeki, kao ja viivituse põhjal. Tavaline telefoniliin saab umbes 3,3.</string>
     <string name="call_stats_title">Kõne statistika</string>
     <string name="call_stats_unavailable">RTP meediavoo ootamine&#8230;</string>

@@ -515,7 +515,7 @@
     <string name="quality_black_time">Attēls melns</string>
     <string name="quality_seconds">%1$s s</string>
     <string name="quality_score">Paredzamais skaņas vērtējums</string>
-    <string name="quality_score_value">%1$s no 5</string>
+    <string name="quality_score_value">%1$s no 4.5</string>
     <string name="quality_score_note">Aprēķināts no kodeka, zudumiem un aizkaves. Parasta tālruņa līnija sasniedz aptuveni 3,3.</string>
     <string name="call_stats_title">Zvana statistika</string>
     <string name="call_stats_unavailable">Gaida RTP multivides straumi&#8230;</string>
