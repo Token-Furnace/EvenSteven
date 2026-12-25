@@ -529,9 +529,16 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
     private fun loadHistory(
         context: Context,
     ): Pair<List<VoipConversation>, Map<String, List<VoipMessage>>> {
-        cache?.let { return it }
+        // Role gate BEFORE the cache: a stale warm cache must never serve SIM
+        // rows after the role is lost (they stay listed until restart); with
+        // the role gone the list drops at once, texts untouched, and they come
+        // back when the role returns (fresh read behind the gate).
         val gate = AndroidSmsRoleGate(context)
-        if (!gate.isSmsRoleHeld()) return emptyList<VoipConversation>() to emptyMap()
+        if (!gate.isSmsRoleHeld()) {
+            cache = null
+            return emptyList<VoipConversation>() to emptyMap()
+        }
+        cache?.let { return it }
         failAbandonedOutbox(context)
         MmsLive.settleAbandoned(context)
         // App-start/history-load duty: retry pending picture downloads in background.
