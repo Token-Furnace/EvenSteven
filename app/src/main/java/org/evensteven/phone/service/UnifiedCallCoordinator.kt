@@ -1209,8 +1209,12 @@ class UnifiedCallCoordinator(
         requestedLine: CallLineId?,
         effectiveLine: CallLineId?
     ) {
-        val accountId = signInAccountIdOf(error, requestedLine, effectiveLine) ?: return
-        val status = _accountStatuses.value[accountId] ?: return
+        val accountId = signInAccountIdOf(error, requestedLine, effectiveLine)
+        android.util.Log.i("EvenStevenSignIn", "publish try acct=" + accountId + " errState=" + error.state + " errDetail=" + error.detail)
+        if (accountId == null) return
+        val status = _accountStatuses.value[accountId]
+        android.util.Log.i("EvenStevenSignIn", "status=" + status?.state + " sipCode=" + status?.sipCode + " detail=" + status?.detail)
+        if (status == null) return
         val account = sipAccountRepository.getAccounts().firstOrNull { it.id == accountId }
         val now = System.currentTimeMillis()
         val structured = status.sipCode != null
@@ -1226,7 +1230,9 @@ class UnifiedCallCoordinator(
                 hasInternet = SipSignInConnectivity.hasInternet(appContext),
                 internetDetail = SipSignInConnectivity.internetDetail(appContext),
             )
-        ) ?: return
+        )
+        android.util.Log.i("EvenStevenSignIn", "message=" + message?.kind + " code=" + message?.sipCode)
+        if (message == null) return
         val line = labelForLine(effectiveLine)?.takeIf { it.isNotBlank() } ?: error.accountLabel
         val server = account?.let { "${it.domain}:${it.port}" }
         val connection = listOfNotNull(
