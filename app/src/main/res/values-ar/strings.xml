@@ -140,6 +140,7 @@
     <string name="phase_dialing">جارٍ الاتصال…</string>
     <string name="phase_ringing">يرن…</string>
     <string name="phase_incoming">مكالمة واردة</string>
+    <string name="call_waiting">مكالمة بانتظار الرد</string>
     <string name="phase_connecting">جارٍ التوصيل…</string>
     <string name="phase_active">قيد المكالمة</string>
     <string name="phase_on_hold">معلّقة</string>

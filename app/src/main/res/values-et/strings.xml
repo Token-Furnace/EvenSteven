@@ -136,6 +136,7 @@
     <string name="phase_dialing">Helistamine…</string>
     <string name="phase_ringing">Kutsub…</string>
     <string name="phase_incoming">Sissetulev kõne</string>
+    <string name="call_waiting">Kõne ootab</string>
     <string name="phase_connecting">Ühendamine…</string>
     <string name="phase_active">Kõne käib</string>
     <string name="phase_on_hold">Ootel</string>

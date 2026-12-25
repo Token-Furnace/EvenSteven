@@ -146,6 +146,7 @@
     <string name="phase_dialing">Вызов…</string>
     <string name="phase_ringing">Гудки…</string>
     <string name="phase_incoming">Входящий звонок</string>
+    <string name="call_waiting">Ожидающий вызов</string>
     <string name="phase_connecting">Соединение…</string>
     <string name="phase_active">Идёт разговор</string>
     <string name="phase_on_hold">На удержании</string>

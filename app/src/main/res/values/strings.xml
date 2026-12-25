@@ -143,6 +143,7 @@
     <string name="phase_dialing">Calling…</string>
     <string name="phase_ringing">Ringing…</string>
     <string name="phase_incoming">Incoming call</string>
+    <string name="call_waiting">Call waiting</string>
     <string name="phase_connecting">Connecting…</string>
     <string name="phase_active">In call</string>
     <string name="phase_on_hold">On hold</string>

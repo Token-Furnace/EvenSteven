@@ -138,6 +138,7 @@
     <string name="phase_dialing">Skambinama…</string>
     <string name="phase_ringing">Skamba…</string>
     <string name="phase_incoming">Gaunamasis skambutis</string>
+    <string name="call_waiting">Laukiantis skambutis</string>
     <string name="phase_connecting">Jungiamasi…</string>
     <string name="phase_active">Pokalbis</string>
     <string name="phase_on_hold">Sulaikyta</string>

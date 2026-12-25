@@ -136,6 +136,7 @@
     <string name="phase_dialing">Soitetaan…</string>
     <string name="phase_ringing">Hälyttää…</string>
     <string name="phase_incoming">Saapuva puhelu</string>
+    <string name="call_waiting">Puhelu odottaa</string>
     <string name="phase_connecting">Yhdistetään…</string>
     <string name="phase_active">Puhelu käynnissä</string>
     <string name="phase_on_hold">Pidossa</string>

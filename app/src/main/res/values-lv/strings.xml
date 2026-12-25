@@ -137,6 +137,7 @@
     <string name="phase_dialing">Zvana…</string>
     <string name="phase_ringing">Zvans…</string>
     <string name="phase_incoming">Ienākošais zvans</string>
+    <string name="call_waiting">Gaidīšanas zvans</string>
     <string name="phase_connecting">Savienojas…</string>
     <string name="phase_active">Saruna</string>
     <string name="phase_on_hold">Aizturēts</string>
