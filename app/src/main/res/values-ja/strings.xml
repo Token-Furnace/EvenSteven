@@ -827,7 +827,7 @@
     <string name="captions_consent_body">SIP通話であなたと相手が話した内容は、この端末上で文字に変換され、通話を削除するまで通話と一緒に保存されます。相手には通知されません。相手に伝え、法律で求められる場合は先に許可を得てください。\n\nテキストは誰にも送信されません。</string>
     <string name="captions_consent_confirm">オンにする</string>
     <string name="captions_no_engine">ライブ字幕を表示できません：音声エンジンの準備ができていません。設定の「ライブ字幕」を確認してください。</string>
-    <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：保留中の通話が使用しています。</string>
+    <string name="captions_in_use_by_held_call">この通話では字幕を表示できません：別の通話が保留中の間。</string>
     <string name="captions_none_this_call">この通話では字幕を表示できません。</string>
     <string name="captions_download_progress">音声モデルをダウンロード中：%2$d MB中%1$d%%</string>
     <string name="captions_download_failed_network">ダウンロードが停止しました：接続がありません。もう一度試すと、停止したところから再開します。</string>

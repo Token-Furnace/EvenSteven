@@ -895,7 +895,7 @@
     <string name="captions_consent_body">ما تقوله أنت والطرف الآخر في مكالمات SIP يُحوَّل إلى نص على هذا الهاتف ويُحفظ مع المكالمة إلى أن تحذف المكالمة. لا يتم إبلاغ الطرف الآخر. أخبره، واطلب موافقته أولاً حيث يشترط القانون ذلك.\n\nلا يُرسَل النص إلى أي أحد.</string>
     <string name="captions_consent_confirm">تشغيل</string>
     <string name="captions_no_engine">لا توجد تسميات توضيحية مباشرة: محرك الكلام غير جاهز. تحقق من \"التسميات التوضيحية المباشرة\" في الإعدادات.</string>
-    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة: المكالمة المعلّقة تستخدمها.</string>
+    <string name="captions_in_use_by_held_call">لا توجد تسميات توضيحية في هذه المكالمة بينما هناك مكالمة أخرى معلّقة.</string>
     <string name="captions_none_this_call">لا توجد تسميات توضيحية في هذه المكالمة.</string>
     <string name="captions_download_progress">جارٍ تنزيل نموذج الكلام: %1$d%% من %2$d MB</string>
     <string name="captions_download_failed_network">توقف التنزيل: لا يوجد اتصال. حاول مرة أخرى للمتابعة من حيث توقف.</string>

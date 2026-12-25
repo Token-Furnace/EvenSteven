@@ -847,7 +847,7 @@
     <string name="captions_consent_body">آنچه شما و طرف مقابل در تماس‌های SIP می‌گویید، روی همین تلفن به متن تبدیل می‌شود و تا وقتی تماس را حذف کنید همراه آن نگه داشته می‌شود. به طرف مقابل اطلاع داده نمی‌شود. خودتان به او بگویید و هر جا قانون لازم می‌داند، اول اجازه بگیرید.\n\nمتن برای هیچ‌کس فرستاده نمی‌شود.</string>
     <string name="captions_consent_confirm">روشن کردن</string>
     <string name="captions_no_engine">زیرنویس زنده در دسترس نیست: موتور گفتار آماده نیست. «زیرنویس زنده» را در تنظیمات بررسی کنید.</string>
-    <string name="captions_in_use_by_held_call">این تماس زیرنویس ندارد: تماس در انتظار از آن استفاده می‌کند.</string>
+    <string name="captions_in_use_by_held_call">این تماس زیرنویس ندارد، در حالی که تماس دیگری در انتظار است.</string>
     <string name="captions_none_this_call">این تماس زیرنویس ندارد.</string>
     <string name="captions_download_progress">در حال بارگیری مدل گفتار: %1$d%% از %2$d MB</string>
     <string name="captions_download_failed_network">بارگیری متوقف شد: اتصال برقرار نیست. دوباره تلاش کنید تا از همان جایی که متوقف شد ادامه یابد.</string>

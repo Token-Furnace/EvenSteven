@@ -888,7 +888,7 @@
     <string name="captions_consent_body">What you and the other person say on SIP calls is turned into text on this phone and kept with the call until you delete the call. The other person is not told. Tell them, and ask first where the law requires it.\n\nThe text is not sent to anyone.</string>
     <string name="captions_consent_confirm">Turn on</string>
     <string name="captions_no_engine">No live captions: the speech engine is not ready. Check Live captions in Settings.</string>
-    <string name="captions_in_use_by_held_call">No captions on this call: the call on hold is using them.</string>
+    <string name="captions_in_use_by_held_call">No captions on this call while another call is on hold.</string>
     <string name="captions_none_this_call">No captions on this call.</string>
     <string name="captions_download_progress">Downloading speech model: %1$d%% of %2$d MB</string>
     <string name="captions_download_failed_network">Download stopped: no connection. Try again to continue where it stopped.</string>
