@@ -4805,6 +4805,19 @@ class UnifiedCallCoordinator(
             availableRoutes = engine?.availableRoutes() ?: info.availableRoutes,
             availableCaptureRoutes = engine?.availableCaptureRoutes() ?: info.availableCaptureRoutes
         ) ?: return
+        // #851 Telemetry 2: the call is in flight from here; trace it before
+        // anything can end it. Fire and forget, never into the call path.
+        callLogRepository.traceSipCallConnect(
+            callId = callKey,
+            remoteNumber = info.remoteNumber,
+            remoteName = info.remoteName,
+            accountId = (info.lineId as? CallLineId.Sip)?.accountId ?: "",
+            accountLabel = info.lineLabel,
+            direction = if (info.isIncoming) CallDirection.INCOMING else CallDirection.OUTGOING,
+            nameSource = info.nameSource,
+            isIncoming = info.isIncoming,
+            connectedAtMs = updated.connectedAtMs,
+        )
         CustomRingbackManager.stop()
         if (info.connectedAtMs <= 0L && !updated.isOnHold && !updated.holdPending) {
             glyphManager.onCallConnected(settingsRepository.isNothingGlyphEnabled())
@@ -5184,6 +5197,8 @@ class UnifiedCallCoordinator(
             publishNoFinalResponseClass(
                 callKey, secondaryInfo, reason, failureGate, locallyEnded, mediaLostEnd
             )
+            // #851 Telemetry 2: the secondary leg ended normally; spend its trace.
+            callLogRepository.clearSipCallTrace(callKey)
             postPendingEmergencyRetry()
             return
         }
@@ -5192,6 +5207,8 @@ class UnifiedCallCoordinator(
             clearProvisional(callKey)
             // No call row, so nothing may own the saved audio.
             if (nearAudio != null) scope.launch(Dispatchers.IO) { nearAudio.discard() }
+            // #851 Telemetry 2: an untracked end still spends any trace of this call.
+            callLogRepository.clearSipCallTrace(callKey)
             postPendingEmergencyRetry()
             return
         }
@@ -5268,6 +5285,8 @@ class UnifiedCallCoordinator(
                 publishNoFinalResponseClass(
                     callKey, info, reason, failureGate, locallyEnded, mediaLostEnd
                 )
+                // #851 Telemetry 2: the primary leg ended although the conference lives on.
+                callLogRepository.clearSipCallTrace(callKey)
                 postPendingEmergencyRetry()
                 return
             }
@@ -5275,6 +5294,8 @@ class UnifiedCallCoordinator(
                 _sipActiveCall.value = updatedPrimary
             }
         }
+        // #851 Telemetry 2: the call ended normally; spend its trace row.
+        callLogRepository.clearSipCallTrace(callKey)
         clearSipActiveCall(callKey)
         if (audioRedial) {
             val msg = withSipReason(
