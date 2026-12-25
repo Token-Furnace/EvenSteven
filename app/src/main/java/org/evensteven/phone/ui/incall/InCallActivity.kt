@@ -570,12 +570,12 @@ class InCallActivity : ComponentActivity() {
                             // flow PermissionOrAppInfo already proves.
                             micAllow(arrayOf(Manifest.permission.RECORD_AUDIO))
                         },
-                        presentationAllowsName = primary.callerNameAllowsName,
-                        captions = liveCaptions?.takeIf { it.callKey == primary.callId },
                         // Not when captions are off, for all calls or by the slow-phone choice.
                         noCaptions = noCaptionsReasons[primary.callId]?.takeIf {
                             settings.captionsEnabled && captionPlans[primary.callId]?.far != false
                         },
+                        presentationAllowsName = primary.callerNameAllowsName,
+                        captions = liveCaptions?.takeIf { it.callKey == primary.callId },
                         eventsSink = eventsSink
                     )
                 }
