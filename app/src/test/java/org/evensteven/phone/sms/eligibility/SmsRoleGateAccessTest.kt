@@ -14,8 +14,8 @@ import org.junit.Test
 class SmsRoleGateAccessTest {
 
     private fun readSource(relative: String): String = listOf(
-        File("src/smsRoleProof/java/org/evensteven/phone/sms/$relative"),
-        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/$relative"),
+        File("src/main/java/org/evensteven/phone/sms/$relative"),
+        File("app/src/main/java/org/evensteven/phone/sms/$relative"),
     ).first { it.exists() }.readText()
 
     @Test

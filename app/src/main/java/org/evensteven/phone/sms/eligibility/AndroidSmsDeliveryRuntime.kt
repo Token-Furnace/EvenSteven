@@ -468,10 +468,14 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     // "saved in EvenSteven" was NOT approved: the kept copy is rendered by no
     // screen, so the notice says the text can only be read here.
     val header = context.getString(R.string.notif_sms_not_saved) + "\n" + display
+    val small = reason.takeIf { it.isNotBlank() && it != STORE_SAVE_FAILED }
+        ?: context.getString(R.string.held_error_name)
+    val moreInfo = small + "\n" +
+        java.text.SimpleDateFormat.getDateTimeInstance().format(java.util.Date())
     val parts = UnsavedTextNotice.chunks(complete.message.body)
     val postedTags = mutableListOf<String>()
     parts.forEachIndexed { index, chunk ->
-        val text = UnsavedTextNotice.noticeText(header, chunk, index, parts.size)
+        val text = UnsavedTextNotice.noticeText(header + "\n" + small, chunk, index, parts.size) + "\n" + moreInfo
         val tag = baseTag + ":" + index
         if (runCatching { manager.notify(tag, 0, build(text)) }.isSuccess) postedTags += tag
     }

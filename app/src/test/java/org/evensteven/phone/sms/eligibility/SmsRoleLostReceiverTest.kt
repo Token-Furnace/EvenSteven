@@ -35,8 +35,8 @@ class SmsRoleLostReceiverTest {
     }
 
     private fun readSource(relative: String): String = listOf(
-        File("src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
-        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
+        File("src/main/java/org/evensteven/phone/sms/eligibility/$relative"),
+        File("app/src/main/java/org/evensteven/phone/sms/eligibility/$relative"),
     ).first { it.exists() }.readText()
 
     @Test

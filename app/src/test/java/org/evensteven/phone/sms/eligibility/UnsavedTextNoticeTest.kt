@@ -44,8 +44,8 @@ class UnsavedTextNoticeTest {
     }
 
     private fun readSource(relative: String): String = listOf(
-        File("src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
-        File("app/src/smsRoleProof/java/org/evensteven/phone/sms/eligibility/$relative"),
+        File("src/main/java/org/evensteven/phone/sms/eligibility/$relative"),
+        File("app/src/main/java/org/evensteven/phone/sms/eligibility/$relative"),
     ).first { it.exists() }.readText()
 
     @Test
@@ -58,8 +58,8 @@ class UnsavedTextNoticeTest {
         assertTrue("held notices stay put (ongoing)", fn.contains("setOngoing(true)"))
         assertTrue("held notices never auto-cancel away", fn.contains("setAutoCancel(false)"))
         assertTrue(
-            "both held kinds carry the text, not only the no-copy kind",
-            fn.contains("R.string.notif_sms_storage_failed") && fn.contains("R.string.notif_sms_not_saved"),
+            "both held notices carry Shri wording + sender + small error line",
+            fn.contains("R.string.notif_sms_not_saved") && fn.contains("held_error_name"),
         )
         assertTrue(
             "app-start duty re-notices unacknowledged held rows",
