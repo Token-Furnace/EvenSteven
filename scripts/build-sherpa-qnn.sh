@@ -49,7 +49,7 @@ declare -A PIN_LIBQNN=(
   [libQnnHtpV79Stub.so]=21ea3c0d52646332c2312129a90014ed3e6255d198a0109e9c991dd4bacaecf7
 )
 URL_SHERPA_SRC=https://github.com/k2-fsa/sherpa-onnx.git
-URL_STOCK_AAR=https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+URL_STOCK_AAR=https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
 URL_ONNX_ZIP=https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-android-arm64-v8a-static_lib-1.28.2.zip
 URL_QNN_AAR=https://repo1.maven.org/maven2/com/qualcomm/qti/qnn-runtime/2.51.0/qnn-runtime-2.51.0.aar
 URL_QNN_HDRS=https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/2.40.0.251030/v2.40.0.251030.zip
@@ -105,7 +105,7 @@ head="$(git -C "$WORK/src/sherpa-onnx" rev-parse HEAD)"
 [ "$head" = "$PIN_SHERPA_COMMIT" ] || fail "sherpa source HEAD $head != pin $PIN_SHERPA_COMMIT"
 
 echo "== stock sherpa AAR (hash-checked)"
-STOCK="$WORK/dl/sherpa-onnx-2.0.4.aar"
+STOCK="$WORK/dl/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"
 get "$URL_STOCK_AAR" "$STOCK"
 [ "$(sha256file "$STOCK")" = "$PIN_STOCK_AAR" ] || fail "stock AAR sha256 mismatch (pin $PIN_STOCK_AAR)"
 
