@@ -35,8 +35,8 @@ A passing CI run alone cannot authorize publication.
   recognition, stored call text, the one-time model download from
   `download.moonshine.ai` (IP address and Android User-Agent reach that host)
   and reading captions over remote control; verify the in-app consent dialog.
-  Also cover the encrypted audio of the user's own side that is stored until it
-  is written up (slow phones, only after the user chooses it).
+  EvenSteven does not save call audio for a later write-up; audio saved by an
+  older version is deleted when the new version first starts.
   Do not ship captions enabled by default in a release build.
 - [ ] Problem-report-specific (issue #828), Data safety answers before release.
   All are optional and user-initiated (nothing leaves the phone without a tap):

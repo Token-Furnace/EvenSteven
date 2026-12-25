@@ -856,6 +856,12 @@
     <string name="captions_sim_unavailable">Ei saatavilla mobiilipuheluissa (SIM)</string>
     <string name="captions_sim_info_body">Android ei anna tämänkaltaisten sovellusten kuulla mobiilipuheluiden (SIM) ääntä. Vain puhelimeen sisäänrakennettu ohjelmisto pystyy siihen. SIP-puhelut kulkevat tämän sovelluksen läpi, joten ne voidaan muuntaa tekstiksi.</string>
     <string name="captions_sim_info_description">Miksi tekstitykset eivät ole saatavilla: %1$s</string>
+    <string name="captions_unavailable_subtitle">Ei saatavilla tällä puhelimella</string>
+    <string name="captions_npu_title">NPU vaaditaan</string>
+    <string name="captions_npu_body">Live-tekstitys vaatii puhelimen, jossa on tuettu NPU, puhe- ja tekoälytyöhön tehty siru. Tällä puhelimella ei ole vielä sellaista, jota EvenSteven tukee, joten tekstitys pysyy pois päältä.</string>
+    <string name="captions_npu_why">Miksi tekstitys ei ole saatavilla</string>
+    <string name="captions_old_model_title">Vanhaa puhemallia ei enää käytetä.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Tekstitysmoottori</string>
     <string name="captions_engine_subtitle">Laitteessa toimiva moottori, joka muuntaa puhelun äänen tekstiksi</string>
     <string name="captions_engine_auto">Automaattinen</string>
@@ -890,10 +896,7 @@
     <string name="captions_experimental">Kokeellinen, sanoja voi puuttua</string>
     <string name="captions_restart">Tekstitykset jatkuvat itsestään.</string>
     <string name="captions_only_other">Vain toisen henkilön puhe tekstitetään</string>
-    <string name="captions_near_later">Oma puheesi kirjoitetaan puhelun jälkeen</string>
     <string name="slow_captions_title">Tämä puhelin on juuri nyt liian hidas tekstittämään molempia osapuolia reaaliajassa</string>
-    <string name="slow_captions_later">Toinen heti, oma puheeni puhelun jälkeen</string>
-    <string name="slow_captions_later_body">Tämä tallentaa oman puheesi tähän puhelimeen. Tallenne salataan ja poistetaan heti, kun se on kirjoitettu tekstiksi.</string>
     <string name="slow_captions_other">Vain toinen henkilö</string>
     <string name="slow_captions_other_body">Mitään ei tallenneta.</string>
     <string name="slow_captions_off">Ei tekstityksiä</string>
@@ -904,10 +907,6 @@
     <string name="caption_speed_slow">Tämä puhelin pystyy tekstittämään yhden osapuolen kerrallaan</string>
     <string name="caption_speed_unknown">Tekstitysnopeus: ei vielä tarkistettu</string>
     <string name="caption_speed_check_again">Tarkista uudelleen</string>
-    <string name="slow_captions_pending">Tekstiksi kirjoittamista odottavat puhelut: %1$d</string>
-    <string name="slow_captions_delete">Poista tallennettu ääni</string>
-    <string name="slow_captions_delete_title">Poistetaanko tallennettu ääni?</string>
-    <string name="slow_captions_delete_body">Omaa puhettasi odottavista puheluista ei kirjoiteta tekstiksi. Tätä ei voi kumota.</string>
     <string name="transcript_near_pending">Omaa puhettasi kirjoitetaan vielä tekstiksi</string>
     <string name="transcript_near_failed">Omaa puhettasi ei voitu kirjoittaa tekstiksi</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

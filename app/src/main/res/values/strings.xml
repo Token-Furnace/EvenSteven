@@ -897,6 +897,12 @@
     <string name="captions_sim_unavailable">Not available for mobile (SIM) calls</string>
     <string name="captions_sim_info_body">Android does not let apps like this one hear the audio of mobile (SIM) calls. Only software built into the phone can. SIP calls pass through this app, so they can be turned into text.</string>
     <string name="captions_sim_info_description">Why captions are not available for %1$s</string>
+    <string name="captions_unavailable_subtitle">Not available on this phone</string>
+    <string name="captions_npu_title">NPU required</string>
+    <string name="captions_npu_body">Live captions need a phone with a supported NPU, a chip made for speech and AI work. This phone does not have one that EvenSteven supports yet, so captions stay off.</string>
+    <string name="captions_npu_why">Why captions are not available</string>
+    <string name="captions_old_model_title">The old speech model is no longer used.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Caption engine</string>
     <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
     <string name="captions_engine_auto">Automatic</string>
@@ -931,10 +937,7 @@
     <string name="captions_experimental">Experimental, may miss words</string>
     <string name="captions_restart">Captions restart by themselves.</string>
     <string name="captions_only_other">Only the other person is captioned</string>
-    <string name="captions_near_later">Your side is written up after the call</string>
     <string name="slow_captions_title">This phone is too slow right now to caption both sides live</string>
-    <string name="slow_captions_later">Other person live, my side after the call</string>
-    <string name="slow_captions_later_body">This records your side of the call on this phone. The recording is encrypted and deleted once it is written up.</string>
     <string name="slow_captions_other">Other person only</string>
     <string name="slow_captions_other_body">Nothing is recorded.</string>
     <string name="slow_captions_off">Captions off</string>
@@ -945,10 +948,6 @@
     <string name="caption_speed_slow">This phone can caption one side at a time</string>
     <string name="caption_speed_unknown">Caption speed: not checked yet</string>
     <string name="caption_speed_check_again">Check again</string>
-    <string name="slow_captions_pending">Calls waiting to be written up: %1$d</string>
-    <string name="slow_captions_delete">Delete saved audio</string>
-    <string name="slow_captions_delete_title">Delete the saved audio?</string>
-    <string name="slow_captions_delete_body">Your side of the waiting calls will not be written up. This cannot be undone.</string>
     <string name="transcript_near_pending">Your side is still being written up</string>
     <string name="transcript_near_failed">Your side could not be written up</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

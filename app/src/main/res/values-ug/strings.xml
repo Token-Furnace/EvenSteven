@@ -848,6 +848,12 @@
     <string name="captions_sim_unavailable">كۆچمە (SIM) چاقىرىقلىرىدا ئىشلەتكىلى بولمايدۇ</string>
     <string name="captions_sim_info_body">Android بۇنىڭغا ئوخشاش ئەپلەرنىڭ كۆچمە (SIM) چاقىرىقلىرىنىڭ ئاۋازىنى ئاڭلىشىغا يول قويمايدۇ. پەقەت تېلېفونغا ئىچىگە ئورنىتىلغان يۇمشاق دېتاللا ئاڭلىيالايدۇ. SIP چاقىرىقلىرى بۇ ئەپ ئارقىلىق ئۆتىدۇ، شۇڭا ئۇلارنى تېكىستكە ئايلاندۇرغىلى بولىدۇ.</string>
     <string name="captions_sim_info_description">%1$s ئۈچۈن خەت ئاستىنى نېمىشقا ئىشلەتكىلى بولمايدۇ</string>
+    <string name="captions_unavailable_subtitle">بۇ تېلېفوندا ئىشلىتىلمەيدۇ</string>
+    <string name="captions_npu_title">NPU تەلەپ قىلىنىدۇ</string>
+    <string name="captions_npu_body">نۇقتىلىق تېكىستلەر قوللىنىدىغان NPU بار تېلېفونغا ئېھتىياجلىق، سۆز ۋە AI خىزمىتى ئۈچۈن ياسالغان چىپ. بۇ تېلېفوندا EvenSteven قوللايدىغىنى يوق، شۇڭا تېكىستلەر ئۆچۈرۈلگەن پېتى قالىدۇ.</string>
+    <string name="captions_npu_why">نېمە ئۈچۈن تېكىستلەر ئىشلىتىلمەيدۇ</string>
+    <string name="captions_old_model_title">كۆنە سۆز مودېلى ئەمدى ئىشلىتىلمەيدۇ.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">خەت ئاستى ماتورى</string>
     <string name="captions_engine_subtitle">چاقىرىق ئاۋازىنى تېكىستكە ئايلاندۇرىدىغان ئۈسكۈنىدىكى ماتور</string>
     <string name="captions_engine_auto">ئاپتوماتىك</string>
@@ -882,10 +888,7 @@
     <string name="captions_experimental">سىناق ئىقتىدارى، بەزى سۆزلەر چۈشۈپ قېلىشى مۇمكىن</string>
     <string name="captions_restart">خەت ئاستى ئۆزلۈكىدىن قايتا باشلىنىدۇ.</string>
     <string name="captions_only_other">پەقەت قارشى تەرەپنىڭ سۆزىگە خەت ئاستى چىقىدۇ</string>
-    <string name="captions_near_later">سىزنىڭ سۆزىڭىز چاقىرىقتىن كېيىن تېكىستكە ئايلىنىدۇ</string>
     <string name="slow_captions_title">بۇ تېلېفون ھازىر ئىككى تەرەپكە نەق مەيدان خەت ئاستى چىقىرىشقا بەك ئاستا</string>
-    <string name="slow_captions_later">قارشى تەرەپ نەق مەيدان، مېنىڭ سۆزۈم چاقىرىقتىن كېيىن</string>
-    <string name="slow_captions_later_body">بۇ تاللاش چاقىرىقتىكى سىزنىڭ ئاۋازىڭىزنى مۇشۇ تېلېفونغا ئۈنگە ئالىدۇ. ئۈنئالغۇ شىفىرلىنىدۇ ۋە تېكىستكە ئايلانغاندىن كېيىن ئۆچۈرۈلىدۇ.</string>
     <string name="slow_captions_other">پەقەت قارشى تەرەپ</string>
     <string name="slow_captions_other_body">ھېچنېمە ئۈنگە ئېلىنمايدۇ.</string>
     <string name="slow_captions_off">خەت ئاستى تاقاق</string>
@@ -896,10 +899,6 @@
     <string name="caption_speed_slow">بۇ تېلېفون بىر قېتىمدا پەقەت بىر تەرەپكە خەت ئاستى چىقىرالايدۇ</string>
     <string name="caption_speed_unknown">خەت ئاستى سۈرئىتى: تېخى تەكشۈرۈلمىدى</string>
     <string name="caption_speed_check_again">قايتا تەكشۈرۈش</string>
-    <string name="slow_captions_pending">تېكىستكە ئايلىنىشنى كۈتۈۋاتقان چاقىرىقلار: %1$d</string>
-    <string name="slow_captions_delete">ساقلانغان ئاۋازنى ئۆچۈرۈش</string>
-    <string name="slow_captions_delete_title">ساقلانغان ئاۋاز ئۆچۈرۈلسۇنمۇ؟</string>
-    <string name="slow_captions_delete_body">كۈتۈۋاتقان چاقىرىقلاردىكى سۆزىڭىز تېكىستكە ئايلانمايدۇ. بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.</string>
     <string name="transcript_near_pending">سىزنىڭ سۆزىڭىز تېخى تېكىستكە ئايلىنىۋاتىدۇ</string>
     <string name="transcript_near_failed">سىزنىڭ سۆزىڭىزنى تېكىستكە ئايلاندۇرغىلى بولمىدى</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

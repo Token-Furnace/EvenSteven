@@ -117,7 +117,6 @@ private fun CaptionRegion(ui: CaptionsUiState, near: NearCaptions, modifier: Mod
             }
             val nearText = when (near) {
                 NearCaptions.LIVE -> null
-                NearCaptions.SAVE_FOR_LATER -> stringResource(R.string.captions_near_later)
                 NearCaptions.NONE -> stringResource(R.string.captions_only_other)
             }
             if (nearText != null && !ui.unavailable) {

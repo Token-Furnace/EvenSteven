@@ -856,6 +856,12 @@
     <string name="captions_sim_unavailable">Pole mobiilikõnede (SIM) puhul saadaval</string>
     <string name="captions_sim_info_body">Android ei luba sellistel rakendustel nagu see kuulda mobiilikõnede (SIM) heli. Seda saab ainult telefoni sisseehitatud tarkvara. SIP-kõned käivad läbi selle rakenduse, seega saab need tekstiks muuta.</string>
     <string name="captions_sim_info_description">Miks subtiitrid pole %1$s puhul saadaval</string>
+    <string name="captions_unavailable_subtitle">Pole sellel telefonil saadaval</string>
+    <string name="captions_npu_title">NPU nõutav</string>
+    <string name="captions_npu_body">Reaalajas pealdised vajavad telefoni, millel on toetatud NPU – kiip, mis on loodud kõne ja tehisintellekti töö jaoks. Sellel telefonil pole veel ühtegi, mida EvenSteven toetaks, nii et pealdised jäävad välja.</string>
+    <string name="captions_npu_why">Miks pealdised pole saadaval</string>
+    <string name="captions_old_model_title">Vanat kõnemudelit enam ei kasutata.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Subtiitrimootor</string>
     <string name="captions_engine_subtitle">Seadmes töötav mootor kõneheli tekstiks muutmiseks</string>
     <string name="captions_engine_auto">Automaatne</string>
@@ -890,10 +896,7 @@
     <string name="captions_experimental">Katseline, sõnu võib puudu jääda</string>
     <string name="captions_restart">Subtiitrid jätkuvad ise.</string>
     <string name="captions_only_other">Subtiitrid on ainult teise inimese jutul</string>
-    <string name="captions_near_later">Sinu jutt kirjutatakse üles pärast kõnet</string>
     <string name="slow_captions_title">See telefon on praegu mõlema poole reaalajas subtitreerimiseks liiga aeglane</string>
-    <string name="slow_captions_later">Teine inimene kohe, minu jutt pärast kõnet</string>
-    <string name="slow_captions_later_body">See salvestab sinu poole kõnest sellesse telefoni. Salvestis on krüpteeritud ja kustutatakse kohe, kui see on üles kirjutatud.</string>
     <string name="slow_captions_other">Ainult teine inimene</string>
     <string name="slow_captions_other_body">Midagi ei salvestata.</string>
     <string name="slow_captions_off">Subtiitrid väljas</string>
@@ -904,10 +907,6 @@
     <string name="caption_speed_slow">See telefon suudab subtitreerida korraga ühte poolt</string>
     <string name="caption_speed_unknown">Subtiitrite kiirus: veel kontrollimata</string>
     <string name="caption_speed_check_again">Kontrolli uuesti</string>
-    <string name="slow_captions_pending">Üleskirjutamist ootavad kõned: %1$d</string>
-    <string name="slow_captions_delete">Kustuta salvestatud heli</string>
-    <string name="slow_captions_delete_title">Kas kustutada salvestatud heli?</string>
-    <string name="slow_captions_delete_body">Sinu poolt ootel kõnedest ei kirjutata üles. Seda ei saa tagasi võtta.</string>
     <string name="transcript_near_pending">Sinu juttu kirjutatakse veel üles</string>
     <string name="transcript_near_failed">Sinu juttu ei õnnestunud üles kirjutada</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

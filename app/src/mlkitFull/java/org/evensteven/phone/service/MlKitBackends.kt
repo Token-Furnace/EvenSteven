@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.evensteven.phone.data.CaptionsEngineStatus
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.service.mlkit.FileMlKitErrorSink
 import org.evensteven.phone.service.mlkit.MlKitDeviceInfo
 import org.evensteven.phone.service.mlkit.MlKitMode
@@ -33,7 +34,10 @@ fun mlKitBackends(
     sink: CaptionSink,
     listener: TranscriptionListener,
     generation: () -> Long,
+    /** #834 NPU gate: live captions only on phones with a supported NPU. */
+    supported: () -> Boolean = LiveCaptionsSupport::supported,
 ): List<Transcriber> {
+    if (!supported()) return emptyList()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val deviceInfo = MlKitDeviceInfo(context)
     val errorSink = FileMlKitErrorSink(File(context.filesDir, "captions-debug"), deviceInfo)

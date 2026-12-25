@@ -70,6 +70,7 @@ import org.evensteven.phone.lab.LabAudioPolicy
 import org.evensteven.phone.lab.LabAudioRegistry
 import org.evensteven.phone.messaging.IncomingSipText
 import org.evensteven.phone.messaging.SipTextKept
+import org.evensteven.phone.service.LiveCaptionsSupport
 import org.evensteven.phone.messaging.NanpNumber
 import org.evensteven.phone.messaging.ProviderMedia
 import org.evensteven.phone.messaging.ProviderMessageService
@@ -286,9 +287,9 @@ class UnifiedCallCoordinator(
     sipEngineFactories: Map<SipEngineKind, (VoipEngineListener) -> SipEngine> = emptyMap(),
     /** #747: splits long texts for a plain SIP line; null keeps the single MESSAGE. */
     private val counterJoinSplitSeam: CounterJoinSplitSeam? = null,
-    /** #834: where the own side is saved on slow phones; null saves nothing. */
-    private val nearAudioStore: () -> NearAudioStore? = { null },
     private val captionSpeeds: () -> CaptionSpeeds? = { null },
+    /** #834 NPU gate: live captions only on phones with a supported NPU. */
+    private val captionsSupported: () -> Boolean = LiveCaptionsSupport::supported,
 ) : VoipEngineListener {
 
     private val engineFactoryRegistry = SipEngineFactoryRegistry(sipEngineFactories)
@@ -365,10 +366,9 @@ class UnifiedCallCoordinator(
     // call-history row write so the row lands with its finished transcript.
     private val captionFinalizeFutures = ConcurrentHashMap<String, CompletableFuture<ClosedTranscript?>>()
 
-    // #834 slow phones: how each live call is captioned, and its saved audio.
+    // #834 slow phones: how each live call is captioned.
     private val slowPhoneCalls = SlowPhoneCalls(
         choice = { settingsRepository.slowPhoneCaptions() },
-        openAudio = { callKey -> nearAudioStore()?.open(callKey) },
     )
     val captionPlans: StateFlow<Map<String, CaptionPlan>> get() = slowPhoneCalls.plans
 
@@ -2238,7 +2238,7 @@ class UnifiedCallCoordinator(
         if (callKey != null && wanted && connected && captionPipelines[callKey] == null) {
             startCaptionPipeline(callKey)
         }
-        // The other call too: it must not go on saving with captions off.
+        // The other call too: captions off ends them there as well.
         captionPipelines.forEach { (key, other) ->
             if (key != callKey) {
                 other.setGeneration(captionGeneration.incrementAndGet())
@@ -2649,13 +2649,7 @@ class UnifiedCallCoordinator(
         // #834: service teardown closes every captions pipeline (per-call end
         // hooks may not run on abrupt teardown).
         captionPipelines.keys.toList().forEach { stopCaptionPipeline(it) }
-        val unclaimed = slowPhoneCalls.unclaimedAudio()
         engine?.removeAll()
-        // The ends of these calls may still write their rows; what no row took is deleted.
-        scope.launch(Dispatchers.IO) {
-            delay(NEAR_AUDIO_CLAIM_MS)
-            slowPhoneCalls.discardUnclaimed(unclaimed)
-        }
         _accountStatuses.value = emptyMap()
     }
 
@@ -5102,7 +5096,6 @@ class UnifiedCallCoordinator(
         // call-history row written below.
         val transcriptFuture = stopCaptionPipeline(callKey)
         captionFinalizeFutures.remove(callKey)
-        val nearAudio = slowPhoneCalls.takeAudio(callKey)
         // #754: a pending local end may carry its own user-visible reason
         // ("connection lost") when the engine's ended text is generic.
         val pendingEnd = sipEnds.ended(callKey)
@@ -5321,7 +5314,6 @@ class UnifiedCallCoordinator(
                 durationSec = ended.durationSec,
                 nameSource = secondaryInfo.nameSource,
                 transcriptFuture = transcriptFuture,
-                nearAudio = nearAudio,
                 causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
             )
             clearSipActiveCall(callKey)
@@ -5360,8 +5352,6 @@ class UnifiedCallCoordinator(
         val info = _sipActiveCall.value
         if (info == null || info.callId != callKey) {
             clearProvisional(callKey)
-            // No call row, so nothing may own the saved audio.
-            if (nearAudio != null) scope.launch(Dispatchers.IO) { nearAudio.discard() }
             // #851 Telemetry 2: an untracked end still spends any trace of this call.
             callLogRepository.clearSipCallTrace(callKey)
             postPendingEmergencyRetry()
@@ -5423,7 +5413,6 @@ class UnifiedCallCoordinator(
             durationSec = ended.durationSec,
             nameSource = info.nameSource,
             transcriptFuture = transcriptFuture,
-            nearAudio = nearAudio,
             blockReason = info.silencedReason(ended.direction),
             causeJson = failureSnapshotJson(ended.failureFields, ended.failureVerbatim)
         )
@@ -5986,7 +5975,7 @@ class UnifiedCallCoordinator(
     private fun ensureCaptionPipeline(callKey: String): CaptionPipeline? {
         captionPipelines[callKey]?.let { return it }
         // Captions of this call ended with a conference merge and stay ended: the
-        // legs then carry other people's voices, which would be saved and shown
+        // legs then carry other people's voices, which would be captioned
         // as the user's own. A second pipeline would also lose the transcript.
         if (captionFinalizeFutures.containsKey(callKey)) return null
         // The same for captions that are first switched on in a conference.
@@ -6003,7 +5992,7 @@ class UnifiedCallCoordinator(
         val finalized = CompletableFuture<ClosedTranscript?>()
         captionFinalizeFutures[callKey] = finalized
         val speed = captionSpeed()
-        val nearAudio = slowPhoneCalls.begin(callKey, speed)
+        slowPhoneCalls.begin(callKey, speed)
         val pipeline = CaptionPipeline(
             callKey = callKey,
             connectElapsedMs = SystemClock.elapsedRealtime(),
@@ -6019,6 +6008,7 @@ class UnifiedCallCoordinator(
                         sink = backendContext.sink,
                         listener = backendContext.listener,
                         generation = backendContext.generation,
+                        supported = captionsSupported,
                     )
             },
             requested = requestedCaptionBackend(),
@@ -6063,12 +6053,6 @@ class UnifiedCallCoordinator(
                 finalized.complete(transcript)
             },
             initialPlan = CaptionPlan.of(speed, settingsRepository.slowPhoneCaptions()),
-            nearAudio = nearAudio,
-            onNearSaving = { saving ->
-                scope.launch(Dispatchers.Main) {
-                    slowPhoneCalls.onNearSaving(callKey, saving)
-                }
-            },
             onFallingBehind = { scope.launch(Dispatchers.Main) { onCaptionsFellBehind(callKey) } },
         )
         captionPipelines[callKey] = pipeline
@@ -6099,20 +6083,18 @@ class UnifiedCallCoordinator(
         }
     }
 
-    /** The user deleted the saved audio: the calls of this moment save nothing more. */
-    fun stopSavingNearAudio() {
-        slowPhoneCalls.stopSaving()
-        slowPhoneCalls.callKeys.forEach(::applyCaptionPlan)
-    }
 
     /**
      * Candidate caption backends. The spike stubs stay as the legacy floor;
      * the real engines are appended by their own opt-in catalogs, so a build
      * without them behaves exactly as before (the stub catalog is empty).
+     * Without a supported NPU no speech engine may run: the list stays empty.
      */
-    private fun captionBackends(sink: CaptionSink): List<Transcriber> =
-        listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
+    private fun captionBackends(sink: CaptionSink): List<Transcriber> {
+        if (!captionsSupported()) return emptyList()
+        return listOf(LiteRtTranscriber(), OrtQnnTranscriber(), WhisperCppTranscriber()) +
             moonshineBackends(appContext, sink)
+    }
 
     /** Preloads the caption model on a background thread while the call rings. */
     private fun prepareCaptionPipeline(callKey: String) {
@@ -6305,9 +6287,6 @@ class UnifiedCallCoordinator(
         /** Short: this holds up ringing. */
         private const val SIP_LIST_WAIT_MS = 500L
         const val TAG = "UnifiedCallCoordinator"
-
-        /** #834: how long a call that ended in a teardown has to write its row. */
-        const val NEAR_AUDIO_CLAIM_MS = 10_000L
 
         /** Raw lines under a text's error when there is no account state to quote (#864). */
         const val RAW_ACCOUNT_MISSING = "SIP_ACCOUNT_MISSING"

@@ -511,7 +511,7 @@ private fun EvenStevenMainScreen(
     val storedTranscriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     val nearWriteUps by app.callLogRepository.nearWriteUps.collectAsState()
     val checkingCaptionSpeed by app.captionSpeeds.checking.collectAsState()
-    // #834: a call with only the user's own side has no transcript yet, but its sheet says why.
+    // #834/#1280: a call whose own side an older version saved may have no transcript yet, but its sheet says why.
     val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
         storedTranscriptCallIds +
             nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
@@ -1902,11 +1902,6 @@ private fun EvenStevenMainScreen(
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
             onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
-            pendingNearAudio = nearWriteUps.values.count { it == NearWriteUp.PENDING },
-            onDeleteSavedNearAudio = {
-                app.callCoordinator.stopSavingNearAudio()
-                app.nearWriteUps.deleteAll()
-            },
             // Hidden while it runs: the button comes back with the result.
             onCheckCaptionSpeed = app.captionSpeeds::checkAgain
                 .takeIf { app.captionSpeeds.canCheck && !checkingCaptionSpeed },

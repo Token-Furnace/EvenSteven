@@ -836,6 +836,12 @@
     <string name="captions_sim_unavailable">不适用于移动网络（SIM）通话</string>
     <string name="captions_sim_info_body">Android 不允许此类应用获取移动网络（SIM）通话的声音。只有手机内置的软件可以。SIP 通话经由本应用传输，因此可以转为文字。</string>
     <string name="captions_sim_info_description">为什么 %1$s 无法使用字幕</string>
+    <string name="captions_unavailable_subtitle">此手机上不可用</string>
+    <string name="captions_npu_title">需要 NPU</string>
+    <string name="captions_npu_body">实时字幕需要搭载受支持 NPU（用于语音和 AI 工作的芯片）的手机。此手机没有 EvenSteven 目前支持的 NPU，因此字幕保持关闭。</string>
+    <string name="captions_npu_why">为什么字幕不可用</string>
+    <string name="captions_old_model_title">旧语音模型已不再使用。</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">字幕引擎</string>
     <string name="captions_engine_subtitle">用于将通话声音转为文字的设备端引擎</string>
     <string name="captions_engine_auto">自动</string>
@@ -870,10 +876,7 @@
     <string name="captions_experimental">实验性功能，可能漏字</string>
     <string name="captions_restart">字幕会自动恢复。</string>
     <string name="captions_only_other">仅显示对方的字幕</string>
-    <string name="captions_near_later">您说的话会在通话后转成文字</string>
     <string name="slow_captions_title">这部手机目前速度太慢，无法同时为双方显示实时字幕</string>
-    <string name="slow_captions_later">对方实时，我说的话通话后处理</string>
-    <string name="slow_captions_later_body">这会在这部手机上录下您在通话中说的话。录音会加密，转成文字后即删除。</string>
     <string name="slow_captions_other">仅对方</string>
     <string name="slow_captions_other_body">不会录音。</string>
     <string name="slow_captions_off">关闭字幕</string>
@@ -884,10 +887,6 @@
     <string name="caption_speed_slow">这部手机一次只能为一方显示字幕</string>
     <string name="caption_speed_unknown">字幕速度：尚未检查</string>
     <string name="caption_speed_check_again">重新检查</string>
-    <string name="slow_captions_pending">等待转成文字的通话：%1$d</string>
-    <string name="slow_captions_delete">删除已保存的音频</string>
-    <string name="slow_captions_delete_title">要删除已保存的音频吗？</string>
-    <string name="slow_captions_delete_body">等待处理的通话中您说的话将不会转成文字。此操作无法撤消。</string>
     <string name="transcript_near_pending">您说的话仍在转成文字</string>
     <string name="transcript_near_failed">无法将您说的话转成文字</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
