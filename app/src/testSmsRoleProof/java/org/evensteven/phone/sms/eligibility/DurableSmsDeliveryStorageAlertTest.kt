@@ -408,6 +408,34 @@ class DurableSmsDeliveryStorageAlertTest {
     }
 
     @Test
+    fun insertFailureRedeliveryDoesNotNoticeTwice() {
+        val root = File("/var/tmp/opencode/storage-alert-redeliver-${System.nanoTime()}").apply { mkdirs() }
+        capture(root)
+        try {
+            val db = FakeJournalDb()
+            val journal = SqliteDeliveryJournal(db)
+            val store = FakeStore()
+            val gateway = FakeGateway(ProviderInsert.Failed("storage_full"))
+            val reasons = mutableListOf<String>()
+            fun delivery() = DurableSmsDelivery(
+                store, journal, gateway, SmsRoleGate { true },
+                log = {},
+                alertMode = InboundAlertMode.ALL,
+                postStorageFailureAlert = { reasons += it; AlertOutcome.Posted },
+            ) { AlertOutcome.Posted }
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, delivery().deliver(complete).status)
+            assertEquals(1, reasons.size)
+            // Platform redelivery of the same wire identity after the begun
+            // attempt: the user was already told, so no second notice.
+            assertEquals(DeliveryStatus.HELD_UNCERTAIN, delivery().deliver(complete).status)
+            assertEquals(listOf("no_provider_row"), reasons)
+        } finally {
+            release()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun killBetweenReserveAndSaveRedeliveryStoresOnce() {
         val root = File("/var/tmp/opencode/storage-alert-kill-${System.nanoTime()}").apply { mkdirs() }
         capture(root)

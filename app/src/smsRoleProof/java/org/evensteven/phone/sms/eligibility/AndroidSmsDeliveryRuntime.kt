@@ -38,6 +38,7 @@ internal fun deliverOnAndroid(
     context: Context,
     complete: IntakeOutcome.Complete,
     log: (String) -> Unit = smsRoleLogger,
+    flashText: Boolean = false,
 ) {
     val role = AndroidSmsRoleGate(context)
     val gate = role.checkHeldWithError("delivery_runtime", log)
@@ -113,6 +114,25 @@ internal fun deliverOnAndroid(
                 return
             }
             else -> Unit // Allow / NoResponse: fail open, existing path
+        }
+        // Class-0 flash, after screening: blocked senders already returned
+        // above (blocked folder + audit, never shown). A shown flash is
+        // displayed immediately and not stored (3GPP TS 23.038 §4); one that
+        // cannot be shown falls through to the durable store path below.
+        if (flashText) {
+            val display = complete.message.displayName?.takeIf { it.isNotBlank() }
+                ?: complete.message.key.sender
+            if (FlashSms.showText(context, display, complete.message.body)) {
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.SmsRxCode.ALERT_POSTED,
+                    f = mapOf("flash" to true, "reason" to "flash_displayed"),
+                )
+                FlightSmsRxRecorder.emit(
+                    org.evensteven.flightrecorder.SmsRxCode.FLASH_DISPLAYED,
+                    f = mapOf("flash" to true),
+                )
+                return
+            }
         }
         // Alert mode from the same persisted setting the intake used
         // (default OFF = alert all senders; §1-B.5 + missing-notification
@@ -382,9 +402,11 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
     // covers that path, as in main's postRefusedSmsAlert): the text is safe in
     // the app's own store. The carrying-the-text notice is never gated: with
     // no copy anywhere, suppressing it would lose the text itself.
-    if (reason != STORE_SAVE_FAILED &&
-        !runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
-    ) return AlertOutcome.Suppressed("role_lost")
+    if (reason != STORE_SAVE_FAILED) {
+        val held = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }
+        if (held.isFailure) return AlertOutcome.Suppressed("gate_exception")
+        if (!held.getOrDefault(false)) return AlertOutcome.Suppressed("role_lost")
+    }
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
         PackageManager.PERMISSION_GRANTED
@@ -435,12 +457,17 @@ internal fun postCarrierStorageFailureAlert(context: Context, complete: IntakeOu
         // so a long text is never cut off inside a single notification.
         val header = context.getString(R.string.notif_sms_not_saved)
         val parts = UnsavedTextNotice.chunks(complete.message.body)
-        var posted = 0
+        val postedTags = mutableListOf<String>()
         parts.forEachIndexed { index, chunk ->
             val text = UnsavedTextNotice.noticeText(header, chunk, index, parts.size)
-            if (runCatching { manager.notify(baseTag + ":" + index, 0, build(text, onlyCopy = true)) }.isSuccess) posted++
+            val tag = baseTag + ":" + index
+            if (runCatching { manager.notify(tag, 0, build(text, onlyCopy = true)) }.isSuccess) postedTags += tag
         }
-        return if (posted == parts.size) AlertOutcome.Posted else AlertOutcome.Suppressed("alert_post_failed")
+        if (postedTags.size == parts.size) return AlertOutcome.Posted
+        // A partial set would leave orphan ongoing fragments and a lying
+        // record: withdraw what did post before reporting suppression.
+        postedTags.forEach { runCatching { manager.cancel(it, 0) } }
+        return AlertOutcome.Suppressed("alert_post_failed")
     }
     val text = context.getString(R.string.notif_sms_storage_failed, display)
     manager.notify(baseTag, 0, build(text, onlyCopy = false))

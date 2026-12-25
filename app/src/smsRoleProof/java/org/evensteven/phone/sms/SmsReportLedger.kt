@@ -320,8 +320,8 @@ class SmsReportReceiver : BroadcastReceiver() {
         // role is lost (AUDIT Q7). The in-memory sender still gets the report so a
         // waiting send call can finish; provider row writes are gated below.
         val roleHeld = org.evensteven.phone.sms.AndroidSmsRoleGate(context).isSmsRoleHeld()
-        if (!roleHeld) smsRoleLogger("SMS_REPORT category=role_lost")
         val part = intent.getStringExtra(AndroidSmsSender.EXTRA_PART_ID)?.let(AndroidSmsSender::parsePartKey) ?: return
+        if (!roleHeld) smsRoleLogger("SMS_REPORT category=role_lost")
         val report = when (intent.action) {
             AndroidSmsSender.SENT_ACTION ->
                 if (smsSentResultForCode(resultCode) == SmsSendResult.Sent) PartReport.SENT else PartReport.REFUSED

@@ -23,18 +23,38 @@ class SmsRoleGateAccessTest {
         val src = readSource("ProofCarrierSmsHistorySupport.kt")
         val start = src.indexOf("fun startObserving(")
         assertTrue("startObserving must exist", start >= 0)
-        val gate = src.indexOf("if (!AndroidSmsRoleGate(context).isSmsRoleHeld())", start)
-        val noop = src.indexOf("return AutoCloseable { }", gate)
+        val gate = src.indexOf("val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }", start)
         val observer = src.indexOf("val observer = object", start)
+        val register = src.indexOf("fun registerObserverOnce()", start)
         assertTrue(
-            "no observer may be registered without the role",
-            gate > start && noop > gate && observer > noop,
+            "registration must be gated and deferred until the role is held",
+            gate > start && observer > start && register > observer &&
+                src.indexOf("registerObserverOnce()", gate) > gate,
         )
         val recheck = src.indexOf("if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) return", start)
         val fire = src.indexOf("onChange()", recheck)
         assertTrue(
             "a change after role loss must be dropped before it reads the provider",
             recheck > observer && fire > recheck,
+        )
+    }
+
+    @Test
+    fun lostRoleAtStartWatchesForRegainInsteadOfDeadNoOp() {
+        val src = readSource("ProofCarrierSmsHistorySupport.kt")
+        val start = src.indexOf("fun startObserving(")
+        val body = src.substring(start, src.indexOf("override fun mmsAccessHeld", start))
+        assertTrue(
+            "regain must be watched via the role-changed broadcast",
+            body.contains("ACTION_DEFAULT_SMS_PACKAGE_CHANGED"),
+        )
+        assertTrue(
+            "the watcher registers the observer when the role returns",
+            body.contains("ContextCompat.registerReceiver") && body.contains("registerObserverOnce()"),
+        )
+        assertTrue(
+            "closing unregisters both watcher and observer",
+            body.contains("unregisterReceiver") && body.contains("unregisterContentObserver"),
         )
     }
 }

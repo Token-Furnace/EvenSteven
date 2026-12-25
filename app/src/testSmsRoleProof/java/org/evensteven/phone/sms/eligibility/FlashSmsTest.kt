@@ -91,18 +91,36 @@ class FlashSmsTest {
             "show must fall back to storing when it cannot show (permission check)",
             glue.contains("Manifest.permission.POST_NOTIFICATIONS"),
         )
+        assertTrue(
+            "the flash notice is the only copy: it must not auto-cancel away",
+            glue.contains("setAutoCancel(false)") && glue.contains("setOngoing(true)"),
+        )
     }
 
     @Test
-    fun intakeShowsFlashBeforeAnyStoreAndOtherwiseFallsThrough() {
+    fun flashIsClassifiedInReceiverAndShownAfterScreeningInDelivery() {
         val intake = readSource("SmsCompleteMessageIntake.kt")
-        val branch = intake.indexOf("FlashSms.isFlash(intent) && FlashSms.show(context, intent)")
-        assertTrue("intake must have the flash branch", branch >= 0)
-        val worker = intake.indexOf("deliveryWorker.execute", branch)
-        assertTrue("flash branch must sit before the worker/store path", worker > branch)
         assertTrue(
-            "a shown flash text returns without storing",
-            intake.substring(branch, worker).contains("return"),
+            "receiver only classifies flash, it must not show-and-return",
+            intake.contains("flashIntent = FlashSms.isFlash(intent)") &&
+                !intake.contains("FlashSms.show(context, intent)"),
+        )
+        assertTrue(
+            "worker must dispatch flash-aware delivery",
+            intake.contains("if (flashIntent) flashDelivery(context, complete, true)"),
+        )
+        val runtime = readSource("AndroidSmsDeliveryRuntime.kt")
+        val screening = runtime.indexOf("screenIncomingSms(context, complete)")
+        val shown = runtime.indexOf("FlashSms.showText(context, display, complete.message.body)")
+        val durable = runtime.indexOf("DurableSmsDelivery(", shown)
+        assertTrue("screening must run before any flash is shown", screening >= 0 && shown > screening)
+        assertTrue(
+            "a shown flash returns before the durable store path",
+            durable > shown && runtime.substring(shown, durable).contains("return"),
+        )
+        assertTrue(
+            "a shown flash records its terminal",
+            runtime.contains("SmsRxCode.FLASH_DISPLAYED"),
         )
     }
 }

@@ -66,5 +66,13 @@ class UnsavedTextNoticeTest {
             fn.contains("AlertOutcome.Suppressed(\"role_lost\")") &&
                 fn.contains("reason != STORE_SAVE_FAILED"),
         )
+        assertTrue(
+            "a throwing gate is recorded as gate_exception, not role_lost",
+            fn.contains("AlertOutcome.Suppressed(\"gate_exception\")"),
+        )
+        assertTrue(
+            "partial chunk posting withdraws what did post",
+            fn.contains("manager.cancel(it, 0)"),
+        )
     }
 }

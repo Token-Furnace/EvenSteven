@@ -1,8 +1,12 @@
 package org.evensteven.phone.sms
 
+import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.provider.Telephony
+import androidx.core.content.ContextCompat
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import org.evensteven.phone.data.CarrierSmsHistoryMapper
@@ -409,11 +413,10 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
         // Registration starts a fresh observation window: drop any cache
         // left stale while no observer was registered (dispose window).
         cache = null; blockedCache = null
-        // Provider observers are role-gated (AUDIT Q7): do not watch the SMS/MMS
-        // provider when we are not the default SMS app.
-        if (!AndroidSmsRoleGate(context).isSmsRoleHeld()) {
-            return AutoCloseable { }
-        }
+        val lock = Any()
+        var closed = false
+        var observerRegistered = false
+        var watcher: BroadcastReceiver? = null
         val observer = object : android.database.ContentObserver(
             android.os.Handler(android.os.Looper.getMainLooper()),
         ) {
@@ -424,13 +427,57 @@ class ProofCarrierSmsHistorySupport : CarrierSmsHistorySupport {
                 onChange()
             }
         }
-        context.contentResolver.registerContentObserver(
-            Telephony.Sms.CONTENT_URI, true, observer,
-        )
-        context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
-        return AutoCloseable {
+        fun registerObserverOnce() {
+            synchronized(lock) {
+                if (closed || observerRegistered) return
+                context.contentResolver.registerContentObserver(
+                    Telephony.Sms.CONTENT_URI, true, observer,
+                )
+                context.contentResolver.registerContentObserver(android.net.Uri.parse("content://mms-sms/"), true, observer)
+                observerRegistered = true
+            }
+        }
+        // Provider observers are role-gated (AUDIT Q7): do not watch the SMS/MMS
+        // provider when we are not the default SMS app. Instead of a dead
+        // no-op, watch for the role returning and register then, so texts
+        // arriving after a regain are seen without an activity restart.
+        val heldAtStart = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
+        if (heldAtStart) {
+            registerObserverOnce()
+        } else {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(receivedContext: Context?, intent: Intent?) {
+                    if (intent?.action != Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED) return
+                    val heldNow = runCatching { AndroidSmsRoleGate(context).isSmsRoleHeld() }.getOrDefault(false)
+                    if (!heldNow) return
+                    synchronized(lock) {
+                        if (watcher != null && !closed) {
+                            runCatching { context.unregisterReceiver(watcher) }
+                            watcher = null
+                        }
+                    }
+                    registerObserverOnce()
+                    onChange()
+                }
+            }
+            watcher = receiver
             runCatching {
-                context.contentResolver.unregisterContentObserver(observer)
+                ContextCompat.registerReceiver(
+                    context, receiver,
+                    IntentFilter(Telephony.Sms.Intents.ACTION_DEFAULT_SMS_PACKAGE_CHANGED),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            }.onFailure { watcher = null }
+        }
+        return AutoCloseable {
+            synchronized(lock) {
+                closed = true
+                watcher?.let { runCatching { context.unregisterReceiver(it) } }
+                watcher = null
+                if (observerRegistered) {
+                    runCatching { context.contentResolver.unregisterContentObserver(observer) }
+                    observerRegistered = false
+                }
             }
         }
     }

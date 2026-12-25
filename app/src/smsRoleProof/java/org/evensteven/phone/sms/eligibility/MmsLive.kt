@@ -176,9 +176,11 @@ internal object MmsLive {
             return false
         }
         val tid = newTid()
+        // The entry gate above is the claim gate: it runs immediately before
+        // the claim's provider write. No second check after the claim — a
+        // claimed row must not be abandoned in OUTBOX by a bare return;
+        // transmit()'s gate still stops any network hand-over after role loss.
         val sub = outbox.claim(sentRows(c, tid), row) ?: return false
-        // Re-check before reading the row and before the network hand-over (AUDIT Q7).
-        if (!AndroidSmsRoleGate(c).isSmsRoleHeld()) { log("RESEND category=role_lost"); return false }
         val manager = runCatching { AndroidSmsSender.smsManagerFor(c, sub) }.getOrNull()
         val to = addresses(c, row).filter { it.second == 151 }.map { it.first }
         var words: String? = null; var picture: MmsWire.Part? = null

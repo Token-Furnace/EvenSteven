@@ -339,8 +339,10 @@ internal class DurableSmsDelivery(
             // store; this tells the user the system inbox did not take it.
             // A provider row that already exists (duplicate) is the exception:
             // the text is already in the shared list, so it stays quiet, like
-            // main's refused-text policy for duplicates (#1141).
-            if (!providerRowExists) alertStorageFailure(reason)
+            // main's refused-text policy for duplicates (#1141). The same
+            // quiet applies on redelivery after a begun attempt
+            // (receipt.attempted): the first delivery already told the user.
+            if (!providerRowExists && !receipt.attempted) alertStorageFailure(reason)
             return DurableDeliveryResult(DeliveryStatus.HELD_UNCERTAIN)
         }
         FlightSmsRxRecorder.emit(

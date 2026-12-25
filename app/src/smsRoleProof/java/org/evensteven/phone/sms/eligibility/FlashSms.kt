@@ -55,6 +55,20 @@ internal object FlashSms {
         if (messages.isEmpty()) return false
         val sender = FlashSmsLogic.senderOf(messages.map { it.originatingAddress })
         val body = FlashSmsLogic.bodyOf(messages.map { it.displayMessageBody ?: it.messageBody })
+        val classes = messages.map { runCatching { it.messageClass?.name }.getOrNull() }
+        showDecoded(context, sender, body, classes)
+    }.getOrDefault(false)
+
+    /**
+     * Show an already-classified flash text (the delivery path, after
+     * screening, with the assembled body). [title] is the sender display
+     * name or number. Same false-means-keep-it contract as [show].
+     */
+    fun showText(context: Context, title: String, body: String): Boolean = runCatching {
+        showDecoded(context, title, body, listOf("CLASS_0"))
+    }.getOrDefault(false)
+
+    private fun showDecoded(context: Context, sender: String, body: String, classes: List<String?>): Boolean {
         if (!FlashSmsLogic.isShowable(sender, body)) return false
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
@@ -66,7 +80,7 @@ internal object FlashSms {
         )
         val canShow = manager.areNotificationsEnabled() &&
             manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
-        if (FlashSmsLogic.decide(messages.map { runCatching { it.messageClass?.name }.getOrNull() }, canShow) !=
+        if (FlashSmsLogic.decide(classes, canShow) !=
             FlashSmsLogic.Decision.SHOW_AND_DO_NOT_STORE
         ) return false
         val open = PendingIntent.getActivity(
@@ -84,11 +98,15 @@ internal object FlashSms {
             .setContentText(body.take(120))
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open)
-            .setAutoCancel(true)
+            // The notice is the only copy of this text: tapping it open or
+            // swiping in the shade must not destroy it (same standard as the
+            // unsaved-text notice).
+            .setAutoCancel(false)
+            .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .build()
         // Not stored anywhere, so a second flash text must not replace the first.
         manager.notify("flash:" + System.nanoTime(), NOTIFICATION_ID, notification)
-        true
-    }.getOrDefault(false)
+        return true
+    }
 }
