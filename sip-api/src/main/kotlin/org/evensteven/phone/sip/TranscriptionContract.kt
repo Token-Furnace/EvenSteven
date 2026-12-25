@@ -22,6 +22,9 @@ enum class TranscriptionBackendId {
     MOONSHINE,
     MLKIT_BASIC,
     MLKIT_ADVANCED,
+
+    // NPU engine (#834), only in -PnpuCaptions builds.
+    NEMOTRON,
 }
 
 /**

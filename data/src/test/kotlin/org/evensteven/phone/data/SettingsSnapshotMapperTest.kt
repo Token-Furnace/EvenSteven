@@ -315,7 +315,7 @@ class SettingsSnapshotMapperTest {
         fun read(raw: Any?) =
             SettingsSnapshotMapper.map(mapOf(SettingsSnapshotMapper.KEY_SLOW_PHONE_CAPTIONS to raw)).slowPhoneCaptions
         SlowPhoneCaptions.entries.forEach { assertEquals(it, read(it.name)) }
-        listOf(null, "", "my_side_later", "SOMETHING_NEW", 1, true).forEach {
+        listOf(null, "", "my_side_later", "MY_SIDE_LATER", "SOMETHING_NEW", 1, true).forEach {
             assertEquals(SlowPhoneCaptions.ASK, read(it))
         }
     }

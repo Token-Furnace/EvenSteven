@@ -32,7 +32,7 @@ closes #4 only when every row is recorded, with a different-model check).
 | 15 | | Leak surfaces: copy SIP log / push endpoint / message body / contact number → clipboard contents captured then cleared; lock-screen notification + showWhenLocked in-call screen screenshots (public vs secret visibility per surface) | | | |
 | 16 | | Camera/video call (permission prompt, media to peer) + Bluetooth headset route (playback+capture device selection) | | | |
 | 17 | | System Tailscale app present/connected: app detects it (`<queries>`), `100.64.0.0/10`/`*.ts.net` disables STUN, Open launches the other app | | | |
-| 18 | Live captions (`-PmoonshineEngine -PlinphoneTapNative`): consent, model download (expect only `download.moonshine.ai`), one SIP call, transcript kept, deleted with the call record; remote-control session reading captions (`events.poll`) | | | |
+| 18 | Live captions (`-PnpuCaptions=<folder> -PlinphoneTapNative`): consent, model download (expect only the pinned model archive hosts), one SIP call, transcript kept, deleted with the call record; remote-control session reading captions (`events.poll`). Saved call audio: EvenSteven does not save call audio for a later write-up; audio saved by an older version is deleted when the new version first starts | | | |
 
 ## Per-cell checks
 

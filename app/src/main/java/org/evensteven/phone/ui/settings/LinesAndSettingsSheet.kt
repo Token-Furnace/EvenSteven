@@ -198,9 +198,7 @@ fun LinesAndSettingsSheet(
     onSetRecordingConsentEnabled: (Boolean) -> Unit, // #60 persisted opt-in producer
     onSetCaptionsEnabled: (Boolean) -> Unit = {}, // #834 live captions toggle
     onSetCaptionsEngine: (CaptionsEngine) -> Unit = {}, // #834 captions engine choice
-    pendingNearAudio: Int = 0, // #834 calls whose own side waits to be written up
     onSetSlowPhoneCaptions: (SlowPhoneCaptions) -> Unit = {},
-    onDeleteSavedNearAudio: () -> Unit = {},
     onCheckCaptionSpeed: (() -> Unit)? = null,
     onSetTranscriptTapEnabled: (Boolean) -> Unit = {}, // NPU-transcript spike toggle
     recordings: List<org.evensteven.phone.data.RecordingFileEntry> = emptyList(),
@@ -645,9 +643,7 @@ fun LinesAndSettingsSheet(
                     onSetCaptionsEngine = onSetCaptionsEngine,
                     captionSpeed = settings.captionSpeed,
                     slowPhoneCaptions = settings.slowPhoneCaptions,
-                    pendingNearAudio = pendingNearAudio,
                     onSetSlowPhoneCaptions = onSetSlowPhoneCaptions,
-                    onDeleteSavedNearAudio = onDeleteSavedNearAudio,
                     onCheckCaptionSpeed = onCheckCaptionSpeed,
                     onSetTranscriptTapEnabled = onSetTranscriptTapEnabled,
                     recordings = recordings,
@@ -657,7 +653,10 @@ fun LinesAndSettingsSheet(
                     onShowReportProblem = { showReportProblem = true },
                     showSipLogs = showSipLogs,
                     onToggleSipLogs = { showSipLogs = !showSipLogs },
-                    moonshineFlag = moonshineFlag
+                    moonshineFlag = moonshineFlag,
+                    // #834: installed NPU pack block (size, licence
+                    // links, guarded remove); self-hides when absent.
+                    npuBlock = { NpuCaptionSettingsSection() }
                 )
             }
 
