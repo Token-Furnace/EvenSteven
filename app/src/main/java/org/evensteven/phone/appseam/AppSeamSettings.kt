@@ -14,6 +14,7 @@ object AppSeamSettings : SettingsSeam {
 
     private val repo get() = EvenStevenApp.instance.settingsRepository
 
+    override fun setBatteryExemptionAsked() = repo.setBatteryExemptionAsked()
     override fun setFsiExplainerDismissed(dismissed: Boolean) = repo.setFsiExplainerDismissed(dismissed)
 
     override fun setPushEnabled(enabled: Boolean) = repo.setPushEnabled(enabled)

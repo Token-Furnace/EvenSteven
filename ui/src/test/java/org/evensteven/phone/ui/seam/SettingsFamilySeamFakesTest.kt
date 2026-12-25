@@ -126,6 +126,9 @@ class SettingsFamilySeamFakesTest {
 
     private class FakeSettingsSeam : SettingsSeam {
         val calls = mutableListOf<String>()
+        override fun setBatteryExemptionAsked() {
+            calls.add("batteryAsked")
+        }
         override fun setFsiExplainerDismissed(dismissed: Boolean) {
             calls.add("fsi:$dismissed")
         }

@@ -8,6 +8,7 @@ package org.evensteven.phone.ui.seam
  * app couplings.
  */
 interface SettingsSeam {
+    fun setBatteryExemptionAsked()
     fun setFsiExplainerDismissed(dismissed: Boolean)
     fun setPushEnabled(enabled: Boolean)
     /** [choiceName] is the PushWakeChoice enum entry name. */

@@ -384,13 +384,20 @@ internal fun BatteryOptimizationBanner(onOpenBatterySettings: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                 )
+                if (BatteryExemption.isSamsung()) {
+                    Text(
+                        text = stringResource(R.string.battery_opt_samsung_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
                 onClick = onOpenBatterySettings,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(stringResource(R.string.battery_opt_action))
+                Text(stringResource(R.string.allow))
             }
         }
     }
