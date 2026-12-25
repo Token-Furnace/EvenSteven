@@ -137,7 +137,7 @@ data class MessageItemUi(
      */
     val visibleErrorDetail: String?
         get() = if (isOutgoing && errorDetail.isNotBlank() &&
-            (status == MessageStatusKind.FAILED || status == MessageStatusKind.UNKNOWN)
+            (status == MessageStatusKind.FAILED || status == MessageStatusKind.REJECTED || status == MessageStatusKind.UNKNOWN)
         ) errorDetail else null
 
     /** Plain-words kind of [visibleErrorDetail] for internal category codes; RAW shows the detail as stored. */
