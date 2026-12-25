@@ -24,8 +24,5 @@ fun moonshineEngineBundled(): Boolean = false
 /** No Moonshine model can be present in a build without the engine. */
 fun moonshineModelPresent(context: Context): Boolean = false
 
-/** Nothing can write up a saved own side in a build without the engine. */
-fun nearWriteUpEngine(context: Context): NearWriteUpEngine? = null
-
 /** Nothing to measure in a build without the engine. */
 fun captionSpeedCheck(context: Context): CaptionSpeedCheck? = null

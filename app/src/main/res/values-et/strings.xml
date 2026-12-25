@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Ainult heli - selle telefoni videoriistvara pole saadaval</string>
     <string name="in_call_video_no_shared_codec">Ainult heli - telefonidel pole ühist kasutatavat videovormingut</string>
     <string name="in_call_connection_lost">Ühendus katkes</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kaamera luba keelatud - videot ei alustatud</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -136,6 +137,7 @@
     <string name="phase_dialing">Helistamine…</string>
     <string name="phase_ringing">Kutsub…</string>
     <string name="phase_incoming">Sissetulev kõne</string>
+    <string name="call_waiting">Kõne ootab</string>
     <string name="phase_connecting">Ühendamine…</string>
     <string name="phase_active">Kõne käib</string>
     <string name="phase_on_hold">Ootel</string>
@@ -147,6 +149,7 @@
     <string name="reg_registered">Võrgus</string>
     <string name="reg_error">Viga</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Keelatud</string>
 
@@ -459,6 +462,9 @@
     <string name="battery_opt_title">Aku optimeerimine on aktiivne</string>
     <string name="battery_opt_subtitle">Lisa EvenSteven eranditesse usaldusväärsete sissetulevate SIP-kõnede jaoks</string>
     <string name="battery_opt_action">Seaded</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Sissetulevad kõned ei saa kasutada täisekraani</string>
     <string name="fsi_explainer_subtitle">Luba sissetulevate kõnede täisekraan, et kõnekuva saaks ilmuda lukustuskuva kohale. Ilma selleta vasta kõnele teavituse kaudu.</string>
     <string name="sip_log_copy">Kopeeri logi</string>
@@ -850,6 +856,12 @@
     <string name="captions_sim_unavailable">Pole mobiilikõnede (SIM) puhul saadaval</string>
     <string name="captions_sim_info_body">Android ei luba sellistel rakendustel nagu see kuulda mobiilikõnede (SIM) heli. Seda saab ainult telefoni sisseehitatud tarkvara. SIP-kõned käivad läbi selle rakenduse, seega saab need tekstiks muuta.</string>
     <string name="captions_sim_info_description">Miks subtiitrid pole %1$s puhul saadaval</string>
+    <string name="captions_unavailable_subtitle">Pole sellel telefonil saadaval</string>
+    <string name="captions_npu_title">NPU nõutav</string>
+    <string name="captions_npu_body">Reaalajas pealdised vajavad telefoni, millel on toetatud NPU – kiip, mis on loodud kõne ja tehisintellekti töö jaoks. Sellel telefonil pole veel ühtegi, mida EvenSteven toetaks, nii et pealdised jäävad välja.</string>
+    <string name="captions_npu_why">Miks pealdised pole saadaval</string>
+    <string name="captions_old_model_title">Vanat kõnemudelit enam ei kasutata.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Subtiitrimootor</string>
     <string name="captions_engine_subtitle">Seadmes töötav mootor kõneheli tekstiks muutmiseks</string>
     <string name="captions_engine_auto">Automaatne</string>
@@ -884,10 +896,7 @@
     <string name="captions_experimental">Katseline, sõnu võib puudu jääda</string>
     <string name="captions_restart">Subtiitrid jätkuvad ise.</string>
     <string name="captions_only_other">Subtiitrid on ainult teise inimese jutul</string>
-    <string name="captions_near_later">Sinu jutt kirjutatakse üles pärast kõnet</string>
     <string name="slow_captions_title">See telefon on praegu mõlema poole reaalajas subtitreerimiseks liiga aeglane</string>
-    <string name="slow_captions_later">Teine inimene kohe, minu jutt pärast kõnet</string>
-    <string name="slow_captions_later_body">See salvestab sinu poole kõnest sellesse telefoni. Salvestis on krüpteeritud ja kustutatakse kohe, kui see on üles kirjutatud.</string>
     <string name="slow_captions_other">Ainult teine inimene</string>
     <string name="slow_captions_other_body">Midagi ei salvestata.</string>
     <string name="slow_captions_off">Subtiitrid väljas</string>
@@ -898,10 +907,6 @@
     <string name="caption_speed_slow">See telefon suudab subtitreerida korraga ühte poolt</string>
     <string name="caption_speed_unknown">Subtiitrite kiirus: veel kontrollimata</string>
     <string name="caption_speed_check_again">Kontrolli uuesti</string>
-    <string name="slow_captions_pending">Üleskirjutamist ootavad kõned: %1$d</string>
-    <string name="slow_captions_delete">Kustuta salvestatud heli</string>
-    <string name="slow_captions_delete_title">Kas kustutada salvestatud heli?</string>
-    <string name="slow_captions_delete_body">Sinu poolt ootel kõnedest ei kirjutata üles. Seda ei saa tagasi võtta.</string>
     <string name="transcript_near_pending">Sinu juttu kirjutatakse veel üles</string>
     <string name="transcript_near_failed">Sinu juttu ei õnnestunud üles kirjutada</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

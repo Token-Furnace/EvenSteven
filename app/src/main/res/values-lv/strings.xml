@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Tikai audio - šī tālruņa video aparatūra nav pieejama</string>
     <string name="in_call_video_no_shared_codec">Tikai audio - tālruņiem nav kopīga izmantojama video formāta</string>
     <string name="in_call_connection_lost">Savienojums zaudēts</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameras atļauja noraidīta - video netika sākts</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -137,6 +138,7 @@
     <string name="phase_dialing">Zvana…</string>
     <string name="phase_ringing">Zvans…</string>
     <string name="phase_incoming">Ienākošais zvans</string>
+    <string name="call_waiting">Gaidīšanas zvans</string>
     <string name="phase_connecting">Savienojas…</string>
     <string name="phase_active">Saruna</string>
     <string name="phase_on_hold">Aizturēts</string>
@@ -148,6 +150,7 @@
     <string name="reg_registered">Tiešsaistē</string>
     <string name="reg_error">Kļūda</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Izslēgts</string>
 
@@ -466,6 +469,9 @@
     <string name="battery_opt_title">Akumulatora optimizācija aktīva</string>
     <string name="battery_opt_subtitle">Izslēdziet EvenSteven optimizāciju uzticamiem ienākošajiem SIP zvaniem</string>
     <string name="battery_opt_action">Iestatījumi</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Ienākošie zvani nevar izmantot pilnekrānu</string>
     <string name="fsi_explainer_subtitle">Atļaujiet ienākošajiem zvaniem pilnekrānu, lai zvana ekrāns varētu parādīties virs bloķēšanas ekrāna. Pretējā gadījumā atbildiet uz zvanu no paziņojuma.</string>
     <string name="sip_log_copy">Kopēt žurnālu</string>
@@ -854,6 +860,12 @@
     <string name="captions_sim_unavailable">Nav pieejams mobilajiem (SIM) zvaniem</string>
     <string name="captions_sim_info_body">Android neļauj tādām lietotnēm kā šī dzirdēt mobilo (SIM) zvanu skaņu. To var tikai tālrunī iebūvēta programmatūra. SIP zvani iet caur šo lietotni, tāpēc tos var pārvērst tekstā.</string>
     <string name="captions_sim_info_description">Kāpēc subtitri nav pieejami: %1$s</string>
+    <string name="captions_unavailable_subtitle">Nav pieejams šajā tālrunī</string>
+    <string name="captions_npu_title">Nepieciešama NPU</string>
+    <string name="captions_npu_body">Tiešraides subtitriem ir nepieciešams tālrunis ar atbalstītu NPU – mikroshēmu, kas radīta runai un mākslīgā intelekta darbam. Šim tālrunim vēl nav tādas, ko EvenSteven atbalsta, tāpēc subtitri paliek izslēgti.</string>
+    <string name="captions_npu_why">Kāpēc subtitri nav pieejami</string>
+    <string name="captions_old_model_title">Vecais runas modelis vairs netiek izmantots.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Subtitru dzinējs</string>
     <string name="captions_engine_subtitle">Ierīcē strādājošs dzinējs zvanu skaņas pārvēršanai tekstā</string>
     <string name="captions_engine_auto">Automātiski</string>
@@ -888,10 +900,7 @@
     <string name="captions_experimental">Eksperimentāla funkcija, var trūkt vārdu</string>
     <string name="captions_restart">Subtitri atsāksies paši.</string>
     <string name="captions_only_other">Subtitri ir tikai otrai personai</string>
-    <string name="captions_near_later">Jūsu teiktais tiks pierakstīts pēc zvana</string>
     <string name="slow_captions_title">Šis tālrunis pašlaik ir pārāk lēns, lai rādītu tiešraides subtitrus abām pusēm</string>
-    <string name="slow_captions_later">Otra persona uzreiz, mana puse pēc zvana</string>
-    <string name="slow_captions_later_body">Jūsu puse sarunā tiek ierakstīta šajā tālrunī. Ieraksts ir šifrēts un tiek izdzēsts, tiklīdz tas ir pārvērsts tekstā.</string>
     <string name="slow_captions_other">Tikai otra persona</string>
     <string name="slow_captions_other_body">Nekas netiek ierakstīts.</string>
     <string name="slow_captions_off">Bez subtitriem</string>
@@ -902,10 +911,6 @@
     <string name="caption_speed_slow">Šis tālrunis vienlaikus var rādīt subtitrus tikai vienai pusei</string>
     <string name="caption_speed_unknown">Subtitru ātrums: vēl nav pārbaudīts</string>
     <string name="caption_speed_check_again">Pārbaudīt vēlreiz</string>
-    <string name="slow_captions_pending">Zvani, kas gaida pārvēršanu tekstā: %1$d</string>
-    <string name="slow_captions_delete">Dzēst saglabāto audio</string>
-    <string name="slow_captions_delete_title">Vai dzēst saglabāto audio?</string>
-    <string name="slow_captions_delete_body">Jūsu teiktais gaidošajos zvanos netiks pārvērsts tekstā. To nevar atsaukt.</string>
     <string name="transcript_near_pending">Jūsu teiktais vēl tiek pārvērsts tekstā</string>
     <string name="transcript_near_failed">Jūsu teikto neizdevās pārvērst tekstā</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

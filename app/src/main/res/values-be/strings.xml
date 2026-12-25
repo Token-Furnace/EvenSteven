@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Толькі гук - відэаабсталяванне гэтага тэлефона недаступнае</string>
     <string name="in_call_video_no_shared_codec">Толькі гук - у тэлефонаў няма агульнага прыдатнага фармату відэа</string>
     <string name="in_call_connection_lost">Злучэнне страчана</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Дазвол на камеру адхілены - відэа не запушчана</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -138,6 +139,7 @@
     <string name="phase_dialing">Выклік…</string>
     <string name="phase_ringing">Гудкі…</string>
     <string name="phase_incoming">Уваходны званок</string>
+    <string name="call_waiting">Выклік чакае</string>
     <string name="phase_connecting">Злучэнне…</string>
     <string name="phase_active">Ідзе размова</string>
     <string name="phase_on_hold">На ўтрыманні</string>
@@ -149,6 +151,7 @@
     <string name="reg_registered">У сетцы</string>
     <string name="reg_error">Памылка</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Выключана</string>
 
@@ -473,6 +476,9 @@
     <string name="battery_opt_title">Уключана аптымізацыя батарэі</string>
     <string name="battery_opt_subtitle">Дадайце EvenSteven у выключэнні для надзейных уваходных SIP-званкоў</string>
     <string name="battery_opt_action">Налады</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Уваходныя званкі не могуць выкарыстоўваць увесь экран</string>
     <string name="fsi_explainer_subtitle">Дазвольце ўваходныя званкі на ўвесь экран, каб экран званка мог паказвацца паверх экрана блакавання. Без гэтага адказвайце на званок з апавяшчэння.</string>
     <string name="sip_log_copy">Капіяваць лог</string>
@@ -874,6 +880,12 @@
     <string name="captions_sim_unavailable">Недаступна для мабільных (SIM) выклікаў</string>
     <string name="captions_sim_info_body">Android не дазваляе такім праграмам, як гэтая, чуць гук мабільных (SIM) выклікаў. Гэта можа толькі праграмнае забеспячэнне, убудаванае ў тэлефон. Выклікі SIP праходзяць праз гэтую праграму, таму іх можна пераўтварыць у тэкст.</string>
     <string name="captions_sim_info_description">Чаму субцітры недаступныя для %1$s</string>
+    <string name="captions_unavailable_subtitle">Недаступна на гэтым тэлефоне</string>
+    <string name="captions_npu_title">Патрабуецца NPU</string>
+    <string name="captions_npu_body">Жывыя субцітры патрабуюць тэлефон з падтрыманай NPU, чып для маўлення і ШІ-працы. Гэты тэлефон не мае такой, якую EvenSteven пакуль падтрымлівае, таму субцітры застаюцца выключанымі.</string>
+    <string name="captions_npu_why">Чаму субцітры недаступныя</string>
+    <string name="captions_old_model_title">Старая маўленчая мадэль больш не выкарыстоўваецца.</string>
+    <string name="captions_old_model_size">%1$d МБ</string>
     <string name="captions_engine_title">Рухавік субцітраў</string>
     <string name="captions_engine_subtitle">Рухавік на прыладзе для пераўтварэння гуку выклікаў у тэкст</string>
     <string name="captions_engine_auto">Аўтаматычна</string>
@@ -908,10 +920,7 @@
     <string name="captions_experimental">Эксперыментальная функцыя, словы могуць прапускацца</string>
     <string name="captions_restart">Субцітры аднавяцца самі.</string>
     <string name="captions_only_other">Субцітры толькі для суразмоўніка</string>
-    <string name="captions_near_later">Вашы словы будуць запісаны тэкстам пасля выкліку</string>
     <string name="slow_captions_title">Гэты тэлефон зараз занадта павольны для жывых субцітраў абодвух бакоў</string>
-    <string name="slow_captions_later">Суразмоўнік адразу, мае словы пасля выкліку</string>
-    <string name="slow_captions_later_body">Ваш бок размовы запісваецца на гэтым тэлефоне. Запіс зашыфраваны і выдаляецца, як толькі ператвораны ў тэкст.</string>
     <string name="slow_captions_other">Толькі суразмоўнік</string>
     <string name="slow_captions_other_body">Нічога не запісваецца.</string>
     <string name="slow_captions_off">Без субцітраў</string>
@@ -922,10 +931,6 @@
     <string name="caption_speed_slow">Гэты тэлефон можа паказваць субцітры толькі для аднаго боку адначасова</string>
     <string name="caption_speed_unknown">Хуткасць субцітраў: яшчэ не праверана</string>
     <string name="caption_speed_check_again">Праверыць зноў</string>
-    <string name="slow_captions_pending">Выклікі, якія чакаюць ператварэння ў тэкст: %1$d</string>
-    <string name="slow_captions_delete">Выдаліць захаванае аўдыя</string>
-    <string name="slow_captions_delete_title">Выдаліць захаванае аўдыя?</string>
-    <string name="slow_captions_delete_body">Вашы словы з гэтых выклікаў не будуць ператвораны ў тэкст. Гэта нельга адрабіць.</string>
     <string name="transcript_near_pending">Вашы словы яшчэ ператвараюцца ў тэкст</string>
     <string name="transcript_near_failed">Не ўдалося ператварыць вашы словы ў тэкст</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

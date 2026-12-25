@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">پەقەت ئاۋاز - بۇ تېلېفوننىڭ سىن قاتتىق دېتالىنى ئىشلەتكىلى بولمايدۇ</string>
     <string name="in_call_video_no_shared_codec">پەقەت ئاۋاز - ئىككى تېلېفوندا ئورتاق ئىشلەتكىلى بولىدىغان سىن فورماتى يوق</string>
     <string name="in_call_connection_lost">ئۇلىنىش ئۈزۈلدى</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">كامېرا ئىجازىتى رەت قىلىندى - سىن باشلانمىدى</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -136,6 +137,7 @@
     <string name="phase_dialing">ئۇرۇۋاتىدۇ…</string>
     <string name="phase_ringing">سايراۋاتىدۇ…</string>
     <string name="phase_incoming">كەلگەن تېلېفون</string>
+    <string name="call_waiting">كۆتۈۋاتقان چاقىرىق</string>
     <string name="phase_connecting">ئۇلىنىۋاتىدۇ…</string>
     <string name="phase_active">سۆزلىشىۋاتىدۇ</string>
     <string name="phase_on_hold">كۈتۈش ھالىتىدە</string>
@@ -147,6 +149,7 @@
     <string name="reg_registered">توردا</string>
     <string name="reg_error">خاتالىق</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">ئۆچۈك</string>
 
@@ -459,6 +462,9 @@
     <string name="battery_opt_title">باتارېيە ئەلالاشتۇرۇش ئاكتىپ</string>
     <string name="battery_opt_subtitle">ئىشەنچلىك SIP چاقىرىشلىرى ئۈچۈن EvenSteven نى باتارېيە ئەلالاشتۇرۇشتىن چىقىرىۋېتىڭ</string>
     <string name="battery_opt_action">تەڭشەكلەر</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">كەلگەن تېلېفونلار تولۇق ئېكراننى ئىشلىتەلمەيدۇ</string>
     <string name="fsi_explainer_subtitle">تېلېفون ئېكرانى قۇلۇپلاش ئېكرانىنىڭ ئۈستىدە كۆرۈنۈشى ئۈچۈن كەلگەن تېلېفونلارنىڭ تولۇق ئېكران ئىشلىتىشىگە رۇخسەت قىلىڭ. رۇخسەت بولمىسا ئۇقتۇرۇشتىن جاۋاب بېرىڭ.</string>
     <string name="sip_log_copy">خاتىرىنى كۆچۈرۈش</string>
@@ -842,6 +848,12 @@
     <string name="captions_sim_unavailable">كۆچمە (SIM) چاقىرىقلىرىدا ئىشلەتكىلى بولمايدۇ</string>
     <string name="captions_sim_info_body">Android بۇنىڭغا ئوخشاش ئەپلەرنىڭ كۆچمە (SIM) چاقىرىقلىرىنىڭ ئاۋازىنى ئاڭلىشىغا يول قويمايدۇ. پەقەت تېلېفونغا ئىچىگە ئورنىتىلغان يۇمشاق دېتاللا ئاڭلىيالايدۇ. SIP چاقىرىقلىرى بۇ ئەپ ئارقىلىق ئۆتىدۇ، شۇڭا ئۇلارنى تېكىستكە ئايلاندۇرغىلى بولىدۇ.</string>
     <string name="captions_sim_info_description">%1$s ئۈچۈن خەت ئاستىنى نېمىشقا ئىشلەتكىلى بولمايدۇ</string>
+    <string name="captions_unavailable_subtitle">بۇ تېلېفوندا ئىشلىتىلمەيدۇ</string>
+    <string name="captions_npu_title">NPU تەلەپ قىلىنىدۇ</string>
+    <string name="captions_npu_body">نۇقتىلىق تېكىستلەر قوللىنىدىغان NPU بار تېلېفونغا ئېھتىياجلىق، سۆز ۋە AI خىزمىتى ئۈچۈن ياسالغان چىپ. بۇ تېلېفوندا EvenSteven قوللايدىغىنى يوق، شۇڭا تېكىستلەر ئۆچۈرۈلگەن پېتى قالىدۇ.</string>
+    <string name="captions_npu_why">نېمە ئۈچۈن تېكىستلەر ئىشلىتىلمەيدۇ</string>
+    <string name="captions_old_model_title">كۆنە سۆز مودېلى ئەمدى ئىشلىتىلمەيدۇ.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">خەت ئاستى ماتورى</string>
     <string name="captions_engine_subtitle">چاقىرىق ئاۋازىنى تېكىستكە ئايلاندۇرىدىغان ئۈسكۈنىدىكى ماتور</string>
     <string name="captions_engine_auto">ئاپتوماتىك</string>
@@ -876,10 +888,7 @@
     <string name="captions_experimental">سىناق ئىقتىدارى، بەزى سۆزلەر چۈشۈپ قېلىشى مۇمكىن</string>
     <string name="captions_restart">خەت ئاستى ئۆزلۈكىدىن قايتا باشلىنىدۇ.</string>
     <string name="captions_only_other">پەقەت قارشى تەرەپنىڭ سۆزىگە خەت ئاستى چىقىدۇ</string>
-    <string name="captions_near_later">سىزنىڭ سۆزىڭىز چاقىرىقتىن كېيىن تېكىستكە ئايلىنىدۇ</string>
     <string name="slow_captions_title">بۇ تېلېفون ھازىر ئىككى تەرەپكە نەق مەيدان خەت ئاستى چىقىرىشقا بەك ئاستا</string>
-    <string name="slow_captions_later">قارشى تەرەپ نەق مەيدان، مېنىڭ سۆزۈم چاقىرىقتىن كېيىن</string>
-    <string name="slow_captions_later_body">بۇ تاللاش چاقىرىقتىكى سىزنىڭ ئاۋازىڭىزنى مۇشۇ تېلېفونغا ئۈنگە ئالىدۇ. ئۈنئالغۇ شىفىرلىنىدۇ ۋە تېكىستكە ئايلانغاندىن كېيىن ئۆچۈرۈلىدۇ.</string>
     <string name="slow_captions_other">پەقەت قارشى تەرەپ</string>
     <string name="slow_captions_other_body">ھېچنېمە ئۈنگە ئېلىنمايدۇ.</string>
     <string name="slow_captions_off">خەت ئاستى تاقاق</string>
@@ -890,10 +899,6 @@
     <string name="caption_speed_slow">بۇ تېلېفون بىر قېتىمدا پەقەت بىر تەرەپكە خەت ئاستى چىقىرالايدۇ</string>
     <string name="caption_speed_unknown">خەت ئاستى سۈرئىتى: تېخى تەكشۈرۈلمىدى</string>
     <string name="caption_speed_check_again">قايتا تەكشۈرۈش</string>
-    <string name="slow_captions_pending">تېكىستكە ئايلىنىشنى كۈتۈۋاتقان چاقىرىقلار: %1$d</string>
-    <string name="slow_captions_delete">ساقلانغان ئاۋازنى ئۆچۈرۈش</string>
-    <string name="slow_captions_delete_title">ساقلانغان ئاۋاز ئۆچۈرۈلسۇنمۇ؟</string>
-    <string name="slow_captions_delete_body">كۈتۈۋاتقان چاقىرىقلاردىكى سۆزىڭىز تېكىستكە ئايلانمايدۇ. بۇنى ئەسلىگە قايتۇرغىلى بولمايدۇ.</string>
     <string name="transcript_near_pending">سىزنىڭ سۆزىڭىز تېخى تېكىستكە ئايلىنىۋاتىدۇ</string>
     <string name="transcript_near_failed">سىزنىڭ سۆزىڭىزنى تېكىستكە ئايلاندۇرغىلى بولمىدى</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

@@ -31,9 +31,8 @@ import org.evensteven.phone.sip.TranscriptionBackendId
 import org.evensteven.phone.sip.TranscriptionEngine
 import org.evensteven.phone.sip.TranscriptionListener
 import org.evensteven.phone.sip.UnavailableReason
-import org.evensteven.phone.rcseam.EvenStevenCaption
-import org.evensteven.phone.rcseam.EvenStevenEvent
-import org.evensteven.phone.rcseam.EvenStevenEventSanitizer
+import org.evensteven.remotecontrol.EvenStevenEvent
+import org.evensteven.remotecontrol.EvenStevenEventSanitizer
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -110,23 +109,15 @@ class CaptionPipeline(
      * EvenStevenEvents emitter (master-switch gated); the default drops them
      * in tests and for callers that do not want the stream.
      */
-    private val onCaptionEvent: (EvenStevenCaption) -> Unit = {},
-    /** Which sides are captioned, and whether the own side is saved; see [setPlan]. */
+    private val onCaptionEvent: (EvenStevenEvent.Caption) -> Unit = {},
+    /** Which sides are captioned; see [setPlan]. */
     initialPlan: CaptionPlan = CaptionPlan.of(CaptionSpeed.UNKNOWN, SlowPhoneCaptions.ASK),
-    /** Where the own side goes under SAVE_FOR_LATER. Its owner commits or discards it. */
-    private val nearAudio: NearAudioLeg? = null,
-    /** On a drain thread: whether the own side is really being saved now. */
-    private val onNearSaving: (Boolean) -> Unit = {},
     /** Both sides at once are too slow here. On a decoder thread, at most once. */
     private val onFallingBehind: () -> Unit = {},
 ) : PcmTapSink {
 
     @Volatile
     private var plan: CaptionPlan = initialPlan
-
-    /** Audio from before the user agreed can still be in the ring: it is not saved. */
-    @Volatile
-    private var saveFromMs: Long = nowMs()
 
     /**
      * When captions fell behind and the own side went off, until the NEAR drain
@@ -139,9 +130,6 @@ class CaptionPipeline(
 
     /** Own speech that no text will come from, until the transcript says so; see [NearSpeechSpans]. */
     private val nearLost = NearSpeechSpans()
-
-    /** Counts plan changes, so that the drain thread also notices a quick there and back. */
-    private val planVersion = AtomicInteger(0)
 
     private fun decodes(direction: PcmTapDirection): Boolean = when (direction) {
         PcmTapDirection.FAR -> plan.far
@@ -184,15 +172,15 @@ class CaptionPipeline(
             // event already says why, so the health alarm would only duplicate it.
             if (captionsOn.get() && activeEngineId != null) {
                 emitCaption(
-                    EvenStevenCaption(
+                    EvenStevenEvent.Caption(
                         tMono = 0L,
                         tWall = 0L,
                         screen = CAPTION_SCREEN,
                         call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
-                        kind = EvenStevenCaption.KIND_SPEECH_NO_TEXT,
+                        kind = EvenStevenEvent.Caption.KIND_SPEECH_NO_TEXT,
                         side = when (alarm.direction) {
-                            PcmTapDirection.NEAR -> EvenStevenCaption.SIDE_NEAR
-                            PcmTapDirection.FAR -> EvenStevenCaption.SIDE_FAR
+                            PcmTapDirection.NEAR -> EvenStevenEvent.Caption.SIDE_NEAR
+                            PcmTapDirection.FAR -> EvenStevenEvent.Caption.SIDE_FAR
                         },
                         startMs = store.callMs(alarm.windowStartMs),
                         endMs = store.callMs(alarm.windowEndMs),
@@ -212,19 +200,19 @@ class CaptionPipeline(
         onUpdate = onLiveCaptions,
         onCaptionEvent = { event ->
             when (event.kind) {
-                EvenStevenCaption.KIND_PARTIAL,
-                EvenStevenCaption.KIND_FINAL -> when (event.side) {
-                    EvenStevenCaption.SIDE_NEAR -> health.onText(PcmTapDirection.NEAR)
-                    EvenStevenCaption.SIDE_FAR -> health.onText(PcmTapDirection.FAR)
+                EvenStevenEvent.Caption.KIND_PARTIAL,
+                EvenStevenEvent.Caption.KIND_FINAL -> when (event.side) {
+                    EvenStevenEvent.Caption.SIDE_NEAR -> health.onText(PcmTapDirection.NEAR)
+                    EvenStevenEvent.Caption.SIDE_FAR -> health.onText(PcmTapDirection.FAR)
                 }
 
                 // Loss attribution only for gaps the store ACCEPTED, so the
                 // alarm's droppedMs/gapCount can never include a dropped event.
-                EvenStevenCaption.KIND_GAP,
-                EvenStevenCaption.KIND_ENGINE_STALLED -> when (event.side) {
-                    EvenStevenCaption.SIDE_NEAR ->
+                EvenStevenEvent.Caption.KIND_GAP,
+                EvenStevenEvent.Caption.KIND_ENGINE_STALLED -> when (event.side) {
+                    EvenStevenEvent.Caption.SIDE_NEAR ->
                         health.onGap(PcmTapDirection.NEAR, event.droppedMs ?: 0L)
-                    EvenStevenCaption.SIDE_FAR ->
+                    EvenStevenEvent.Caption.SIDE_FAR ->
                         health.onGap(PcmTapDirection.FAR, event.droppedMs ?: 0L)
                 }
             }
@@ -257,12 +245,12 @@ class CaptionPipeline(
                     UnavailableReason.AllBackends -> null to "all_backends"
                 }
                 emitCaption(
-                    EvenStevenCaption(
+                    EvenStevenEvent.Caption(
                         tMono = 0L,
                         tWall = 0L,
                         screen = CAPTION_SCREEN,
                         call = EvenStevenEventSanitizer.sanitizeCallId(callKey),
-                        kind = EvenStevenCaption.KIND_ENGINE_STALLED,
+                        kind = EvenStevenEvent.Caption.KIND_ENGINE_STALLED,
                         reason = reasonToken,
                         engine = engine,
                     ),
@@ -327,24 +315,19 @@ class CaptionPipeline(
     }
 
     /**
-     * Changes how this call is captioned from now on. Any thread. The drain
-     * thread opens and deletes the saved audio, because both use the disk.
+     * Changes how this call is captioned from now on. Any thread.
      *
      * The own side leaves LIVE only because the phone fell behind. Its audio
      * from before now can still be in the ring: the engine gets that first and
-     * is switched off after it, so all undecoded words are under its one gap
-     * and saving starts where the gap ends.
+     * is switched off after it, so all undecoded words are under its one gap.
      */
     fun setPlan(value: CaptionPlan) {
         if (value == plan) return
         val atMs = nowMs()
         synchronized(nearOffLock) {
-            // Before the plan: the drain thread must not see the new plan with the old time.
-            if (value.near == NearCaptions.SAVE_FOR_LATER) saveFromMs = atMs
             if (value.near == NearCaptions.LIVE) nearOffAtMs = null
             else if (plan.near == NearCaptions.LIVE) nearOffAtMs = atMs
             plan = value
-            planVersion.incrementAndGet()
             for (direction in PcmTapDirection.entries) {
                 val on = decodes(direction)
                 if (direction == PcmTapDirection.FAR || nearOffAtMs == null) engine.setDecoding(direction, on)
@@ -383,40 +366,6 @@ class CaptionPipeline(
             if (nearOffAtMs == null) return
             nearOffAtMs = null
             engine.setDecoding(PcmTapDirection.NEAR, false)
-        }
-    }
-
-    /**
-     * NEAR drain thread: follows the plan. One try per change of plan, so a
-     * phone without room is not asked again every few milliseconds.
-     */
-    private inner class NearSaver(private val audio: NearAudioLeg) {
-        private var seenVersion = -1
-        private var saving = false
-        private val saved = NearSpeechSpans()
-
-        fun followPlan() {
-            val version = planVersion.get()
-            if (version == seenVersion) return
-            val wanted = plan.near == NearCaptions.SAVE_FOR_LATER
-            // Captions off: nothing is opened, but what was saved before stays.
-            if (wanted && !captionsOn.get()) return
-            seenVersion = version
-            val before = saving
-            if (before) {
-                audio.stopSaving()
-                nearLost.addAll(saved.take())
-            }
-            saving = wanted && audio.startSaving()
-            if (wanted || before) onNearSaving(saving)
-        }
-
-        /** Whether [chunk] was saved. */
-        fun onChunk(chunk: PcmChunk): Boolean {
-            if (!saving || plan.near != NearCaptions.SAVE_FOR_LATER || chunk.capturedAtMs < saveFromMs) return false
-            audio.append(store.callMs(chunk.capturedAtMs), chunk.samples)
-            saved.add(chunk)
-            return true
         }
     }
 
@@ -570,7 +519,6 @@ class CaptionPipeline(
      * new generation - callers bump it before re-enabling.
      */
     fun setCaptionsOn(on: Boolean) {
-        if (on && !captionsOn.get()) saveFromMs = nowMs()
         if (!on) markNearLost() // the store takes nothing after this
         captionsOn.set(on)
         if (on) captionsEverOn.set(true)
@@ -624,10 +572,8 @@ class CaptionPipeline(
 
     private fun drainLeg(direction: PcmTapDirection) {
         val stream = queue.leg(direction)
-        val saver = nearAudio?.takeIf { direction == PcmTapDirection.NEAR }?.let(::NearSaver)
         val sink = PcmChunkSink { chunk ->
             debugWavSink?.onChunk(chunk)
-            val saved = captionsOn.get() && saver?.onChunk(chunk) == true
             val offAtMs = if (direction == PcmTapDirection.NEAR) nearOffAtMs else null
             val beforeOff = offAtMs != null && chunk.capturedAtMs < offAtMs
             if (offAtMs != null && !beforeOff) finishNearOff()
@@ -637,17 +583,14 @@ class CaptionPipeline(
                 health.onAudio(chunk.direction, chunk.samples, chunk.capturedAtMs)
                 engine.pushPcm(chunk)
                 if (direction == PcmTapDirection.NEAR) markNearLost()
-            } else if (saved) {
-                markNearLost()
             } else if (captionsOn.get() && direction == PcmTapDirection.NEAR) {
                 nearLost.add(chunk)
             }
         }
         stream.setGapListener { gap ->
             onGap(gap)
-            // A side that is neither captioned nor saved loses no words.
-            val inTranscript = decodes(direction) ||
-                (saver != null && plan.near == NearCaptions.SAVE_FOR_LATER)
+            // A side that is not captioned loses no words.
+            val inTranscript = decodes(direction)
             if (captionsOn.get() && inTranscript) {
                 store.onGap(
                     CaptionKey(
@@ -669,7 +612,6 @@ class CaptionPipeline(
                 // chance with its cached verdict before draining this pass.
                 engine.retryPending()
                 val stopping = !running.get()
-                saver?.followPlan()
                 val captionsLive = captionsOn.get() && decodes(direction)
                 if (!captionsLive && writer != null) {
                     // Off mid-call: EOF the PULL session so no collector thread
@@ -818,10 +760,10 @@ class CaptionPipeline(
      * carry the backend's RTF when it measures one ([rtfForEvent]); every other
      * event keeps rtf=null - a text event is not an RTF measurement.
      */
-    private fun emitCaption(event: EvenStevenCaption) {
+    private fun emitCaption(event: EvenStevenEvent.Caption) {
         val annotated = event.copy(engine = event.engine ?: activeEngineId)
         val enriched =
-            if (annotated.kind == EvenStevenCaption.KIND_ENGINE_STALLED && annotated.rtf == null) {
+            if (annotated.kind == EvenStevenEvent.Caption.KIND_ENGINE_STALLED && annotated.rtf == null) {
                 annotated.copy(rtf = rtfForEvent(annotated.side))
             } else {
                 annotated
@@ -839,8 +781,8 @@ class CaptionPipeline(
     private fun rtfForEvent(side: String?): Float? {
         val snapshot = runCatching { engine.activeBackend()?.rtfSnapshot() }.getOrNull() ?: return null
         val value = when (side) {
-            EvenStevenCaption.SIDE_NEAR -> snapshot.near?.rtf
-            EvenStevenCaption.SIDE_FAR -> snapshot.far?.rtf
+            EvenStevenEvent.Caption.SIDE_NEAR -> snapshot.near?.rtf
+            EvenStevenEvent.Caption.SIDE_FAR -> snapshot.far?.rtf
             else -> snapshot.combined ?: snapshot.near?.rtf ?: snapshot.far?.rtf
         } ?: return null
         return value.takeIf { it.isFinite() }?.toFloat()

@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Nur Ton - die Videohardware dieses Telefons ist nicht verfügbar</string>
     <string name="in_call_video_no_shared_codec">Nur Ton - die beiden Telefone haben kein gemeinsames nutzbares Videoformat</string>
     <string name="in_call_connection_lost">Verbindung unterbrochen</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameraerlaubnis verweigert - Video nicht gestartet</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -136,6 +137,7 @@
     <string name="phase_dialing">Wählt…</string>
     <string name="phase_ringing">Klingelt…</string>
     <string name="phase_incoming">Eingehender Anruf</string>
+    <string name="call_waiting">Anruf wartet</string>
     <string name="phase_connecting">Verbindet…</string>
     <string name="phase_active">Im Gespräch</string>
     <string name="phase_on_hold">Gehalten</string>
@@ -147,6 +149,7 @@
     <string name="reg_registered">Online</string>
     <string name="reg_error">Fehler</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Deaktiviert</string>
 
@@ -459,6 +462,9 @@
     <string name="battery_opt_title">Akkuoptimierung aktiv</string>
     <string name="battery_opt_subtitle">EvenSteven von der Akkuoptimierung ausschließen für zuverlässige SIP-Anrufe</string>
     <string name="battery_opt_action">Einstellungen</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Anrufe können den Vollbildmodus nicht nutzen</string>
     <string name="fsi_explainer_subtitle">Erlauben Sie Vollbild-Anrufe für eingehende Anrufe, damit der Anrufbildschirm über dem Sperrbildschirm erscheinen kann. Ohne diese Erlaubnis antworten Sie über die Benachrichtigung.</string>
     <string name="sip_log_copy">Log kopieren</string>
@@ -850,6 +856,12 @@
     <string name="captions_sim_unavailable">Für Mobilfunkanrufe (SIM) nicht verfügbar</string>
     <string name="captions_sim_info_body">Android lässt Apps wie diese den Ton von Mobilfunkanrufen (SIM) nicht hören. Das kann nur Software, die ins Telefon eingebaut ist. SIP-Anrufe laufen durch diese App, deshalb können sie in Text umgewandelt werden.</string>
     <string name="captions_sim_info_description">Warum Untertitel für %1$s nicht verfügbar sind</string>
+    <string name="captions_unavailable_subtitle">Nicht auf diesem Telefon verfügbar</string>
+    <string name="captions_npu_title">NPU erforderlich</string>
+    <string name="captions_npu_body">Live-Untertitel brauchen ein Telefon mit unterstützter NPU, einen Chip für Sprach- und KI-Arbeit. Dieses Telefon hat keine, die EvenSteven bisher unterstützt, deshalb bleiben die Untertitel aus.</string>
+    <string name="captions_npu_why">Warum Untertitel nicht verfügbar sind</string>
+    <string name="captions_old_model_title">Das alte Sprachmodell wird nicht mehr verwendet.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Untertitel-Engine</string>
     <string name="captions_engine_subtitle">Engine auf dem Gerät, die den Ton von Anrufen in Text umwandelt</string>
     <string name="captions_engine_auto">Automatisch</string>
@@ -884,10 +896,7 @@
     <string name="captions_experimental">Experimentell, Wörter können fehlen</string>
     <string name="captions_restart">Die Untertitel starten von selbst wieder.</string>
     <string name="captions_only_other">Nur die andere Person wird untertitelt</string>
-    <string name="captions_near_later">Deine Seite wird nach dem Anruf aufgeschrieben</string>
     <string name="slow_captions_title">Dieses Telefon ist gerade zu langsam, um beide Seiten live zu untertiteln</string>
-    <string name="slow_captions_later">Andere Person live, meine Seite nach dem Anruf</string>
-    <string name="slow_captions_later_body">Dabei wird deine Seite des Anrufs auf diesem Telefon aufgenommen. Die Aufnahme ist verschlüsselt und wird gelöscht, sobald sie aufgeschrieben ist.</string>
     <string name="slow_captions_other">Nur die andere Person</string>
     <string name="slow_captions_other_body">Es wird nichts aufgenommen.</string>
     <string name="slow_captions_off">Untertitel aus</string>
@@ -898,10 +907,6 @@
     <string name="caption_speed_slow">Dieses Telefon kann nur eine Seite auf einmal untertiteln</string>
     <string name="caption_speed_unknown">Untertitel-Tempo: noch nicht geprüft</string>
     <string name="caption_speed_check_again">Erneut prüfen</string>
-    <string name="slow_captions_pending">Anrufe, die noch aufgeschrieben werden: %1$d</string>
-    <string name="slow_captions_delete">Gespeicherten Ton löschen</string>
-    <string name="slow_captions_delete_title">Gespeicherten Ton löschen?</string>
-    <string name="slow_captions_delete_body">Deine Seite der wartenden Anrufe wird nicht aufgeschrieben. Das lässt sich nicht rückgängig machen.</string>
     <string name="transcript_near_pending">Deine Seite wird noch aufgeschrieben</string>
     <string name="transcript_near_failed">Deine Seite konnte nicht aufgeschrieben werden</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

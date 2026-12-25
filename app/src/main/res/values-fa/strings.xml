@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">فقط صدا - سخت‌افزار ویدیوی این تلفن در دسترس نیست</string>
     <string name="in_call_video_no_shared_codec">فقط صدا - دو تلفن قالب ویدیوی مشترک قابل استفاده‌ای ندارند</string>
     <string name="in_call_connection_lost">اتصال قطع شد</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">دسترسی دوربین رد شد - ویدیو شروع نشد</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -136,6 +137,7 @@
     <string name="phase_dialing">در حال شماره‌گیری…</string>
     <string name="phase_ringing">در حال زنگ خوردن…</string>
     <string name="phase_incoming">تماس ورودی</string>
+    <string name="call_waiting">تماس در انتظار</string>
     <string name="phase_connecting">در حال اتصال…</string>
     <string name="phase_active">در حال مکالمه</string>
     <string name="phase_on_hold">در انتظار</string>
@@ -147,6 +149,7 @@
     <string name="reg_registered">آنلاین</string>
     <string name="reg_error">خطا</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">غیرفعال</string>
 
@@ -459,6 +462,9 @@
     <string name="battery_opt_title">بهینه‌سازی باتری فعال است</string>
     <string name="battery_opt_subtitle">EvenSteven را از بهینه‌سازی باتری مستثنی کنید تا تماس‌های ورودی SIP پایدار بمانند</string>
     <string name="battery_opt_action">تنظیمات</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">تماس‌های ورودی نمی‌توانند از تمام صفحه استفاده کنند</string>
     <string name="fsi_explainer_subtitle">به تماس‌های ورودی اجازه دهید از تمام صفحه استفاده کنند تا صفحه تماس روی صفحه قفل ظاهر شود. در غیر این صورت از اعلان پاسخ دهید.</string>
     <string name="sip_log_copy">کپی گزارش</string>
@@ -850,6 +856,12 @@
     <string name="captions_sim_unavailable">برای تماس‌های همراه (SIM) در دسترس نیست</string>
     <string name="captions_sim_info_body">Android به برنامه‌هایی مانند این اجازه نمی‌دهد صدای تماس‌های همراه (SIM) را بشنوند. فقط نرم‌افزاری که در خود تلفن تعبیه شده است می‌تواند. تماس‌های SIP از داخل این برنامه عبور می‌کنند، بنابراین می‌توان آن‌ها را به متن تبدیل کرد.</string>
     <string name="captions_sim_info_description">چرا زیرنویس برای %1$s در دسترس نیست</string>
+    <string name="captions_unavailable_subtitle">در این گوشی دردسترس نیست</string>
+    <string name="captions_npu_title">NPU لازم است</string>
+    <string name="captions_npu_body">زیرنویس‌های زنده به گوشی با NPU پشتیبانی‌شده نیاز دارند، تراشه‌ای ساخته‌شده برای گفتار و کار هوش مصنوعی. این گوشی هنوز تراشه‌ای ندارد که EvenSteven از آن پشتیبانی کند، پس زیرنویس‌ها خاموش می‌مانند.</string>
+    <string name="captions_npu_why">چرا زیرنویس‌ها دردسترس نیستند</string>
+    <string name="captions_old_model_title">مدل گفتار قدیمی دیگر استفاده نمی‌شود.</string>
+    <string name="captions_old_model_size">%1$d مگابایت</string>
     <string name="captions_engine_title">موتور زیرنویس</string>
     <string name="captions_engine_subtitle">موتور روی دستگاه برای تبدیل صدای تماس به متن</string>
     <string name="captions_engine_auto">خودکار</string>
@@ -884,10 +896,7 @@
     <string name="captions_experimental">آزمایشی، ممکن است بعضی کلمه‌ها جا بیفتند</string>
     <string name="captions_restart">زیرنویس‌ها خودبه‌خود از سر گرفته می‌شوند.</string>
     <string name="captions_only_other">فقط برای طرف مقابل زیرنویس نمایش داده می‌شود</string>
-    <string name="captions_near_later">صحبت‌های شما پس از تماس نوشته می‌شود</string>
     <string name="slow_captions_title">این تلفن در حال حاضر برای زیرنویس زندهٔ هر دو طرف خیلی کند است</string>
-    <string name="slow_captions_later">طرف مقابل زنده، صحبت‌های من پس از تماس</string>
-    <string name="slow_captions_later_body">این گزینه صدای شما در تماس را روی این تلفن ضبط می‌کند. صدای ضبط‌شده رمزگذاری می‌شود و پس از تبدیل به متن حذف می‌شود.</string>
     <string name="slow_captions_other">فقط طرف مقابل</string>
     <string name="slow_captions_other_body">چیزی ضبط نمی‌شود.</string>
     <string name="slow_captions_off">بدون زیرنویس</string>
@@ -898,10 +907,6 @@
     <string name="caption_speed_slow">این تلفن هر بار فقط برای یک طرف می‌تواند زیرنویس بسازد</string>
     <string name="caption_speed_unknown">سرعت زیرنویس: هنوز بررسی نشده</string>
     <string name="caption_speed_check_again">بررسی دوباره</string>
-    <string name="slow_captions_pending">تماس‌های در انتظار تبدیل به متن: %1$d</string>
-    <string name="slow_captions_delete">حذف صدای ذخیره‌شده</string>
-    <string name="slow_captions_delete_title">صدای ذخیره‌شده حذف شود؟</string>
-    <string name="slow_captions_delete_body">صحبت‌های شما در تماس‌های در انتظار به متن تبدیل نمی‌شود. این کار برگشت‌پذیر نیست.</string>
     <string name="transcript_near_pending">صحبت‌های شما هنوز در حال تبدیل به متن است</string>
     <string name="transcript_near_failed">صحبت‌های شما به متن تبدیل نشد</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

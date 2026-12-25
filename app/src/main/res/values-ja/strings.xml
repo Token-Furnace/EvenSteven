@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">音声のみ - この端末の映像ハードウェアを利用できません</string>
     <string name="in_call_video_no_shared_codec">音声のみ - 両方の端末で使える共通の映像形式がありません</string>
     <string name="in_call_connection_lost">接続が失われました</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">カメラの許可が拒否されました - 映像は開始されていません</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -135,6 +136,7 @@
     <string name="phase_dialing">発信中…</string>
     <string name="phase_ringing">呼び出し中…</string>
     <string name="phase_incoming">着信</string>
+    <string name="call_waiting">着信中</string>
     <string name="phase_connecting">接続中…</string>
     <string name="phase_active">通話中</string>
     <string name="phase_on_hold">保留中</string>
@@ -146,6 +148,7 @@
     <string name="reg_registered">オンライン</string>
     <string name="reg_error">エラー</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">無効</string>
 
@@ -452,6 +455,9 @@
     <string name="battery_opt_title">バッテリー最適化が有効です</string>
     <string name="battery_opt_subtitle">SIP着信を安定させるため EvenSteven をバッテリー最適化の対象外にしてください</string>
     <string name="battery_opt_action">設定</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">着信で全画面表示が許可されていません</string>
     <string name="fsi_explainer_subtitle">ロック画面の上に通話画面を表示できるように、着信の全画面表示を許可してください。許可しない場合は通知から応答してください。</string>
     <string name="sip_log_copy">ログをコピー</string>
@@ -830,6 +836,12 @@
     <string name="captions_sim_unavailable">モバイル（SIM）通話では利用できません</string>
     <string name="captions_sim_info_body">Androidは、このようなアプリがモバイル（SIM）通話の音声を聞くことを許可していません。聞けるのは端末に組み込まれたソフトウェアだけです。SIP通話はこのアプリを通るため、文字に変換できます。</string>
     <string name="captions_sim_info_description">%1$sで字幕を利用できない理由</string>
+    <string name="captions_unavailable_subtitle">この電話では利用できません</string>
+    <string name="captions_npu_title">NPUが必要です</string>
+    <string name="captions_npu_body">ライブ字幕には、音声とAI処理向けのチップである対応NPU搭載の電話が必要です。この電話にはEvenStevenがまだ対応しているNPUがないため、字幕はオフのままです。</string>
+    <string name="captions_npu_why">字幕が利用できない理由</string>
+    <string name="captions_old_model_title">古い音声モデルは使用されなくなりました。</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">字幕エンジン</string>
     <string name="captions_engine_subtitle">通話音声の文字起こしに使う端末内エンジン</string>
     <string name="captions_engine_auto">自動</string>
@@ -864,10 +876,7 @@
     <string name="captions_experimental">試験運用中のため、言葉が抜けることがあります</string>
     <string name="captions_restart">字幕は自動的に再開します。</string>
     <string name="captions_only_other">相手の発言だけを字幕にしています</string>
-    <string name="captions_near_later">自分の発言は通話後に文字にします</string>
     <string name="slow_captions_title">この電話は現在、双方の発言を同時に字幕にするには処理速度が足りません</string>
-    <string name="slow_captions_later">相手はリアルタイム、自分は通話後</string>
-    <string name="slow_captions_later_body">通話中の自分の声をこの電話に録音します。録音は暗号化され、文字にした後に削除されます。</string>
     <string name="slow_captions_other">相手のみ</string>
     <string name="slow_captions_other_body">何も録音しません。</string>
     <string name="slow_captions_off">字幕オフ</string>
@@ -878,10 +887,6 @@
     <string name="caption_speed_slow">この電話は一度に片方の発言だけを字幕にできます</string>
     <string name="caption_speed_unknown">字幕の処理速度: 未確認</string>
     <string name="caption_speed_check_again">もう一度確認</string>
-    <string name="slow_captions_pending">文字にするのを待っている通話: %1$d</string>
-    <string name="slow_captions_delete">保存した音声を削除</string>
-    <string name="slow_captions_delete_title">保存した音声を削除しますか？</string>
-    <string name="slow_captions_delete_body">待機中の通話での自分の発言は文字になりません。この操作は元に戻せません。</string>
     <string name="transcript_near_pending">自分の発言をまだ文字にしています</string>
     <string name="transcript_near_failed">自分の発言を文字にできませんでした</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

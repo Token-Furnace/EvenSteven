@@ -143,6 +143,7 @@
     <string name="phase_dialing">Calling…</string>
     <string name="phase_ringing">Ringing…</string>
     <string name="phase_incoming">Incoming call</string>
+    <string name="call_waiting">Call waiting</string>
     <string name="phase_connecting">Connecting…</string>
     <string name="phase_active">In call</string>
     <string name="phase_on_hold">On hold</string>
@@ -155,6 +156,7 @@
     <string name="reg_registered">Online</string>
     <string name="reg_error">Error</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Disabled</string>
 
@@ -433,6 +435,7 @@
     <string name="in_call_video_no_hardware">Audio only - this phone\'s video hardware is not available</string>
     <string name="in_call_video_no_shared_codec">Audio only - the two phones share no usable video format</string>
     <string name="in_call_connection_lost">Connection lost</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Camera permission denied - video not started</string>
     <!-- #1221 mic-missing notice: PROPOSED wording, awaiting Shri's final text decision -->
@@ -479,6 +482,9 @@
     <string name="battery_opt_title">Battery optimization active</string>
     <string name="battery_opt_subtitle">Exclude EvenSteven from battery optimization for reliable incoming SIP calls</string>
     <string name="battery_opt_action">Settings</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Full-screen calls are not allowed</string>
     <string name="fsi_explainer_subtitle">Allow full-screen incoming calls so the call screen can appear over the lock screen. Without this, answer from the notification.</string>
     <string name="sip_log_copy">Copy log</string>
@@ -891,6 +897,12 @@
     <string name="captions_sim_unavailable">Not available for mobile (SIM) calls</string>
     <string name="captions_sim_info_body">Android does not let apps like this one hear the audio of mobile (SIM) calls. Only software built into the phone can. SIP calls pass through this app, so they can be turned into text.</string>
     <string name="captions_sim_info_description">Why captions are not available for %1$s</string>
+    <string name="captions_unavailable_subtitle">Not available on this phone</string>
+    <string name="captions_npu_title">NPU required</string>
+    <string name="captions_npu_body">Live captions need a phone with a supported NPU, a chip made for speech and AI work. This phone does not have one that EvenSteven supports yet, so captions stay off.</string>
+    <string name="captions_npu_why">Why captions are not available</string>
+    <string name="captions_old_model_title">The old speech model is no longer used.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Caption engine</string>
     <string name="captions_engine_subtitle">On-device engine used to transcribe call audio</string>
     <string name="captions_engine_auto">Automatic</string>
@@ -925,10 +937,7 @@
     <string name="captions_experimental">Experimental, may miss words</string>
     <string name="captions_restart">Captions restart by themselves.</string>
     <string name="captions_only_other">Only the other person is captioned</string>
-    <string name="captions_near_later">Your side is written up after the call</string>
     <string name="slow_captions_title">This phone is too slow right now to caption both sides live</string>
-    <string name="slow_captions_later">Other person live, my side after the call</string>
-    <string name="slow_captions_later_body">This records your side of the call on this phone. The recording is encrypted and deleted once it is written up.</string>
     <string name="slow_captions_other">Other person only</string>
     <string name="slow_captions_other_body">Nothing is recorded.</string>
     <string name="slow_captions_off">Captions off</string>
@@ -939,10 +948,6 @@
     <string name="caption_speed_slow">This phone can caption one side at a time</string>
     <string name="caption_speed_unknown">Caption speed: not checked yet</string>
     <string name="caption_speed_check_again">Check again</string>
-    <string name="slow_captions_pending">Calls waiting to be written up: %1$d</string>
-    <string name="slow_captions_delete">Delete saved audio</string>
-    <string name="slow_captions_delete_title">Delete the saved audio?</string>
-    <string name="slow_captions_delete_body">Your side of the waiting calls will not be written up. This cannot be undone.</string>
     <string name="transcript_near_pending">Your side is still being written up</string>
     <string name="transcript_near_failed">Your side could not be written up</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

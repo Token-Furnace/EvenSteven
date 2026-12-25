@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">שמע בלבד - חומרת הווידאו של הטלפון הזה אינה זמינה</string>
     <string name="in_call_video_no_shared_codec">שמע בלבד - לשני הטלפונים אין פורמט וידאו משותף שמיש</string>
     <string name="in_call_connection_lost">החיבור אבד</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">הרשאת המצלמה נדחתה - הווידאו לא התחיל</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -138,6 +139,7 @@
     <string name="phase_dialing">מחייג…</string>
     <string name="phase_ringing">מצלצל…</string>
     <string name="phase_incoming">שיחה נכנסת</string>
+    <string name="call_waiting">שיחה ממתינה</string>
     <string name="phase_connecting">מתחבר…</string>
     <string name="phase_active">בשיחה</string>
     <string name="phase_on_hold">בהמתנה</string>
@@ -149,6 +151,7 @@
     <string name="reg_registered">מחובר</string>
     <string name="reg_error">שגיאה</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">מושבת</string>
 
@@ -470,6 +473,9 @@
     <string name="battery_opt_title">אופטימיזציית סוללה פעילה</string>
     <string name="battery_opt_subtitle">החרג את EvenSteven מאופטימיזציית סוללה לשיחות SIP נכנסות אמינות</string>
     <string name="battery_opt_action">הגדרות</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">שיחות נכנסות אינן יכולות להשתמש במסך מלא</string>
     <string name="fsi_explainer_subtitle">אפשרו לשיחות נכנסות להשתמש במסך מלא כדי שמסך השיחה יוכל להופיע מעל מסך הנעילה. בלי אישור זה, ענו מההתראה.</string>
     <string name="sip_log_copy">העתק יומן</string>
@@ -863,6 +869,12 @@
     <string name="captions_sim_unavailable">לא זמין לשיחות סלולריות (SIM)</string>
     <string name="captions_sim_info_body">Android לא מאפשר לאפליקציות כמו זו לשמוע את השמע של שיחות סלולריות (SIM). רק תוכנה שמובנית בטלפון יכולה. שיחות SIP עוברות דרך האפליקציה הזו, ולכן אפשר להפוך אותן לטקסט.</string>
     <string name="captions_sim_info_description">למה כתוביות לא זמינות עבור %1$s</string>
+    <string name="captions_unavailable_subtitle">לא זמין בטלפון זה</string>
+    <string name="captions_npu_title">נדרשת NPU</string>
+    <string name="captions_npu_body">כתוביות חיות דורשות טלפון עם NPU נתמכת, שבב המיועד לדיבור ולעבודת AI. לטלפון זה אין כזו ש־EvenSteven תומך בה עדיין, אז הכתוביות נשארות כבויות.</string>
+    <string name="captions_npu_why">למה כתוביות לא זמינות</string>
+    <string name="captions_old_model_title">מודל הדיבור הישן כבר לא בשימוש.</string>
+    <string name="captions_old_model_size">%1$d מ״ב</string>
     <string name="captions_engine_title">מנוע כתוביות</string>
     <string name="captions_engine_subtitle">מנוע במכשיר שמשמש לתמלול השמע של שיחות</string>
     <string name="captions_engine_auto">אוטומטי</string>
@@ -897,10 +909,7 @@
     <string name="captions_experimental">ניסיוני, ייתכן שמילים יחסרו</string>
     <string name="captions_restart">הכתוביות חוזרות מעצמן.</string>
     <string name="captions_only_other">רק לצד השני יש כתוביות</string>
-    <string name="captions_near_later">הדברים שלך ייכתבו אחרי השיחה</string>
     <string name="slow_captions_title">הטלפון הזה איטי מדי כרגע לכתוביות בזמן אמת לשני הצדדים</string>
-    <string name="slow_captions_later">הצד השני בזמן אמת, הצד שלי אחרי השיחה</string>
-    <string name="slow_captions_later_body">האפשרות הזו מקליטה את הצד שלך בשיחה בטלפון הזה. ההקלטה מוצפנת ונמחקת מיד לאחר שהיא מתומללת.</string>
     <string name="slow_captions_other">רק הצד השני</string>
     <string name="slow_captions_other_body">שום דבר לא מוקלט.</string>
     <string name="slow_captions_off">ללא כתוביות</string>
@@ -911,10 +920,6 @@
     <string name="caption_speed_slow">הטלפון הזה יכול להציג כתוביות לצד אחד בכל פעם</string>
     <string name="caption_speed_unknown">מהירות הכתוביות: עדיין לא נבדקה</string>
     <string name="caption_speed_check_again">בדיקה חוזרת</string>
-    <string name="slow_captions_pending">שיחות שממתינות לתמלול: %1$d</string>
-    <string name="slow_captions_delete">מחיקת האודיו השמור</string>
-    <string name="slow_captions_delete_title">למחוק את האודיו השמור?</string>
-    <string name="slow_captions_delete_body">הצד שלך בשיחות הממתינות לא יתומלל. אי אפשר לבטל את הפעולה.</string>
     <string name="transcript_near_pending">הצד שלך עדיין בתמלול</string>
     <string name="transcript_near_failed">לא ניתן היה לתמלל את הצד שלך</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">صوت فقط - مكوّن الفيديو في هذا الهاتف غير متاح</string>
     <string name="in_call_video_no_shared_codec">صوت فقط - لا توجد صيغة فيديو مشتركة صالحة بين الهاتفين</string>
     <string name="in_call_connection_lost">انقطع الاتصال</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">تم رفض إذن الكاميرا - لم يبدأ الفيديو</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -140,6 +141,7 @@
     <string name="phase_dialing">جارٍ الاتصال…</string>
     <string name="phase_ringing">يرن…</string>
     <string name="phase_incoming">مكالمة واردة</string>
+    <string name="call_waiting">مكالمة بانتظار الرد</string>
     <string name="phase_connecting">جارٍ التوصيل…</string>
     <string name="phase_active">قيد المكالمة</string>
     <string name="phase_on_hold">معلّقة</string>
@@ -151,6 +153,7 @@
     <string name="reg_registered">متصل</string>
     <string name="reg_error">خطأ</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">معطل</string>
 
@@ -487,6 +490,9 @@
     <string name="battery_opt_title">تحسين البطارية نشط</string>
     <string name="battery_opt_subtitle">استثنِ EvenSteven من تحسين البطارية لمكالمات SIP الواردة الموثوقة</string>
     <string name="battery_opt_action">الإعدادات</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">لا يمكن للمكالمات الواردة استخدام الشاشة الكاملة</string>
     <string name="fsi_explainer_subtitle">اسمح للمكالمات الواردة باستخدام الشاشة الكاملة حتى تتمكن شاشة المكالمة من الظهور فوق شاشة القفل. بدون هذا الإذن، أجب من الإشعار.</string>
     <string name="sip_log_copy">نسخ السجل</string>
@@ -898,6 +904,12 @@
     <string name="captions_sim_unavailable">غير متاحة لمكالمات الجوال (SIM)</string>
     <string name="captions_sim_info_body">لا يسمح Android لتطبيقات مثل هذا التطبيق بسماع صوت مكالمات الجوال (SIM). وحدها البرامج المدمجة في الهاتف تستطيع ذلك. أما مكالمات SIP فتمر عبر هذا التطبيق، ولذلك يمكن تحويلها إلى نص.</string>
     <string name="captions_sim_info_description">لماذا لا تتوفر التسميات التوضيحية لـ %1$s</string>
+    <string name="captions_unavailable_subtitle">غير متاح على هذا الهاتف</string>
+    <string name="captions_npu_title">NPU مطلوبة</string>
+    <string name="captions_npu_body">التسميات التوضيحية المباشرة تحتاج هاتفًا مزودًا بوحدة NPU مدعومة، وهي شريحة مصممة للكلام والعمل بالذكاء الاصطناعي. هذا الهاتف لا يحتوي على واحدة تدعمها EvenSteven بعد، لذا تبقى التسميات التوضيحية متوقفة.</string>
+    <string name="captions_npu_why">لماذا التسميات التوضيحية غير متاحة</string>
+    <string name="captions_old_model_title">لم يعد نموذج الكلام القديم مستخدمًا.</string>
+    <string name="captions_old_model_size">%1$d ميجابايت</string>
     <string name="captions_engine_title">محرك التسميات التوضيحية</string>
     <string name="captions_engine_subtitle">محرك على الجهاز يُستخدم لتحويل صوت المكالمات إلى نص</string>
     <string name="captions_engine_auto">تلقائي</string>
@@ -932,10 +944,7 @@
     <string name="captions_experimental">ميزة تجريبية، قد تفوتها بعض الكلمات</string>
     <string name="captions_restart">تعود التسميات التوضيحية تلقائيًا.</string>
     <string name="captions_only_other">تظهر التسميات التوضيحية للشخص الآخر فقط</string>
-    <string name="captions_near_later">يُكتب كلامك بعد المكالمة</string>
     <string name="slow_captions_title">هذا الهاتف أبطأ حاليًا من أن يعرض تسميات توضيحية مباشرة للطرفين</string>
-    <string name="slow_captions_later">الشخص الآخر مباشرةً، وكلامي بعد المكالمة</string>
-    <string name="slow_captions_later_body">يسجّل هذا الخيار كلامك في المكالمة على هذا الهاتف. التسجيل مشفّر ويُحذف بعد تحويله إلى نص.</string>
     <string name="slow_captions_other">الشخص الآخر فقط</string>
     <string name="slow_captions_other_body">لا يُسجَّل أي شيء.</string>
     <string name="slow_captions_off">إيقاف التسميات التوضيحية</string>
@@ -946,10 +955,6 @@
     <string name="caption_speed_slow">يمكن لهذا الهاتف عرض تسميات توضيحية لطرف واحد في كل مرة</string>
     <string name="caption_speed_unknown">سرعة التسميات التوضيحية: لم تُفحص بعد</string>
     <string name="caption_speed_check_again">الفحص مرة أخرى</string>
-    <string name="slow_captions_pending">المكالمات التي تنتظر تحويلها إلى نص: %1$d</string>
-    <string name="slow_captions_delete">حذف الصوت المحفوظ</string>
-    <string name="slow_captions_delete_title">هل تريد حذف الصوت المحفوظ؟</string>
-    <string name="slow_captions_delete_body">لن يُحوَّل كلامك في المكالمات المنتظرة إلى نص. لا يمكن التراجع عن ذلك.</string>
     <string name="transcript_near_pending">لا يزال كلامك قيد التحويل إلى نص</string>
     <string name="transcript_near_failed">تعذّر تحويل كلامك إلى نص</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->

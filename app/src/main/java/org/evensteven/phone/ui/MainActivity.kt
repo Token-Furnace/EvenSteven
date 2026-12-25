@@ -140,11 +140,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.evensteven.phone.EvenStevenApp
+import org.evensteven.phone.appseam.AppSeamBackup
+import org.evensteven.phone.appseam.AppSeamCallCoordinator
 import org.evensteven.phone.appseam.AppSeamCanUseFullScreenIntent
 import org.evensteven.phone.appseam.AppSeamEvenStevenEventSink
 import org.evensteven.phone.appseam.AppSeamForegroundServiceStarter
+import org.evensteven.phone.appseam.AppSeamMoonshineStub
+import org.evensteven.phone.appseam.AppSeamProviderMessages
+import org.evensteven.phone.appseam.AppSeamPushUi
+import org.evensteven.phone.appseam.AppSeamRemoteControlKey
 import org.evensteven.phone.appseam.AppSeamRemoteControlKillSwitch
 import org.evensteven.phone.appseam.AppSeamRemoteControlSession
+import org.evensteven.phone.appseam.AppSeamRingSettings
+import org.evensteven.phone.appseam.AppSeamSettings
+import org.evensteven.phone.appseam.AppSeamSipAccount
+import org.evensteven.phone.appseam.AppSeamSpamLists
 import org.evensteven.phone.sip.SipDiagMarker
 import org.evensteven.phone.data.MergedSeqKey
 import org.evensteven.phone.data.MergedSeqOrdering
@@ -501,7 +511,7 @@ private fun EvenStevenMainScreen(
     val storedTranscriptCallIds by app.callLogRepository.transcriptCallIds.collectAsState()
     val nearWriteUps by app.callLogRepository.nearWriteUps.collectAsState()
     val checkingCaptionSpeed by app.captionSpeeds.checking.collectAsState()
-    // #834: a call with only the user's own side has no transcript yet, but its sheet says why.
+    // #834/#1280: a call whose own side an older version saved may have no transcript yet, but its sheet says why.
     val transcriptCallIds = remember(storedTranscriptCallIds, nearWriteUps) {
         storedTranscriptCallIds +
             nearWriteUps.filterValues { it == NearWriteUp.PENDING || it == NearWriteUp.FAILED }.keys
@@ -1668,7 +1678,7 @@ private fun EvenStevenMainScreen(
     }
 
     // Issue #22: a fresh install with no lines offers to restore from a backup, once.
-    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController()
+    val restoreController = org.evensteven.phone.ui.settings.rememberBackupRestoreController(AppSeamBackup)
     var showRestoreOffer by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
             org.evensteven.phone.ui.settings.RestoreOffer.shouldOffer(
@@ -1833,7 +1843,8 @@ private fun EvenStevenMainScreen(
                 // Issue #591: a refused write (unreadable store) leaves the
                 // stored lines untouched; tell the user instead of silently
                 // syncing/starting SIP as if the save had happened.
-                if (!app.sipAccountRepository.saveAccount(acc)) {
+                val saved = app.sipAccountRepository.saveAccount(acc)
+                if (!saved) {
                     Toast.makeText(context, R.string.sip_account_store_unreadable, Toast.LENGTH_LONG).show()
                 } else {
                     if (acc.enabled) SipForegroundService.start(context)
@@ -1842,6 +1853,7 @@ private fun EvenStevenMainScreen(
                     app.providerMessages.invalidatePort(acc.id)
                     app.providerMessages.sourceChanged(acc.id)
                 }
+                saved
             },
             onDeleteSipAccount = { accId ->
                 if (!app.sipAccountRepository.deleteAccount(accId)) {
@@ -1890,11 +1902,6 @@ private fun EvenStevenMainScreen(
             onSetCaptionsEnabled = { app.settingsRepository.setCaptionsEnabled(it) },
             onSetCaptionsEngine = { app.settingsRepository.setCaptionsEngine(it) },
             onSetSlowPhoneCaptions = { app.settingsRepository.setSlowPhoneCaptions(it) },
-            pendingNearAudio = nearWriteUps.values.count { it == NearWriteUp.PENDING },
-            onDeleteSavedNearAudio = {
-                app.callCoordinator.stopSavingNearAudio()
-                app.nearWriteUps.deleteAll()
-            },
             // Hidden while it runs: the button comes back with the result.
             onCheckCaptionSpeed = app.captionSpeeds::checkAgain
                 .takeIf { app.captionSpeeds.canCheck && !checkingCaptionSpeed },
@@ -1919,7 +1926,18 @@ private fun EvenStevenMainScreen(
             fsiCompat = AppSeamCanUseFullScreenIntent,
             killSwitch = AppSeamRemoteControlKillSwitch,
             sessionSeam = AppSeamRemoteControlSession,
-            eventsSink = AppSeamEvenStevenEventSink
+            eventsSink = AppSeamEvenStevenEventSink,
+            sipAccountSeam = AppSeamSipAccount,
+            providerMessagesSeam = AppSeamProviderMessages,
+            settingsSeam = AppSeamSettings,
+            ringSettingsSeam = AppSeamRingSettings,
+            stoppedCallsProvider = { app.callLogRepository.readStoppedCallsForReport() },
+            pushUiSeam = AppSeamPushUi,
+            callCoordinatorSeam = AppSeamCallCoordinator,
+            remoteControlKeySeam = AppSeamRemoteControlKey,
+            spamListsSeam = AppSeamSpamLists,
+            backupSeam = AppSeamBackup,
+            moonshineFlag = AppSeamMoonshineStub
         )
     }
 
@@ -2392,6 +2410,7 @@ private fun CrashPromptHost() {
         typed.SaveableStateProvider("report") {
             ReportProblemDialog(
                 startWithReview = true,
+                stoppedCallsProvider = { EvenStevenApp.instance.callLogRepository.readStoppedCallsForReport() },
                 onDismiss = {
                     showReportProblem = false
                     typed.removeState("report")

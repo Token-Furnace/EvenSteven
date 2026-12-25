@@ -59,6 +59,7 @@ object SettingsSnapshotMapper {
         audioCodecPreferences = AudioCodecInfo.parsePreferences(values.stringOrNull(KEY_AUDIO_CODECS)),
         selectedLineId = CallLineId.fromStorageKey(values.stringOrNull(KEY_SELECTED_LINE)),
         hasEverSelectedLine = values.boolean(KEY_HAS_EVER_SELECTED, false),
+        batteryExemptionAsked = values.boolean(KEY_BATTERY_EXEMPTION_ASKED, false),
         lastMessageSenderId = values.stringOrNull(KEY_LAST_MESSAGE_SENDER)?.ifBlank { null },
         autoStartSipOnBoot = values.boolean(KEY_AUTO_START_BOOT, true),
         nothingGlyphEnabled = values.boolean(KEY_GLYPH_ENABLED, true),
@@ -139,6 +140,7 @@ object SettingsSnapshotMapper {
     const val KEY_AUDIO_CODECS = "sip_audio_codecs"
     const val KEY_SELECTED_LINE = "selected_line_key"
     const val KEY_HAS_EVER_SELECTED = "has_ever_selected_line"
+    const val KEY_BATTERY_EXEMPTION_ASKED = "battery_exemption_asked"
     const val KEY_LAST_MESSAGE_SENDER = "last_message_sender_id"
     const val KEY_AUTO_START_BOOT = "auto_start_sip_boot"
     const val KEY_GLYPH_ENABLED = "nothing_glyph_enabled"

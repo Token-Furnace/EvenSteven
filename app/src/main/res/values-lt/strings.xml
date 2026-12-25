@@ -89,6 +89,7 @@
     <string name="in_call_video_no_hardware">Tik garsas – šio telefono vaizdo aparatinė įranga nepasiekiama</string>
     <string name="in_call_video_no_shared_codec">Tik garsas – telefonai neturi bendro tinkamo vaizdo formato</string>
     <string name="in_call_connection_lost">Ryšys nutrūko</string>
+    <string name="in_call_no_sound_from_other_side">No sound from the other side</string>
     <string name="in_call_remote_video_off">Video is off</string>
     <string name="in_call_camera_permission_denied">Kameros leidimas atmestas – vaizdo įrašas nepradėtas</string>
     <string name="mic_missing_notice_title">Microphone off</string>
@@ -138,6 +139,7 @@
     <string name="phase_dialing">Skambinama…</string>
     <string name="phase_ringing">Skamba…</string>
     <string name="phase_incoming">Gaunamasis skambutis</string>
+    <string name="call_waiting">Laukiantis skambutis</string>
     <string name="phase_connecting">Jungiamasi…</string>
     <string name="phase_active">Pokalbis</string>
     <string name="phase_on_hold">Sulaikyta</string>
@@ -149,6 +151,7 @@
     <string name="reg_registered">Prisijungęs</string>
     <string name="reg_error">Klaida</string>
     <string name="cert_date_wrong">Your phone\'s date is wrong</string>
+    <string name="cert_not_trusted">Server certificate not trusted</string>
     <string name="turn_on_builtin_tailscale">Turn on Built-in Tailscale</string>
     <string name="reg_disabled">Išjungta</string>
 
@@ -473,6 +476,9 @@
     <string name="battery_opt_title">Akumuliatoriaus optimizavimas aktyvus</string>
     <string name="battery_opt_subtitle">Išjunkite EvenSteven optimizavimą patikimiems įeinantiems SIP skambučiams</string>
     <string name="battery_opt_action">Nustatymai</string>
+    <string name="battery_opt_samsung_hint">On Samsung phones, also add EvenSteven to “Never sleeping apps” (Settings, Battery, Background usage limits).</string>
+    <string name="battery_exemption_ask_title">Allow background battery use?</string>
+    <string name="battery_exemption_ask_body">So calls can ring while the phone sleeps, EvenSteven needs to be exempt from battery optimization.</string>
     <string name="fsi_explainer_title">Įeinantiems skambučiams neleidžiama naudoti viso ekrano</string>
     <string name="fsi_explainer_subtitle">Leiskite įeinantiems skambučiams naudoti visą ekraną, kad skambučio ekranas galėtų pasirodyti užrakinimo ekrane. Kitaip atsakykite į skambutį iš pranešimo.</string>
     <string name="sip_log_copy">Kopijuoti žurnalą</string>
@@ -866,6 +872,12 @@
     <string name="captions_sim_unavailable">Nepasiekiama mobiliojo ryšio (SIM) skambučiams</string>
     <string name="captions_sim_info_body">Android neleidžia tokioms programėlėms kaip ši girdėti mobiliojo ryšio (SIM) skambučių garso. Tai gali tik į telefoną įtaisyta programinė įranga. SIP skambučiai eina per šią programėlę, todėl juos galima paversti tekstu.</string>
     <string name="captions_sim_info_description">Kodėl subtitrai nepasiekiami: %1$s</string>
+    <string name="captions_unavailable_subtitle">Negalima šiame telefone</string>
+    <string name="captions_npu_title">Reikalinga NPU</string>
+    <string name="captions_npu_body">Tiesioginiai subtitrai reikalauja telefono su palaikoma NPU – lusto, skirto kalbai ir dirbtinio intelekto darbui. Šis telefonas neturi tokios, kurią EvenSteven kol kas palaiko, todėl subtitrai lieka išjungti.</string>
+    <string name="captions_npu_why">Kodėl subtitrai neprieinami</string>
+    <string name="captions_old_model_title">Senasis kalbos modelis nebenaudojamas.</string>
+    <string name="captions_old_model_size">%1$d MB</string>
     <string name="captions_engine_title">Subtitrų variklis</string>
     <string name="captions_engine_subtitle">Įrenginyje veikiantis variklis skambučių garsui paversti tekstu</string>
     <string name="captions_engine_auto">Automatinis</string>
@@ -900,10 +912,7 @@
     <string name="captions_experimental">Eksperimentinė funkcija, gali trūkti žodžių</string>
     <string name="captions_restart">Subtitrai atsinaujins savaime.</string>
     <string name="captions_only_other">Subtitrai rodomi tik kitam asmeniui</string>
-    <string name="captions_near_later">Jūsų kalba bus užrašyta po skambučio</string>
     <string name="slow_captions_title">Šis telefonas šiuo metu per lėtas abiejų pusių subtitrams tiesiogiai</string>
-    <string name="slow_captions_later">Kitas asmuo tiesiogiai, mano kalba po skambučio</string>
-    <string name="slow_captions_later_body">Jūsų pokalbio pusė įrašoma šiame telefone. Įrašas užšifruojamas ir ištrinamas, kai tik paverčiamas tekstu.</string>
     <string name="slow_captions_other">Tik kitas asmuo</string>
     <string name="slow_captions_other_body">Niekas neįrašoma.</string>
     <string name="slow_captions_off">Be subtitrų</string>
@@ -914,10 +923,6 @@
     <string name="caption_speed_slow">Šis telefonas vienu metu gali rodyti tik vienos pusės subtitrus</string>
     <string name="caption_speed_unknown">Subtitrų greitis: dar nepatikrintas</string>
     <string name="caption_speed_check_again">Tikrinti dar kartą</string>
-    <string name="slow_captions_pending">Skambučiai, laukiantys pavertimo tekstu: %1$d</string>
-    <string name="slow_captions_delete">Ištrinti išsaugotą garsą</string>
-    <string name="slow_captions_delete_title">Ištrinti išsaugotą garsą?</string>
-    <string name="slow_captions_delete_body">Jūsų kalba iš laukiančių skambučių nebus paversta tekstu. To negalima anuliuoti.</string>
     <string name="transcript_near_pending">Jūsų kalba dar verčiama tekstu</string>
     <string name="transcript_near_failed">Jūsų kalbos nepavyko paversti tekstu</string>
     <!-- #844 per-account ring settings (SIM + SIP) -->
